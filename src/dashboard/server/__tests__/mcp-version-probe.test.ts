@@ -2,8 +2,10 @@
  * PAN-6291 FR-6: the claude.ai connect observed live on 2026-12-07 — a 2026-07-28 `server/discover`
  * version probe, then the 2025 `initialize` handshake and `tools/list` — through the real remote
  * request gate, the real public MCP funnel middleware and the real `/mcp` route on relay ingress.
- * The probe draws 400 as the implemented revision requires, and both its entries say it is the
- * expected version probe; nothing is logged at warn.
+ * The probe draws 400 as the implemented revision requires, and the route logs it once, at info,
+ * as the expected version probe; nothing is logged at warn. PAN-6731: the probe and the three
+ * routine handshake calls are counted, not logged, so the funnel itself writes no `Public MCP`
+ * row for any of them.
  */
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -131,12 +133,8 @@ describe('claude.ai connect: version probe, then the 2025 handshake (PAN-6291 FR
     expect(refusals[0]!.message).toBe('MCP POST /mcp 400 expected version probe: server/discover 2026-07-28');
     expect(JSON.parse(refusals[0]!.details ?? '{}')).toMatchObject({ ingress: 'relay', expected: 'version-probe' });
 
-    expect(entries.filter((entry) => entry.message.startsWith('Public MCP')).map((entry) => entry.message)).toEqual([
-      'Public MCP POST /mcp 400 (version probe)',
-      'Public MCP POST /mcp 200',
-      'Public MCP POST /mcp 202',
-      'Public MCP POST /mcp 200',
-    ]);
+    // PAN-6731: the probe and the three routine handshake calls are counted, not logged.
+    expect(entries.filter((entry) => entry.message.startsWith('Public MCP')).map((entry) => entry.message)).toEqual([]);
     expect(entries.filter((entry) => entry.level === 'warn')).toEqual([]);
     for (const entry of entries) expect(`${entry.message} ${entry.details ?? ''}`).not.toContain(token);
   });

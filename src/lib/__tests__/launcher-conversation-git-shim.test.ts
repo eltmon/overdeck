@@ -12,7 +12,7 @@
  */
 
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -20,6 +20,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildConversationShimLines, buildGitGuardLines } from '../launcher-git-guard.js';
 
 const CONVERSATION_ID = 'conv-5281-test';
+const OPTOUT_CONVERSATION_ID = 'conv-6715-optout';
+const ALL_CONVERSATION_ID = 'conv-6715-all';
 
 const baseEnv: NodeJS.ProcessEnv = (() => {
   const env: NodeJS.ProcessEnv = {
@@ -39,6 +41,10 @@ const shimEnv: NodeJS.ProcessEnv = { ...baseEnv, OVERDECK_PAN_GIT_OP: '' };
 
 let home: string;
 let shim: string;
+let optoutShim: string;
+let allShim: string;
+let optedRepo: string;
+let otherRepo: string;
 let previousHome: string | undefined;
 let repoCounter = 0;
 
@@ -48,7 +54,11 @@ interface RunResult {
 }
 
 function run(args: string[], cwd: string, env: NodeJS.ProcessEnv = shimEnv): RunResult {
-  const result = spawnSync(shim, args, { cwd, encoding: 'utf8', env });
+  return runShim(shim, args, cwd, env);
+}
+
+function runShim(shimPath: string, args: string[], cwd: string, env: NodeJS.ProcessEnv = shimEnv): RunResult {
+  const result = spawnSync(shimPath, args, { cwd, encoding: 'utf8', env });
   return { status: result.status ?? 1, stderr: result.stderr ?? '' };
 }
 
@@ -59,6 +69,13 @@ function realGit(args: string[], cwd: string): string {
 function newRepo(): string {
   const dir = join(home, `fixture-${++repoCounter}`);
   execFileSync('git', ['init', '--quiet', '-b', 'main', dir], { env: realEnv, stdio: 'ignore' });
+  return dir;
+}
+
+function newRepoWithCommit(name: string): string {
+  const dir = join(home, name);
+  execFileSync('git', ['init', '--quiet', '-b', 'main', dir], { env: realEnv, stdio: 'ignore' });
+  execFileSync('git', ['commit', '--allow-empty', '-m', 'initial'], { cwd: dir, env: realEnv, stdio: 'ignore' });
   return dir;
 }
 
@@ -77,6 +94,22 @@ beforeAll(() => {
     stdio: 'ignore',
   });
   shim = join(home, 'conversations', CONVERSATION_ID, 'git-guard', 'git');
+
+  // PAN-6715: opted-out and 'all' shims, plus the real-git fixtures their tests commit against.
+  optedRepo = newRepoWithCommit('opted-repo');
+  otherRepo = newRepoWithCommit('other-repo');
+  execFileSync(
+    'bash',
+    ['-ec', buildConversationShimLines(OPTOUT_CONVERSATION_ID, false, [optedRepo]).join('\n')],
+    { cwd: home, env: realEnv, stdio: 'ignore' },
+  );
+  optoutShim = join(home, 'conversations', OPTOUT_CONVERSATION_ID, 'git-guard', 'git');
+  execFileSync(
+    'bash',
+    ['-ec', buildConversationShimLines(ALL_CONVERSATION_ID, false, 'all').join('\n')],
+    { cwd: home, env: realEnv, stdio: 'ignore' },
+  );
+  allShim = join(home, 'conversations', ALL_CONVERSATION_ID, 'git-guard', 'git');
 });
 
 afterAll(() => {
@@ -149,5 +182,72 @@ describe('conversation git shim (PAN-5281)', () => {
     execFileSync('bash', ['-ec', script], { cwd: home, env: realEnv, stdio: 'ignore' });
     expect(trailerValues('Overdeck-Agent', fixture)).toEqual(['agent-in-conv']);
     expect(trailerValues('Overdeck-Conversation', fixture)).toEqual([]);
+  });
+});
+
+describe('commit trailer opt-out (PAN-6715)', () => {
+  it('adds no trailer to a commit in an opted-out repository (PAN-6715)', () => {
+    const result = runShim(optoutShim, ['commit', '--allow-empty', '-m', 'x'], optedRepo);
+    expect(result.status).toBe(0);
+    expect(trailerValues('Overdeck-Conversation', optedRepo)).toEqual([]);
+  });
+
+  it('still adds the trailer in a repository that is not opted out (PAN-6715)', () => {
+    const result = runShim(optoutShim, ['commit', '--allow-empty', '-m', 'x'], otherRepo);
+    expect(result.status).toBe(0);
+    expect(trailerValues('Overdeck-Conversation', otherRepo)).toEqual([OPTOUT_CONVERSATION_ID]);
+  });
+
+  it('follows git -C to the target repository in both directions (PAN-6715)', () => {
+    const toOpted = runShim(optoutShim, ['-C', optedRepo, 'commit', '--allow-empty', '-m', 'x'], otherRepo);
+    expect(toOpted.status).toBe(0);
+    expect(trailerValues('Overdeck-Conversation', optedRepo)).toEqual([]);
+
+    const toOther = runShim(optoutShim, ['-C', otherRepo, 'commit', '--allow-empty', '-m', 'x'], optedRepo);
+    expect(toOther.status).toBe(0);
+    expect(trailerValues('Overdeck-Conversation', otherRepo)).toEqual([OPTOUT_CONVERSATION_ID]);
+  });
+
+  it('covers a linked worktree and a subdirectory of an opted-out repository (PAN-6715)', () => {
+    const worktree = join(home, 'opted-wt');
+    execFileSync('git', ['worktree', 'add', '-b', 'wt', worktree], { cwd: optedRepo, env: realEnv, stdio: 'ignore' });
+    const wtResult = runShim(optoutShim, ['commit', '--allow-empty', '-m', 'x'], worktree);
+    expect(wtResult.status).toBe(0);
+    expect(trailerValues('Overdeck-Conversation', worktree)).toEqual([]);
+
+    const sub = join(optedRepo, 'sub');
+    mkdirSync(sub, { recursive: true });
+    const subResult = runShim(optoutShim, ['commit', '--allow-empty', '-m', 'x'], sub);
+    expect(subResult.status).toBe(0);
+    expect(trailerValues('Overdeck-Conversation', optedRepo)).toEqual([]);
+  });
+
+  it('adds no trailer on --amend in an opted-out repository (PAN-6715)', () => {
+    const result = runShim(optoutShim, ['commit', '--amend', '--allow-empty', '-m', 'amended'], optedRepo);
+    expect(result.status).toBe(0);
+    expect(trailerValues('Overdeck-Conversation', optedRepo)).toEqual([]);
+  });
+
+  it('adds no trailer anywhere when the opt-out is all (PAN-6715)', () => {
+    const fixture = newRepo();
+    const result = runShim(allShim, ['commit', '--allow-empty', '-m', 'x'], fixture);
+    expect(result.status).toBe(0);
+    expect(trailerValues('Overdeck-Conversation', fixture)).toEqual([]);
+  });
+
+  it('materializes when an opt-out path is missing or not a repository (PAN-6715)', () => {
+    const plainDir = join(home, 'plain-dir');
+    mkdirSync(plainDir, { recursive: true });
+    const missingId = 'conv-6715-missing';
+    execFileSync(
+      'bash',
+      ['-ec', buildConversationShimLines(missingId, false, [join(home, 'missing'), plainDir]).join('\n')],
+      { cwd: home, env: realEnv, stdio: 'ignore' },
+    );
+    const missingShim = join(home, 'conversations', missingId, 'git-guard', 'git');
+    const fixture = newRepo();
+    const result = runShim(missingShim, ['commit', '--allow-empty', '-m', 'x'], fixture);
+    expect(result.status).toBe(0);
+    expect(trailerValues('Overdeck-Conversation', fixture)).toEqual([missingId]);
   });
 });

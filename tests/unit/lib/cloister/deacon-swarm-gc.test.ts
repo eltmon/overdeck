@@ -13,8 +13,22 @@ function slot(overrides: Partial<ReconciledSlotItem> = {}): ReconciledSlotItem {
   };
 }
 
-function deps(sessionNames: string[] = [], options: { worktreeExists?: boolean } = {}): Pick<CoordinateSwarmSlotsDeps, 'runGitCommand' | 'clearSlotAssignment' | 'listSessionNames' | 'slotWorktreeExists'> & { listSlotWorkspaceWorktrees: () => { isPolyrepo: false; nested: [] } } {
-  return {
+/**
+ * PAN-6734: slot branches are deleted through `deleteLocalBranch`, never `git branch -D`. The fake
+ * records `delete-branch "<branch>"` through the deps' current `runGitCommand`, so call-order and
+ * failure assertions keep working.
+ */
+function withBranchDelete<T extends { runGitCommand: (command: string, cwd: string) => Promise<unknown> }>(fake: T): T & { deleteLocalBranch: ReturnType<typeof vi.fn> } {
+  return Object.assign(fake, {
+    deleteLocalBranch: vi.fn(async (repo: string, branch: string) => {
+      await fake.runGitCommand(`delete-branch ${JSON.stringify(branch)}`, repo);
+      return 'deleted' as const;
+    }),
+  });
+}
+
+function deps(sessionNames: string[] = [], options: { worktreeExists?: boolean } = {}): Pick<CoordinateSwarmSlotsDeps, 'runGitCommand' | 'deleteLocalBranch' | 'clearSlotAssignment' | 'listSessionNames' | 'slotWorktreeExists'> & { listSlotWorkspaceWorktrees: () => { isPolyrepo: false; nested: [] } } {
+  return withBranchDelete({
     runGitCommand: vi.fn(async (command: string, cwd: string) => {
       // Answer the aggregate-registration preflight: every slot workspace of
       // this base is a registered worktree.
@@ -33,7 +47,7 @@ function deps(sessionNames: string[] = [], options: { worktreeExists?: boolean }
     // Hermetic default: treat every issue as monorepo so the real project
     // config resolver never runs in unit tests.
     listSlotWorkspaceWorktrees: () => ({ isPolyrepo: false, nested: [] }),
-  };
+  });
 }
 
 describe('deacon-swarm merged slot GC', () => {
@@ -49,7 +63,7 @@ describe('deacon-swarm merged slot GC', () => {
       '/repo/workspaces/feature-pan-2203',
     );
     expect(fakeDeps.runGitCommand).toHaveBeenCalledWith(
-      'git branch -D "feature/pan-2203-slot-1"',
+      'delete-branch "feature/pan-2203-slot-1"',
       '/repo/workspaces/feature-pan-2203',
     );
     expect(fakeDeps.clearSlotAssignment).toHaveBeenCalledWith(
@@ -116,7 +130,7 @@ describe('deacon-swarm merged slot GC', () => {
     ], fakeDeps);
 
     expect(fakeDeps.runGitCommand).toHaveBeenCalledWith(
-      'git branch -D "feature/pan-2203-slot-1"',
+      'delete-branch "feature/pan-2203-slot-1"',
       '/repo/workspaces/feature-pan-2203',
     );
   });
@@ -204,7 +218,7 @@ describe('deacon-swarm merged slot GC', () => {
       '/repo/workspaces/feature-pan-2203',
     );
     expect(fakeDeps.runGitCommand).toHaveBeenCalledWith(
-      'git branch -D "feature/pan-2203-slot-1"',
+      'delete-branch "feature/pan-2203-slot-1"',
       '/repo/workspaces/feature-pan-2203',
     );
     expect(fakeDeps.clearSlotAssignment).toHaveBeenCalled();
@@ -260,7 +274,7 @@ describe('deacon-swarm merged slot GC', () => {
 
     expect(actions).toEqual(['[swarm] gc slot 1 (item wi-1) for PAN-2203']);
     const commands = vi.mocked(fakeDeps.runGitCommand).mock.calls.map(([command]) => command);
-    expect(commands.some(command => command.includes('branch -D'))).toBe(false);
+    expect(commands.some(command => command.includes('delete-branch'))).toBe(false);
     expect(fakeDeps.clearSlotAssignment).toHaveBeenCalled();
   });
 
@@ -385,7 +399,7 @@ describe('deacon-swarm merged slot GC (polyrepo, PAN-3686)', () => {
       listFeatureWorkspaceRepoRoots: () => options.featureRoots ?? baseRoots,
       removeDirectory,
     };
-    return fakeDeps;
+    return withBranchDelete(fakeDeps);
   }
 
   const polySlot = () => slot({
@@ -409,7 +423,7 @@ describe('deacon-swarm merged slot GC (polyrepo, PAN-3686)', () => {
         wt.parentRepo,
       );
       expect(fakeDeps.runGitCommand).toHaveBeenCalledWith(
-        `git branch -D ${JSON.stringify(slotBranch)}`,
+        `delete-branch ${JSON.stringify(slotBranch)}`,
         wt.parentRepo,
       );
       const nestedRemoveIndex = calls.findIndex(c => c.startsWith(`git worktree remove --force ${JSON.stringify(wt.dir)}`));
@@ -418,7 +432,7 @@ describe('deacon-swarm merged slot GC (polyrepo, PAN-3686)', () => {
     }
     expect(rootRemoveIndex).toBeGreaterThanOrEqual(0);
     expect(fakeDeps.runGitCommand).toHaveBeenCalledWith(
-      `git branch -D ${JSON.stringify(slotBranch)}`,
+      `delete-branch ${JSON.stringify(slotBranch)}`,
       workspacePath,
     );
     expect(fakeDeps.clearSlotAssignment).toHaveBeenCalledWith(workspacePath, 'MIN-888', 2, 'wi-36');
@@ -453,7 +467,7 @@ describe('deacon-swarm merged slot GC (polyrepo, PAN-3686)', () => {
     const calls = vi.mocked(fakeDeps.runGitCommand).mock.calls.map(([command]) => command);
     const lastMerge = Math.max(...calls
       .map((command, index) => command.startsWith('git merge --no-ff') ? index : -1));
-    const firstRemove = calls.findIndex(command => command.includes('worktree remove') || command.includes('branch -D'));
+    const firstRemove = calls.findIndex(command => command.includes('worktree remove') || command.includes('delete-branch'));
     expect(lastMerge).toBeGreaterThanOrEqual(0);
     expect(firstRemove).toBeGreaterThan(lastMerge);
     // Each verified merge is pushed to origin before any removal.
@@ -467,11 +481,11 @@ describe('deacon-swarm merged slot GC (polyrepo, PAN-3686)', () => {
     const stopOrder = fakeDeps.stopSlotAgent.mock.invocationCallOrder[0];
     const lastMergeOrder = vi.mocked(fakeDeps.runGitCommand).mock.invocationCallOrder[lastMerge];
     expect(stopOrder).toBeGreaterThan(lastMergeOrder);
-    // The absent outer slot branch is an idempotent success: no branch -D in
+    // The absent outer slot branch is an idempotent success: no branch delete in
     // the wrapper, yet the slot still frees.
-    expect(calls.some(command => command.includes('branch -D') )).toBe(true); // nested repos only
+    expect(calls.some(command => command.includes('delete-branch') )).toBe(true); // nested repos only
     expect(vi.mocked(fakeDeps.runGitCommand).mock.calls
-      .some(([command, cwd]) => command.includes('branch -D') && cwd === workspacePath)).toBe(false);
+      .some(([command, cwd]) => command.includes('delete-branch') && cwd === workspacePath)).toBe(false);
     expect(actions).toContain('[swarm] gc slot 2 (item wi-36) for MIN-888');
     expect(fakeDeps.clearSlotAssignment).toHaveBeenCalledWith(workspacePath, 'MIN-888', 2, 'wi-36');
   });
@@ -496,7 +510,7 @@ describe('deacon-swarm merged slot GC (polyrepo, PAN-3686)', () => {
       `${workspacePath}/api`,
     );
     const commands = vi.mocked(fakeDeps.runGitCommand).mock.calls.map(([command]) => command);
-    expect(commands.some(command => command.includes('worktree remove') || command.includes('branch -D'))).toBe(false);
+    expect(commands.some(command => command.includes('worktree remove') || command.includes('delete-branch'))).toBe(false);
     expect(commands.some(command => command.includes('reset'))).toBe(false);
     expect(fakeDeps.removeDirectory).not.toHaveBeenCalled();
     expect(fakeDeps.clearSlotAssignment).not.toHaveBeenCalled();
@@ -532,7 +546,7 @@ describe('deacon-swarm merged slot GC (polyrepo, PAN-3686)', () => {
     expect(actions[0]).toContain('ancestry verification failed');
     expect(actions[0]).toContain('3 commit(s)');
     const commands = vi.mocked(fakeDeps.runGitCommand).mock.calls.map(([command]) => command);
-    expect(commands.some(command => command.includes('worktree remove') || command.includes('branch -D'))).toBe(false);
+    expect(commands.some(command => command.includes('worktree remove') || command.includes('delete-branch'))).toBe(false);
     expect(fakeDeps.removeDirectory).not.toHaveBeenCalled();
     expect(fakeDeps.clearSlotAssignment).not.toHaveBeenCalled();
   });
@@ -552,7 +566,7 @@ describe('deacon-swarm merged slot GC (polyrepo, PAN-3686)', () => {
     expect(actions[0]).toContain('uncommitted changes');
     const commands = vi.mocked(fakeDeps.runGitCommand).mock.calls.map(([command]) => command);
     expect(commands.some(command => command.includes('git merge'))).toBe(false);
-    expect(commands.some(command => command.includes('worktree remove') || command.includes('branch -D'))).toBe(false);
+    expect(commands.some(command => command.includes('worktree remove') || command.includes('delete-branch'))).toBe(false);
     expect(fakeDeps.removeDirectory).not.toHaveBeenCalled();
     expect(fakeDeps.clearSlotAssignment).not.toHaveBeenCalled();
     expect(fakeDeps.stopSlotAgent).not.toHaveBeenCalled();
@@ -581,7 +595,7 @@ describe('deacon-swarm merged slot GC (polyrepo, PAN-3686)', () => {
     expect(actions[0]).toContain('api');
     expect(actions[0]).toContain('push to origin failed');
     const commands = vi.mocked(fakeDeps.runGitCommand).mock.calls.map(([command]) => command);
-    expect(commands.some(command => command.includes('worktree remove') || command.includes('branch -D'))).toBe(false);
+    expect(commands.some(command => command.includes('worktree remove') || command.includes('delete-branch'))).toBe(false);
     expect(fakeDeps.removeDirectory).not.toHaveBeenCalled();
     expect(fakeDeps.clearSlotAssignment).not.toHaveBeenCalled();
     expect(fakeDeps.stopSlotAgent).not.toHaveBeenCalled();
@@ -610,7 +624,7 @@ describe('deacon-swarm merged slot GC (polyrepo, PAN-3686)', () => {
     expect(actions[0]).toContain('api');
     expect(actions[0]).toContain('no base feature-workspace checkout');
     const commands = vi.mocked(fakeDeps.runGitCommand).mock.calls.map(([command]) => command);
-    expect(commands.some(command => command.includes('worktree remove') || command.includes('branch -D'))).toBe(false);
+    expect(commands.some(command => command.includes('worktree remove') || command.includes('delete-branch'))).toBe(false);
     expect(fakeDeps.removeDirectory).not.toHaveBeenCalled();
     expect(fakeDeps.clearSlotAssignment).not.toHaveBeenCalled();
   });
@@ -623,7 +637,7 @@ describe('deacon-swarm merged slot GC (polyrepo, PAN-3686)', () => {
     expect(actions).toHaveLength(1);
     expect(actions[0]).toContain('could not be determined');
     const commands = vi.mocked(fakeDeps.runGitCommand).mock.calls.map(([command]) => command);
-    expect(commands.some(command => command.includes('worktree remove') || command.includes('branch -D'))).toBe(false);
+    expect(commands.some(command => command.includes('worktree remove') || command.includes('delete-branch'))).toBe(false);
     expect(fakeDeps.removeDirectory).not.toHaveBeenCalled();
     expect(fakeDeps.clearSlotAssignment).not.toHaveBeenCalled();
   });
@@ -636,7 +650,7 @@ describe('deacon-swarm merged slot GC (polyrepo, PAN-3686)', () => {
     expect(actions).toHaveLength(1);
     expect(actions[0]).toContain('uncommitted changes');
     const commands = vi.mocked(fakeDeps.runGitCommand).mock.calls.map(([command]) => command);
-    expect(commands.some(command => command.includes('worktree remove') || command.includes('branch -D'))).toBe(false);
+    expect(commands.some(command => command.includes('worktree remove') || command.includes('delete-branch'))).toBe(false);
     expect(fakeDeps.removeDirectory).not.toHaveBeenCalled();
     expect(fakeDeps.clearSlotAssignment).not.toHaveBeenCalled();
   });
@@ -649,7 +663,7 @@ describe('deacon-swarm merged slot GC (polyrepo, PAN-3686)', () => {
     expect(actions).toHaveLength(1);
     expect(actions[0]).toContain('uncommitted changes');
     const commands = vi.mocked(fakeDeps.runGitCommand).mock.calls.map(([command]) => command);
-    expect(commands.some(command => command.includes('worktree remove') || command.includes('branch -D'))).toBe(false);
+    expect(commands.some(command => command.includes('worktree remove') || command.includes('delete-branch'))).toBe(false);
     expect(fakeDeps.removeDirectory).not.toHaveBeenCalled();
     expect(fakeDeps.clearSlotAssignment).not.toHaveBeenCalled();
   });
@@ -667,7 +681,7 @@ describe('deacon-swarm merged slot GC (polyrepo, PAN-3686)', () => {
     expect(actions).toHaveLength(1);
     expect(actions[0]).toContain('could not be determined');
     const commands = vi.mocked(fakeDeps.runGitCommand).mock.calls.map(([command]) => command);
-    expect(commands.some(command => command.includes('worktree remove') || command.includes('branch -D'))).toBe(false);
+    expect(commands.some(command => command.includes('worktree remove') || command.includes('delete-branch'))).toBe(false);
     expect(fakeDeps.removeDirectory).not.toHaveBeenCalled();
     expect(fakeDeps.clearSlotAssignment).not.toHaveBeenCalled();
   });
@@ -696,7 +710,7 @@ describe('deacon-swarm merged slot GC (polyrepo, PAN-3686)', () => {
     expect(actions[0]).toContain('api');
     // Zero removals: no worktree remove, no branch delete, no directory rm.
     const commands = vi.mocked(fakeDeps.runGitCommand).mock.calls.map(([command]) => command);
-    expect(commands.some(command => command.includes('worktree remove') || command.includes('branch -D'))).toBe(false);
+    expect(commands.some(command => command.includes('worktree remove') || command.includes('delete-branch'))).toBe(false);
     expect(fakeDeps.removeDirectory).not.toHaveBeenCalled();
     expect(fakeDeps.clearSlotAssignment).not.toHaveBeenCalled();
   });
@@ -709,7 +723,7 @@ describe('deacon-swarm merged slot GC (polyrepo, PAN-3686)', () => {
     expect(actions).toHaveLength(1);
     expect(actions[0]).toContain('could not be determined');
     const commands = vi.mocked(fakeDeps.runGitCommand).mock.calls.map(([command]) => command);
-    expect(commands.some(command => command.includes('worktree remove') || command.includes('branch -D'))).toBe(false);
+    expect(commands.some(command => command.includes('worktree remove') || command.includes('delete-branch'))).toBe(false);
     expect(fakeDeps.removeDirectory).not.toHaveBeenCalled();
     expect(fakeDeps.clearSlotAssignment).not.toHaveBeenCalled();
   });
@@ -759,8 +773,8 @@ describe('deacon-swarm orphaned slot GC', () => {
     aheadCountByBranch?: Record<string, string>;
     sessionNames?: string[];
     slotAssignments?: Array<{ slotIndex: number; itemId: string }>;
-  } = {}): Pick<CoordinateSwarmSlotsDeps, 'runGitCommand' | 'listSessionNames' | 'listSlotAssignments'> & { listSlotWorkspaceWorktrees: () => { isPolyrepo: false; nested: [] } } {
-    return {
+  } = {}): Pick<CoordinateSwarmSlotsDeps, 'runGitCommand' | 'deleteLocalBranch' | 'listSessionNames' | 'listSlotAssignments'> & { listSlotWorkspaceWorktrees: () => { isPolyrepo: false; nested: [] } } {
+    return withBranchDelete({
       // Hermetic default: monorepo, so the real project config resolver never runs.
       listSlotWorkspaceWorktrees: () => ({ isPolyrepo: false, nested: [] }),
       runGitCommand: vi.fn(async (command: string) => {
@@ -778,7 +792,7 @@ describe('deacon-swarm orphaned slot GC', () => {
       }),
       listSessionNames: vi.fn(async () => options.sessionNames ?? []),
       listSlotAssignments: vi.fn(() => options.slotAssignments ?? []),
-    };
+    });
   }
 
   it('removes an orphaned slot worktree and branch with zero commits ahead', async () => {
@@ -796,7 +810,7 @@ describe('deacon-swarm orphaned slot GC', () => {
       workspacePath,
     );
     expect(fakeDeps.runGitCommand).toHaveBeenCalledWith(
-      'git branch -D "feature/pan-2203-slot-2"',
+      'delete-branch "feature/pan-2203-slot-2"',
       workspacePath,
     );
   });
@@ -816,7 +830,7 @@ describe('deacon-swarm orphaned slot GC', () => {
     expect(actions[0]).toContain('3 unmerged commit(s)');
     expect(actions[0]).toContain('pan swarm reset PAN-2203');
     const commands = vi.mocked(fakeDeps.runGitCommand).mock.calls.map(([command]) => command);
-    expect(commands.some(command => command.includes('worktree remove') || command.includes('branch -D'))).toBe(false);
+    expect(commands.some(command => command.includes('worktree remove') || command.includes('delete-branch'))).toBe(false);
   });
 
   it('preserves an orphaned branch report-only when the ahead count cannot be determined', async () => {
@@ -836,7 +850,7 @@ describe('deacon-swarm orphaned slot GC', () => {
     expect(actions).toHaveLength(1);
     expect(actions[0]).toContain('pan swarm reset PAN-2203');
     const commands = vi.mocked(fakeDeps.runGitCommand).mock.calls.map(([command]) => command);
-    expect(commands.some(command => command.includes('worktree remove') || command.includes('branch -D'))).toBe(false);
+    expect(commands.some(command => command.includes('worktree remove') || command.includes('delete-branch'))).toBe(false);
   });
 
   it('removes an orphaned worktree that has no local branch left', async () => {
@@ -850,7 +864,7 @@ describe('deacon-swarm orphaned slot GC', () => {
       workspacePath,
     );
     const commands = vi.mocked(fakeDeps.runGitCommand).mock.calls.map(([command]) => command);
-    expect(commands.some(command => command.includes('branch -D'))).toBe(false);
+    expect(commands.some(command => command.includes('delete-branch'))).toBe(false);
   });
 
   it('sends zero deletion commands for slots with a live agent session or a slotAssignments entry', async () => {
@@ -868,7 +882,7 @@ describe('deacon-swarm orphaned slot GC', () => {
     }), fakeDeps)).resolves.toEqual([]);
 
     const commands = vi.mocked(fakeDeps.runGitCommand).mock.calls.map(([command]) => command);
-    expect(commands.some(command => command.includes('worktree remove') || command.includes('branch -D'))).toBe(false);
+    expect(commands.some(command => command.includes('worktree remove') || command.includes('delete-branch'))).toBe(false);
   });
 
   it('skips slots handled by merged-slot GC in the same cycle', async () => {
@@ -882,7 +896,7 @@ describe('deacon-swarm orphaned slot GC', () => {
     }), fakeDeps)).resolves.toEqual([]);
 
     const commands = vi.mocked(fakeDeps.runGitCommand).mock.calls.map(([command]) => command);
-    expect(commands.some(command => command.includes('worktree remove') || command.includes('branch -D'))).toBe(false);
+    expect(commands.some(command => command.includes('worktree remove') || command.includes('delete-branch'))).toBe(false);
   });
 });
 
@@ -933,18 +947,18 @@ describe('deacon-swarm orphaned slot GC — polyrepo (PAN-3689)', () => {
       }
       return { stdout: '' };
     });
-    return {
+    return withBranchDelete({
       runGitCommand,
       listSessionNames: vi.fn(async () => [] as string[]),
       listSlotAssignments: vi.fn(() => []),
       listSlotWorkspaceWorktrees: vi.fn(() => ({ isPolyrepo: true, nested })),
       removeDirectory: vi.fn(async () => undefined),
-    };
+    });
   }
 
   function mutations(fakeDeps: ReturnType<typeof polyDeps>): Array<[string, string]> {
     return fakeDeps.runGitCommand.mock.calls
-      .filter(([command]) => command.startsWith('git worktree remove') || command.startsWith('git branch -D'))
+      .filter(([command]) => command.startsWith('git worktree remove') || command.startsWith('delete-branch'))
       .map(([command, cwd]) => [command, cwd]);
   }
 
@@ -956,9 +970,9 @@ describe('deacon-swarm orphaned slot GC — polyrepo (PAN-3689)', () => {
 
     expect(mutations(fakeDeps)).toEqual([
       [`git worktree remove --force ${JSON.stringify(nested[0]!.dir)}`, '/repo/fe'],
-      [`git branch -D ${JSON.stringify(slotBranch)}`, '/repo/fe'],
+      [`delete-branch ${JSON.stringify(slotBranch)}`, '/repo/fe'],
       [`git worktree remove --force ${JSON.stringify(nested[1]!.dir)}`, '/repo/api'],
-      [`git branch -D ${JSON.stringify(slotBranch)}`, '/repo/api'],
+      [`delete-branch ${JSON.stringify(slotBranch)}`, '/repo/api'],
       [`git worktree remove --force ${JSON.stringify(slotWorkspace)}`, workspacePath],
     ]);
   });

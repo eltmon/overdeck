@@ -342,6 +342,23 @@ describe('forge adapters', () => {
         .resolves.toBeNull();
     });
 
+    it('runs gh and glab with the caller env, so they read the trusted git dir (PAN-6772)', async () => {
+      const env = { GIT_DIR: '/repo/.git/worktrees/x', GIT_WORK_TREE: '/tmp/repo' };
+      execMock.mockResolvedValueOnce({ stdout: '{"url":"https://github.com/o/r/pull/1","number":1,"state":"OPEN"}', stderr: '' });
+      await getForgeAdapter('github').discoverArtifact({ sourceBranch: 'feature/x', cwd: '/tmp/repo', env });
+      execMock.mockResolvedValueOnce({ stdout: '[]', stderr: '' });
+      await getForgeAdapter('gitlab').discoverArtifact({ sourceBranch: 'feature/x', cwd: '/tmp/repo', env });
+      execMock.mockResolvedValueOnce({ stdout: '[]', stderr: '' });
+      await getForgeAdapter('github').findMergedArtifact({ sourceBranch: 'feature/x', cwd: '/tmp/repo', env });
+      execMock.mockResolvedValueOnce({ stdout: '[]', stderr: '' });
+      await getForgeAdapter('gitlab').findMergedArtifact({ sourceBranch: 'feature/x', cwd: '/tmp/repo', env });
+
+      expect(execMock).toHaveBeenCalledTimes(4);
+      for (const [, options] of execMock.mock.calls) {
+        expect(options).toMatchObject({ cwd: '/tmp/repo', env });
+      }
+    });
+
     it('takes the PR number from the created URL when the post-create lookup fails', async () => {
       execMock
         .mockRejectedValueOnce({ stderr: 'no pull requests found for branch "feature/x"\n' })
@@ -435,6 +452,18 @@ describe('forge adapters', () => {
       'gh pr merge https://github.com/org/repo/pull/42 --squash --match-head-commit abc1234def',
       expect.objectContaining({ cwd: '/tmp/repo' }),
     );
+  });
+
+  it('runs gh merge and comment with the given trusted git environment (PAN-6735)', async () => {
+    execMock.mockResolvedValue({ stdout: '', stderr: '' });
+    const env = { GIT_DIR: '/project/.git/worktrees/feature-pan-1', GIT_WORK_TREE: '/tmp/repo' };
+    const adapter = getForgeAdapter('github');
+
+    await adapter.mergeReviewArtifact({ forge: 'github', url: 'https://github.com/org/repo/pull/42', cwd: '/tmp/repo', method: 'squash', env });
+    await adapter.commentOnArtifact({ forge: 'github', url: 'https://github.com/org/repo/pull/42', cwd: '/tmp/repo', body: 'hi', env });
+
+    expect(execMock).toHaveBeenCalledWith(expect.stringMatching(/^gh pr merge /), expect.objectContaining({ cwd: '/tmp/repo', env }));
+    expect(execMock).toHaveBeenCalledWith(expect.stringMatching(/^gh pr comment /), expect.objectContaining({ cwd: '/tmp/repo', env }));
   });
 
   it('refuses a pin that is not a commit SHA (#3983)', async () => {

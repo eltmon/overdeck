@@ -259,8 +259,10 @@ export interface PolyrepoRepoContribution {
   /** Configured merge order for this repo within the project. */
   mergeOrder: number;
   /**
-   * PAN-5786: the head the review approved for this repo. UAT assembly merges
-   * this commit, never whatever the branch points at by then.
+   * PAN-5786: the head the review approved for this repo, or (PAN-5926) the
+   * pushed head when it is that head plus only bookkeeping-only commits and
+   * clean merges of the target. UAT assembly merges this commit, never
+   * whatever the branch points at by then.
    */
   reviewedSha?: string;
 }

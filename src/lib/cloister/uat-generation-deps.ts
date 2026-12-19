@@ -19,6 +19,7 @@ import {
   listUatGenerations,
   updateUatGeneration,
 } from '../overdeck/merge-sync.js';
+import { deleteLocalBranch } from '../git/branch-delete.js';
 import { isBookkeepingOnlyMove, parseGitPathList } from './bookkeeping-paths.js';
 import type { GenerationGitDeps, GenerationStorePort } from './uat-generation-engine.js';
 import type { PolyrepoRepoGit } from './uat-polyrepo-engine.js';
@@ -50,7 +51,6 @@ const runCleanupGit = (args: string[], cwd: string) =>
  */
 export const ALREADY_GONE = {
   worktree: /^fatal: '.*' is not a working tree$/m,
-  localBranch: /branch '.*' not found/i,
   remoteBranch: /remote ref does not exist/i,
 } as const;
 
@@ -75,6 +75,25 @@ export async function removeOrAlreadyGone(
     const detail = (stderr.trim().split('\n').pop() || (typeof e.message === 'string' ? e.message : String(err))).trim();
     throw new Error(`git ${args.join(' ')} failed${e.killed === true ? ' (timed out)' : ''}: ${detail}`);
   }
+}
+
+/**
+ * PAN-6734: delete a local generation branch without `git branch -D`, which replaces the
+ * repository's shared config file. An absent branch is already gone; a branch a worktree still
+ * has checked out rejects, as `branch -D` did, so the next tick retries.
+ */
+export async function deleteLocalBranchOrGone(
+  repoPath: string,
+  branch: string,
+  remove: typeof deleteLocalBranch = deleteLocalBranch,
+): Promise<void> {
+  let outcome: Awaited<ReturnType<typeof deleteLocalBranch>>;
+  try {
+    outcome = await remove(repoPath, branch, { force: true });
+  } catch (err) {
+    throw new Error(`deleting local branch ${branch} failed: ${err instanceof Error ? err.message.split('\n')[0] : String(err)}`);
+  }
+  if (outcome === 'checked-out') throw new Error(`deleting local branch ${branch} failed: a worktree has it checked out`);
 }
 
 /** A full or abbreviated commit SHA — the only base a git range may be built from. */
@@ -175,7 +194,7 @@ export function buildUatGenerationGitDeps(
       // name crashed mid-build (names are collision-checked) — reclaim it.
       await runGit(['worktree', 'remove', '--force', worktreePath], projectRoot).catch(() => {});
       await runGit(['worktree', 'prune'], projectRoot).catch(() => {});
-      await runGit(['worktree', 'add', '-B', safeBranch, worktreePath, originTarget], projectRoot);
+      await runGit(['worktree', 'add', '--no-track', '-B', safeBranch, worktreePath, originTarget], projectRoot);
     },
 
     branchHeadSha: async (branch) => {
@@ -254,7 +273,9 @@ export function buildUatGenerationGitDeps(
     },
 
     push: async (branchName) => {
-      await runGit(['push', '-u', '--force-with-lease', 'origin', safeBranchName(branchName, 'uat')], worktreePath);
+      // No `-u` (PAN-6734): it replaces the shared config file, and nothing reads this branch's
+      // upstream. `--force-with-lease` leases against origin's remote-tracking ref, not the upstream.
+      await runGit(['push', '--force-with-lease', 'origin', safeBranchName(branchName, 'uat')], worktreePath);
     },
 
     /**
@@ -390,7 +411,7 @@ export function buildPolyrepoGitDeps(
           resetGenerationTo: async (sha) => {
             if (!/^[0-9a-f]{7,40}$/i.test(sha)) throw new Error(`unsafe rollback sha: ${sha}`);
             if (!generationBranch) throw new Error('rollback before createWorktree');
-            await runGit(['checkout', '-B', generationBranch, sha], worktreePath);
+            await runGit(['checkout', '--no-track', '-B', generationBranch, sha], worktreePath);
           },
         };
         return [repo.repoKey, git] as const;
@@ -453,7 +474,7 @@ export function buildPolyrepoCleanupGit(
 
   const deleteBranchIn = async (repoPath: string, branchName: string) => {
     const safeBranch = safeBranchName(branchName, 'uat');
-    await removeOrAlreadyGone(['branch', '-D', safeBranch], repoPath, ALREADY_GONE.localBranch);
+    await deleteLocalBranchOrGone(repoPath, safeBranch);
     await removeOrAlreadyGone(['push', 'origin', '--delete', safeBranch], repoPath, ALREADY_GONE.remoteBranch);
   };
 
@@ -519,7 +540,7 @@ export function buildUatGenerationCleanupGit(projectRoot: string): {
     },
     deleteBranch: async (branchName) => {
       const safeBranch = safeBranchName(branchName, 'uat');
-      await removeOrAlreadyGone(['branch', '-D', safeBranch], projectRoot, ALREADY_GONE.localBranch);
+      await deleteLocalBranchOrGone(projectRoot, safeBranch);
       await removeOrAlreadyGone(['push', 'origin', '--delete', safeBranch], projectRoot, ALREADY_GONE.remoteBranch);
     },
   };

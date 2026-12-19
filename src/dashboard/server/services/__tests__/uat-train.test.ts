@@ -55,6 +55,14 @@ const mocks = vi.hoisted(() => ({
   orderPolyrepoQueue: vi.fn(),
   listProjectsSync: vi.fn(),
   readOpenRepoPullRequests: vi.fn(),
+  gitHubOnlyContributions: vi.fn((): unknown[] | null => null),
+  gitHubOnlyMemberRefusal: vi.fn(async (): Promise<string | null> => null),
+}));
+
+// PAN-5641: the GitHub-only member check has its own tests (uat-promote-github-members.test.ts).
+vi.mock('../uat-promote-github-members.js', () => ({
+  gitHubOnlyContributions: mocks.gitHubOnlyContributions,
+  gitHubOnlyMemberRefusal: mocks.gitHubOnlyMemberRefusal,
 }));
 
 // PAN-5786: the reviewed-heads checks have their own tests (uat-reviewed-heads.test.ts); here
@@ -793,6 +801,8 @@ describe('postUatGenerationPromotePayload', () => {
     mocks.buildUatPromoteGitDeps.mockReturnValue({ git: 'deps' });
     mocks.buildUatGenerationStore.mockReturnValue({ listChain: vi.fn(), update: vi.fn() });
     mocks.memberReviewedHeadsRefusal.mockResolvedValue(null);
+    mocks.gitHubOnlyContributions.mockReturnValue(null);
+    mocks.gitHubOnlyMemberRefusal.mockResolvedValue(null);
   });
 
   // PAN-3917: promotion used to stamp a verification verdict onto every
@@ -881,6 +891,62 @@ describe('postUatGenerationPromotePayload', () => {
     expect(eligibility?.('MIN-2')).toEqual({ eligible: false, reason: 'is not ready to merge: one of its member-repo PRs or MRs is not ready' });
   });
 
+  // PAN-5641: the gate cannot see a GitHub member PR of a Linear-tracked
+  // polyrepo project, so it reads such a member as having no PR at all.
+  it('a polyrepo member whose contributions are all on GitHub is judged per contribution', async () => {
+    mocks.findProjectByPath.mockReturnValue({ name: 'myn', path: '/myn', workspace: { type: 'polyrepo' } });
+    mocks.getUatGeneration.mockReturnValue({ status: 'ready', members: [{ issueId: 'MIN-1' }, { issueId: 'MIN-2' }], repos: [] });
+    mocks.evaluateIssueMergeGate.mockResolvedValue({ ready: false, reason: 'no pull request for this issue', facts: { exists: false } });
+    mocks.listReadyIssuesForProject.mockResolvedValue([{ issueId: 'MIN-1' }, { issueId: 'MIN-2' }]);
+    const contributions = [{ repo: { repoKey: 'skills' }, branch: 'feature/min-1', headSha: 's1' }];
+    mocks.gitHubOnlyContributions.mockReturnValue(contributions);
+    mocks.gitHubOnlyMemberRefusal.mockImplementation(async (issueId: string) => (issueId === 'MIN-2' ? 'skills: PR is not approved' : null));
+    let eligibility: ((issueId: string) => { eligible: boolean; reason?: string }) | undefined;
+    mocks.promoteUatGeneration.mockImplementation(async (_name: string, _root: string, deps: { memberEligibility: typeof eligibility }) => {
+      eligibility = deps.memberEligibility;
+      return { success: false, reason: 'member-not-ready', message: 'x' };
+    });
+
+    await postUatGenerationPromotePayload('uat/min-dune-1219', vi.fn());
+
+    expect(mocks.gitHubOnlyMemberRefusal).toHaveBeenCalledWith('MIN-1', contributions);
+    expect(eligibility?.('MIN-1')).toEqual({ eligible: true });
+    expect(eligibility?.('MIN-2')).toEqual({ eligible: false, reason: 'is not ready to merge: skills: PR is not approved' });
+  });
+
+  it("keeps the gate's refusal for a GitLab contribution, a failed gate read, and a monorepo member", async () => {
+    let eligibility: ((issueId: string) => { eligible: boolean; reason?: string }) | undefined;
+    mocks.promoteUatGeneration.mockImplementation(async (_name: string, _root: string, deps: { memberEligibility: typeof eligibility }) => {
+      eligibility = deps.memberEligibility;
+      return { success: false, reason: 'member-not-ready', message: 'x' };
+    });
+    mocks.findProjectByPath.mockReturnValue({ name: 'myn', path: '/myn', workspace: { type: 'polyrepo' } });
+    mocks.getUatGeneration.mockReturnValue({ status: 'ready', members: [{ issueId: 'MIN-1' }], repos: [] });
+    mocks.listReadyIssuesForProject.mockResolvedValue([{ issueId: 'MIN-1' }]);
+
+    // Not every contribution is in a GitHub member repo.
+    mocks.evaluateIssueMergeGate.mockResolvedValue({ ready: false, reason: 'no pull request for this issue', facts: { exists: false } });
+    mocks.gitHubOnlyContributions.mockReturnValue(null);
+    await postUatGenerationPromotePayload('uat/min-dune-1219', vi.fn());
+    expect(eligibility?.('MIN-1')).toEqual({ eligible: false, reason: 'is not ready to merge: no pull request for this issue' });
+
+    // The gate's read failed.
+    mocks.gitHubOnlyContributions.mockClear();
+    mocks.evaluateIssueMergeGate.mockResolvedValue({ ready: false, reason: 'glab: HTTP 429', facts: { exists: false, error: 'glab: HTTP 429' } });
+    await postUatGenerationPromotePayload('uat/min-dune-1219', vi.fn());
+    expect(mocks.gitHubOnlyContributions).not.toHaveBeenCalled();
+    expect(eligibility?.('MIN-1')).toEqual({ eligible: false, reason: 'is not ready to merge: glab: HTTP 429' });
+
+    // A monorepo member with no PR.
+    mocks.findProjectByPath.mockReturnValue({ name: 'overdeck', path: '/overdeck' });
+    mocks.getUatGeneration.mockReturnValue({ status: 'ready', members: [{ issueId: 'PAN-1' }] });
+    mocks.evaluateIssueMergeGate.mockResolvedValue({ ready: false, reason: 'no pull request for this issue', facts: { exists: false } });
+    await postUatGenerationPromotePayload('uat/pan-cobalt-0703', vi.fn());
+    expect(mocks.gitHubOnlyContributions).not.toHaveBeenCalled();
+    expect(mocks.gitHubOnlyMemberRefusal).not.toHaveBeenCalled();
+    expect(eligibility?.('PAN-1')).toEqual({ eligible: false, reason: 'is not ready to merge: no pull request for this issue' });
+  });
+
   // PAN-5786: a polyrepo member lands only at the heads its review approved.
   it('a polyrepo member that moved after approval is refused with the re-review reason; the others stay eligible', async () => {
     mocks.findProjectByPath.mockReturnValue({ name: 'myn', path: '/myn', workspace: { type: 'polyrepo' } });
@@ -902,6 +968,25 @@ describe('postUatGenerationPromotePayload', () => {
     expect(mocks.memberReviewedHeadsRefusal).toHaveBeenCalledWith(members[0]);
     expect(eligibility?.('MIN-1')).toEqual({ eligible: true });
     expect(eligibility?.('MIN-2')).toEqual({ eligible: false, reason: 'needs re-review: api moved after approval (the batch merged 333333333333, the review approved 111111111111)' });
+  });
+
+  // PAN-5926: the reviewed-heads check runs git; a check that fails reads as unreadable, never eligible.
+  it('a polyrepo member whose reviewed heads cannot be checked is refused as unreadable', async () => {
+    mocks.findProjectByPath.mockReturnValue({ name: 'myn', path: '/myn', workspace: { type: 'polyrepo' } });
+    const members = [{ issueId: 'MIN-1', repos: [] }];
+    mocks.getUatGeneration.mockReturnValue({ status: 'ready', members, repos: [] });
+    mocks.evaluateIssueMergeGate.mockResolvedValue({ ready: true });
+    mocks.listReadyIssuesForProject.mockResolvedValue([{ issueId: 'MIN-1' }]);
+    mocks.memberReviewedHeadsRefusal.mockRejectedValue(new Error('[uat-train] MIN-1: api at 555555555555 could not be checked'));
+    let eligibility: ((issueId: string) => { eligible: boolean; reason?: string }) | undefined;
+    mocks.promoteUatGeneration.mockImplementation(async (_name: string, _root: string, deps: { memberEligibility: typeof eligibility }) => {
+      eligibility = deps.memberEligibility;
+      return { success: false, reason: 'member-not-ready', message: 'x' };
+    });
+
+    await postUatGenerationPromotePayload('uat/min-dune-1219', vi.fn());
+
+    expect(eligibility?.('MIN-1')).toEqual({ eligible: false, reason: 'state could not be read ([uat-train] MIN-1: api at 555555555555 could not be checked)' });
   });
 
   // PAN-5995: a partially promoted batch's members read as merged, so the

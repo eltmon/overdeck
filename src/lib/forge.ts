@@ -77,6 +77,11 @@ export interface CreateReviewArtifactInput {
   targetBranch: string;
   cwd?: string;
   repository?: string;
+  /**
+   * PAN-6702: the environment for `gh`/`glab`, which run git in `cwd`: an issue workspace's trusted
+   * git environment (`trustedGitEnv`), so the CLI never reads the workspace's `.git` file.
+   */
+  env?: NodeJS.ProcessEnv;
 }
 
 export interface CreateReviewArtifactResult extends ReviewArtifactRef {
@@ -132,6 +137,8 @@ export interface MergeReviewArtifactInput extends ReviewArtifactRef {
    * in `readMergeReadiness` and in the merge's own wait.
    */
   requirePipelineRun?: boolean;
+  /** PAN-6735: the environment for `gh`/`glab` (`CreateReviewArtifactInput.env`). */
+  env?: NodeJS.ProcessEnv;
 }
 
 /** The pinned head as a CLI-safe SHA, or null when none was asked for. */
@@ -147,17 +154,23 @@ export interface CommentOnArtifactInput extends ReviewArtifactRef {
   body: string;
   cwd?: string;
   repository?: string;
+  /** PAN-6735: the environment for `gh`/`glab` (`CreateReviewArtifactInput.env`). */
+  env?: NodeJS.ProcessEnv;
 }
 
 export interface ApproveReviewArtifactInput extends ReviewArtifactRef {
   cwd?: string;
   repository?: string;
+  /** PAN-6735: the environment for `gh`/`glab` (`CreateReviewArtifactInput.env`). */
+  env?: NodeJS.ProcessEnv;
 }
 
 export interface DiscoverArtifactInput {
   sourceBranch: string;
   cwd?: string;
   repository?: string;
+  /** PAN-6772: the environment for `gh`/`glab` (`CreateReviewArtifactInput.env`). */
+  env?: NodeJS.ProcessEnv;
 }
 
 export interface FindMergedArtifactInput extends DiscoverArtifactInput {
@@ -206,8 +219,8 @@ function buildGitLabReviewTarget(input: Pick<MergeReviewArtifactInput | CommentO
   return input.id || input.url || '';
 }
 
-function gitLabMrTarget(input: ReviewArtifactRef & { cwd?: string; repository?: string }) {
-  return { target: buildGitLabReviewTarget(input), cwd: input.cwd, repository: input.repository };
+function gitLabMrTarget(input: ReviewArtifactRef & { cwd?: string; repository?: string; env?: NodeJS.ProcessEnv }) {
+  return { target: buildGitLabReviewTarget(input), cwd: input.cwd, repository: input.repository, ...(input.env ? { env: input.env } : {}) };
 }
 
 function parseRepository(repository: string | undefined): { owner: string; repo: string } | null {
@@ -218,7 +231,8 @@ function parseRepository(repository: string | undefined): { owner: string; repo:
 async function getExistingGitHubArtifact(
   branchName: string,
   cwd?: string,
-  repository?: string
+  repository?: string,
+  env?: NodeJS.ProcessEnv,
 ): Promise<CreateReviewArtifactResult | null> {
   const parsedRepo = parseRepository(repository);
   if (parsedRepo && await appCoversRepo(parsedRepo.owner, parsedRepo.repo)) {
@@ -240,7 +254,7 @@ async function getExistingGitHubArtifact(
   try {
     ({ stdout } = await execAsync(
       `gh pr view ${branchName}${buildRepositoryFlag(repository)} --json url,number,state`,
-      { cwd, encoding: 'utf-8', timeout: FORGE_OBSERVATION_TIMEOUT_MS },
+      { cwd, encoding: 'utf-8', timeout: FORGE_OBSERVATION_TIMEOUT_MS, ...(env ? { env } : {}) },
     ));
   } catch (err: any) {
     const stderr = String(err?.stderr ?? '');
@@ -265,14 +279,15 @@ async function getExistingGitHubArtifact(
 async function getExistingGitLabArtifact(
   branchName: string,
   cwd?: string,
-  repository?: string
+  repository?: string,
+  env?: NodeJS.ProcessEnv,
 ): Promise<CreateReviewArtifactResult | null> {
   // PAN-4263: a glab failure is not "no MR"; absence is an empty list.
   let stdout: string;
   try {
     ({ stdout } = await execAsync(
       `glab mr list --source-branch ${branchName}${buildRepositoryFlag(repository)} --output json`,
-      { cwd, encoding: 'utf-8', timeout: FORGE_OBSERVATION_TIMEOUT_MS },
+      { cwd, encoding: 'utf-8', timeout: FORGE_OBSERVATION_TIMEOUT_MS, ...(env ? { env } : {}) },
     ));
   } catch (err: any) {
     if (err?.killed) throw new Error(`glab mr list timed out after ${FORGE_OBSERVATION_TIMEOUT_MS}ms`);
@@ -366,7 +381,7 @@ async function findMergedGitHubArtifact(
     const target = input.artifactUrl || input.artifactId!;
     const { stdout } = await execAsync(
       `gh pr view ${target}${buildRepositoryFlag(input.repository)} --json url,number,state,mergedAt,headRefOid,baseRefName,headRefName,mergeCommit,isCrossRepository`,
-      { cwd: input.cwd, encoding: 'utf-8', timeout: FORGE_OBSERVATION_TIMEOUT_MS },
+      { cwd: input.cwd, encoding: 'utf-8', timeout: FORGE_OBSERVATION_TIMEOUT_MS, ...(input.env ? { env: input.env } : {}) },
     );
     const pr = JSON.parse(stdout.trim()) as GhMergedPr;
     if (!pr.mergedAt || !matchesCurrentArtifact(input, {
@@ -382,7 +397,7 @@ async function findMergedGitHubArtifact(
 
   const { stdout } = await execAsync(
     `gh pr list --state merged --head ${input.sourceBranch}${buildRepositoryFlag(input.repository)} --json url,number,mergedAt,headRefOid,baseRefName,headRefName,mergeCommit,isCrossRepository`,
-    { cwd: input.cwd, encoding: 'utf-8', timeout: FORGE_OBSERVATION_TIMEOUT_MS },
+    { cwd: input.cwd, encoding: 'utf-8', timeout: FORGE_OBSERVATION_TIMEOUT_MS, ...(input.env ? { env: input.env } : {}) },
   );
   const parsed = JSON.parse(stdout.trim() || '[]') as GhMergedPr[];
   // PAN-5964: `--head` also matches a fork's branch of the same name.
@@ -413,6 +428,7 @@ async function findMergedGitLabArtifact(
     cwd: input.cwd,
     encoding: 'utf-8',
     timeout: FORGE_OBSERVATION_TIMEOUT_MS,
+    ...(input.env ? { env: input.env } : {}),
   });
   const artifacts = (target ? [JSON.parse(stdout.trim())] : JSON.parse(stdout.trim() || '[]')) as GlabMergedMr[];
   // PAN-5990: a fork's MR can share the branch name, as with GitHub; a listed
@@ -466,18 +482,18 @@ const githubForgeAdapter: ForgeAdapter = {
   forge: 'github',
 
   async createReviewArtifact(input) {
-    const existing = await getExistingGitHubArtifact(input.sourceBranch, input.cwd, input.repository);
+    const existing = await getExistingGitHubArtifact(input.sourceBranch, input.cwd, input.repository, input.env);
     if (existing) return existing;
 
     return withBodyFile(input.body, 'pan-gh-pr-body', async (bodyFile) => {
       const bodyFlag = bodyFile ? ` --body-file "${bodyFile}"` : '';
       const { stdout } = await execAsync(
         `gh pr create --head ${input.sourceBranch} --base ${input.targetBranch} --title "$PAN_PR_TITLE"${bodyFlag}${buildRepositoryFlag(input.repository)}`,
-        { cwd: input.cwd, encoding: 'utf-8', env: { ...process.env, PAN_PR_TITLE: input.title }, shell: '/bin/bash' }
+        { cwd: input.cwd, encoding: 'utf-8', env: { ...(input.env ?? process.env), PAN_PR_TITLE: input.title }, shell: '/bin/bash' }
       );
       const url = stdout.trim().split('\n').pop()?.trim() || stdout.trim();
       // The PR exists now; a failed follow-up lookup must not lose it (PAN-4263).
-      const created = await getExistingGitHubArtifact(input.sourceBranch, input.cwd, input.repository)
+      const created = await getExistingGitHubArtifact(input.sourceBranch, input.cwd, input.repository, input.env)
         .catch(() => null);
       const parsedNumber = parseArtifactRef(url)?.number;
       return {
@@ -503,7 +519,7 @@ const githubForgeAdapter: ForgeAdapter = {
         console.log(`[forge] gh pr merge: executing ${method} merge for ${target}`);
         await execAsync(
           `gh pr merge ${target}${buildRepositoryFlag(input.repository)} --${method}${pin ? ` --match-head-commit ${pin}` : ''}`,
-          { cwd: input.cwd, encoding: 'utf-8' }
+          { cwd: input.cwd, encoding: 'utf-8', ...(input.env ? { env: input.env } : {}) }
         );
         console.log(`[forge] gh pr merge: completed successfully for ${target}`);
         return;
@@ -598,7 +614,7 @@ const githubForgeAdapter: ForgeAdapter = {
   async cancelAutoMerge(input) {
     const { stdout } = await execAsync(
       `gh pr view ${buildGitHubReviewTarget(input)}${buildRepositoryFlag(input.repository)} --json state,mergedAt`,
-      { cwd: input.cwd, encoding: 'utf-8', timeout: FORGE_OBSERVATION_TIMEOUT_MS },
+      { cwd: input.cwd, encoding: 'utf-8', timeout: FORGE_OBSERVATION_TIMEOUT_MS, ...(input.env ? { env: input.env } : {}) },
     );
     const pr = JSON.parse(stdout.trim()) as { state?: string; mergedAt?: string | null };
     return pr.mergedAt || (pr.state ?? '').toUpperCase() === 'MERGED' ? 'merged' : 'not-armed';
@@ -610,7 +626,7 @@ const githubForgeAdapter: ForgeAdapter = {
       const bodyFlag = bodyFile ? ` --body-file "${bodyFile}"` : ` --body "${input.body.replace(/"/g, '\\"')}"`;
       await execAsync(
         `gh pr comment ${target}${buildRepositoryFlag(input.repository)}${bodyFlag}`,
-        { cwd: input.cwd, encoding: 'utf-8' }
+        { cwd: input.cwd, encoding: 'utf-8', ...(input.env ? { env: input.env } : {}) }
       );
     });
   },
@@ -619,12 +635,12 @@ const githubForgeAdapter: ForgeAdapter = {
     const target = buildGitHubReviewTarget(input);
     await execAsync(
       `gh pr review ${target} --approve${buildRepositoryFlag(input.repository)}`,
-      { cwd: input.cwd, encoding: 'utf-8' }
+      { cwd: input.cwd, encoding: 'utf-8', ...(input.env ? { env: input.env } : {}) }
     );
   },
 
   async discoverArtifact(input) {
-    return retryTransientForgeOp(() => getExistingGitHubArtifact(input.sourceBranch, input.cwd, input.repository));
+    return retryTransientForgeOp(() => getExistingGitHubArtifact(input.sourceBranch, input.cwd, input.repository, input.env));
   },
 
   async findMergedArtifact(input) {
@@ -636,7 +652,7 @@ const gitlabForgeAdapter: ForgeAdapter = {
   forge: 'gitlab',
 
   async createReviewArtifact(input) {
-    const existing = await getExistingGitLabArtifact(input.sourceBranch, input.cwd, input.repository);
+    const existing = await getExistingGitLabArtifact(input.sourceBranch, input.cwd, input.repository, input.env);
     if (existing) return existing;
 
     const bodyEnv = input.body ? { PAN_MR_BODY: input.body } : {};
@@ -645,7 +661,7 @@ const gitlabForgeAdapter: ForgeAdapter = {
     try {
       ({ stdout } = await execAsync(
         `glab mr create --source-branch ${input.sourceBranch} --target-branch ${input.targetBranch} --title "$PAN_MR_TITLE"${bodyFlag}${buildRepositoryFlag(input.repository)}`,
-        { cwd: input.cwd, encoding: 'utf-8', env: { ...process.env, ...bodyEnv, PAN_MR_TITLE: input.title }, shell: '/bin/bash' }
+        { cwd: input.cwd, encoding: 'utf-8', env: { ...(input.env ?? process.env), ...bodyEnv, PAN_MR_TITLE: input.title }, shell: '/bin/bash' }
       ));
     } catch (error: any) {
       const message = String(error?.message ?? error);
@@ -654,13 +670,14 @@ const gitlabForgeAdapter: ForgeAdapter = {
           input.sourceBranch,
           input.cwd,
           input.repository,
+          input.env,
         );
         if (existingAfterConflict) return existingAfterConflict;
       }
       throw error;
     }
     const url = stdout.trim().split('\n').pop()?.trim() || stdout.trim();
-    const created = await getExistingGitLabArtifact(input.sourceBranch, input.cwd, input.repository);
+    const created = await getExistingGitLabArtifact(input.sourceBranch, input.cwd, input.repository, input.env);
     return {
       forge: 'gitlab',
       created: true,
@@ -692,7 +709,7 @@ const gitlabForgeAdapter: ForgeAdapter = {
       const bodyFlag = bodyFile ? ` --message-file "${bodyFile}"` : ` --message "${input.body.replace(/"/g, '\\"')}"`;
       await execAsync(
         `glab mr note ${target}${buildRepositoryFlag(input.repository)}${bodyFlag}`,
-        { cwd: input.cwd, encoding: 'utf-8' }
+        { cwd: input.cwd, encoding: 'utf-8', ...(input.env ? { env: input.env } : {}) }
       );
     });
   },
@@ -701,12 +718,12 @@ const gitlabForgeAdapter: ForgeAdapter = {
     const target = buildGitLabReviewTarget(input);
     await execAsync(
       `glab mr approve ${target}${buildRepositoryFlag(input.repository)}`,
-      { cwd: input.cwd, encoding: 'utf-8' }
+      { cwd: input.cwd, encoding: 'utf-8', ...(input.env ? { env: input.env } : {}) }
     );
   },
 
   async discoverArtifact(input) {
-    return retryTransientForgeOp(() => getExistingGitLabArtifact(input.sourceBranch, input.cwd, input.repository));
+    return retryTransientForgeOp(() => getExistingGitLabArtifact(input.sourceBranch, input.cwd, input.repository, input.env));
   },
 
   async findMergedArtifact(input) {

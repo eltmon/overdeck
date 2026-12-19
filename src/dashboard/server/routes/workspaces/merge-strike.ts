@@ -21,6 +21,7 @@ import { CI_PENDING_REASON, type ChecksVerdict, type MergeReadiness } from '../.
 import type { VerificationRunnerOptions } from '../../../../lib/cloister/verification-types.js';
 import type { DerivedIssueState } from '@overdeck/contracts';
 import { rebaseFeatureBranch } from '../../../../lib/cloister/merge-rebase.js';
+import type { GitEnvFor } from '../../../../lib/git/trusted-git-env.js';
 import type { MergeRunPatch, MergeRunPhase } from '../../services/merge-queue-service.js';
 import { agentPushRefusal } from './merge-agent-push.js';
 import { POLYREPO_READY_POLL_MS, POLYREPO_READY_TIMEOUT_MS } from './polyrepo-merge-readiness.js';
@@ -707,17 +708,28 @@ export async function rebaseWithAgentFallback(options: {
    * also be this head rebased and nothing more (`agentPushRefusal`).
    */
   reviewedHead?: string;
+  /** PAN-6735: the trusted git environment of a worktree of the issue's repository (`workspaceGitEnvFor`). */
+  gitEnvFor?: GitEnvFor;
   setStatus: (update: MergeRunPatch) => void;
 }): Promise<RebaseEscalationResult> {
-  const { issueId, workspacePath, branchName, targetBranch, agentId, rebaseMsg, allowFreshStart, liveAgentOnly, expectedHead, reviewedHead, setStatus } = options;
+  const { issueId, workspacePath, branchName, targetBranch, agentId, rebaseMsg, allowFreshStart, liveAgentOnly, expectedHead, reviewedHead, gitEnvFor, setStatus } = options;
   const pinnedHead = expectedHead ?? reviewedHead;
   let serverRebaseReason: string | undefined;
   let conflictFiles: string[] = [];
+  let gitEnv: NodeJS.ProcessEnv | undefined;
+  if (gitEnvFor && existsSync(workspacePath)) {
+    try {
+      gitEnv = await gitEnvFor(workspacePath);
+    } catch (error) {
+      return { success: false, reason: error instanceof Error ? error.message : String(error), conflictFiles: [], retryable: false };
+    }
+  }
+  const inWorkspace = (timeout: number) => ({ cwd: workspacePath, encoding: 'utf-8' as const, timeout, ...(gitEnv ? { env: gitEnv } : {}) });
 
   if (existsSync(workspacePath)) {
     try {
       const result = await Effect.runPromise(rebaseFeatureBranch(
-        workspacePath, branchName, targetBranch, issueId, pinnedHead ? { expectedHead: pinnedHead } : {},
+        workspacePath, branchName, targetBranch, issueId, { ...(pinnedHead ? { expectedHead: pinnedHead } : {}), ...(gitEnvFor ? { gitEnvFor } : {}) },
       ));
       console.log(`[merge] Server-side rebase completed for ${issueId}`);
       return { success: true, newHead: result.newHead };
@@ -745,7 +757,7 @@ export async function rebaseWithAgentFallback(options: {
   // reviewed head. A workspace that moved off it (a commit made after the
   // start check) would have the agent push commits nobody reviewed.
   if (reviewedHead) {
-    const head = (await execAsync('git rev-parse HEAD', { cwd: workspacePath, encoding: 'utf-8', timeout: 10000 }).catch(() => ({ stdout: '' }))).stdout.trim();
+    const head = (await execAsync('git rev-parse HEAD', inWorkspace(10000)).catch(() => ({ stdout: '' }))).stdout.trim();
     if (!sameKnownCommit(head, reviewedHead)) {
       const reason = `Cannot merge: the workspace HEAD moved to ${head ? head.slice(0, 12) : 'unknown'} from the reviewed PR head ${reviewedHead.slice(0, 12)} `
         + `during the merge, so the work agent would push commits nobody reviewed. ${WORKSPACE_REMEDY}`;
@@ -779,7 +791,7 @@ export async function rebaseWithAgentFallback(options: {
     if (!preparation.ok) throw new Error(preparation.error);
     const { stdout: headBefore } = await execAsync(
       `git rev-parse origin/${branchName} 2>/dev/null || echo NONE`,
-      { cwd: workspacePath, encoding: 'utf-8', timeout: 10000 }
+      inWorkspace(10000)
     );
     const timeoutMs = 30 * 60 * 1000;
     const startTime = Date.now();
@@ -788,8 +800,8 @@ export async function rebaseWithAgentFallback(options: {
     while (Date.now() - startTime < timeoutMs) {
       await new Promise(resolve => setTimeout(resolve, 5000));
       try {
-        await execAsync('git fetch origin', { cwd: workspacePath, encoding: 'utf-8', timeout: 15000 });
-        const { stdout: headNow } = await execAsync(`git rev-parse origin/${branchName}`, { cwd: workspacePath, encoding: 'utf-8', timeout: 5000 });
+        await execAsync('git fetch origin', inWorkspace(15000));
+        const { stdout: headNow } = await execAsync(`git rev-parse origin/${branchName}`, inWorkspace(5000));
         if (headNow.trim() !== headBefore.trim()) {
           newHead = headNow.trim();
           console.log(`[merge] Work agent pushed rebased branch for ${issueId} (new HEAD: ${newHead.slice(0, 8)})`);
@@ -807,7 +819,7 @@ export async function rebaseWithAgentFallback(options: {
 
     // PAN-5780: the merge lands this push, so it must be the reviewed head rebased and nothing more.
     if (newHead) {
-      const git: GitRun = args => execAsync(`git ${args}`, { cwd: workspacePath, encoding: 'utf-8', timeout: 30000 });
+      const git: GitRun = args => execAsync(`git ${args}`, inWorkspace(30000));
       const refusal = reviewedHead
         ? await agentPushRefusal(git, { reviewedHead, newHead, targetBranch })
         : `Cannot merge: there is no reviewed head to compare the work agent's push ${newHead.slice(0, 12)} with; merge again`;

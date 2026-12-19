@@ -11,6 +11,8 @@ const roots = vi.hoisted(() => ({ value: [] as WorkspaceRepoRoot[] }));
 vi.mock('../../../../src/lib/project-repos.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../src/lib/project-repos.js')>()),
   resolveWorkspaceRepoRoots: () => roots.value,
+  // PAN-6772: each nested repo is its own registered checkout, so git runs through its git dir.
+  resolveProjectReposForIssue: () => roots.value.map(root => ({ repoKey: root.repoKey, repoPath: root.dir })),
 }));
 
 import {

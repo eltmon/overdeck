@@ -1,0 +1,209 @@
+{
+  "version": "1",
+  "issueId": "PAN-6706",
+  "created": "2026-12-19T04:13:26.967Z",
+  "updated": "2026-12-19T06:22:58.192Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-19T06:22Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-19T06:22:58.192Z"
+    }
+  ],
+  "items": {
+    "explorer-read-at-commit": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6706",
+      "claimedAt": "2026-12-19T04:13:26.967Z",
+      "doneAt": "2026-12-19T04:26:13.307Z"
+    },
+    "explorer-read-at-commit.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:26:13.307Z"
+    },
+    "explorer-read-at-commit.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:26:13.307Z"
+    },
+    "explorer-read-at-commit.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:26:13.307Z"
+    },
+    "explorer-read-at-commit.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:26:13.307Z"
+    },
+    "code-pane-ref-spec": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6706",
+      "claimedAt": "2026-12-19T04:26:35.187Z",
+      "doneAt": "2026-12-19T04:31:20.081Z"
+    },
+    "code-pane-ref-spec.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:31:20.081Z"
+    },
+    "code-pane-ref-spec.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:31:20.081Z"
+    },
+    "code-pane-ref-spec.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:31:20.081Z"
+    },
+    "code-pane-ref-spec.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:31:20.081Z"
+    },
+    "code-pane-header-commit": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6706",
+      "claimedAt": "2026-12-19T04:31:40.078Z",
+      "doneAt": "2026-12-19T04:34:16.793Z"
+    },
+    "code-pane-header-commit.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:34:16.793Z"
+    },
+    "code-pane-header-commit.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:34:16.793Z"
+    },
+    "ref-pane-isolation": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6706",
+      "claimedAt": "2026-12-19T04:34:25.864Z",
+      "doneAt": "2026-12-19T04:38:35.196Z"
+    },
+    "ref-pane-isolation.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:38:35.196Z"
+    },
+    "ref-pane-isolation.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:38:35.196Z"
+    },
+    "ref-pane-isolation.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:38:35.196Z"
+    },
+    "pane-url-spec-ref": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6706",
+      "claimedAt": "2026-12-19T04:38:44.575Z",
+      "doneAt": "2026-12-19T04:41:38.679Z"
+    },
+    "pane-url-spec-ref.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:41:38.679Z"
+    },
+    "pane-url-spec-ref.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:41:38.679Z"
+    },
+    "pane-url-spec-ref.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:41:38.679Z"
+    },
+    "code-at-ref-pane": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6706",
+      "claimedAt": "2026-12-19T04:41:47.978Z",
+      "doneAt": "2026-12-19T04:53:40.973Z"
+    },
+    "code-at-ref-pane.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:53:40.973Z"
+    },
+    "code-at-ref-pane.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:53:40.973Z"
+    },
+    "code-at-ref-pane.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:53:40.973Z"
+    },
+    "code-at-ref-pane.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:53:40.973Z"
+    },
+    "code-at-ref-pane.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:53:40.973Z"
+    },
+    "ref-notice-link-commit": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6706",
+      "claimedAt": "2026-12-19T04:53:54.817Z",
+      "doneAt": "2026-12-19T04:58:47.283Z"
+    },
+    "ref-notice-link-commit.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:58:47.283Z"
+    },
+    "ref-notice-link-commit.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:58:47.283Z"
+    },
+    "ref-notice-link-commit.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:58:47.283Z"
+    },
+    "ref-notice-view-action": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6706",
+      "claimedAt": "2026-12-19T04:59:01.016Z",
+      "doneAt": "2026-12-19T05:38:46.321Z"
+    },
+    "ref-notice-view-action.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:07:07.511Z"
+    },
+    "ref-notice-view-action.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:07:07.511Z"
+    },
+    "ref-notice-view-action.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:07:07.511Z"
+    },
+    "docs-view-at-ref": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6706",
+      "claimedAt": "2026-12-19T05:07:15.304Z",
+      "doneAt": "2026-12-19T05:10:39.139Z"
+    },
+    "docs-view-at-ref.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:10:39.139Z"
+    },
+    "docs-view-at-ref.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:10:39.139Z"
+    },
+    "docs-view-at-ref.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:10:39.139Z"
+    },
+    "docs-view-at-ref.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:10:39.139Z"
+    },
+    "ref-notice-view-action.ac4": {
+      "status": "cancelled"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-19T06:22:58Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6706\n\n# Review — PAN-6706\n## Verdict: CHANGES REQUESTED — \"View at <ref>\" always fails in polyrepo sub-repos with a false \"This checkout doesn't have commit\" message\n\n## Context\n- Run ID: agent-pan-6706-review-f4b805c6\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6706/.pan/review/agent-pan-6706-review-f4b805c6/context.json\n- Branch / workspace: feature/pan-6706 / /home/eltmon/Projects/overdeck/workspaces/feature-pan-6706\n- PR: https://github.com/eltmon/overdeck/pull/6784\n- HEAD reviewed: f4b805c683851c8d58606b7f73e1381166888384\n- Base / prior cycle SHA: merge-base 236524d16fef9fc8a5bf1e7f9c0e9decad267ca6 (origin/main); no prior review cycle\n\n## Blocking Findings\n\n### [correctness] \"View at\" reads the commit in the wrong repository for a polyrepo sub-repo file — `src/dashboard/server/services/explorer/read.ts:169`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope. The PR adds `linkCommit` to every `changed` notice (`ui-open-repo.ts:175`) and a View action that reads it through the explorer root. The portable-link flow it extends already supports a project's `repos[]` entries, so the action is offered there and cannot work. The PRD does not mention polyrepo, so no requirement excludes it.\n- Trigger and changed-code connection:\n  1. `locateRepoLink` matches a link against each `project.repos[]` entry at `join(project.path, r.path)` (`ui-open-repo.ts:115-121`), or `workspaces/<name>/<repoName>` (`:152`). `checkLinkRef` then runs in that nested repo and returns `state: 'changed'` with `linkCommit`.\n  2. `routes/ui-open.ts` resolves the explorer root with `resolvePathRoot` (`packages/contracts/src/path-root.ts:99-116`). A file under `project.path/<repo>` gets `project:<key>` (absPath = `project.path`). A file under `workspaces/feature-x/<repo>` gets `issue:X` (absPath = the workspace wrapper). `relPath` is then `<repo>/<file>`.\n  3. `openPathInDeck` offers \"View at\" and calls `openCodePane(..., { ref: linkCommit })`. `CodeAtRefPane` calls `readFile(rootId, '<repo>/<file>', sha)`, which runs `git rev-parse --verify <sha>^{commit}` with cwd = the wrapper. The sub-repo's commit is not in the wrapper's object store, or the wrapper is not a git repo at all.\n- Expected / observed / impact: Expected: the tab shows the file as it was at the linked commit, or no View action is offered. Observed: the tab always shows \"Couldn't open file — This checkout doesn't have commit <short>.\" That message is false: the checkout has the commit, and the toast had just found it there. Every changed-file portable link into a polyrepo sub-repo shows a button that never works and gives a wrong diagnosis, which points the user at a pointless `git fetch` (the docs added in this PR say to fetch).\n- Evidence: a service-level reproduction with the real `checkLinkRef` and `readFile`, run through `npx tsx`, script at /home/eltmon/.overdeck/tmp/claude-1000/s/787098845479/scratchpad/poly/repro.mts. The fixture is a wrapper dir with a nested repo `sub/`, where `a.txt` is alpha in commit 1 and beta in commit 2. Two cases were run: the wrapper not a git repo, and the wrapper its own git repo. Both gave:\n  - `checkLinkRef(sub, 'a.txt', first)` → `{\"state\":\"changed\",\"linkCommit\":\"cb8520f…\"}`\n  - `readFile({absPath: wrapper}, 'sub/a.txt', {ref: first})` → `REF_NOT_FOUND \"This checkout doesn't have commit cb8520f\"`\n\n  Limitation: the route-to-root mapping was traced statically (`resolvePathRoot`, `resolveProjectRoot`), not driven through `/api/ui/open` in a browser.\n- Fix: run the committed read in the repository that owns the path. One way: resolve `git rev-parse --show-toplevel` from the nearest existing directory of `abs`, and read `<sha>:<path relative to that toplevel>` there. This also applies to `ref: 'HEAD'`. The other way: omit `linkCommit` in `routes/ui-open.ts` when `repoLink.checkout.dir` is not the explorer root's own repo, so no action is offered. Add a read.test.ts or ui-open test with a nested-repo fixture.\n\n## Non-blocking Findings\n\n### [correctness] A working-copy rename rewrites an open commit tab's path and drops its \"@ <short>\" label — `src/dashboard/frontend/src/components/explorer/actions/useExplorerActions.ts:136`\n- Severity: ~\n- Classification / requirement scope: implementation defect (a missed match site); in_pr_scope.\n- Trigger and changed-code connection: `applyMove` rewrites every code pane on the root whose `explorerPath` is at or under the renamed path, and sets `label: codePaneLabel(next)`. It does not skip panes with `explorerRef`. A commit tab is on a writable root in two cases: a portable link that resolves into a workspace checkout (`issue:` root), or an edit-workspace switch (AC 9 moves it there deliberately). Renaming that file, or a parent folder, in the tree triggers it.\n- Expected / observed / impact: Expected: the commit tab stays pinned to the path as it was at the commit. Observed: its path becomes the new name, the label loses \" @ <short>\", the `CodePaneSlot` key changes, and the pane re-reads the new path at the commit, so it shows \"<new path> doesn't exist at <short>.\" No data is lost because the tab is read-only, and closing it and opening the link again restores it.\n- Evidence: a static trace of `useExplorerActions.ts:121-141` and the `CodePaneSlot.tsx` key. Not reproduced in a browser.\n- Fix: skip panes with `explorerRef` in that loop, and add a case to the rename tests.\n\n### Stub-UI scanner finding — `CodeAtRefPane.tsx:137` (`onChange={() => {}}`): not a stub\nThe flagged handler is `MonacoCodeEditor`'s `onChange` on an editor mounted `readOnly`, so no user edit can fire it. The other no-op handlers in the file belong to controls that are never rendered:\n- `onView` belongs to the Edit/Preview tablist, which `CodePaneHeader` renders only when `previewable` is true (`false` is passed).\n- `onKeepOpen` renders only when `preview` is true (`false` is passed).\n- `onSaveShortcut` has nothing to save, by design (non-goal 3).\n\nNo visible control has a dead handler, so this is a false positive.\n\n### Minor notes\n- `GIT_NO_LAZY_FETCH` now also applies to `ref: 'HEAD'` reads (ChangesView), because HEAD and commit reads share `readCommittedFile`. The PRD intends this (NFR-2, and the work-item text at draft line 174 merges NO_LAZY_FETCH into the shared helper). In a partial clone missing a HEAD blob, git ≥ 2.44 now gives the Changes view an empty HEAD side instead of fetching. This is advisory only.\n- `readCommittedFile` adds one `git cat-file -t` spawn to every committed read. The cost is bounded; advisory only.\n- For `ref: 'HEAD'` on a directory path, the old code returned the tree listing as text and the new code returns empty text. No caller reads a folder at HEAD. The empty answer for absent paths is unchanged (non-goal 6).\n- A gitlink (submodule) path at a commit reports \"doesn't exist at\", which is slightly imprecise.\n- Pre-existing: polyrepo `ref: 'HEAD'` reads (ChangesView) also run in the wrapper, so they have the same wrong-repo problem as the blocker. The blocker's fix (reading in the owning repo) would cover it too.\n\n### CodeRabbit / Semgrep\nThe manifest has no CodeRabbit findings; its check reports \"Review rate limited\". Semgrep status is absent.\n\n## Coverage\n\n### Changed-file ledger\n| File | Status |\n| --- | --- |\n| src/dashboard/server/services/explorer/git-exec.ts | Reviewed. `env` is merged after the defaults, and only internal callers pass it. |\n| src/dashboard/server/services/explorer/read.ts | Reviewed. Ref validation, REF_NOT_FOUND, blob check, NOT_FOUND message and the unchanged HEAD empty answer are correct. No injection: the rev is HEAD or a hex id that git resolved, and `rel` passes `resolveInsideRoot`, which allows paths absent on disk. Blocking: wrong repo for nested repos. |\n| src/dashboard/server/services/ui-open-repo.ts | Reviewed. `linkCommit` is set only on `changed`. |\n| src/dashboard/server/ws-rpc-explorer.ts, routes/ui-open.ts, services/explorer/roots.ts, contracts path-root.ts (unchanged callers) | Traced: ref pass-through, schema decode, and root resolution. |\n| packages/contracts/src/explorer.ts, ui-commands.ts | Reviewed. |\n| frontend Stage/PaneBar.tsx, paneWindows/PaneWindowInbox.tsx, openPaneWindow.ts, paneUrlSpec.ts | Reviewed. Panes persist whole to localStorage (`panesStore.ts` `persist`). Pop-out and dock-back go through `RESTORABLE_FIELDS`, which includes `explorerRef`. No field list drops it. |\n| frontend explorer/code/CodeAtRefPane.tsx, CodePane.tsx, CodePaneSlot.tsx, CodePaneHeader.tsx, MonacoCodeEditor.tsx, model-uri.ts, ChangesView.tsx | Reviewed. `codeModelUri` has two consumers, and no code parses the URI. |\n| frontend explorer/code/preview-navigation.ts, edit/edit-workspace-switch.ts, explorer-rpc.ts, openCodePane.ts, lib/panesStore.ts, lib/uiCommands/openPathInDeck.ts | Reviewed. One match site, the rename path in useExplorerActions, is missed (advisory). |\n| All 15 test files | Read the contracts explorer, CodeAtRefPane and openPathInDeck test diffs in full, plus the server test diffs. No `.skip`, `.only`, `skipIf` or `todo` was added. |\n| docs/DASHBOARD-ARCHITECTURE.md, features/file-explorer.mdx, features/open-in-overdeck.mdx, changelog.d/pan-6706.md | Reviewed against ACs 29-32. |\n| scripts/frontend-test-subset.txt | Reviewed. CodeAtRefPane is at line 605, before CodePane.markdown-links; model-uri is at line 619. |\n| .pan/continues, .pan/drafts, .pan/specs xBRIEF | Not applicable: these are planning artifacts. |\n\n### Dimensions\n- **Correctness:** one blocker (polyrepo wrong repo) and one bounded missed match site (rename).\n- **Security:** the ref is validated twice, by the schema pattern and by `isFullCommitId`, before it reaches git. The git spec starts with a hex id, so no option injection is possible. Path traversal is blocked by `resolveInsideRoot`. Committed reads never follow disk symlinks. URL-restored commit tabs are read-only, and a bad ref refuses the whole spec.\n- **Performance:** one extra short git spawn per committed read. The commit tab reads once and never polls.\n- **Requirements/UX:** loading, error, stale-root and not-text states all render, and the toast keeps the no-action path for missing notices and folder resolutions. In polyrepo layouts the View action breaks, as described in the blocker.\n\n### Acceptance criteria\n| # | AC (short) | Status | Evidence |\n| --- | --- | --- | --- |\n| 1 | readFile at first sha → alpha, writable false, mtime 0 | Met | read.test.ts passed |\n| 2 | REF_NOT_FOUND / INVALID_TARGET / NOT_FOUND messages | Met | read.test.ts passed |\n| 3 | HEAD untracked ''; 15 codes; 40-hex decodes, 7-hex rejected | Met | assertions read in the explorer.test.ts diff; passed |\n| 4 | runGit env merge | Met | git-exec.test.ts passed |\n| 5-7 | openCodePane ref tab, separate working copy, line reveal, no preview | Met | openCodePane.test.ts passed |\n| 8 | addPane dedupe on ref | Met | panesStore.code.test.ts passed |\n| 9 | edit-workspace switch keeps the commit tab | Met | edit-workspace-switch.test.ts passed |\n| 10 | preview navigation ignores the commit tab | Met | preview-navigation.test.ts passed |\n| 11 | codePaneDraftKey null / paneHasUnsavedText false | Met | openPaneWindow.test.ts passed |\n| 12-14 | paneUrlSpec round-trip, 'main' refused, no ref key added | Met | paneUrlSpec.test.ts passed |\n| 15-16 | header badge text and title; absent without atCommit | Met | CodePaneHeader.test.tsx passed |\n| 17 | reads with ref once, never without; no Changes tab or editor bar | Met | assertions read in CodeAtRefPane.test.tsx; passed |\n| 18 | Monaco stub readOnly + modelRef; model-uri strings; CodePane.test.tsx unchanged | Met | CodeAtRefPane.test.tsx and model-uri.test.ts passed locally; CodePane.test.tsx passed in CI test-frontend on f4b805c |\n| 19 | REF_NOT_FOUND / NOT_FOUND / ROOT_NOT_FOUND rendering | Met | CodeAtRefPane.test.tsx passed |\n| 20 | binary / large-text → not-text placeholder | Met | CodeAtRefPane.test.tsx passed |\n| 21 | frontend subset rows | Met | grep of the subset file |\n| 22-24 | checkLinkRef linkCommit for sha and branch, none for missing; ui-commands decode | Met | ui-open-repo.test.ts and ui-commands.test.ts passed |\n| 25-27 | toast action label, 20000 duration, onClick args; branch label; no-action cases | Met | assertions read in openPathInDeck.test.ts; passed |\n| 28 | Browser UAT | Unverified | assigned to the test role, not review |\n| 29-31 | docs content | Met | diff read |\n| 32 | changelog entry + `npm run lint:docs` exits 0 | Met | changelog has `#### New` with the #6706 link; local lint:docs passed (98 docs files, 67 changelog entries) |\n\n## Verification\n- `npx vitest run` on read.test.ts, git-exec.test.ts, ui-open-repo.test.ts, contracts explorer.test.ts and ui-commands.test.ts: 5 files, 74 tests passed.\n- Frontend `npx vitest run` on CodeAtRefPane, CodePaneHeader, model-uri, preview-navigation, changes-view, openCodePane, panesStore.code, openPathInDeck, paneUrlSpec and openPaneWindow: 10 files, 95 tests passed. edit-workspace-switch.test.ts: 17 tests passed. Frontend node_modules had 0 dangling links before the run.\n- `npm run lint:effect-diagnostics`, run once on f4b805c: exit 0, \"Effect diagnostics guard passed (227 known findings; none new)\".\n- `npm run lint:docs`: passed.\n- Polyrepo reproduction script: /home/eltmon/.overdeck/tmp/claude-1000/s/787098845479/scratchpad/poly/repro.mts. It ran in a scratch fixture and touched no tracked files.\n- CI on f4b805c (`gh pr checks 6784`, re-read before signalling): build, all lint groups, test-frontend, test-shard 1-4, test-browser, the clean install smoke test and integrations passed. test-e2e was still pending. The `overdeck/test` verification gate passed (install + typecheck).\n- The full suite was not run locally, per policy.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6706/.pan/review/agent-pan-6706-review-f4b805c6/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6706 -m \"Fixed review issues\"`"
+    }
+  ]
+}

@@ -14,7 +14,8 @@ import { DiffEditor, type DiffOnMount } from '@monaco-editor/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTheme } from '../../../hooks/useTheme'
 import { explorerErrorMessage, readFile } from '../explorer-rpc'
-import { codeLanguageForPath, codeModelUri, type CodeEditorInstance, type CodePosition } from './MonacoCodeEditor'
+import { codeModelUri } from './model-uri'
+import { codeLanguageForPath, type CodeEditorInstance, type CodePosition } from './MonacoCodeEditor'
 
 type HeadState = { status: 'loading' } | { status: 'ready'; text: string } | { status: 'unavailable'; message: string }
 

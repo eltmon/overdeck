@@ -5,7 +5,9 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { PrFacts } from '../../cloister/pr-facts.js';
+import { readForgeApprovalAtHead, type GitHubReviewsAtHead, type PrFacts } from '../../cloister/pr-facts.js';
+import { readGitHubMemberReadyFacts } from '../../cloister/github-member-pr-facts.js';
+import type { IssuePullRequestData } from '../pull-requests.js';
 import type { ProjectConfig } from '../../projects.js';
 import { fetchRepoMergeRequests, type GlabMrRow } from '../derived-issue-state.js';
 import type { GhPrRow } from '../pr-listing.js';
@@ -14,6 +16,7 @@ import {
   listReadyIssuesForProject,
   memberReposForProject,
   mergedIssueIdsForProject,
+  readMemberPrFacts,
   ReadySetUnavailableError,
   type ReadySetDeps,
   type ReadySetRepo,
@@ -180,6 +183,33 @@ describe('listReadyIssuesForProject — GitHub monorepo with no forge decision (
       [ghRow('feature/bt-1', 2, { reviewDecision: '' })],
       async (issueId) => ghFacts(issueId, { error: 'gh pr view failed' }),
     ))).rejects.toBeInstanceOf(ReadySetUnavailableError);
+  });
+
+  it('throws, and keeps nothing cached, when the standing-review read fails (PAN-6694)', async () => {
+    const row = ghRow('feature/bt-1', 2, { reviewDecision: '' });
+    const pr: IssuePullRequestData = {
+      number: row.number, title: `PR ${row.number}`, url: row.url!, state: 'OPEN', isDraft: false,
+      baseRefName: 'main', headRefName: row.headRefName, headRefOid: row.headRefOid, author: { login: 'eltmon' },
+      createdAt: '2026-11-23T09:00:00Z', updatedAt: '2026-11-23T10:00:00Z', reviewDecision: null,
+      reviewRequests: [], statusCheckRollup: [{ status: 'COMPLETED', conclusion: 'SUCCESS' }],
+      additions: 1, deletions: 0, changedFiles: 1, files: [], labels: [], mergeable: 'MERGEABLE', body: '',
+      comments: [],
+    };
+    const fetchPr = async (issueId: string) => ({ issueId, pr });
+    const reviews = vi.fn<() => Promise<GitHubReviewsAtHead>>()
+      .mockRejectedValueOnce(new Error('gh: HTTP 502'))
+      .mockResolvedValueOnce({
+        headRefOid: 'sha-2',
+        reviews: [{ state: 'APPROVED', authorAssociation: 'OWNER', author: { login: 'eltmon' }, commit: { oid: 'sha-2' } }],
+      });
+    const githubPrFacts: ReadySetDeps['githubPrFacts'] = (issueId, r) =>
+      readGitHubMemberReadyFacts(issueId, r.url!, { fetchPr, standingApproval: (f) => readForgeApprovalAtHead(f, reviews) });
+
+    await expect(listReadyIssuesForProject('/repos/bt', unprotected([row], githubPrFacts)))
+      .rejects.toBeInstanceOf(ReadySetUnavailableError);
+    await expect(listReadyIssuesForProject('/repos/bt', unprotected([row], githubPrFacts)))
+      .resolves.toEqual([{ issueId: 'BT-1', title: 'PR 2', pr: 2 }]);
+    expect(reviews).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -406,6 +436,42 @@ describe('listReadyIssuesForProject — the per-member-PR-head facts cache (GitH
     fail = false;
     await expect(listReadyIssuesForProject('/repos/myn', deps)).resolves.toHaveLength(1);
     expect(facts).toHaveBeenCalledTimes(5);
+  });
+});
+
+// PAN-5641: the merge-train board judges a polyrepo car member by member
+// through the ready set's own reads and caches.
+describe('readMemberPrFacts', () => {
+  it('reads a GitHub member PR through the cache the ready set fills', async () => {
+    const facts = vi.fn(async (issueId: string, row: GhPrRow) => ghFacts(issueId, { headSha: row.headRefOid ?? null, approved: true }));
+    const deps: ReadySetDeps = {
+      projectConfig: () => POLY,
+      forgeOf: () => 'gitlab',
+      memberRepos: () => POLY_REPOS,
+      readMergeRequests: async () => [],
+      readOpenPullRequests: async (repoPath) => (repoPath === '/repos/myn/myn-skills' ? [ghRow('feature/min-1', 30, { reviewDecision: null })] : []),
+      githubPrFacts: facts,
+    };
+    await expect(listReadyIssuesForProject('/repos/myn', deps)).resolves.toHaveLength(1);
+
+    const read = await readMemberPrFacts(POLY_REPOS[2]!, 'MIN-1', {
+      number: 30, url: 'https://github.com/eltmon/x/pull/30', headSha: 'sha-30', branch: 'feature/min-1',
+    }, { githubPrFacts: facts });
+
+    expect(read).toMatchObject({ approved: true, headSha: 'sha-30' });
+    expect(facts).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads a GitLab member MR by its row and marks a ci: none member', async () => {
+    const facts = vi.fn(async (issueId: string, row: { iid?: number; sha?: string; web_url?: string; source_branch?: string }) => mrFacts(issueId, {
+      checks: 'none', number: row.iid ?? null, headSha: row.sha ?? null, url: row.web_url ?? null, headBranch: row.source_branch ?? null,
+    }));
+    const read = await readMemberPrFacts({ ...POLY_REPOS[0]!, ciNone: true }, 'MIN-1', {
+      number: 11, url: 'https://gitlab.com/x/fe/-/merge_requests/11', headSha: 'mrsha-11', branch: 'feature/min-1',
+    }, { gitlabMrFacts: facts });
+
+    expect(facts).toHaveBeenCalledWith('MIN-1', expect.objectContaining({ iid: 11, sha: 'mrsha-11', source_branch: 'feature/min-1' }));
+    expect(read).toMatchObject({ number: 11, headSha: 'mrsha-11', checks: 'none', ciNone: true });
   });
 });
 

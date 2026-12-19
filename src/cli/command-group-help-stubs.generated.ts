@@ -101,6 +101,9 @@ export const COMMAND_GROUP_HELP_STUBS: CommandHelpStubs = {
   scope: [
     { name: "scope", aliases: [], args: "", hasOptions: false, description: "xBRIEF lifecycle management" },
   ],
+  map: [
+    { name: "map", aliases: [], args: "", hasOptions: false, description: "Architecture maps: generate, list, show and validate them, and project changes onto them" },
+  ],
   spawn: [
     { name: "spawn", aliases: [], args: "", hasOptions: true, description: "Create a worker pane for one xBRIEF item in its own item worktree" },
   ],

@@ -126,8 +126,9 @@ export async function spawnRun(issueId: string, role: Role, options: SpawnRunOpt
     issueId,
     // PAN-3022: an operator start never reaches this path, so claim.workModel
     // (the planning cycle's --model) outranks resolvedOptions.model here.
+    // PAN-5529: the claimed generation's --host override, never one read before the claim.
     (acceptConsent, claim) => spawnRunWithoutConsentClaim(
-      issueId, role, { ...resolvedOptions, model: claim.workModel ?? resolvedOptions.model }, acceptConsent,
+      issueId, role, { ...resolvedOptions, model: claim.workModel ?? resolvedOptions.model, allowHost: resolvedOptions.allowHost || claim.hostOverride === true }, acceptConsent,
     ),
     { isAccepted: (state) => state.status === 'running' && state.kickoffDelivered !== false },
   );
@@ -640,8 +641,9 @@ export async function spawnAgent(options: SpawnOptions): Promise<AgentState> {
     options.issueId,
     // PAN-3022: an operator start never reaches this path, so claim.workModel
     // (the planning cycle's --model) outranks resolvedOptions.model here.
+    // PAN-5529: the claimed generation's --host override, never one read before the claim.
     (acceptConsent, claim) => spawnAgentWithoutConsentClaim(
-      { ...resolvedOptions, model: claim.workModel ?? resolvedOptions.model }, acceptConsent,
+      { ...resolvedOptions, model: claim.workModel ?? resolvedOptions.model, allowHost: resolvedOptions.allowHost || claim.hostOverride === true }, acceptConsent,
     ),
     { isAccepted: (state) => state.status === 'running' && state.kickoffDelivered !== false },
   );

@@ -40,6 +40,7 @@ export function resolveReleaseManifestPaths(repoRoot: string) {
     desktop: join(repoRoot, 'apps', 'desktop', 'package.json'),
     contracts: join(repoRoot, 'packages', 'contracts', 'package.json'),
     okf: join(repoRoot, 'packages', 'okf', 'package.json'),
+    timelapse: join(repoRoot, 'packages', 'timelapse', 'package.json'),
   };
 }
 
@@ -130,6 +131,14 @@ function readOkfPackageJson(repoRoot: string): PackageJson {
 
 function writeOkfPackageJson(repoRoot: string, pkg: PackageJson): void {
   writeFileSync(resolveReleaseManifestPaths(repoRoot).okf, `${JSON.stringify(pkg, null, 2)}\n`);
+}
+
+function readTimelapsePackageJson(repoRoot: string): PackageJson {
+  return JSON.parse(readFileSync(resolveReleaseManifestPaths(repoRoot).timelapse, 'utf-8')) as PackageJson;
+}
+
+function writeTimelapsePackageJson(repoRoot: string, pkg: PackageJson): void {
+  writeFileSync(resolveReleaseManifestPaths(repoRoot).timelapse, `${JSON.stringify(pkg, null, 2)}\n`);
 }
 
 function getCurrentVersion(repoRoot: string): string {
@@ -716,6 +725,10 @@ async function releaseCreateCommand(
     const okfPkg = readOkfPackageJson(repoRoot);
     okfPkg.version = resolvedVersion;
     writeOkfPackageJson(repoRoot, okfPkg);
+
+    const timelapsePkg = readTimelapsePackageJson(repoRoot);
+    timelapsePkg.version = resolvedVersion;
+    writeTimelapsePackageJson(repoRoot, timelapsePkg);
     // Set before the call: a sync that fails part-way may already have written some pins.
     corePinsStamped = true;
     stampCorePins(repoRoot);
@@ -746,7 +759,7 @@ async function releaseCreateCommand(
     execFileSync(bunBinary, ['install'], { cwd: repoRoot, stdio: ['pipe', 'pipe', 'pipe'] });
 
     run(
-      `git add package.json apps/desktop/package.json packages/contracts/package.json packages/okf/package.json bun.lock ${releaseNotesPath}`,
+      `git add package.json apps/desktop/package.json packages/contracts/package.json packages/okf/package.json packages/timelapse/package.json bun.lock ${releaseNotesPath}`,
       repoRoot
     );
     // -u stages only tracked files under integrations/, so an untracked file never rides along.
@@ -782,7 +795,7 @@ async function releaseCreateCommand(
     // are history and must stay.
     if (!committed) {
       try {
-        run('git restore --source=HEAD --staged --worktree package.json apps/desktop/package.json packages/contracts/package.json packages/okf/package.json bun.lock', repoRoot);
+        run('git restore --source=HEAD --staged --worktree package.json apps/desktop/package.json packages/contracts/package.json packages/okf/package.json packages/timelapse/package.json bun.lock', repoRoot);
       } catch {
         // The restore is best-effort; the original error matters more.
       }

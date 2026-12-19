@@ -392,9 +392,10 @@ describe('getMergeTrainBoard projects', () => {
   it('a polyrepo project lists every member repo with its own forge, one PR link per repo (PAN-3657)', async () => {
     const POLY = { name: 'myn', path: '/repos/myn', auto_merge_default: 'hold', workspace: { type: 'polyrepo', repos: [] } } as unknown as ProjectConfig;
     const listed: Array<[string, string]> = [];
-    const base = deps({ projects: [{ key: 'myn', config: POLY }], facts: { 'MIN-1': facts('MIN-1') } });
+    const base = deps({ projects: [{ key: 'myn', config: POLY }] });
     const board = await getMergeTrainBoard({}, {
       ...base,
+      memberFacts: async (_repo, issueId) => facts(issueId),
       memberRepos: () => [
         { repoKey: 'fe', repoPath: '/repos/myn/frontend', forge: 'gitlab' },
         { repoKey: 'skills', repoPath: '/repos/myn/myn-skills', forge: 'github' },
@@ -440,9 +441,12 @@ describe('getMergeTrainBoard projects', () => {
 
   it('a polyrepo issue whose first member PR is approved stays a candidate when a later one is undecided', async () => {
     const POLY = { name: 'myn', path: '/repos/myn', workspace: { type: 'polyrepo', repos: [] } } as unknown as ProjectConfig;
-    const base = deps({ projects: [{ key: 'myn', config: POLY }], facts: { 'MIN-1': facts('MIN-1') } });
+    const base = deps({ projects: [{ key: 'myn', config: POLY }] });
     const board = await getMergeTrainBoard({}, {
       ...base,
+      memberFacts: async (repo, issueId) => (repo.repoKey === 'fe'
+        ? facts(issueId)
+        : facts(issueId, { approved: false, approvedAtHead: undefined, reviewDecision: 'REVIEW_REQUIRED' })),
       memberRepos: () => [
         { repoKey: 'fe', repoPath: '/repos/myn/frontend', forge: 'github' },
         { repoKey: 'api', repoPath: '/repos/myn/api', forge: 'github' },
@@ -453,6 +457,7 @@ describe('getMergeTrainBoard projects', () => {
       }),
     });
     expect(board.projects[0]!.cars.map((car) => [car.issueId, car.prs.map((pr) => pr.label)])).toEqual([['MIN-1', ['fe #11', 'api #12']]]);
+    expect(board.projects[0]!.cars[0]).toMatchObject({ state: 'ready', readyAt: null, notes: 'Awaiting approval: api #12' });
   });
 
   it('filters to one project and reports mode, override and master flag', async () => {
@@ -465,6 +470,116 @@ describe('getMergeTrainBoard projects', () => {
     expect(board.projects[0]).toMatchObject({
       projectKey: 'myn', mode: 'hold', override: 'disabled', enabled: false, window: null, repo: 'eltmon/myn', cooldownMinutes: 5,
     });
+  });
+});
+
+// PAN-5641: a polyrepo car is judged across its member PRs and MRs. `getPrFacts`
+// cannot see a GitHub member PR of a Linear-tracked project, so `facts` never
+// decides a polyrepo car.
+describe('polyrepo cars read their member PRs (PAN-5641)', () => {
+  const POLY = { name: 'myn', path: '/repos/myn', auto_merge_default: 'hold', workspace: { type: 'polyrepo', repos: [] } } as unknown as ProjectConfig;
+  const REPOS = [
+    { repoKey: 'fe', repoPath: '/repos/myn/frontend', forge: 'gitlab' as const },
+    { repoKey: 'skills', repoPath: '/repos/myn/myn-skills', forge: 'github' as const },
+  ];
+
+  function polyDeps(
+    member: (repoKey: string, issueId: string) => PrFacts | Promise<PrFacts>,
+    options: { both?: boolean; rows?: Record<string, PendingAutoMerge> } = {},
+  ): BoardDeps & { memberCalls: string[]; factsCalls: string[] } {
+    const memberCalls: string[] = [];
+    const factsCalls: string[] = [];
+    return {
+      // Unprotected GitHub members decide by marker, so the journaled verdict makes the candidate.
+      ...deps({ projects: [{ key: 'myn', config: POLY }], rows: options.rows, verdicts: ['MIN-1'] }),
+      memberRepos: () => REPOS,
+      listing: async (repoPath) => {
+        if (repoPath.endsWith('frontend')) {
+          return { open: options.both ? [open('MIN-1', { number: 11, headSha: 'fe-head' })] : [], merged: [] };
+        }
+        return { open: [open('MIN-1', { number: 30, headSha: 'skills-head', reviewDecided: false })], merged: [] };
+      },
+      facts: async (issueId) => {
+        factsCalls.push(issueId);
+        return null;
+      },
+      memberFacts: async (repo, issueId) => {
+        memberCalls.push(repo.repoKey);
+        return member(repo.repoKey, issueId);
+      },
+      memberCalls,
+      factsCalls,
+    };
+  }
+
+  async function polyCar(d: BoardDeps) {
+    const board = await getMergeTrainBoard({}, d);
+    expect(board.projects[0]!.error).toBeUndefined();
+    return board.projects[0]!.cars;
+  }
+
+  it('an approved GitHub-only member PR makes a held car though getPrFacts finds nothing', async () => {
+    const d = polyDeps((_repo, issueId) => facts(issueId));
+    const cars = await polyCar(d);
+    expect(cars.map((car) => [car.issueId, car.state, car.prs.map((pr) => pr.label)])).toEqual([['MIN-1', 'held', ['skills #30']]]);
+    expect(d.memberCalls).toEqual(['skills']);
+    expect(d.factsCalls).toEqual([]);
+  });
+
+  it('one red member blocks the car, naming the repo', async () => {
+    const d = polyDeps((repo, issueId) => (repo === 'fe' ? facts(issueId, { forge: 'gitlab', checks: 'red' }) : facts(issueId)), { both: true });
+    const [car] = await polyCar(d);
+    expect(car).toMatchObject({ state: 'blocked' });
+    expect(car!.blockers.map((b) => [b.type, b.summary.split(':')[0]])).toEqual([['failing_checks', 'fe !11']]);
+  });
+
+  it('every member ready on the batch route is held', async () => {
+    const d = polyDeps((repo, issueId) => facts(issueId, repo === 'fe' ? { forge: 'gitlab', approvedAtHead: undefined } : {}), { both: true });
+    const [car] = await polyCar(d);
+    expect(car).toMatchObject({ state: 'held', route: 'batch' });
+    expect(car!.readyAt).not.toBeNull();
+  });
+
+  it('a ci: none member with no pipeline passes', async () => {
+    const d = polyDeps((repo, issueId) => (repo === 'fe'
+      ? facts(issueId, { forge: 'gitlab', checks: 'none', ciNone: true })
+      : facts(issueId)), { both: true });
+    expect((await polyCar(d))[0]).toMatchObject({ state: 'held' });
+  });
+
+  it('a failed member read is never ready and never fails the project card', async () => {
+    const failing = polyDeps((repo, issueId) => (repo === 'fe' ? facts(issueId, { error: 'glab: HTTP 429' }) : facts(issueId)), { both: true });
+    expect(await polyCar(failing)).toEqual([]);
+    const throwing = polyDeps((repo, issueId) => (repo === 'fe' ? Promise.reject(new Error('boom')) : facts(issueId)), { both: true });
+    expect(await polyCar(throwing)).toEqual([]);
+    // A live row keeps the car on the board, but not as held.
+    const withRow = polyDeps((repo, issueId) => (repo === 'fe' ? facts(issueId, { error: 'glab: HTTP 429' }) : facts(issueId)), {
+      both: true, rows: { 'MIN-1': row('MIN-1', 'blocked', { projectKey: 'myn' }) },
+    });
+    expect((await polyCar(withRow)).map((car) => car.state)).toEqual(['blocked']);
+  });
+
+  it("a failed row stays a failure while it names a member head that has not moved", async () => {
+    const failedAt = (headSha: string) => polyDeps((_repo, issueId) => facts(issueId), {
+      both: true, rows: { 'MIN-1': row('MIN-1', 'failed', { projectKey: 'myn', headSha, failureReason: 'merge conflict in fe' }) },
+    });
+    expect((await polyCar(failedAt('fe-head')))[0]).toMatchObject({ state: 'failed', notes: 'merge conflict in fe' });
+    expect((await polyCar(failedAt('old-head')))[0]!.state).not.toBe('failed');
+  });
+
+  it('a car with no open member PR left is gone, whatever its auto-merge row says', async () => {
+    const d = { ...polyDeps((_repo, issueId) => facts(issueId), { rows: { 'MIN-1': row('MIN-1', 'failed', { projectKey: 'myn' }) } }), listing: async () => ({ open: [], merged: [] }) };
+    expect(await polyCar(d)).toEqual([]);
+  });
+
+  it('a monorepo project never calls the member reader', async () => {
+    const memberFacts = vi.fn();
+    const board = await getMergeTrainBoard({}, {
+      ...deps({ open: [open('PAN-1')], facts: { 'PAN-1': facts('PAN-1') } }),
+      memberFacts,
+    });
+    expect(board.projects[0]!.cars.map((car) => car.issueId)).toEqual(['PAN-1']);
+    expect(memberFacts).not.toHaveBeenCalled();
   });
 });
 

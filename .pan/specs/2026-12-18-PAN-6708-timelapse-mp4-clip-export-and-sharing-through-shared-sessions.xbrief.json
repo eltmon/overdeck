@@ -1,0 +1,1851 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T23:55:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6708: Timelapse: MP4 clip export and sharing through Shared Sessions",
+    "updated": "2026-12-19T05:16:12.132Z"
+  },
+  "plan": {
+    "id": "pan-6708",
+    "title": "Timelapse: MP4 clip export and sharing through Shared Sessions",
+    "status": "running",
+    "uid": "259b3ee0-2b33-4220-a282-949ce97e58e6",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 4,
+    "created": "2026-12-18T23:55:00Z",
+    "updated": "2026-12-19T05:16:12.132Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6708",
+        "label": "PAN-6708",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6669",
+        "label": "PAN-6669 (dependency)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "timelapse",
+      "shared-sessions",
+      "mediarecorder",
+      "webrtc",
+      "dashboard"
+    ],
+    "narratives": {
+      "Problem": "PAN-6669 deferred feature 7: the timelapse pane can export an HTML page but cannot save a video clip, and Shared Sessions can share only conversations (ShareScope, the share Worker validator, the share record, ShareManager, PeerHub and the viewer all hard-code 'conversation').",
+      "Proposal": "Clip export: a package-level startCapture() compositor drawn inside the player's frame/seek events, a dashboard recordClip() driver (MediaRecorder, mp4/avc1 with webm fallback, range and speed, 5-minute cap), an Export menu and clip dialog in TimelapseView. Sharing: a 'timelapse' scope kind (targetId project:/workspace:) and a sixth 'timelapse' data channel across contracts, the Worker, the record file, ShareManager and a read-only PeerHub path fed by a TimelapseBridge that waits for PAN-6669's build service and sends the HTML export's sanitized data; a dashboard viewer screen that mounts a data-in TimelapsePlayer; a Share button and timelapse-aware share dialog. Full detail in .pan/drafts/PAN-6708.md.",
+      "NonGoals": "- Clip export from the standalone HTML page, a shared viewer or the phone app\n- Audio, codec choice in the UI, or clips wider than 1920 px\n- Live updates to a shared timelapse (one snapshot per peer connection)\n- Click-through (file, issue, conversation, agent links) for shared viewers\n- The timelapse player in the hosted web viewer (services/share/web)\n- pan share for timelapses (the CLI keeps sharing conversations only)\n- Contributors, drafts, prompts or the terminal for timelapse shares\n- Deploying the share Worker (operator-only)\n- A share wire version bump\n- Treating 502 share_service_outdated from the production share Worker as a failure: deploying the Worker is an operator step, and AC-2 is verified against Miniflare"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Keep one plan for both halves with plan.metadata.sizeJustification instead of splitting into sibling issues",
+        "rationale": "The finalize lint counts every doc file and test root as a subsystem, so the share half alone exceeds it; the halves have no edges between them, so the work agent can still fan them out, and the issue binds both into one docs AC."
+      },
+      {
+        "summary": "Record the compositor (GL canvas + labels canvas + month + legend) through a new additive startCapture() package API, drawn inside the player's frame/seek events",
+        "rationale": "A planning probe showed drawImage of the GL canvas works only in the drawing task (preserveDrawingBuffer is false), and labels/month/legend are not on the GL canvas."
+      },
+      {
+        "summary": "MP4 avc1 first, WebM fallback; 1920 px max width; 30 fps; 5-minute wall-time cap",
+        "rationale": "Matches tab-recording.ts's mime order; the probe showed Playwright's Chromium records and plays MP4; the cap bounds in-memory chunks."
+      },
+      {
+        "summary": "Timelapse scope is { kind: 'timelapse', targetId: 'project:<key>' | 'workspace:<id>' } carried on a sixth 'timelapse' data channel",
+        "rationale": "One opaque id keeps the Worker, record file and streamId shapes; older viewers ignore unknown channel labels, so no wire version bump is needed."
+      },
+      {
+        "summary": "Shared viewers get the same sanitized data as the HTML export, including the daily spend strip, and the share dialog says so",
+        "rationale": "The issue says a viewer gets the data the #6669 HTML export embeds; a conversation share never sends spend, so the difference is disclosed."
+      },
+      {
+        "summary": "Timelapse shares are read-only structurally: no submits, controller sends, drafts or terminal; contributor controls hidden",
+        "rationale": "The issue asks for a read-only player; refusing at the hub makes it hold even against a modified viewer."
+      },
+      {
+        "summary": "The hosted web viewer stays conversation-only and shows a 'opens only in Overdeck' notice for timelapse shares",
+        "rationale": "The player IIFE is 61,698 bytes and the hosted viewer bundle must stay at or under 64 KiB."
+      },
+      {
+        "summary": "A snapshot per peer connection, no live appends to shared viewers",
+        "rationale": "Not required by the issue; a reconnect fetches the current data."
+      },
+      {
+        "summary": "An old share Worker's 400 for a timelapse room maps to 502 share_service_outdated; deployment stays an operator step",
+        "rationale": "No agent deploys the Worker (docs/SHARED-SESSIONS.md Deploy)."
+      },
+      {
+        "summary": "Items that need PAN-6669 code carry a precondition gate; independent items may proceed before PAN-6669 merges",
+        "rationale": "PAN-6669 is in progress (4 of 18 items); contracts, Worker, record, hub, viewer wire and the package capture do not need it."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The finalize size lint counts each top-level doc file and each test root as its own subsystem. The share half alone touches packages/contracts, services/share, src/lib, src/dashboard, tests/unit, tests/integration, docs/SHARED-SESSIONS.md, configuration/shared-sessions.mdx and changelog.d, so a sibling split would need the same justification. The clip half and the share half have no blocks edges between them except the shared TimelapseView.tsx toolbar and the docs, so the work agent can run them in parallel; the issue's AC-3 binds both into one docs page and one changelog entry.",
+      "canonicalFilename": "2026-12-18-PAN-6708-timelapse-mp4-clip-export-and-sharing-through-shared-sessions.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "gate-pan-6669",
+        "title": "Gate: confirm PAN-6669 is on main and record its shipped names",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T23:55:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "spike",
+          "issueLabel": "pan-6708",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".pan/drafts/PAN-6708.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "git fetch origin main",
+            "git grep -l getTimelapseBuildService origin/main -- src/dashboard/server/services/",
+            "git cat-file -e origin/main:features/timelapse.mdx"
+          ],
+          "expected_outputs": [
+            "both checks succeed",
+            "the PRD ends with a 'PAN-6669 as merged' table committed with Item: gate-pan-6669"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-14",
+            "FR-16"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD section 7 WI-0. git fetch origin main and check getTimelapseBuildService, TimelapseView and features/timelapse.mdx on origin/main. If any is missing: run the PRD's single pan ask once, work only on items that do not descend from this one, and leave this item open. If all exist: commit item work, run pan sync-main once, append '## PAN-6669 as merged' to .pan/drafts/PAN-6708.md mapping each PAN-6669 name the PRD uses to the merged name and file, and commit with Item: gate-pan-6669."
+        },
+        "items": [
+          {
+            "id": "gate-pan-6669.ac1",
+            "title": "Given origin/main lacks any of the three PAN-6669 markers, when the gate runs, then it records one pan ask for PAN-6708 and creates no commit for this item",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-pan-6669.ac2",
+            "title": "Given all three markers exist on origin/main, when the gate finishes, then the branch contains origin/main and .pan/drafts/PAN-6708.md contains a '## PAN-6669 as merged' table naming getTimelapseBuildService, TimelapseView and the export sanitizer with their files",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pkg-capture",
+        "title": "Player startCapture compositor and PlayerStats startT/speed",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:55:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6708",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/timelapse/src/core/capture.ts",
+            "packages/timelapse/src/core/mount.ts",
+            "packages/timelapse/src/core/context.ts",
+            "packages/timelapse/src/core/index.ts",
+            "packages/timelapse/README.md",
+            "tests/e2e/timelapse-capture.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:timelapse",
+            "npx vitest run tests/e2e/timelapse-capture.spec.ts",
+            "npm run typecheck:timelapse",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "timelapse-capture.spec.ts passes",
+            "typecheck:timelapse exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "clip-recorder",
+            "clip-export-ui"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Add TimelapseController.startCapture(options?) returning { stream, canvas, width, height, stop() } from a new packages/timelapse/src/core/capture.ts compositor that draws (D3: theme background, GL canvas, tl-labels canvas, month text, legend when colorBy is not extension) inside the player's own 'frame' and 'seek' events (never its own rAF loop), sized per D4 (maxWidth default 1920, even dimensions). Add startT (timeline.firstT) and speed (state.speed) to PlayerStats; read the labels canvas as ctx.dom.stage.querySelector('canvas.tl-labels') and gate the legend on ctx.state.colorBy. Export CaptureOptions and TimelapseCapture from index.ts; README gets a controller-table row and a 'Recording a clip' section. Implementation checkpoint: if the e2e pixel check sees only background, emit an internal 'drawn' event right after the WebGL draw and composite there. PAN-6669 also edits mount.ts, context.ts and README.md (appendEvents attributes): keep these additions in new lines away from appendEvents so the later merge is clean."
+        },
+        "items": [
+          {
+            "id": "pkg-capture.ac1",
+            "title": "Given a mounted fixture player, when startCapture({ maxWidth: 640 }) is called, then it returns a stream with exactly one video track and even width and height with width at most 640",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pkg-capture.ac2",
+            "title": "Given a capture and play() for 20 animation frames, when the compositor's center 50x50 pixels are read, then at least one pixel differs from the theme background",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pkg-capture.ac3",
+            "title": "Given a mounted player, when getStats() is read, then it returns numeric startT not greater than t and speed equal to 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pkg-capture.ac4",
+            "title": "Given an open capture, when stop() is called, then every stream track's readyState becomes 'ended' and a second stop() throws nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "clip-recorder",
+        "title": "Clip recording driver clipRecorder.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:55:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6708",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/timelapse/clipRecorder.ts",
+            "src/dashboard/frontend/src/components/timelapse/__tests__/clipRecorder.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/timelapse/__tests__/clipRecorder.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "clipRecorder.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Create clipRecorder.ts with CLIP_MIME_TYPES, CLIP_FPS=30, CLIP_MAX_WALL_MS=300000, pickClipMimeType, clipBitsPerSecond (min 16e6, max 2.5e6, w*h*fps*0.05), clipFileName (slug rule of D5, UTC dates, mp4/webm by mime), recordClip(controller, {fromT,toT,speed}, deps) per D6 (pause, seek(fromT), setSpeed, startCapture({fps:30}), MediaRecorder with 1000 ms timeslice, play, per-animation-frame end checks, truncate at 300000 ms wall, restore t/speed/play state), and saveBlob (object URL + <a download>, revoke after 60 s). Inject MediaRecorder, requestAnimationFrame and now(); tests use a fake recorder, an injected frame queue and vi.useFakeTimers(). Add the test path to scripts/frontend-test-subset.txt in sorted position. Declare ClipController structurally in this file (play, pause, seek, setSpeed, getStats(): {t,endT,playing,speed}, startCapture(): {stream,width,height,stop}); never import @overdeck/timelapse here, so this item does not need PAN-6669's frontend dependency."
+        },
+        "items": [
+          {
+            "id": "clip-recorder.ac1",
+            "title": "Given isTypeSupported accepts mp4, when pickClipMimeType runs, then it returns 'video/mp4;codecs=avc1.640033'; given only webm it returns 'video/webm;codecs=vp9'; given no MediaRecorder it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "clip-recorder.ac2",
+            "title": "Given a fake controller whose t reaches toT, when recordClip runs, then the recorder is stopped and done resolves a blob of type 'video/mp4' with truncated false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "clip-recorder.ac3",
+            "title": "Given now() passes 300000 ms before toT, when the next frame runs, then done resolves with truncated true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "clip-recorder.ac4",
+            "title": "Given a recording, when cancel() is called, then done resolves null and the controller receives seek(<previous t>), setSpeed(<previous speed>) and play() when it was playing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "clip-recorder.ac5",
+            "title": "Given clipFileName('Timelapse · Overdeck', 2026-01-05, 2026-02-01, 'video/webm'), when it runs, then it returns 'timelapse-overdeck-timelapse-2026-01-05-to-2026-02-01.webm'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "player-split",
+        "title": "Data-in TimelapsePlayer with holdRemount and onController (needs PAN-6669)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:55:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "refactor",
+          "issueLabel": "pan-6708",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/timelapse/TimelapsePlayer.tsx",
+            "src/dashboard/frontend/src/components/timelapse/TimelapseView.tsx",
+            "src/dashboard/frontend/src/components/timelapse/__tests__/TimelapsePlayer.test.tsx",
+            "src/dashboard/frontend/src/components/timelapse/__tests__/TimelapseView.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/timelapse/__tests__/TimelapsePlayer.test.tsx src/components/timelapse/__tests__/TimelapseView.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "TimelapsePlayer.test.tsx and TimelapseView.test.tsx pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "clip-export-ui",
+            "shared-timelapse-screen"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Runs after gate-pan-6669; use the names recorded in the PRD's 'PAN-6669 as merged' table. Move mount, timelapseTheme, theme-change remount and destroy out of PAN-6669's TimelapseView into TimelapsePlayer({ data, forkT, colorBy, holdRemount, onController, onSelectFile, onTrackClick }). colorBy changes call setColorBy without remounting; holdRemount defers theme remounts until false; onController(controller) after each mount and onController(null) before destroy. TimelapseView renders it and keeps the controller in a ref (live appends re-applied in onController). If PAN-6669 already shipped an equivalent data-in component, add the two props to it and record its name in continue.json."
+        },
+        "items": [
+          {
+            "id": "player-split.ac1",
+            "title": "Given packed data, when TimelapsePlayer renders, then mount is called once with that data",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "player-split.ac2",
+            "title": "Given a colorBy prop change from 'extension' to 'model', when it re-renders, then setColorBy('model') is called and mount is not called again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "player-split.ac3",
+            "title": "Given holdRemount true, when the <html> class changes, then the player does not remount until holdRemount becomes false, and then onController(null) precedes onController(<new controller>)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "player-split.ac4",
+            "title": "Given a mounted player, when it unmounts, then destroy() is called and the existing TimelapseView tests still pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "clip-export-ui",
+        "title": "Export menu with HTML page and Video clip dialog (needs PAN-6669)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:55:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6708",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/timelapse/TimelapseView.tsx",
+            "src/dashboard/frontend/src/components/timelapse/ClipExportDialog.tsx",
+            "src/dashboard/frontend/src/components/timelapse/__tests__/ClipExportDialog.test.tsx",
+            "src/dashboard/frontend/src/components/timelapse/__tests__/TimelapseView.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/timelapse/__tests__/ClipExportDialog.test.tsx src/components/timelapse/__tests__/TimelapseView.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ClipExportDialog.test.tsx and TimelapseView.test.tsx pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Runs after gate-pan-6669; use the names recorded in the PRD's 'PAN-6669 as merged' table. PRD WI-4. Replace the standalone Export HTML link with an Export button opening a MenuSurface/MenuOverlay (pattern of ConversationHeaderMenu.tsx) with 'HTML page' (PAN-6669's download anchor) and 'Video clip…' (disabled with title 'This browser cannot record video' when pickClipMimeType() is null, and until the controller exists). ClipExportDialog via components/shared/Modal.tsx + ModalForm.module.css: From/To date inputs bounded by getStats().startT/endT, Speed select 0.5x/1x/2x/4x, note 'Keep this tab visible while recording. Clips stop after 5 minutes.', Record, then 'Recording… N s' with 'Stop and save' and 'Discard'; on result saveBlob + toast 'Saved <name>' (or 'Saved the first 5 minutes as <name>'). TimelapseView passes holdRemount while recording and cancels the recording on unmount or before a live reset remount (D8). Dialog state is local to TimelapseView (D9)."
+        },
+        "items": [
+          {
+            "id": "clip-export-ui.ac1",
+            "title": "Given a ready pane, when Export is clicked, then a menu renders items named 'HTML page' and 'Video clip…'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "clip-export-ui.ac2",
+            "title": "Given globalThis.MediaRecorder is undefined, when the Export menu opens, then 'Video clip…' is disabled",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "clip-export-ui.ac3",
+            "title": "Given From 2026-01-05, To 2026-01-08 and Speed 4x, when Record is clicked, then the injected recordClip receives fromT = UTC start of 2026-01-05, toT = min(endT, UTC end of 2026-01-08) and speed 4",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "clip-export-ui.ac4",
+            "title": "Given a recording in progress, when Discard is clicked, then cancel() is called and no file is saved; given From after To, Record is disabled",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "clip-export-ui.ac5",
+            "title": "Given recordClip resolves a 'video/mp4;codecs=avc1.640033' blob, when the dialog finishes, then saveBlob is called with a file name ending '.mp4'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "e2e-clip",
+        "title": "Playwright spec: exported clip is a playable MP4 or WebM (needs PAN-6669)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:55:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6708",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6708-timelapse-clip.spec.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6708-timelapse-clip.spec.ts"
+          ],
+          "expected_outputs": [
+            "pan-6708-timelapse-clip.spec.ts passes and its screenshot is attached to the PR"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Runs after gate-pan-6669; use the names recorded in the PRD's 'PAN-6669 as merged' table. PRD WI-5. Reuse PAN-6669's timelapse-pane.spec.ts stubbing (packed 10-day fixture, SwiftShader args via test.use launchOptions, fetchForRoute/closeContextQuietly, isolated browser context). Open the pane, Export → Video clip…, Speed 4x, Record, page.waitForEvent('download'). Check magic bytes and size, then serve the file through page.route('**/clip-check.*') with its content type into a muted <video> and wait for loadeddata with videoWidth > 0."
+        },
+        "items": [
+          {
+            "id": "e2e-clip.ac1",
+            "title": "Given the stubbed pane, when Video clip… records at 4x, then a download event fires with a file name ending in '.mp4' or '.webm' and a size over 1024 bytes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "e2e-clip.ac2",
+            "title": "Given the downloaded file, when its first bytes are read, then bytes 4-7 equal 'ftyp' or bytes 0-3 equal 1a 45 df a3",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "e2e-clip.ac3",
+            "title": "Given the file served to a <video muted> element, when it loads, then the loadeddata event fires with videoWidth greater than 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "scope-contracts",
+        "title": "Timelapse share scope, channel and payload in contracts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:55:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-6708",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "packages/contracts/src/sharing.ts",
+            "packages/contracts/src/sharing-wire.ts",
+            "packages/contracts/src/__tests__/sharing-wire.test.ts",
+            "src/dashboard/server/sharing/peer-hub.ts",
+            "src/dashboard/server/services/share-host.ts",
+            "src/dashboard/frontend/src/components/chat/sharing/ShareDialog.tsx",
+            "src/dashboard/server/sharing/__tests__/peer-hub.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:contracts",
+            "npx vitest run packages/contracts/src/__tests__/sharing-wire.test.ts src/dashboard/server/sharing/__tests__/peer-hub.test.ts src/dashboard/server/services/__tests__/share-host.test.ts",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "sharing-wire.test.ts, peer-hub.test.ts and share-host.test.ts pass",
+            "npm run typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8",
+            "NFR-5"
+          ],
+          "foundationFor": [
+            "worker-scope",
+            "viewer-wire",
+            "hub-timelapse",
+            "share-host-timelapse",
+            "shares-route-timelapse",
+            "share-dialog-timelapse",
+            "timelapse-bridge"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. sharing.ts (type-only): ShareScope union with { kind: 'timelapse'; targetId }, CreateShareRequest union { conversationName } | { timelapseTarget }, SharedChannel adds 'timelapse', SharedStream.kind 'conversation' | 'timelapse', TimelapseShareUnavailableReason and TimelapseSharePayload per D12. sharing-wire.ts: SHARED_SCOPE_KINDS ['conversation','timelapse'], SHARED_CHANNELS appends 'timelapse', TIMELAPSE_TARGET_ID_RE, shareScopeId, parseTimelapseTargetId, timelapseTargetId, negotiateHello rewritten per D19. Mechanically replace scope.conversationId reads with shareScopeId(...) at peer-hub.ts lines 237/772/832, share-host.ts lines 202/358/371/614 and ShareDialog.tsx line 151 so the tree compiles with no behavior change. Append 'timelapse' to the expected labels at peer-hub.test.ts line 251 (hazard H9)."
+        },
+        "items": [
+          {
+            "id": "scope-contracts.ac1",
+            "title": "Given scope { kind: 'timelapse', targetId: 'project:x' }, when shareScopeId runs, then it returns 'project:x'; for a conversation scope it returns its conversationId",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scope-contracts.ac2",
+            "title": "Given 'project:overdeck' and 'workspace:ws-1', when parseTimelapseTargetId runs, then it returns the project and workspace targets; given 'issue:PAN-1', 'project:' or a 191-character key it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scope-contracts.ac3",
+            "title": "Given matching timelapse hellos, when negotiateHello runs, then it returns ok; given a timelapse scope without targetId it returns invalid_hello; given a remote listing only conversation it returns scope_kind_unsupported",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scope-contracts.ac4",
+            "title": "Given the existing conversation-share tests in peer-hub.test.ts and share-host.test.ts, when they run after this change, then they pass unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scope-contracts.ac5",
+            "title": "Given a conversation hub peer, when its channels are created, then their labels equal ['control','conversation','drafts','terminal','presence','timelapse'] in that order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "worker-scope",
+        "title": "Share Worker accepts a timelapse scope; scope-neutral invite copy",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:55:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6708",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/share/src/routes.ts",
+            "services/share/src/pages.ts",
+            "tests/unit/services/share/routes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/share/routes.test.ts",
+            "npm run typecheck:share",
+            "npm --prefix services/share run build:dry",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "routes.test.ts passes",
+            "typecheck:share and build:dry exit 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. parseScope builds a new object from known keys per kind: conversation unchanged; timelapse with targetId a string of 1-MAX_CONVERSATION_ID_CHARS characters, no control characters, starting with 'project:' or 'workspace:' (checked in the Worker, which must not import sharing-wire.ts). pages.ts copy per D23: heading 'You were invited to a shared Overdeck session', title 'Shared session'. Never deploy the Worker."
+        },
+        "items": [
+          {
+            "id": "worker-scope.ac1",
+            "title": "Given POST /v1/rooms with scope { kind: 'timelapse', targetId: 'project:alpha' }, when the Worker handles it, then it answers 201 and the snapshot scope equals the request scope",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-scope.ac2",
+            "title": "Given a timelapse targetId without a project:/workspace: prefix, with a control character, or over 200 characters, when posted, then the Worker answers 400 invalid_request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-scope.ac3",
+            "title": "Given a timelapse scope with an extra key, when the room is created, then the stored snapshot scope omits that key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-scope.ac4",
+            "title": "Given GET /s/<code> for an active room, when rendered, then the page contains 'You were invited to a shared Overdeck session'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "share-record-kind",
+        "title": "Share record file accepts scopeKind timelapse",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:55:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6708",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/sharing/share-record.ts",
+            "tests/unit/lib/sharing/share-record.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/sharing/share-record.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "share-record.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. ShareRecord.scopeKind 'conversation' | 'timelapse'; parseRecords accepts both and copies the kind; findShareRecordByScope takes ShareRecord['scopeKind']; duplicate error reads 'A share already exists for <kind> <id> (<code>)'. Header comment notes that a pre-PAN-6708 dashboard cannot read a file with a timelapse record (hazard H4)."
+        },
+        "items": [
+          {
+            "id": "share-record-kind.ac1",
+            "title": "Given a record file with a timelapse record, when it is read after putShareRecord, then the record returns with scopeKind 'timelapse'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "share-record-kind.ac2",
+            "title": "Given an existing timelapse record for 'project:x', when putShareRecord writes a second code for the same scope, then it rejects with a message naming 'timelapse project:x'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "share-record-kind.ac3",
+            "title": "Given a conversation and a timelapse record with the same scopeId text, when both are put, then both persist",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "share-record-kind.ac4",
+            "title": "Given a record with scopeKind 'task', when the file is read, then it throws 'has an unknown scope kind'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "viewer-wire",
+        "title": "Browser WebRtcViewer reads the timelapse channel and per-viewer scope kinds",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:55:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6708",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/sharing/webrtc-viewer.ts",
+            "src/dashboard/frontend/src/components/chat/sharing/__tests__/webrtc-viewer.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/sharing/__tests__/webrtc-viewer.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "webrtc-viewer.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-15"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. WebRtcViewerDeps.scopeKinds? (default SHARED_SCOPE_KINDS) used at both kind checks (lines 442 and 446); callbacks onScope?(scope) once per negotiation after the hello reply and onTimelapse?(payload); line 386 accepts 'timelapse'; export readTimelapsePayload rebuilding building/data/unavailable field by field with the limits of PRD WI-9 step 3; readStream accepts kind 'timelapse' and keeps agentWorking/queued only for conversation."
+        },
+        "items": [
+          {
+            "id": "viewer-wire.ac1",
+            "title": "Given a host hello with a timelapse scope, when the viewer negotiates, then onScope is called with that scope and the hello reply is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-wire.ac2",
+            "title": "Given scopeKinds ['conversation'], when the same hello arrives, then the viewer reports notice scope_unsupported and sends no reply",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-wire.ac3",
+            "title": "Given a valid data payload on the timelapse channel, when it arrives, then onTimelapse receives a payload rebuilt with only kind, title, headSha, forkT and data",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-wire.ac4",
+            "title": "Given a payload with a bad headSha or a non-object data, when it arrives, then onTimelapse is not called; given a presence stream of kind 'timelapse', then it is kept",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "timelapse-bridge",
+        "title": "TimelapseBridge: build wait and sanitized export data (needs PAN-6669)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:55:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6708",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/sharing/timelapse-bridge.ts",
+            "src/dashboard/server/sharing/__tests__/timelapse-bridge.test.ts",
+            "src/lib/timelapse/export-data.ts",
+            "src/dashboard/server/routes/timelapse.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/sharing/__tests__/timelapse-bridge.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "timelapse-bridge.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-14",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. Runs after gate-pan-6669; use the names recorded in the PRD's 'PAN-6669 as merged' table. TimelapseBridge(targetId, deps { get, exportData, title, pollMs=1000, maxWaitMs=300000 }) with attach(sink)/close() per D16 and the result mapping of PRD WI-10; TimelapseSink type imported from ./peer-hub.js. productionTimelapseBridgeDeps() wires getTimelapseBuildService().get, the D15 sanitizer and the D22 title. If PAN-6669 left the sanitizer inside routes/timelapse.ts, move it to src/lib/timelapse/export-data.ts and import it from both (D15). Never log the data. Tests use vi.useFakeTimers()."
+        },
+        "items": [
+          {
+            "id": "timelapse-bridge.ac1",
+            "title": "Given get answers ready on the first call, when a sink attaches, then the sink receives exactly one data payload whose data equals exportData(result)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timelapse-bridge.ac2",
+            "title": "Given get answers building git, building git, building attribution, then ready, when polled every 1000 ms, then the sink receives building git, building attribution, then data with no repeated phase",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timelapse-bridge.ac3",
+            "title": "Given get answers building for 300000 ms, when time advances, then the sink receives unavailable build_failed; not-git and not-found results send not_a_git_repo and target_not_found",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timelapse-bridge.ac4",
+            "title": "Given two sinks attached at once, when the build becomes ready, then get is called once per poll and exportData once in total",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "hub-timelapse",
+        "title": "PeerHub carries the timelapse channel, read-only",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:55:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6708",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/sharing/peer-hub.ts",
+            "src/dashboard/server/sharing/__tests__/peer-hub-timelapse.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/sharing/__tests__/peer-hub-timelapse.test.ts src/dashboard/server/sharing/__tests__/peer-hub.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "peer-hub-timelapse.test.ts and peer-hub.test.ts pass",
+            "peer-hub.ts stays under 1000 lines (wc -l)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13",
+            "NFR-5",
+            "NFR-7"
+          ],
+          "foundationFor": [
+            "timelapse-hub-deps",
+            "integration-timelapse-share"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11. Declare TimelapseSink in peer-hub.ts and optional PeerHubDeps.timelapse. PeerEntry gains timelapseAttached/detachTimelapse. onChannelOpen and hello negotiation call maybeAttachTimelapse (timelapse scope only); sendTimelapse turns a RangeError into unavailable too_large (D17). D14 guards for a timelapse scope: submit → submit-ack rejected not_contributor; controller-send → command-ack rejected invalid_command; terminal-watch and drafts ignored; conversation, drafts and terminal attach return early. presenceOf uses kind scope.kind and omits agentWorking/queued for timelapse. closePeer detaches; close() calls deps.timelapse?.close(). Keep peer-hub.ts under 1000 lines."
+        },
+        "items": [
+          {
+            "id": "hub-timelapse.ac1",
+            "title": "Given a timelapse hub with a fake bridge, when a viewer's hello negotiates, then the bridge's data payload is sent on the timelapse channel, and nothing is sent on it before the hello",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hub-timelapse.ac2",
+            "title": "Given an oversized payload that makes the writer throw RangeError, when it is sent, then the viewer receives unavailable too_large on the timelapse channel",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hub-timelapse.ac3",
+            "title": "Given a timelapse share, when a viewer sends submit, then the hub answers submit-ack rejected not_contributor and the queue's deliver is never called; controller-send is answered command-ack rejected invalid_command",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hub-timelapse.ac4",
+            "title": "Given a timelapse share, when a viewer sends terminal-watch true or a drafts envelope, then the terminal fake's attach is never called and draftsView() stays empty",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hub-timelapse.ac5",
+            "title": "Given a conversation share, when a viewer negotiates, then deps.timelapse.attach is never called and presence carries kind 'conversation'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "share-host-timelapse",
+        "title": "ShareManager creates, lists and resumes timelapse shares",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:55:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6708",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/share-host.ts",
+            "src/dashboard/server/services/__tests__/share-host-timelapse.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/share-host-timelapse.test.ts src/dashboard/server/services/__tests__/share-host.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "share-host-timelapse.test.ts and share-host.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12. scopeOf(record) used in viewOf and openHost; createRoomFor writes scopeKind: scope.kind; sendPrompt answers 409 not_supported_for_scope for a timelapse record; createFailure applies D20 (400 for a timelapse scope → 502 share_service_outdated with its message). The production createHub selection is WI-22's job."
+        },
+        "items": [
+          {
+            "id": "share-host-timelapse.ac1",
+            "title": "Given create({ kind: 'timelapse', targetId: 'project:alpha' }), when it succeeds, then the record has scopeKind 'timelapse' and the returned view's scope equals the timelapse scope",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "share-host-timelapse.ac2",
+            "title": "Given a live timelapse share, when create is called again for the same target, then it returns the existing view and creates no second room",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "share-host-timelapse.ac3",
+            "title": "Given a timelapse share, when sendPrompt is called, then it answers 409 not_supported_for_scope",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "share-host-timelapse.ac4",
+            "title": "Given the room service answers 400 for a timelapse scope (a share Worker not yet redeployed by the operator), when create runs, then it returns 502 share_service_outdated, which is the expected production answer until the deploy; a conversation scope still returns share_service_error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "share-host-timelapse.ac5",
+            "title": "Given a timelapse record on disk, when resume() runs, then the injected createHub receives the timelapse scope",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "shares-route-timelapse",
+        "title": "POST /api/shares accepts timelapseTarget",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:55:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6708",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/shares.ts",
+            "tests/unit/dashboard/server/routes/shares.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/server/routes/shares.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "shares.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-13 and D21. Exactly one of conversationName or timelapseTarget; parse with parseTimelapseTargetId (400 invalid_request when malformed or both keys); getProjectSync / getWorkspaceById null → 404 timelapse_target_not_found; workspace isGitRepository === false or a failed async stat of <project.path>/.git → 409 not_a_git_repo; then getShareManager().create({ kind: 'timelapse', targetId }). No new route, so no route-scope, no-loss or telemetry rows."
+        },
+        "items": [
+          {
+            "id": "shares-route-timelapse.ac1",
+            "title": "Given { timelapseTarget: 'project:alpha' } for a registered git project, when posted, then create receives { kind: 'timelapse', targetId: 'project:alpha' } and the route answers 201",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shares-route-timelapse.ac2",
+            "title": "Given an unregistered project key, when posted, then the route answers 404 timelapse_target_not_found; given a workspace row with isGitRepository false it answers 409 not_a_git_repo",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shares-route-timelapse.ac3",
+            "title": "Given 'project:' or a body with both conversationName and timelapseTarget, when posted, then the route answers 400 invalid_request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shares-route-timelapse.ac4",
+            "title": "Given the existing conversation-share route tests, when they run, then they pass unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "integration-timelapse-share",
+        "title": "Miniflare + werift integration: viewer receives timelapse data",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:55:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6708",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/integration/services/share/timelapse-share.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/services/share/timelapse-share.test.ts"
+          ],
+          "expected_outputs": [
+            "timelapse-share.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "FR-12",
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-14. Model on signaling-privacy.test.ts: real share Worker on Miniflare, a ShareManager whose createHub builds a real PeerHub with inline inert bridge/queue/terminal deps and a fake timelapse.attach that sends a small packed fixture; a JoinManager and werift LoopbackViewer join and are admitted. The fixture is a literal object in the test file, never an import of the timelapse package. anywhere.share_url points at the loopback Miniflare Worker, never share.overdeck.ai."
+        },
+        "items": [
+          {
+            "id": "integration-timelapse-share.ac1",
+            "title": "Given a timelapse share created through the real Worker, when the room snapshot is read, then its scope is { kind: 'timelapse', targetId }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "integration-timelapse-share.ac2",
+            "title": "Given an admitted LoopbackViewer, when its hello negotiates, then it receives exactly one timelapse envelope with kind 'data' whose data deep-equals the fixture",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "integration-timelapse-share.ac3",
+            "title": "Given the admitted viewer sends a submit on control, when the host answers, then the ack is rejected not_contributor and no conversation envelope arrives",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "integration-timelapse-share.ac4",
+            "title": "Given the test home's anywhere.share_url, when the test runs, then every share request routes to the loopback Miniflare Worker and none reaches share.overdeck.ai",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "web-viewer-scope",
+        "title": "Hosted web viewer declines timelapse shares with a clear notice",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:55:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6708",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/share/web/main.ts",
+            "services/share/web/view.ts",
+            "tests/unit/services/share/web/view.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/share/web/view.test.ts",
+            "npm --prefix services/share run build:web",
+            "npm run typecheck:share",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "view.test.ts passes",
+            "public/viewer/viewer.js is at most 65536 bytes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-15",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-15 and D18. main.ts passes scopeKinds: ['conversation'] to new WebRtcViewer (line 80); view.ts noticeText('scope_unsupported') returns 'This share opens only in Overdeck. Open the link on a computer with Overdeck, or run npx @overdeck/core join <code>.' with the page's short code. The bundle must stay at or under 64 KiB."
+        },
+        "items": [
+          {
+            "id": "web-viewer-scope.ac1",
+            "title": "Given a scope_unsupported notice on the page for code BCDFGHJK, when the view renders it, then the text contains 'npx @overdeck/core join BCDFGHJK'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "web-viewer-scope.ac2",
+            "title": "Given the web viewer is built, when public/viewer/viewer.js is measured, then it is at most 65536 bytes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "join-hook-timelapse",
+        "title": "useSharedJoin keeps the negotiated scope and timelapse state",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:55:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6708",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/sharing/useSharedJoin.ts",
+            "src/dashboard/frontend/src/components/chat/sharing/__tests__/useSharedJoin.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/sharing/__tests__/useSharedJoin.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "useSharedJoin.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-16",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-16. SharedJoin gains scope: ShareScope | null (from onScope) and timelapse: SharedTimelapseState (waiting | building | ready | unavailable) mapped from onTimelapse. A ready state survives a renegotiation; a new data payload replaces it; leaving a live state resets scope to null and timelapse to waiting."
+        },
+        "items": [
+          {
+            "id": "join-hook-timelapse.ac1",
+            "title": "Given the fake viewer calls onScope with a timelapse scope, when the hook re-renders, then join.scope equals that scope",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "join-hook-timelapse.ac2",
+            "title": "Given building then data payloads, when they arrive, then join.timelapse.status is 'building' and then 'ready' with the payload's data",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "join-hook-timelapse.ac3",
+            "title": "Given a ready timelapse, when the peer renegotiates, then join.timelapse stays ready; when the join becomes 'left', then scope is null and timelapse is waiting",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "shared-timelapse-screen",
+        "title": "Viewer screen: read-only shared timelapse player (needs PAN-6669)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:55:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6708",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/sharing/SharedTimelapseView.tsx",
+            "src/dashboard/frontend/src/components/chat/sharing/SharedConversationView.tsx",
+            "src/dashboard/frontend/src/components/chat/sharing/__tests__/SharedTimelapseView.test.tsx",
+            "src/dashboard/frontend/src/components/chat/sharing/__tests__/SharedConversationView.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/sharing/__tests__/SharedTimelapseView.test.tsx src/components/chat/sharing/__tests__/SharedConversationView.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "SharedTimelapseView.test.tsx and SharedConversationView.test.tsx pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-16",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-17. Runs after gate-pan-6669; use the names recorded in the PRD's 'PAN-6669 as merged' table. SharedTimelapseView({ timelapse }) renders the state texts of PRD WI-17 and, when ready, a Color by select (Extension, Agent, Model, Harness, Issue; local) and <TimelapsePlayer data forkT colorBy onTrackClick={seek(p.t)}>, with no export, share or file actions. AdmittedScreen in SharedConversationView.tsx returns banner + notices + SharedTimelapseView when props.scope?.kind === 'timelapse' (no toggle, timeline, composer). Update the file header. Load TimelapsePlayer with lazy(() => import('../../timelapse/TimelapsePlayer')) inside Suspense so the shared route does not pull the player into the main bundle."
+        },
+        "items": [
+          {
+            "id": "shared-timelapse-screen.ac1",
+            "title": "Given timelapse status 'building' with phase 'git', when rendered, then the text 'The host is building the timelapse…' and 'git' appear",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-timelapse-screen.ac2",
+            "title": "Given timelapse status 'unavailable' with reason 'too_large', when rendered, then the text 'This timelapse is too large to share.' appears",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-timelapse-screen.ac3",
+            "title": "Given a ready timelapse, when rendered, then mount is called once with the payload's data and choosing Model in Color by calls setColorBy('model')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-timelapse-screen.ac4",
+            "title": "Given an admitted join whose scope kind is timelapse, when AdmittedScreen renders, then there is no button named 'Terminal', no composer textbox and no 'Send prompt' button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "share-dialog-timelapse",
+        "title": "Host share dialog shares a timelapse without contributor controls",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:55:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6708",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/sharing/ShareDialog.tsx",
+            "src/dashboard/frontend/src/components/chat/sharing/shareApi.ts",
+            "src/dashboard/frontend/src/components/chat/sharing/SharingLobbyPanel.tsx",
+            "src/dashboard/frontend/src/components/chat/sharing/__tests__/ShareDialog.test.tsx",
+            "src/dashboard/frontend/src/components/chat/sharing/__tests__/SharingLobbyPanel.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/sharing/__tests__/ShareDialog.test.tsx src/components/chat/sharing/__tests__/SharingLobbyPanel.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ShareDialog.test.tsx and SharingLobbyPanel.test.tsx pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-17",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-18. ShareTarget = ConversationShareTarget { kind?: 'conversation'; name; title? } | TimelapseShareTarget { kind: 'timelapse'; targetId; title }; shareTargetKey for the host key; lookup by kind + shareScopeId. createShare(request: CreateShareRequest). For a timelapse: title 'Share timelapse', body text 'Create a link that people can use to ask to join. You admit each person. Viewers see this history, its merged PRs and its daily token spend.', <SharingLobbyPanel allowContributors={false}>, no QueuePanel, no SuggestionList. SharingLobbyPanel.allowContributors (default true) hides Admit as contributor and Grant/Remove contributor."
+        },
+        "items": [
+          {
+            "id": "share-dialog-timelapse.ac1",
+            "title": "Given a timelapse target 'project:alpha', when Create link is clicked, then POST /api/shares is sent with body { timelapseTarget: 'project:alpha' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "share-dialog-timelapse.ac2",
+            "title": "Given a share list containing that timelapse scope, when the dialog renders, then it shows that share's join link and the title 'Share timelapse'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "share-dialog-timelapse.ac3",
+            "title": "Given a lobby participant in a timelapse share, when the lobby renders, then an 'Admit' button exists and no 'Admit as contributor' button exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "share-dialog-timelapse.ac4",
+            "title": "Given a conversation target, when the dialog renders, then it posts { conversationName } and shows the queue and suggestions as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "toolbar-share-button",
+        "title": "Share button in the timelapse pane (needs PAN-6669)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:55:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6708",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/timelapse/TimelapseView.tsx",
+            "src/dashboard/frontend/src/components/timelapse/__tests__/TimelapseView.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/timelapse/__tests__/TimelapseView.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "TimelapseView.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-17"
+          ]
+        },
+        "narrative": {
+          "Action": "Runs after gate-pan-6669; use the names recorded in the PRD's 'PAN-6669 as merged' table. PRD WI-19. A Share button (lucide Users) beside Export calling openShareDialog({ kind: 'timelapse', targetId: timelapseTargetId(target), title: <pane label> }); hidden in the 404 and 409 states."
+        },
+        "items": [
+          {
+            "id": "toolbar-share-button.ac1",
+            "title": "Given a workspace target 'ws-1', when Share is clicked, then the share dialog store opens with targetId 'workspace:ws-1'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "toolbar-share-button.ac2",
+            "title": "Given a 409 not-a-git-repo response, when the pane renders, then no Share button is rendered",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "e2e-shared-timelapse",
+        "title": "Two-dashboard Playwright spec: a viewer sees the shared player (needs PAN-6669)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:55:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-6708",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6708-shared-timelapse.spec.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6708-shared-timelapse.spec.ts"
+          ],
+          "expected_outputs": [
+            "pan-6708-shared-timelapse.spec.ts passes locally; screenshots in test-results/pan-6708/ are attached to the PR"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-16",
+            "FR-17"
+          ]
+        },
+        "narrative": {
+          "Action": "Runs after gate-pan-6669; use the names recorded in the PRD's 'PAN-6669 as merged' table. PRD WI-20. First line '// playwright-ci: exclude two isolated dashboards and Miniflare; run locally, like pan-4475-shared-viewer.spec.ts'. Copy pan-4475-shared-viewer.spec.ts setup (Miniflare Worker, two startIsolatedDashboard children with temp OVERDECK_HOME and fake HOME, dead-loopback account and directory URLs, isolated browser contexts). Register one project in the host's temp projects.yaml pointing at a temp git repo with 5 commits; SwiftShader args. Host: timelapse pane → Share → Create link; viewer: /#/shared/<code> → Join; host: Admit. Record the local run in the PR body."
+        },
+        "items": [
+          {
+            "id": "e2e-shared-timelapse.ac1",
+            "title": "Given the host shares a project timelapse and admits the viewer, when the viewer page settles, then a <canvas> renders inside the shared timelapse view and a 'Color by' control exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "e2e-shared-timelapse.ac2",
+            "title": "Given the admitted viewer page, when it is inspected, then no button named 'Terminal' and no prompt textbox exist",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "e2e-shared-timelapse.ac3",
+            "title": "Given the run, when it finishes, then host and viewer screenshots exist under test-results/pan-6708/",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "e2e-shared-timelapse.ac4",
+            "title": "Given the spec, when it runs, then both dashboards use their own temp OVERDECK_HOME and separate Playwright browser contexts, and the PR body records the local run result and the screenshot paths",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Docs and changelog for clip export and timelapse shares",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:55:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6708",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/timelapse.mdx",
+            "docs/SHARED-SESSIONS.md",
+            "configuration/shared-sessions.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            ".overdeck/context/codebase/architecture.md",
+            "changelog.d/pan-6708.md"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-18"
+          ]
+        },
+        "narrative": {
+          "Action": "Runs after gate-pan-6669; use the names recorded in the PRD's 'PAN-6669 as merged' table. PRD WI-21. features/timelapse.mdx: 'Save a video clip' and 'Share a timelapse' sections; remove the line deferring MP4 and sharing to #6708. docs/SHARED-SESSIONS.md: both scope bodies in the POST /v1/rooms row, scopeKind timelapse in the record example, timelapseTarget and its 404/409 plus share_service_outdated in the POST /api/shares row, a 'timelapse' channel row, hello scopeKinds ['conversation','timelapse'], a 'Timelapse shares (PAN-6708)' section (target id, payloads, build wait, D14 read-only rules, per-viewer scope kinds, hosted web viewer notice), the service-visibility line naming timelapse target ids, and a Deploy note that an older Worker refuses timelapse rooms. configuration/shared-sessions.mdx: 'Share a timelapse'. docs/DASHBOARD-ARCHITECTURE.md: clip recording and timelapse share paragraphs in the Codebase timelapse section. architecture.md: sharing row names timelapse-bridge.ts and timelapse-share.ts (last-verified line unchanged). changelog.d/pan-6708.md: '#### New' with two bullets linking #6708."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given features/timelapse.mdx, when read, then it has headings 'Save a video clip' and 'Share a timelapse' and no longer says MP4 and sharing are tracked in #6708",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given docs/SHARED-SESSIONS.md, when read, then it has a 'Timelapse shares (PAN-6708)' section and a channels-table row for 'timelapse'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given changelog.d/pan-6708.md, when read, then it has a '#### New' block with two bullets that link https://github.com/eltmon/overdeck/issues/6708",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "Given the docs changes, when npm run lint:docs runs, then it exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "timelapse-hub-deps",
+        "title": "Production dependencies for a timelapse hub (needs PAN-6669)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:55:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6708",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/sharing/timelapse-share.ts",
+            "src/dashboard/server/services/share-host.ts",
+            "src/dashboard/server/sharing/__tests__/timelapse-share.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/sharing/__tests__/timelapse-share.test.ts src/dashboard/server/services/__tests__/share-host.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "timelapse-share.test.ts and share-host.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12",
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-22. Runs after gate-pan-6669; use the names recorded in the PRD's 'PAN-6669 as merged' table. productionTimelapsePeerHubDeps(targetId, bridgeDeps = productionTimelapseBridgeDeps()) with inert bridge, queue (deliver rejects 'timelapse shares take no prompts'; activity not working) and terminal (sends unavailable terminal_not_found), timelapse: new TimelapseBridge(targetId, bridgeDeps), streamLabel from bridgeDeps.title falling back to targetId. share-host.ts line 614 createHub picks it for a timelapse scope."
+        },
+        "items": [
+          {
+            "id": "timelapse-hub-deps.ac1",
+            "title": "Given the inert terminal, when attach is called, then the sink receives { kind: 'unavailable', reason: 'terminal_not_found' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timelapse-hub-deps.ac2",
+            "title": "Given the inert queue, when activity() is awaited, then it resolves { working: false, lastMessageId: null }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timelapse-hub-deps.ac3",
+            "title": "Given an injected title that resolves 'Timelapse · Alpha', when streamLabel() runs, then it resolves 'Timelapse · Alpha'; given a rejecting title it resolves the target id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "clip-recorder",
+        "to": "clip-export-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "player-split",
+        "to": "clip-export-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "clip-export-ui",
+        "to": "e2e-clip",
+        "type": "blocks"
+      },
+      {
+        "from": "player-split",
+        "to": "shared-timelapse-screen",
+        "type": "blocks"
+      },
+      {
+        "from": "scope-contracts",
+        "to": "worker-scope",
+        "type": "blocks"
+      },
+      {
+        "from": "scope-contracts",
+        "to": "viewer-wire",
+        "type": "blocks"
+      },
+      {
+        "from": "scope-contracts",
+        "to": "hub-timelapse",
+        "type": "blocks"
+      },
+      {
+        "from": "scope-contracts",
+        "to": "share-host-timelapse",
+        "type": "blocks"
+      },
+      {
+        "from": "scope-contracts",
+        "to": "shares-route-timelapse",
+        "type": "blocks"
+      },
+      {
+        "from": "scope-contracts",
+        "to": "share-dialog-timelapse",
+        "type": "blocks"
+      },
+      {
+        "from": "scope-contracts",
+        "to": "timelapse-bridge",
+        "type": "blocks"
+      },
+      {
+        "from": "share-record-kind",
+        "to": "share-host-timelapse",
+        "type": "blocks"
+      },
+      {
+        "from": "hub-timelapse",
+        "to": "timelapse-bridge",
+        "type": "blocks"
+      },
+      {
+        "from": "hub-timelapse",
+        "to": "integration-timelapse-share",
+        "type": "blocks"
+      },
+      {
+        "from": "worker-scope",
+        "to": "integration-timelapse-share",
+        "type": "blocks"
+      },
+      {
+        "from": "share-host-timelapse",
+        "to": "integration-timelapse-share",
+        "type": "blocks"
+      },
+      {
+        "from": "share-host-timelapse",
+        "to": "timelapse-hub-deps",
+        "type": "blocks"
+      },
+      {
+        "from": "timelapse-bridge",
+        "to": "timelapse-hub-deps",
+        "type": "blocks"
+      },
+      {
+        "from": "hub-timelapse",
+        "to": "timelapse-hub-deps",
+        "type": "blocks"
+      },
+      {
+        "from": "viewer-wire",
+        "to": "web-viewer-scope",
+        "type": "blocks"
+      },
+      {
+        "from": "viewer-wire",
+        "to": "join-hook-timelapse",
+        "type": "blocks"
+      },
+      {
+        "from": "join-hook-timelapse",
+        "to": "shared-timelapse-screen",
+        "type": "blocks"
+      },
+      {
+        "from": "share-dialog-timelapse",
+        "to": "toolbar-share-button",
+        "type": "blocks"
+      },
+      {
+        "from": "clip-export-ui",
+        "to": "toolbar-share-button",
+        "type": "blocks"
+      },
+      {
+        "from": "toolbar-share-button",
+        "to": "e2e-shared-timelapse",
+        "type": "blocks"
+      },
+      {
+        "from": "shared-timelapse-screen",
+        "to": "e2e-shared-timelapse",
+        "type": "blocks"
+      },
+      {
+        "from": "timelapse-hub-deps",
+        "to": "e2e-shared-timelapse",
+        "type": "blocks"
+      },
+      {
+        "from": "shares-route-timelapse",
+        "to": "e2e-shared-timelapse",
+        "type": "blocks"
+      },
+      {
+        "from": "worker-scope",
+        "to": "e2e-shared-timelapse",
+        "type": "blocks"
+      },
+      {
+        "from": "pkg-capture",
+        "to": "clip-export-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "gate-pan-6669",
+        "to": "player-split",
+        "type": "blocks"
+      },
+      {
+        "from": "gate-pan-6669",
+        "to": "timelapse-bridge",
+        "type": "blocks"
+      },
+      {
+        "from": "gate-pan-6669",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

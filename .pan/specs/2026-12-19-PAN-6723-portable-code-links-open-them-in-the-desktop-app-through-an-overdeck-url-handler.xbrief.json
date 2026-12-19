@@ -1,0 +1,727 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-19T00:37:51Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6723: Portable code links: open them in the desktop app through an overdeck:// URL handler",
+    "updated": "2026-12-19T04:14:43.828Z"
+  },
+  "plan": {
+    "id": "pan-6723",
+    "title": "Portable code links: open them in the desktop app through an overdeck:// URL handler",
+    "status": "running",
+    "uid": "4b98d490-e261-4ade-9cad-8c7eebe0c86c",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 4,
+    "created": "2026-12-19T00:37:51Z",
+    "updated": "2026-12-19T04:14:43.828Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6723",
+        "label": "PAN-6723",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6707",
+        "label": "PAN-6707 (dependency: links.overdeck.ai entry point)",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6657",
+        "label": "PAN-6657 (dependency: portable code links)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "code-links",
+      "desktop",
+      "electron",
+      "url-handler",
+      "overdeck.ai",
+      "security"
+    ],
+    "narratives": {
+      "Problem": "PAN-6707 sends portable links to the dashboard address each viewer saved on links.overdeck.ai. A viewer who runs only the desktop app has no stable address: its embedded server listens on 127.0.0.1:7825 and moves up to 7834 after crash restarts, so the link opens in a browser tab, not the desktop window. Nothing registers an OS URL handler today.",
+      "Proposal": "Add an overdeck://open?<link parameters> desktop link with one builder and one strict parser in packages/contracts/src/code-link.ts. The packaged desktop app registers itself as the OS handler at every launch (macOS Info.plist + setAsDefaultProtocolClient; Windows setAsDefaultProtocolClient with '--'; Linux AppImage writes overdeck-url-handler.desktop and sets it with xdg-mime). A code-link inbox receives links from macOS open-url, second-instance argv and cold-start argv, validates them, keeps one waiting link, and loads dashboardOpenUrl(params, the window's own base) into the main window. The links page on links.overdeck.ai offers 'Open in the desktop app' as a saved destination (overdeck.links.destination=desktop) and keeps a manual fallback link. Full detail: .pan/drafts/PAN-6723.md.",
+      "NonGoals": "- Deploying the Links Worker, wrangler login/deploy or DNS changes (operator-only)\n- Changing pan open --link, Copy link or the https://links.overdeck.ai/open# entry-link format\n- Detecting or probing whether the desktop app is installed; any network request from the links pages\n- Opening a link without reloading the main window, or in a terminal, pane or native-browser window\n- Registering the handler in development runs, npm installs or Linux formats other than the AppImage\n- Removing the registration on uninstall, or a setting to turn registration off\n- Handling overdeck:// URLs other than overdeck://open; changing the internal overdeck://app/ file protocol\n- Changes to the dashboard /open page, POST /api/ui/open or the PAN-6657 resolver\n- Any change to --open <path> handling (still ignored in remote mode)\n- Native browser tabs inside the desktop app following overdeck:// links\n- Recreating PAN-6657 or PAN-6707 code if they have not merged"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Desktop link form is overdeck://open?<codeLinkQuery>; one builder (desktopOpenUrl) and one strict parser (parseDesktopOpenUrl) live in packages/contracts/src/code-link.ts",
+        "rationale": "The issue names overdeck://open?…; one shared definition keeps the links page and the desktop app in step, and the strict host/path/credential rules come from a Node URL probe at planning time."
+      },
+      {
+        "summary": "The desktop app loads dashboardOpenUrl(params, its own window base) into the main window with loadURL (window reloads)",
+        "rationale": "Same mechanism as the existing --open path (PAN-5349 O-D11), and the dashboard /open page already handles missing repos and files; an in-place navigation would need frontend changes in PAN-6657's OpenPathHost."
+      },
+      {
+        "summary": "In remote mode the link opens on the shown machine",
+        "rationale": "A portable link names a repository, not a disk path, so the remote dashboard can resolve it; --open <path> stays ignored in remote mode."
+      },
+      {
+        "summary": "Handle all three delivery paths (macOS open-url incl. before ready, second-instance argv, cold-start process.argv) with one waiting link, latest wins",
+        "rationale": "Acceptance covers macOS, Windows and Linux; a cold start is the common case when the app is not running."
+      },
+      {
+        "summary": "An invalid link opens nothing and reveals no window",
+        "rationale": "Issue acceptance: 'An overdeck:// URL whose parameters fail validation opens nothing.'"
+      },
+      {
+        "summary": "Register only in packaged builds, at every launch",
+        "rationale": "Dev and npm runs would register a generic Electron binary or a throwaway path; re-registering each launch keeps an updated AppImage's path current."
+      },
+      {
+        "summary": "Windows registration passes ['--'] before %1",
+        "rationale": "Ends Chromium switch parsing so a crafted URL cannot inject switches (CVE-2018-1000006 class); VS Code uses the same form."
+      },
+      {
+        "summary": "Linux: the AppImage writes its own NoDisplay overdeck-url-handler.desktop and sets it with xdg-mime, instead of Electron's setAsDefaultProtocolClient",
+        "rationale": "electron-builder's AppImage never installs a .desktop file (verified in app-builder-lib 26.15.3), and Electron's Linux call needs one; an xdg-mime probe under scratch XDG dirs confirmed the mechanism."
+      },
+      {
+        "summary": "Linux handler is automatic, no opt-in setting",
+        "rationale": "The issue asks to register the handler like setAsDefaultProtocolClient on the other OSes; the entry is hidden (NoDisplay) and named apart from the opt-in file-manager integration."
+      },
+      {
+        "summary": "Links page stores the desktop choice under a separate key overdeck.links.destination=desktop; saving an address or Forget clears it",
+        "rationale": "PAN-6707's readSavedOrigin only keeps http(s) origins; a separate key keeps PAN-6707's functions and tests additive."
+      },
+      {
+        "summary": "Links page keeps a manual link and a 'use a dashboard address instead' link after handing off",
+        "rationale": "The page cannot detect the app (no probes, PAN-6707 D-5) and a custom-scheme navigation leaves the page on screen."
+      },
+      {
+        "summary": "Work is gated on PAN-6707 being merged, with a pan ask fallback",
+        "rationale": "Every item builds on parseCodeLinkQuery/dashboardOpenUrl and services/links, which exist only in PAN-6707's PRD at planning time."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "20 files across 4 subsystems (contracts, desktop app, links Worker, docs); both halves are needed for the single acceptance that a viewer who chose the desktop app on links.overdeck.ai gets the file in the app window.",
+      "canonicalFilename": "2026-12-19-PAN-6723-portable-code-links-open-them-in-the-desktop-app-through-an-overdeck-url-handler.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "desktop-link-contract",
+        "title": "Contracts: desktopOpenUrl builder and strict parseDesktopOpenUrl parser",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T00:37:51Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6723",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/code-link.ts",
+            "packages/contracts/src/__tests__/code-link.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/code-link.test.ts",
+            "npm run typecheck:contracts",
+            "npm run lint:changed",
+            "npm --prefix packages/contracts run build"
+          ],
+          "expected_outputs": [
+            "code-link.test.ts passes, PAN-6657/PAN-6707 cases unchanged",
+            "typecheck:contracts exits 0",
+            "packages/contracts/dist/index.mjs exports desktopOpenUrl and parseDesktopOpenUrl"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "desktop-code-link-inbox",
+            "desktop-link-registration",
+            "links-desktop-choice-logic"
+          ]
+        },
+        "narrative": {
+          "Action": "FIRST run the PRD 'Dependency gate' read-only checks (git grep for parseCodeLinkQuery and dashboardOpenUrl in packages/contracts/src/code-link.ts, test -f services/links/web/open-flow.ts with planOpen); if any finds nothing, PAN-6707 has not merged: raise the exact pan ask from the PRD and stop. pan sync-main PAN-6723 runs ONCE before the first item, never from a parallel item slot (it auto-commits the dirty tree). PRD .pan/drafts/PAN-6723.md WI-1. Add DESKTOP_LINK_SCHEME='overdeck', desktopOpenUrl(params) = `overdeck://open?${codeLinkQuery(params)}`, and parseDesktopOpenUrl(url) exactly as the WI-1 snippet: new URL (throw -> null), protocol must be 'overdeck:', host exactly 'open' (case and port make it fail), no username/password, pathname '' or '/', fragment ignored, return parseCodeLinkQuery(parsed.search). Keep the module import-free. Add every WI-1 test (round trip, trailing slash, uppercase scheme, unknown key dropped, the ten null cases). Then run `npm --prefix packages/contracts run build` so desktop tests see the new exports."
+        },
+        "items": [
+          {
+            "id": "desktop-link-contract.ac1",
+            "title": "Given params { repo: 'github.com/o/r', path: 'src/a.ts', line: 42, ref: 'abc' }, desktopOpenUrl returns exactly 'overdeck://open?repo=github.com%2Fo%2Fr&path=src%2Fa.ts&line=42&ref=abc' and parseDesktopOpenUrl of that string returns the same params",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-link-contract.ac2",
+            "title": "parseDesktopOpenUrl returns { repo: 'github.com/o/r', path: '' } for 'overdeck://open/?repo=github.com%2Fo%2Fr', for 'OVERDECK://open?repo=github.com%2Fo%2Fr#x' and for the same link with '&dashboard=https%3A%2F%2Fevil.test' appended (unknown key dropped)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-link-contract.ac3",
+            "title": "parseDesktopOpenUrl returns null for overdeck://OPEN?…, overdeck://open:99?…, overdeck://u:p@open?…, overdeck://app/index.html?…, overdeck://open/x?…, overdeck:open?…, https://open?…, a path=..%2Fx link, 'overdeck://open' and 'not a url'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "desktop-code-link-inbox",
+        "title": "Desktop: code-link inbox module (validate, hold one waiting link, load into the main window)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T00:37:51Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6723",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/desktop/src/code-links.ts",
+            "apps/desktop/tests/code-links.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix packages/contracts run build",
+            "(cd apps/desktop && npx vitest run --configLoader runner tests/code-links.test.ts)",
+            "node scripts/tsc-admitted.mjs --noEmit -p apps/desktop/tsconfig.json",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "code-links.test.ts passes",
+            "node scripts/tsc-admitted.mjs --noEmit -p apps/desktop/tsconfig.json exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-1",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "FIRST run the PRD 'Dependency gate' read-only checks (git grep for parseCodeLinkQuery and dashboardOpenUrl in packages/contracts/src/code-link.ts, test -f services/links/web/open-flow.ts with planOpen); if any finds nothing, PAN-6707 has not merged: raise the exact pan ask from the PRD and stop. pan sync-main PAN-6723 runs ONCE before the first item, never from a parallel item slot (it auto-commits the dirty tree). PRD WI-2. New apps/desktop/src/code-links.ts exporting isAppLink, appLinkFromArgv (first argv element starting with 'overdeck:' case-insensitive, never by position), CodeLinkWindow, CodeLinkDeps, CodeLinkInbox, createCodeLinkInbox and installCodeLinks with the exact open/flush/startUrl rules in WI-2: invalid -> log the exact ignored text and touch no window; valid -> pending (latest wins) then flush; flush needs app ready, a non-null dashboard base and a live main window (else createMainWindow and let startUrl consume it); startUrl(base) consumes the pending link once and never on an overdeck: base. loadURL rejections are caught and logged. Import dashboardOpenUrl/parseDesktopOpenUrl/DESKTOP_LINK_SCHEME from @overdeck/contracts (build contracts first). Tests use plain fakes, no electron import; cover every WI-2 case."
+        },
+        "items": [
+          {
+            "id": "desktop-code-link-inbox.ac1",
+            "title": "Given a ready app with dashboard base http://127.0.0.1:7826 and a live hidden main window, open('overdeck://open?repo=github.com%2Facme%2Fwidget&path=src%2Fapp.ts&line=7') calls loadURL exactly once with 'http://127.0.0.1:7826/open?repo=github.com%2Facme%2Fwidget&path=src%2Fapp.ts&line=7' and calls show and focus",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-code-link-inbox.ac2",
+            "title": "Given an invalid link ('overdeck://open?path=..%2Fx', 'overdeck://app/index.html' or 'overdeck://open?repo=x'), open() calls no loadURL, show, focus or createMainWindow and logs '[desktop] ignored an overdeck:// link that is not a valid code link'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-code-link-inbox.ac3",
+            "title": "Given a valid link opened before the app is ready, startUrl('overdeck://app/index.html') returns that base unchanged, the next startUrl('http://127.0.0.1:7825') returns the /open URL and a further startUrl returns the bare base (consumed once; the latest of two waiting links wins)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-code-link-inbox.ac4",
+            "title": "Given a link carrying &dashboard=https%3A%2F%2Fevil.test, the loaded URL starts with the dashboard base and does not contain evil.test",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-code-link-inbox.ac5",
+            "title": "appLinkFromArgv(['C:\\\\Overdeck.exe', '--', '--allow-file-access-from-files', 'OVERDECK://open?repo=a%2Fb']) returns the last element, and installCodeLinks calls preventDefault only for overdeck: URLs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "desktop-code-link-wiring",
+        "title": "Desktop: wire the code-link inbox into main.ts (open-url, second-instance, cold start, window start URL)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T00:37:51Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6723",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/desktop/src/main.ts",
+            "apps/desktop/tests/main-code-link.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm --prefix packages/contracts run build",
+            "(cd apps/desktop && npx vitest run --configLoader runner tests/main-code-link.test.ts tests/main-open.test.ts tests/main-switch.test.ts tests/main-restart.test.ts)",
+            "node scripts/tsc-admitted.mjs --noEmit -p apps/desktop/tsconfig.json",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "main-code-link, main-open, main-switch and main-restart tests pass",
+            "node scripts/tsc-admitted.mjs --noEmit -p apps/desktop/tsconfig.json exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "FIRST run the PRD 'Dependency gate' read-only checks (git grep for parseCodeLinkQuery and dashboardOpenUrl in packages/contracts/src/code-link.ts, test -f services/links/web/open-flow.ts with planOpen); if any finds nothing, PAN-6707 has not merged: raise the exact pan ask from the PRD and stop. pan sync-main PAN-6723 runs ONCE before the first item, never from a parallel item slot (it auto-commits the dirty tree). PRD WI-3. In main.ts: after installWebLinks(app, webLinks) create the inbox with dashboardBase = resolveWindowUrl() unless it starts with 'overdeck:', mainWindow = () => mainWindow, createMainWindow = () => { mainWindow = createWindow(); }, isAppReady = app.isReady, log = console.warn; installCodeLinks(app, codeLinks); open appLinkFromArgv(process.argv) when present. handleSecondInstance: an overdeck: argv element goes to codeLinks.open and returns before showOrCreateWindow/--open. createWindow and the onLocalServerReady existing-window branch load codeLinks.startUrl(resolveWindowUrl()). New test copies the main-switch.test.ts harness with a multi-listener fake app.on (installWebLinks and installCodeLinks both listen for open-url) and fake isReady/isPackaged/setAsDefaultProtocolClient; cover every WI-3 case. Do not mutate process.argv in tests."
+        },
+        "items": [
+          {
+            "id": "desktop-code-link-wiring.ac1",
+            "title": "Given ready fired and onLocalServerReady(7825), a second-instance with ['app', 'overdeck://open?repo=github.com%2Facme%2Fwidget&path=src%2Fapp.ts&line=7'] makes the main window load 'http://127.0.0.1:7825/open?repo=github.com%2Facme%2Fwidget&path=src%2Fapp.ts&line=7'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-code-link-wiring.ac2",
+            "title": "Given an open-url with that link fired before ready, after ready and onLocalServerReady(7826) the created main window's first loadURL is 'http://127.0.0.1:7826/open?repo=github.com%2Facme%2Fwidget&path=src%2Fapp.ts&line=7', never an overdeck://app/index.html URL",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-code-link-wiring.ac3",
+            "title": "Given a second-instance with ['app', 'overdeck://open?path=..%2Fx'], no window's loadURL, show or focus is called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-code-link-wiring.ac4",
+            "title": "Given remote mode with base http://desk:3011, a second-instance with the valid link creates a main window whose loadURL is 'http://desk:3011/open?repo=github.com%2Facme%2Fwidget&path=src%2Fapp.ts&line=7'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-code-link-wiring.ac5",
+            "title": "Given a second-instance with ['app', '--open', '/a/b'], the window still loads a URL ending in '/open?path=%2Fa%2Fb' and main-open.test.ts passes unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "desktop-link-registration",
+        "title": "Desktop: per-OS overdeck:// registration plan and apply module",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T00:37:51Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6723",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/desktop/src/app-link-registration.ts",
+            "apps/desktop/tests/app-link-registration.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix packages/contracts run build",
+            "(cd apps/desktop && npx vitest run --configLoader runner tests/app-link-registration.test.ts)",
+            "node scripts/tsc-admitted.mjs --noEmit -p apps/desktop/tsconfig.json",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "app-link-registration.test.ts passes",
+            "node scripts/tsc-admitted.mjs --noEmit -p apps/desktop/tsconfig.json exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-3",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "desktop-link-registration-launch"
+          ]
+        },
+        "narrative": {
+          "Action": "FIRST run the PRD 'Dependency gate' read-only checks (git grep for parseCodeLinkQuery and dashboardOpenUrl in packages/contracts/src/code-link.ts, test -f services/links/web/open-flow.ts with planOpen); if any finds nothing, PAN-6707 has not merged: raise the exact pan ask from the PRD and stop. pan sync-main PAN-6723 runs ONCE before the first item, never from a parallel item slot (it auto-commits the dirty tree). PRD WI-4. New apps/desktop/src/app-link-registration.ts: LINUX_HANDLER_FILE='overdeck-url-handler.desktop', pure planAppLinkRegistration(input) following the WI-4 decision table (unpackaged -> skip; darwin -> electron; win32 -> electron with path=execPath, args=['--']; linux with an absolute control-char-free APPIMAGE -> linux plan under XDG_DATA_HOME (absolute only) or ~/.local/share; else skip), linuxHandlerEntry(path) with the exact desktop-entry text and two-level Exec quoting, and applyAppLinkRegistration(plan, deps) that writes the file only when changed, runs update-desktop-database after a write (ENOENT silent), runs xdg-mime default overdeck-url-handler.desktop x-scheme-handler/overdeck on EVERY launch (never gated on an xdg-mime query: the planning probe showed the query already names the file before any default is set), logs every failure and never rejects. Use only injected deps (no direct fs/child_process in the module) so tests never touch the real home or the real xdg-mime. Any manual probe runs under scratch XDG_DATA_HOME/XDG_CONFIG_HOME."
+        },
+        "items": [
+          {
+            "id": "desktop-link-registration.ac1",
+            "title": "planAppLinkRegistration returns skip for every unpackaged platform, { kind: 'electron' } for packaged darwin, and { kind: 'electron', path: 'C:\\\\P\\\\Overdeck.exe', args: ['--'] } for packaged win32 with that execPath",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-link-registration.ac2",
+            "title": "For packaged linux with APPIMAGE '/home/u/Applications/Overdeck.AppImage' and home '/home/u' the plan file is '/home/u/.local/share/applications/overdeck-url-handler.desktop' ('/x/data/applications/…' with XDG_DATA_HOME '/x/data'); a missing, relative or newline-containing APPIMAGE returns skip",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-link-registration.ac3",
+            "title": "linuxHandlerEntry('/opt/x y/Over$deck.AppImage') produces the line 'Exec=\"/opt/x y/Over\\\\$deck.AppImage\" %u' plus 'MimeType=x-scheme-handler/overdeck;' and 'NoDisplay=true', and a '%' in the path becomes '%%'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-link-registration.ac4",
+            "title": "applyAppLinkRegistration for a linux plan with no existing file writes the content, runs update-desktop-database <dir>, then runs xdg-mime default overdeck-url-handler.desktop x-scheme-handler/overdeck and never runs xdg-mime query; with an identical existing file it writes nothing and skips update-desktop-database but still runs that xdg-mime default",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-link-registration.ac5",
+            "title": "applyAppLinkRegistration resolves (never rejects) and logs when xdg-mime is missing (ENOENT), when writeFile rejects, and when setAsDefaultProtocolClient returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "desktop-link-registration-launch",
+        "title": "Desktop: register the handler at launch and declare overdeck in macOS Info.plist",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T00:37:51Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6723",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/desktop/src/main.ts",
+            "apps/desktop/package.json",
+            "apps/desktop/tests/package-structure.test.ts",
+            "apps/desktop/tests/main-code-link.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm --prefix packages/contracts run build",
+            "(cd apps/desktop && npx vitest run --configLoader runner tests/package-structure.test.ts tests/main-code-link.test.ts tests/main-switch.test.ts tests/main-restart.test.ts tests/main-open.test.ts)",
+            "node scripts/tsc-admitted.mjs --noEmit -p apps/desktop/tsconfig.json",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "package-structure, main-code-link, main-switch, main-restart and main-open tests pass",
+            "node scripts/tsc-admitted.mjs --noEmit -p apps/desktop/tsconfig.json exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "FIRST run the PRD 'Dependency gate' read-only checks (git grep for parseCodeLinkQuery and dashboardOpenUrl in packages/contracts/src/code-link.ts, test -f services/links/web/open-flow.ts with planOpen); if any finds nothing, PAN-6707 has not merged: raise the exact pan ask from the PRD and stop. pan sync-main PAN-6723 runs ONCE before the first item, never from a parallel item slot (it auto-commits the dirty tree). PRD WI-5. In the ready handler right after loadDesktopSettings(), call `void applyAppLinkRegistration(planAppLinkRegistration({ platform, isPackaged: app.isPackaged, execPath: process.execPath, env: process.env, home: OS.homedir() }), deps)` with the WI-5 deps (fs/promises readFile/writeFile mode 0o644/mkdir recursive, async execFile, app.setAsDefaultProtocolClient, console.warn). Append { name: 'Overdeck code link', schemes: ['overdeck'], role: 'Viewer' } to apps/desktop/package.json build.mac.protocols. Add the package-structure case and the main-code-link unpackaged-ready case."
+        },
+        "items": [
+          {
+            "id": "desktop-link-registration-launch.ac1",
+            "title": "apps/desktop/package.json build.mac.protocols contains an entry with schemes ['overdeck'] and role 'Viewer', and package-structure.test.ts asserts it while the existing http/https Viewer case still passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-link-registration-launch.ac2",
+            "title": "Given the fake app with isPackaged false, firing ready never calls app.setAsDefaultProtocolClient, then onLocalServerReady(7825) still creates the main window loading http://127.0.0.1:7825, and main-switch.test.ts and main-restart.test.ts still pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "links-desktop-choice-logic",
+        "title": "Links page logic: desktop choice key, planOpen desktop plan, saveOrigin/forgetOrigin clear it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T00:37:51Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6723",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/links/web/open-flow.ts",
+            "tests/unit/services/links/web/open-flow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/links/web/open-flow.test.ts",
+            "npm run typecheck:links",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "open-flow.test.ts passes, PAN-6707 cases keeping their inputs and meaning",
+            "typecheck:links exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "FIRST run the PRD 'Dependency gate' read-only checks (git grep for parseCodeLinkQuery and dashboardOpenUrl in packages/contracts/src/code-link.ts, test -f services/links/web/open-flow.ts with planOpen); if any finds nothing, PAN-6707 has not merged: raise the exact pan ask from the PRD and stop. pan sync-main PAN-6723 runs ONCE before the first item, never from a parallel item slot (it auto-commits the dirty tree). PRD WI-6. In services/links/web/open-flow.ts add DESTINATION_KEY='overdeck.links.destination', DESKTOP_DESTINATION='desktop', readDesktopChoice(store), chooseDesktop(store), DESKTOP_SAVED_TEXT. Additive changes (D-13): OpenPlan gains { kind: 'desktop', url, status }; the choose plan gains desktopUrl; planOpen(hash, saved, desktop = false) returns the desktop plan when desktop (desktop wins over saved; invalid hash still invalid); saveOrigin and forgetOrigin also remove DESTINATION_KEY inside their existing try; homeStatus(saved, desktop = false) returns 'Overdeck links you open in this browser go to the Overdeck desktop app.' when desktop. Import desktopOpenUrl from the same relative contracts path PAN-6707 uses. Keep every PAN-6707 test's inputs and meaning; the one permitted edit is adding desktopUrl to a test that deep-equals a whole choose plan. Add the WI-6 cases."
+        },
+        "items": [
+          {
+            "id": "links-desktop-choice-logic.ac1",
+            "title": "planOpen('#repo=github.com%2Facme%2Fwidget&path=src%2Fapp.ts&line=7', 'http://localhost:4000', true) returns { kind: 'desktop', url: 'overdeck://open?repo=github.com%2Facme%2Fwidget&path=src%2Fapp.ts&line=7', status: 'Opening src/app.ts, line 7 from github.com/acme/widget in the Overdeck desktop app…' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "links-desktop-choice-logic.ac2",
+            "title": "planOpen with the same hash, saved null and no third argument returns the PAN-6707 choose plan plus desktopUrl equal to that overdeck:// URL, and a hash carrying &dashboard=https%3A%2F%2Fevil.test with desktop true yields a url without evil.test",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "links-desktop-choice-logic.ac3",
+            "title": "With an in-memory store, chooseDesktop makes readDesktopChoice true; a following saveOrigin(store, 'http://localhost:4000') makes readDesktopChoice false and readSavedOrigin 'http://localhost:4000'; chooseDesktop then forgetOrigin leaves both empty",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "links-desktop-choice-logic.ac4",
+            "title": "With a store whose methods throw, readDesktopChoice returns false and chooseDesktop returns false; homeStatus(null, true) returns the desktop text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "links-desktop-choice-page",
+        "title": "Links pages: Open in the desktop app button, hand-off state and home-page choice",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T00:37:51Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6723",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/links/src/pages.ts",
+            "services/links/web/main.ts",
+            "tests/unit/services/links/routes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/links/routes.test.ts",
+            "npm --prefix services/links run build:web",
+            "npm run typecheck:links",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "routes.test.ts passes with the new ids and unchanged PAGE_CSP",
+            "services/links/public/links.js is written",
+            "typecheck:links exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "FIRST run the PRD 'Dependency gate' read-only checks (git grep for parseCodeLinkQuery and dashboardOpenUrl in packages/contracts/src/code-link.ts, test -f services/links/web/open-flow.ts with planOpen); if any finds nothing, PAN-6707 has not merged: raise the exact pan ask from the PRD and stop. pan sync-main PAN-6723 runs ONCE before the first item, never from a parallel item slot (it auto-commits the dirty tree). PRD WI-7. pages.ts: add #choose-desktop button (+ 'or' and hint text) inside #choose, a #desktop section with #desktop-link and a link to '/', and #use-desktop on the home page; change no CSP, header or existing id. web/main.ts: planOpen(location.hash, readSavedOrigin(store()), readDesktopChoice(store())); desktop plan -> #status, #desktop-link.href, unhide #desktop, location.replace(plan.url); #choose-desktop click -> chooseDesktop, hide #choose, desktop status, #desktop-link.href = plan.desktopUrl, unhide #desktop, location.replace(plan.desktopUrl); home page shows homeStatus(saved, desktop), #use-desktop saves the choice (DESKTOP_SAVED_TEXT or STORAGE_BLOCKED_TEXT), #forget visible when an address or the choice is saved. textContent/href only; never read location.search, document.referrer or window.name; no message listener. Test role UAT per the WI-7 implementation checkpoint, in an isolated Playwright profile against wrangler dev --local; assert page state and localStorage, not an OS app launch. Never run wrangler deploy."
+        },
+        "items": [
+          {
+            "id": "links-desktop-choice-page.ac1",
+            "title": "GET /open returns a body containing id=\"choose-desktop\", id=\"desktop\" and id=\"desktop-link\", and its Content-Security-Policy header still equals PAGE_CSP",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "links-desktop-choice-page.ac2",
+            "title": "GET / returns a body containing id=\"use-desktop\" alongside the PAN-6707 home-page ids",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "links-desktop-choice-page.ac3",
+            "title": "In the isolated-browser UAT against wrangler dev --local, clicking Open in the desktop app on /open#repo=github.com%2Feltmon%2Foverdeck&path=README.md&line=1 persists localStorage['overdeck.links.destination'] = 'desktop' and renders #desktop-link with href 'overdeck://open?repo=github.com%2Feltmon%2Foverdeck&path=README.md&line=1'; saving http://localhost:3011 on / removes that key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "desktop-links-docs",
+        "title": "Docs: desktop app code links, OS handler internals, links page and changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T00:37:51Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6723",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/desktop-app.mdx",
+            "docs/DESKTOP-APP.md",
+            "features/open-in-overdeck.mdx",
+            "docs/LINKS-SERVICE.md",
+            "changelog.d/pan-6723.md"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'Open code links in the app' features/desktop-app.mdx",
+            "grep -n 'OS URL handler (overdeck://open)' docs/DESKTOP-APP.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "both headings are found"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "FIRST run the PRD 'Dependency gate' read-only checks (git grep for parseCodeLinkQuery and dashboardOpenUrl in packages/contracts/src/code-link.ts, test -f services/links/web/open-flow.ts with planOpen); if any finds nothing, PAN-6707 has not merged: raise the exact pan ask from the PRD and stop. pan sync-main PAN-6723 runs ONCE before the first item, never from a parallel item slot (it auto-commits the dirty tree). PRD WI-8, all six steps: features/desktop-app.mdx new '## Open code links in the app' section before '## Native browser tabs'; docs/DESKTOP-APP.md new '## OS URL handler (overdeck://open)' section after '## Frontend Protocol (Packaged Builds)'; features/open-in-overdeck.mdx replace PAN-6707's desktop-only sentence naming PAN-6723 and add one sentence under '## The desktop app'; docs/LINKS-SERVICE.md desktop destination and security notes; changelog.d/pan-6723.md exactly as WI-8 step 5; PR body 'Operator actions' (Links Worker redeploy, live OS check with desktop-build artifacts), also posted as a comment on PAN-6723 at pan done."
+        },
+        "items": [
+          {
+            "id": "desktop-links-docs.ac1",
+            "title": "features/desktop-app.mdx contains the heading '## Open code links in the app' and names '~/.local/share/applications/overdeck-url-handler.desktop', xdg-mime, 'Open in the desktop app' and that the app must be opened once after installing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-links-docs.ac2",
+            "title": "docs/DESKTOP-APP.md contains '## OS URL handler (overdeck://open)' describing the macOS/Windows ('--')/Linux registration, the three delivery paths and the separation from the internal overdeck://app/ scheme",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-links-docs.ac3",
+            "title": "features/open-in-overdeck.mdx no longer contains 'PAN-6723 tracks' and links to /features/desktop-app#open-code-links-in-the-app; changelog.d/pan-6723.md has a '#### New' bullet; npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "desktop-link-contract",
+        "to": "desktop-code-link-inbox",
+        "type": "blocks"
+      },
+      {
+        "from": "desktop-link-contract",
+        "to": "desktop-link-registration",
+        "type": "blocks"
+      },
+      {
+        "from": "desktop-link-contract",
+        "to": "links-desktop-choice-logic",
+        "type": "blocks"
+      },
+      {
+        "from": "desktop-code-link-inbox",
+        "to": "desktop-code-link-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "desktop-code-link-wiring",
+        "to": "desktop-link-registration-launch",
+        "type": "blocks"
+      },
+      {
+        "from": "desktop-link-registration",
+        "to": "desktop-link-registration-launch",
+        "type": "blocks"
+      },
+      {
+        "from": "links-desktop-choice-logic",
+        "to": "links-desktop-choice-page",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

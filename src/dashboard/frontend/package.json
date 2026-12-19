@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "node --max-old-space-size=4096 node_modules/typescript/bin/tsc && vite build",
     "preview": "vite preview",
     "build:profile": "vite build --mode profile",
     "preview:profile": "vite preview --mode profile --port 3010 --strictPort",
@@ -30,6 +30,7 @@
     "@lexical/react": "^0.41.0",
     "@monaco-editor/react": "^4.7.0",
     "@overdeck/contracts": "workspace:*",
+    "@overdeck/timelapse": "workspace:*",
     "@pierre/diffs": "1.1.22",
     "@radix-ui/react-context-menu": "^2.3.7",
     "@radix-ui/react-tooltip": "^1.2.16",

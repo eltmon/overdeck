@@ -121,7 +121,8 @@ export async function listProjectPullRequests(
  * read from the member repos' own listings (never the polyrepo root), so the
  * approval refresher sees exactly the heads the board looks up. No per-issue
  * dedup: an issue with an open PR/MR in more than one member repo reports
- * once per repo, in repo order — the refresher's own gate call limits that.
+ * once per repo, in repo order — the refresher asks at most once per issue
+ * per tick and judges a GitHub member row by its own URL (PAN-5794).
  */
 export async function listOpenPullRequestsForProject(
   projectPath: string,

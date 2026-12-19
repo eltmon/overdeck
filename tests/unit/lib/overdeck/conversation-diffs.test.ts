@@ -410,3 +410,31 @@ describe('ignoreWhitespace in the conversation diff views (PAN-4503)', () => {
     expect(body.diff).not.toContain('a.js');
   });
 });
+
+describe('getConversationDiffs resolves the conv-<name> session id (PAN-6704)', () => {
+  it('serves the same body for the session id as for the bare name, and 404s an unknown session id', async () => {
+    const cwd = join(testRoot, 'pan6704-repo');
+    mkdirSync(cwd, { recursive: true });
+    const sessionFile = join(testRoot, 'pan6704-session.jsonl');
+    writeFileSync(sessionFile, '');
+
+    const { createConversation } = await import('../../../../src/lib/overdeck/conversations.js');
+    const { getConversationDiffs } = await import('../../../../src/lib/overdeck/conversation-diffs.js');
+    createConversation({ name: 'pan6704', tmuxSession: 'conv-pan6704', cwd });
+
+    const deps = {
+      resolveSessionFile: async () => sessionFile,
+      getCachedMessages: async () => ({ messages: [], workLog: [], fileEditsByAssistantId: new Map() }),
+    };
+
+    const bySessionId = await getConversationDiffs('conv-pan6704', deps);
+    const byName = await getConversationDiffs('pan6704', deps);
+
+    expect(bySessionId.status).toBeUndefined();
+    expect(bySessionId.body).toEqual(byName.body);
+
+    const unknown = await getConversationDiffs('conv-does-not-exist', deps);
+    expect(unknown.status).toBe(404);
+    expect(unknown.body).toEqual({ error: 'Conversation not found' });
+  });
+});

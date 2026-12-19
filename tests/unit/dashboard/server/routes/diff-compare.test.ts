@@ -1,11 +1,19 @@
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+vi.mock('node:child_process', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:child_process')>();
+  return { ...actual, execFile: vi.fn(actual.execFile) };
+});
+
 import { createDiffCompareRoutes } from '../../../../../src/dashboard/server/routes/diff-compare.js';
+
+const execFileSpy = vi.mocked(execFile);
 
 let tmpRoot: string;
 let outsideRoot: string;
@@ -40,7 +48,13 @@ function initRepo(dir: string): void {
   git(dir, 'init', '-q', '-b', 'main');
 }
 
-const routes = () => createDiffCompareRoutes({ allowedRoots: async () => ({ containing: [tmpRoot], exact: [] }) });
+const injectedReviewRepos = { projects: [{ key: 'demo', name: 'Demo', repos: [{ name: '.', path: '/demo' }] }] };
+
+const routes = () => createDiffCompareRoutes({
+  allowedRoots: async () => ({ containing: [tmpRoot], exact: [] }),
+  listReviewRepos: async () => injectedReviewRepos,
+  configuredBaseFor: async () => null,
+});
 
 async function get(path: string): Promise<{ status: number; body: any }> {
   const request = HttpServerRequest.fromWeb(new Request(`http://overdeck.localhost${path}`));
@@ -186,5 +200,58 @@ describe('GET /api/diffs/refs (PAN-4503)', () => {
     const { status, body } = await get(`/api/diffs/refs?${new URLSearchParams({ repo: join(outsideRoot, 'repo') }).toString()}`);
     expect(status).toBe(400);
     expect(body.code).toBe('REPO_NOT_ALLOWED');
+  });
+});
+
+describe('GET /api/diffs/branches (PAN-6703)', () => {
+  let stackRepo: string;
+
+  beforeAll(() => {
+    stackRepo = join(tmpRoot, 'stack');
+    initRepo(stackRepo);
+    writeFileSync(join(stackRepo, 'base.txt'), 'base\n');
+    commit(stackRepo, 'base');
+    git(stackRepo, 'checkout', '-q', '-b', 'feat-a');
+    writeFileSync(join(stackRepo, 'a1.txt'), 'a1\n');
+    commit(stackRepo, 'a1');
+    writeFileSync(join(stackRepo, 'a2.txt'), 'a2\n');
+    commit(stackRepo, 'a2');
+    git(stackRepo, 'checkout', '-q', '-b', 'feat-b');
+    writeFileSync(join(stackRepo, 'b1.txt'), 'b1\n');
+    commit(stackRepo, 'b1');
+    git(stackRepo, 'checkout', '-q', 'main');
+  });
+
+  it('lists the ready-to-PR branches of an allowed repo with stack parents', async () => {
+    const { status, body } = await get(`/api/diffs/branches?${new URLSearchParams({ repo: stackRepo }).toString()}`);
+    expect(status).toBe(200);
+    expect(body.repoRoot).toBe(stackRepo);
+    expect(body.defaultBase).toEqual({ ref: 'main', sha: git(stackRepo, 'rev-parse', 'main').trim() });
+    expect(body.truncated).toBe(false);
+    expect(body.branches.map((b: { name: string }) => b.name)).toEqual(['feat-b', 'feat-a']);
+    expect(body.branches[0]).toMatchObject({ name: 'feat-b', parent: 'feat-a', base: 'feat-a', ahead: 3, aheadOfBase: 1 });
+    expect(body.branches[1]).toMatchObject({ name: 'feat-a', parent: null, base: 'main', ahead: 2, aheadOfBase: 2 });
+  });
+
+  it('returns 400 REPO_NOT_ALLOWED for a repo outside the allowed roots without running git', async () => {
+    execFileSpy.mockClear();
+    const { status, body } = await get(`/api/diffs/branches?${new URLSearchParams({ repo: join(outsideRoot, 'repo') }).toString()}`);
+    expect(status).toBe(400);
+    expect(body.code).toBe('REPO_NOT_ALLOWED');
+    expect(execFileSpy).not.toHaveBeenCalled();
+  });
+
+  it('returns 400 INVALID_REPO without a repo', async () => {
+    const { status, body } = await get('/api/diffs/branches');
+    expect(status).toBe(400);
+    expect(body.code).toBe('INVALID_REPO');
+  });
+});
+
+describe('GET /api/diffs/review-repos (PAN-6703)', () => {
+  it('returns the injected review repos', async () => {
+    const { status, body } = await get('/api/diffs/review-repos');
+    expect(status).toBe(200);
+    expect(body).toEqual(injectedReviewRepos);
   });
 });

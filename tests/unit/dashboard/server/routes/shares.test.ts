@@ -23,7 +23,12 @@ import { _resetDashboardSessionTokenForTests } from '../../../../../src/dashboar
 import { ShareManager, setShareManagerForTests, type ShareManagerDeps, type ShareSocket } from '../../../../../src/dashboard/server/services/share-host.js';
 import type { HostHub, PeerHubContext } from '../../../../../src/dashboard/server/sharing/peer-hub.js';
 
-const mocks = vi.hoisted(() => ({ byName: vi.fn() }));
+const mocks = vi.hoisted(() => ({ byName: vi.fn(), build: vi.fn() }));
+
+vi.mock('../../../../../src/dashboard/server/services/timelapse-builds.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getTimelapseBuildService: () => ({ get: mocks.build, idle: async () => undefined }),
+}));
 
 vi.mock('../../../../../src/lib/overdeck/conversations.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -304,5 +309,56 @@ describe('POST /api/shares/:code/prompts (PAN-4476)', () => {
     const gated = Layer.mergeAll(remoteRequestGateLayer, sharesRouteLayer);
     const lan = { credential: false, peer: '192.0.2.44', layer: gated };
     expect((await call('POST', '/api/shares/BCDFGHJK/prompts', { text: 'Go' }, lan)).status).toBe(401);
+  });
+});
+
+describe('/api/shares timelapse targets (PAN-6708)', () => {
+  beforeEach(() => {
+    // The build service decides what exists and what is a git repository, as for the pane's data route.
+    mocks.build.mockReset().mockImplementation(async (target: { kind: string; projectKey?: string; workspaceId?: string }) => {
+      const id = target.kind === 'project' ? target.projectKey : target.workspaceId;
+      if (id === 'alpha' || id === 'ws-1') return { status: 'building', phase: 'git', startedAt: 1 };
+      if (id === 'plain' || id === 'ws-plain') return { status: 'not-git' };
+      return { status: 'not-found', error: target.kind === 'project' ? 'unknown-project' : 'unknown-workspace' };
+    });
+  });
+
+  it('creates a timelapse share for a registered git project', async () => {
+    const created = await call('POST', '/api/shares', { timelapseTarget: 'project:alpha' });
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({ shortCode: 'BCDFGHJK', scope: { kind: 'timelapse', targetId: 'project:alpha' } });
+    expect(store.BCDFGHJK).toMatchObject({ scopeKind: 'timelapse', scopeId: 'project:alpha' });
+    expect(mocks.build).toHaveBeenCalledWith({ kind: 'project', projectKey: 'alpha' });
+  });
+
+  it('creates a timelapse share for a git workspace', async () => {
+    const created = await call('POST', '/api/shares', { timelapseTarget: 'workspace:ws-1' });
+    expect(created.status).toBe(201);
+    expect(created.body?.scope).toEqual({ kind: 'timelapse', targetId: 'workspace:ws-1' });
+  });
+
+  it('answers 404 for an unknown target and 409 for a target that is not a git repository', async () => {
+    expect(await call('POST', '/api/shares', { timelapseTarget: 'project:nope' })).toMatchObject({ status: 404, body: { error: 'timelapse_target_not_found' } });
+    expect(await call('POST', '/api/shares', { timelapseTarget: 'workspace:gone' })).toMatchObject({ status: 404, body: { error: 'timelapse_target_not_found' } });
+    expect(await call('POST', '/api/shares', { timelapseTarget: 'project:plain' })).toMatchObject({ status: 409, body: { error: 'not_a_git_repo' } });
+    expect(await call('POST', '/api/shares', { timelapseTarget: 'workspace:ws-plain' })).toMatchObject({ status: 409, body: { error: 'not_a_git_repo' } });
+    expect(sockets).toHaveLength(0);
+  });
+
+  it('creates the share when the build failed; viewers learn why from the bridge', async () => {
+    mocks.build.mockResolvedValueOnce({ status: 'failed', error: 'boom' });
+    expect((await call('POST', '/api/shares', { timelapseTarget: 'project:alpha' })).status).toBe(201);
+  });
+
+  it('answers 400 for a malformed target or both keys', async () => {
+    expect(await call('POST', '/api/shares', { timelapseTarget: 'project:' })).toMatchObject({ status: 400, body: { error: 'invalid_request' } });
+    expect(await call('POST', '/api/shares', { timelapseTarget: 'issue:PAN-1' })).toMatchObject({ status: 400 });
+    expect(await call('POST', '/api/shares', { timelapseTarget: 7 })).toMatchObject({ status: 400 });
+    expect(await call('POST', '/api/shares', { conversationName: 'conv-a', timelapseTarget: 'project:alpha' })).toMatchObject({
+      status: 400,
+      body: { error: 'invalid_request' },
+    });
+    expect(sockets).toHaveLength(0);
+    expect(mocks.build).not.toHaveBeenCalled();
   });
 });

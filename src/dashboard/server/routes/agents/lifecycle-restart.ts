@@ -45,7 +45,7 @@ import {
   readJsonBody,
   spawnPanCommandDetached,
 } from './shared.js';
-import { claimAgentStart, releaseAgentStart } from './spawn-helpers.js';
+import { claimAgentStart, releaseAgentStartWhenSettled } from './spawn-helpers.js';
 import { clearAgentSessionPointers } from '../../../../lib/agents/session-pointers.js';
 
 function pendingDecisionError(
@@ -588,16 +588,16 @@ export const postAgentRestartFreshRoute = HttpRouter.add(
     // Effect failures are values, not JS exceptions: a JS try/catch/finally
     // around `yield*` never sees the Effect.promise rejection (it becomes a
     // defect), so capture the Exit — otherwise the friendly 500 never
-    // renders and the claim leaks, 409ing later spawns until a restart.
-    const spawnExit = yield* Effect.exit(Effect.promise(() => spawnPanCommandDetached({
+    // renders. PAN-5983: the child's exit releases the claim, so a client that
+    // gives up (interrupting this fiber) cannot leak it either.
+    const spawnExit = yield* Effect.exit(Effect.promise(() => releaseAgentStartWhenSettled(agentSessionName, spawnPanCommandDetached({
       agentSessionName,
       issueId,
       role: 'work',
       workspacePath,
       args,
       cwd: workspacePath,
-    })));
-    releaseAgentStart(agentSessionName);
+    }))));
     if (Exit.isFailure(spawnExit)) {
       // Wipe removed the old state and the launch failed, so nothing owns a
       // tmux session: write no agent state (W34 — a failed spawn leaves

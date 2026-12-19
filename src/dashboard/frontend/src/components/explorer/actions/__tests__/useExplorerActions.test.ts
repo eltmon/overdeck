@@ -145,6 +145,24 @@ describe('rename', () => {
     expect(rpc.renameEntry).not.toHaveBeenCalled()
     expect(hasUndo(ROOT)).toBe(false)
   })
+
+  it('leaves a commit tab at its path, unrenamed (PAN-6706)', async () => {
+    openCodePane(DECK_A, { rootId: ROOT, path: 'src/a.ts' })
+    const commitPaneId = usePanesStore.getState().addPane(DECK_A, {
+      paneType: 'code',
+      label: 'a.ts @ 0123456',
+      explorerRootId: ROOT,
+      explorerPath: 'src/a.ts',
+      explorerRef: 'a'.repeat(40),
+    })
+
+    await createExplorerActions(makeDeps()).rename('src', 'lib')
+
+    const workingPane = codePanes(DECK_A).find((p) => !p.explorerRef)
+    const commitPane = codePanes(DECK_A).find((p) => p.paneId === commitPaneId)
+    expect(workingPane).toMatchObject({ explorerPath: 'lib/a.ts' })
+    expect(commitPane).toMatchObject({ explorerPath: 'src/a.ts', label: 'a.ts @ 0123456' })
+  })
 })
 
 describe('create', () => {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -7,6 +7,7 @@ import {
   autoSpawnOnFinalizeFlagPath,
   claimAutoSpawnConsentForWorkStart,
   completeAutoSpawnConsentClaim,
+  readAutoSpawnConsentForRetry,
   readAutoSpawnConsentHostOverride,
   readAutoSpawnConsentWorkModel,
   readAutoSpawnConsentWorkspaceLocation,
@@ -305,6 +306,73 @@ describe('auto-spawn consent claims', () => {
       }));
 
       await expect(readAutoSpawnConsentHostOverride(issueId)).resolves.toBe(false);
+    });
+  });
+
+  // PAN-5529: what a deferred hand-off retry reads, and the claimed generation's override.
+  describe('retry reads and claim ownership', () => {
+    function claimedRecord(): Record<string, unknown> {
+      return JSON.parse(readFileSync(autoSpawnOnFinalizeFlagPath(issueId), 'utf8')) as Record<string, unknown>;
+    }
+
+    it('reads a missing or spent record as gone, and a granted one as granted', async () => {
+      await expect(readAutoSpawnConsentForRetry(issueId)).resolves.toBe('gone');
+      await writeAutoSpawnOnFinalizeFlag(issueId, true);
+      await expect(readAutoSpawnConsentForRetry(issueId)).resolves.toBe('granted');
+      await writeAutoSpawnOnFinalizeFlag(issueId, false);
+      await expect(readAutoSpawnConsentForRetry(issueId)).resolves.toBe('gone');
+    });
+
+    it('throws on an unreadable record instead of reading it as revoked', async () => {
+      await writeAutoSpawnOnFinalizeFlag(issueId, true);
+      writeFileSync(autoSpawnOnFinalizeFlagPath(issueId), '{not json');
+
+      await expect(readAutoSpawnConsentForRetry(issueId)).rejects.toThrow();
+    });
+
+    it('records the claiming process and reads a claim it still holds as in flight', async () => {
+      await writeAutoSpawnOnFinalizeFlag(issueId, true);
+      await claimAutoSpawnConsentForWorkStart(issueId);
+
+      expect(claimedRecord()).toMatchObject({ status: 'claimed', claimPid: process.pid });
+      await expect(readAutoSpawnConsentForRetry(issueId)).resolves.toBe('in-flight');
+    });
+
+    it('returns an orphaned claim to granted once its process is gone', async () => {
+      await writeAutoSpawnOnFinalizeFlag(issueId, true);
+      await claimAutoSpawnConsentForWorkStart(issueId);
+
+      await expect(readAutoSpawnConsentForRetry(issueId, () => false)).resolves.toBe('granted');
+
+      expect(claimedRecord()).toMatchObject({ status: 'granted' });
+      expect(claimedRecord()).not.toHaveProperty('claimPid');
+      await expect(claimAutoSpawnConsentForWorkStart(issueId)).resolves.not.toBeNull();
+    });
+
+    it('keeps a claim with no recorded process as in flight, since nothing proves it dead', async () => {
+      await writeAutoSpawnOnFinalizeFlag(issueId, true);
+      writeFileSync(autoSpawnOnFinalizeFlagPath(issueId), JSON.stringify({
+        version: 2, generation: 'g1', status: 'claimed', claimId: 'c1', updatedAt: new Date().toISOString(),
+      }));
+
+      await expect(readAutoSpawnConsentForRetry(issueId, () => false)).resolves.toBe('in-flight');
+    });
+
+    it('returns the claimed generation\'s host override, not one from an earlier generation', async () => {
+      await writeAutoSpawnOnFinalizeFlag(issueId, true, { hostOverride: true });
+      await expect(readAutoSpawnConsentHostOverride(issueId)).resolves.toBe(true);
+      // A new planning cycle without --host lands between the route's read and the child's claim.
+      await writeAutoSpawnOnFinalizeFlag(issueId, true, { hostOverride: false });
+
+      const claim = await claimAutoSpawnConsentForWorkStart(issueId);
+
+      expect(claim?.hostOverride).toBeUndefined();
+    });
+
+    it('returns the host override on a claim of the generation that granted it', async () => {
+      await writeAutoSpawnOnFinalizeFlag(issueId, true, { hostOverride: true });
+
+      await expect(claimAutoSpawnConsentForWorkStart(issueId)).resolves.toMatchObject({ hostOverride: true });
     });
   });
 });

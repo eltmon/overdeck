@@ -787,6 +787,14 @@ refresher runs only in the primary dashboard process, and it tries each
 issue head at most once per refresh window, so a failing forge read is not
 retried every tick.
 
+For a polyrepo project, a GitHub member PR's answer is read from that PR
+by its own URL (`evaluateMemberPrApprovalAtHead` in `merge-gate.ts`),
+because the one-PR gate (`evaluateIssueMergeGate`) finds an issue's PR only
+through the project's single GitHub repo, never a member repo. Approval
+answers are kept per PR, so one issue's member PRs each keep their own
+(PAN-5794). Derived state starts reading a GitHub member head once
+[#5791](https://github.com/eltmon/overdeck/issues/5791) lands.
+
 **GitLab and polyrepo projects (PAN-3657).** The merge train's ready set
 reads every forge the project uses (`src/lib/overdeck/ready-set.ts`). A GitLab
 MR is ready when its own facts show a named approver, a green pipeline and
@@ -980,6 +988,13 @@ For each live work or planning agent whose PR merged after the agent started or
 last resumed, it runs the handoff again. An agent started after the merge (a
 reopened issue) is left alone.
 
+An issue tracked outside GitHub has no webhook to report a hand merge, so the
+dashboard also runs the
+[out-of-band merge sweep](PIPELINE-GATES.md#out-of-band-merge-sweep-pan-5967)
+every 5 minutes (PAN-5967). For each such issue whose journal reached review
+and has no `merge.completed`, it asks the merge oracle and runs the handoff on a
+confirmed merge.
+
 A merged **strike** also cleans up after itself (PAN-3981). When the
 `pull_request` webhook reports a `strike/<issue>` PR merged, it runs
 `finishStrike`
@@ -1003,6 +1018,16 @@ Docker cleanup happens at merge time because orphaned networks from merged
 workspaces accumulate and eventually block new workspace creation ("all
 predefined address pools have been fully subnetted" — Docker's default pool
 supports ~31 bridge networks). NEVER remove this cleanup step.
+
+The daemon can refuse below that count: Docker skips pool subnets that overlap
+host routes, so on the dev host it refused at 30 bridges (PAN-6752). A refused
+rebuild records the bridge count in
+`~/.overdeck/cache/docker-bridge-pool-refusal.json`, and the bridge-pool patrol
+and `pan doctor` then use that count as the limit while the record is valid:
+younger than 7 days, taken under the same daemon.json pools, and not
+contradicted by a higher bridge count (the patrol deletes it then). The refused
+rebuild also brings down one stopped workspace stack to free a network; see
+[Freeing a network for a new stack](WORKSPACES-AND-PROJECTS.md#freeing-a-network-for-a-new-stack-pan-6752).
 
 An Overdeck workspace stack creates one bridge network (`_devnet`); before
 PAN-4663 the template's `init-perms` service also created an empty `_default`
@@ -1035,7 +1060,8 @@ directory does not exist, and no agent is active on the issue. Attachment is
 re-checked immediately before each removal.
 
 The durable, verified teardown owner is **close-out**: `pan close <id>` /
-dashboard Close Out stops and removes the remaining workspace Docker stack,
+dashboard Close Out (or, when `close_out.auto` is on, the deacon's automatic
+close-out once the delay has passed; see "Close-out settings") stops and removes the remaining workspace Docker stack,
 verifies the network is gone, completes the xBRIEF, archives planning
 artifacts, and closes the tracker issue per `close_out` config. It then
 archives the issue's Claude Code Flywheel handoff successors whose last turn ended
@@ -1193,11 +1219,27 @@ given and never materializes the rest of the config into the file. Four keys:
   installs.
 - `delete_feature_branch` — deletes the local and remote feature branch.
   Default `false`.
-- `auto` and `auto_delay_minutes` — **inert since PAN-3917.** Automatic
-  close-out was removed with the old `deacon.ts`; nothing in `src/` reads
-  either key. The dashboard renders both controls disabled, and the PUT
-  endpoint rejects writes to them with HTTP 400. The keys stay in
-  `CloseOutConfig` only so existing `cloister.toml` files keep parsing.
+- `auto` — automatic close-out (PAN-4547). Default `true`. The deacon's
+  automatic close-out routine (`src/lib/cloister/auto-close-out-patrol.ts`)
+  closes an open GitHub issue labelled `verifying-on-main` once every
+  Definition-of-Done row passes, with no `--accept-*` override. It skips an
+  issue with the `parked` label or an operator-paused work agent, and reads
+  the pause again just before teardown (PAN-6809). A missed
+  row leaves the issue open and posts one activity entry naming the row.
+  PAN-3917 had removed automatic close-out; this restores it.
+- `auto_delay_minutes` — how long automatic close-out waits, in whole
+  minutes from 0 to 10080 (one week). Default `60`. The wait starts at the
+  first observation of a live build that contains the merge, recorded as a
+  `close-out.deploy-observed` pipeline journal entry so a reload does not
+  restart it. When the deploy check does not apply to the project (the live
+  dashboard serves another repo), the wait starts at the merge, so the
+  close-out can come before that project deploys. A value that is not a
+  number turns automatic close-out off.
+
+The PUT endpoint takes `{ key, value }`: a boolean for the first three keys
+and a whole number for `auto_delay_minutes`; any other value is HTTP 400.
+See routine 16 in [Deacon-lite](PIPELINE-GATES.md#deacon-lite-sixteen-routines)
+for how the routine picks issues and what it posts.
 
 DoD row 9 ("Close-out teardown verified") always reports `pass` — a workspace
 or branch kept on purpose is not a miss — but its `observed` text

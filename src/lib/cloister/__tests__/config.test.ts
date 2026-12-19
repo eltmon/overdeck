@@ -37,11 +37,11 @@ describe('loadCloisterConfig', () => {
     mockedWriteFileSync.mockReset();
   });
 
-  it('defines close-out defaults removing the workspace, keeping the branch, with inert auto keys', () => {
+  it('defines close-out defaults removing the workspace, keeping the branch, closing out automatically after 60 minutes', () => {
     expect(DEFAULT_CLOISTER_CONFIG.close_out).toEqual({
       remove_workspace: true,
       delete_feature_branch: false,
-      // auto / auto_delay_minutes are inert since PAN-3917; kept only so existing files parse.
+      // PAN-4547: read by the automatic close-out patrol.
       auto: true,
       auto_delay_minutes: 60,
     });

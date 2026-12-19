@@ -33,19 +33,22 @@ export class SocketGenerationTracker {
     this.connected = false
   }
 
-  /** RpcClient.ConnectionHooks.onConnect — every successful open. */
-  onConnect(): void {
+  /** RpcClient.ConnectionHooks.onConnect — every successful open. Returns how many attempts it orphaned. */
+  onConnect(): number {
     this.openGeneration += 1
     this.connected = true
+    let orphaned = 0
     for (const [attempt, generation] of [...this.attempts]) {
       if (generation >= this.openGeneration) continue
       this.attempts.delete(attempt)
+      orphaned += 1
       try {
         attempt.orphan()
       } catch {
         /* non-fatal: one bad callback must not stop the other restarts */
       }
     }
+    return orphaned
   }
 
   /** Live attempt count — for tests. */

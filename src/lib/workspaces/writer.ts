@@ -53,6 +53,13 @@ export function addProjectTarget(projectId: string, path: string, isPrimary: boo
   run();
 }
 
+/** Remove one target path from a project. Returns true when a row was deleted. */
+export function removeProjectTarget(projectId: string, path: string): boolean {
+  const db = getOverdeckDatabase();
+  const result = db.prepare(`DELETE FROM project_targets WHERE project_id = ? AND path = ?`).run(projectId, path);
+  return result.changes > 0;
+}
+
 // ─── Workspaces ────────────────────────────────────────────────────────────
 
 export interface CreateWorkspaceOptions {

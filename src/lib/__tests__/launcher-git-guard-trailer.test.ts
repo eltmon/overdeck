@@ -42,6 +42,11 @@ let repo: string;
 let shim: string;
 let roShim: string;
 let oldGitShim: string;
+let optedRepo: string;
+let optedShim: string;
+let optedAllShim: string;
+let featureWorktree: string;
+let featureWorktreeShim: string;
 let previousHome: string | undefined;
 let repoCounter = 0;
 
@@ -100,6 +105,19 @@ beforeAll(() => {
   chmodSync(join(fakeBin, 'git'), 0o755);
   materialize(buildGitGuardLines('old-git-5281', repo), { ...realEnv, PATH: `${fakeBin}:${realEnv.PATH}` });
   oldGitShim = join(home, 'agents', 'old-git-5281', 'git-guard', 'git');
+
+  // PAN-6715: an opted-out guard root, and a linked worktree on the wrong
+  // branch so the branch guard still fires despite the opt-out.
+  optedRepo = newRepo(join(home, 'opted-repo'));
+  realGit(['commit', '--allow-empty', '-m', 'initial'], optedRepo);
+  materialize(buildGitGuardLines('agent-6715-opted', optedRepo, 'default', undefined, [optedRepo]));
+  optedShim = join(home, 'agents', 'agent-6715-opted', 'git-guard', 'git');
+  materialize(buildGitGuardLines('agent-6715-all', optedRepo, 'default', undefined, 'all'));
+  optedAllShim = join(home, 'agents', 'agent-6715-all', 'git-guard', 'git');
+  featureWorktree = join(home, 'feature-x');
+  realGit(['worktree', 'add', '-b', 'wrong-branch', featureWorktree], optedRepo);
+  materialize(buildGitGuardLines('agent-6715-branch', featureWorktree, 'default', undefined, [optedRepo]));
+  featureWorktreeShim = join(home, 'agents', 'agent-6715-branch', 'git-guard', 'git');
 
   process.env.OVERDECK_HOME = roHome;
   materialize(buildGitGuardLines(AGENT_ID, repo, 'read-only'));
@@ -211,5 +229,23 @@ describe('agent git shim trailer (PAN-5281)', () => {
     const refused = run(roShim, ['commit', '--allow-empty', '-m', 'msg'], repo);
     expect(refused.status).toBe(1);
     expect(refused.stderr).toContain('This worker is read-only: git commit is blocked');
+  });
+
+  it('adds no Overdeck-Agent trailer when the guarded repository is opted out (PAN-6715)', () => {
+    const result = run(optedShim, ['commit', '--allow-empty', '-m', 'msg'], optedRepo);
+    expect(result.status).toBe(0);
+    expect(agentTrailers(optedRepo)).toEqual([]);
+  });
+
+  it('keeps the branch guard while the trailer is opted out (PAN-6715)', () => {
+    const result = run(featureWorktreeShim, ['commit', '--allow-empty', '-m', 'msg'], featureWorktree);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('must be on branch feature/x');
+  });
+
+  it('adds no Overdeck-Agent trailer when the opt-out is all (PAN-6715)', () => {
+    const result = run(optedAllShim, ['commit', '--allow-empty', '-m', 'msg'], optedRepo);
+    expect(result.status).toBe(0);
+    expect(agentTrailers(optedRepo)).toEqual([]);
   });
 });

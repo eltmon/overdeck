@@ -1,0 +1,177 @@
+{
+  "version": "1",
+  "issueId": "PAN-6476",
+  "created": "2026-12-19T08:46:14.676Z",
+  "updated": "2026-12-19T09:13:08.519Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "w1-managed-server-bounds": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6476",
+      "claimedAt": "2026-12-19T08:46:14.676Z",
+      "doneAt": "2026-12-19T08:52:21.927Z"
+    },
+    "w1-managed-server-bounds.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T08:52:21.927Z"
+    },
+    "w1-managed-server-bounds.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T08:52:21.927Z"
+    },
+    "w1-managed-server-bounds.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T08:52:21.927Z"
+    },
+    "w1-managed-server-bounds.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T08:52:21.927Z"
+    },
+    "w1-managed-server-bounds.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-19T08:52:21.927Z"
+    },
+    "w2-managed-reload-bounds": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6476",
+      "claimedAt": "2026-12-19T08:52:26.246Z",
+      "doneAt": "2026-12-19T08:55:46.266Z"
+    },
+    "w2-managed-reload-bounds.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T08:55:46.266Z"
+    },
+    "w2-managed-reload-bounds.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T08:55:46.266Z"
+    },
+    "w2-managed-reload-bounds.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T08:55:46.266Z"
+    },
+    "w2-managed-reload-bounds.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T08:55:46.266Z"
+    },
+    "w3-list-all-pane-records-bound": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6476",
+      "claimedAt": "2026-12-19T08:55:51.972Z",
+      "doneAt": "2026-12-19T08:58:11.661Z"
+    },
+    "w3-list-all-pane-records-bound.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T08:58:11.661Z"
+    },
+    "w3-list-all-pane-records-bound.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T08:58:11.661Z"
+    },
+    "w4-list-sessions-bounded-option": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6476",
+      "claimedAt": "2026-12-19T08:58:14.205Z",
+      "doneAt": "2026-12-19T09:00:37.370Z"
+    },
+    "w4-list-sessions-bounded-option.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T09:00:37.370Z"
+    },
+    "w4-list-sessions-bounded-option.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T09:00:37.370Z"
+    },
+    "w4-list-sessions-bounded-option.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T09:00:37.370Z"
+    },
+    "w4-list-sessions-bounded-option.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T09:00:37.370Z"
+    },
+    "w5-tmux-probe-bounds": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6476",
+      "claimedAt": "2026-12-19T09:00:42.111Z",
+      "doneAt": "2026-12-19T09:04:21.475Z"
+    },
+    "w5-tmux-probe-bounds.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T09:04:21.475Z"
+    },
+    "w5-tmux-probe-bounds.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T09:04:21.475Z"
+    },
+    "w5-tmux-probe-bounds.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T09:04:21.475Z"
+    },
+    "w5-tmux-probe-bounds.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T09:04:21.475Z"
+    },
+    "w5-tmux-probe-bounds.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-19T09:04:21.475Z"
+    },
+    "w6-process-tree-ps-bound": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6476",
+      "claimedAt": "2026-12-19T09:04:23.977Z",
+      "doneAt": "2026-12-19T09:06:22.064Z"
+    },
+    "w6-process-tree-ps-bound.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T09:06:22.064Z"
+    },
+    "w6-process-tree-ps-bound.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T09:06:22.064Z"
+    },
+    "w8-census-ps-sigkill": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6476",
+      "claimedAt": "2026-12-19T09:06:24.477Z",
+      "doneAt": "2026-12-19T09:10:23.894Z"
+    },
+    "w8-census-ps-sigkill.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T09:10:23.894Z"
+    },
+    "w8-census-ps-sigkill.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T09:10:23.894Z"
+    },
+    "w8-census-ps-sigkill.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T09:10:23.894Z"
+    },
+    "w7-docs-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6476",
+      "claimedAt": "2026-12-19T09:10:28.788Z",
+      "doneAt": "2026-12-19T09:13:08.519Z"
+    },
+    "w7-docs-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T09:13:08.519Z"
+    },
+    "w7-docs-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T09:13:08.519Z"
+    },
+    "w7-docs-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T09:13:08.519Z"
+    },
+    "w7-docs-changelog.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T09:13:08.519Z"
+    }
+  }
+}

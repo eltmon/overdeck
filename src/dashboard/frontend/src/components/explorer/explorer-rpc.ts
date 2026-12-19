@@ -9,6 +9,7 @@ import {
   parseTargetRootValue,
   WS_METHODS,
   type ExplorerBeginEditResult,
+  type ExplorerCodeLinkResult,
   type ExplorerEntryResult,
   type ExplorerGitStageInput,
   type ExplorerGitStageResult,
@@ -31,8 +32,8 @@ export function listDir(rootId: string, path: string): Promise<ExplorerListDirRe
   return getTransport().request((client) => (client as PanRpcProtocolClient)[WS_METHODS.explorerListDir]({ rootId, path }))
 }
 
-/** Read a file of a root; `ref: 'HEAD'` reads its committed version (PAN-5187). */
-export function readFile(rootId: string, path: string, ref?: 'HEAD'): Promise<ExplorerReadFileResult> {
+/** Read a file of a root; `ref: 'HEAD'` or a full commit id reads its version there (PAN-5187, PAN-6706). */
+export function readFile(rootId: string, path: string, ref?: string): Promise<ExplorerReadFileResult> {
   return getTransport().request((client) =>
     (client as PanRpcProtocolClient)[WS_METHODS.explorerReadFile]({ rootId, path, ...(ref ? { ref } : {}) }),
   )
@@ -86,6 +87,18 @@ export function beginEdit(projectKey: string, forceNew: boolean): Promise<Explor
 
 export function gitStatus(rootId: string): Promise<ExplorerGitStatusResult> {
   return getTransport().request((client) => (client as PanRpcProtocolClient)[WS_METHODS.explorerGitStatus]({ rootId }))
+}
+
+/** The portable code link for a file or folder in a root (PAN-6657). */
+export function codeLink(rootId: string, path: string, position?: { line?: number; column?: number }): Promise<ExplorerCodeLinkResult> {
+  return getTransport().request((client) =>
+    (client as PanRpcProtocolClient)[WS_METHODS.explorerCodeLink]({
+      rootId,
+      path,
+      ...(position?.line !== undefined ? { line: position.line } : {}),
+      ...(position?.column !== undefined ? { column: position.column } : {}),
+    }),
+  )
 }
 
 /** Stage, unstage or discard; a discard returns the trash ids of the files it moved to the Overdeck trash. */

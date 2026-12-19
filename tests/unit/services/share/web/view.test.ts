@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PresencePayload, SharedMessage } from '@overdeck/contracts';
 import type { BrowserJoinView } from '../../../../../services/share/web/join-socket.ts';
-import { screenFor, type Screen, type ViewerModel } from '../../../../../services/share/web/view.ts';
+import { noticeText, screenFor, type Screen, type ViewerModel } from '../../../../../services/share/web/view.ts';
 
 const CODE = 'BCDFGHJK';
 const SIGNED_IN = { signedIn: true as const, githubId: 100, login: 'alice' };
@@ -146,5 +146,19 @@ describe('screenFor (PAN-4481 web-viewer-ui)', () => {
       model({ join: joinView('admitted'), hasHistory: true, peerPhase: 'connected', messages: [{ id: 'x', role: 'assistant', text: evil, createdAt: '2026-11-03T00:00:00Z' }] }),
     );
     expect(s.conversation?.messages[0]?.text).toBe(evil);
+  });
+});
+
+describe('scope_unsupported in the hosted viewer (PAN-6708)', () => {
+  it('points a timelapse share to Overdeck with the join command for this code', () => {
+    expect(noticeText({ kind: 'scope_unsupported' }, 'BCDFGHJK')).toBe(
+      'This share opens only in Overdeck. Open the link on a computer with Overdeck, or run npx @overdeck/core join BCDFGHJK.',
+    );
+    const s = screenFor(model({ join: joinView('admitted'), peerPhase: 'connected', notices: [{ kind: 'scope_unsupported' }] }));
+    expect(s.kind).toBe('terminal');
+    expect(s.lines).toEqual([
+      `This share opens only in Overdeck. Open the link on a computer with Overdeck, or run npx @overdeck/core join ${CODE}.`,
+    ]);
+    expect(controls(s)).toEqual(['Leave']);
   });
 });

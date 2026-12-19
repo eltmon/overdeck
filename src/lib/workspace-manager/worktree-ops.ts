@@ -9,6 +9,7 @@ import { TemplatePlaceholders, replacePlaceholders } from '../workspace-config.j
 import { PRE_WORKTREE_METADATA_DIRS } from './types.js';
 import { withoutGitRepoExecGuard } from '../git-repo-exec-guard.js';
 import { configureFeatureBranchUpstream } from '../workspaces/feature-branch-upstream.js';
+import { deleteLocalBranch } from '../git/branch-delete.js';
 
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
@@ -155,8 +156,14 @@ export async function createWorktree(
 
     // CWE-78: path, branch, and base ref all travel as argv elements — a config-
     // or operator-supplied value must never reach a shell.
-    if (branchExists) {
+    if (localList.includes(branchName)) {
+      // git-config-write-ok: an existing local branch; git sets no upstream and rejects --no-track
       await execFileAsync('git', ['worktree', 'add', targetPath, branchName], { cwd: repoPath });
+    } else if (branchExists) {
+      // PAN-6734: `--no-track`. A branch that exists only on origin would otherwise get its
+      // upstream from git, which replaces the shared config file; configureFeatureBranchUpstream
+      // below sets it in place.
+      await execFileAsync('git', ['worktree', 'add', '--no-track', targetPath, branchName], { cwd: repoPath });
     } else {
       // Create new branch from the fetched origin ref of the default branch
       await execFileAsync('git', ['worktree', 'add', '--no-track', '-b', branchName, targetPath, baseRef], { cwd: repoPath });
@@ -198,8 +205,8 @@ export async function removeWorktree(
     // semicolon but never a $(...) substitution or a quote break-out.
     await execFileAsync('git', ['worktree', 'remove', targetPath, '--force'], { cwd: repoPath }).catch(() => {});
 
-    // Optionally delete the branch
-    await execFileAsync('git', ['branch', '-D', branchName], { cwd: repoPath }).catch(() => {});
+    // Optionally delete the branch (never `git branch -D`: it replaces the shared config, PAN-6734)
+    await deleteLocalBranch(repoPath, branchName, { force: true }).catch(() => {});
 
     return { success: true, message: `Removed worktree at ${targetPath}` };
   } catch (error) {

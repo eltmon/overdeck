@@ -51,7 +51,8 @@ function retargetPanes(fromRootId: string, toRootId: string): void {
           p.paneId !== pane.paneId &&
           p.paneType === pane.paneType &&
           p.explorerRootId === toRootId &&
-          (pane.paneType !== 'code' || p.explorerPath === pane.explorerPath),
+          (pane.paneType !== 'code' ||
+            (p.explorerPath === pane.explorerPath && (p.explorerRef ?? null) === (pane.explorerRef ?? null))),
       )
       if (duplicate) usePanesStore.getState().closePane(deck, pane.paneId)
       else usePanesStore.getState().updatePane(deck, pane.paneId, { explorerRootId: toRootId })

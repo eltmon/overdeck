@@ -4,7 +4,8 @@
  * History follows the first-parent chain (`--first-parent -m`): each merge is
  * diffed against its first parent, so replaying the events in order gives a
  * consistent file set that ends equal to the ref's tree. A plain `--no-merges`
- * log does not, because branch commits interleave out of order.
+ * log does not, because branch commits interleave out of order. A commit dated
+ * before its predecessor plays at the predecessor's time, so the order is kept.
  *
  * Authors are display names only (`%an`); this module never reads emails.
  * git runs through async `spawn`, never a blocking exec.
@@ -19,6 +20,12 @@ export interface ReadGitEventsOptions {
   repo: string;
   /** Any revision git accepts; default HEAD. It is resolved to a full commit sha first. */
   ref?: string;
+  /**
+   * Exclusive base revision: when set, only commits after it are read (the
+   * log range `<from>..<ref>`). It is resolved like `ref`; `refSha` and
+   * `refDate` stay those of `ref`.
+   */
+  from?: string;
   /** Glob patterns (see globs.ts) for paths to drop; default DEFAULT_EXCLUDES. */
   excludes?: readonly string[];
   /** Maps a git author name to the name written into events. */
@@ -92,83 +99,115 @@ interface ParseContext {
   events: TimelapseEvent[];
 }
 
+interface CurrentCommit {
+  t: number;
+  author: string;
+  hash: string;
+}
+
 /**
- * Parses one commit record: `C\x1f<ct>\x1f<author>\x1f<hash>\0\n` followed by
- * NUL-terminated name-status tokens (`<status>\0<path>\0`, with two paths for
- * renames and copies).
+ * Incremental parser for `git log -z --name-status` with LOG_FORMAT. Output is NUL-framed
+ * tokens. A token at a token boundary that starts with RECORD_SEPARATOR is a commit header;
+ * any other boundary token is a status (one leading "\n" stripped). Path tokens are consumed
+ * by count (two for R/C, else one) and never inspected, so a path may contain any byte but NUL.
  */
-function parseRecord(record: string, context: ParseContext): void {
-  const headerEnd = record.indexOf('\0');
-  const header = headerEnd === -1 ? record.trimEnd() : record.slice(0, headerEnd);
-  const [marker, ct, rawAuthor, hash] = header.split(FIELD_SEPARATOR);
-  if (marker !== 'C' || hash === undefined) throw new Error(`unexpected git log record header: ${JSON.stringify(header)}`);
-  const t = Number(ct);
-  // Own keys only: an author named "constructor" must not map to Object.prototype's value.
-  const author = Object.hasOwn(context.authorMap, rawAuthor) ? context.authorMap[rawAuthor] : rawAuthor;
-  if (headerEnd === -1) return;
+export class GitLogParser {
+  private pending = '';
+  private commit: CurrentCommit | null = null;
+  private status = '';
+  private owedCount = 0;
+  private collected: string[] = [];
 
-  const tokens = record.slice(headerEnd + 1).replace(/^\n/, '').split('\0');
-  const push = (path: string, action: TimelapseEvent['action']): void => {
-    if (isExcluded(path, context.excludes)) return;
-    const event: TimelapseEvent = { t, path, action, commit: hash };
-    if (author !== '') event.author = author;
-    context.events.push(event);
-  };
+  constructor(private readonly context: ParseContext) {}
 
-  let i = 0;
-  while (i < tokens.length) {
-    const status = tokens[i];
-    if (status === '') {
-      i += 1;
-      continue;
+  push(chunk: string): void {
+    this.pending += chunk;
+    let index: number;
+    while ((index = this.pending.indexOf('\0')) !== -1) {
+      const token = this.pending.slice(0, index);
+      this.pending = this.pending.slice(index + 1);
+      this.token(token);
     }
-    const kind = status[0];
+  }
+
+  end(): void {
+    if (this.pending !== '') this.token(this.pending);
+    this.pending = '';
+    if (this.owedCount > 0) throw new Error(`truncated ${this.status} entry in commit ${this.commit?.hash ?? ''}`);
+  }
+
+  private pushEvent(path: string, action: TimelapseEvent['action']): void {
+    if (!this.commit) return;
+    if (isExcluded(path, this.context.excludes)) return;
+    const event: TimelapseEvent = { t: this.commit.t, path, action, commit: this.commit.hash };
+    if (this.commit.author !== '') event.author = this.commit.author;
+    this.context.events.push(event);
+  }
+
+  private emit(): void {
+    const kind = this.status[0];
     if (kind === 'R' || kind === 'C') {
-      const from = tokens[i + 1];
-      const to = tokens[i + 2];
-      if (from === undefined || to === undefined) throw new Error(`truncated ${kind} entry in commit ${hash}`);
-      if (kind === 'R') push(from, 'D');
-      push(to, 'A');
-      i += 3;
-      continue;
+      const [from, to] = this.collected;
+      if (kind === 'R') this.pushEvent(from, 'D');
+      this.pushEvent(to, 'A');
+    } else {
+      const [path] = this.collected;
+      if (kind === 'A') this.pushEvent(path, 'A');
+      else if (kind === 'D') this.pushEvent(path, 'D');
+      // M (modified), T (type change) and anything else git may report as a change.
+      else this.pushEvent(path, 'M');
     }
-    const path = tokens[i + 1];
-    if (path === undefined) throw new Error(`truncated ${status} entry in commit ${hash}`);
-    if (kind === 'A') push(path, 'A');
-    else if (kind === 'D') push(path, 'D');
-    // M (modified), T (type change) and anything else git may report as a change.
-    else push(path, 'M');
-    i += 2;
+    this.status = '';
+    this.collected = [];
+  }
+
+  private token(text: string): void {
+    if (this.owedCount > 0) {
+      this.collected.push(text);
+      this.owedCount -= 1;
+      if (this.owedCount === 0) this.emit();
+      return;
+    }
+    if (text === '') return;
+    if (text[0] === RECORD_SEPARATOR) {
+      const header = text.slice(1);
+      const [marker, ct, rawAuthor, hash] = header.split(FIELD_SEPARATOR);
+      if (marker !== 'C' || hash === undefined) throw new Error(`unexpected git log record header: ${JSON.stringify(header)}`);
+      // Own keys only: an author named "constructor" must not map to Object.prototype's value.
+      const author = Object.hasOwn(this.context.authorMap, rawAuthor) ? this.context.authorMap[rawAuthor] : rawAuthor;
+      this.commit = { t: Number(ct), author, hash };
+      return;
+    }
+    if (!this.commit) throw new Error('unexpected git log status before a header');
+    this.status = text.replace(/^\n/, '');
+    const kind = this.status[0];
+    this.owedCount = kind === 'R' || kind === 'C' ? 2 : 1;
+    this.collected = [];
   }
 }
 
 export async function readGitEvents(options: ReadGitEventsOptions): Promise<GitEventsResult> {
-  const { repo, ref = 'HEAD', excludes = DEFAULT_EXCLUDES, authorMap = {} } = options;
+  const { repo, ref = 'HEAD', from, excludes = DEFAULT_EXCLUDES, authorMap = {} } = options;
   const { sha, date } = await resolveRef(repo, ref);
+  const revision = from === undefined ? sha : `${(await resolveRef(repo, from)).sha}..${sha}`;
   const context: ParseContext = { excludes: compileGlobs(excludes), authorMap, events: [] };
 
-  let pending = '';
+  const parser = new GitLogParser(context);
   await runGit(
     repo,
-    ['-c', 'core.quotePath=false', 'log', '--root', '--reverse', '--first-parent', '-m', '-z', '-M', '--name-status', LOG_FORMAT, sha],
-    (chunk) => {
-      pending += chunk;
-      const records = pending.split(RECORD_SEPARATOR);
-      // The last piece may be an incomplete record; keep it for the next chunk.
-      pending = records.pop() ?? '';
-      for (const record of records) if (record !== '') parseRecord(record, context);
-    },
+    ['-c', 'core.quotePath=false', 'log', '--root', '--reverse', '--first-parent', '-m', '-z', '-M', '--name-status', LOG_FORMAT, revision],
+    (chunk) => parser.push(chunk),
   );
-  if (pending !== '') parseRecord(pending, context);
+  parser.end();
 
-  // Committer times are normally monotonic along the first-parent chain, but a
-  // rewritten history can break that. Stable-sort so ties keep commit order.
+  // Committer times are normally monotonic along the first-parent chain, but a rewritten
+  // history can break that. Never reorder: a child's delete must stay after its parent's
+  // add. Clamp each time up to the latest time so far, which keeps `events` sorted.
   const events = context.events;
-  for (let i = 1; i < events.length; i++) {
-    if (events[i].t < events[i - 1].t) {
-      events.sort((a, b) => a.t - b.t);
-      break;
-    }
+  let latest = Number.NEGATIVE_INFINITY;
+  for (const event of events) {
+    if (event.t < latest) event.t = latest;
+    else latest = event.t;
   }
   return { events, refSha: sha, refDate: date };
 }

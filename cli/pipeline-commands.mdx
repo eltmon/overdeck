@@ -93,6 +93,39 @@ On every subcommand except `list`, `--project <path>` defaults to the project re
 issue; `pan scope list` without it lists every registered project. See
 [Change lifecycle status with pan scope](/features/planning#change-lifecycle-status-with-pan-scope).
 
+## pan map
+
+Work with architecture maps: JSON files under `.pan/maps/` that describe a project as boxes, each
+covering files by glob. `pan map impact` shows which boxes a plan, an issue's workspace and pull
+requests, or recent commits touch, and whether each change is proposed, in progress or made. Every
+subcommand computes locally and prints JSON. It is unrelated to the `/pan-map` skill, which writes
+codebase orientation files.
+
+```bash
+pan map generate --project overdeck --dry-run
+pan map generate --project mind-your-now --force
+pan map list
+pan map validate .pan/maps/architecture.map.json
+pan map impact PAN-123
+pan map impact main..HEAD --repo api
+pan map impact --since 7d --summary
+```
+
+| Command | What it does |
+| --- | --- |
+| `pan map generate` | Drafts a map from the project's packages, imports and message topics and writes `.pan/maps/<name>.map.json` without committing it; `--project <key>`, `--name <name>` (default `architecture`), `--out <file>`, `--force` (replace an existing file), `--dry-run` (print, write nothing), `--no-imports`, `--no-topics` |
+| `pan map list` | Lists the project's maps with their titles, box and edge counts and any validation errors; `--project <key>` |
+| `pan map show [name]` | Prints one validated map, with repo keys filled in; without a name, `architecture`, else the only map; `--project <key>`, `--map-file <path>` |
+| `pan map validate <file>` | Prints `valid: <n> boxes, <m> edges`, or one error per line with its location and exits 1; `--project <key>` (checks repo keys) |
+| `pan map impact [targets...]` | Prints the impact result as JSON; `--project <key>`, `--map <name>`, `--map-file <path>`, `--repo <key>`, `--since <when>`, `--summary`. The JSON carries `viewUrl`, a dashboard link that opens the architecture map tab with the same inputs; `--summary` ends with `view: <url>`. `viewUrl` is `null` with `--map-file`, with a plan file outside the project directory, or over the dashboard's caps (10 issues, 5 plans, 5 ranges). |
+
+A target of `pan map impact` is an existing file (read as a plan file), an issue id such as
+`PAN-123`, or a two-dot commit range such as `main..HEAD`. `--since` takes `<n>d`, `<n>h` or a
+date at most 90 days back. `--repo` limits ranges and `--since` to one repo. `--summary` prints one
+line per touched box instead of JSON, then the unmapped count, with warnings on stderr. The
+project comes from `--project`, else the first issue target, else the current directory. See
+[Architecture maps](/features/architecture-maps).
+
 ## pan show
 
 Print a unified view of one issue: derived state, CV (agent work history), context engineering

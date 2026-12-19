@@ -28,6 +28,25 @@ const { mockResolveProjectFromIssue, mockGetProjectSync } = vi.hoisted(() => ({
   mockGetProjectSync: vi.fn((): unknown => null),
 }));
 
+// PAN-6772: head snapshots read through the registered git dir; each fixture repository is its own
+// registered checkout here.
+vi.mock('../../../../src/lib/git/trusted-git-env.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../src/lib/git/trusted-git-env.js')>();
+  const own = (_issueId: string, root: { dir: string }) => actual.trustedGitEnv(root.dir, root.dir);
+  const { resolveWorkspaceRepoRoots } = await import('../../../../src/lib/project-repos.js');
+  const trustedRoots = async (issueId: string, workspacePath: string) => {
+    const roots = resolveWorkspaceRepoRoots(issueId, workspacePath);
+    return Promise.all(roots.map(async (root) => ({ ...root, gitEnv: await own(issueId, root) })));
+  };
+  return {
+    ...actual,
+    workspaceRootGitEnv: own,
+    resolveTrustedWorkspaceRepoRoots: trustedRoots,
+    workspacePathGitEnv: async (issueId: string, workspacePath: string) =>
+      (await trustedRoots(issueId, workspacePath)).find((root) => root.dir === workspacePath)?.gitEnv,
+  };
+});
+
 vi.mock('../../../../src/lib/projects.js', () => ({
   findProjectByPath: mockFindProject,
   resolveProjectFromIssueSync: mockResolveProjectFromIssue,

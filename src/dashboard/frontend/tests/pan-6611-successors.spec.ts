@@ -53,6 +53,17 @@ async function about(page: Page) {
   else await page.keyboard.press('Escape');
 }
 
+/** Opens a row's menu only after its actions finish expanding: a click mid-expansion can scroll the list and dismiss the menu. */
+async function openRowMenu(page: Page, name: string, title: string, via: 'context' | 'kebab') {
+  await row(page, name).hover();
+  await expect(row(page, name).getByTestId('conversation-actions')).toHaveCSS('opacity', '1');
+  if (via === 'context') await row(page, name).click({ button: 'right' });
+  else await row(page, name).getByRole('button', { name: `More actions for ${title}`, exact: true }).click();
+  const menu = page.getByRole('menu', { name: `Actions for ${title}`, exact: true });
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
 test('successor actions preserve content, history, permissions, focus and persisted hierarchy', async ({ browser }, testInfo) => {
   const home = testInfo.outputPath('home');
   const fakeHome = testInfo.outputPath('fake-home');
@@ -76,8 +87,10 @@ test('successor actions preserve content, history, permissions, focus and persis
         const fetched = await fetchForRoute(route, (response) => response.json());
         if (!fetched) return;
         const { response, body: rows } = fetched;
+        // child keeps releasedTo null: the stale-menu step releases it behind an open menu, and
+        // grandchild's fork status makes the list poll every 2 s (PAN-6759).
         await route.fulfill({ response, json: rows.map((c: Record<string, unknown>) => c.name === 'child'
-          ? { ...c, sessionAlive: true, isWorking: true, endedAt: null }
+          ? { ...c, sessionAlive: true, isWorking: true, endedAt: null, releasedTo: null }
           : c.name === 'grandchild' ? { ...c, forkStatus: 'summarizing' } : c) });
       });
       await context.route('**/api/conversations/*/about', route => route.fulfill({ status: 503, json: { error: 'Synthetic unavailable summary' } }));
@@ -120,18 +133,22 @@ test('successor actions preserve content, history, permissions, focus and persis
       await page.screenshot({ path: testInfo.outputPath(`after-${width}-${dark ? 'dark' : 'light'}.png`), animations: 'disabled' });
     }
     // An already-open menu can become stale: the server's write guard still wins.
-    await row(page, 'child').click({ button: 'right' });
+    const staleMenu = await openRowMenu(page, 'child', childTitle, 'context');
     db.prepare("UPDATE conversations SET released_to = 'elsewhere' WHERE name = 'child'").run();
+    // PAN-6759: force one list poll after the release so the stale menu meets a refresh every run.
+    const poll = await page.waitForRequest(r => r.method() === 'GET' && new URL(r.url()).pathname === '/api/conversations');
+    await poll.response();
+    await expect(staleMenu.getByRole('menuitem', { name: 'Move to main list', exact: true })).toBeVisible();
     const failedResponse = page.waitForResponse(r => r.request().method() === 'PATCH' && r.url().endsWith('/child'));
-    await page.getByRole('menuitem', { name: 'Move to main list', exact: true }).click();
+    await staleMenu.getByRole('menuitem', { name: 'Move to main list', exact: true }).click();
     expect((await failedResponse).status()).toBe(409);
     await expect(page.getByText(/this copy is read-only/)).toBeVisible();
     expect(stored('child').parent_conversation_id).toBe('source');
     await expect(list.getByRole('link', { name: `Continued from ${sourceTitle}`, exact: true })).toHaveCount(2);
     db.prepare("UPDATE conversations SET released_to = NULL WHERE name = 'child'").run();
-    await row(page, 'child').getByRole('button', { name: `More actions for ${childTitle}`, exact: true }).click();
+    const moveMenu = await openRowMenu(page, 'child', childTitle, 'kebab');
     const movedResponse = page.waitForResponse(r => r.request().method() === 'PATCH' && r.url().endsWith('/child'));
-    await page.getByRole('menuitem', { name: 'Move to main list', exact: true }).click();
+    await moveMenu.getByRole('menuitem', { name: 'Move to main list', exact: true }).click();
     expect(await (await movedResponse).json()).toEqual({ success: true, changedNames: ['child'], count: 1 });
     await expect(row(page, 'child')).toBeFocused();
     expect(stored('child')).toEqual({ ...before, parent_conversation_id: null,
@@ -144,9 +161,9 @@ test('successor actions preserve content, history, permissions, focus and persis
     await expect(row(page, 'child')).toBeVisible();
     expect((await patch(page, 'child', { operation: 'detach' })).body.count).toBe(0);
     // Direct bulk leaves the moved child's grandchild and the source's actual lane intact.
-    await row(page, 'source').click({ button: 'right' });
+    const bulkMenu = await openRowMenu(page, 'source', sourceTitle, 'context');
     const bulkResponse = page.waitForResponse(r => r.request().method() === 'PATCH' && r.url().endsWith('/source'));
-    await page.getByRole('menuitem', { name: 'Detach all successors', exact: true }).click();
+    await bulkMenu.getByRole('menuitem', { name: 'Detach all successors', exact: true }).click();
     expect(await (await bulkResponse).json()).toEqual({ success: true, changedNames: ['failed', 'archived'], count: 2 });
     await expect(row(page, 'source')).toBeFocused();
     expect(stored('grandchild').parent_conversation_id).toBe('child');

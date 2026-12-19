@@ -139,4 +139,22 @@ describe('findAgentRuntimePidInSubtree', () => {
     await expect(findAgentRuntimePidInSubtree('???')).resolves.toBe('indeterminate');
     expect(childProcess.execFile).not.toHaveBeenCalled();
   });
+
+  it('PAN-6476: bounds the process-table read at 10 s with SIGKILL', async () => {
+    mockPs(TABLE);
+    await readProcessTreeSnapshot();
+    expect(childProcess.execFile.mock.calls[0]![2]).toMatchObject({
+      timeout: 10000,
+      killSignal: 'SIGKILL',
+      maxBuffer: 8 * 1024 * 1024,
+    });
+  });
+
+  it('PAN-6476: a ps killed at its timeout is indeterminate', async () => {
+    childProcess.execFile.mockImplementation((_f: string, _a: string[], _o: unknown, cb: ExecFileCallback) => {
+      cb(Object.assign(new Error('Command failed'), { killed: true, signal: 'SIGKILL', code: null }));
+    });
+    await expect(readProcessTreeSnapshot()).resolves.toBeNull();
+    await expect(findAgentRuntimePidInSubtree('100')).resolves.toBe('indeterminate');
+  });
 });

@@ -7,7 +7,7 @@ import type { Camera } from './camera.js';
 import type { LegendEntry } from './colors.js';
 import type { PlayerDom } from './dom.js';
 import type { Layout } from './layout.js';
-import type { TimelapseData, TimelapseEvent, Track, TrackPoint } from './schema.js';
+import type { Attributes, TimelapseData, TimelapseEvent, Track, TrackPoint } from './schema.js';
 import type { ThemeTokens } from './theme.js';
 import type { Timeline } from './timeline.js';
 
@@ -57,6 +57,36 @@ export interface PlayerStats {
   playing: boolean;
   t: number;
   endT: number;
+  /** The first event's time (0 with no events). PAN-6708. */
+  startT: number;
+  /** The current playback speed. PAN-6708. */
+  speed: number;
+}
+
+/** The playback position only, without frame statistics: cheap enough to read every frame (PAN-6708). */
+export interface PlaybackState {
+  t: number;
+  startT: number;
+  endT: number;
+  playing: boolean;
+  speed: number;
+}
+
+/** startCapture options (PAN-6708). */
+export interface CaptureOptions {
+  /** Frame rate of the capture stream; default 30. */
+  fps?: number;
+  /** Widest compositor in pixels; default 1920. The GL canvas is never scaled up. */
+  maxWidth?: number;
+}
+
+/** A running capture: the compositor canvas and its stream. stop() ends every track; a second stop() does nothing. */
+export interface TimelapseCapture {
+  stream: MediaStream;
+  canvas: HTMLCanvasElement;
+  width: number;
+  height: number;
+  stop(): void;
 }
 
 export interface TimelapseController {
@@ -66,10 +96,15 @@ export interface TimelapseController {
   setSpeed(x: number): void;
   focus(path: string | null): void;
   setColorBy(key: string): void;
-  appendEvents(events: TimelapseEvent[]): void;
+  /** Adds events and, optionally, the attribute values of their commits (merged before the events apply). */
+  appendEvents(events: TimelapseEvent[], attributes?: Attributes): void;
   destroy(): void;
   getStats(): PlayerStats;
+  /** The playback position without frame statistics; cheap to read every frame (PAN-6708). */
+  getPlayback(): PlaybackState;
   getLegend(): LegendEntry[];
+  /** Records the player: a 2D compositor redrawn on every frame and seek (PAN-6708). Throws without WebGL2. */
+  startCapture(options?: CaptureOptions): TimelapseCapture;
 }
 
 export interface PlayerState {

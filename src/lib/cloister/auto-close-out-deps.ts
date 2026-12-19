@@ -1,0 +1,113 @@
+/**
+ * PAN-4547: the production dependencies of the automatic close-out patrol
+ * (`auto-close-out-patrol.ts`). Kept apart so the patrol's tests inject every
+ * read and write, and so the lifecycle workflow is imported only when a
+ * close-out actually runs.
+ *
+ * The tracker reads that only decide what to look at (the label listing and
+ * the merged-PR read) spend the `close-out` GitHub quota caller, which a quota
+ * pause skips. The close-out itself runs with the caller `pan close` uses, so
+ * a pause that starts mid-ceremony cannot stop it after teardown.
+ */
+import { Effect } from 'effect';
+
+import { getIssuePause } from '../agents/agent-state.js';
+import { withGitHubCaller } from '../github-quota/caller-context.js';
+import { runGh } from '../github-quota/run-gh.js';
+import type { LifecycleContext } from '../lifecycle/types.js';
+import { getIssueWorkspacePath } from '../overdeck/issue-projects.js';
+import { fetchIssuePullRequest } from '../overdeck/pull-requests.js';
+import { resolveProjectFromIssueSync } from '../projects.js';
+import { parseGitHubRepos, resolveGitHubIssue } from '../tracker-utils.js';
+import type { AutoCloseOutCandidate, AutoCloseOutDeps } from './auto-close-out-patrol.js';
+import { sendCloseOutMembershipRefresh } from './close-out-refresh.js';
+import { readCloseOutSettings } from './close-out-settings.js';
+import { emitOnce } from './deferred-verification-patrol.js';
+
+const VERIFYING_ON_MAIN_LABEL = 'verifying-on-main';
+const AUTO_CLOSE_OUT_ACTOR = 'deacon-lite:auto-close-out';
+
+async function listVerifyingOnMainIssues(): Promise<AutoCloseOutCandidate[]> {
+  const seen = new Set<string>();
+  const candidates: AutoCloseOutCandidate[] = [];
+  for (const { owner, repo, prefix } of parseGitHubRepos()) {
+    const slug = `${owner}/${repo}`.toLowerCase();
+    if (seen.has(slug)) continue;
+    seen.add(slug);
+    let issues: Array<{ number: number; labels?: Array<{ name?: string } | string> }>;
+    try {
+      const { stdout } = await runGh([
+        'issue', 'list',
+        '--repo', `${owner}/${repo}`,
+        '--state', 'open',
+        '--label', VERIFYING_ON_MAIN_LABEL,
+        '--json', 'number,labels',
+        '--limit', '100',
+      ], { caller: 'close-out' });
+      issues = JSON.parse(stdout);
+    } catch (err) {
+      // One renamed or unreachable repo must not hide every other project's issues.
+      console.warn(`[deacon-lite] auto close-out could not list ${owner}/${repo}: ${err instanceof Error ? err.message : String(err)}`);
+      continue;
+    }
+    for (const issue of issues) {
+      candidates.push({
+        issueId: `${prefix}-${issue.number}`,
+        labels: (issue.labels ?? [])
+          .map((label) => (typeof label === 'string' ? label : label.name))
+          .filter((label): label is string => typeof label === 'string'),
+      });
+    }
+  }
+  return candidates;
+}
+
+function resolveContext(issueId: string): LifecycleContext | null {
+  const project = resolveProjectFromIssueSync(issueId);
+  const github = resolveGitHubIssue(issueId);
+  if (!project || !github.isGitHub) return null;
+  return {
+    issueId,
+    projectPath: project.projectPath,
+    projectName: project.projectName,
+    github: { owner: github.owner, repo: github.repo, number: github.number },
+  };
+}
+
+export function productionAutoCloseOutDeps(
+  opts: { listWorkspaces?: () => ReadonlyArray<{ issueId?: string | null; path?: string | null }> } = {},
+): AutoCloseOutDeps {
+  return {
+    async readSettings() {
+      const view = await readCloseOutSettings();
+      // The raw value: the patrol rejects anything that is not a number of
+      // minutes, so `Number(false)` or `Number("")` cannot become a 0 wait.
+      return { auto: view.auto.value === true, delayMinutes: view.auto_delay_minutes.value as unknown };
+    },
+    listCandidates: () => withGitHubCaller('close-out', listVerifyingOnMainIssues),
+    issuePause: (issueId) => getIssuePause(issueId).status,
+    async readMerge(issueId) {
+      const { pr } = await withGitHubCaller('close-out', () => fetchIssuePullRequest(issueId));
+      if (!pr?.mergedAt) return null;
+      const commit = typeof pr.mergeCommit === 'string' ? pr.mergeCommit : pr.mergeCommit?.oid;
+      return { mergedAt: pr.mergedAt, ...(commit ? { mergeCommit: commit } : {}) };
+    },
+    resolveContext,
+    workspacePath(issueId) {
+      const workspace = opts.listWorkspaces?.().find((ws) => ws.issueId?.toUpperCase() === issueId.toUpperCase());
+      return workspace?.path ?? getIssueWorkspacePath(issueId);
+    },
+    async checkDeploy(ctx, merge) {
+      const { checkDeployRow } = await import('../lifecycle/dod-gate.js');
+      return checkDeployRow(ctx, { ...merge, mergedRowStatus: 'pass' });
+    },
+    async runCloseOut(ctx) {
+      const { closeOut } = await import('../lifecycle/index.js');
+      return Effect.runPromise(closeOut(ctx, { dodAcceptedBy: AUTO_CLOSE_OUT_ACTOR }));
+    },
+    async notifyClosed(issueId) {
+      await sendCloseOutMembershipRefresh(issueId);
+    },
+    announce: emitOnce,
+  };
+}

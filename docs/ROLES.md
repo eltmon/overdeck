@@ -77,7 +77,7 @@ Role responsibilities during this phase:
 | `review` / `test` | Their sessions may be killed after merge; the merged code is now evaluated on `main`, not by reusing pre-merge role sessions. |
 | close-out | `pan close <id>` or the dashboard Close Out action performs the final xBRIEF completion, archival, optional teardown/branch deletion, and tracker close. |
 
-`close_out.auto=true` lets deacon-lite's closed-issue reaper run close-out automatically after `close_out.auto_delay_minutes`; otherwise close-out is an explicit operator ceremony.
+`close_out.auto=true` (the default) lets deacon-lite's automatic close-out routine (`src/lib/cloister/auto-close-out-patrol.ts`, PAN-4547) close out a GitHub issue labelled `verifying-on-main` once every Definition-of-Done row passes, `close_out.auto_delay_minutes` after the deploy that contains its merge (for a project the live dashboard does not serve, the deploy row skips and the wait starts at the merge, so close-out can come before that project deploys); otherwise close-out is an explicit operator ceremony.
 
 ---
 

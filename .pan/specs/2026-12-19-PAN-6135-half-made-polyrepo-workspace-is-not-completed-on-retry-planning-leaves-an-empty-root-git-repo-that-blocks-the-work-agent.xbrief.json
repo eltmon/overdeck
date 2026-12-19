@@ -1,0 +1,383 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-19T09:15:06Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6135: Half-made polyrepo workspace is not completed on retry; planning leaves an empty root git repo that blocks the work agent",
+    "updated": "2026-12-19T09:23:01.373Z"
+  },
+  "plan": {
+    "id": "pan-6135",
+    "title": "Half-made polyrepo workspace is not completed on retry; planning leaves an empty root git repo that blocks the work agent",
+    "status": "running",
+    "uid": "9d7d7705-7ad6-42d8-95a7-c18c1bb9724d",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-19T09:15:06Z",
+    "updated": "2026-12-19T09:23:01.373Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6135",
+        "label": "PAN-6135",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6135.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "workspace",
+      "polyrepo",
+      "planning",
+      "git",
+      "bugfix"
+    ],
+    "narratives": {
+      "Problem": "When a polyrepo createWorkspace fails on one member after another member (or the wrapper directory) already exists, it returns before writing the PAN-4171 setup-incomplete marker. Every caller then treats the unmarked wrapper as a finished workspace, so planning runs in a wrapper with no .git, no .gitignore and no dev. At planning completion, commitCompletePlanningWorkspaceGit runs git init at that root; with no .gitignore nothing is staged, leaving a repository with zero commits and every member untracked, which makes the work-agent start and pan done refuse for uncommitted changes (MIN-1211, 2026-12-05).",
+      "Proposal": "(1) In create.ts, for a polyrepo project, write the setup-incomplete marker immediately after the wrapper directory is created, and move the member loop into a new createPolyrepoMembers helper that both a fresh create and a resumed create run: it creates every missing member, keeps each present one, and fails naming a worktree member directory that holds no .git. (2) In planning-workspace-git.ts, resolvePlanningWorkspaceGit carries the polyrepo project's member names; commitCompletePlanningWorkspaceGit writes a missing wrapper .gitignore from them (lstat check, never through a symlink) before staging, and never runs git init at a root that still has no .gitignore. (3) Document both in docs/WORKSPACES-AND-PROJECTS.md and add changelog.d/pan-6135.md.",
+      "NonGoals": "- Detecting half-made polyrepo workspaces created before this fix (no marker) at creation or start time; their .gitignore is repaired at planning completion, their dev and devcontainer are not.\n- Changing the monorepo create or resume path.\n- Healing an existing but incomplete wrapper .gitignore at planning completion (healPolyrepoWorkspaceGitignoreAsync already does that on every start).\n- Deleting or moving aside a member directory that is not a worktree; the retry reports it and the operator decides.\n- Changing the callers that read the marker (start.ts, spawn-planning-session.ts, spawn-issue.ts, workspace-service.ts, swarm.ts, swarm-gates.ts, remote-completion.ts).\n- Re-creating members that progressive mode leaves out (always_include only, as today).\n- Removing a .git directory from any workspace root (no rm -rf in the planning path)."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Fix creation by writing the marker before any polyrepo member is created and making the resumed member loop idempotent, in create.ts only.",
+        "rationale": "Every caller already honours the PAN-4171 marker, so an early marker fixes all of them at once; an early marker without the idempotent loop would let a retry finish a wrapper with members missing, so both ship in one item."
+      },
+      {
+        "summary": "At planning completion, write the missing polyrepo wrapper .gitignore (the issue's first option) instead of deleting the repository just created.",
+        "rationale": "Writing it leaves a clean wrapper with one commit, keeps the PAN-6735 rule that the wrapper is a repository, lets the work agent start, and avoids an rm -rf in the planning path."
+      },
+      {
+        "summary": "Take the member list from the project config workspace.repos[].name and carry it on PlanningWorkspaceGit.polyrepoMembers.",
+        "rationale": "It is the same source createWorkspace uses (it includes myn-public-docs for mind-your-now), and putting it on the access object keeps the existing exec-spy tests injectable."
+      },
+      {
+        "summary": "Never git init a workspace root that has no .gitignore after the repair; skip that commit with a warning.",
+        "rationale": "Covers non-polyrepo or unreadable-config roots without ever creating a zero-commit repository with untracked members."
+      },
+      {
+        "summary": "Half-made workspaces that predate the fix are out of scope for creation-time detection.",
+        "rationale": "They carry no marker and detecting them needs a polyrepo-aware check in every caller; the planning-completion repair covers their .gitignore and the one known instance (MIN-1211) was repaired by hand."
+      }
+    ],
+    "items": [
+      {
+        "id": "polyrepo-resume-members",
+        "title": "Polyrepo create marks the wrapper unfinished before creating members, so a retry finishes it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-19T09:15:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6135",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/workspace-manager/create.ts",
+            "src/lib/workspace-manager/polyrepo-members.ts",
+            "tests/unit/lib/workspace-manager/create-polyrepo-resume.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/workspace-manager/create-polyrepo-resume.test.ts tests/unit/lib/workspace-manager/create-resume-setup.test.ts tests/unit/lib/workspace-manager/create-workspace-row.test.ts tests/unit/lib/workspace-manager/create-disk-floor.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "create-polyrepo-resume.test.ts passes with its three tests",
+            "create-resume-setup.test.ts, create-workspace-row.test.ts and create-disk-floor.test.ts pass unchanged",
+            "lint:changed exits 0 (no circular import, create.ts under the file-size ceiling)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-2",
+            "NFR-3",
+            "NFR-4"
+          ],
+          "acJustification": "Six criteria: the failure, the retry, the finished setup, the refused non-worktree directory, the empty-directory retry and the unchanged regression suites are each separately observable."
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 exactly. Create src/lib/workspace-manager/polyrepo-members.ts exporting createPolyrepoMembers({ projectPath, workspacePath, workspaceConfig, featureName }) => Promise<{ steps, errors }>, holding the member loop moved from create.ts (reposToCreate filter for progressive always_include, realpathSync, symlinkSync for link_type symlink, createWorktree otherwise, same step/error strings). At the top of each iteration lstat the target: an empty directory (readdirSync returns []) counts as absent and is removed with rmdirSync before the member is created; when a non-empty entry exists, keep it with step 'Kept existing <name>', except a non-symlink member with no .git entry, which pushes the error '<name>: <path> exists but is not a git worktree; move it aside and retry the workspace create'. In create.ts make the polyrepo branch run for both fresh and resumed creates: mkdirSync the wrapper only when not resuming, set worktreeCreated = true, call markWorkspaceSetupIncomplete(workspacePath) before createPolyrepoMembers, append its steps, and on errors push them and set result.success = false. The monorepo resume branch keeps skipping the worktree step. Leave the later markWorkspaceSetupIncomplete call and the !result.success return unchanged. Write tests/unit/lib/workspace-manager/create-polyrepo-resume.test.ts with the mock scaffolding of create-resume-setup.test.ts, a polyrepo config with repo-a and repo-b and docker.compose_template pointing at a temp dir holding a dev file, an exec mock that creates the member dir with a .git file on git worktree add (throwing for repo-b while failRepoB is set) and creates <cwd>/.git on 'git init --quiet', and the three tests named in the PRD."
+        },
+        "items": [
+          {
+            "id": "polyrepo-resume-members.ac1",
+            "title": "Given a polyrepo project whose repo-b worktree add fails, when createWorkspace runs, then it returns success false with an error naming repo-b, repo-a/ exists, and isWorkspaceSetupIncomplete and workspaceNeedsSetup both return true for the wrapper",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "polyrepo-resume-members.ac2",
+            "title": "Given that failed create, when createWorkspace is retried with repo-b succeeding, then it returns success true with no 'already exists' error, makes exactly one git worktree add call (naming repo-b), and the wrapper .gitignore contains the lines repo-a/ and repo-b/",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "polyrepo-resume-members.ac3",
+            "title": "After the successful retry, <workspace>/dev is a symlink (the compose template holds a dev file) and isWorkspaceSetupIncomplete returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "polyrepo-resume-members.ac4",
+            "title": "Given a failed create and a repo-b directory created by hand with no .git, when createWorkspace is retried, then it returns success false with an error containing 'repo-b' and 'is not a git worktree', and the marker is still present",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "polyrepo-resume-members.ac5",
+            "title": "create-resume-setup.test.ts, create-workspace-row.test.ts and create-disk-floor.test.ts each passes unchanged, and wc -l src/lib/workspace-manager/create.ts prints a lower count than on origin/main",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "polyrepo-resume-members.ac6",
+            "title": "Given a failed create and an empty repo-b directory left behind, when createWorkspace is retried with repo-b succeeding, then it returns success true and repo-b/ holds a .git entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "planning-gitignore-repair",
+        "title": "Planning completion writes a missing polyrepo wrapper .gitignore before staging",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-19T09:15:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6135",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/planning-workspace-git.ts",
+            "tests/unit/lib/overdeck/planning-workspace-git-polyrepo.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/planning-workspace-git-polyrepo.test.ts src/dashboard/server/routes/__tests__/complete-planning.test.ts tests/unit/lib/merge-workspace-git-dir.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "planning-workspace-git-polyrepo.test.ts passes with real git",
+            "complete-planning.test.ts and merge-workspace-git-dir.test.ts pass unchanged",
+            "lint:changed exits 0 (no new import cycle)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-1",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2 exactly. Add readonly polyrepoMembers?: readonly PolyrepoWorkspaceRepoRef[] to PlanningWorkspaceGit. In resolvePlanningWorkspaceGit, add polyrepoMembers from a polyrepoMembersFor(issueId) helper that reads resolveProjectFromIssueSync + getProjectSync from ../projects.js and returns workspace.repos mapped to { name } only when workspace.type is 'polyrepo' and repos is non-empty (undefined otherwise or on any throw). In commitCompletePlanningWorkspaceGit, after inRoot is built and before the .git check, call ensurePolyrepoWorkspaceGitignore(gitRoot, git.polyrepoMembers) when polyrepoMembers is non-empty and hasEntry(join(gitRoot, '.gitignore')) is false, where hasEntry uses lstatSync so a dangling symlink counts as present. Write tests/unit/lib/overdeck/planning-workspace-git-polyrepo.test.ts with real git (GIT_ENV_KEYS saved and stubbed as in merge-workspace-git-dir.test.ts): wrapper with real fe/ and api/ repos, cases for no .git, an existing .git, a dangling .gitignore symlink, and resolvePlanningWorkspaceGit member reporting with projects.js and trusted-git-env.js partially mocked."
+        },
+        "items": [
+          {
+            "id": "planning-gitignore-repair.ac1",
+            "title": "Given a wrapper with real fe/ and api/ member repos, no .git and no .gitignore, when commitCompletePlanningWorkspaceGit runs with polyrepoMembers [fe, api], then git status --porcelain in the wrapper prints nothing, git rev-list --count HEAD returns at least 1, and .gitignore contains fe/ and api/",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "planning-gitignore-repair.ac2",
+            "title": "Given the same wrapper already git-initialised but with no .gitignore, when commitCompletePlanningWorkspaceGit runs, then git status --porcelain prints nothing and git rev-list --count HEAD prints at least 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "planning-gitignore-repair.ac3",
+            "title": "Given .gitignore is a dangling symlink to a path outside the wrapper, when commitCompletePlanningWorkspaceGit runs, then it creates no file at the symlink target path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "planning-gitignore-repair.ac4",
+            "title": "resolvePlanningWorkspaceGit returns polyrepoMembers equal to [{ name: 'fe' }, { name: 'api' }] for a project whose workspace.type is polyrepo, and returns polyrepoMembers undefined for a project whose workspace.type is not polyrepo",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "planning-no-empty-init",
+        "title": "Planning completion refuses to git-init a workspace root without a regular .gitignore file",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-19T09:15:06Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6135",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/planning-workspace-git.ts",
+            "tests/unit/lib/overdeck/planning-workspace-git-polyrepo.test.ts",
+            "src/dashboard/server/routes/__tests__/complete-planning.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/planning-workspace-git-polyrepo.test.ts src/dashboard/server/routes/__tests__/complete-planning.test.ts tests/unit/lib/merge-workspace-git-dir.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "planning-workspace-git-polyrepo.test.ts passes including the plain-directory case",
+            "complete-planning.test.ts passes including the new no-.gitignore test and the unchanged PAN-2386 shape test",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3 exactly. In commitCompletePlanningWorkspaceGit, after the WI-2 repair, when the root has no .git and isRegularFile(join(gitRoot, '.gitignore')) is false (lstatSync(...).isFile(); a symlink or a missing file both count as false), skip git init, the add commands and the root commit, and console.warn a message naming gitRoot, the issue and the missing .gitignore. This also leaves a root .pan/ uncommitted, so no Plan-Finalized trailer is written at the root in that case; the warning says so. Otherwise run git init (when no .git), the add commands, and the diff/commit exactly as today. The nested-spec commit block (finalized && !finalized.inGitRoot) still runs after it unchanged. Keep the call order the existing complete-planning.test.ts spy tests assert; if computing planFinalizedTarget earlier changes an asserted order, compute it where it is today. Add the plain-directory test and the dangling-symlink no-.git test to planning-workspace-git-polyrepo.test.ts, and the 'never git-inits a populated root that has no .gitignore (PAN-6135)' spy test to complete-planning.test.ts."
+        },
+        "items": [
+          {
+            "id": "planning-no-empty-init.ac1",
+            "title": "Given a wrapper with members, no .git, no .gitignore and an access object without polyrepoMembers, when commitCompletePlanningWorkspaceGit runs, then it resolves without throwing and creates no .git entry in the wrapper",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "planning-no-empty-init.ac2",
+            "title": "In complete-planning.test.ts, a populated root with no .gitignore and no .git produces no ['init'] call and no commit call through the exec spy",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "planning-no-empty-init.ac3",
+            "title": "The existing 'git-inits and commits a populated workspace directory (PAN-2386 shape)' test still records exactly init, add .gitignore, diff --cached --quiet and commit, in that order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "planning-no-empty-init.ac4",
+            "title": "Given no .git and a .gitignore that is a dangling symlink, when commitCompletePlanningWorkspaceGit runs with polyrepoMembers set, then it creates no .git entry in the wrapper",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog",
+        "title": "Document polyrepo resume and the planning-commit rules in WORKSPACES-AND-PROJECTS.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T09:15:06Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6135",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/WORKSPACES-AND-PROJECTS.md",
+            "changelog.d/pan-6135.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'createPolyrepoMembers' docs/WORKSPACES-AND-PROJECTS.md",
+            "grep -n 'PAN-6135' docs/WORKSPACES-AND-PROJECTS.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep finds createPolyrepoMembers in the PAN-4171 section",
+            "grep finds PAN-6135 in the wrapper-repo git posture section"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-6",
+            "FR-7"
+          ],
+          "acJustification": "The changelog entry is part of this documentation item; three criteria cover the two doc sections and the changelog file."
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4. In docs/WORKSPACES-AND-PROJECTS.md, section 'An unfinished issue-worktree setup (PAN-4171)', add a paragraph after the first one: a polyrepo create writes the marker as soon as it creates the wrapper directory, before any member; a retry creates each missing member, keeps each present one, then runs the setup steps; a worktree member directory without .git fails the retry with its name; name createPolyrepoMembers (src/lib/workspace-manager/polyrepo-members.ts). In section 'Wrapper-repo git posture (polyrepo projects)', after the sentence ending '(`docs/AGENT-ISOLATION.md`).', add a paragraph: planning completion writes a missing wrapper .gitignore from workspace.repos[].name before staging, never through an existing or dangling .gitignore symlink, and never runs git init at a root that still has no .gitignore, skipping that commit with a warning (PAN-6135). Create changelog.d/pan-6135.md with the #### Fixed bullet given in the PRD."
+        },
+        "items": [
+          {
+            "id": "docs-changelog.ac1",
+            "title": "The PAN-4171 section of docs/WORKSPACES-AND-PROJECTS.md states that a polyrepo create writes the marker before any member and that a retry creates the missing members, and names createPolyrepoMembers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac2",
+            "title": "The 'Wrapper-repo git posture' section contains a paragraph stating that planning completion writes a missing wrapper .gitignore and refuses to git-init a root without one, citing PAN-6135",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac3",
+            "title": "changelog.d/pan-6135.md exists with a single '#### Fixed' heading and one bullet linking issue #6135, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "planning-gitignore-repair",
+        "to": "planning-no-empty-init",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-19-PAN-6135-half-made-polyrepo-workspace-is-not-completed-on-retry-planning-leaves-an-empty-root-git-repo-that-blocks-the-work-agent.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

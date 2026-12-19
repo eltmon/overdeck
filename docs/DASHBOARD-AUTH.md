@@ -356,7 +356,9 @@ is a single object whose only method is `server/discover`, and its dated
 `protocolVersion` sorts after the SDK's `LATEST_PROTOCOL_VERSION`. Its entry is
 `info`, reads `MCP POST /mcp 400 expected version probe: server/discover
 2026-07-28` and carries `expected: 'version-probe'`; on a public ingress the
-funnel entry reads `Public MCP POST /mcp 400 (version probe)`. Every other
+funnel middleware writes no entry for it (PAN-6731) — the route's own entry is
+the record, and a routine handshake call (200/202/200) writes no funnel entry
+either. Every other
 refusal stays `warn`, including a `tools/list` sent with a `2026-07-28` header,
 and its funnel entry reads `Public MCP POST /mcp <status> (refused: <reason>)`.
 The route passes the reason to the funnel middleware through a note keyed by
@@ -1669,14 +1671,20 @@ stay 404. The switch is read from the operator's global `config.yaml` only
   request (60 per minute per OAuth token on `/mcp`, 60 per minute per
   `x-forwarded-for` address for the authorize status poll, 60 per minute per
   address for `GET /mcp/bot-file`, 20 per minute per address otherwise; **429** with `Retry-After`) and writes one best-effort
-  activity entry per request (`emitActivityEntry` drops a failed write) with the
-  OAuth client id and never a token; an authorize `client_id` that is not
-  `odc_` plus 32 hex characters is logged as null. It re-checks the
+  activity entry only for a non-routine request (status 500 or a refusal,
+  `emitActivityEntry` drops a failed write) with the OAuth client id and never
+  a token; an authorize `client_id` that is not `odc_` plus 32 hex characters
+  is logged as null. Every request, routine ones included, is counted per
+  OAuth client in `public-mcp-usage.ts`
+  (`<OVERDECK_HOME>/public-mcp-usage.json`, 10-minute buckets rolled into
+  daily totals after 24 hours) and the client's first routine `POST /mcp` is
+  announced in Activity (PAN-6731). It re-checks the
   gate's admit condition itself, so the order of the two middlewares does not
   matter;
 - `GET`/`PUT /api/mcp/public` (`routes/mcp-public.ts`, internal token or root
-  session only) report and set the switch, with the Funnel commands and the
-  public `/mcp` URL.
+  session only) report and set the switch, with the Funnel commands, the
+  public `/mcp` URL and the per-client `usage` view from `public-mcp-usage.ts`
+  (PAN-6731).
 - `GET`/`PUT /api/mcp/relay` (`routes/mcp-relay.ts`, internal token or root
   session only, primary dashboard only) report and set the overdeck.ai relay
   switch; enabling claims the relay hostname from the account service. They also

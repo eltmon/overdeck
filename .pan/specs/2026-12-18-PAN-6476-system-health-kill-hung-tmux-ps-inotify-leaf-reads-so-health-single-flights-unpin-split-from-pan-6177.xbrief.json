@@ -1,0 +1,667 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T18:14:24Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6476: System health: kill hung tmux/ps/inotify leaf reads so health single-flights unpin (split from PAN-6177)",
+    "updated": "2026-12-18T18:27:36.451Z"
+  },
+  "plan": {
+    "id": "pan-6476",
+    "title": "System health: kill hung tmux/ps/inotify leaf reads so health single-flights unpin (split from PAN-6177)",
+    "status": "proposed",
+    "uid": "2db59b60-440e-4e85-b53f-a87d9c9f61e4",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-18T18:14:24Z",
+    "updated": "2026-12-18T18:27:36.451Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6476",
+        "label": "PAN-6476",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6177",
+        "label": "PAN-6177",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6476.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "system-health",
+      "tmux",
+      "timeouts",
+      "backend-inventory"
+    ],
+    "narratives": {
+      "Problem": "The tmux and ps leaf reads under the health collection have no timeout: listAllPaneRecords, every child of the managed tmux preflight (list-sessions liveness probe, sanitize, systemctl/pgrep, founding), readProcessTreeSnapshot's ps and the backend-inventory tmux fallback probe. When tmux or ps hangs, the single-flights that share these reads (getBackendPanes, the runtime census) stay pinned, so after PAN-6177's 120 s inventory fallback ages out every start is refused with 503. The tmux probe also turns any error into 'no sessions' or 'every pane dead', a work-agent count of 0.",
+      "Proposal": "Kill every such child after 10 s with SIGKILL (execFile timeout + killSignal; procps ps and the tmux client handle SIGTERM themselves). A shared BOUNDED_TMUX_CHILD constant lives in tmux-managed-server.ts; tmux.ts and backend-inventory.ts import it from there; runtime-pid-probe.ts uses its own 10 s constant, and the runtime census's existing 10 s ps timeout gains killSignal 'SIGKILL'. A timed-out liveness list-sessions throws (wedged server) instead of founding a second server, so a first managed tmuxExecAsync falls through in 10 s. The inventory's tmux probe calls a new opt-in listSessions({ bounded: true }) and a bounded list-panes, and rejects on a timeout kill, which PAN-6177 treats as an unanswered read; other errors keep their meaning. The inotify part is already shipped by PAN-6482. Docs and changelog name the bounds.",
+      "NonGoals": "- No change to src/lib/system-health/linux.ts or the inotify scan (PAN-6482 already single-flights it with a 5 s wait).\n- No change to listSessions() or listSessionNames() swallow-all-errors semantics.\n- No change to the sync preflight (ensureOverdeckTmuxServerSync, reloadManagedTmuxConfigSync) or any *Sync tmux function.\n- No single-flight around ensureManagedTmuxConfigAsync.\n- No overall deadline across the preflight's sequential children.\n- No timeout on new-session or other non-read tmux commands outside the preflight.\n- No change to runtime-census.ts beyond adding killSignal 'SIGKILL' to its existing ps call (w8).\n- No change to PAN-6177's phase bounds, fallback ages or hysteresis.\n- No use of AbortSignal.timeout."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Plan no code for the inotify requirement; cite the existing linux.test.ts cases as its evidence.",
+        "rationale": "PAN-6482 (c1a27cb2e49, PR #6495) already made the scan single-flight with a 5 s INOTIFY_WAIT_MS wait and no wait on an in-flight scan, with fake-timer tests; its code comments cite PAN-6476."
+      },
+      {
+        "summary": "Use killSignal 'SIGKILL' alongside timeout 10000 on every bounded child.",
+        "rationale": "execFile settles only when the child exits. Verified during planning: a running ps showed SigCgt 0x7391fef9 and a blocked tmux client SigCgt 0x8034a03, both catching SIGTERM, so SIGTERM cannot end a killable kernel wait. queryTmuxSession already uses timeout + SIGKILL for tmux."
+      },
+      {
+        "summary": "A timed-out liveness list-sessions rejects the preflight instead of reading as 'no server'.",
+        "rationale": "A hang means a wedged server; founding another on the same socket would run three more hanging commands. Non-timeout errors keep returning false, so a missing server is still founded."
+      },
+      {
+        "summary": "listSessions gets an opt-in { bounded: true } parameter that the probe uses; the no-argument default is unchanged.",
+        "rationale": "The issue forbids changing listSessions() for its other callers. About 35 test files factory-mock lib/tmux.js with listSessions: () => Effect.succeed([]) and no tmuxExecAsync; an argument they ignore keeps them working, where a direct tmuxExecAsync list-sessions call in the probe would change what they feed it."
+      },
+      {
+        "summary": "Keep per-child bounds only, with no overall preflight deadline; the PRD states each path's worst case.",
+        "rationale": "The issue asks for a timeout on every preflight child; with D-4 the wedged-server path ends in exactly 10 s, and every other path is a finite sum. An overall deadline would add a second mechanism the issue did not ask for."
+      },
+      {
+        "summary": "Put the managed-mode preflight and the probe tests in new files.",
+        "rationale": "vi.mock is file-wide; the existing tmux-utf8-client test runs inherit-user and cannot see the preflight, and tmuxContextPrepared needs vi.resetModules() per test."
+      }
+    ],
+    "metadata": {
+      "traces": [
+        "FR-1",
+        "FR-2",
+        "FR-3",
+        "FR-4",
+        "FR-5",
+        "FR-6",
+        "FR-7",
+        "FR-8",
+        "NFR-1",
+        "NFR-2",
+        "NFR-3",
+        "NFR-4",
+        "FR-9"
+      ],
+      "sizeJustification": "15 files, well under the 25-file limit. The seventh subsystem is only the existing census test file (tests/unit/lib/runtime-census.test.ts) for w8, a one-option change (killSignal 'SIGKILL' on the census ps) the plan critic required so this issue's own goal holds: every leaf read that pins a health single-flight is killed. Splitting that one option into a sibling issue would ship this issue with a known pinned single-flight.",
+      "canonicalFilename": "2026-12-18-PAN-6476-system-health-kill-hung-tmux-ps-inotify-leaf-reads-so-health-single-flights-unpin-split-from-pan-6177.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "w1-managed-server-bounds",
+        "title": "Bound every child of the async managed tmux server preflight",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T18:14:24Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6476",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "foundationFor": [
+            "w2-managed-reload-bounds",
+            "w3-list-all-pane-records-bound",
+            "w4-list-sessions-bounded-option",
+            "w5-tmux-probe-bounds"
+          ],
+          "files_scope": [
+            "src/lib/tmux-managed-server.ts",
+            "src/lib/__tests__/tmux-managed-server-timeouts.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/tmux-managed-server-timeouts.test.ts src/lib/__tests__/tmux-server.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "tmux-managed-server-timeouts.test.ts passes",
+            "tmux-server.test.ts passes unchanged",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "acJustification": "Five criteria: options on the live path, options on every founding branch (systemd-run, setsid, plain tmux), the 10 s rejection, the preserved non-timeout meaning, and the founding-loop kill are separately observable."
+        },
+        "narrative": {
+          "Action": "PRD W1 (.pan/drafts/PAN-6476.md). In src/lib/tmux-managed-server.ts add module-local TMUX_CHILD_TIMEOUT_MS = 10_000, exported BOUNDED_TMUX_CHILD = { timeout: TMUX_CHILD_TIMEOUT_MS, killSignal: 'SIGKILL' } as const, and a local isTimeoutKill(error) (error.killed === true). Spread BOUNDED_TMUX_CHILD into every async execFile call: sanitizeManagedServerGlobalEnvAsync (6 set-environment), isManagedServerAliveAsync (list-sessions), findManagedServerPidNoBlock (systemctl, pgrep), foundManagedServerAsync (systemd-run, setsid, plain tmux start-server). isManagedServerAliveAsync rethrows a timeout kill and returns false for every other error (D-4); do not catch it in the founding poll loop. Keep every other fallback (D-5). Add the PAN-6476 bullet to the header's Costs list. Do not touch tmux.ts or any sync function. New test file per PRD W1 with the D-9 execFile mock (a 'hang' calls back { killed: true } after options.timeout, never when no timeout was passed), fake timers, OVERDECK_TMUX_MANAGED_SERVER_FORCE=1; the systemd-run case uses the default socket as tmux-server.test.ts lines 362-366 do."
+        },
+        "items": [
+          {
+            "id": "w1-managed-server-bounds.ac1",
+            "title": "Given a live managed server, when ensureOverdeckTmuxServerAsync({}) runs, then every recorded execFile call (list-sessions, six set-environment, systemctl, pgrep) receives options with timeout 10000 and killSignal 'SIGKILL'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w1-managed-server-bounds.ac2",
+            "title": "Given no server, when the founding runs on the default socket (systemd-run) and on a derived socket whose setsid fails with ENOENT (plain tmux start-server), then the systemd-run call and the plain tmux start-server call each receive timeout 10000 and killSignal 'SIGKILL'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w1-managed-server-bounds.ac3",
+            "title": "Given list-sessions never answers, when ensureOverdeckTmuxServerAsync({}) runs under fake timers, then it is still pending at 9999 ms, rejects at 10000 ms with an error whose killed === true, and makes no setsid, systemd-run or start-server call.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w1-managed-server-bounds.ac4",
+            "title": "Given list-sessions fails with code 1 (no server running), when ensureOverdeckTmuxServerAsync({}) runs, then it still founds a server (setsid called once).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w1-managed-server-bounds.ac5",
+            "title": "Given the founding poll's list-sessions never answers, when the founding runs, then it rejects with killed === true after 10000 ms; after list-sessions is scripted back to code 1 then an answer, a second ensureOverdeckTmuxServerAsync({}) resolves and setsid has been called twice in total.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "w2-managed-reload-bounds",
+        "title": "Bound the managed reload in tmux.ts so a first managed call falls through a hung preflight",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T18:14:24Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6476",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/lib/tmux.ts",
+            "src/lib/__tests__/tmux-managed-preflight.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/tmux-managed-preflight.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "tmux-managed-preflight.test.ts passes"
+          ],
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W2. In src/lib/tmux.ts add BOUNDED_TMUX_CHILD to the existing `import { ... } from './tmux-managed-server.js'` block (not the re-export block) and spread it into the start-server and source-file execFileAsync options of reloadManagedTmuxConfigAsync; keep the catch and add the PAN-6476 comment line; leave ensureManagedTmuxConfigAsync, tmuxContextPrepared and the sync reload unchanged. New test file src/lib/__tests__/tmux-managed-preflight.test.ts: D-9 execFile mock; fs/promises mocked (spreading importOriginal) with mkdir/writeFile resolving at once and /proc reads ''; config-yaml mocked to configMode 'managed'; OVERDECK_TMUX_MANAGED_SERVER_FORCE=1; vi.resetModules() and a dynamic import of ../tmux.js in beforeEach."
+        },
+        "items": [
+          {
+            "id": "w2-managed-reload-bounds.ac1",
+            "title": "Given managed mode and a preflight list-sessions that never answers, when the first tmuxExecAsync(['-u','list-panes','-a','-F','x']) runs, then it is still pending with no list-panes call at 9999 ms and resolves with stdout 'ok' at 10000 ms, with no start-server or source-file call.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w2-managed-reload-bounds.ac2",
+            "title": "Given that first call has resolved (same test body), when a second tmuxExecAsync call runs, then it resolves without advancing the clock and the list-sessions call count is unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w2-managed-reload-bounds.ac3",
+            "title": "Given every command answers, when the first managed tmuxExecAsync runs, then the start-server and source-file calls receive timeout 10000 and killSignal 'SIGKILL'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w2-managed-reload-bounds.ac4",
+            "title": "Given start-server never answers, when the first managed tmuxExecAsync runs, then it is pending at 9999 ms, resolves its own command at 10000 ms, and makes no source-file call.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "w3-list-all-pane-records-bound",
+        "title": "Bound listAllPaneRecords at 10 s with SIGKILL",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T18:14:24Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6476",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/lib/tmux.ts",
+            "src/lib/__tests__/tmux-utf8-client.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/tmux-utf8-client.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "tmux-utf8-client.test.ts passes"
+          ],
+          "traces": [
+            "FR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W3. In listAllPaneRecords (src/lib/tmux.ts) change the options to { encoding: 'utf-8', ...BOUNDED_TMUX_CHILD }; nothing else. Extend src/lib/__tests__/tmux-utf8-client.test.ts: its execFile mock records options and calls back with a hoisted h.error when set (reset in beforeEach)."
+        },
+        "items": [
+          {
+            "id": "w3-list-all-pane-records-bound.ac1",
+            "title": "Given inherit-user mode, when listAllPaneRecords() runs, then the list-panes execFile call receives timeout 10000 and killSignal 'SIGKILL'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w3-list-all-pane-records-bound.ac2",
+            "title": "Given execFile calls back with { killed: true, code: null }, when Effect.flip(listAllPaneRecords()) runs, then it returns a TmuxError with command 'list-all-pane-records' whose cause has killed === true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "w4-list-sessions-bounded-option",
+        "title": "Give listSessions an opt-in { bounded: true } that is killed at 10 s and fails on the kill",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T18:14:24Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6476",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/lib/tmux.ts",
+            "src/lib/__tests__/tmux-utf8-client.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/tmux-utf8-client.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "tmux-utf8-client.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-6",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W4 (before/after given there). listSessions(options?: { bounded?: boolean }): with bounded, pass { encoding: 'utf8', ...BOUNDED_TMUX_CHILD } and rethrow an error whose killed === true from the inner catch (so the Effect fails with TmuxError('list-sessions')); every other error still returns []. With no argument the call is byte-for-byte today's (no timeout, every error -> []). Add the doc comment. listSessionNames and listSessionsSync are untouched. Three tests in tmux-utf8-client.test.ts."
+        },
+        "items": [
+          {
+            "id": "w4-list-sessions-bounded-option.ac1",
+            "title": "Given execFile calls back with a killed error, when listSessions() runs with no argument, then it resolves [] and its execFile options carry no timeout.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w4-list-sessions-bounded-option.ac2",
+            "title": "Given stdout 's1|1|0|1', when listSessions({ bounded: true }) runs, then its execFile options include timeout 10000 and killSignal 'SIGKILL'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w4-list-sessions-bounded-option.ac3",
+            "title": "Given execFile calls back with a killed error, when Effect.flip(listSessions({ bounded: true })) runs, then it returns a TmuxError with command 'list-sessions'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w4-list-sessions-bounded-option.ac4",
+            "title": "Given execFile fails with code 1 ('no server running'), when listSessions({ bounded: true }) runs, then it resolves [].",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "w5-tmux-probe-bounds",
+        "title": "Bound the backend-inventory tmux fallback probe and reject the inventory read on a timeout kill",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T18:14:24Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6476",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/dashboard/server/services/backend-inventory.ts",
+            "src/dashboard/server/services/__tests__/backend-inventory-tmux-probe.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/backend-inventory-tmux-probe.test.ts src/dashboard/server/services/__tests__/backend-inventory.test.ts src/dashboard/server/routes/__tests__/resources-docker-stats.test.ts tests/unit/dashboard/routes/resources-no-loss.test.ts tests/unit/dashboard/server/services/resource-discovery.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "backend-inventory-tmux-probe.test.ts passes",
+            "backend-inventory.test.ts, resources-docker-stats.test.ts, resources-no-loss.test.ts and resource-discovery.test.ts pass unchanged"
+          ],
+          "traces": [
+            "FR-7",
+            "NFR-3"
+          ],
+          "acJustification": "Five criteria: bounded options, two distinct timeout paths, the preserved non-timeout meaning, and the single-flight release are separately observable."
+        },
+        "narrative": {
+          "Action": "PRD W5 (code given verbatim there). Statically import BOUNDED_TMUX_CHILD from '../../../lib/tmux-managed-server.js' (never from tmux.js: ~35 test files factory-mock tmux.js). probeTmuxPanes calls Effect.runPromise(listSessions({ bounded: true })) and passes { encoding: 'utf-8', ...BOUNDED_TMUX_CHILD } to the list-panes tmuxExecAsync; a list-panes error with killed === true rethrows, any other error keeps rows ''. Update the module header's tmux bullet. New test file mocks child_process (D-9 execFile mock) and config-yaml (inherit-user); it does not mock lib/tmux.js. Reads use listBackendPanes({ backend: null, now })."
+        },
+        "items": [
+          {
+            "id": "w5-tmux-probe-bounds.ac1",
+            "title": "Given sessions and panes answer, when listBackendPanes({ backend: null }) runs, then the list-sessions and list-panes execFile calls each receive timeout 10000 and killSignal 'SIGKILL'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w5-tmux-probe-bounds.ac2",
+            "title": "Given list-sessions is killed at its timeout, when listBackendPanes({ backend: null }) runs, then it rejects and no list-panes call is made.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w5-tmux-probe-bounds.ac3",
+            "title": "Given list-sessions answers and list-panes is killed at its timeout, when listBackendPanes({ backend: null }) runs, then it rejects.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w5-tmux-probe-bounds.ac4",
+            "title": "Given a code-1 list-sessions failure, then listBackendPanes resolves []; given a code-1 list-panes failure after sessions answer, then the agent-pan-1 pane returns state 'exited'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w5-tmux-probe-bounds.ac5",
+            "title": "Given getBackendPanes({ backend: null }) rejected on a killed list-sessions, when tmux answers and getBackendPanes is called again, then it resolves with one pane and list-sessions has been called twice.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "w6-process-tree-ps-bound",
+        "title": "Bound the process-tree ps read at 10 s with SIGKILL",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T18:14:24Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6476",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/lib/agents/runtime-pid-probe.ts",
+            "src/lib/agents/__tests__/runtime-pid-probe.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/agents/__tests__/runtime-pid-probe.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "runtime-pid-probe.test.ts passes"
+          ],
+          "traces": [
+            "FR-5",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W6. In readProcessTreeSnapshot add timeout: PS_TIMEOUT_MS (module-local const 10_000, not exported) and killSignal: 'SIGKILL' to the ps execFile options, keeping encoding and maxBuffer; add the PAN-6476 comment and extend the doc comment. Two tests in runtime-pid-probe.test.ts."
+        },
+        "items": [
+          {
+            "id": "w6-process-tree-ps-bound.ac1",
+            "title": "Given ps answers, when readProcessTreeSnapshot() runs, then the ps execFile options include timeout 10000, killSignal 'SIGKILL' and maxBuffer 8388608.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w6-process-tree-ps-bound.ac2",
+            "title": "Given execFile calls back with { killed: true, code: null }, when readProcessTreeSnapshot() runs, then it returns null and findAgentRuntimePidInSubtree('100') returns 'indeterminate'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "w7-docs-changelog",
+        "title": "Document the 10 s SIGKILL leaf timeouts and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T18:14:24Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6476",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/PIPELINE-GATES.md",
+            "docs/TERMINAL-BACKENDS.md",
+            "changelog.d/pan-6476.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors"
+          ],
+          "traces": [
+            "NFR-4",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W7 (replacement text given verbatim there). DASHBOARD-ARCHITECTURE.md 'Bounded health phases (PAN-6177)' bullet: replace the '#6476' forward-reference sentence with the leaf-timeout description. PIPELINE-GATES.md 'Health snapshot after a restart' bullet: add PAN-6476 to the heading and replace the forward-reference sentence. TERMINAL-BACKENDS.md 'Inventory cost (PAN-6441)' paragraph: insert the two-sentence bound note. Create changelog.d/pan-6476.md under '#### Fixed'."
+        },
+        "items": [
+          {
+            "id": "w7-docs-changelog.ac1",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md's 'Bounded health phases (PAN-6177)' bullet names listAllPaneRecords, BOUNDED_TMUX_CHILD, readProcessTreeSnapshot and listSessions({ bounded: true }) as killed after 10 s with SIGKILL, and no longer says the timeouts come in #6476.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w7-docs-changelog.ac2",
+            "title": "docs/PIPELINE-GATES.md's restart-snapshot bullet heading contains '(PAN-6151, PAN-6177, PAN-6476)', and the bullet says a wedged tmux reads as an unknown work-agent count, never as 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w7-docs-changelog.ac3",
+            "title": "docs/TERMINAL-BACKENDS.md's 'Inventory cost (PAN-6441)' paragraph states that a killed ps makes every pane 'unknown', not exited, and that probeTmuxPanes rejects on a kill.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w7-docs-changelog.ac4",
+            "title": "changelog.d/pan-6476.md exists with a '#### Fixed' heading and one bullet linking #6476, and npm run lint:docs exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "w8-census-ps-sigkill",
+        "title": "Kill the runtime census ps with SIGKILL so a hung ps releases the census single-flight",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T18:14:24Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6476",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/runtime-census.ts",
+            "tests/unit/lib/runtime-census.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/runtime-census.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "runtime-census.test.ts passes"
+          ],
+          "traces": [
+            "FR-9",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W8 (from the plan critique). In readRuntimeProcessTable (src/lib/runtime-census.ts line 70) change the ps options to { encoding: 'utf8', timeout: 10_000, killSignal: 'SIGKILL' } with the PAN-6476 comment. In tests/unit/lib/runtime-census.test.ts add a hoisted psFailure.error that the child_process mock returns for cmd 'ps' (reset in afterEach), and two tests: the ps options carry timeout 10000 and killSignal 'SIGKILL'; a killed ps resolves the refresh with processAvailable false, and after clearing the error the next refreshRuntimeCensus() runs ps again with processAvailable true."
+        },
+        "items": [
+          {
+            "id": "w8-census-ps-sigkill.ac1",
+            "title": "Given the default census, when refreshRuntimeCensus() runs, then the ps execFile call receives timeout 10000 and killSignal 'SIGKILL'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w8-census-ps-sigkill.ac2",
+            "title": "Given ps is killed at its timeout, when refreshRuntimeCensus() runs, then it resolves with processAvailable false and a string error.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w8-census-ps-sigkill.ac3",
+            "title": "Given that killed refresh has settled and ps answers again, when refreshRuntimeCensus() runs a second time, then it runs ps again and resolves with processAvailable true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "w1-managed-server-bounds",
+        "to": "w2-managed-reload-bounds",
+        "type": "blocks"
+      },
+      {
+        "from": "w2-managed-reload-bounds",
+        "to": "w3-list-all-pane-records-bound",
+        "type": "blocks"
+      },
+      {
+        "from": "w3-list-all-pane-records-bound",
+        "to": "w4-list-sessions-bounded-option",
+        "type": "blocks"
+      },
+      {
+        "from": "w1-managed-server-bounds",
+        "to": "w5-tmux-probe-bounds",
+        "type": "blocks"
+      },
+      {
+        "from": "w4-list-sessions-bounded-option",
+        "to": "w5-tmux-probe-bounds",
+        "type": "blocks"
+      },
+      {
+        "from": "w2-managed-reload-bounds",
+        "to": "w4-list-sessions-bounded-option",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}

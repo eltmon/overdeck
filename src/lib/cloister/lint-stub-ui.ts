@@ -33,11 +33,11 @@ interface ChangedFileEntry {
   status: string;
 }
 
-async function listChangedFiles(workspace: string, diffBase: string): Promise<ChangedFileEntry[]> {
+async function listChangedFiles(workspace: string, diffBase: string, env: NodeJS.ProcessEnv | undefined): Promise<ChangedFileEntry[]> {
   // -z: NUL-separated and unquoted, so names with tabs, quotes or non-ASCII bytes are scanned as-is.
   const { stdout } = await execFileAsync(
     'git', ['diff', '--name-status', '-z', '--end-of-options', revisionRange(diffBase)],
-    { cwd: workspace, encoding: 'utf-8', maxBuffer: 4 * 1024 * 1024 },
+    { cwd: workspace, encoding: 'utf-8', maxBuffer: 4 * 1024 * 1024, ...(env ? { env } : {}) },
   );
 
   const entries: ChangedFileEntry[] = [];
@@ -73,11 +73,12 @@ async function* addedLinesForFile(
   workspace: string,
   diffBase: string,
   filePath: string,
+  env: NodeJS.ProcessEnv | undefined,
 ): AsyncGenerator<{ lineNumber: number; content: string }> {
   const { stdout } = await execFileAsync(
     // --literal-pathspecs: a name such as `[x]*.tsx` is a file, never a glob.
     'git', ['--literal-pathspecs', 'diff', '-U0', '--end-of-options', revisionRange(diffBase), '--', filePath],
-    { cwd: workspace, encoding: 'utf-8', maxBuffer: 4 * 1024 * 1024 },
+    { cwd: workspace, encoding: 'utf-8', maxBuffer: 4 * 1024 * 1024, ...(env ? { env } : {}) },
   );
 
   let currentLine = 0;
@@ -115,16 +116,17 @@ async function* addedLinesForFile(
  *
  * Returns a list of findings; never throws. Internal failures (git errors,
  * malformed hunks, missing workspace) log a warning and return [].
+ * PAN-6772: `env` is the repository's trusted git environment (`trustedGitEnv`), when the caller has one.
  */
-export async function scanStubUi(workspace: string, diffBase: string): Promise<StubUiFinding[]> {
+export async function scanStubUi(workspace: string, diffBase: string, env?: NodeJS.ProcessEnv): Promise<StubUiFinding[]> {
   try {
-    const changedFiles = await listChangedFiles(workspace, diffBase);
+    const changedFiles = await listChangedFiles(workspace, diffBase, env);
     const findings: StubUiFinding[] = [];
 
     for (const { path, status } of changedFiles) {
       if (!isStubUiFileInScope(path, status)) continue;
 
-      for await (const { lineNumber, content } of addedLinesForFile(workspace, diffBase, path)) {
+      for await (const { lineNumber, content } of addedLinesForFile(workspace, diffBase, path, env)) {
         for (const pattern of STUB_UI_PATTERNS) {
           if (pattern.regex.test(content)) {
             findings.push({

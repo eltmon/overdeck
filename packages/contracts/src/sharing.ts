@@ -11,9 +11,13 @@
 // exchanges with its own dashboard server.
 // PAN-4476 (slice 5) adds drafts, contributor submits and the queue indicator.
 // PAN-4478 (slice 7) adds set-controller to ShareCommand, the controller commands and their acks, and the identity payload.
+// PAN-6708 adds the timelapse scope kind, the `timelapse` channel and its TimelapseSharePayload.
 
 export type ShareProtocolVersion = 1;
-export type ShareScope = { readonly kind: 'conversation'; readonly conversationId: string };
+export type ShareScope =
+  | { readonly kind: 'conversation'; readonly conversationId: string }
+  /** PAN-6708: `targetId` is `project:<projectKey>` or `workspace:<workspaceId>`. */
+  | { readonly kind: 'timelapse'; readonly targetId: string };
 // future (PAN-2565 followup): | { readonly kind: 'task'; readonly taskId: string }
 
 export interface ShareIdentity { readonly githubId: number; readonly login: string; readonly avatarUrl: string }
@@ -114,7 +118,8 @@ export type SharedCommandRefusal =
   | 'not_controller' | 'unknown_participant' | 'invalid_target' | 'invalid_command' | 'not_connected'
   | 'invalid_prompt' | 'too_long' | 'queue_full';
 
-export interface CreateShareRequest { readonly conversationName: string }
+/** Exactly one key: a conversation name, or a timelapse target id (PAN-6708). */
+export type CreateShareRequest = { readonly conversationName: string } | { readonly timelapseTarget: string };
 
 export interface ShareLastError { readonly code: ShareErrorCode | 'replaced'; readonly githubId?: number; readonly at: string }
 
@@ -168,8 +173,8 @@ export interface ListSharesResponse { readonly shares: readonly ShareView[] }
 // ── Content wire format (PAN-4474, slice 3): host server ⇄ viewer over WebRTC data channels. ──
 // The share service never carries these. Runtime helpers live in ./sharing-wire.ts.
 
-/** The five data channel labels. Every peer connection carries all five, ordered and reliable. */
-export type SharedChannel = 'control' | 'conversation' | 'drafts' | 'terminal' | 'presence';
+/** The six data channel labels. Every peer connection carries all six, ordered and reliable. PAN-6708 adds `timelapse`. */
+export type SharedChannel = 'control' | 'conversation' | 'drafts' | 'terminal' | 'presence' | 'timelapse';
 
 /** One data-channel message. `v` is 1 in this version; a later host may send more. */
 export interface SharedEnvelope<P = unknown> {
@@ -261,6 +266,18 @@ export interface SharedMessage {
   readonly sequence?: number;
 }
 
+export type TimelapseShareUnavailableReason = 'target_not_found' | 'not_a_git_repo' | 'build_failed' | 'too_large';
+
+/**
+ * `timelapse` payloads (PAN-6708), host → viewer only. `building` while the host builds the target's
+ * timelapse; `data` once, carrying what the timelapse HTML export embeds (`data` is packed or plain
+ * timelapse data the player validates); `unavailable` when the host cannot send it.
+ */
+export type TimelapseSharePayload =
+  | { readonly kind: 'building'; readonly phase: string }
+  | { readonly kind: 'data'; readonly title: string; readonly headSha: string; readonly forkT: number | null; readonly data: unknown }
+  | { readonly kind: 'unavailable'; readonly reason: TimelapseShareUnavailableReason };
+
 /** `conversation` payloads. `history` replaces the stream's whole list. */
 export type ConversationPayload =
   | { readonly kind: 'history'; readonly messages: readonly SharedMessage[] }
@@ -271,10 +288,10 @@ export type ConversationPayload =
 export interface SharedStream {
   readonly streamId: string;
   readonly label: string;
-  readonly kind: 'conversation';
-  /** Slice 5: the stream's agent is mid-turn. Absent from older hosts. */
+  readonly kind: 'conversation' | 'timelapse';
+  /** Slice 5: the stream's agent is mid-turn. Absent from older hosts and from timelapse streams. */
   readonly agentWorking?: boolean;
-  /** Slice 5: shared prompts waiting in the host's queue. Absent from older hosts. */
+  /** Slice 5: shared prompts waiting in the host's queue. Absent from older hosts and from timelapse streams. */
   readonly queued?: number;
 }
 

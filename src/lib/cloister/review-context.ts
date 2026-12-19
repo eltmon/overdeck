@@ -20,7 +20,7 @@ import { fetchCodeRabbitFindings, type CodeRabbitFinding } from './coderabbit-in
 import { SAST_LATEST_RELATIVE_PATH, sastFindingsForReview, type ReviewSemgrepFindings, type SastLatestRecord } from './sast-gate.js';
 import { findXBriefByIssueSync } from '../xbrief/lifecycle-io.js';
 import { getDevrootPath } from '../config.js';
-import { resolveWorkspaceRepoRoots } from '../project-repos.js';
+import { resolveTrustedWorkspaceRepoRoots } from '../git/trusted-git-env.js';
 import { truncateWellFormed } from '../well-formed-text.js';
 
 const execAsync = promisify(exec);
@@ -116,31 +116,36 @@ function riskScore(filePath: string): number {
   return 2; // default: between low and medium
 }
 
-async function getHeadSha(cwd: string): Promise<string> {
+/** PAN-6772: `env` is the repository's trusted git environment (`trustedGitEnv`), when the caller has one. */
+function gitOpts(cwd: string, env: NodeJS.ProcessEnv | undefined, maxBuffer?: number) {
+  return { cwd, encoding: 'utf-8' as const, ...(maxBuffer ? { maxBuffer } : {}), ...(env ? { env } : {}) };
+}
+
+async function getHeadSha(cwd: string, env?: NodeJS.ProcessEnv): Promise<string> {
   try {
-    const { stdout } = await execAsync('git rev-parse HEAD', { cwd, encoding: 'utf-8' });
+    const { stdout } = await execAsync('git rev-parse HEAD', gitOpts(cwd, env));
     return stdout.trim();
   } catch {
     return 'unknown';
   }
 }
 
-async function getCurrentBranch(cwd: string): Promise<string> {
+async function getCurrentBranch(cwd: string, env?: NodeJS.ProcessEnv): Promise<string> {
   try {
-    const { stdout } = await execAsync('git branch --show-current', { cwd, encoding: 'utf-8' });
+    const { stdout } = await execAsync('git branch --show-current', gitOpts(cwd, env));
     return stdout.trim() || 'unknown';
   } catch {
     return 'unknown';
   }
 }
 
-export async function getDiffBase(cwd: string, targetBranch = 'main'): Promise<string> {
+export async function getDiffBase(cwd: string, targetBranch = 'main', env?: NodeJS.ProcessEnv): Promise<string> {
   try {
-    const { stdout } = await execAsync(`git merge-base origin/${targetBranch} HEAD`, { cwd, encoding: 'utf-8' });
+    const { stdout } = await execAsync(`git merge-base origin/${targetBranch} HEAD`, gitOpts(cwd, env));
     return stdout.trim();
   } catch {
     try {
-      const { stdout } = await execAsync(`git merge-base ${targetBranch} HEAD`, { cwd, encoding: 'utf-8' });
+      const { stdout } = await execAsync(`git merge-base ${targetBranch} HEAD`, gitOpts(cwd, env));
       return stdout.trim();
     } catch {
       return targetBranch;
@@ -148,13 +153,13 @@ export async function getDiffBase(cwd: string, targetBranch = 'main'): Promise<s
   }
 }
 
-export async function getChangedFiles(cwd: string, base: string, pathPrefix = ''): Promise<ChangedFile[]> {
+export async function getChangedFiles(cwd: string, base: string, pathPrefix = '', env?: NodeJS.ProcessEnv): Promise<ChangedFile[]> {
   // --name-status gives us the status letter + path
   let nameStatus = '';
   try {
     const { stdout } = await execAsync(
       `git diff --name-status "${base}"...HEAD`,
-      { cwd, encoding: 'utf-8', maxBuffer: 4 * 1024 * 1024 },
+      gitOpts(cwd, env, 4 * 1024 * 1024),
     );
     nameStatus = stdout;
   } catch {
@@ -166,7 +171,7 @@ export async function getChangedFiles(cwd: string, base: string, pathPrefix = ''
   try {
     const { stdout } = await execAsync(
       `git diff --numstat "${base}"...HEAD`,
-      { cwd, encoding: 'utf-8', maxBuffer: 4 * 1024 * 1024 },
+      gitOpts(cwd, env, 4 * 1024 * 1024),
     );
     for (const line of stdout.split('\n')) {
       const parts = line.split('\t');
@@ -205,13 +210,13 @@ export async function getChangedFiles(cwd: string, base: string, pathPrefix = ''
   return files.sort((a, b) => b.riskScore - a.riskScore);
 }
 
-export async function getDiffStat(cwd: string, base: string): Promise<{ stat: string; truncated: boolean }> {
+export async function getDiffStat(cwd: string, base: string, env?: NodeJS.ProcessEnv): Promise<{ stat: string; truncated: boolean }> {
   let stat = '';
 
   try {
     const { stdout } = await execAsync(
       `git diff --stat "${base}"...HEAD`,
-      { cwd, encoding: 'utf-8', maxBuffer: 4 * 1024 * 1024 },
+      gitOpts(cwd, env, 4 * 1024 * 1024),
     );
     stat = stdout.trim() || 'No changes';
   } catch {
@@ -536,20 +541,23 @@ export async function buildReviewContext(opts: BuildReviewContextOpts): Promise<
   // .gitignore excludes the code sub-repos — diffing it always yields an empty
   // manifest. Resolve the actual repo roots and build per-repo, aggregating
   // with repo-prefixed paths. Monorepo resolves to one root at the workspace.
-  const roots = resolveWorkspaceRepoRoots(issueId, workspace);
+  // PAN-6772: every git process runs through the git dir the registered
+  // checkout records for the root, never the root's own `.git` file; a root
+  // that is no worktree of it throws here, before any git runs.
+  const roots = await resolveTrustedWorkspaceRepoRoots(issueId, workspace);
   const isPolyrepo = roots.some(root => root.isPolyrepo);
 
   const perRepo = await Promise.all(roots.map(async root => {
     const prefix = isPolyrepo ? `${root.repoKey}/` : '';
     const [headSha, branch, diffBase] = await Promise.all([
-      getHeadSha(root.dir),
-      getCurrentBranch(root.dir),
-      getDiffBase(root.dir, root.targetBranch),
+      getHeadSha(root.dir, root.gitEnv),
+      getCurrentBranch(root.dir, root.gitEnv),
+      getDiffBase(root.dir, root.targetBranch, root.gitEnv),
     ]);
     const [changedFiles, diffStat, stubUiFindings] = await Promise.all([
-      getChangedFiles(root.dir, diffBase, prefix),
-      getDiffStat(root.dir, diffBase),
-      scanStubUi(root.dir, diffBase).catch((err) => {
+      getChangedFiles(root.dir, diffBase, prefix, root.gitEnv),
+      getDiffStat(root.dir, diffBase, root.gitEnv),
+      scanStubUi(root.dir, diffBase, root.gitEnv).catch((err) => {
         console.warn(`[buildReviewContext] scanStubUi failed for ${root.repoKey}: ${err instanceof Error ? err.message : String(err)}`);
         return [] as StubUiFinding[];
       }),

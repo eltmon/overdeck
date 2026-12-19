@@ -73,6 +73,7 @@ function fixFor(owner: string, problem: Problem): string {
     case 'login':
       return 'Run: gh auth login';
     case 'credfile':
+      // git-config-write-ok: advice text printed to the operator
       return `In ${problem.path} run: git config --unset credential.helper, then set origin back to your own remote URL`;
   }
 }

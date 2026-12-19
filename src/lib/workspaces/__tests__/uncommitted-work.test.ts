@@ -20,6 +20,9 @@ vi.mock('../../project-repos.js', () => ({
     ? [{ repoKey: 'pan-1', dir: ws, sourceBranch: 'feature/pan-1', targetBranch: 'main', isPolyrepo: false }]
     : mocks.members.map((key) => ({ repoKey: key, dir: join(ws, key), sourceBranch: 'feature/pan-1', targetBranch: 'main', isPolyrepo: true })))),
 }));
+// PAN-6772's trusted git dir is covered in tests/unit/lib/workspace-git-dir-observers.test.ts;
+// these fixtures' checkouts run plain git, as the reaper did before it.
+vi.mock('../../git/trusted-git-env.js', () => ({ registeredWorktreeGitEnv: async () => ({ ...process.env }) }));
 vi.mock('../../projects.js', () => ({
   resolveProjectFromIssueSync: vi.fn(() => null),
   getProjectSync: vi.fn(() => null),

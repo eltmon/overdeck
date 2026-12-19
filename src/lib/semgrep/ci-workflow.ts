@@ -126,6 +126,7 @@ export function renderSemgrepWorkflow(opts: SemgrepWorkflowOptions): string {
     '          fetch-depth: 0',
     '      - name: semgrep scan',
     '        run: |',
+    // git-config-write-ok: CI workflow text run on a GitHub runner
     '          git config --global --add safe.directory "$GITHUB_WORKSPACE"',
     '          scan() {',
     '            if [ -n "$BASE_REF" ]; then',

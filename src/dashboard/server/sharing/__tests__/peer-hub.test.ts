@@ -248,7 +248,7 @@ describe('PeerHub admission gate, signaling and ICE', () => {
     expect(s.peers).toHaveLength(1);
     const peer = s.peers[0] as FakePeer;
     expect(peer.config).toEqual({ iceServers: [{ urls: ['stun:x'] }] });
-    expect(peer.channels.map((c) => c.label)).toEqual(['control', 'conversation', 'drafts', 'terminal', 'presence']);
+    expect(peer.channels.map((c) => c.label)).toEqual(['control', 'conversation', 'drafts', 'terminal', 'presence', 'timelapse']);
     expect(peer.channels.every((c) => c.ordered)).toBe(true);
     expect(s.ofType('signal')).toEqual([{ type: 'signal', githubId: 7, data: { sdp: { type: 'offer', sdp: 'offer-sdp' } } }]);
 
@@ -463,7 +463,7 @@ describe('PeerHub hello and conversation content', () => {
         streamId: 'conv-a',
         seq: 1,
         t: expect.any(Number),
-        payload: { kind: 'hello', hello: { v: 1, scopeKinds: ['conversation'], scope } },
+        payload: { kind: 'hello', hello: { v: 1, scopeKinds: ['conversation', 'timelapse'], scope } },
       },
     ]);
   });
@@ -519,7 +519,7 @@ describe('PeerHub hello and conversation content', () => {
     peer.channel('control').onMessage.emit(viewerHello({}, 2));
     await settle();
     expect(envelopes(peer.channel('control')).map((e) => e.payload)).toEqual([
-      { kind: 'hello', hello: { v: 1, scopeKinds: ['conversation'], scope } },
+      { kind: 'hello', hello: { v: 1, scopeKinds: ['conversation', 'timelapse'], scope } },
       { kind: 'error', code: 'scope_kind_unsupported' },
     ]);
     expect(s.bridge.attach).not.toHaveBeenCalled();
@@ -596,6 +596,7 @@ describe('PeerHub hello and conversation content', () => {
       ['drafts', 1],
       ['terminal', 0],
       ['presence', 0],
+      ['timelapse', 0],
     ]);
   });
 
@@ -1130,7 +1131,7 @@ describe('PeerHub controller handoff (PAN-4478)', () => {
     peer.channel('control').onMessage.emit(viewerHello());
     await settle();
     expect(envelopes(peer.channel('control')).map((e) => [e.seq, e.payload])).toEqual([
-      [1, { kind: 'hello', hello: { v: 1, scopeKinds: ['conversation'], scope } }],
+      [1, { kind: 'hello', hello: { v: 1, scopeKinds: ['conversation', 'timelapse'], scope } }],
       [2, { kind: 'identity', githubId: B }],
     ]);
     expect(peer.channel('presence').sent).toHaveLength(1);

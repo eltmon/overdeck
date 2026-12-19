@@ -45,6 +45,33 @@ describe('LimitsReadout (PAN-6057)', () => {
     expect(button).toHaveTextContent('wk20%');
   });
 
+  it("titles the button with every window's value (readout-collapse-title.ac1)", () => {
+    seed([account('claude:native')]);
+    render(<LimitsReadout model="claude-opus-5-5" harness="claude-code" contextUsage={context} />);
+    const button = screen.getByTestId('limits-readout');
+    expect(button).toHaveAttribute('title', 'Claude plan limits: 5h 40% used · wk 20% used');
+    expect(button).toHaveAttribute('aria-label', 'Claude plan limits: 5h 40% used · wk 20% used');
+  });
+
+  it('titles the button "not set up" for a not-configured provider (readout-collapse-title.ac2)', () => {
+    seed([account('claude:native', 'not_configured')]);
+    render(<LimitsReadout model="claude-opus-5-5" harness="claude-code" contextUsage={null} />);
+    const button = screen.getByTestId('limits-readout');
+    expect(button).toHaveAttribute('title', 'Claude plan limits: not set up');
+    expect(button).toHaveAttribute('aria-label', 'Claude plan limits: not set up');
+  });
+
+  it('wraps the visible text in a [data-limits-readout-text] span (readout-collapse-title.ac3)', () => {
+    seed([account('claude:native')]);
+    render(<LimitsReadout model="claude-opus-5-5" harness="claude-code" contextUsage={context} />);
+    const button = screen.getByTestId('limits-readout');
+    const textSpan = button.querySelector('[data-limits-readout-text]');
+    expect(textSpan).not.toBeNull();
+    expect(textSpan).toHaveTextContent('5h40%');
+    expect(textSpan).toHaveTextContent('wk20%');
+    expect(button).toHaveAttribute('aria-label', button.getAttribute('title'));
+  });
+
   it('opens a row per window, a pool row with two enabled accounts, and the context (composer-readout.ac2)', () => {
     seed([account('claude:native'), account('claude:pool:work')]);
     render(<LimitsReadout model="claude-opus-5-5" harness="claude-code" contextUsage={context} />);

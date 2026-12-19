@@ -46,10 +46,10 @@ function conv(overrides: Partial<LegacyConversation> = {}): LegacyConversation {
   } as LegacyConversation;
 }
 
-function tickMessage(at: number, phase = 'idle'): TickMarkerMessage {
+function tickMessage(at: number, phase = 'idle', needsYou = 'none'): TickMarkerMessage {
   return {
     role: 'assistant',
-    text: `Done.\nflywheel-tick: tick=131 pick=none phase=${phase} in-flight=none needs-you=none`,
+    text: `Done.\nflywheel-tick: tick=131 pick=none phase=${phase} in-flight=none needs-you=${needsYou}`,
     createdAt: new Date(at).toISOString(),
   };
 }
@@ -179,6 +179,21 @@ describe('watchFlywheelLoop (PAN-5667)', () => {
       h.set({ transcript: null });
       await patrol();
       expect(h.nudge).not.toHaveBeenCalled();
+    });
+
+    it('PAN-6346: an idle stop (phase=stopping, pipeline idle) is never nudged, but a stale phase=idle tick is', async () => {
+      // The skill ends a loop with nothing pickable and nothing in flight with this marker.
+      h.set({ transcript: { messages: [tickMessage(START, 'stopping', 'pipeline idle — nothing pickable')], atTurnBoundary: true } });
+      for (let i = 0; i < 90; i += 1) {
+        expect(await patrol()).toEqual([]);
+        vi.advanceTimersByTime(MIN);
+      }
+      expect(h.nudge).not.toHaveBeenCalled();
+
+      // The same stale tick with phase=idle reads as a loop that should still be ticking.
+      h.set({ transcript: { messages: [tickMessage(Date.now() - 40 * MIN, 'idle', 'pipeline idle — nothing pickable')], atTurnBoundary: true } });
+      await patrol();
+      expect(h.nudge).toHaveBeenCalledTimes(1);
     });
 
     it('paused flywheel → no nudge', async () => {

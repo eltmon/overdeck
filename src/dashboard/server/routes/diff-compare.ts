@@ -6,12 +6,19 @@
  *     patch for one file when `file` is given. No remote or PR required.
  * GET /api/diffs/refs?repo=
  *   — branches, tags and recent commits for the compare picker.
+ * GET /api/diffs/review-repos
+ *   — every registered project with its review repositories (PAN-6703).
+ * GET /api/diffs/branches?repo=
+ *   — the local branches of an allowed repository that are ahead of their
+ *     base, with stack parents and upstream status (PAN-6703).
  *
  * Refs are shape-checked before the repository is resolved or any git process
  * starts; see src/lib/diffs/compare.ts for the allowed-roots rule.
  */
+import type { ReviewReposResponse } from '@overdeck/contracts';
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { listReviewBranches } from '../../../lib/diffs/branch-review.js';
 import {
   compareRefs,
   listRepoRefs,
@@ -24,11 +31,14 @@ import {
   type CompareError,
 } from '../../../lib/diffs/compare.js';
 import { diffOptionsFromSearchParams } from '../../../lib/diffs/diff-output.js';
+import { configuredBaseFor, listReviewRepos } from '../../../lib/diffs/review-base.js';
 import { jsonResponse } from '../http-helpers.js';
 import { validateOrigin } from './origin-validation.js';
 
 export interface DiffCompareRouteDependencies {
   allowedRoots: () => Promise<AllowedDiffRoots>;
+  listReviewRepos: () => Promise<ReviewReposResponse>;
+  configuredBaseFor: (repoRoot: string) => Promise<string | null>;
 }
 
 function failureResponse(failure: CompareError) {
@@ -108,7 +118,54 @@ export function createDiffCompareRoutes(deps: DiffCompareRouteDependencies) {
     }),
   );
 
-  return Layer.mergeAll(compareRoute, refsRoute);
+  const reviewReposRoute = HttpRouter.add(
+    'GET',
+    '/api/diffs/review-repos',
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const originCheck = validateOrigin(request);
+      if (!originCheck.ok) {
+        return jsonResponse({ error: originCheck.error }, { status: 403 });
+      }
+      return yield* Effect.promise(async () => {
+        try {
+          return jsonResponse(await deps.listReviewRepos());
+        } catch (error: unknown) {
+          console.error('[diff-compare] review-repos failed:', error instanceof Error ? error.message : String(error));
+          return jsonResponse({ error: 'Internal server error' }, { status: 500 });
+        }
+      });
+    }),
+  );
+
+  const branchesRoute = HttpRouter.add(
+    'GET',
+    '/api/diffs/branches',
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const originCheck = validateOrigin(request);
+      if (!originCheck.ok) {
+        return jsonResponse({ error: originCheck.error }, { status: 403 });
+      }
+      const url = new URL(request.url, 'http://localhost');
+      return yield* Effect.promise(async () => {
+        try {
+          const repo = await resolveCompareRepo(url.searchParams.get('repo'), await deps.allowedRoots());
+          if (!repo.ok) return failureResponse(repo.failure);
+          return jsonResponse(await listReviewBranches(repo.value, await deps.configuredBaseFor(repo.value)));
+        } catch (error: unknown) {
+          console.error('[diff-compare] branches failed:', error instanceof Error ? error.message : String(error));
+          return jsonResponse({ error: 'Internal server error' }, { status: 500 });
+        }
+      });
+    }),
+  );
+
+  return Layer.mergeAll(compareRoute, refsRoute, reviewReposRoute, branchesRoute);
 }
 
-export const diffCompareRouteLayer = createDiffCompareRoutes({ allowedRoots: resolveAllowedDiffRoots });
+export const diffCompareRouteLayer = createDiffCompareRoutes({
+  allowedRoots: resolveAllowedDiffRoots,
+  listReviewRepos,
+  configuredBaseFor,
+});

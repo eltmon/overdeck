@@ -11,8 +11,8 @@ vi.mock('../../../../lib/wsTransport', () => ({
 const SETTINGS_VIEW = {
   remove_workspace: { value: true, source: 'default' as const },
   delete_feature_branch: { value: false, source: 'default' as const },
-  auto: { value: true, source: 'default' as const, inert: true as const },
-  auto_delay_minutes: { value: 60, source: 'default' as const, inert: true as const },
+  auto: { value: true, source: 'default' as const },
+  auto_delay_minutes: { value: 60, source: 'default' as const },
 };
 
 function renderSection() {
@@ -35,7 +35,7 @@ const EMPTY_DISK_REPORT = {
 };
 
 function mockFetch(
-  view: typeof SETTINGS_VIEW,
+  view: { [K in keyof typeof SETTINGS_VIEW]: { value: (typeof SETTINGS_VIEW)[K]['value']; source: 'default' | 'cloister.toml' } },
   opts: {
     onPut?: (body: unknown) => void;
     diskReport?: typeof EMPTY_DISK_REPORT;
@@ -78,7 +78,61 @@ describe('CloseOutSection', () => {
 
     expect(screen.getByTestId('close-out-remove-workspace').getAttribute('aria-checked')).toBe('true');
     expect(screen.getByTestId('close-out-delete-branch').getAttribute('aria-checked')).toBe('false');
-    expect((screen.getByTestId('close-out-auto') as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByTestId('close-out-auto').getAttribute('aria-checked')).toBe('true');
+    expect((screen.getByTestId('close-out-auto') as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByTestId('close-out-auto-delay') as HTMLInputElement).disabled).toBe(false);
+    expect((screen.getByTestId('close-out-auto-delay') as HTMLInputElement).value).toBe('60');
+  });
+
+  it('PAN-4547: saves automatic close-out when its switch is clicked', async () => {
+    const onPut = vi.fn();
+    mockFetch(SETTINGS_VIEW, { onPut });
+    renderSection();
+
+    await waitFor(() => expect((screen.getByTestId('close-out-auto') as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByTestId('close-out-auto'));
+
+    await waitFor(() => expect(onPut).toHaveBeenCalledWith({ key: 'auto', value: false }));
+  });
+
+  it('PAN-4547: saves the automatic close-out delay as a number when the field loses focus', async () => {
+    const onPut = vi.fn();
+    mockFetch(SETTINGS_VIEW, { onPut });
+    renderSection();
+
+    const input = await waitFor(() => {
+      const element = screen.getByTestId('close-out-auto-delay') as HTMLInputElement;
+      expect(element.disabled).toBe(false);
+      return element;
+    });
+    fireEvent.change(input, { target: { value: '90' } });
+    fireEvent.blur(input);
+
+    await waitFor(() => expect(onPut).toHaveBeenCalledWith({ key: 'auto_delay_minutes', value: 90 }));
+  });
+
+  it('PAN-4547: does not save a delay that is not a whole number of minutes', async () => {
+    const onPut = vi.fn();
+    mockFetch(SETTINGS_VIEW, { onPut });
+    renderSection();
+
+    const input = await waitFor(() => {
+      const element = screen.getByTestId('close-out-auto-delay') as HTMLInputElement;
+      expect(element.disabled).toBe(false);
+      return element;
+    });
+    fireEvent.change(input, { target: { value: '1.5' } });
+    fireEvent.blur(input);
+
+    await waitFor(() => expect(input.value).toBe('60'));
+    expect(onPut).not.toHaveBeenCalled();
+  });
+
+  it('PAN-4547: disables the delay field while automatic close-out is off', async () => {
+    mockFetch({ ...SETTINGS_VIEW, auto: { value: false, source: 'cloister.toml' } });
+    renderSection();
+
+    await waitFor(() => expect(screen.getByTestId('close-out-auto').getAttribute('aria-checked')).toBe('false'));
     expect((screen.getByTestId('close-out-auto-delay') as HTMLInputElement).disabled).toBe(true);
   });
 

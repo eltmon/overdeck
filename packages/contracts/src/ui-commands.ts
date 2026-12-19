@@ -5,6 +5,17 @@ import { Schema } from "effect"
 
 import { BrowserTabId, BrowserTabOwner } from "./browser"
 
+/** A portable link's `ref` against the checkout it opened in (PAN-6657 FR-5). */
+export const UiOpenRefNotice = Schema.Struct({
+  linkRef: Schema.String,
+  /** The checkout's HEAD commit, full sha. */
+  localCommit: Schema.String,
+  state: Schema.Literals(["changed", "missing"]),
+  /** The link's ref resolved to a full commit id (PAN-6706); absent for state "missing". */
+  linkCommit: Schema.optional(Schema.String),
+})
+export type UiOpenRefNotice = typeof UiOpenRefNotice.Type
+
 /** The server's answer for a path: which deck, root and file or folder to show. */
 export const UiOpenResolution = Schema.Struct({
   /** The registered project key (`projects.yaml`), as root ids use it. */
@@ -17,8 +28,25 @@ export const UiOpenResolution = Schema.Struct({
   kind: Schema.Literals(["file", "dir"]),
   line: Schema.optional(Schema.Number),
   column: Schema.optional(Schema.Number),
+  /** Set when a portable link's `ref` differs from, or is missing in, this checkout (PAN-6657). */
+  refNotice: Schema.optional(UiOpenRefNotice),
 })
 export type UiOpenResolution = typeof UiOpenResolution.Type
+
+function shortRef(ref: string): string {
+  return /^[0-9a-f]{40}$/i.test(ref) ? ref.slice(0, 7) : ref
+}
+
+/** The warning shown after a portable link opened at a different version (PAN-6657). */
+export function refNoticeText(notice: UiOpenRefNotice, kind: "file" | "dir"): string {
+  const noun = kind === "dir" ? "folder" : "file"
+  const local = shortRef(notice.localCommit)
+  const linked = shortRef(notice.linkRef)
+  if (notice.state === "changed") {
+    return `This ${noun} is at ${local}; the link was made at ${linked}, and the ${noun} has changed since.`
+  }
+  return `The link was made at ${linked}, which this checkout doesn't have. Showing the ${noun} at ${local}.`
+}
 
 /** The deck key the project switcher selects for a registered project: its name, or its key (PAN-5398). */
 export function projectDeckKey(project: { readonly key: string; readonly name?: string | null }): string {

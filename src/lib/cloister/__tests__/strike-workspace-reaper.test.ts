@@ -16,6 +16,10 @@ vi.mock('../../agents/liveness.js', async (importOriginal) => {
   return { ...actual, isAlive: isAliveMock };
 });
 vi.mock('../../activity-logger.js', () => ({ emitActivityEntry: vi.fn() }));
+// PAN-6734: the strike branch goes through deleteLocalBranch, never `git branch -D`.
+const deleteLocalBranchMock = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => 'deleted' as const));
+vi.mock('../../git/branch-delete.js', () => ({ deleteLocalBranch: deleteLocalBranchMock }));
+const branchDeleted = (branch: string) => deleteLocalBranchMock.mock.calls.some(([, name]) => name === branch);
 
 import { reapMergedStrikeWorkspaces } from '../strike-workspace-reaper.js';
 
@@ -67,6 +71,7 @@ function wireExec(
 
 beforeEach(() => {
   execMock.mockReset();
+  deleteLocalBranchMock.mockClear();
   isAliveMock.mockReset().mockResolvedValue(DEAD);
 });
 
@@ -75,7 +80,7 @@ describe('reapMergedStrikeWorkspaces (PAN-1882, PAN-3981)', () => {
     const calls = wireExec({ 'strike/pan-100': 'ancestor', 'strike/pan-200': 'ancestor' });
     const actions = await reapMergedStrikeWorkspaces('/repo');
     expect(calls.some(c => c.includes('worktree remove') && c.includes('feature-pan-100-strike'))).toBe(true);
-    expect(calls.some(c => c.includes('branch -D') && c.includes('strike/pan-100'))).toBe(true);
+    expect(branchDeleted('strike/pan-100')).toBe(true);
     expect(actions).toHaveLength(2); // both pan-100 + pan-200 are merged
   });
 
@@ -107,7 +112,7 @@ describe('reapMergedStrikeWorkspaces (PAN-1882, PAN-3981)', () => {
     const calls = wireExec({ 'strike/pan-100': 'squash', 'strike/pan-200': 'unmerged' });
     const actions = await reapMergedStrikeWorkspaces('/repo');
     expect(calls.some(c => c.includes('worktree remove') && c.includes('feature-pan-100-strike'))).toBe(true);
-    expect(calls.some(c => c.includes('branch -D') && c.includes('strike/pan-100'))).toBe(true);
+    expect(branchDeleted('strike/pan-100')).toBe(true);
     expect(calls.some(c => c.includes('worktree remove') && c.includes('feature-pan-200-strike'))).toBe(false);
     expect(actions).toHaveLength(1);
     expect(actions[0]).toContain('finishStrike');
@@ -117,14 +122,14 @@ describe('reapMergedStrikeWorkspaces (PAN-1882, PAN-3981)', () => {
     const calls = wireExec({ 'strike/pan-100': 'ancestor' }, { 'strike/pan-100': '1' });
     await reapMergedStrikeWorkspaces('/repo');
     expect(calls.some(c => c.includes('worktree remove') && c.includes('feature-pan-100-strike'))).toBe(false);
-    expect(calls.some(c => c.includes('branch -D') && c.includes('strike/pan-100'))).toBe(false);
+    expect(branchDeleted('strike/pan-100')).toBe(false);
   });
 
   it('still reaps a strike branch that authored commits and is now fully merged (walk-reflogs > 1)', async () => {
     const calls = wireExec({ 'strike/pan-100': 'ancestor' }, { 'strike/pan-100': '2' });
     await reapMergedStrikeWorkspaces('/repo');
     expect(calls.some(c => c.includes('worktree remove') && c.includes('feature-pan-100-strike'))).toBe(true);
-    expect(calls.some(c => c.includes('branch -D') && c.includes('strike/pan-100'))).toBe(true);
+    expect(branchDeleted('strike/pan-100')).toBe(true);
   });
 
   it('skips a worktree when the walk-reflogs command fails', async () => {

@@ -1,7 +1,7 @@
 
 import { getConversationSearchConfig, type NormalizedConversationSearchConfig } from '../../../lib/config-yaml.js';
 import type { ChunkSearchJobResult } from '../../../lib/conversation-search/chunk-search-jobs.js';
-import { createConversationEmbeddingProvider } from '../../../lib/conversation-search/embedding-provider.js';
+import { conversationEmbeddingKeyFingerprint, createConversationEmbeddingProvider } from '../../../lib/conversation-search/embedding-provider.js';
 import {
   recordConversationSearchFailure,
   recordConversationSearchSuccess,
@@ -151,6 +151,7 @@ function watcherSignature(config: NormalizedConversationSearchConfig, roots: str
     apiKeyRef: config.apiKeyRef ?? null,
     dbPath: config.dbPath,
     roots,
+    keyFingerprint: conversationEmbeddingKeyFingerprint(config),
   });
 }
 
@@ -574,7 +575,20 @@ export async function stopConversationSearchWatcher(options: { drainIndexLane?: 
   if (options.drainIndexLane) await waitForDashboardDbLaneIdle('conversation-index');
 }
 
-export async function syncConversationSearchWatcher(options: ConversationSearchWatcherOptions = {}): Promise<ConversationSearchWatcher | null> {
+/**
+ * PAN-6770: overlapping syncs (two settings saves, or a save during a reindex) run one at a time.
+ * Otherwise a sync that awaits the old watcher's stop overwrites, and orphans, a watcher a later sync
+ * started. A failed turn must not wedge later syncs.
+ */
+let syncQueue: Promise<unknown> = Promise.resolve();
+
+export function syncConversationSearchWatcher(options: ConversationSearchWatcherOptions = {}): Promise<ConversationSearchWatcher | null> {
+  const turn = syncQueue.then(() => syncConversationSearchWatcherNow(options));
+  syncQueue = turn.then(() => undefined, () => undefined);
+  return turn;
+}
+
+async function syncConversationSearchWatcherNow(options: ConversationSearchWatcherOptions): Promise<ConversationSearchWatcher | null> {
   const config = options.config ?? getConversationSearchConfig();
   const roots = options.roots ?? defaultConversationRoots();
   if (!config.enabled) {

@@ -28,9 +28,11 @@ import { getProjectSync, resolveProjectFromIssueSync } from '../projects.js';
 import { issueHoldsForUat } from './auto-merge-eligibility.js';
 import type { AcceptanceMergeDecision, EvidenceHead } from './factory-proof.js';
 import { readAcceptanceMergeDecision, type AcceptanceMergeOptions } from './factory-proof-load.js';
+import { readGitHubMemberPrFacts } from './github-member-pr-facts.js';
 import { DEFT_NO_HEAD_REASON, evaluateRepoMergeGuards, type RepoGuardFacts, type RepoGuardVerdict } from './repo-merge-guards.js';
 import {
   defaultReadGitHubReviews,
+  emptyPrFacts,
   evaluateMergeReadiness,
   forgeApprovalAtHead,
   getPrFacts,
@@ -211,6 +213,42 @@ export async function evaluateIssueMergeGate(
     }
   }
   return { ...readiness, facts };
+}
+
+export interface MemberPrApprovalDeps {
+  /** One GitHub member PR's facts by URL; `readGitHubMemberPrFacts` by default. */
+  readFacts?: (issueId: string, url: string) => Promise<PrFacts>;
+  readReviews?: ReadGitHubReviews;
+  overdeckLogins?: () => Promise<readonly string[]>;
+}
+
+/**
+ * PAN-5794: the gate's approval answer for one polyrepo GitHub member PR,
+ * read by its URL. `evaluateIssueMergeGate` finds an issue's PR through the
+ * project's single GitHub repo, which a member repo is not, so the approval
+ * refresher asks this instead for a member row. It records exactly what the
+ * gate records (the same read, the same head-bound approval step, before any
+ * merge policy); it judges no merge policy, because polyrepo merges go
+ * through `merge-set-gate.ts`. Never throws.
+ */
+export async function evaluateMemberPrApprovalAtHead(
+  issueId: string,
+  url: string,
+  deps: MemberPrApprovalDeps = {},
+): Promise<PrFacts> {
+  try {
+    const read = deps.readFacts ?? readGitHubMemberPrFacts;
+    let facts = await read(issueId, url);
+    if (mergeabilityPending(facts)) {
+      await new Promise<void>((resolve) => setTimeout(resolve, MERGEABILITY_REREAD_MS));
+      facts = await read(issueId, url);
+    }
+    const judged = await withForgeApprovalAtHead(facts, deps.readReviews, deps.overdeckLogins);
+    recordApprovalAtHead(judged);
+    return judged;
+  } catch (cause) {
+    return emptyPrFacts(issueId, `member PR approval read failed for ${url}: ${cause instanceof Error ? cause.message : String(cause)}`);
+  }
 }
 
 export interface ConflictRepairGateResult {
