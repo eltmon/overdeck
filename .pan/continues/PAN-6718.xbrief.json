@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6718",
   "created": "2026-12-18T23:56:23.277Z",
-  "updated": "2026-12-19T02:14:01.627Z",
+  "updated": "2026-12-19T02:48:20.431Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -27,6 +27,11 @@
       "reason": "feedback",
       "note": "[2026-12-19T02:14Z] ci-monitor → FAILED — seq 4",
       "timestamp": "2026-12-19T02:14:01.627Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-19T02:48Z] ci-monitor → FAILED — seq 5",
+      "timestamp": "2026-12-19T02:48:20.431Z"
     }
   ],
   "items": {
@@ -113,6 +118,13 @@
       "outcome": "failed",
       "timestamp": "2026-12-19T02:14:01Z",
       "markdownBody": "# CI Failure Feedback for PAN-6718\n\nPull request: https://github.com/eltmon/overdeck/pull/6740 (head `bccbcb3a`)\n\nSource: check_suite\n\n## Failing checks (1)\n\n### test\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/155600776895/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/50426094902/job/155600776895  \n```\n2026-12-19T02:13:49.8068892Z Current runner version: '2.338.2'\n##[group]Runner Image Provisioner\nHosted Compute Agent\nVersion: 20261207.648\nCommit: 28fb6ac5947595b6550f32bd231881ac121b6eb5\nBuild Date: 2026-12-07T12:11:09Z\nWorker ID: {132dc908-dc70-478b-9c44-8bb0ec4568dd}\nRegion: eastus\nCloud: Azure\n##[endgroup]\n##[group]Operating System\nUbuntu\n26.04.1\nLTS\n##[endgroup]\n##[group]Runner Image\nImage: ubuntu-26.04\nVersion: 20261214.36.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: test\n##[group]Run echo \"test-shard:     success\"\n\u001b[36;1mecho \"test-shard:     success\"\u001b[0m\n\u001b[36;1mecho \"test-e2e:       cancelled\"\u001b[0m\n\u001b[36;1mecho \"mobile-android: success\"\u001b[0m\n\u001b[36;1mecho \"integrations:   success\"\u001b[0m\n\u001b[36;1mtest \"success\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"success\" = success\u001b[0m\n\u001b[36;1mtest \"success\" = success\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\ntest-shard:     success\ntest-e2e:       cancelled\nmobile-android: success\nintegrations:   success\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 5,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-19T02:48:20Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6718\n\nPull request: https://github.com/eltmon/overdeck/pull/6740 (head `76a9fd5f`)\n\nSource: check_run:test-shard (1/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (1/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/155610048154/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/50432718307/job/155610048154  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/services/__tests__/strike-review.test.ts\u001b[2m > \u001b[22mstartStrikeReview (PAN-4753 WI-5)\u001b[2m > \u001b[22mretries a failed dispatch at this head after the backoff, not on every tick\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/services/__tests__/strike-review.test.ts\u001b[2m > \u001b[22mstartStrikeReview (PAN-4753 WI-5)\u001b[2m > \u001b[22mretries a failed dispatch at this head after the backoff, not on every tick\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected { started: false, …(1) } to deeply equal { started: true, …(1) }\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[2m  {\u001b[22m\n\u001b[32m-   \"headSha\": \"a1b2c3d4e5f60718293a4b5c6d7e8f9012345678\",\u001b[39m\n\u001b[32m-   \"started\": true,\u001b[39m\n\u001b[31m+   \"reason\": \"retry-later\",\u001b[39m\n\u001b[31m+   \"started\": false,\u001b[39m\n\u001b[2m  }\u001b[22m\n\n\u001b[36m \u001b[2m❯\u001b[22m src/dashboard/server/services/__tests__/strike-review.test.ts:\u001b[2m87:55\u001b[22m\u001b[39m\n    \u001b[90m 85|\u001b[39m     \u001b[34mexpect\u001b[39m(dispatch)\u001b[33m.\u001b[39m\u001b[34mtoHaveBeenCalledTimes\u001b[39m(\u001b[34m1\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m 86|\u001b[39m     clock \u001b[33m+=\u001b[39m \u001b[33mSTRIKE_REVIEW_RETRY_MS\u001b[39m \u001b[33m+\u001b[39m \u001b[34m1\u001b[39m\u001b[33m;\u001b[39m\n    \u001b[90m 87|\u001b[39m     await expect(startStrikeReview('PAN-9', {}, deps)).resolves.toEqua…\n    \u001b[90m   |\u001b[39m                                                       \u001b[31m^\u001b[39m\n    \u001b[90m 88|\u001b[39m   })\u001b[33m;\u001b[39m\n    \u001b[90m 89|\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m995 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m2 skipped\u001b[39m\u001b[90m (998)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
     }
   ]
 }
