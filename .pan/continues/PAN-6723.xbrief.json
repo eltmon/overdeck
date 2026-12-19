@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6723",
   "created": "2026-12-19T04:15:12.622Z",
-  "updated": "2026-12-19T04:15:18.692Z",
+  "updated": "2026-12-19T04:15:19.767Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -25,6 +25,9 @@
       "status": "blocked"
     },
     "links-desktop-choice-logic": {
+      "status": "blocked"
+    },
+    "links-desktop-choice-page": {
       "status": "blocked"
     }
   }
