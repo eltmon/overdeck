@@ -43,6 +43,7 @@ import { invalidateLiveAgentInventoryCache } from './terminal-backends/inventory
 export { paneTreeHasHarnessProcess } from './tmux-process-tree.js';
 // PAN-6441: the managed-server preflight lives in its own module; callers keep importing it from here.
 import {
+  BOUNDED_TMUX_CHILD,
   ensureOverdeckTmuxServerAsync,
   ensureOverdeckTmuxServerSync,
   getManagedTmuxConfigPath,
@@ -145,11 +146,12 @@ async function reloadManagedTmuxConfigAsync(): Promise<void> {
   try {
     const cleanEnv = buildPaneServerEnv();
     await ensureOverdeckTmuxServerAsync(cleanEnv);
-    await execFileAsync('tmux', ['-L', getManagedTmuxSocketName(), 'start-server'], { encoding: 'utf-8', env: cleanEnv });
-    await execFileAsync('tmux', ['-L', getManagedTmuxSocketName(), 'source-file', getManagedTmuxConfigPath()], { encoding: 'utf-8' });
+    await execFileAsync('tmux', ['-L', getManagedTmuxSocketName(), 'start-server'], { encoding: 'utf-8', env: cleanEnv, ...BOUNDED_TMUX_CHILD });
+    await execFileAsync('tmux', ['-L', getManagedTmuxSocketName(), 'source-file', getManagedTmuxConfigPath()], { encoding: 'utf-8', ...BOUNDED_TMUX_CHILD });
   } catch {
     // If tmux isn't available or the server can't be started yet, callers will
     // still write the managed config file and retry on the next tmux interaction.
+    // PAN-6476: a timed-out preflight child lands here too; the caller's own command still runs.
   }
 }
 
