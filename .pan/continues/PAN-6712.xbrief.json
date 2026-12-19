@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6712",
   "created": "2026-12-19T00:11:41.668Z",
-  "updated": "2026-12-19T02:13:37.860Z",
+  "updated": "2026-12-19T02:13:50.424Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,7 +34,9 @@
       "doneAt": "2026-12-19T02:11:46.250Z"
     },
     "layout-maven": {
-      "status": "pending"
+      "status": "pending",
+      "claimedBy": "agent-pan-6712",
+      "claimedAt": "2026-12-19T02:13:50.424Z"
     },
     "edges-imports": {
       "status": "completed",
