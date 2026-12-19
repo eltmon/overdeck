@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "node --max-old-space-size=4096 node_modules/typescript/bin/tsc && vite build",
     "preview": "vite preview",
     "build:profile": "vite build --mode profile",
     "preview:profile": "vite preview --mode profile --port 3010 --strictPort",
