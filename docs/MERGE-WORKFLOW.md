@@ -687,6 +687,9 @@ the same PR head (`latestAutoMergeAllowsSchedule`):
 - A merge call made while a merge of the same issue is already running is
   `deferred`: the row goes back to `pending` and is retried, because this call
   ran nothing.
+  `triggerMerge` claims the issue before its first await (PAN-5917), so this
+  also holds for calls that overlap before either one takes the project's
+  merge slot: the queue, the Merge button and the executor run one merge.
 
 ### Ending a merge run (PAN-5774)
 
