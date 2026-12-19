@@ -93,6 +93,7 @@ import { pipelineBranchFor, readPrOutsidePipeline } from './pr-outside-pipeline.
 import { readFeatureBranchesCached } from './feature-branch-cache.js';
 import { type GlabMrRow, loadGitLabPrsForIssues, type LoadedPr, readMrWithGlab } from './gitlab-mr-listing.js';
 import { type GhPrRow, listRepoPullRequests, readMergedPullRequestForBranch } from './pr-listing.js';
+import { type GitHubRowReaders, isPolyrepoProject, loadGitHubMemberPrsForIssues } from './github-member-prs.js';
 
 export {
   type GhPrRow,
@@ -103,6 +104,7 @@ export {
   PR_LISTING_MAX_STALE_MS,
   readOpenRepoPullRequests,
   readRepoPullRequests,
+  readRepoPullRequestsStaleOk,
 } from './pr-listing.js';
 
 export {
@@ -425,7 +427,13 @@ export function choosePrForBranch(rows: readonly GhPrRow[], branch: string): Loa
   return newestMerged;
 }
 
-async function readPrWithGh(_issueId: string, projectPath: string, branch: string): Promise<LoadedPr | null> {
+const GH_ROW_READERS: GitHubRowReaders = { toPr: prFromGhRow, choose: choosePrForBranch };
+
+async function readPrWithGh(issueId: string, projectPath: string, branch: string): Promise<LoadedPr | null> {
+  // PAN-5791: a polyrepo root is not a repo; the issue's PR is in its GitHub member repos.
+  if (isPolyrepoProject(projectPath)) {
+    return (await loadGitHubMemberPrsForIssues(projectPath, [issueId], GH_ROW_READERS)).get(issueId.toUpperCase()) ?? null;
+  }
   return choosePrForBranch(await listRepoPullRequests(projectPath), branch);
 }
 
@@ -787,16 +795,29 @@ export async function loadIssueStatesForProject(
     readonly readMergedPr?: (issueId: string, projectPath: string) => Promise<LoadedPr | null>;
     /** PAN-6480: the GitLab MR listing per repo; `readRepoMergeRequests` when omitted. */
     readonly readMergeRequests?: (repoPath: string) => Promise<readonly GlabMrRow[] | null>;
+    /**
+     * PAN-5791: one GitHub member repo's listing for a polyrepo project, null
+     * when the read failed; `readRepoPullRequests` when omitted. Such a
+     * project never reads `listPullRequests`: its root is not a repo.
+     */
+    readonly readMemberPullRequests?: (repoPath: string) => Promise<readonly GhPrRow[] | null>;
   } = {},
 ): Promise<Map<string, DerivedIssueState>> {
   const now = (deps.now ?? Date.now)();
   const normalizedIds = issueIds.map((raw) => raw.toUpperCase());
   const gitlab = forgeForProject(projectPath) === 'gitlab';
   // PAN-6480: one listing read per member repo for the whole batch.
+  // PAN-5791: a GitHub polyrepo project's PRs are read from its member repos, never its wrapper root.
+  const githubMembers = !gitlab && isPolyrepoProject(projectPath);
   const prByIssue = gitlab && !deps.readPr
     ? await loadGitLabPrsForIssues(projectPath, normalizedIds, { readMergeRequests: deps.readMergeRequests })
-    : new Map<string, LoadedPr>();
-  if (!gitlab) {
+    : githubMembers
+      ? await loadGitHubMemberPrsForIssues(projectPath, normalizedIds, GH_ROW_READERS, {
+        readPullRequests: deps.readMemberPullRequests,
+        mergedReadIds: deps.perIssuePrIds,
+      })
+      : new Map<string, LoadedPr>();
+  if (!gitlab && !githubMembers) {
     const rows = await (deps.listPullRequests ?? listRepoPullRequests)(projectPath);
     // PAN-5279: the same choice the single-issue loader makes for a branch
     // that carries several PRs (an epic's slices).
@@ -852,7 +873,7 @@ export async function loadIssueStatesForProject(
     const pr = prByIssue.get(issueId)
       ?? (gitlab && deps.readPr
         ? await deps.readPr(issueId, projectPath, featureBranchFor(issueId))
-        : !gitlab && deps.perIssuePrIds?.has(issueId)
+        : !gitlab && !githubMembers && deps.perIssuePrIds?.has(issueId)
           ? await (deps.readMergedPr ?? readMergedPrForIssue)(issueId, projectPath)
           : null);
     const branch = pr

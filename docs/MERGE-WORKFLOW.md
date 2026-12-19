@@ -150,7 +150,8 @@ it on GitHub. Three pieces let it merge without a hand-written approval:
 
 1. **Expedited review.** On each 60-second UAT-train tick,
    `runStrikeReviewTick` (`src/dashboard/server/services/strike-review.ts`)
-   lists the open strike PRs of every GitHub project and starts one
+   lists the open strike PRs of every single-repo GitHub project (a polyrepo
+   project is skipped: strikes are single-repo, PAN-5791) and starts one
    quick-mode review (a single reviewer, no convoy) for each PR that is not a
    draft, has green checks, does not conflict with its base and has no review
    at its current head. It starts at most two reviews per tick, oldest PR

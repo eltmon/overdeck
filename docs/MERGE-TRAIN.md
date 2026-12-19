@@ -118,11 +118,27 @@ strike lookup's `readStrikePrFromListings` read a polyrepo project the same
 way: through `src/lib/overdeck/project-pr-listing.ts`
 (`projectListingRepos`, `listProjectPullRequests`), which lists every
 writable member repo with its own forge and branch prefix and never the
-wrapper root (PAN-5789). #5791 tracks the remaining GitHub callers that
-still read a project's root listing directly instead of going through that
-module. The refresher judges each GitHub member row by its own PR URL with
-`evaluateMemberPrApprovalAtHead`, not the one-PR merge gate, and answers are
-kept per PR (PAN-5794).
+wrapper root (PAN-5789). The refresher judges each GitHub member row by its
+own PR URL with `evaluateMemberPrApprovalAtHead`, not the one-PR merge gate,
+and answers are kept per PR (PAN-5794).
+
+The remaining GitHub readers follow the same rule (PAN-5791). Before it, each
+ran `gh pr list` at the polyrepo wrapper root, logged `[pr-cache] <root>: open
+PR listing failed: fatal: not a git repository`, and read the project as
+having no PRs:
+
+| Reader | What it reads for a polyrepo project |
+| --- | --- |
+| Derived issue state (`loadIssueStatesForProject`, `getDerivedIssueState`) with a GitHub project forge | Each GitHub member repo's listing once per batch (`loadGitHubMemberPrsForIssues` in `src/lib/overdeck/github-member-prs.ts`), in `gitHubPrSources` order: writable members first. It applies the GitLab rules above: an open PR in any member beats a merged one, several open PRs report the first one's identity with the worst checks and are mergeable only when every one is, a `ci: none` member with no checks passes, and a member whose listing failed rules out the merged answer. |
+| Pull-request sync, substrate stats and `GET /api/merge-train/auto-merge` | The raw `gh` rows of every GitHub member repo (`readProjectGitHubRows` in `project-pr-listing.ts`). One failed member read fails the whole listing, so "failed" is never read as "no PRs". |
+| Strike review (`dispatchStrikeReviews`) | Nothing. Strikes are single-repo, so a polyrepo project is skipped and the skip is logged once per process. |
+
+The scheduler (`listMergeSetCandidates`), the batch window
+(`batchWindowAppliesToProject`), the merge path owner (`mergeSetPrOf`), the
+board and the ready set already read member repos. A project whose forge
+resolves to GitLab still derives its state from its GitLab members only; a
+GitHub member PR of such a project is read by the ready set, the board and the
+merge-set gate, not by the derived state.
 
 A polyrepo GitHub member row is judged on the listing alone when GitHub
 reported a review decision (`approved` or `changes-requested`) — most member

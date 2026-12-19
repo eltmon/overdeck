@@ -9,7 +9,9 @@
  *      PAN-5042: the open listing with every field plus the closed listing
  *      without `statusCheckRollup`, each cached separately), and only when
  *      the project has a conversation with a branch to detect or a link due
- *      for refresh. A failed
+ *      for refresh. A polyrepo project's list is the lists of its GitHub
+ *      member repos (`readProjectGitHubRows`, PAN-5791), never its wrapper
+ *      root, and one failed member fails the project's listing. A failed
  *      listing (a rate limit included) counts toward the same 3-strike backoff
  *      as the fallback reads and leaves that project's links for a later sweep.
  *      During a GitHub quota pause of the user GraphQL bucket (PAN-4264) the
@@ -68,6 +70,7 @@ import {
   toReviewState,
   type GhPrRow,
 } from '../../../lib/overdeck/derived-issue-state.js';
+import { readProjectGitHubRows } from '../../../lib/overdeck/project-pr-listing.js';
 import { getRepoTargetBranch } from '../../../lib/project-repos.js';
 import { findProjectByPath, type ProjectConfig } from '../../../lib/projects.js';
 import { activeGitHubPause } from '../../../lib/github-quota/pause-gate.js';
@@ -275,7 +278,8 @@ async function syncProject(
     return { inserted: 0, updated: 0 };
   };
   if (repoInBackoff(project.path, ctx.now)) return skipLinks();
-  const rows = await readRepoPullRequests(project.path);
+  // PAN-5791: a polyrepo project's root is not a repo; its listing is its GitHub member repos'.
+  const rows = await readProjectGitHubRows(project.path, readRepoPullRequests);
   if (rows === null) {
     if (!userGraphqlPaused()) recordRepoFailure(project.path, ctx.now);
     return skipLinks();
