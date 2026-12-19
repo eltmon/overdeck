@@ -1,3 +1,6 @@
+// playwright-ci: exclude PAN-6718 D-6: this spec's two ~55s width sweeps push the test-e2e
+// job's single Playwright worker lane past its 30-minute budget (run 50426094902 timed out at
+// exactly 30:00, 3s after this file's last test passed). Local red/green runs are in the PR body.
 /**
  * Two main-checkout code panes split side by side in the Command Deck must not flicker
  * endlessly at any viewport width (PAN-6718).
