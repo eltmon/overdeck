@@ -455,7 +455,8 @@ tmux -L overdeck send-keys -t agent-min-123 "Your message"
 The issue has an open `feature/<issue>` pull request, but no pipeline
 workspace picked it up, so nothing has verified or reviewed it. This usually
 means the PR was pushed from a handoff worktree. Run `pan show <id>`: the
-`fix` line gives the exact commands. When another worktree still has the
+`fix` line gives the exact commands. If the line names a conversation, check
+that it has finished before you run them. When another worktree still has the
 branch checked out, remove that worktree once its session is finished, then
 run `pan review request <id>`. Overdeck then adopts the branch into a
 workspace and starts verification.

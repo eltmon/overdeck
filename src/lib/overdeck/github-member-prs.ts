@@ -15,7 +15,7 @@ import type { PrChecksState } from '@overdeck/contracts';
 
 import { findProjectByPath } from '../projects.js';
 import { resolveProjectReposForIssue, type ResolvedProjectRepo } from '../project-repos.js';
-import type { LoadedPr } from './gitlab-mr-listing.js';
+import { approvalHeads, type LoadedPr } from './gitlab-mr-listing.js';
 import { type GhPrRow, readMergedPullRequestForBranch, readRepoPullRequests } from './pr-listing.js';
 
 /** How `derived-issue-state.ts` reads a `gh` listing row. */
@@ -54,13 +54,14 @@ export function gitHubPrSources(
   issueId: string,
   projectPath: string,
   resolveRepos: (issueId: string) => readonly ResolvedProjectRepo[] | null = resolveProjectReposForIssue,
-): Array<{ readonly repoPath: string; readonly branch: string; readonly ciNone?: boolean }> {
+): Array<{ readonly repoPath: string; readonly branch: string; readonly ciNone?: boolean; readonly readOnly?: boolean }> {
   const github = (resolveRepos(issueId) ?? [])
     .filter((repo) => repo.forge === 'github' && repo.repoPath !== projectPath);
   return [...github.filter((repo) => repo.required), ...github.filter((repo) => !repo.required)].map((repo) => ({
     repoPath: repo.repoPath,
     branch: repo.sourceBranch,
     ...(repo.ciNone ? { ciNone: true } : {}),
+    ...(repo.required ? {} : { readOnly: true }),
   }));
 }
 
@@ -73,10 +74,10 @@ const CHECKS_RANK: Record<PrChecksState, number> = { green: 0, pending: 1, red: 
  * GitLab listing row, a `gh` row carries the forge's review verdict, so the
  * review state is combined too: changes requested on any member wins, and the
  * issue is approved only when every member PR is. `openHeadShas` carries every
- * member's head, because the merge gate's approval answer is kept per PR head
+ * writable member's head (`approvalHeads`), because the merge gate's approval answer is kept per PR head
  * and the first member's answer says nothing about the others.
  */
-function combineOpenPrs(open: readonly LoadedPr[]): LoadedPr {
+function combineOpenPrs(open: ReadonlyArray<LoadedPr>, heads: LoadedPr['openHeadShas']): LoadedPr {
   const checks = open.reduce<PrChecksState>((worst, next) => (CHECKS_RANK[next.checks] > CHECKS_RANK[worst] ? next.checks : worst), 'green');
   const mergeable = open.some((next) => next.mergeable === false)
     ? false
@@ -84,7 +85,7 @@ function combineOpenPrs(open: readonly LoadedPr[]): LoadedPr {
   const reviewState = open.find((next) => next.reviewState === 'changes-requested')?.reviewState
     ?? open.find((next) => next.reviewState !== 'approved')?.reviewState
     ?? 'approved';
-  return { ...open[0]!, checks, mergeable, reviewState, openHeadShas: open.map((next) => next.headSha) };
+  return { ...open[0]!, checks, mergeable, reviewState, openHeadShas: heads };
 }
 
 /**
@@ -142,17 +143,20 @@ export async function loadGitHubMemberPrsForIssues(
     let merged: LoadedPr | null = null;
     let unread = false;
     const open: LoadedPr[] = [];
+    const heads: Array<Parameters<typeof approvalHeads>[0][number]> = [];
     for (const source of sources) {
       const byBranch = indexedByRepo.get(source.repoPath);
       if (!byBranch) { unread = true; continue; }
       const rows = byBranch.get(source.branch) ?? [];
       const pr = readers.choose(rows, source.branch);
       if (!pr) continue;
-      if (!pr.merged) open.push(withCiNone(pr, rows, source.ciNone));
-      else merged ??= pr;
+      if (!pr.merged) {
+        open.push(withCiNone(pr, rows, source.ciNone));
+        heads.push({ headSha: pr.headSha, readOnly: source.readOnly });
+      } else merged ??= pr;
     }
     if (open.length > 0) {
-      out.set(issueId, combineOpenPrs(open));
+      out.set(issueId, combineOpenPrs(open, approvalHeads(heads)));
       continue;
     }
     if (unread) continue;

@@ -2389,21 +2389,27 @@ before the answer expires, so the button appears within about a minute and stays
 until the PR merges, its head moves, or a check goes red. For a polyrepo
 project the refresher's listing reads each writable member repo with its own
 forge and returns every open PR across them, never the (non-git) wrapper
-root (PAN-5789). It asks the gate at most once per issue per tick — a
-polyrepo issue can list more than one candidate row, one per member repo —
-and at most once per issue head per `GATE_ANSWER_REFRESH_AFTER_MS`. A
+root (PAN-5789). It asks the one-PR gate at most once per issue per tick, and
+judges each issue head at most once per `GATE_ANSWER_REFRESH_AFTER_MS`. Every
+polyrepo member row that is due is judged in the same tick, so an issue with
+many member PRs keeps an unexpired answer at each head (#6823). A
 polyrepo GitHub member row is judged at its own PR URL by
 `evaluateMemberPrApprovalAtHead` instead of the one-PR gate, which finds an
 issue's PR only through the project's single GitHub repo; approval answers
 are kept per PR (PAN-5794), so an issue's member PRs do not evict each
-other's answer. A GitLab MR's list row carries no `approved`
+other's answer. A member row with no forge decision (no branch protection)
+that is green and mergeable is judged by the PR's own facts, through the
+ready set's per-head cache (`readMemberPrFacts`), and the gate is asked when
+a trusted marker or standing review approves the head (#6817). A GitLab MR's list row carries no `approved`
 and no `head_pipeline`, so it can never look approved and green (#5792). A
 GitLab MR is a refresh candidate instead when it is open, not a draft, free
 of conflicts, and its own facts (`glab mr view` plus approvals, from the
 per-head cache the ready set shares) show a named approver, passing checks
 (a `ci: none` member passes with no pipeline) and mergeability. The facts
 are read only after the cheaper checks pass, and only when the gate's answer
-needs refreshing. The derived state reads an open
+needs refreshing. A polyrepo member MR's answer is recorded from those facts,
+not asked of the one-PR gate, which reads only the first member with an open
+MR; derived `ready` needs the answer at every open writable member MR's head (#6818). The derived state reads an open
 GitLab MR's checks and mergeability from that same facts read
 (`readMrWithGlab`, sharing the per-head cache in `gitlab-mr-facts-cache.ts`),
 so the issue no longer shows "Checks running" for a finished pipeline. A
@@ -3915,6 +3921,13 @@ Command Deck groups the attention into Needs you with the subline
 "review never started — <fix>" and the state badge "Review never started",
 whose tooltip is the fix. `pan show <id>` prints the fix on a `fix` line, and
 `--json` carries `prOutsidePipeline`.
+
+When a conversation linked to the issue runs in the worktree that holds the
+branch, and its terminal reports `working` or its transcript changed in the
+last 30 minutes, `prOutsidePipeline.workingConversation` names it (PAN-6824). The fix then says
+to let it finish, no attention is derived, and the badge reads "In a
+conversation". A conversation that is open but idle keeps the attention and
+the commands, and the fix says to check that conversation first.
 
 On the Pipeline page, a review-lane row with an outside PR reads `PR OUTSIDE
 PIPELINE`; with no agent, the issue drawer's Conversation tab shows the fix

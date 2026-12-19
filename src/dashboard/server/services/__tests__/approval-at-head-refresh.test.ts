@@ -219,10 +219,10 @@ describe('GitLab MRs as refresh candidates (#5792)', () => {
     };
   }
 
-  function openMrs(rows: GlabMrRow[], ciNone = false) {
+  function openMrs(rows: GlabMrRow[], { ciNone = false, repoPath = PROJECT } = {}) {
     return rows.map((r) => ({
       issueId: `MIN-${r.iid}`, pr: mrFromGlabRow(r)!, glabRow: r,
-      repo: { repoPath: '/myn/api', ...(ciNone ? { ciNone: true } : {}) },
+      repo: { repoPath, ...(ciNone ? { ciNone: true } : {}) },
     }));
   }
 
@@ -252,8 +252,24 @@ describe('GitLab MRs as refresh candidates (#5792)', () => {
     });
 
     expect(refreshed).toEqual(['MIN-1']);
+    expect(evaluateGate.mock.calls).toEqual([['MIN-1']]);
     // A conflicted or draft MR is ruled out by its row, before any facts read.
     expect(gitlabMrFacts.mock.calls.map(([, , r]) => r.iid)).toEqual([1, 2, 3, 4]);
+  });
+
+  // #6818: the one-PR gate reads only the first GitLab member with an open MR.
+  it("records a polyrepo member MR's answer from its own facts, never through the one-PR gate", async () => {
+    const gitlabMrFacts = vi.fn(async () => facts({ issueId: 'MIN-9' }));
+    const evaluateGate = vi.fn(async () => undefined);
+
+    const refreshed = await runApprovalAtHeadRefreshTick({
+      listProjectPaths: () => [PROJECT], evaluateGate, gitlabMrFacts,
+      listOpenPullRequests: async () => openMrs([mrRow(9)], { repoPath: `${PROJECT}/api` }),
+    });
+
+    expect(refreshed).toEqual(['MIN-9']);
+    expect(evaluateGate).not.toHaveBeenCalled();
+    expect(cachedApprovalAtHead('MIN-9', MR_HEAD)).toBe(true);
   });
 
   it('a member that declares ci: none is a candidate with no pipeline', async () => {
@@ -261,7 +277,7 @@ describe('GitLab MRs as refresh candidates (#5792)', () => {
     const evaluateGate = vi.fn(async () => undefined);
 
     const refreshed = await runApprovalAtHeadRefreshTick({
-      listProjectPaths: () => [PROJECT], listOpenPullRequests: async () => openMrs([mrRow(7)], true), evaluateGate, gitlabMrFacts,
+      listProjectPaths: () => [PROJECT], listOpenPullRequests: async () => openMrs([mrRow(7)], { ciNone: true }), evaluateGate, gitlabMrFacts,
     });
 
     expect(refreshed).toEqual(['MIN-7']);
