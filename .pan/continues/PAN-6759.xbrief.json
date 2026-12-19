@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6759",
+  "created": "2026-12-19T08:02:08.502Z",
+  "updated": "2026-12-19T08:02:08.502Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "pin-child-release-in-read-route": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6759",
+      "claimedAt": "2026-12-19T08:02:08.502Z"
+    }
+  }
+}
