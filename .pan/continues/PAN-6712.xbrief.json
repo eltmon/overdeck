@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6712",
   "created": "2026-12-19T00:11:41.668Z",
-  "updated": "2026-12-19T02:21:17.211Z",
+  "updated": "2026-12-19T02:32:18.669Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -64,9 +64,10 @@
       "doneAt": "2026-12-19T02:20:41.944Z"
     },
     "cli-generate": {
-      "status": "pending",
+      "status": "completed",
       "claimedBy": "agent-pan-6712",
-      "claimedAt": "2026-12-19T02:21:17.211Z"
+      "claimedAt": "2026-12-19T02:21:17.211Z",
+      "doneAt": "2026-12-19T02:32:18.668Z"
     },
     "docs": {
       "status": "pending"
@@ -210,6 +211,26 @@
     "generate.ac4": {
       "status": "completed",
       "doneAt": "2026-12-19T02:20:41.944Z"
+    },
+    "cli-generate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:32:18.668Z"
+    },
+    "cli-generate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:32:18.668Z"
+    },
+    "cli-generate.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:32:18.668Z"
+    },
+    "cli-generate.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:32:18.668Z"
+    },
+    "cli-generate.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:32:18.668Z"
     }
   },
   "agentModel": "claude-opus-5-5"
