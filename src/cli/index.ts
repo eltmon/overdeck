@@ -242,6 +242,7 @@ program
   .option('--line <n>', 'Open a file at this line')
   .option('--column <n>', 'Open a file at this column')
   .option('--new-tab', 'Open in a new browser tab instead of the focused dashboard tab')
+  .option('--link', 'Print a portable link to the file or folder instead of opening it')
   .action(lazyAction(() => import('./commands/open.js'), 'openCommand'));
 
 // pan integrate file-manager — right-click "Open in Overdeck" (PAN-5349)
