@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6476",
+  "created": "2026-12-19T08:46:14.676Z",
+  "updated": "2026-12-19T08:46:14.676Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "w1-managed-server-bounds": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6476",
+      "claimedAt": "2026-12-19T08:46:14.676Z"
+    }
+  }
+}
