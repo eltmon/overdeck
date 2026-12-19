@@ -5,8 +5,7 @@ export const EXPERIMENTAL_TAB_IDS = new Set<Tab>([
   'agents',
   'autopreso',
   'resources',
-  // PAN-5293 F-D21: not 'activity' — its Feed tab is the Awareness feed;
-  // ActivityPanel gates only its log streams on the setting.
+  // Not 'activity': its Feed holds Needs you, and Diagnostics is always available (PAN-6732).
   'sessions',
   'metrics',
   'health',

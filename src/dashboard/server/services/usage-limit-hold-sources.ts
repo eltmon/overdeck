@@ -307,6 +307,7 @@ export async function notifyNewHold(
     id: `usage-limit-hit:${entry.session}:${limitKey}`,
     source: 'dashboard',
     level: 'warn',
+    audience: 'feed',
     message: holdNotificationMessage(entry),
     ...(entry.issueId ? { issueId: entry.issueId } : {}),
     ...(link ? { link } : {}),

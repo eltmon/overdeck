@@ -100,6 +100,7 @@ describe('surfacePlanArtifactPush', () => {
     expect(call).toMatchObject({
       source: 'plan-artifacts',
       level: 'warn',
+      audience: 'feed',
       command: 'pan backlog write-sequence',
       message: `Plan home /home/plan: ${push.reason}`,
     });

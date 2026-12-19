@@ -109,6 +109,11 @@ function ensureHolderScan(s: ServiceState): void {
   });
 }
 
+/** PAN-6732 FR-9: one feed row per watched filesystem; the recovery re-emits the id and clears it. */
+function diskAlertActivityId(path: string): string {
+  return `disk-alert:${path}`;
+}
+
 async function pollOnce(s: ServiceState): Promise<void> {
   if (s.pollInFlight) return;
   s.pollInFlight = true;
@@ -140,8 +145,10 @@ async function pollOnce(s: ServiceState): Promise<void> {
       const notification = diskAlertPush(next as 'warning' | 'critical', space.availableBytes, s.thresholds, s.deps.path, since);
       s.deps.push(notification);
       s.deps.emit({
+        id: diskAlertActivityId(s.deps.path),
         source: 'dashboard',
         level: next === 'critical' ? 'error' : 'warn',
+        audience: 'feed',
         link: '/resources',
         message: notification.body,
         desktop: next === 'critical',
@@ -153,8 +160,10 @@ async function pollOnce(s: ServiceState): Promise<void> {
       s.holders = null;
       s.alertGeneration += 1;
       s.deps.emit({
+        id: diskAlertActivityId(s.deps.path),
         source: 'dashboard',
         level: 'info',
+        audience: 'timeline',
         link: '/resources',
         message: `Disk recovered: ${formatGib(space.availableBytes)} GiB free on the filesystem holding ${s.deps.path}.`,
       });

@@ -123,6 +123,7 @@ export async function handlePhonesExchange(
   emitActivityEntry({
     source: 'dashboard',
     level: 'info',
+    audience: 'feed',
     message: `Paired phone "${body.label}"`,
     details: JSON.stringify({ tokenId: record.id, clientId: body.clientId, replaced: replaced.length }),
   });
@@ -156,6 +157,7 @@ export async function handlePhonesSelfRevoke(credential: DashboardCredential | n
   emitActivityEntry({
     source: 'dashboard',
     level: 'info',
+    audience: 'feed',
     message: `Phone "${revoked?.name ?? credential.clientId}" removed itself`,
     details: JSON.stringify({ tokenId: credential.tokenId, clientId: credential.clientId }),
   });

@@ -69,6 +69,7 @@ export async function alertPlanUsageSnapshot(
       id: exhausted ? `plan-usage-out:${near.key}` : near.id,
       source: 'dashboard',
       level: exhausted ? 'error' : 'warn',
+      audience: 'feed',
       message: planUsageAlertMessage(near.provider, near.window, exhausted),
       desktop: notify,
     });

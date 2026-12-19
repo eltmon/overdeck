@@ -99,6 +99,7 @@ const issuePairingCredentialRoute = HttpRouter.add(
     emitActivityEntry({
       source: 'dashboard',
       level: 'info',
+      audience: 'feed',
       message: label ? `Issued a pairing credential for "${label}"` : 'Issued a pairing credential',
       details: JSON.stringify({ expiresAt }),
     });
@@ -172,6 +173,7 @@ const exchangePairingCredentialRoute = HttpRouter.add(
       emitActivityEntry({
         source: 'dashboard',
         level: 'info',
+        audience: 'feed',
         message: `Teammate ${member.login} paired a dashboard`,
         details: JSON.stringify({ tokenId: created.record.id, projectKey: member.projectKey }),
       });
@@ -189,6 +191,7 @@ const exchangePairingCredentialRoute = HttpRouter.add(
     emitActivityEntry({
       source: 'dashboard',
       level: 'info',
+      audience: 'feed',
       message: `Paired device "${label}"`,
       details: JSON.stringify({ deviceId: record.id, environmentId }),
     });
@@ -257,6 +260,7 @@ const revokeDeviceRoute = HttpRouter.add(
     emitActivityEntry({
       source: 'dashboard',
       level: 'info',
+      audience: 'feed',
       message: target.kind === 'phone' ? `Revoked phone "${revoked.name}"` : `Revoked device "${revoked.name}"`,
       details: JSON.stringify({ deviceId: id, closedConnections: closed }),
     });

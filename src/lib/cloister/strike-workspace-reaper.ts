@@ -83,7 +83,7 @@ export async function reapMergedStrikeWorkspaces(projectRoot: string = process.c
         + 'strike completion (finishStrike) should have cleaned this up when the PR merged';
       actions.push(action);
       console.warn(`[deacon] ${action}`);
-      emitActivityEntry({ source: 'cloister', level: 'warn', message: `[deacon] ${action}` });
+      emitActivityEntry({ source: 'cloister', level: 'warn', audience: 'diagnostic', message: `[deacon] ${action}` });
     } catch {
       // worktree busy / already gone — retry next patrol
     }

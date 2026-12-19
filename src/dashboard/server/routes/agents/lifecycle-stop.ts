@@ -124,6 +124,7 @@ export function operatorStopAgentProgram(id: string, options: OperatorStopOption
     emitActivityEntry({
       source: 'dashboard',
       level: 'info',
+      audience: 'timeline',
       message: issueId
         ? `User stopped ${issueId} ${phaseLabel} agent`
         : `User stopped agent ${id}`,

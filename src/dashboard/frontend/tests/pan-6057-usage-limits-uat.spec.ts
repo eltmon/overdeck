@@ -151,7 +151,6 @@ test('near-limit Needs-you row', async ({ page }) => {
   await install(page);
   await page.goto(`${dashboard.baseUrl}/activity`);
   const activityTab = page.getByTestId('activity-feed-tab');
-  await activityTab.getByRole('tab', { name: 'Needs you' }).click({ timeout: 30_000 });
   await expect(activityTab.getByTestId('plan-usage-alert-card').first()).toBeVisible({ timeout: 30_000 });
   await shot(page, '4-near-limit-needs-you');
 });

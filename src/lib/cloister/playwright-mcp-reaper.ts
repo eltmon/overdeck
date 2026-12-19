@@ -204,7 +204,7 @@ export async function reapLeftoverPlaywrightBrowsers(deps: PlaywrightReapDeps = 
     }
     const message = `Reaped ${label} pid ${pid}`;
     logDeaconEvent(`[playwright-reaper] ${message}`);
-    emitActivityEntry({ source: 'cloister', level: 'warn', message: `Deacon ${message.toLowerCase()}` });
+    emitActivityEntry({ source: 'cloister', level: 'warn', audience: 'diagnostic', message: `Deacon ${message.toLowerCase()}` });
     actions.push(message);
   }
   return actions;

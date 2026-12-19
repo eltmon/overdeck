@@ -112,6 +112,7 @@ describe('NeedsYouIndicator (PAN-5292 WI-E2)', () => {
     expect(screen.getByTestId('needs-you-menu')).toHaveTextContent('Nothing needs you right now.');
     fireEvent.click(screen.getByRole('menuitem', { name: 'Open Activity' }));
     expect(window.location.pathname).toBe('/activity');
+    expect(window.location.search).toBe('?view=feed');
     expect(screen.queryByTestId('needs-you-menu')).toBeNull();
   });
 

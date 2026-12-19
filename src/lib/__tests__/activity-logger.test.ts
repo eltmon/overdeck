@@ -1,8 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const deaconClient = vi.hoisted(() => ({ create: vi.fn(), appendOnce: vi.fn() }));
+vi.mock('../cloister/deacon-event-client.js', () => ({ createDeaconEventClient: deaconClient.create }));
+
 import {
   appendDomainEventAsync,
   emitActivityEntryDurable,
+  emitActivityEntryPortable,
+  emitFinalFailure,
+  emitFinalRecovery,
   emitActivityEntryOnce,
   emitActivityEntry,
   emitActivityDetailed,
@@ -27,7 +33,7 @@ describe('activity logger', () => {
   });
 
   it('persists activity events asynchronously', () => {
-    emitActivityEntry({ source: 'cloister', level: 'info', message: 'review started', issueId: 'PAN-829' });
+    emitActivityEntry({ source: 'cloister', level: 'info', audience: 'timeline', message: 'review started', issueId: 'PAN-829' });
     emitActivityTts({ utterance: 'PAN-829 review started', issueId: 'PAN-829' });
 
     expect(store.append).not.toHaveBeenCalled();
@@ -41,6 +47,7 @@ describe('activity logger', () => {
       id: 'activity-1525',
       source: 'work-agent',
       level: 'error',
+      audience: 'feed',
       status: 'failed',
       command: '/pan start PAN-1525',
       message: 'Detached command failed',
@@ -59,12 +66,22 @@ describe('activity logger', () => {
     }));
   });
 
+  it('copies audience and needsYou into the payload', async () => {
+    await emitActivityEntryDurable({ source: 'cloister', level: 'warn', audience: 'feed', needsYou: true, message: 'disk is full' });
+    await emitActivityEntryDurable({ source: 'cloister', level: 'info', audience: 'diagnostic', message: 'retried' });
+
+    const payloads = store.appendAsync.mock.calls.map(([event]) => (event as { payload: Record<string, unknown> }).payload);
+    expect(payloads[0]).toMatchObject({ audience: 'feed', needsYou: true });
+    expect(payloads[1]).toMatchObject({ audience: 'diagnostic', needsYou: undefined });
+  });
+
   it('rejects durable activity writes when the canonical event store is unavailable', async () => {
     setActivityEventStoreProvider(null);
 
     await expect(emitActivityEntryDurable({
       source: 'work-agent',
       level: 'info',
+      audience: 'timeline',
       message: 'Detached command accepted',
     })).rejects.toThrow('Activity event store is not initialized.');
   });
@@ -153,6 +170,7 @@ describe('activity logger', () => {
       payload: {
         source: 'deploy-script',
         level: 'info',
+        audience: 'diagnostic',
         message: 'Dashboard restart started via deploy-script for PAN-1744 (post-merge)',
         issueId: 'PAN-1744',
       },
@@ -192,6 +210,7 @@ describe('emitActivityEntryOnce (PAN-3092)', () => {
     id: 'verdict-fallback:verdict-fallback-contention:PAN-3092:2026-07-28T00:00:00.000Z',
     source: 'cloister' as const,
     level: 'warn' as const,
+    audience: 'feed' as const,
     message: 'verdict fallback undrained',
     issueId: 'PAN-3092',
   };
@@ -293,5 +312,69 @@ describe('emitActivityDetailed (PAN-6439)', () => {
 
     expect(provider.appendAsync).toHaveBeenCalledTimes(1);
     expect(provider.append).not.toHaveBeenCalled();
+  });
+});
+
+describe('portable and final-failure rows (PAN-6732)', () => {
+  /** The server's append-once: a repeated idempotency key never lands. */
+  let landed: Array<{ type: string; payload: Record<string, unknown> }>;
+  let keys: string[];
+
+  beforeEach(() => {
+    setActivityEventStoreProvider(null);
+    landed = [];
+    keys = [];
+    deaconClient.appendOnce.mockReset();
+    deaconClient.appendOnce.mockImplementation(async (event, key: string) => {
+      if (keys.includes(key)) return 'duplicate';
+      keys.push(key);
+      landed.push(event);
+      return 'appended';
+    });
+    deaconClient.create.mockReset();
+    deaconClient.create.mockReturnValue({ appendOnce: deaconClient.appendOnce });
+  });
+
+  afterEach(() => {
+    setActivityEventStoreProvider(null);
+  });
+
+  it('sends a fresh idempotency key per call, so a second row with the same id lands', async () => {
+    const row = { id: 'same-id', source: 'cloister', level: 'info', audience: 'timeline', message: 'hello' } as const;
+
+    expect(await emitActivityEntryPortable(row)).toBe(true);
+    expect(await emitActivityEntryPortable(row)).toBe(true);
+
+    expect(landed.map((event) => event.payload['id'])).toEqual(['same-id', 'same-id']);
+    expect(new Set(keys).size).toBe(2);
+  });
+
+  it('reports false when the dashboard does not take the row', async () => {
+    const row = { source: 'cloister', level: 'info', audience: 'timeline', message: 'hello' } as const;
+    deaconClient.appendOnce.mockResolvedValueOnce('failed');
+    expect(await emitActivityEntryPortable(row)).toBe(false);
+    deaconClient.appendOnce.mockRejectedValueOnce(new Error('connection refused'));
+    expect(await emitActivityEntryPortable(row)).toBe(false);
+  });
+
+  it('uses the in-process store when one is wired', async () => {
+    const wired = { append: vi.fn(() => 1), appendAsync: vi.fn(async () => 1) };
+    setActivityEventStoreProvider(() => wired);
+
+    expect(await emitActivityEntryPortable({ source: 'cloister', level: 'info', audience: 'timeline', message: 'hello' })).toBe(true);
+
+    expect(wired.appendAsync).toHaveBeenCalledTimes(1);
+    expect(deaconClient.create).not.toHaveBeenCalled();
+  });
+
+  it.each(['agent-start', 'complete-planning'] as const)('a %s failure and its recovery share one id', async (operation) => {
+    await emitFinalFailure({ operation, issueId: 'pan-1', message: 'it gave up', details: 'why' });
+    await emitFinalRecovery({ operation, issueId: 'PAN-1', message: 'it works again' });
+
+    expect(landed.map((event) => event.payload)).toEqual([
+      expect.objectContaining({ id: `final-failure:${operation}:PAN-1`, audience: 'feed', level: 'error', needsYou: true, details: 'why' }),
+      expect.objectContaining({ id: `final-failure:${operation}:PAN-1`, audience: 'timeline', level: 'success' }),
+    ]);
+    expect(landed[1]!.payload['needsYou']).toBeUndefined();
   });
 });

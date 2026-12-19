@@ -36,6 +36,7 @@
  * MCP funnel entry (`mcp-refusal-note.ts`). No entry carries the SDK's message, a header value or a
  * value from the body (NFR-1).
  */
+import { randomUUID } from 'node:crypto';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
@@ -123,8 +124,10 @@ async function serveMcpRequest(
       const probe = isVersionProbe(webResponse.status, reason, shape);
       const details = { reason, ...(probe ? { expected: 'version-probe' } : {}), ...shape, ...mcpHeaderPresence(headers), rpcErrorCode: rpcErrorCodeOf(text), ...origin };
       audit({
+        ...(probe ? {} : { id: `mcp-refusal:${webResponse.status}:${randomUUID()}` }),
         source: 'dashboard',
         level: probe ? 'info' : 'warn',
+        audience: probe ? 'diagnostic' : 'feed',
         message: probe
           ? `MCP POST /mcp 400 expected version probe: server/discover ${shape.protocolVersion}`
           : `MCP POST /mcp ${webResponse.status} refused: ${reason}`,

@@ -1,6 +1,6 @@
 import { existsSync } from 'fs';
 import { Effect } from 'effect';
-import { emitActivityEntry } from '../activity-logger.js';
+import { emitActivityEntry, emitFinalFailure, emitFinalRecovery } from '../activity-logger.js';
 import { recordDockerContainerLifecycleSnapshot } from '../docker-stats.js';
 import { collectDockerContainerLifecycleSnapshot, getWorkspaceStackHealth, type DockerContainerLifecycle } from '../workspace/stack-health.js';
 import { ensureUiContainersRunning, restoreReclaimedStackForSpawn } from '../workspace/stack-restore.js';
@@ -34,6 +34,7 @@ async function startUiForTestSpawn(
       emitActivityEntry({
         source: 'test',
         level: 'warn',
+        audience: 'timeline',
         issueId,
         message: `workspace-ui-start-failed: ${issueId}`,
         details: `${result.error}. Run 'pan workspace up ${issueId} --ui' to start it manually.`,
@@ -71,10 +72,39 @@ const spawnStackRebuildState: Map<string, {
   hostFallbackNoticed?: boolean;
   /** PAN-6748: the last automatic rebuild's failure, repeated on cooldown and exhausted refusals. */
   lastRebuildError?: string;
+  /** PAN-6732: when this process last put the final failure in the feed; unset once cleared. */
+  finalFailureAt?: number;
 }> = new Map();
 
 const SPAWN_STACK_REBUILD_COOLDOWN_MS = 15 * 60 * 1000;
 const SPAWN_STACK_REBUILD_MAX_ATTEMPTS = 3;
+
+/** From a CLI process a feed row travels over HTTP; a slow dashboard must not hold up the spawn. */
+const FEED_ROW_DELIVERY_TIMEOUT_MS = 3_000;
+
+async function deliverFeedRow(delivery: Promise<boolean>): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<boolean>((resolve) => {
+    timer = setTimeout(() => resolve(false), FEED_ROW_DELIVERY_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([delivery, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * PAN-6732: take this process's final failure out of the feed, now that a spawn gets past the gate.
+ * The feed also clears it on `agent.created`, but only for an issue whose work had not begun: a
+ * resume of a working agent needs this row. Emits nothing when there is no failure to clear.
+ */
+async function clearFinalFailure(issueId: string, how: string): Promise<void> {
+  const record = spawnStackRebuildState.get(issueId);
+  if (record?.finalFailureAt === undefined) return;
+  record.finalFailureAt = undefined;
+  await deliverFeedRow(emitFinalRecovery({ operation: 'agent-start', issueId, message: `${issueId} ${how}` }));
+}
 
 /**
  * PAN-6748: a refused work spawn carries why the stack could not be brought
@@ -166,6 +196,7 @@ export async function assertWorkspaceStackHealthyForSpawn(
   const containers = role === 'test' ? await startUiForTestSpawn(normalizedIssue, workspacePath, restored) : restored;
   const health = await Effect.runPromise(getWorkspaceStackHealth(issueId, { workspacePath, ...(containers ? { containers } : {}) }));
   if (health.healthy) {
+    await clearFinalFailure(normalizedIssue, 'workspace docker stack is healthy again; the agent start goes ahead');
     spawnStackRebuildState.delete(normalizedIssue);
     return;
   }
@@ -178,6 +209,7 @@ export async function assertWorkspaceStackHealthyForSpawn(
     // it fired once per convoy member and buried real feed items (conversations).
     // Keep the console.warn for debugging; do not emit to the session feed.
     console.warn(`[agents] ${message}`);
+    await clearFinalFailure(normalizedIssue, 'agent start goes ahead on the host, without the workspace docker stack');
     return;
   }
 
@@ -215,6 +247,7 @@ export async function assertWorkspaceStackHealthyForSpawn(
       emitActivityEntry({
         source: role,
         level: 'warn',
+        audience: 'timeline',
         issueId: normalizedIssue,
         message: `agent-spawn-host-fallback: ${normalizedIssue}`,
         details: `Workspace docker stack unhealthy (${details}); ${role} spawn proceeds on the host without containers. ${reason}`,
@@ -228,6 +261,7 @@ export async function assertWorkspaceStackHealthyForSpawn(
   // the host instead. PAN-3917: the verdict is the PR's, not a stored row.
   if (role === 'work' && (await getPrFacts(normalizedIssue)).changesRequested) {
     fallbackToHost('the pull request has changes requested; rework must repair the branch before its stack can build');
+    await clearFinalFailure(normalizedIssue, 'work agent start goes ahead on the host to repair the branch');
     return;
   }
 
@@ -238,6 +272,7 @@ export async function assertWorkspaceStackHealthyForSpawn(
       emitActivityEntry({
         source: role,
         level: 'error',
+        audience: 'diagnostic', // retryable; the exhausted branch reports the final failure
         issueId: normalizedIssue,
         message: markerMessage,
         details: errDetails,
@@ -253,13 +288,24 @@ export async function assertWorkspaceStackHealthyForSpawn(
     }
     // PAN-5950: automatic rebuilds keep volumes, so a damaged volume needs the
     // operator's explicit wipe. The hint goes on the thrown error too: the
-    // activity entry is latched once per issue, so the first failed rebuild
-    // has usually already used it.
-    blockWork(
-      `agent-spawn-stack-rebuild-exhausted: ${normalizedIssue}`,
-      `Workspace docker stack still unhealthy after ${record.attempts} rebuild attempts: ${details}. Manual 'pan workspace rebuild ${normalizedIssue}' or retry with --host --yes needed. ${wipeVolumesHint(normalizedIssue)}`,
+    // feed row is sent at most once per cooldown. It is one row (same id), and
+    // sent again later because a start in another process may have cleared it.
+    if (record.finalFailureAt === undefined || now - record.finalFailureAt >= SPAWN_STACK_REBUILD_COOLDOWN_MS) {
+      record.finalFailureAt = now;
+      const delivered = await deliverFeedRow(emitFinalFailure({
+        operation: 'agent-start',
+        issueId: normalizedIssue,
+        message: `${normalizedIssue} work agent could not start: its workspace docker stack is still unhealthy after ${record.attempts} automatic rebuilds. `
+          + `Run pan workspace rebuild ${normalizedIssue}, or pan start ${normalizedIssue} --host.`,
+        details: `agent-spawn-stack-rebuild-exhausted: Workspace docker stack still unhealthy after ${record.attempts} rebuild attempts: ${details}. Manual 'pan workspace rebuild ${normalizedIssue}' or retry with --host --yes needed. ${wipeVolumesHint(normalizedIssue)}`,
+      }));
+      if (!delivered) record.finalFailureAt = undefined;
+    }
+    throw new Error(
       `${message} Automatic rebuilds failed ${record.attempts} times. ${wipeVolumesHint(normalizedIssue)}`,
-      record.lastRebuildError ? `Automatic rebuilds failed ${record.attempts} times; the last failed with: ${record.lastRebuildError}` : undefined,
+      record.lastRebuildError
+        ? { cause: `Automatic rebuilds failed ${record.attempts} times; the last failed with: ${record.lastRebuildError}` }
+        : undefined,
     );
   }
 

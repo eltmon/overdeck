@@ -150,7 +150,7 @@ describe('tickScheduledMessages', () => {
     await tick.tickScheduledMessages(h.deps);
     expect(h.delivered).toEqual(['continue']);
     expect(store.headScheduledMessage('conv-a')).toMatchObject({ status: 'sent' });
-    expect(h.emit).toHaveBeenCalledWith(expect.objectContaining({ level: 'info', source: 'dashboard', link: expect.stringMatching(/^\/conv\/\d+$/) }));
+    expect(h.emit).toHaveBeenCalledWith(expect.objectContaining({ level: 'info', audience: 'diagnostic', source: 'dashboard', link: expect.stringMatching(/^\/conv\/\d+$/) }));
   });
 
   it('delivers in queue order, one row at a time, after the outcome confirms', async () => {
@@ -192,7 +192,7 @@ describe('tickScheduledMessages', () => {
     expect(store.headScheduledMessage('conv-a')).toMatchObject({
       id: message.id, status: 'pending', attempts: 1, notBefore: '2026-09-02T18:01:00.000Z',
     });
-    expect(h.emit).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn' }));
+    expect(h.emit).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn', audience: 'diagnostic' }));
 
     h.setOutcome({ kind: 'waiting' });
     await advanceTo(Date.parse('2026-09-02T18:00:30.000Z'));
@@ -292,6 +292,7 @@ describe('tickScheduledMessages', () => {
     await advanceTo(DUE_AT + 60_000);
     await tick.tickScheduledMessages(h.deps);
     expect(store.headScheduledMessage('conv-a')).toMatchObject({ text: 'first', status: 'failed', lastError: 'Session has ended' });
+    expect(h.emit).toHaveBeenLastCalledWith(expect.objectContaining({ audience: 'feed', message: expect.stringContaining('could not be sent') }));
 
     h.setDeliver({ status: 200, body: {} });
     await advanceTo(DUE_AT + 120_000);

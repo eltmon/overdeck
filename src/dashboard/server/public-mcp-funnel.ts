@@ -36,6 +36,7 @@
  * `Public MCP POST /mcp <status> (refused: <reason>)`. The body is still
  * never read (PAN-6291).
  */
+import { randomUUID } from 'node:crypto';
 import { Effect, Exit } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
@@ -105,8 +106,12 @@ export function makePublicMcpFunnelLayer(deps: PublicMcpFunnelDeps) {
           ?? (queryClientId !== null && CLIENT_ID_SHAPE.test(queryClientId) ? queryClientId : null);
         const authScheme = surface === 'POST /mcp' ? authSchemeOf(headers) : undefined;
         const audit = (status: number, note: McpRefusalNote | null = null) => deps.audit({
+          id: `mcp-refusal:${status}:${randomUUID()}`, // one feed row per status; Diagnostics keeps each
           source: 'dashboard',
           level: status === 429 ? 'warn' : 'info',
+          // PAN-6732: a refusal or an error is news. A 401 is not: every sign-in starts with one,
+          // and so does every refresh of an expired token.
+          audience: status === 401 ? 'diagnostic' : 'feed',
           message: `Public MCP ${surface} ${status}${note === null ? '' : note.expectedProbe ? ' (version probe)' : ` (refused: ${note.reason})`}`,
           details: JSON.stringify({
             clientId,

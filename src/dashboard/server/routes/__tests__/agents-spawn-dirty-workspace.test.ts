@@ -104,6 +104,7 @@ describe('emitDirtyWorkspaceRefusalActivity', () => {
     expect(call.level).toBe('warn');
     expect(call.message).toBe('Workspace dirty — agent start refused for MIN-857');
     expect(call.issueId).toBe('MIN-857');
+    expect(call).toMatchObject({ id: 'agent-start-dirty-workspace:MIN-857', audience: 'feed', needsYou: true });
 
     const details = JSON.parse(call.details);
     expect(details.reason).toContain('uncommitted changes');

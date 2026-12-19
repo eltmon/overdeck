@@ -291,6 +291,7 @@ export async function restoreReclaimedStack(
         d.emitActivity({
           source: 'cloister',
           level: 'info',
+          audience: 'timeline',
           issueId,
           message: `stack-restored: ${issueId}`,
           details: `Started ${started.join(', ')} (${trigger}).`,
@@ -458,6 +459,7 @@ export async function wakeWorkspaceStack(
         d.emitActivity({
           source: 'cloister',
           level: 'info',
+          audience: 'timeline',
           issueId,
           message: `stack-woken: ${issueId}`,
           details: `Started ${started.join(', ')} (${trigger}).`,

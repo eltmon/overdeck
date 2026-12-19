@@ -67,6 +67,7 @@ async function announceFailure(issueId: string, entry: PipelineJournalEntry): Pr
   const details = [stuck, stuck ? undelivered : undefined, summary].filter(Boolean).join('\n\n');
   const posted = await emitOnce(`verification-failed:${issueId}:${entry.at}`, {
     level: 'warn',
+    audience: 'timeline',
     message: `Verification failed for ${issueId} at ${check}`,
     issueId,
     ...(details ? { details } : {}),
@@ -76,6 +77,8 @@ async function announceFailure(issueId: string, entry: PipelineJournalEntry): Pr
   if (undelivered && !stuck) {
     const told = await emitOnce(`verification-feedback-undelivered:${issueId}:${entry.at}`, {
       level: 'warn',
+      audience: 'feed',
+      needsYou: true,
       message: `${issueId} needs you: ${undelivered}`,
       issueId,
       details: JSON.stringify({ specialist: 'verification-gate', failedCheck: check }),

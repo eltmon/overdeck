@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, open } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ComposerCommandResult } from '@overdeck/contracts';
-import { emitActivityEntryOncePortable } from '../activity-logger.js';
+import { emitActivityEntryOncePortable, emitActivityEntryPortable } from '../activity-logger.js';
 import { getDashboardLoopbackApiUrl } from '../config.js';
 import { spawnPanCli } from '../pan-cli-invocation.js';
 import { getOverdeckHome } from '../paths.js';
@@ -79,6 +79,9 @@ const PHASE_MESSAGES: Record<ReloadPhase, string> = {
   superseded: 'A newer reload replaced this one. It builds a newer origin/main and asks for approval itself; this build was discarded.',
 };
 
+/** Reloads whose approval request is in the feed. One CLI process reports every phase of its reload. */
+const awaitingApproval = new Set<string>();
+
 /** Runs in the detached CLI, so completion still arrives after server restart. */
 export async function reportComposerReloadProgress(
   phase: ReloadPhase,
@@ -110,6 +113,17 @@ async function reportProgress(phase: ReloadPhase, activityId?: string, logPath?:
     id: `${activityId}:${phase}`, source: 'dashboard', command: '/pan reload',
     status: phase === 'completed' || phase === 'superseded' ? 'completed' : phase === 'failed' ? 'failed' : 'running',
     level: phase === 'failed' ? 'error' : phase === 'completed' ? 'success' : 'info',
+    audience: phase === 'failed' || phase === 'awaiting-approval' ? 'feed' : 'diagnostic',
+    ...(phase === 'awaiting-approval' ? { needsYou: true } : {}),
     message: PHASE_MESSAGES[phase], output, details: output,
   });
+  if (phase === 'awaiting-approval') {
+    awaitingApproval.add(activityId);
+  } else if (awaitingApproval.delete(activityId)) {
+    // The wait is over: the same id leaves Needs you. Not the Once emitter, which drops a reused id.
+    await emitActivityEntryPortable({
+      id: `${activityId}:awaiting-approval`, source: 'dashboard', command: '/pan reload', status: 'completed',
+      level: 'info', audience: 'diagnostic', message: PHASE_MESSAGES[phase],
+    });
+  }
 }

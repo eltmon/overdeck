@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, ChevronRight, Layers } from 'lucide-react';
 import { fetchWithTimeout } from '../../lib/apiFetch';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
+import { feedTime } from '../activityFeed/feedText';
 import type { GauntletRunLane, GauntletRunSessionFeedEntry } from './types';
 
 interface GauntletRunFeedCardProps {
@@ -16,8 +17,8 @@ const STATE_DOT_COLORS: Record<GauntletRunSessionFeedEntry['state'], string> = {
   'needs-you': 'bg-warning',
   failed: 'bg-destructive',
   working: 'bg-info',
-  idle: 'bg-muted-foreground/60',
-  stopped: 'bg-muted-foreground/60',
+  idle: 'bg-state-waiting',
+  stopped: 'bg-state-waiting',
 };
 
 /** The `GET /api/lanes` fields the card reads (LaneView, src/lib/lanes/views.ts). */
@@ -57,11 +58,11 @@ export function GauntletRunFeedCard({ entry, onSelect, now = new Date() }: Gaunt
   const archivedLanes = projectLanes.filter((lane) => lane.archived && !cardLaneNames.has(lane.name));
 
   return (
-    <div className="w-full rounded-lg border border-border bg-card text-xs">
+    <div data-testid="gauntlet-run-feed-row" className="w-full text-[12px]">
       <div className="flex items-start">
         <button
           type="button"
-          className="min-w-0 flex-1 rounded-lg p-2.5 text-left transition-colors hover:bg-accent/40 focus:outline-none focus:ring-2 focus:ring-ring"
+          className="min-w-0 flex-1 p-2.5 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring @[560px]:pl-3"
           onClick={() => onSelect(entry.id)}
         >
           <div className="flex items-start gap-2">
@@ -69,11 +70,11 @@ export function GauntletRunFeedCard({ entry, onSelect, now = new Date() }: Gaunt
             <Layers className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             <div className="min-w-0 flex-1">
               <div className="flex min-w-0 items-center gap-2">
-                <span className="truncate font-medium text-foreground">
+                <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground">
                   {`${entry.run.toUpperCase()} · ${entry.projectKey ?? 'no project'}`}
                 </span>
-                <time dateTime={entry.timestamp} className="shrink-0 text-[10px] text-muted-foreground">
-                  {formatRelativeTime(entry.timestamp, now)}
+                <time dateTime={entry.timestamp} className="shrink-0 font-mono-ui text-[11px] text-muted-foreground">
+                  {feedTime(entry.timestamp, now)}
                 </time>
               </div>
               <p className="mt-1 text-muted-foreground">{entry.countsLine}</p>
@@ -91,7 +92,7 @@ export function GauntletRunFeedCard({ entry, onSelect, now = new Date() }: Gaunt
           data-testid="gauntlet-run-expand"
           aria-expanded={expanded}
           aria-label={expanded ? 'Hide lanes' : 'Show lanes'}
-          className="m-1.5 shrink-0 rounded p-1 text-muted-foreground transition-colors hover:bg-accent/40 focus:outline-none focus:ring-2 focus:ring-ring"
+          className="m-1.5 shrink-0 rounded p-1 text-muted-foreground transition-colors hover:bg-accent focus:outline-none focus:ring-2 focus:ring-ring"
           onClick={() => setExpanded((open) => !open)}
         >
           {expanded ? <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" /> : <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />}
@@ -111,7 +112,7 @@ export function GauntletRunFeedCard({ entry, onSelect, now = new Date() }: Gaunt
                   key={lane.name}
                   type="button"
                   data-testid={`gauntlet-run-archived-${lane.name}`}
-                  className="block w-full truncate rounded px-1 py-0.5 text-left text-muted-foreground/70 hover:bg-accent/40"
+                  className="block w-full truncate rounded px-1 py-0.5 text-left text-muted-foreground hover:bg-accent"
                   onClick={() => pushRoute(`/conv/${encodeURIComponent(lane.name)}`)}
                 >
                   {`${lane.key} · ${lane.role}`}
@@ -134,7 +135,7 @@ function LaneRow({ lane, detail, now }: { lane: GauntletRunLane; detail: LaneDet
     <button
       type="button"
       data-testid={`gauntlet-run-lane-${lane.name}`}
-      className={`flex w-full min-w-0 items-center gap-2 rounded px-1 py-0.5 text-left hover:bg-accent/40 ${judge ? 'pl-3' : ''}`}
+      className={`flex w-full min-w-0 items-center gap-2 rounded px-1 py-0.5 text-left hover:bg-accent ${judge ? 'pl-3' : ''}`}
       onClick={() => pushRoute(`/conv/${encodeURIComponent(lane.name)}`)}
     >
       <span className="min-w-0 flex-1 truncate text-foreground">{label}</span>
@@ -150,7 +151,6 @@ function LaneRow({ lane, detail, now }: { lane: GauntletRunLane; detail: LaneDet
   );
 }
 
-/** Same client-side navigation as SessionFeedSidebar's pushRoute. */
 function pushRoute(path: string) {
   window.history.pushState(null, '', path);
   window.dispatchEvent(new PopStateEvent('popstate'));

@@ -1,6 +1,5 @@
-import { MessageCircle } from 'lucide-react';
 import { HARNESS_BRANDS, HarnessLogo } from '../shared/branding';
-import { formatRelativeTime } from '../../lib/formatRelativeTime';
+import { FeedBadge, FeedRow } from '../activityFeed/FeedRow';
 import type { ConversationSessionFeedEntry } from './types';
 import type { Harness } from '../Settings/types';
 
@@ -13,8 +12,10 @@ interface ConversationFeedCardProps {
 const STATUS_DOT_COLORS: Record<ConversationSessionFeedEntry['agentState'], string> = {
   active: 'bg-info', // v1.2: blue = machine working
   waiting: 'bg-warning',
-  idle: 'bg-muted-foreground/60',
+  idle: 'bg-state-waiting',
 };
+
+const TIMESTAMP_LABELS: Record<ConversationSessionFeedEntry['timestampLabel'], string> = { started: 'Started', ended: 'Ended' };
 
 const AGENT_LABELS: Record<string, string> = {
   claude_code: 'Claude Code',
@@ -34,6 +35,7 @@ const FEED_LABEL_BY_HARNESS: Partial<Record<Harness, string>> = {
   acp: 'Kimi',
 };
 
+/** A conversation's lifecycle fact (PAN-4301): when it started or ended. A click opens it. */
 export function ConversationFeedCard({ entry, onSelect, now = new Date() }: ConversationFeedCardProps) {
   // OpenCode and Grok Build share the ACP feed kind, so a known harness names the row (PAN-5078).
   const agentLabel = entry.harness
@@ -42,46 +44,31 @@ export function ConversationFeedCard({ entry, onSelect, now = new Date() }: Conv
   const harness = entry.harness ?? harnessForFeedAgent(entry.agent);
 
   return (
-    <button
-      type="button"
-      className="w-full rounded-lg border border-border bg-card p-2.5 text-left text-xs transition-colors hover:bg-accent/40 focus:outline-none focus:ring-2 focus:ring-ring"
-      onClick={() => onSelect(entry.id)}
-    >
-      <div className="flex items-start gap-2">
-        <span data-testid="conversation-feed-agent-icon" className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center">
-          <HarnessLogo harness={harness} className="h-4 w-4" />
+    <FeedRow
+      testId="conversation-feed-row"
+      onOpen={() => onSelect(entry.id)}
+      title={entry.lastMessageSnippet}
+      icon={
+        <span data-testid="conversation-feed-agent-icon" className="flex h-4 w-4 shrink-0 items-center justify-center self-center">
+          <HarnessLogo harness={harness} className="h-3.5 w-3.5" />
         </span>
-        <span
-          data-testid="conversation-feed-status-dot"
-          data-state={entry.agentState}
-          className={`mt-2 h-1.5 w-1.5 shrink-0 rounded-full ${STATUS_DOT_COLORS[entry.agentState]}`}
-        />
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="max-w-[120px] truncate font-medium text-foreground">{agentLabel}</span>
-            <time dateTime={entry.timestamp} className="shrink-0 text-[10px] text-muted-foreground">
-              {`${entry.timestampLabel} ${formatRelativeTime(entry.timestamp, now)}`}
-            </time>
-          </div>
-          <p className="mt-1 line-clamp-2 text-muted-foreground">{entry.lastMessageSnippet}</p>
-          {(entry.messageCount !== undefined || (entry.threadLabel && entry.threadIsPrimary === false)) && (
-            <div className="mt-2 flex items-center gap-2 text-[10px] text-muted-foreground">
-              {entry.messageCount !== undefined && (
-                <span className="inline-flex items-center gap-1">
-                  <MessageCircle className="h-3 w-3" aria-hidden="true" />
-                  {entry.messageCount}
-                </span>
-              )}
-              {entry.threadLabel && entry.threadIsPrimary === false && (
-                <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                  {entry.threadLabel}
-                </span>
-              )}
-            </div>
-          )}
-        </div>
-      </div>
-    </button>
+      }
+      badge={<FeedBadge label={TIMESTAMP_LABELS[entry.timestampLabel]} signal="neutral" />}
+      at={entry.timestamp}
+      now={now}
+      note={
+        <span className="flex flex-wrap items-center gap-x-2">
+          <span
+            data-testid="conversation-feed-status-dot"
+            data-state={entry.agentState}
+            className={`h-1.5 w-1.5 shrink-0 rounded-full ${STATUS_DOT_COLORS[entry.agentState]}`}
+          />
+          <span>{agentLabel}</span>
+          {entry.messageCount !== undefined && <span><span>{entry.messageCount}</span> {entry.messageCount === 1 ? 'message' : 'messages'}</span>}
+          {entry.threadLabel && entry.threadIsPrimary === false && <span>{entry.threadLabel}</span>}
+        </span>
+      }
+    />
   );
 }
 

@@ -127,7 +127,7 @@ async function checkSentOutcome(conv: Conversation, head: ScheduledMessage, ctx:
     const message = rearmed.status === 'failed'
       ? `Queued message for "${titleOf(conv)}" hit the limit again; ${rearmed.lastError ?? 'gave up'}`
       : `Queued message for "${titleOf(conv)}" hit the limit again; it will retry at about ${clockTime(next.notBefore)}`;
-    emit({ source: 'dashboard', level: 'warn', message, link: `/conv/${conv.id}` });
+    emit({ source: 'dashboard', level: 'warn', audience: rearmed.status === 'failed' ? 'feed' : 'diagnostic', message, link: `/conv/${conv.id}` });
     actions.push(`${conv.name}: #${head.id} limited again → ${rearmed.status}`);
     return;
   }
@@ -168,7 +168,7 @@ async function runClaimedDelivery(conv: Conversation, head: ScheduledMessage, ct
     const reason = error instanceof Error ? error.message : String(error);
     if (pasteAttempted) {
       failScheduledMessage(head.id, now, 'unknown', reason);
-      emit({ source: 'dashboard', level: 'warn', message: `Queued message for "${titleOf(conv)}" may not have been delivered: ${reason}`, link: `/conv/${conv.id}` });
+      emit({ source: 'dashboard', level: 'warn', audience: 'feed', message: `Queued message for "${titleOf(conv)}" may not have been delivered: ${reason}`, link: `/conv/${conv.id}` });
       actions.push(`${conv.name}: #${head.id} unknown (${reason})`);
     } else {
       releaseScheduledToPending(head.id, now, reason, now + SCHEDULED_MESSAGES_INTERVAL_MS);
@@ -187,7 +187,7 @@ function retryCounted(conv: Conversation, head: ScheduledMessage, ctx: TickConte
   const next = { notBefore: now + SCHEDULED_MESSAGES_INTERVAL_MS, resetSource: head.resetSource, limitWindow: head.limitWindow };
   const rearmed = rearmScheduledMessage(head.id, now, next, { countAttempt: true });
   if (rearmed.status === 'failed') {
-    emit({ source: 'dashboard', level: 'warn', message: `Queued message for "${titleOf(conv)}" was not sent: ${reason}; ${rearmed.lastError ?? 'gave up'}`, link: `/conv/${conv.id}` });
+    emit({ source: 'dashboard', level: 'warn', audience: 'feed', message: `Queued message for "${titleOf(conv)}" was not sent: ${reason}; ${rearmed.lastError ?? 'gave up'}`, link: `/conv/${conv.id}` });
   } else {
     releaseScheduledToPending(head.id, now, reason);
   }
@@ -222,7 +222,7 @@ async function deliverClaimedHead(conv: Conversation, head: ScheduledMessage, ct
   const link = `/conv/${conv.id}`;
   if (delivered.status >= 200 && delivered.status < 300) {
     markScheduledSent(head.id, now);
-    emit({ source: 'dashboard', level: 'info', message: `Sent your queued message to "${titleOf(conv)}"`, link });
+    emit({ source: 'dashboard', level: 'info', audience: 'diagnostic', message: `Sent your queued message to "${titleOf(conv)}"`, link });
     actions.push(`${conv.name}: #${head.id} sent`);
   } else if (delivered.status === 409) {
     releaseScheduledToPending(head.id, now, errorOf(delivered.body) ?? 'conflict');
@@ -230,14 +230,14 @@ async function deliverClaimedHead(conv: Conversation, head: ScheduledMessage, ct
   } else if (delivered.status < 500) {
     const reason = errorOf(delivered.body) ?? `status ${delivered.status}`;
     failScheduledMessage(head.id, now, 'failed', reason);
-    emit({ source: 'dashboard', level: 'warn', message: `Queued message for "${titleOf(conv)}" could not be sent: ${reason}`, link });
+    emit({ source: 'dashboard', level: 'warn', audience: 'feed', message: `Queued message for "${titleOf(conv)}" could not be sent: ${reason}`, link });
     actions.push(`${conv.name}: #${head.id} failed (${reason})`);
   } else if (knownNotDelivered(delivered.body)) {
     retryCounted(conv, head, ctx, errorOf(delivered.body) ?? `status ${delivered.status}`);
   } else {
     const reason = errorOf(delivered.body) ?? 'delivery not confirmed';
     failScheduledMessage(head.id, now, 'unknown', reason);
-    emit({ source: 'dashboard', level: 'warn', message: `Queued message for "${titleOf(conv)}" may not have been delivered: ${reason}`, link });
+    emit({ source: 'dashboard', level: 'warn', audience: 'feed', message: `Queued message for "${titleOf(conv)}" may not have been delivered: ${reason}`, link });
     actions.push(`${conv.name}: #${head.id} unknown (${reason})`);
   }
 }

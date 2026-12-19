@@ -33,7 +33,7 @@
  * A Jev turn-end reading (PAN-4371) may enrich the evidence; it never selects
  * or triggers an action.
  */
-import { emitActivityEntry, type ActivityLevel } from '../activity-logger.js';
+import { emitActivityEntry, type EmitActivityOptions } from '../activity-logger.js';
 import {
   PARKED_ORBIT_SEVERITY,
   resolveParkedPopulation,
@@ -74,12 +74,14 @@ const NO_ACTION_TRAILER = 'Observability-only: no action taken.';
 
 // ─── Deps (injectable for tests) ──────────────────────────────────────────────
 
+export type SweeperActivity = Pick<EmitActivityOptions, 'level' | 'audience' | 'needsYou' | 'issueId' | 'message'>;
+
 export interface StallSweeperDeps {
   now?: number;
   resolveRows?: () => Promise<ParkedRow[]>;
   /** Required: the tmux-only default this had was wrong on Herdr hosts, and every caller passes one (PAN-3958 CH-8). */
   isAgentLive: (agentId: string) => boolean | Promise<boolean>;
-  emitActivity?: (entry: { level: ActivityLevel; issueId?: string; message: string }) => void;
+  emitActivity?: (entry: SweeperActivity) => void;
   emitEvent?: (type: string, payload: Record<string, unknown>) => void;
 }
 
@@ -102,12 +104,14 @@ function defaultEmitEvent(type: string, payload: Record<string, unknown>): void 
   }
 }
 
-function defaultEmitActivity(entry: { level: ActivityLevel; issueId?: string; message: string }): void {
+function defaultEmitActivity(entry: SweeperActivity): void {
   // Source is cloister — the sweeper is cloister machinery; the 🧹 message
   // prefix carries the sweeper identity in the feed.
   emitActivityEntry({
     source: 'cloister',
     level: entry.level,
+    audience: entry.audience,
+    ...(entry.needsYou ? { needsYou: true } : {}),
     ...(entry.issueId ? { issueId: entry.issueId } : {}),
     message: entry.message,
   });
@@ -184,7 +188,7 @@ export async function runStallSweeperPatrol(deps: StallSweeperDeps): Promise<str
       if (dueForResurface(state, now)) {
         recordEscalation(issueId, orbit, state, now);
         emitEvent('sweep.escalated', { issueId, orbit, reason: row.parkReason });
-        emitActivity({ level: 'warn', issueId, message: `🧹 sweeper re-surface: ${issueId} is still parked (${orbit}) — ${row.parkReason}. Release: ${row.unparkCondition}` });
+        emitActivity({ level: 'warn', audience: 'feed', needsYou: true, issueId, message: `🧹 sweeper re-surface: ${issueId} is still parked (${orbit}) — ${row.parkReason}. Release: ${row.unparkCondition}` });
         outcome.escalations.push(`${issueId} (${orbit}) re-surfaced to operator`);
       }
       continue;
@@ -195,7 +199,7 @@ export async function runStallSweeperPatrol(deps: StallSweeperDeps): Promise<str
       if (dueForResurface(state, now)) {
         recordEscalation(issueId, orbit, state, now);
         emitEvent('sweep.escalated', { issueId, orbit, reason: `exhausted ${SWEEP_MAX_RECOMMENDATIONS_PER_ROW} sweep recommendations` });
-        emitActivity({ level: 'warn', issueId, message: `🧹 sweeper: ${issueId} (${orbit}) exhausted ${SWEEP_MAX_RECOMMENDATIONS_PER_ROW} recommendations — needs a human. ${row.parkReason}` });
+        emitActivity({ level: 'warn', audience: 'feed', needsYou: true, issueId, message: `🧹 sweeper: ${issueId} (${orbit}) exhausted ${SWEEP_MAX_RECOMMENDATIONS_PER_ROW} recommendations — needs a human. ${row.parkReason}` });
         outcome.escalations.push(`${issueId} (${orbit}) exhausted → operator`);
       }
       continue;
@@ -216,7 +220,7 @@ export async function runStallSweeperPatrol(deps: StallSweeperDeps): Promise<str
 
 interface ReportDeps {
   isAgentLive: (agentId: string) => boolean | Promise<boolean>;
-  emitActivity: (entry: { level: ActivityLevel; issueId?: string; message: string }) => void;
+  emitActivity: (entry: SweeperActivity) => void;
   emitEvent: (type: string, payload: Record<string, unknown>) => void;
 }
 
@@ -246,7 +250,7 @@ async function reportRow(
     : '';
   const recommend = (recommendation: string, evidence: Record<string, unknown> = {}) => {
     reporting.emitEvent('sweep.recommendation', { issueId, orbit, recommendation, recurring: recurrence >= 1, ...evidence });
-    reporting.emitActivity({ level: 'warn', issueId, message: `🧹 sweeper recommends: ${recommendation} — ${row.parkReason}.${substrateNote} ${NO_ACTION_TRAILER}` });
+    reporting.emitActivity({ level: 'warn', audience: 'timeline', issueId, message: `🧹 sweeper recommends: ${recommendation} — ${row.parkReason}.${substrateNote} ${NO_ACTION_TRAILER}` });
     outcome.recommendations.push(`${issueId} (${orbit}) recommended: ${recommendation}`);
   };
 

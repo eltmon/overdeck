@@ -84,7 +84,9 @@ export async function startWorkerFromBody(
     emitActivityEntry({
       source: 'dashboard',
       level: 'info',
+      audience: 'timeline',
       message: `Started worker ${id} for ${parsed.value.issueId}`,
+      issueId: parsed.value.issueId,
       details: JSON.stringify({ workerId: id }),
     });
     return { status: 200, body: { id, cwd, branch } };
@@ -179,7 +181,7 @@ export async function handleWorkerStop(
     return jsonResponse({ code: AGENT_FENCED, error: 'An agent on a linked machine can stop only workers its machine started' }, { status: 403 });
   }
   await deps.stop(id);
-  emitActivityEntry({ source: 'dashboard', level: 'info', message: `Stopped worker ${id}`, details: JSON.stringify({ workerId: id }) });
+  emitActivityEntry({ source: 'dashboard', level: 'info', audience: 'timeline', message: `Stopped worker ${id}`, issueId: facts.issueId, details: JSON.stringify({ workerId: id }) });
   return jsonResponse({ stopped: true });
 }
 

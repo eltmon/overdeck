@@ -66,6 +66,7 @@ describe('deacon supervisor', () => {
     expect(fork).not.toHaveBeenCalled();
     expect(emit).toHaveBeenCalledWith(expect.objectContaining({
       level: 'warn',
+      audience: 'diagnostic',
       message: expect.stringContaining('pid 202'),
     }));
   });
@@ -107,6 +108,7 @@ describe('deacon supervisor', () => {
     expect(fork).toHaveBeenCalledTimes(3);
     expect(emit).toHaveBeenCalledWith(expect.objectContaining({
       level: 'error',
+      audience: 'feed',
       message: expect.stringContaining('gave up'),
     }));
   });

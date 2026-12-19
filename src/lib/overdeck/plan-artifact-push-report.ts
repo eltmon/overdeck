@@ -66,6 +66,7 @@ export async function surfacePlanArtifactPush(
     id: `plan-artifact-push:${digest}`,
     source: 'plan-artifacts',
     level: 'warn',
+    audience: 'feed',
     command: options.command,
     message: `Plan home ${options.planHome}: ${description.message}`,
     details: description.details,

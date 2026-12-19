@@ -118,7 +118,7 @@ export async function resumeYieldedAgents(maxToResume: number): Promise<string[]
       resumed.push(agent.id);
       const message = `Resumed yielded ${agent.id} for ${agent.issueId} — capacity returned`;
       logDeaconEvent(`[preemption] ${message}`);
-      emitActivityEntry({ source: 'cloister', level: 'info', message, issueId: agent.issueId });
+      emitActivityEntry({ source: 'cloister', level: 'info', audience: 'timeline', message, issueId: agent.issueId });
     } else {
       // The pause is already cleared, so the normal auto-resume path will retry
       // this agent on a later patrol like any other stopped work agent.

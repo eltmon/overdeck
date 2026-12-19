@@ -81,7 +81,7 @@ function harness(options: {
       manager: async () => options.manager ?? { check: async () => snapshot('current'), install: () => snapshot('error'), getSnapshot: () => snapshot('current') },
     },
     restart,
-    emit: () => undefined,
+    emit: vi.fn(),
     now: () => Date.now(),
     randomId: () => `id-${++ids}`,
   };
@@ -235,6 +235,10 @@ describe('FleetUpdateService (PAN-4654 WI-5)', () => {
     }));
     await h.service.boot();
     expect(h.job().phase).toBe('failed');
+    // PAN-6732: only the failed phase is feed news; the others are progress.
+    const emitted = vi.mocked(h.deps.emit).mock.calls.map(([message, , failed]) => [message, failed]);
+    expect(emitted.at(-1)).toEqual(['Fleet update: failed', true]);
+    expect(emitted.slice(0, -1).every(([, failed]) => failed === false)).toBe(true);
     expect(component(h.job(), 'overdeck')).toMatchObject({ status: 'failed', detail: 'the restarted dashboard still runs 0.73.0' });
   });
 

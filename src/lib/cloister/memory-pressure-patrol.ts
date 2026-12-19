@@ -7,6 +7,11 @@
  * A hold is keyed by its trigger kind too, so a CPU hold after a memory hold
  * (or the reverse) gets its own row (PAN-4311). Every 5 minutes the patrol
  * logs one CPU pressure calibration line to the deacon log.
+ * PAN-6732: holding and shedding rows are `feed` rows that share one id for as
+ * long as the condition lasts (an episode); the row that ends the episode
+ * reuses the id as `timeline`. Every level row has a governor id, because the
+ * feed keeps one governor slot that the newest governor row fills or empties:
+ * the first row after a Deacon restart clears a condition this process forgot.
  * No frontend changes needed — activity.entry already renders in ActivityPanel.
  */
 
@@ -172,6 +177,20 @@ export interface MemoryPressurePatrolDeps {
 let lastKey: string | null = null;
 let lastCalibrationLogMs: number | null = null;
 
+/** PAN-6732 FR-9: the open memory or CPU condition and the activity id all its rows share. */
+interface PressureEpisode {
+  kind: 'memory' | 'cpu';
+  id: string;
+}
+let episode: PressureEpisode | null = null;
+
+/** What the governor is acting on now; null when it holds nothing (`ok`, `watch`). */
+function episodeKind(level: MemoryFeedLevel, verdict: MemoryVerdict): PressureEpisode['kind'] | null {
+  if (level === 'shedding') return 'memory';
+  if (level === 'holding') return verdict.trigger?.kind === 'cpu' ? 'cpu' : 'memory';
+  return null;
+}
+
 function feedKey(level: MemoryFeedLevel, verdict: MemoryVerdict): string {
   return level === 'holding' ? `holding:${verdict.trigger?.kind ?? 'none'}` : level;
 }
@@ -296,6 +315,7 @@ export async function patrolMemoryPressure(deps: Partial<MemoryPressurePatrolDep
 
       d.emit({
         level: 'error',
+        audience: 'feed',
         source: 'cloister',
         link: '/resources',
         message,
@@ -322,6 +342,7 @@ export async function patrolMemoryPressure(deps: Partial<MemoryPressurePatrolDep
 
       d.emit({
         level: 'warn',
+        audience: 'diagnostic',
         source: 'cloister',
         link: '/resources',
         message,
@@ -345,6 +366,17 @@ export async function patrolMemoryPressure(deps: Partial<MemoryPressurePatrolDep
 
   const previousKey = lastKey;
   lastKey = key;
+
+  // PAN-6732: keep the open episode, or end it and start the one that replaces it.
+  const ended = episode;
+  const kind = episodeKind(level, verdict);
+  if (kind !== episode?.kind) {
+    episode = kind ? { kind, id: `${kind}-governor:${new Date(nowMs).toISOString()}` } : null;
+  }
+  const released: Pick<EmitActivityOptions, 'id' | 'audience'> = ended
+    ? { id: ended.id, audience: 'timeline' }
+    : { id: `memory-governor:${new Date(nowMs).toISOString()}`, audience: 'diagnostic' };
+  const held: Pick<EmitActivityOptions, 'id' | 'audience'> = { id: episode?.id, audience: 'feed' };
 
   // Fetch the runtime census for top-consumer attribution
   const census = await d.census();
@@ -376,9 +408,12 @@ export async function patrolMemoryPressure(deps: Partial<MemoryPressurePatrolDep
   if (level === 'watch') {
     const message =
       `Memory is getting tight — ${formatGib(verdict.availableBytes)} available, below the ${formatGib(watchBytes)} watch reserve. ` +
-      `The governor is not holding anything yet; it starts holding if available memory falls below the ${formatGib(softBytes)} soft reserve.`;
+      (ended
+        ? `The governor has released its hold; it holds again if available memory falls below the ${formatGib(softBytes)} soft reserve.`
+        : `The governor is not holding anything yet; it starts holding if available memory falls below the ${formatGib(softBytes)} soft reserve.`);
 
     d.emit({
+      ...released,
       level: 'warn',
       source: 'cloister',
       link: '/resources',
@@ -400,6 +435,7 @@ export async function patrolMemoryPressure(deps: Partial<MemoryPressurePatrolDep
       `Nothing has been stopped or killed. ${GOVERNOR_SCOPE}`;
 
     d.emit({
+      ...held,
       level: 'warn',
       source: 'cloister',
       link: '/resources',
@@ -421,6 +457,7 @@ export async function patrolMemoryPressure(deps: Partial<MemoryPressurePatrolDep
       `Nothing has been stopped or killed. ${GOVERNOR_SCOPE}`;
 
     d.emit({
+      ...held,
       level: 'warn',
       source: 'cloister',
       link: '/resources',
@@ -439,6 +476,8 @@ export async function patrolMemoryPressure(deps: Partial<MemoryPressurePatrolDep
       `Free memory on this host now; automatic shedding is not wired, so Overdeck will not reclaim anything on its own. ${GOVERNOR_SCOPE}`;
 
     d.emit({
+      ...held,
+      needsYou: true,
       level: 'error',
       source: 'cloister',
       link: '/resources',
@@ -457,6 +496,7 @@ export async function patrolMemoryPressure(deps: Partial<MemoryPressurePatrolDep
         `The governor has released its hold.`;
 
     d.emit({
+      ...released,
       level: 'info',
       source: 'cloister',
       link: '/resources',
@@ -479,6 +519,7 @@ export async function patrolMemoryPressure(deps: Partial<MemoryPressurePatrolDep
 export function __resetMemoryPressurePatrolState(): void {
   lastKey = null;
   lastCalibrationLogMs = null;
+  episode = null;
   oomCanaryDisabled = false;
 }
 

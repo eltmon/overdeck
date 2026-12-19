@@ -17,7 +17,9 @@
  * leaked specialists, CPU saturation and every critical warning still refuse
  * it. When those clear the spawn goes through and spends the consent as
  * usual. After `DEFERRED_HANDOFF_WINDOW_MS` it gives up, records
- * `planning.failed stage=auto-handoff`, and warns in activity.
+ * `planning.failed stage=auto-handoff`, and pins a final failure in the
+ * activity feed (PAN-6732). A later start clears it: `handoff.started` and
+ * `agent.created` both move the issue on.
  *
  * The schedule lives in the pipeline journal, never in memory, so a dashboard
  * or deacon restart resumes it where it stood.
@@ -36,7 +38,7 @@ import { existsSync } from 'node:fs';
 
 import type { DomainEvent } from '@overdeck/contracts';
 
-import { emitActivityEntry } from '../activity-logger.js';
+import { emitActivityEntry, emitFinalFailure } from '../activity-logger.js';
 import { getAgentState } from '../agents/agent-state-read.js';
 import { planningHandoffStartedBy } from '../agents/provenance.js';
 import { AUTOMATIC_SPAWN_GUARDRAIL_ACKNOWLEDGEMENT } from '../agents/spawn-guardrail-kinds.js';
@@ -250,6 +252,7 @@ export interface RetryDeferredHandoffsDeps {
   readConsent?: (issueId: string) => Promise<boolean | AutoSpawnConsentRetryState>;
   spawn?: (issueId: string, startedBy: string) => Promise<SpawnWorkAgentResult>;
   emitActivity?: typeof emitActivityEntry;
+  emitFinalFailure?: typeof emitFinalFailure;
 }
 
 const inFlight = new Set<string>();
@@ -361,7 +364,7 @@ async function retryOne(input: {
         : schedule.reason === 'start-blocked'
           ? 'a live pane for the work agent still blocked the start'
           : 'spawn guardrails still refused the work agent');
-    giveUpHandoff(workspacePath, issueId, schedule, schedule.reason, message, emitActivity);
+    await giveUpHandoff(workspacePath, issueId, schedule, schedule.reason, message, deps);
     return `gave up after ${schedule.attempt} retries`;
   }
   if (consentHold) {
@@ -397,6 +400,7 @@ async function retryOne(input: {
     emitActivity({
       source: 'plan',
       level: 'info',
+      audience: 'timeline',
       message: `${issueId} work agent started on deferred retry ${attempt} ${cleared}`,
       issueId,
     });
@@ -410,7 +414,7 @@ async function retryOne(input: {
     return `stood down: ${skipReason}`;
   }
   if (GIVE_UP_SKIP_REASONS.has(skipReason)) {
-    giveUpHandoff(workspacePath, issueId, { ...schedule, attempt }, skipReason, error, emitActivity);
+    await giveUpHandoff(workspacePath, issueId, { ...schedule, attempt }, skipReason, error, deps);
     return `gave up: ${skipReason}`;
   }
 
@@ -461,19 +465,20 @@ function standDownHandoff(
   emitActivity({
     source: 'plan',
     level: 'info',
+    audience: 'timeline',
     message: `${issueId} deferred work-agent start no longer retried: ${reason}`,
     issueId,
   });
 }
 
-function giveUpHandoff(
+async function giveUpHandoff(
   workspacePath: string,
   issueId: string,
   schedule: DeferredHandoffSchedule,
   skipReason: string,
   error: string,
-  emitActivity: typeof emitActivityEntry,
-): void {
+  deps: RetryDeferredHandoffsDeps,
+): Promise<void> {
   appendPipelineEntry(workspacePath, {
     type: 'handoff.abandoned',
     issueId,
@@ -491,9 +496,8 @@ function giveUpHandoff(
   } catch (err) {
     console.warn(`[deacon-lite] Could not record planning.failed for ${issueId}:`, err);
   }
-  emitActivity({
-    source: 'plan',
-    level: 'warn',
+  await (deps.emitFinalFailure ?? emitFinalFailure)({
+    operation: 'agent-start',
     message: `${issueId} planning complete, but the work agent never started: ${error}. Run pan start ${issueId} once resources allow.`,
     issueId,
     details: JSON.stringify(details),

@@ -184,7 +184,7 @@ export async function reapOrphanedDashboardServers(deps: ReapDeps = {}): Promise
     }
     const message = `Reaped orphan dashboard server pid ${pid}`;
     logDeaconEvent(`[orphan-server-reaper] ${message}`);
-    emitActivityEntry({ source: 'cloister', level: 'warn', message: `Deacon ${message.toLowerCase()}` });
+    emitActivityEntry({ source: 'cloister', level: 'warn', audience: 'diagnostic', message: `Deacon ${message.toLowerCase()}` });
     actions.push(message);
   }
   return actions;

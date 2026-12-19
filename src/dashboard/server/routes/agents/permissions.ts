@@ -85,6 +85,7 @@ export async function handlePostAgentPaneChoice(
     (deps.emitActivityEntry ?? emitActivityEntry)({
       source: 'dashboard',
       level: 'info',
+      audience: 'timeline',
       issueId: agentState.issueId,
       message: `Operator answered ${agentId}'s pane menu: ${answeredLabel}`,
     });
@@ -293,12 +294,18 @@ export const postAgentPlanActionRoute = HttpRouter.add(
     emitActivityEntry({
       source: 'dashboard',
       level: 'info',
+      audience: 'timeline',
       issueId: agentState.issueId,
       message: `Operator ${action.startsWith('approve') ? 'approved' : 'requested changes to'} ${id}'s plan from the dashboard`,
     });
     return jsonResponse({ success: true, agentId: id, action });
   })),
 );
+
+/** One row per request: the answer replaces the request, which takes it out of Needs you. */
+function permissionActivityId(requestId: string): string {
+  return `permission-request:${requestId}`;
+}
 
 export const postInternalAgentPermissionRequestRoute = HttpRouter.add(
   'POST',
@@ -364,8 +371,11 @@ export const postInternalAgentPermissionRequestRoute = HttpRouter.add(
     } as never);
 
     emitActivityEntry({
+      id: permissionActivityId(requestId),
       source: 'dashboard',
       level: 'warn',
+      audience: 'feed',
+      needsYou: true,
       message: `Permission requested for ${toolName}`,
       details: buildPermissionActivityDetails(description, inputPreview),
       issueId,
@@ -432,8 +442,10 @@ export const postAgentPermissionResponseRoute = HttpRouter.add(
           deliverAgentPermissionDecision(agentId, permissionRequestId, decisionBehavior),
         emitResolvedActivity: (pendingRequest, decisionBehavior) => {
           emitActivityEntry({
+            id: permissionActivityId(pendingRequest.requestId),
             source: 'dashboard',
             level: decisionBehavior === 'allow' ? 'success' : 'warn',
+            audience: 'timeline',
             message: `Permission ${permissionResolutionVerb(decisionBehavior)} for ${pendingRequest.toolName}`,
             details: buildPermissionActivityDetails(
               pendingRequest.description,

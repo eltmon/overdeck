@@ -16,6 +16,9 @@ import {
   type ReadModelState,
   INITIAL_READ_MODEL_STATE,
   applyEvent as applyEventReducer,
+  audienceOf,
+  MAX_ACTIVITY_ENTRIES,
+  MAX_DIAGNOSTIC_ENTRIES,
   createIssueDelta,
   trimTurnDiffSummaries,
   withPaneLivenessAlias,
@@ -28,7 +31,8 @@ import { setAgentSnapshotsSource } from './services/agent-snapshots-access.js';
 
 // ─── Exported async helpers (used by bootstrap Effect + tests) ───────────────
 
-const MAX_SNAPSHOT_ACTIVITY_ENTRIES = 50;
+/** Diagnostic rows are most of the stream, so 50 news rows sit behind many of them (PAN-6732). */
+const BOOT_ACTIVITY_TRANSITIONS = 3000;
 
 type DashboardSnapshotWithActivity = DashboardSnapshot & {
   recentActivity?: unknown[];
@@ -36,19 +40,19 @@ type DashboardSnapshotWithActivity = DashboardSnapshot & {
 
 export function activityEntriesFromStoredEvents(
   events: ReadonlyArray<{ timestamp: string; payload: unknown }>,
-  limit = MAX_SNAPSHOT_ACTIVITY_ENTRIES,
+  limit = MAX_ACTIVITY_ENTRIES,
 ): unknown[] {
-  const entries: Record<string, unknown>[] = [];
+  // Insertion order is oldest first; a same-id transition merges over the earlier one and moves last.
+  const byId = new Map<unknown, Record<string, unknown>>();
   for (const event of events) {
     const entry = event.payload && typeof event.payload === 'object'
       ? event.payload as Record<string, unknown>
       : {};
-    const previousIndex = entries.findIndex(candidate => candidate.id === entry.id);
-    const previous = previousIndex >= 0 ? entries[previousIndex] : undefined;
-    if (previousIndex >= 0) entries.splice(previousIndex, 1);
-    entries.unshift({ ...previous, id: entry.id, timestamp: event.timestamp, ...entry });
+    const previous = byId.get(entry.id);
+    byId.delete(entry.id);
+    byId.set(entry.id, { ...previous, id: entry.id, timestamp: event.timestamp, ...entry });
   }
-  return entries.slice(0, limit);
+  return [...byId.values()].reverse().slice(0, limit);
 }
 
 
@@ -594,6 +598,7 @@ export const ReadModelServiceLive = Layer.effect(
       // ── Sequence from event store (labels the snapshot, not a replay source) ─
       let sequence = 0;
       let recentActivity: unknown[] = [];
+      let diagnosticActivity: unknown[] = [];
       let agentRuntimeById: Record<string, AgentRuntimeSnapshot> = {};
       try {
         const { getEventStore } = yield* Effect.promise(
@@ -601,9 +606,12 @@ export const ReadModelServiceLive = Layer.effect(
         );
         const eventStore = getEventStore();
         sequence = eventStore.getLatestSequence();
-        recentActivity = activityEntriesFromStoredEvents(
-          eventStore.queryByType('activity.entry', MAX_SNAPSHOT_ACTIVITY_ENTRIES),
-        );
+        const activity = activityEntriesFromStoredEvents(
+          eventStore.queryByType('activity.entry', BOOT_ACTIVITY_TRANSITIONS),
+          BOOT_ACTIVITY_TRANSITIONS,
+        ) as Array<{ audience?: unknown }>;
+        recentActivity = activity.filter((row) => audienceOf(row) !== 'diagnostic').slice(0, MAX_ACTIVITY_ENTRIES);
+        diagnosticActivity = activity.filter((row) => audienceOf(row) === 'diagnostic').slice(0, MAX_DIAGNOSTIC_ENTRIES);
 
         try {
           const seedT0 = performance.now();
@@ -627,6 +635,7 @@ export const ReadModelServiceLive = Layer.effect(
         agentRuntimeById,
         issuesRaw: [],
         recentActivity,
+        diagnosticActivity,
       };
 
       console.log(

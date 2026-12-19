@@ -336,6 +336,7 @@ export function emitFirstConnectionEntry(info: FirstConnection): void {
   emitActivityEntry({
     source: 'dashboard',
     level: 'info',
+    audience: 'feed',
     message: `Public MCP: ${label} connected for the first time`,
     details: JSON.stringify({ clientId: info.clientId, ingress: info.ingress }),
     link: '/settings/anywhere',

@@ -72,7 +72,7 @@ export interface FleetUpdateDeps {
     manager: () => Promise<OverdeckUpdater>;
   };
   restart: (requester: string) => Promise<{ ok: true; pid: number | null } | { ok: false; error: string }>;
-  emit: (message: string, details: Record<string, unknown>) => void;
+  emit: (message: string, details: Record<string, unknown>, failed: boolean) => void;
   now: () => number;
   randomId: () => string;
 }
@@ -346,7 +346,7 @@ export class FleetUpdateService {
       mode: job.mode,
       requestedBy: job.requestedBy,
       components: job.components.map(({ name, before, after, status }) => ({ name, before, after, status })),
-    });
+    }, job.phase === 'failed');
   }
 
   /** Temp file + rename in the same directory, one write at a time, each with the state at call time. */
@@ -381,7 +381,13 @@ export function fleetUpdateService(): FleetUpdateService {
     countWorkingTurns,
     overdeck: { installMode: currentInstallMode, version: getOverdeckVersion, manager: getUpdateManager },
     restart: restartDashboardDetached,
-    emit: (message, details) => emitActivityEntry({ source: 'dashboard', level: 'info', message, details: JSON.stringify(details) }),
+    emit: (message, details, failed) => emitActivityEntry({
+      source: 'dashboard',
+      level: failed ? 'error' : 'info',
+      audience: failed ? 'feed' : 'diagnostic',
+      message,
+      details: JSON.stringify(details),
+    }),
     now: () => Date.now(),
     randomId: () => randomUUID(),
   });

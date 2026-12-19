@@ -14,6 +14,7 @@ import type {
   ChannelPermissionRequestSnapshot,
   DashboardSnapshot,
   DomainEvent,
+  FeedRow,
   MemoryHealthSnapshot,
   MemoryObservation,
   MemoryStatus,
@@ -29,6 +30,9 @@ import type {
 import {
   type ReadModelState,
   INITIAL_READ_MODEL_STATE,
+  MAX_ACTIVITY_ENTRIES,
+  MAX_DIAGNOSTIC_ENTRIES,
+  audienceOf,
   syncSnapshot as syncSnapshotShared,
   applyEvent as applyEventShared,
   applyEvents as applyEventsShared,
@@ -79,6 +83,12 @@ export interface DashboardStore extends DashboardState {
    * in the store win on id collisions.
    */
   seedRecentActivity(entries: unknown[]): void
+  /**
+   * PAN-6732: replace the Activity feed rows with `GET /api/activity/feed`. `before` is
+   * `activityFeedByKey` as it was when the request started: a row that changed, appeared or left
+   * since then is newer than the response.
+   */
+  seedActivityFeed(rows: readonly FeedRow[], before: Readonly<Record<string, FeedRow>>): void
   openIssue(issueId: string, tab?: string, trackerUrl?: string): void
   openIssueFromRoute(issueId: string, parentPath: string, routePath: string): void
   closeIssue(): void
@@ -231,6 +241,7 @@ export const useDashboardStore = create<DashboardStore>((set, get) => ({
       // Live entries first so they win id collisions over the HTTP fetch.
       for (const entry of [
         ...(state.recentActivity as Array<Record<string, unknown>>),
+        ...(state.diagnosticActivity as Array<Record<string, unknown>>),
         ...(entries as Array<Record<string, unknown>>),
       ]) {
         const id = typeof entry?.['id'] === 'string' ? (entry['id'] as string) : null
@@ -238,8 +249,22 @@ export const useDashboardStore = create<DashboardStore>((set, get) => ({
       }
       const merged = [...byId.values()]
         .sort((a, b) => String(b['timestamp'] ?? '').localeCompare(String(a['timestamp'] ?? '')))
-        .slice(0, 50)
-      return { recentActivity: merged }
+      return {
+        recentActivity: merged.filter((row) => audienceOf(row) !== 'diagnostic').slice(0, MAX_ACTIVITY_ENTRIES),
+        diagnosticActivity: merged.filter((row) => audienceOf(row) === 'diagnostic').slice(0, MAX_DIAGNOSTIC_ENTRIES),
+      }
+    }),
+
+  seedActivityFeed: (rows, before) =>
+    set((state) => {
+      const next = Object.fromEntries(rows.map((row) => [row.key, row]))
+      for (const key of new Set([...Object.keys(before), ...Object.keys(state.activityFeedByKey)])) {
+        const live = state.activityFeedByKey[key]
+        if (live === before[key]) continue
+        if (live) next[key] = live
+        else delete next[key]
+      }
+      return { activityFeedByKey: next }
     }),
 
   openIssue: (issueId, tab, trackerUrl) => {

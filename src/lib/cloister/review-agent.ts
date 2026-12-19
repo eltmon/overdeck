@@ -279,7 +279,7 @@ async function spawnReviewRoleForIssueBody(
   if (mergedGuard.skip) {
     const message = `[review-agent] Skipping review dispatch for ${opts.issueId} — ${mergedGuard.reason}`;
     console.log(message);
-    emitActivityEntry({ source: 'cloister', level: 'info', message, issueId: opts.issueId });
+    emitActivityEntry({ source: 'cloister', level: 'info', audience: 'timeline', message, issueId: opts.issueId });
     return { success: false, message, skippedAsMerged: true };
   }
 
@@ -293,7 +293,7 @@ async function spawnReviewRoleForIssueBody(
   // PAN-4820 (AD-6): Deft runs its own review cycle for a Deft issue.
   if (await isDeftPipelineIssue(opts.issueId)) {
     const message = `Review not dispatched for ${opts.issueId}: it runs on Deft`;
-    emitActivityEntry({ source: 'review', level: 'info', message, issueId: opts.issueId });
+    emitActivityEntry({ source: 'review', level: 'info', audience: 'timeline', message, issueId: opts.issueId });
     return { success: true, message };
   }
   if (reviewMode === 'none') {
@@ -301,7 +301,7 @@ async function spawnReviewRoleForIssueBody(
       ? `Review skipped for ${opts.issueId} (mode=none) — AI review skipped for this run by request; the verification gate still applies`
       : `Review skipped for ${opts.issueId} (mode=none) — AI review disabled by configuration; the verification gate still applies`;
     console.log(`[review-agent] ${message}`);
-    emitActivityEntry({ source: 'review', level: 'info', message, issueId: opts.issueId });
+    emitActivityEntry({ source: 'review', level: 'info', audience: 'timeline', message, issueId: opts.issueId });
     return { success: true, message };
   }
 
@@ -643,7 +643,7 @@ async function spawnReviewRoleForIssueBody(
     if (fullReview) {
       await spawnConvoyReviewers(run.id);
       console.log(`[review-agent] Review role (convoy synthesis) spawned for ${opts.issueId}: ${run.id}`);
-      emitActivityEntry({ source: 'review', level: 'info', message: `Convoy review spawned for ${opts.issueId}: ${run.id}`, issueId: opts.issueId });
+      emitActivityEntry({ source: 'review', level: 'info', audience: 'timeline', message: `Convoy review spawned for ${opts.issueId}: ${run.id}`, issueId: opts.issueId });
       return {
         success: true,
         message: `Convoy review spawned: ${run.id}`,
@@ -651,7 +651,7 @@ async function spawnReviewRoleForIssueBody(
     }
 
     console.log(`[review-agent] Review role (self-review) spawned for ${opts.issueId}: ${run.id}`);
-    emitActivityEntry({ source: 'review', level: 'info', message: `Self-review spawned for ${opts.issueId}: ${run.id}`, issueId: opts.issueId });
+    emitActivityEntry({ source: 'review', level: 'info', audience: 'timeline', message: `Self-review spawned for ${opts.issueId}: ${run.id}`, issueId: opts.issueId });
 
     return {
       success: true,

@@ -30,12 +30,14 @@ const defaultDeps: CompactAndSendDeps = {
   recordTimeout: (conv, reason) => emitActivityEntry({
     source: 'dashboard',
     level: 'warn',
+    audience: 'diagnostic',
     message: `Compact and send for "${conv.title || conv.name}": ${reason}; the message was sent anyway`,
     link: `/conv/${encodeURIComponent(conv.name)}`,
   }),
   recordUndelivered: (conv, message, error) => emitActivityEntry({
     source: 'dashboard',
     level: 'error',
+    audience: 'feed',
     message: `Compact and send for "${conv.title || conv.name}": your message was not delivered (${error}). Send it again: ${message.length > 500 ? `${message.slice(0, 500)}…` : message}`,
     link: `/conv/${encodeURIComponent(conv.name)}`,
   }),

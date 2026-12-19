@@ -89,7 +89,9 @@ export const remoteWorkAgentsRouteLayer = HttpRouter.add(
     emitActivityEntry({
       source: 'dashboard',
       level: 'info',
+      audience: 'timeline',
       message: `Started the ${result.issueId} work agent on Fly machine "${result.machine}" as conversation ${result.name}`,
+      issueId: result.issueId,
       details: JSON.stringify(result),
     });
     return jsonResponse(result, { status: 201 });

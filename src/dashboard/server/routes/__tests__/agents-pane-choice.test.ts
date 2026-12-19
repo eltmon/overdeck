@@ -58,6 +58,7 @@ describe('agent pane-choice handlers', () => {
     expect(emitActivityEntry).toHaveBeenCalledWith({
       source: 'dashboard',
       level: 'info',
+      audience: 'timeline',
       issueId: 'PAN-3228',
       message: "Operator answered agent-pan-3228's pane menu: No",
     })

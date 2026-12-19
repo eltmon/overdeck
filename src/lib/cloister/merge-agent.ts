@@ -10,7 +10,7 @@ import { Effect } from 'effect';
 import { sandboxMountPointPaths } from '../agent-isolation/mount-point-shape.js';
 import { runGh } from '../github-quota/run-gh.js';
 import { killSession, listSessionNames } from '../tmux.js';
-import { emitActivityEntry, emitActivityTts } from '../activity-logger.js';
+import { emitActivityEntry, emitActivityTts, type EmitActivityOptions } from '../activity-logger.js';
 import { loadConfigSync } from '../config-yaml.js';
 import { capturePipelineStageForIssue } from '../telemetry/pipeline.js';
 import { enqueueMergedDockerCleanup } from './merged-docker-cleanup-worker.js';
@@ -330,7 +330,7 @@ export async function postMergeLifecycle(
       const teardown = await teardownWorkspaceDockerByName(issueId.toLowerCase(), { wipeVolumes: true });
       if (teardown.networkRemoved) {
         console.log(`[merge-agent] ✓ Removed Docker stack/network: ${teardown.steps.join('; ')}`);
-        logActivity('docker_cleanup', `Removed Docker stack/network for ${issueId}: ${teardown.steps.join('; ')}`);
+        logActivity('docker_cleanup', `Removed Docker stack/network for ${issueId}: ${teardown.steps.join('; ')}`, issueId);
       } else {
         dockerRetryReason = teardown.steps.join('; ') || 'network remained after teardown';
       }
@@ -354,7 +354,7 @@ export async function postMergeLifecycle(
     const epicSkip = await postMergeLabelSkipReason(issueId);
     if (epicSkip) {
       console.log(`[merge-agent] ${epicSkip}`);
-      logActivity('labels_skipped', epicSkip);
+      logActivity('labels_skipped', epicSkip, issueId);
     }
 
     // 1. Clean up stale workflow labels and keep the legacy merged marker for history.
@@ -369,7 +369,7 @@ export async function postMergeLifecycle(
       const labelResult = await Effect.runPromise(cleanupMergedLabels(labelCtx, { addMergedLabel: !epicSkip }));
       if (labelResult.success && !labelResult.skipped) {
         console.log(`[merge-agent] ✓ ${labelResult.details?.join('; ')}`);
-        logActivity('labels_cleaned', labelResult.details?.join('; ') || 'Labels cleaned');
+        logActivity('labels_cleaned', labelResult.details?.join('; ') || 'Labels cleaned', issueId);
       } else if (labelResult.skipped) {
         console.log(`[merge-agent] Label cleanup skipped: ${labelResult.details?.join('; ')}`);
       } else {
@@ -386,8 +386,8 @@ export async function postMergeLifecycle(
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         console.warn(`[merge-agent] Could not transition issue to verifying_on_main: ${message}`);
-        announceMerge('failed', issueId, `Post-merge verifying_on_main transition failed: ${message}`);
-        logActivity('merge_failed', `Post-merge verifying_on_main transition failed for ${issueId}: ${message}`);
+        // Not announceMerge('failed'): the merge landed, only its label did not move.
+        logActivity('label_transition_warn', `Merged ${issueId}, but the post-merge label transition failed: ${message}`, issueId);
         throw err;
       }
     }
@@ -413,7 +413,7 @@ export async function postMergeLifecycle(
         const { killed } = await killAllReviewerSessions(projectKey, issueId);
         if (killed.length > 0) {
           console.log(`[merge-agent] ✓ Killed ${killed.length} canonical reviewer session(s) for ${issueId}`);
-          logActivity('reviewer_sessions_killed', `Killed ${killed.length} reviewer session(s) for ${issueId} on merge`);
+          logActivity('reviewer_sessions_killed', `Killed ${killed.length} reviewer session(s) for ${issueId} on merge`, issueId);
         }
       }
     } catch (err) {
@@ -444,7 +444,7 @@ export async function postMergeLifecycle(
 
     console.log(`[merge-agent] Post-merge handoff completed for ${issueId}. Awaiting close-out (verify on main).`);
     announceMerge('completed', issueId);
-    logActivity('merge_complete', `Merged ${issueId}. Awaiting close-out (verify on main).`);
+    logActivity('merge_complete', `Merged ${issueId}. Awaiting close-out (verify on main).`, issueId);
   })().finally(() => {
     _postMergeInFlight.delete(issueId);
     if (mergeVerified) startMergeTrainReconcile(issueId);
@@ -504,7 +504,7 @@ export async function triggerPostMergeReleaseIfConfigured(issueId: string, proje
     const message = err instanceof Error ? err.message : String(err);
     // Release failures never fail the merge: the merge already landed.
     console.warn(`[merge-agent] Post-merge release trigger failed for ${issueId}: ${message}`);
-    logActivity('release_failed', `Post-merge release trigger failed for ${issueId}: ${message}`);
+    logActivity('release_failed', `Post-merge release trigger failed for ${issueId}: ${message}`, issueId, 'feed');
   }
 }
 
@@ -604,7 +604,7 @@ async function killPostMergeRoleSessions(issueId: string): Promise<void> {
     }
     if (targets.length > 0) {
       console.log(`[merge-agent] ✓ Killed ${targets.length} review/test/ship session(s) for ${issueId}`);
-      logActivity('role_sessions_killed', `Killed ${targets.length} review/test/ship session(s) for ${issueId} on merge`);
+      logActivity('role_sessions_killed', `Killed ${targets.length} review/test/ship session(s) for ${issueId} on merge`, issueId);
     }
   } catch (err) {
     console.warn(`[merge-agent] Could not kill role sessions for ${issueId}: ${err}`);
@@ -618,7 +618,7 @@ async function killPostMergeRoleSessions(issueId: string): Promise<void> {
     const closed = await closeIssuePanes(issueId, { roles: POST_MERGE_PANE_ROLES });
     if (closed.length > 0) {
       console.log(`[merge-agent] ✓ Closed ${closed.length} review/test/uat pane(s) for ${issueId}: ${closed.join(', ')}`);
-      logActivity('role_sessions_killed', `Closed ${closed.length} review/test/uat pane(s) for ${issueId} on merge`);
+      logActivity('role_sessions_killed', `Closed ${closed.length} review/test/uat pane(s) for ${issueId} on merge`, issueId);
     }
   } catch (err) {
     console.warn(`[merge-agent] Could not close role panes for ${issueId}: ${err}`);
@@ -720,10 +720,11 @@ async function resolveMainPreferredSyncConflicts(
 /**
  * Log activity to the dashboard activity log (event-sourced via emitActivityEntry)
  */
-function logActivity(action: string, details: string, issueId?: string): void {
+function logActivity(action: string, details: string, issueId: string, audience: EmitActivityOptions['audience'] = 'timeline'): void {
   emitActivityEntry({
     source: 'ship',
-    level: action.includes('fail') || action.includes('error') ? 'error' : action.includes('warn') ? 'warn' : 'success',
+    level: /fail|error/.test(action) ? 'error' : /warn|^sync_main_(blocked|conflicts)$/.test(action) ? 'warn' : 'success',
+    audience,
     message: details,
     issueId,
   });
@@ -751,6 +752,7 @@ function announceMerge(
   emitActivityEntry({
     source: 'ship',
     level: status === 'failed' ? 'error' : 'success',
+    audience: status === 'failed' ? 'feed' : 'timeline',
     message: `${prefix} for ${issueId}${tail}`,
     issueId,
   });
@@ -815,12 +817,12 @@ async function syncMainIntoRepo(
 
   try {
     console.log(`[sync-main] Checking for uncommitted changes...`);
-    logActivity('sync_main_auto_commit', `Auto-committing uncommitted changes before sync`);
+    logActivity('sync_main_auto_commit', `Auto-committing uncommitted changes before sync`, issueId);
     const autoCommit = await autoCommitWorkspaceChangesBeforeSync(repoDir, issueId, signal, reviewed, gitEnv);
     if (!autoCommit.success) {
       const message = autoCommit.reason || 'Failed to pre-sync commit uncommitted changes';
       console.error(`[sync-main] ${message}`);
-      logActivity('sync_main_blocked', message);
+      logActivity('sync_main_blocked', message, issueId);
       return { success: false, reason: message };
     }
     if (autoCommit.committed) console.log(`[sync-main] Auto-commit successful`);
@@ -835,7 +837,7 @@ async function syncMainIntoRepo(
       if (remainingNonExcluded.length > 0) {
         const message = 'Uncommitted changes remain after the pre-sync commit — aborting sync';
         console.error(`[sync-main] ${message}`);
-        logActivity('sync_main_blocked', message);
+        logActivity('sync_main_blocked', message, issueId);
         return { success: false, reason: message };
       }
     }
@@ -844,18 +846,18 @@ async function syncMainIntoRepo(
       const lockCleanup = await cleanupStaleLocks(repoDir, { signal, processProbeTimeoutMs: SYNC_GIT_STATUS_TIMEOUT_MS, ...(gitEnv.GIT_DIR ? { gitDir: gitEnv.GIT_DIR } : {}) });
       if (lockCleanup.found.length > 0) console.log(`[sync-main] Found ${lockCleanup.found.length} lock file(s)`);
       if (lockCleanup.removed.length > 0) {
-        console.log(`[sync-main] Cleaned up ${lockCleanup.removed.length} stale lock file(s)`); logActivity('git_lock_cleanup', `Removed ${lockCleanup.removed.length} stale lock file(s)`);
+        console.log(`[sync-main] Cleaned up ${lockCleanup.removed.length} stale lock file(s)`); logActivity('git_lock_cleanup', `Removed ${lockCleanup.removed.length} stale lock file(s)`, issueId, 'diagnostic');
       }
       if (lockCleanup.errors.length > 0) {
         const details = lockCleanup.errors.map(({ file, error }) => `${file}: ${error}`).join('; ');
         const message = `Cannot safely start sync: ${details}`;
-        console.error(`[sync-main] ${message}`); logActivity('sync_main_blocked', message);
+        console.error(`[sync-main] ${message}`); logActivity('sync_main_blocked', message, issueId);
         return { success: false, reason: message };
       }
     } catch (lockError) {
       const cause = lockError instanceof Error ? lockError.message : String(lockError);
       const message = `Cannot verify Git lock state: ${cause}`;
-      console.error(`[sync-main] ${message}`); logActivity('sync_main_blocked', message);
+      console.error(`[sync-main] ${message}`); logActivity('sync_main_blocked', message, issueId);
       return { success: false, reason: message };
     }
     console.log(`[sync-main] Fetching origin/${targetBranch}...`);
@@ -881,13 +883,13 @@ async function syncMainIntoRepo(
 
     if (mergeOutput.includes('Already up to date') || mergeOutput.includes('Already up-to-date')) {
       console.log(`[sync-main] Already up to date`);
-      logActivity('sync_main_noop', `${issueId} already up to date with ${targetBranch}`);
+      logActivity('sync_main_noop', `${issueId} already up to date with ${targetBranch}`, issueId);
       return { success: true, alreadyUpToDate: true };
     }
 
     if (!hasConflicts) {
       console.log(`[sync-main] Clean merge completed`);
-      logActivity('sync_main_success', `Clean merge of ${targetBranch} into ${issueId}`);
+      logActivity('sync_main_success', `Clean merge of ${targetBranch} into ${issueId}`, issueId);
       return { success: true, ...await collectSyncMergeStats(repoDir, signal, gitEnv) };
     }
 
@@ -896,12 +898,12 @@ async function syncMainIntoRepo(
     if (mainPreferredResolution.success) {
       mergeStarted = false;
       console.log(`[sync-main] Auto-resolved ${conflictFiles.length} pipeline-owned conflict(s) with origin/${targetBranch}`);
-      logActivity('sync_main_auto_resolved_conflicts', `Auto-resolved ${conflictFiles.length} pipeline-owned conflict(s) in ${issueId} with origin/${targetBranch}`);
+      logActivity('sync_main_auto_resolved_conflicts', `Auto-resolved ${conflictFiles.length} pipeline-owned conflict(s) in ${issueId} with origin/${targetBranch}`, issueId);
       return { success: true, ...await collectSyncMergeStats(repoDir, signal, gitEnv) };
     }
 
     console.log(`[sync-main] ${conflictFiles.length} conflict(s); aborting merge for manual resolution`);
-    logActivity('sync_main_conflicts', `${conflictFiles.length} conflict(s) in ${issueId}: ${conflictFiles.join(', ')}`);
+    logActivity('sync_main_conflicts', `${conflictFiles.length} conflict(s) in ${issueId}: ${conflictFiles.join(', ')}`, issueId);
     await ensureSyncGitQuiescent(repoDir, true, undefined, gitEnv);
     mergeStarted = false;
     return {

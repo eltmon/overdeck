@@ -1,15 +1,43 @@
 /**
  * PAN-6512: complete-planning validates scenario references and promotes the pinned plan.
+ * PAN-6732: which of its activity rows reach the operator's feed.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Effect } from 'effect';
+
+const route = vi.hoisted(() => ({ projectPath: '', autoSpawn: false }));
 
 vi.mock('../../activity-logger.js', () => ({
   emitActivityEntry: vi.fn(),
   emitActivityTts: vi.fn(),
+  emitFinalFailure: vi.fn(async () => true),
 }));
+
+vi.mock('../../../dashboard/server/routes/agents.js', () => ({ invalidateAgentsCache: vi.fn() }));
+vi.mock('../../../dashboard/server/services/issue-service-singleton.js', () => ({
+  getSharedIssueService: () => ({ patchIssue: vi.fn() }),
+}));
+vi.mock('../../agent-enrichment.js', () => ({ countPendingAskUserQuestionsForAgent: async () => 0 }));
+vi.mock('../../agents/liveness.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../agents/liveness.js')>()),
+  isAlive: async () => ({ alive: false }),
+}));
+vi.mock('../../planning/plan-critique-io.js', () => ({
+  applyCritiqueGateForPromotion: async () => ({ ok: true, result: { ok: true, kind: 'not-required' } }),
+}));
+vi.mock('../../planning/spawn-planning-session.js', () => ({
+  resolveAutoSpawnOnFinalize: async () => route.autoSpawn,
+}));
+vi.mock('../../remote/remote-agents.js', () => ({ loadRemoteAgentState: () => null }));
+vi.mock('../../tracker-utils.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../tracker-utils.js')>()),
+  resolveGitHubIssue: () => ({ isGitHub: true, owner: 'example', repo: 'app', number: 6512 }),
+  resolveTrackerType: () => 'github',
+}));
+vi.mock('../issue-reads.js', () => ({ resolveIssueProjectPath: () => route.projectPath }));
 
 vi.mock('../../xbrief/factory-cases-load.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../xbrief/factory-cases-load.js')>();
@@ -21,7 +49,8 @@ vi.mock('../../pan-dir/index.js', async (importOriginal) => {
   return { ...actual, writeSpecForIssue: vi.fn(actual.writeSpecForIssue) };
 });
 
-import { completePlanningArtifacts } from '../planning-promotion.js';
+import { completePlanningArtifacts, completePlanningForIssue } from '../planning-promotion.js';
+import { emitActivityEntry, emitFinalFailure } from '../../activity-logger.js';
 import { checkPlanScenarios } from '../../xbrief/factory-cases-load.js';
 import { writeSpecForIssue } from '../../pan-dir/index.js';
 import { PlanQualityLintError, type QualityIssue } from '../../xbrief/quality-lint.js';
@@ -68,10 +97,15 @@ beforeEach(() => {
   vi.stubEnv('OVERDECK_HOME', join(root, 'home'));
   vi.mocked(checkPlanScenarios).mockClear();
   vi.mocked(writeSpecForIssue).mockClear();
+  vi.mocked(emitActivityEntry).mockClear();
+  vi.mocked(emitFinalFailure).mockClear();
+  route.projectPath = root;
+  route.autoSpawn = false;
 });
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
   rmSync(root, { recursive: true, force: true });
 });
 
@@ -120,5 +154,76 @@ describe('completePlanningArtifacts scenario check (PAN-6512)', () => {
     expect(written).toBe(vi.mocked(checkPlanScenarios).mock.calls[0]![1]);
     expect(written).toEqual(doc);
     expect(readFileSync(join(workspacePath, '.pan', 'spec.vbrief.json'), 'utf8')).toBe(JSON.stringify(doc, null, 2));
+  });
+});
+
+describe('completePlanningForIssue activity rows (PAN-6732)', () => {
+  const complete = () => completePlanningForIssue({
+    request: {},
+    id: ISSUE_ID,
+    body: { skipKill: true },
+    eventStore: { append: () => Effect.void },
+    linear: {},
+    lifecycle: { removeLabel: () => Effect.void, addLabel: () => Effect.void },
+  });
+  const writePrd = (workspacePath: string) => {
+    mkdirSync(join(workspacePath, '.pan', 'drafts'), { recursive: true });
+    writeFileSync(join(workspacePath, '.pan', 'drafts', `${ISSUE_ID.toLowerCase()}.md`), 'A requirement.\n'.repeat(60));
+  };
+  const rows = () => vi.mocked(emitActivityEntry).mock.calls.map(([row]) => row);
+  const phases = () => rows().filter((row) => row.message.startsWith('complete-planning.phase='));
+  const answerStart = (status: number, body: Record<string, unknown>) => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(body), { status })));
+  };
+
+  it('prdGate failing 6 times then succeeding emits no feed error', async () => {
+    const { workspacePath } = makeWorkspace(makeDoc());
+    for (let attempt = 0; attempt < 6; attempt += 1) expect((await complete()).status).toBe(422);
+    expect(phases().map((row) => [row.message, row.level])).toEqual(Array(6).fill(['complete-planning.phase=prdGate', 'error']));
+
+    writePrd(workspacePath);
+    expect((await complete()).status).toBe(200);
+
+    expect(emitFinalFailure).not.toHaveBeenCalled();
+    expect(rows().filter((row) => row.audience === 'feed')).toEqual([]);
+  });
+
+  it('complete-planning phase rows are diagnostic', async () => {
+    writePrd(makeWorkspace(makeDoc()).workspacePath);
+
+    expect((await complete()).status).toBe(200);
+
+    expect(phases().map((row) => row.message)).toEqual(expect.arrayContaining([
+      'complete-planning.phase=prdGate', 'complete-planning.phase=specWrite', 'complete-planning.phase=terminal',
+    ]));
+    expect(new Set(phases().map((row) => row.audience))).toEqual(new Set(['diagnostic']));
+    expect(rows().filter((row) => !phases().includes(row))).toEqual([expect.objectContaining({
+      audience: 'timeline', message: `${ISSUE_ID} planning complete — ready for work`,
+    })]);
+  });
+
+  it('a start refusal nothing retries is one final failure', async () => {
+    writePrd(makeWorkspace(makeDoc()).workspacePath);
+    route.autoSpawn = true;
+    answerStart(409, { success: false, error: 'Workspace has uncommitted changes' });
+
+    expect((await complete()).status).toBe(200);
+
+    expect(emitFinalFailure).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      operation: 'agent-start', issueId: ISSUE_ID, message: expect.stringContaining('Workspace has uncommitted changes'),
+    }));
+  });
+
+  it('a start deacon-lite will retry is no final failure', async () => {
+    writePrd(makeWorkspace(makeDoc()).workspacePath);
+    route.autoSpawn = true;
+    answerStart(429, { success: false, error: 'Agent ceiling reached', guardrails: { warnings: [] } });
+
+    expect((await complete()).status).toBe(200);
+
+    expect(emitFinalFailure).not.toHaveBeenCalled();
+    expect(rows().filter((row) => !phases().includes(row))).toEqual([expect.objectContaining({
+      audience: 'timeline', message: expect.stringContaining('retried for up to 2 hours'),
+    })]);
   });
 });

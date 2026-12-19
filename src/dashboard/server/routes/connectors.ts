@@ -123,6 +123,7 @@ export async function handleConnectorPairing(credentialKind: CredentialKind, bod
   emitActivityEntry({
     source: 'dashboard',
     level: 'info',
+    audience: 'feed',
     message: `Issued a connector pairing code for "${body.name}"`,
     details: JSON.stringify({ expiresAt, scopes: body.scopes, platform: body.platform, requestId }),
   });
@@ -165,6 +166,7 @@ export async function handleConnectorRequestCancel(credentialKind: CredentialKin
   emitActivityEntry({
     source: 'dashboard',
     level: 'info',
+    audience: 'diagnostic',
     message: `Cancelled the connector pairing request for "${cancelled.name}"`,
     details: JSON.stringify({ requestId: id }),
   });
@@ -182,6 +184,7 @@ export async function handleConnectorRevoke(credentialKind: CredentialKind, id: 
   emitActivityEntry({
     source: 'dashboard',
     level: 'info',
+    audience: 'feed',
     message: `Removed connector "${target.name}"`,
     details: JSON.stringify({ tokenId: id, clientId: target.clientId }),
   });
@@ -199,6 +202,7 @@ export async function handleConnectorSelfRevoke(credential: DashboardCredential 
   emitActivityEntry({
     source: 'dashboard',
     level: 'info',
+    audience: 'feed',
     message: `Connector "${revoked?.name ?? credential.clientId}" removed itself`,
     details: JSON.stringify({ tokenId: credential.tokenId, clientId: credential.clientId }),
   });
@@ -281,6 +285,7 @@ export async function handleConnectorsExchange(
   emitActivityEntry({
     source: 'dashboard',
     level: 'info',
+    audience: 'feed',
     message: `Paired connector "${intent.name}"`,
     details: JSON.stringify({ tokenId: record.id, clientId: body.clientId, label: body.label, replaced: replaced.length }),
   });

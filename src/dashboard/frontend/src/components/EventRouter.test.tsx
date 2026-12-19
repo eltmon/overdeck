@@ -214,6 +214,7 @@ describe('EventRouter memory updates', () => {
     healthResponse = () => Response.json({ status: 'ok' })
     fetchControl = installStrictFetchMock(({ method, url }) => {
       if (method === 'GET' && url === '/api/activity') return Response.json([])
+      if (method === 'GET' && url === '/api/activity/feed') return Response.json({ rows: [] })
       if (method === 'GET' && url === '/api/health') return healthResponse()
       return undefined
     })

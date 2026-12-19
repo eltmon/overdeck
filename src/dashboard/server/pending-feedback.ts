@@ -162,6 +162,7 @@ export async function processPendingFeedbackDeliveries(options?: {
       emitActivityEntry({
         source: 'dashboard',
         level: 'warn',
+        audience: 'timeline',
         message: `${delivery.issueId} — replayed missed ${delivery.kind} feedback after restart`,
         issueId: delivery.issueId,
         details: delivery.filePath,

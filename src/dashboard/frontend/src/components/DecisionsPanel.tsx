@@ -11,10 +11,11 @@
  * status left-border plus exactly one colored badge (its kind); red is spent
  * only on genuinely stopped agents.
  */
+import type { ReactNode } from 'react';
 import { useAskUserQuestionUiStore } from '../lib/askUserQuestionUiStore';
 import { useDecisions, type Decision } from '../lib/useDecisions';
 import { describePendingInput } from '../lib/pendingInput';
-import { getPendingQuestionTitle } from '../lib/pipeline-state';
+import { describeDecision } from './describeDecision';
 import { AgentRequestCard } from './AgentRequestCard';
 import { DiskAlertCard } from './DiskAlertCard';
 import { UnreachableMachineCard } from './UnreachableMachineCard';
@@ -38,7 +39,7 @@ import styles from './styles/decisions.module.css';
  * PAN-4849 — Deft's `external` escalations are "dashboard indicator, no
  * interrupt": a quiet line per agent, never a decision, never in the count.
  */
-function DeftExternalNotes() {
+export function DeftExternalNotes() {
   const agents = useDashboardStore(selectAgents);
   const waiting = agents.filter((agent) => (agent.deftExternalEscalations ?? 0) > 0);
   if (waiting.length === 0) return null;
@@ -53,35 +54,11 @@ function DeftExternalNotes() {
   );
 }
 
-/** PAN-4849 — SLA and dangerous chips for a Deft escalation, read from the context the server wrote. */
-function deftEscalationChips(decision: Decision): string[] {
-  const question = decision.pendingAskUserQuestion;
-  if (!question?.toolUseId?.startsWith('deft-escalation:')) return [];
-  const context = question.questions?.[0]?.context ?? '';
-  const sla = /SLA (\d+)h/.exec(context)?.[1];
-  return [...(sla ? [`SLA ${sla}h`] : []), ...(context.split('\n').includes('DANGEROUS') ? ['dangerous'] : [])];
-}
-
 function DecisionRow({ decision, onOpenSubject }: { decision: Decision; onOpenSubject?: (d: Decision) => void }) {
   const requestReopen = useAskUserQuestionUiStore((s) => s.requestReopen);
   const now = useNow();
-  const enrichmentTitle = decision.pendingQuestionPrompt
-    ? getPendingQuestionTitle({
-        pendingQuestionPrompt: decision.pendingQuestionPrompt,
-        pendingQuestionReason: decision.pendingQuestionReason,
-        pendingQuestionCount: 1,
-      })
-    : undefined;
-  // PAN-4596 (D9) — a held kickoff has no dialog for Answer to reopen; its row
-  // offers one Open that goes to the conversation, where Start sends it.
-  const heldOnly = decision.kinds.length === 1 && decision.kinds[0] === 'heldKickoff';
-  const heldPrompt = heldOnly ? decision.heldKickoffFocus ?? 'Its kickoff was never sent. Open the conversation to start it.' : undefined;
-  const prompt =
-    decision.pendingAskUserQuestion?.questions?.[0]?.question ??
-    (decision.pendingProposedPlan ? 'A plan is ready for your review.' : enrichmentTitle ?? decision.permissionSummary ?? heldPrompt ?? describePendingInput(decision.kinds, decision.turnEndAssessment));
+  const { prompt, heldOnly, permissionOnly, chips: deftChips } = describeDecision(decision);
   const issueRef = formatIssueRef(decision.issueId, decision.issueTitle);
-  const permissionOnly = decision.permissionView !== undefined && !decision.pendingAskUserQuestion && !decision.pendingProposedPlan;
-  const deftChips = deftEscalationChips(decision);
 
   return (
     <div
@@ -148,6 +125,37 @@ function DecisionRow({ decision, onOpenSubject }: { decision: Decision; onOpenSu
   );
 }
 
+/**
+ * One decision as its own card, or through `renderRow` when it has none. The only switch over
+ * decision kinds: this panel and the Activity feed's Needs you section both render through it (PAN-6732).
+ */
+export function DecisionCard({ decision, renderRow }: { decision: Decision; renderRow: (decision: Decision) => ReactNode }) {
+  // PAN-5093 — the disk alert has its own card, checked first: it is
+  // never an agent waiting on an answer.
+  if (decision.diskAlert) return <DiskAlertCard decision={decision} />;
+  // PAN-5111 — a linked machine this machine cannot reach; nothing to answer here.
+  if (decision.unreachableMachine) return <UnreachableMachineCard decision={decision} />;
+  // PAN-5108 — a failed harness update has its own card: nothing to answer or open.
+  if (decision.harnessUpdate) return <HarnessUpdateCard decision={decision} />;
+  // PAN-5856: every session stopped at the usage-limit menu, with Resume all now.
+  if (decision.usageLimitHold) return <UsageLimitHoldCard decision={decision} />;
+  // PAN-6057: a plan window near its limit — non-blocking, Open usage or Dismiss.
+  if (decision.planUsageAlert) return <PlanUsageAlertCard decision={decision} />;
+  // PAN-5091: conversations a terminal-backend restart stopped, with Resume all.
+  if (decision.backendRestart) return <BackendRestartCard decision={decision} />;
+  // PAN-5070 — a connector-paired notice has its own card, checked before mcpSignIn.
+  if (decision.connectorNotice) return <ConnectorNoticeCard decision={decision} />;
+  // PAN-5686 — a bot's access request has its own card, checked before mcpSignIn.
+  if (decision.connectorRequest) return <ConnectorRequestCard decision={decision} />;
+  // PAN-6517 — a budget hold has its own card with the resume form.
+  if (decision.budgetHold) return <BudgetHoldCard decision={decision} />;
+  // PAN-4946 — an MCP sign-in has its own card, checked before agentRequest.
+  if (decision.mcpSignIn) return <McpSignInCard decision={decision} />;
+  // PAN-4941 (D-9) — a secret request has its own card and never the generic Answer button.
+  if (decision.agentRequest) return <AgentRequestCard decision={decision} />;
+  return <>{renderRow(decision)}</>;
+}
+
 function Group({ title, hint, decisions, onOpenSubject }: { title: string; hint: string; decisions: Decision[]; onOpenSubject?: (d: Decision) => void }) {
   if (decisions.length === 0) return null;
   return (
@@ -158,41 +166,7 @@ function Group({ title, hint, decisions, onOpenSubject }: { title: string; hint:
         <span className={styles.groupHint}>{hint}</span>
       </header>
       {decisions.map((d) => (
-        // PAN-5093 — the disk alert has its own card, checked first: it is
-        // never an agent waiting on an answer.
-        d.diskAlert
-          ? <DiskAlertCard key="disk-alert" decision={d} />
-          // PAN-5111 — a linked machine this machine cannot reach; nothing to answer here.
-          : d.unreachableMachine
-          ? <UnreachableMachineCard key={`unreachable:${d.id}`} decision={d} />
-          // PAN-5108 — a failed harness update has its own card: nothing to answer or open.
-          : d.harnessUpdate
-          ? <HarnessUpdateCard key={`harness-update:${d.id}`} decision={d} />
-          // PAN-5856: every session stopped at the usage-limit menu, with Resume all now.
-          : d.usageLimitHold
-          ? <UsageLimitHoldCard key="usage-limit-hold" decision={d} />
-          // PAN-6057: a plan window near its limit — non-blocking, Open usage or Dismiss.
-          : d.planUsageAlert
-          ? <PlanUsageAlertCard key={d.id} decision={d} />
-          // PAN-5091: conversations a terminal-backend restart stopped, with Resume all.
-          : d.backendRestart
-          ? <BackendRestartCard key="backend-restart" decision={d} />
-          // PAN-5070 — a connector-paired notice has its own card, checked before mcpSignIn.
-          : d.connectorNotice
-          ? <ConnectorNoticeCard key={`connector-notice:${d.id}`} decision={d} />
-          // PAN-5686 — a bot's access request has its own card, checked before mcpSignIn.
-          : d.connectorRequest
-          ? <ConnectorRequestCard key={`connector-request:${d.id}`} decision={d} />
-          // PAN-6517 — a budget hold has its own card with the resume form.
-          : d.budgetHold
-          ? <BudgetHoldCard key={d.id} decision={d} />
-          // PAN-4946 — an MCP sign-in has its own card, checked before agentRequest.
-          : d.mcpSignIn
-          ? <McpSignInCard key={`mcp-sign-in:${d.id}`} decision={d} />
-          // PAN-4941 (D-9) — a secret request has its own card and never the generic Answer button.
-          : d.agentRequest
-          ? <AgentRequestCard key={`request:${d.id}`} decision={d} />
-          : <DecisionRow key={`${d.source}:${d.id}`} decision={d} onOpenSubject={onOpenSubject} />
+        <DecisionCard key={`${d.source}:${d.id}`} decision={d} renderRow={(row) => <DecisionRow decision={row} onOpenSubject={onOpenSubject} />} />
       ))}
     </section>
   );

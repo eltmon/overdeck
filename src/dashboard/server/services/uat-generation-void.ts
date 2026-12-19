@@ -62,6 +62,7 @@ function defaultDeps(): VoidUatGenerationDeps {
     journal: ({ message, details }) => emitActivityEntryDurable({
       source: 'dashboard',
       level: 'warn',
+      audience: 'diagnostic',
       message,
       details,
       link: '/flywheel',

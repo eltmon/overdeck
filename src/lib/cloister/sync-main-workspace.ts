@@ -31,7 +31,7 @@ type SyncRepo = (
   gitEnv: NodeJS.ProcessEnv,
 ) => Promise<Omit<SyncMainRepoResult, 'repoKey' | 'skipped'>>;
 
-type LogActivity = (action: string, details: string, issueId?: string) => void;
+type LogActivity = (action: string, details: string, issueId: string) => void;
 
 /** PAN-6702: the trusted git environment of a workspace repository root (`workspaceRootGitEnv`). */
 type ResolveRootGitEnv = (issueId: string, root: WorkspaceRepoRoot) => Promise<NodeJS.ProcessEnv>;
@@ -45,7 +45,7 @@ export async function syncMainAcrossWorkspaceRepos(
   resolveGitEnv: ResolveRootGitEnv = (id, root) => workspaceRootGitEnv(id, root),
 ): Promise<SyncMainResult> {
   console.log(`[sync-main] Starting sync of main into workspace for ${issueId}`);
-  logActivity('sync_main_start', `Starting sync for ${issueId}`);
+  logActivity('sync_main_start', `Starting sync for ${issueId}`, issueId);
 
   const roots = resolveWorkspaceRepoRoots(issueId, projectPath);
   const repos: SyncMainRepoResult[] = [];
@@ -64,7 +64,7 @@ export async function syncMainAcrossWorkspaceRepos(
 
     if (root.isPolyrepo) {
       console.log(`[sync-main] [${root.repoKey}] Syncing origin/${root.targetBranch}`);
-      logActivity('sync_main_repo_start', `[${root.repoKey}] Syncing origin/${root.targetBranch}`);
+      logActivity('sync_main_repo_start', `[${root.repoKey}] Syncing origin/${root.targetBranch}`, issueId);
     }
     // PAN-6702: every git process below runs through the registered git dir, never `<root>/.git`.
     // PAN-4820: a hidden Deft install is lifted so skip-worktree files do not abort the merge.

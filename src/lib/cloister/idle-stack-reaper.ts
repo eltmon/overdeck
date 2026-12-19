@@ -307,6 +307,7 @@ export async function reconcileIdleWorkspaceStacks(
       emitActivityEntry({
         source: 'cloister',
         level: 'info',
+        audience: 'diagnostic',
         issueId,
         message: `[deacon] reaped idle workspace UI stack for ${issueId} — server+frontend stopped (PAN-1817)`,
       });
@@ -382,6 +383,7 @@ export async function reconcileIdleWorkspaceStacks(
       emitActivityEntry({
         source: 'cloister',
         level: 'info',
+        audience: 'diagnostic',
         issueId,
         message: `[deacon] reaped idle workspace stack for ${issueId} — ${targets.length} container(s) stopped, dev attach target preserved`,
       });

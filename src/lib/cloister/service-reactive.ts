@@ -219,7 +219,7 @@ export async function onIssueStateChange(issueId: string, newState: string): Pro
   if (await isIssueClosed(normalizedIssueId)) {
     const message = `${normalizedIssueId}: skipping ${role} dispatch — issue is closed`;
     console.log(`[cloister] ${message}`);
-    emitActivityEntry({ source: 'cloister', level: 'info', message, issueId: normalizedIssueId });
+    emitActivityEntry({ source: 'cloister', level: 'info', audience: 'diagnostic', message, issueId: normalizedIssueId });
     return;
   }
 
@@ -235,7 +235,7 @@ export async function onIssueStateChange(issueId: string, newState: string): Pro
   if (mergedGuard.skip) {
     const message = `${normalizedIssueId}: skipping ${role} dispatch — ${mergedGuard.reason}`;
     console.log(`[cloister] ${message}`);
-    emitActivityEntry({ source: 'cloister', level: 'info', message, issueId: normalizedIssueId });
+    emitActivityEntry({ source: 'cloister', level: 'info', audience: 'diagnostic', message, issueId: normalizedIssueId });
     return;
   }
 
@@ -246,7 +246,7 @@ export async function onIssueStateChange(issueId: string, newState: string): Pro
   if (await activeRoleRunExists(normalizedIssueId, role, workspace ?? undefined)) {
     const message = `${normalizedIssueId}: ${role} role already active; skipping lifecycle spawn`;
     console.log(`[cloister] ${message}`);
-    emitActivityEntry({ source: 'cloister', level: 'info', message, issueId: normalizedIssueId });
+    emitActivityEntry({ source: 'cloister', level: 'info', audience: 'diagnostic', message, issueId: normalizedIssueId });
     return;
   }
 
@@ -263,7 +263,7 @@ export async function onIssueStateChange(issueId: string, newState: string): Pro
   if (close.outcome === 'closed') {
     const message = `${normalizedIssueId}: killed stale ${role} session ${roleSessionId} before re-dispatch`;
     console.log(`[cloister] ${message}`);
-    emitActivityEntry({ source: 'cloister', level: 'info', message, issueId: normalizedIssueId });
+    emitActivityEntry({ source: 'cloister', level: 'info', audience: 'diagnostic', message, issueId: normalizedIssueId });
   } else if (close.outcome === 'failed') {
     console.error(`[cloister] failed to kill stale session ${roleSessionId}: ${close.reason}`);
   }
@@ -273,7 +273,7 @@ export async function onIssueStateChange(issueId: string, newState: string): Pro
       if (!workspace) {
         const failure = `${normalizedIssueId}: cannot dispatch review role — no workspace or project resolved`;
         console.error(`[cloister] ${failure}`);
-        emitActivityEntry({ source: 'cloister', level: 'error', message: failure, issueId: normalizedIssueId });
+        emitActivityEntry({ source: 'cloister', level: 'error', audience: 'feed', message: failure, issueId: normalizedIssueId });
         return;
       }
       const branch = `feature/${normalizedIssueId.toLowerCase()}`;
@@ -281,7 +281,7 @@ export async function onIssueStateChange(issueId: string, newState: string): Pro
       const result = await Effect.runPromise(spawnReviewRoleForIssue({ issueId: normalizedIssueId, workspace, branch }));
       const message = `${normalizedIssueId}: review role dispatched from lifecycle state '${newState}' (${result.message})`;
       console.log(`[cloister] ${message}`);
-      emitActivityEntry({ source: 'cloister', level: result.success ? 'info' : 'error', message, issueId: normalizedIssueId });
+      emitActivityEntry({ source: 'cloister', level: result.success ? 'info' : 'error', audience: 'timeline', message, issueId: normalizedIssueId });
       return;
     }
 
@@ -291,7 +291,7 @@ export async function onIssueStateChange(issueId: string, newState: string): Pro
       await Effect.runPromise(dispatchTestAgentAndNotify(normalizedIssueId, workspace ?? undefined, branch));
       const message = `${normalizedIssueId}: test role dispatched from lifecycle state '${newState}'`;
       console.log(`[cloister] ${message}`);
-      emitActivityEntry({ source: 'cloister', level: 'info', message, issueId: normalizedIssueId });
+      emitActivityEntry({ source: 'cloister', level: 'info', audience: 'timeline', message, issueId: normalizedIssueId });
       return;
     }
 
@@ -307,7 +307,7 @@ export async function onIssueStateChange(issueId: string, newState: string): Pro
         // increment a recovery-trip counter on the record so a later patrol
         // could decide when to raise needs-you; the counter and the patrol are
         // both gone.
-        emitActivityEntry({ source: 'cloister', level: 'warn', message, issueId: normalizedIssueId });
+        emitActivityEntry({ source: 'cloister', level: 'warn', audience: 'timeline', message, issueId: normalizedIssueId });
         return;
       }
       const run = await spawnRun(normalizedIssueId, 'plan', {
@@ -317,7 +317,7 @@ export async function onIssueStateChange(issueId: string, newState: string): Pro
       });
       const message = `${normalizedIssueId}: ${role} role started from lifecycle state '${newState}' as ${run.id}`;
       console.log(`[cloister] ${message}`);
-      emitActivityEntry({ source: 'cloister', level: 'info', message, issueId: normalizedIssueId });
+      emitActivityEntry({ source: 'cloister', level: 'info', audience: 'timeline', message, issueId: normalizedIssueId });
       return;
     }
 
@@ -329,7 +329,7 @@ export async function onIssueStateChange(issueId: string, newState: string): Pro
       if (!decision.allow) {
         const message = `${normalizedIssueId}: ${decision.reason}`;
         console.log(`[cloister] ${message}`);
-        emitActivityEntry({ source: 'cloister', level: 'warn', message, issueId: normalizedIssueId });
+        emitActivityEntry({ source: 'cloister', level: 'warn', audience: 'timeline', message, issueId: normalizedIssueId });
         return;
       }
       autoSpawnConsentRequired = decision.releaseSource === 'planning-consent';
@@ -342,17 +342,17 @@ export async function onIssueStateChange(issueId: string, newState: string): Pro
     });
     const message = `${normalizedIssueId}: ${role} role started from lifecycle state '${newState}' as ${run.id}`;
     console.log(`[cloister] ${message}`);
-    emitActivityEntry({ source: 'cloister', level: 'info', message, issueId: normalizedIssueId });
+    emitActivityEntry({ source: 'cloister', level: 'info', audience: 'timeline', message, issueId: normalizedIssueId });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (message.includes('already running')) {
       const skipMessage = `${normalizedIssueId}: ${role} role already running; skipping lifecycle spawn`;
       console.log(`[cloister] ${skipMessage}`);
-      emitActivityEntry({ source: 'cloister', level: 'info', message: skipMessage, issueId: normalizedIssueId });
+      emitActivityEntry({ source: 'cloister', level: 'info', audience: 'diagnostic', message: skipMessage, issueId: normalizedIssueId });
       return;
     }
     console.error(`[cloister] Failed to start ${role} role for ${normalizedIssueId}:`, error);
-    emitActivityEntry({ source: 'cloister', level: 'error', message: `${normalizedIssueId}: failed to start ${role} role: ${message}`, issueId: normalizedIssueId });
+    emitActivityEntry({ source: 'cloister', level: 'error', audience: 'feed', message: `${normalizedIssueId}: failed to start ${role} role: ${message}`, issueId: normalizedIssueId });
   }
 }
 

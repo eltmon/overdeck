@@ -146,6 +146,7 @@ export async function suspendPatrol(name: string, reason: string, now: Date = ne
     id: `patrol-budget-exceeded:${name}:${day}`,
     source: 'cloister',
     level: 'error',
+    audience: 'feed',
     message: `Patrol ${name} suspended for the rest of ${day}: ${reason}`,
     details: `Patrol ${name} exceeded its per-day action budget and will not run again until the next UTC day. ` +
       `Investigate why it is firing this heavily, or raise its budget via patrolBudgets.overrides in cloister.toml.`,

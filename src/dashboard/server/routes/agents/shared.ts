@@ -207,6 +207,7 @@ function emitStartAgentPhase(
   emitActivityEntry({
     source: 'start-agent',
     level: status === 'failure' ? 'error' : status === 'skipped' ? 'warn' : 'info',
+    audience: 'diagnostic',
     message: `start-agent.phase=${phase}`,
     issueId: issueId.toUpperCase(),
     details: JSON.stringify({ issueId: issueId.toUpperCase(), timestamp, phase, status, reason, ...details }),

@@ -716,6 +716,7 @@ export async function recordStartupSessionExit(state: AgentState, issueId: strin
   emitActivityEntry({
     source,
     level: 'error',
+    audience: 'feed',
     message: `${state.id}: session exited before kickoff could be delivered`,
     issueId,
   });

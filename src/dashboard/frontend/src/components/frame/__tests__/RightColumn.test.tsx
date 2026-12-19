@@ -8,20 +8,10 @@ import {
 } from '../RightColumn';
 import { ALL_PROJECTS_KEY, NO_PROJECT_KEY } from '../../CommandDeck/projectsData';
 
-const scope = vi.hoisted(() => vi.fn(() => ({ projectIssueIds: ['PAN-1'], projectConvIdSet: new Set([42]) })));
-vi.mock('../deck/useProjectScope', () => ({ useProjectScope: scope }));
 vi.mock('../../sessionFeed/SessionFeedSidebar', () => ({
-  SessionFeedSidebar: (props: {
-    embedded: boolean; scopeSwitcher: boolean; onClose: () => void;
-    projectScopeAvailable: boolean; projectIssueIds?: string[]; projectConversationIds?: Set<number>;
-    onSelect?: unknown;
-  }) => <div data-testid="feed-props"
-    data-embedded={String(props.embedded)} data-switcher={String(props.scopeSwitcher)}
-    data-project={String(props.projectScopeAvailable)}
-    data-issues={props.projectIssueIds?.join(',') ?? ''}
-    data-conversations={[...(props.projectConversationIds ?? [])].join(',')}
-    data-select-override={String(props.onSelect !== undefined)}
-  ><button onClick={props.onClose}>Close activity feed</button></div>,
+  SessionFeedSidebar: (props: { selectedProjectKey: string | null; onClose: () => void }) => (
+    <div data-testid="feed-props" data-project={String(props.selectedProjectKey)}><button onClick={props.onClose}>Close activity feed</button></div>
+  ),
 }));
 
 let narrow = false;
@@ -45,7 +35,6 @@ function drag(from: number, to: number) {
 beforeEach(() => {
   narrow = false;
   listeners.clear();
-  scope.mockClear();
   localStorage.removeItem(SESSION_FEED_SIDEBAR_WIDTH_STORAGE_KEY);
   localStorage.removeItem(SESSION_FEED_SIDEBAR_OPEN_STORAGE_KEY);
   vi.stubGlobal('matchMedia', () => media);
@@ -76,20 +65,12 @@ describe('readSessionFeedSidebarOpen (PAN-6648)', () => {
 });
 
 describe('RightColumn', () => {
-  it('passes the same project scope as ActivityFeedTab and keeps feed navigation default', () => {
+  it('hands the selected project to the same feed the Activity page mounts', () => {
     const { rerender } = render(<RightColumn selectedProjectKey="overdeck" onClose={vi.fn()} />);
-    expect(scope).toHaveBeenCalledWith('overdeck');
-    const feed = screen.getByTestId('feed-props');
-    expect(feed).toHaveAttribute('data-embedded', 'true');
-    expect(feed).toHaveAttribute('data-switcher', 'true');
-    expect(feed).toHaveAttribute('data-project', 'true');
-    expect(feed).toHaveAttribute('data-issues', 'PAN-1');
-    expect(feed).toHaveAttribute('data-conversations', '42');
-    expect(feed).toHaveAttribute('data-select-override', 'false');
+    expect(screen.getByTestId('feed-props')).toHaveAttribute('data-project', 'overdeck');
     for (const key of [null, NO_PROJECT_KEY, ALL_PROJECTS_KEY]) {
       rerender(<RightColumn selectedProjectKey={key} onClose={vi.fn()} />);
-      expect(screen.getByTestId('feed-props')).toHaveAttribute('data-project', 'false');
-      expect(screen.getByTestId('feed-props')).toHaveAttribute('data-issues', '');
+      expect(screen.getByTestId('feed-props')).toHaveAttribute('data-project', String(key));
     }
   });
 

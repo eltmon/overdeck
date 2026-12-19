@@ -312,6 +312,7 @@ describe('reactive Cloister scheduler', () => {
     expect(emitActivityEntry).toHaveBeenCalledWith({
       source: 'cloister',
       level: 'warn',
+      audience: 'timeline',
       message: expect.stringContaining(refusalText),
       issueId: 'PAN-503',
     });
@@ -357,6 +358,7 @@ describe('reactive Cloister scheduler', () => {
     expect(emitActivityEntry).toHaveBeenCalledWith({
       source: 'cloister',
       level: 'warn',
+      audience: 'timeline',
       message,
       issueId: 'PAN-503',
     });

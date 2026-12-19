@@ -93,7 +93,7 @@ External subscribers may only depend on events in the **public catalog**. Events
 
 | Type                             | Purpose                                      | Replayable | Payload highlights |
 |----------------------------------|----------------------------------------------|------------|--------------------|
-| `activity.entry`                 | Human-readable activity log line             | yes        | `source`, `level`, `message`, `details?`, `issueId?` |
+| `activity.entry`                 | Human-readable activity log line             | yes        | `source`, `level`, `message`, `audience?` (`feed`, `timeline` or `diagnostic`; PAN-6732), `details?`, `issueId?` |
 | `activity.updated`               | Legacy aggregate activity event              | yes        | `events[]` (deprecated — prefer `activity.entry`) |
 | `agent.started`                  | Agent lifecycle: started                     | yes        | `agentId`, `issueId` |
 | `agent.stopped`                  | Agent lifecycle: stopped                     | yes        | `agentId`, `reason` |

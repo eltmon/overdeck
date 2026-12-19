@@ -301,7 +301,7 @@ describe('an approval that expires unapproved (PAN-6236 FR-7)', () => {
     await vi.advanceTimersByTimeAsync(TTL);
     expect(emitActivityEntry).toHaveBeenCalledTimes(1);
     const entry = emitActivityEntry.mock.calls[0]![0] as { level: string; message: string; details: string };
-    expect(entry.level).toBe('warn');
+    expect(entry).toMatchObject({ level: 'warn', audience: 'diagnostic' });
     expect(entry.message).toBe('MCP sign-in from Cursor (Grok Bot registers as Cursor) expired unapproved');
     expect(entry.message).not.toContain(outcome.approvalCode);
     expect(JSON.parse(entry.details)).toEqual({ clientId, redirectHost: '127.0.0.1:8123' });
@@ -611,7 +611,8 @@ describe('sign-in change events (PAN-6731)', () => {
     serviceModule.emitSignInChangeEntry({ kind: 'ended', reason: 'access-token-revoked', clientId: CLIENT_C, clientName: 'Claude Desktop' });
 
     expect(emitActivityEntry).toHaveBeenCalledTimes(7);
-    const entries = emitActivityEntry.mock.calls.map(([entry]) => entry as { level: string; message: string; details: string });
+    const entries = emitActivityEntry.mock.calls.map(([entry]) => entry as { level: string; audience: string; message: string; details: string });
+    expect(entries.every((entry) => entry.audience === 'feed')).toBe(true);
     expect(entries[0]).toMatchObject({ level: 'info', message: 'MCP sign-in granted to Claude Desktop (level operate)', details: JSON.stringify({ clientId: CLIENT_A, level: 'operate' }) });
     expect(entries[1]).toMatchObject({ level: 'info', message: 'MCP sign-in issued for xAI (level message)' });
     expect(entries[2]).toMatchObject({ level: 'info', message: 'MCP sign-in for Claude Desktop revoked' });

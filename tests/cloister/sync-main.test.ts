@@ -15,6 +15,12 @@ const spawnRunMock = vi.hoisted(() => vi.fn());
 // PAN-6702: git runs with the registered git dir's environment; exec is mocked, so any env serves.
 vi.mock('../../src/lib/git/trusted-git-env.js', () => ({ workspaceRootGitEnv: async () => ({ ...process.env }) }));
 
+const activityRows = vi.hoisted(() => [] as Array<{ level: string; audience: string; issueId?: string; message: string }>);
+vi.mock('../../src/lib/activity-logger.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/lib/activity-logger.js')>()),
+  emitActivityEntry: (row: (typeof activityRows)[number]) => { activityRows.push(row); },
+}));
+
 vi.mock('../../src/lib/cloister/specialists.js', () => ({
   getTmuxSessionName: vi.fn((name: string, projectKey?: string) =>
     projectKey ? `specialist-${projectKey}-${name}` : `specialist-${name}`
@@ -194,6 +200,7 @@ describe('syncMainIntoWorkspace', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     operationHeads.clear();
+    activityRows.length = 0;
     (cleanupStaleLocks as any).mockResolvedValue({ found: [], removed: [], errors: [] });
   });
 
@@ -398,6 +405,11 @@ describe('syncMainIntoWorkspace', () => {
       expect(result.conflictFiles).toContain('src/foo.ts');
       expect(result.reason).toMatch(/conflict/i);
       expect(mergeAbortCalled).toBe(true);
+      // PAN-6732: a sync that stopped is a warning on the issue's timeline, not a success row without an issue.
+      expect(activityRows.at(-1)).toMatchObject({
+        level: 'warn', audience: 'timeline', issueId: ISSUE_ID, message: '1 conflict(s) in PAN-242: src/foo.ts',
+      });
+      expect(activityRows.every((row) => row.issueId === ISSUE_ID)).toBe(true);
     });
   });
 

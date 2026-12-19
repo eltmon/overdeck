@@ -697,6 +697,7 @@ describe('completePlanningArtifacts', () => {
       expect(emitActivity).toHaveBeenCalledWith(expect.objectContaining({
         source: 'plan',
         level: 'warn',
+        audience: 'timeline',
         issueId: 'PAN-4155',
         message: expect.stringContaining('deferred by spawn guardrails'),
       }));
@@ -729,6 +730,7 @@ describe('completePlanningArtifacts', () => {
       expect(emitActivity).toHaveBeenCalledWith(expect.objectContaining({
         source: 'plan',
         level: 'warn',
+        audience: 'feed', // nothing retries until the operator unfreezes it
         issueId: 'PAN-4155',
         message: expect.stringMatching(/held while the Deacon is frozen.*pan start PAN-4155/),
       }));
@@ -821,7 +823,7 @@ describe('completePlanningArtifacts', () => {
   // the event plus the operator-visible activity line.
   it('records a refused auto-handoff as a planning failure event', async () => {
     const append = vi.fn(() => Effect.succeed(undefined));
-    const emitActivity = vi.fn();
+    const emitFailure = vi.fn(async () => true);
 
     await expect(recordPlanningAutoHandoffFailure({
       issueId: 'PAN-2860',
@@ -832,7 +834,7 @@ describe('completePlanningArtifacts', () => {
       },
       eventStore: { append },
       now: () => '2026-07-17T00:00:00.000Z',
-      emitActivity,
+      emitFailure,
     })).resolves.toBe('Workspace has uncommitted changes');
 
     expect(append).toHaveBeenCalledWith({
@@ -846,9 +848,9 @@ describe('completePlanningArtifacts', () => {
         workAgentError: 'Workspace has uncommitted changes',
       },
     });
-    expect(emitActivity).toHaveBeenCalledWith(expect.objectContaining({
-      source: 'plan',
-      level: 'error',
+    // PAN-6732: one pinned final failure (level error) under a deterministic id.
+    expect(emitFailure).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      operation: 'agent-start',
       issueId: 'PAN-2860',
       message: expect.stringContaining('work-agent startup failed'),
     }));

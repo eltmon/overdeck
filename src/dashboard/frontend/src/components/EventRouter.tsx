@@ -29,7 +29,7 @@ import { useEffect, useRef } from 'react'
 import { useDashboardStore } from '../lib/store'
 import { createRecoveryCoordinator, type RecoveryCoordinator } from '../lib/recoveryCoordinator'
 import { getTransport, resetTransport, type PanRpcProtocolClient } from '../lib/wsTransport'
-import type { DomainEvent, DashboardSnapshot, ReplayEventsResult } from '@overdeck/contracts'
+import type { ActivityFeedResponse, DomainEvent, DashboardSnapshot, ReplayEventsResult } from '@overdeck/contracts'
 import { WS_METHODS } from '@overdeck/contracts'
 import { Stream } from 'effect'
 import { isNativeShell } from '../lib/nativeShell'
@@ -76,6 +76,7 @@ export function EventRouter() {
   const syncSnapshot = useDashboardStore((s) => s.syncSnapshot)
   const applyEvents = useDashboardStore((s) => s.applyEvents)
   const seedRecentActivity = useDashboardStore((s) => s.seedRecentActivity)
+  const seedActivityFeed = useDashboardStore((s) => s.seedActivityFeed)
   const recovery = useRef<RecoveryCoordinator | null>(null)
   const pendingBatch = useRef<SequencedDomainEvent[]>([])
   const flushScheduled = useRef(false)
@@ -258,6 +259,19 @@ export function EventRouter() {
       }
     }
 
+    // PAN-6732: the feed is folded on the server; live changes arrive as activity.feed_row.
+    async function seedActivityFeedFromApi() {
+      try {
+        const before = useDashboardStore.getState().activityFeedByKey
+        const res = await fetch('/api/activity/feed')
+        if (!res.ok) return
+        const body = (await res.json()) as Partial<ActivityFeedResponse> | null
+        if (Array.isArray(body?.rows)) seedActivityFeed(body.rows, before)
+      } catch {
+        // Non-fatal — live events still stream in over the WS.
+      }
+    }
+
     // ── Bootstrap: fetch initial snapshot ───────────────────────────────────
     function bootstrap(): Promise<boolean | null> {
       if (bootstrapPromise) return bootstrapPromise
@@ -291,6 +305,7 @@ export function EventRouter() {
           // Snapshot carries recent activity now; keep the HTTP backfill as a
           // non-fatal compatibility path for older cached/server payloads.
           void seedRecentActivityFromApi()
+          void seedActivityFeedFromApi()
           bootstrapComplete = true
           stopFallbackPoller()
           connection.setServerReachable(true)
@@ -501,7 +516,7 @@ export function EventRouter() {
       stopSettleTimer()
       unsubscribe?.()
     }
-  }, [syncSnapshot, applyEvents, seedRecentActivity])
+  }, [syncSnapshot, applyEvents, seedRecentActivity, seedActivityFeed])
 
   return null
 }

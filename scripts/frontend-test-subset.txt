@@ -139,6 +139,10 @@ src/components/Stage/panes/browser/passwords/__tests__/BrowserPasswordFillDropdo
 src/components/Stage/panes/browser/passwords/__tests__/BrowserPasswordSavePrompt.test.tsx
 src/components/Stage/panes/browser/passwords/__tests__/SystemPasswordDialog.test.tsx
 src/components/__tests__/ActivityFeedTab.test.tsx
+src/components/activityFeed/__tests__/ActivityFeed.test.tsx
+src/components/activityFeed/__tests__/ActivityFeed.unknownShape.test.tsx
+src/components/activityFeed/__tests__/feedText.test.ts
+src/components/activityFeed/__tests__/needsYou.test.ts
 src/components/arch-map/__tests__/ArchMapBoxPanel.test.tsx
 src/components/arch-map/__tests__/ArchMapCanvas.test.tsx
 src/components/arch-map/__tests__/ArchMapLinkHost.test.tsx
@@ -597,6 +601,7 @@ src/components/deft/queries.test.ts
 src/components/drawer/DrawerAgentSession.test.tsx
 src/components/drawer/IssueDrawer.test.tsx
 src/components/drawer/IssueDrawer.tracker-fallback.test.tsx
+src/components/drawer/__tests__/useDrawerData-timeline.test.tsx
 src/components/drawer/deriveNoAgentPrNotice.test.ts
 src/components/drawer/useDrawerData.absent-issue.test.tsx
 src/components/drawer/useDrawerData.task-status.test.tsx
@@ -818,15 +823,10 @@ src/components/resources/Sections.test.tsx
 src/components/resources/VitalsStrip.test.tsx
 src/components/review/__tests__/BranchReviewPage.test.tsx
 src/components/search/SearchModal.test.tsx
-src/components/sessionFeed/__tests__/ActivityFeedCard.test.tsx
-src/components/sessionFeed/__tests__/BucketSection.test.tsx
 src/components/sessionFeed/__tests__/ConversationFeedCard.test.tsx
 src/components/sessionFeed/__tests__/GauntletRunFeedCard.test.tsx
-src/components/sessionFeed/__tests__/SessionFeedSidebar.test.tsx
 src/components/sessionFeed/__tests__/gauntletRunEntries.test.ts
-src/components/sessionFeed/__tests__/useActivityEntryFeed.test.ts
 src/components/sessionFeed/__tests__/useConversationFeed.test.ts
-src/components/sessionFeed/__tests__/useMergedFeed.test.ts
 src/components/shared/ContextMenu.test.tsx
 src/components/shared/ModelPicker/ModelPicker.render.test.tsx
 src/components/shared/ModelPicker/__tests__/harnessRows.test.ts

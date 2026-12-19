@@ -16,7 +16,7 @@ import { countPendingAskUserQuestionsForAgent } from '../agent-enrichment.js';
 import { getAgentState } from '../agents.js';
 import { planningHandoffStartedBy } from '../agents/provenance.js';
 import { AUTOMATIC_SPAWN_GUARDRAIL_ACKNOWLEDGEMENT } from '../agents/spawn-guardrail-kinds.js';
-import { emitActivityEntry, emitActivityTts } from '../activity-logger.js';
+import { emitActivityEntry, emitActivityTts, emitFinalFailure } from '../activity-logger.js';
 import { appendPipelineEntry } from '../cloister/pipeline-journal.js';
 import {
   deferredHandoffCause,
@@ -159,6 +159,7 @@ function emitCompletePlanningPhase(
   emitActivityEntry({
     source: 'complete-planning',
     level: status === 'failure' ? 'error' : status === 'skipped' ? 'warn' : 'info',
+    audience: 'diagnostic',
     message: `complete-planning.phase=${phase}`,
     issueId: issueId.toUpperCase(),
     details: JSON.stringify({ issueId: issueId.toUpperCase(), timestamp, phase, status, reason, ...details }),
@@ -276,12 +277,20 @@ export function resolveCompletePlanningTerminalStatus(
   return autoSpawnRequested && autoSpawnResult?.workAgentSpawned !== true ? 'failure' : 'success';
 }
 
+/**
+ * The auto-start was refused in a way no wait fixes: nothing retries it, so this is the one final
+ * failure complete-planning records (PAN-6732 FR-8). The plan is done and the start failed, so the
+ * operation is `agent-start`. A gate failure before it (`prdGate`, the quality
+ * lint) goes back to the planner, which fixes the plan and finalizes again. No recovery row is needed:
+ * the next completion journals `planning.finalized` and a work-agent start emits `agent.created`, and
+ * either one clears the failure from the feed.
+ */
 export async function recordPlanningAutoHandoffFailure(options: {
   issueId: string;
   result: CompletePlanningAutoSpawnResult;
   eventStore: any;
   now?: () => string;
-  emitActivity?: typeof emitActivityEntry;
+  emitFailure?: typeof emitFinalFailure;
 }): Promise<string> {
   const skipReason = options.result.workAgentSkipReason ?? 'spawn-failed';
   const error = options.result.workAgentError ?? `Work agent startup failed: ${skipReason}`;
@@ -303,9 +312,8 @@ export async function recordPlanningAutoHandoffFailure(options: {
       ...details,
     },
   }));
-  (options.emitActivity ?? emitActivityEntry)({
-    source: 'plan',
-    level: 'error',
+  await (options.emitFailure ?? emitFinalFailure)({
+    operation: 'agent-start',
     message: `${options.issueId} planning complete, but work-agent startup failed: ${error}`,
     issueId: options.issueId,
     details: JSON.stringify(details),
@@ -814,6 +822,7 @@ export async function completePlanningForIssue(options: {
       emitActivityEntry({
         source: 'plan',
         level: 'info',
+        audience: 'timeline',
         message: `${id} planning complete — ${awaitsOperator ? 'waiting for an operator to start work' : 'a work agent is already running'}`,
         issueId: id,
       });
@@ -845,6 +854,7 @@ export async function completePlanningForIssue(options: {
       emitActivityEntry({
         source: 'plan',
         level: 'info',
+        audience: 'timeline',
         message: autoSpawnResult?.workAgentSpawned
           ? `${id} planning complete — work-agent startup accepted`
           : `${id} planning complete — ready for work`,

@@ -70,7 +70,7 @@
  */
 import { uptime } from 'node:os';
 
-import { emitActivityEntry } from '../activity-logger.js';
+import { emitActivityEntry, type EmitActivityOptions } from '../activity-logger.js';
 import { isAlive } from '../agents/liveness.js';
 import { deliverAgentMessage } from '../agents/delivery.js';
 import { isNoResumeValueEnabled } from '../boot-no-resume.js';
@@ -112,6 +112,9 @@ export type FlywheelResumeOutcome =
   | { kind: 'refused'; reason: string }
   | { kind: 'failed'; reason: string };
 
+/** Where the activity row shows, and the id that lets a later row replace it. */
+export type FlywheelLogRow = Pick<EmitActivityOptions, 'id' | 'audience' | 'needsYou'>;
+
 export interface FlywheelWatchdogDeps {
   readRun: () => Promise<Pick<FlywheelRunRead, 'conv' | 'run'>>;
   /** Null when the transcript cannot be found or read. */
@@ -127,7 +130,7 @@ export interface FlywheelWatchdogDeps {
   /** When this host booted, in epoch ms. */
   bootTimeMs: () => number;
   /** The dashboard activity feed. */
-  log: (message: string, level: 'info' | 'warn') => void;
+  log: (message: string, level: 'info' | 'warn', row: FlywheelLogRow) => void;
   now: () => number;
 }
 
@@ -230,7 +233,7 @@ const defaultDeps: FlywheelWatchdogDeps = {
   isNoResumeBoot: () => isNoResumeValueEnabled(process.env.OVERDECK_NO_RESUME),
   isDraining: isShutdownDrainingSync,
   bootTimeMs: defaultBootTimeMs,
-  log: (message, level) => emitActivityEntry({ source: 'cloister', level, message, link: '/flywheel' }),
+  log: (message, level, row) => emitActivityEntry({ source: 'cloister', level, message, link: '/flywheel', ...row }),
   now: () => Date.now(),
 };
 
@@ -244,12 +247,16 @@ let resumeAttempts = 0;
 let lastResumeAttemptAt: number | null = null;
 /** A resume succeeded, was refused, or ran out of attempts: no more this process. */
 let resumeSettled = false;
+/** The operator was told the resume gave up; cleared when the loop runs again. */
+let resumeAlertOpen = false;
+const RESUME_ACTIVITY_ID = 'flywheel-resume';
 
 export function __resetFlywheelWatchdogStateForTests(): void {
   lastNudge = null;
   resumeAttempts = 0;
   lastResumeAttemptAt = null;
   resumeSettled = false;
+  resumeAlertOpen = false;
   bootTimeCache = null;
 }
 
@@ -268,6 +275,10 @@ export async function watchFlywheelLoop(overrides: Partial<FlywheelWatchdogDeps>
     if (deps.isDraining()) return [];
     const { conv, run } = await deps.readRun();
     if (!conv) return [];
+    if (run === 'running' && resumeAlertOpen) {
+      resumeAlertOpen = false;
+      deps.log('Flywheel loop is running again', 'info', { id: RESUME_ACTIVITY_ID, audience: 'diagnostic' });
+    }
     if (run === 'running') return await nudgeIfStalled(conv, deps);
     if (run === 'paused') return await resumeIfRebooted(conv, deps);
     return [];
@@ -291,16 +302,18 @@ async function nudgeIfStalled(conv: LegacyConversation, deps: FlywheelWatchdogDe
 
   // Stamp before delivering, so a failing delivery is not retried every minute.
   lastNudge = { tickAt: tick.at, at: now };
+  // One id per stall: a later nudge that lands takes the failure out of the feed.
+  const nudgeId = `flywheel-nudge:${tick.at}`;
   const minutes = Math.floor(ageMs / 60_000);
   try {
     await deps.nudge();
   } catch (err) {
     const line = `${ROUTINE}: could not deliver ${FLYWHEEL_SKILL_COMMAND} to ${conv.tmuxSession} after tick ${tick.tick} went ${minutes} min stale — ${err instanceof Error ? err.message : String(err)}`;
-    deps.log(`Flywheel watchdog: ${line}`, 'warn');
+    deps.log(`Flywheel watchdog: ${line}`, 'warn', { id: nudgeId, audience: 'feed' });
     return [line];
   }
   const line = `${ROUTINE}: sent ${FLYWHEEL_SKILL_COMMAND} to ${conv.tmuxSession} — the loop was idle and its last tick (${tick.tick}) was ${minutes} min old`;
-  deps.log(`Flywheel watchdog restarted the loop: its last tick (${tick.tick}) was ${minutes} min old and the conversation was idle, so it sent ${FLYWHEEL_SKILL_COMMAND}`, 'info');
+  deps.log(`Flywheel watchdog restarted the loop: its last tick (${tick.tick}) was ${minutes} min old and the conversation was idle, so it sent ${FLYWHEEL_SKILL_COMMAND}`, 'info', { id: nudgeId, audience: 'diagnostic' });
   return [line];
 }
 
@@ -327,7 +340,7 @@ async function resumeIfRebooted(conv: LegacyConversation, deps: FlywheelWatchdog
   switch (outcome.kind) {
     case 'resumed': {
       resumeSettled = true;
-      deps.log('Flywheel watchdog resumed the loop: it was running when the host rebooted', 'info');
+      deps.log('Flywheel watchdog resumed the loop: it was running when the host rebooted', 'info', { id: RESUME_ACTIVITY_ID, audience: 'diagnostic' });
       return [`${ROUTINE}: resumed ${conv.tmuxSession} after the host reboot`];
     }
     case 'already-running':
@@ -339,13 +352,20 @@ async function resumeIfRebooted(conv: LegacyConversation, deps: FlywheelWatchdog
     }
     case 'failed': {
       const last = resumeAttempts >= FLYWHEEL_RESUME_MAX_ATTEMPTS;
-      if (last) resumeSettled = true;
+      if (last) {
+        resumeSettled = true;
+        resumeAlertOpen = true;
+      }
       const line = `${ROUTINE}: resume of ${conv.tmuxSession} after the host reboot failed (attempt ${resumeAttempts} of ${FLYWHEEL_RESUME_MAX_ATTEMPTS}) — ${outcome.reason}`;
       deps.log(
         last
           ? `Flywheel watchdog could not resume the loop after the host reboot and stopped trying: ${outcome.reason}. Run pan flywheel resume.`
           : `Flywheel watchdog could not resume the loop after the host reboot (attempt ${resumeAttempts} of ${FLYWHEEL_RESUME_MAX_ATTEMPTS}): ${outcome.reason}`,
         'warn',
+        // An attempt that will be retried is not news.
+        last
+          ? { id: RESUME_ACTIVITY_ID, audience: 'feed', needsYou: true }
+          : { id: RESUME_ACTIVITY_ID, audience: 'diagnostic' },
       );
       return [line];
     }

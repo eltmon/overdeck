@@ -36,6 +36,7 @@ async function installFixtures(page: Page) {
     { key: 'alpha', name: 'Alpha', path: '/fixture/alpha' },
     { key: 'beta', name: 'Beta', path: '/fixture/beta' },
   ] }));
+  await page.route('**/api/activity/feed', (route) => route.fulfill({ json: { rows: [] } }));
   await page.route('**/api/issues/resource-allocated', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/pipeline/membership?project=*', (route) => route.fulfill({ json: {} }));
   await page.route('**/api/session-trees?projects=*', (route) => route.fulfill({ json: { trees: [] } }));
@@ -81,8 +82,11 @@ test('keeps the feed beside a conversation and remembers open state and width', 
   const mainBox = await page.locator('main').boundingBox();
   const feedBox = await column.boundingBox();
   expect(mainBox && feedBox && mainBox.x + mainBox.width <= feedBox.x).toBe(true);
-  await expect(column.getByRole('tab', { name: 'Project' })).toBeVisible();
-  await column.getByRole('tab', { name: 'Global' }).click();
+  // PAN-6732: the feed follows the selected project, so the other project's conversation is not listed.
+  await expect(column.getByRole('button', { name: /Alpha fixture conversation/ })).toBeVisible();
+  await expect(column.getByRole('button', { name: /Beta fixture conversation/ })).toHaveCount(0);
+  await page.evaluate(() => localStorage.setItem('overdeck.ui.lastProjectKey', 'beta'));
+  await page.goto(`${dashboard.baseUrl}/activity`);
   await column.getByRole('button', { name: /Beta fixture conversation/ }).click();
   // PAN-6610 (.pan/drafts/pan-6610.md line 83): a name-based /conv/:name URL is
   // canonicalized to /conv/:id (replace-only) once the deck history writer
@@ -149,6 +153,6 @@ test('uses a viewport-fitting drawer below 900 px and retains the Activity page'
   await page.goto(`${dashboard.baseUrl}/activity`);
   await expect(column).toBeVisible();
   await expect(page.getByTestId('activity-feed-tab')).toBeVisible();
-  await expect(page.getByTestId('activity-feed-tab').getByRole('tablist', { name: 'Awareness scope' })).toBeVisible();
+  await expect(page.getByTestId('activity-feed-tab').getByTestId('activity-feed')).toBeVisible();
   await context.close();
 });

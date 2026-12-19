@@ -134,6 +134,7 @@ export function postStackTeardownEffect(
     activityEmitter({
       source: 'dashboard',
       level: 'info',
+      audience: 'timeline',
       issueId,
       message: `Tore down Docker stack for ${issueId}, freeing ${estimate.ramBytes} RAM bytes and ${estimate.diskBytes} disk bytes.`,
       details: JSON.stringify({

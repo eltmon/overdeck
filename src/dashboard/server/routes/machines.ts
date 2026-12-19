@@ -182,6 +182,7 @@ export async function handleMachinesUnlink(
   emitActivityEntry({
     source: 'dashboard',
     level: 'info',
+    audience: 'feed',
     message: `Unlinked machine "${link.label}"`,
     details: JSON.stringify({ linkId: link.id, environmentId: link.environmentId, peerNotified, ssh, fly, sprite }),
   });
@@ -199,6 +200,7 @@ export async function handleMachinesSelfRevoke(credential: DashboardCredential |
   emitActivityEntry({
     source: 'dashboard',
     level: 'info',
+    audience: 'feed',
     message: `Machine "${revoked?.name.replace(/^machine:/, '') ?? credential.environmentId}" unlinked itself`,
     details: JSON.stringify({ tokenId: credential.tokenId, environmentId: credential.environmentId }),
   });
@@ -215,6 +217,7 @@ export async function handleInboundRevoke(tokenId: string): Promise<HttpServerRe
   emitActivityEntry({
     source: 'dashboard',
     level: 'info',
+    audience: 'feed',
     message: `Removed inbound machine "${target.name.replace(/^machine:/, '')}"`,
     details: JSON.stringify({ tokenId, environmentId: target.environmentId, closedChannels }),
   });
@@ -280,6 +283,7 @@ const linkRoute = HttpRouter.add(
     emitActivityEntry({
       source: 'dashboard',
       level: 'info',
+      audience: 'feed',
       message: `Linked machine "${link.label}"`,
       details: JSON.stringify({ linkId: link.id, environmentId: link.environmentId, access: link.access, bothWays: body.bothWays, route: view.routes[0]?.url ?? null }),
     });
@@ -377,7 +381,7 @@ export async function handleAddRoute(idOrEnvOrLabel: string, bodyText: string): 
   const routes = [...link.routes, { url: parsed.url, kind: classifyHost(parsed.host), source: 'manual' as const, addedAt: new Date().toISOString() }];
   const updated = await setLinkRoutes(link.id, routes);
   statusSource?.updateRoutes?.(link.id, routes);
-  emitActivityEntry({ source: 'dashboard', level: 'info', message: `Added route ${parsed.url} to machine "${link.label}"`, details: JSON.stringify({ linkId: link.id }) });
+  emitActivityEntry({ source: 'dashboard', level: 'info', audience: 'feed', message: `Added route ${parsed.url} to machine "${link.label}"`, details: JSON.stringify({ linkId: link.id }) });
   return jsonResponse(machineLinkView(updated ?? { ...link, routes }, null, statusSource ?? undefined));
 }
 

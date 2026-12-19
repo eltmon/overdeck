@@ -32,6 +32,7 @@ describe('disk-pressure-patrol', () => {
     expect(pruneBuildCache).toHaveBeenCalledOnce();
     expect(emit).toHaveBeenCalledWith(expect.objectContaining({
       level: 'info',
+      audience: 'diagnostic',
       source: 'cloister',
       link: '/resources',
       message: expect.stringContaining('reclaimed 20.0 GiB'),
@@ -71,6 +72,29 @@ describe('disk-pressure-patrol', () => {
     await patrolDiskPressure(deps);
     expect(pruneBuildCache).toHaveBeenCalledTimes(2);
     expect(emit).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps one feed row while the floor is unmet and clears it when space returns (PAN-6732)', async () => {
+    let availableBytes = 4 * GIB;
+    const emit = vi.fn();
+    const deps = {
+      readDiskSpace: async () => ({ availableBytes, totalBytes: 100 * GIB }),
+      pruneBuildCache: vi.fn().mockRejectedValueOnce(new Error('Docker unavailable')).mockResolvedValue(''),
+      emit,
+    };
+
+    await patrolDiskPressure(deps);
+    await vi.advanceTimersByTimeAsync(DISK_PRUNE_RETRY_MS);
+    await patrolDiskPressure(deps);
+    availableBytes = 50 * GIB;
+    await patrolDiskPressure(deps);
+    await patrolDiskPressure(deps);
+
+    expect(emit.mock.calls.map(([row]) => [row.id, row.audience, row.level])).toEqual([
+      ['disk-alert:buildkit-prune', 'feed', 'error'],
+      ['disk-alert:buildkit-prune', 'feed', 'error'],
+      ['disk-alert:buildkit-prune', 'timeline', 'info'],
+    ]);
   });
 
   it('suppresses a concurrent prune while the first one is in flight', async () => {

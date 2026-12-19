@@ -40,6 +40,7 @@ import type {
 } from './memory'
 import type { DomainEvent } from './events'
 import { applyIssueDelta } from './issue-delta'
+import { audienceOf, type FeedRow } from './activity-feed'
 
 // ─── Read model state shape ──────────────────────────────────────────────────
 
@@ -95,7 +96,12 @@ export interface ReadModelState {
   resources: ResourceStats | null
   agentOutputById: Record<string, string[]>
   issuesRaw: unknown[]
+  /** Activity rows a person may read: audience feed and timeline (PAN-6732). */
   recentActivity: unknown[]
+  /** Activity rows for debugging only, apart so that telemetry never evicts news (PAN-6732). */
+  diagnosticActivity: unknown[]
+  /** PAN-6732 — the server's feed rows by key; `composeFeed` turns them into the view. */
+  activityFeedByKey: Record<string, FeedRow>
   detailedActivity: unknown[]
   ttsActivity: unknown[]
   shadowInferenceByIssueId: Record<string, string>
@@ -164,6 +170,8 @@ export const INITIAL_READ_MODEL_STATE: ReadModelState = {
   agentOutputById: {},
   issuesRaw: [],
   recentActivity: [],
+  diagnosticActivity: [],
+  activityFeedByKey: {},
   detailedActivity: [],
   ttsActivity: [],
   shadowInferenceByIssueId: {},
@@ -207,7 +215,8 @@ export const INITIAL_READ_MODEL_STATE: ReadModelState = {
 // ─── Constants ───────────────────────────────────────────────────────────────
 
 const MAX_AGENT_OUTPUT_LINES = 200
-const MAX_ACTIVITY_ENTRIES = 50
+export const MAX_ACTIVITY_ENTRIES = 50
+export const MAX_DIAGNOSTIC_ENTRIES = 300
 const MAX_DETAILED_ENTRIES = 200
 const MAX_TTS_ENTRIES = 50
 const MAX_SESSION_PROGRESS_ENTRIES = 100
@@ -1458,14 +1467,30 @@ export function applyEvent(state: ReadModelState, event: DomainEvent): ReadModel
 
     case 'activity.entry': {
       const entry = event.payload as Record<string, unknown>;
-      const previousEntries = state.recentActivity as Array<Record<string, unknown>>;
-      const previous = previousEntries.find(candidate => candidate.id === entry.id);
-      const newEntry = { ...previous, id: entry.id, timestamp: event.timestamp, ...entry };
-      const updated = [
-        newEntry,
-        ...previousEntries.filter(candidate => candidate.id !== entry.id),
-      ].slice(0, MAX_ACTIVITY_ENTRIES);
-      return { ...state, sequence: Math.max(state.sequence, event.sequence), recentActivity: updated };
+      const recent = state.recentActivity as Array<Record<string, unknown>>;
+      const diagnostic = state.diagnosticActivity as Array<Record<string, unknown>>;
+      const sameId = (candidate: Record<string, unknown>) => candidate.id === entry.id;
+      const previous = recent.find(sameId) ?? diagnostic.find(sameId);
+      const newEntry: Record<string, unknown> = { ...previous, id: entry.id, timestamp: event.timestamp, ...entry };
+      // A same-id row may change audience (a failure that recovers), so it leaves the other slice.
+      const others = (rows: Array<Record<string, unknown>>) => (rows.some(sameId) ? rows.filter(row => !sameId(row)) : rows);
+      const isDiagnostic = audienceOf(newEntry) === 'diagnostic';
+      return {
+        ...state,
+        sequence: Math.max(state.sequence, event.sequence),
+        recentActivity: isDiagnostic ? others(recent) : [newEntry, ...others(recent)].slice(0, MAX_ACTIVITY_ENTRIES),
+        diagnosticActivity: isDiagnostic ? [newEntry, ...others(diagnostic)].slice(0, MAX_DIAGNOSTIC_ENTRIES) : others(diagnostic),
+      };
+    }
+
+    case 'activity.feed_row': {
+      const { key, row } = event.payload as { key: string; row: FeedRow | null };
+      const { [key]: _previous, ...rest } = state.activityFeedByKey;
+      return {
+        ...state,
+        sequence: Math.max(state.sequence, event.sequence),
+        activityFeedByKey: row ? { ...rest, [key]: row } : rest,
+      };
     }
 
     case 'activity.detailed': {

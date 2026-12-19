@@ -24,6 +24,7 @@
  */
 import { existsSync } from 'node:fs';
 
+import type { ActivityAudience } from '@overdeck/contracts';
 import { emitActivityEntryOnce } from '../activity-logger.js';
 import { listWorkspaces } from '../workspaces/resolver.js';
 import type { DeaconTickContext } from './deacon-tick-context.js';
@@ -61,7 +62,7 @@ function dataString(entry: PipelineJournalEntry, key: string): string | undefine
  */
 export async function emitOnce(
   id: string,
-  options: { level: 'info' | 'warn'; message: string; issueId: string; details?: string },
+  options: { level: 'info' | 'warn'; audience: ActivityAudience; needsYou?: boolean; message: string; issueId: string; details?: string },
 ): Promise<boolean> {
   if (settledActivityIds.has(id)) return false;
   const outcome = await emitActivityEntryOnce({ id, source: 'cloister', ...options });
@@ -133,6 +134,7 @@ async function surfaceOne(issueId: string, workspacePath: string, now: number): 
     const check = dataString(deferral, 'failedCheck') ?? 'a gate';
     await emitOnce(`verification-deferred:${issueId}:${deferral.at}`, {
       level: 'warn',
+      audience: 'timeline',
       message: `Verification deferred for ${issueId}: ${check} could not run`,
       issueId,
       details: deferralDetails(issueId, open),
@@ -154,6 +156,8 @@ async function surfaceOne(issueId: string, workspacePath: string, now: number): 
     const cause = String(escalation.data?.['cause'] ?? 'cap');
     const posted = await emitOnce(`verification-deferral-escalated:${issueId}:${deferral.at}:${cause}`, {
       level: 'warn',
+      audience: 'feed',
+      needsYou: true,
       message: `${issueId} needs you: ${verificationDeferralNeedsYouReason(issueId, escalation)}`,
       issueId,
       details: JSON.stringify(escalation.data ?? {}),

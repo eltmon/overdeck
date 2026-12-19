@@ -124,7 +124,7 @@ describe('watchFlywheelLoop (PAN-5667)', () => {
       const lines = await patrol();
       expect(h.nudge).toHaveBeenCalledTimes(1);
       expect(lines[0]).toMatch(/sent \/pan-flywheel to conv-flywheel/);
-      expect(h.log).toHaveBeenCalledWith(expect.stringContaining('restarted the loop'), 'info');
+      expect(h.log).toHaveBeenCalledWith(expect.stringContaining('restarted the loop'), 'info', { id: `flywheel-nudge:${new Date(START).toISOString()}`, audience: 'diagnostic' });
 
       // The next patrols see the same stale tick and stay quiet.
       for (let i = 0; i < 5; i += 1) {
@@ -215,7 +215,7 @@ describe('watchFlywheelLoop (PAN-5667)', () => {
       h.nudge.mockRejectedValueOnce(new Error('herdr refused'));
       const lines = await patrol();
       expect(lines[0]).toMatch(/could not deliver.*herdr refused/);
-      expect(h.log).toHaveBeenCalledWith(expect.stringContaining('herdr refused'), 'warn');
+      expect(h.log).toHaveBeenCalledWith(expect.stringContaining('herdr refused'), 'warn', { id: `flywheel-nudge:${new Date(START - 25 * MIN).toISOString()}`, audience: 'feed' });
       vi.advanceTimersByTime(MIN);
       expect(await patrol()).toEqual([]);
       expect(h.nudge).toHaveBeenCalledTimes(1);
@@ -344,7 +344,15 @@ describe('watchFlywheelLoop (PAN-5667)', () => {
         await patrol();
       }
       expect(h.resume).toHaveBeenCalledTimes(FLYWHEEL_RESUME_MAX_ATTEMPTS);
-      expect(h.log).toHaveBeenLastCalledWith(expect.stringContaining('stopped trying'), 'warn');
+      expect(h.log).toHaveBeenLastCalledWith(
+        expect.stringContaining('stopped trying'), 'warn', { id: 'flywheel-resume', audience: 'feed', needsYou: true },
+      );
+      // PAN-6732: an attempt that is retried is not news, and the loop running again unpins the give-up.
+      expect(h.log.mock.calls.slice(0, -1).map(([, , row]) => row))
+        .toEqual(Array(FLYWHEEL_RESUME_MAX_ATTEMPTS - 1).fill({ id: 'flywheel-resume', audience: 'diagnostic' }));
+      h.set({ run: 'running', transcript: null });
+      await patrol();
+      expect(h.log).toHaveBeenLastCalledWith('Flywheel loop is running again', 'info', { id: 'flywheel-resume', audience: 'diagnostic' });
     });
   });
 });

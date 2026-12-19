@@ -149,7 +149,7 @@ describe('ConversationFeedCard', () => {
       />,
     );
 
-    const time = screen.getByText('started 5m ago') as HTMLTimeElement;
+    const time = screen.getByText('5m') as HTMLTimeElement;
     expect(time.tagName).toBe('TIME');
     expect(time.dateTime).toBe('2026-05-23T01:00:00.000Z');
   });
@@ -185,7 +185,7 @@ describe('ConversationFeedCard', () => {
   it.each([
     ['active', 'bg-info'],
     ['waiting', 'bg-warning'],
-    ['idle', 'bg-muted-foreground/60'],
+    ['idle', 'bg-state-waiting'],
   ] as const)('colors the status dot for agentState %s with %s — PAN-4301 FR-5', (agentState, token) => {
     render(<ConversationFeedCard entry={entry({ agentState })} onSelect={vi.fn()} now={new Date('2026-05-23T01:05:00.000Z')} />);
 
@@ -203,8 +203,8 @@ describe('ConversationFeedCard', () => {
       />,
     );
 
-    const time = screen.getByText(/^ended /) as HTMLTimeElement;
-    expect(time.textContent).toBe('ended 15m ago');
+    expect(screen.getByTestId('feed-badge')).toHaveTextContent('Ended');
+    const time = screen.getByText('15m') as HTMLTimeElement;
     expect(time.dateTime).toBe('2026-05-23T00:50:00.000Z');
   });
 });

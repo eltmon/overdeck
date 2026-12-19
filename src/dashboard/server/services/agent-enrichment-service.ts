@@ -316,7 +316,10 @@ async function pollOnce(state: EnrichmentServiceState): Promise<void> {
       if (!state.peer && isAwaitingInputRisingEdge(previousEnrichment, enrichment)) {
         const message = buildAwaitingInputActivityMessage(agentId, issueId, enrichment.pendingInputKinds)
         const source = toRole(agent.role) ?? 'work'
-        emitActivityEntry({ source, level: 'warn', message, issueId })
+        // PAN-6732: a usage limit has its own feed row (usage-limit-hold-sources.ts).
+        const onlyUsageLimit = enrichment.pendingInputKinds.length > 0
+          && enrichment.pendingInputKinds.every((kind) => kind === 'usageLimit')
+        emitActivityEntry({ source, level: 'warn', audience: onlyUsageLimit ? 'diagnostic' : 'timeline', message, issueId })
         emitActivityTts({ utterance: message, priority: 1, issueId, source, eventType: 'awaiting_input' })
       }
 
@@ -387,6 +390,7 @@ async function pollOnce(state: EnrichmentServiceState): Promise<void> {
           emitActivityEntry({
             source: toRole(agentRecord?.role) ?? 'work',
             level: 'info',
+            audience: 'timeline',
             message: buildExpiredQuestionActivityMessage(id, issueId),
             issueId,
           })

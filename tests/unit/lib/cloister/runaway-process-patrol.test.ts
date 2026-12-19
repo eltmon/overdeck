@@ -168,7 +168,7 @@ describe('createRunawayPatrol (PAN-4311 AC-4, AC-5)', () => {
 
     await step(patrol); // group age 60 min
     expect(emitted).toHaveLength(2);
-    expect(emitted[1]).toMatchObject({ level: 'warn' });
+    expect(emitted[1]).toMatchObject({ id: 'runaway-process:500', level: 'warn', audience: 'feed' });
     expect(emitted[1]!.message).toContain('still running after 60 min');
 
     for (let i = 0; i < 10; i += 1) await step(patrol);
@@ -177,7 +177,7 @@ describe('createRunawayPatrol (PAN-4311 AC-4, AC-5)', () => {
     procs.delete(500);
     await step(patrol);
     expect(emitted).toHaveLength(3);
-    expect(emitted[2]).toMatchObject({ level: 'info' });
+    expect(emitted[2]).toMatchObject({ id: 'runaway-process:500', level: 'info', audience: 'timeline' });
     expect(emitted[2]!.message).toContain('exited');
 
     await step(patrol);

@@ -535,6 +535,6 @@ export async function recoverMissingConvoyReviewers(
   const launched = results.filter(r => r.success).length;
   const message = `Convoy recovery for ${normalized}${opts.source ? ` (${opts.source})` : ''}: launched ${launched}/${reviewersToLaunch.length} missing reviewer(s)`;
   console.log(`[review-agent] ${message}`);
-  emitActivityEntry({ source: 'review', level: 'info', message, issueId: normalized });
+  emitActivityEntry({ source: 'review', level: 'info', audience: 'timeline', message, issueId: normalized });
   return { success: launched === reviewersToLaunch.length, message, launched, runId };
 }

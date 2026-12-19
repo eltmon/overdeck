@@ -271,6 +271,7 @@ export function startPlanningForIssue(options: {
     emitActivityEntry({
       source: 'plan',
       level: 'info',
+      audience: 'timeline',
       message: `${id} planning agent starting`,
       issueId: id,
     });

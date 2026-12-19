@@ -430,6 +430,7 @@ export async function runStackReclaimPoll(
   deps.emitActivity({
     source: 'cloister',
     level: 'info',
+    audience: 'timeline',
     issueId: chosen.issueId,
     message: `stack-reclaimed: ${chosen.issueId}`,
     details: reclaimActivityDetails(chosen.issueId, chosen.containers.map((c) => c.name), chosen.memoryBytes, outcome.head, outcome.failed),

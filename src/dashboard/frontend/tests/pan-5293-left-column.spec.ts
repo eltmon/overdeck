@@ -163,7 +163,7 @@ test.describe('PAN-5293 left column checklist', () => {
       await page.getByTestId('sidebar-activity').click();
       await expect(page).toHaveURL(/\/activity/);
       await expect(page.getByTestId('activity-feed-tab')).toBeVisible();
-      await expect(page.getByTestId('activity-feed-tab').getByRole('tablist', { name: 'Awareness scope' })).toBeVisible();
+      await expect(page.getByTestId('activity-feed-tab').getByTestId('activity-feed')).toBeVisible();
     });
 
     await test.step('History toggle → present in the top bar', async () => {

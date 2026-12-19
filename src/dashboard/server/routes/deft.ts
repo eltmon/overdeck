@@ -179,6 +179,7 @@ function startPipelineSwitch(issueId: string, pipeline: 'deft' | 'overdeck', sta
     emitActivityEntry({
       source: 'dashboard',
       level: ok ? 'info' : 'error',
+      audience: ok ? 'timeline' : 'feed',
       message: ok ? `Switched ${issueId} to ${pipeline}` : `Pipeline switch for ${issueId} failed: ${tail}`,
       issueId,
     });

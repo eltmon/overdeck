@@ -190,6 +190,7 @@ function emitAgentGcPruneEvent(
   emitActivityEntry({
     source: 'cloister',
     level: 'info',
+    audience: 'diagnostic',
     status: 'completed',
     issueId: agent.issueId,
     message: `${agent.id} tombstoned before local agent-state cleanup`,

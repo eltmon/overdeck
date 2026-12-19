@@ -129,6 +129,7 @@ async function stopClosedAgent(agentId: string, issueId: string, actions: string
   emitActivityEntry({
     source: 'cloister',
     level: 'info',
+    audience: 'diagnostic',
     issueId,
     message: `[deacon] reaped ${agentId} — parent issue ${issueId} is closed`,
   });

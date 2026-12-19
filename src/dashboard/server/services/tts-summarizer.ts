@@ -9,6 +9,7 @@
  * - Emits activity.tts events that pan-tts consumes
  */
 
+import { audienceOf } from '@overdeck/contracts';
 import { loadConfigSync } from '../../../lib/config-yaml.js';
 import { initEventStore, type StoredEvent } from '../event-store.js';
 import { emitActivityTts } from '../../../lib/activity-logger.js';
@@ -193,6 +194,8 @@ function onEvent(event: StoredEvent): void {
   if (event.type !== 'activity.entry') return;
 
   const payload = event.payload as Record<string, unknown>;
+  // PAN-6732: phase timings and request logs are not worth speaking.
+  if (audienceOf(payload) === 'diagnostic') return;
   const item: ActivityItem = {
     source: String(payload.source ?? 'unknown'),
     level: String(payload.level ?? 'info'),

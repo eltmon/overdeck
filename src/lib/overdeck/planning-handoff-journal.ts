@@ -149,6 +149,8 @@ export function recordPlanningAutoHandoffDeferred(options: {
   (options.emitActivity ?? emitActivityEntry)({
     source: 'plan',
     level: 'warn',
+    // While the Deacon is frozen nothing retries until the operator acts.
+    audience: deaconPaused ? 'feed' : 'timeline',
     message: deaconPaused
       ? `${options.issueId} planning complete; work-agent start deferred by ${cause}. The retry is held while the Deacon is frozen: unfreeze it, or run pan start ${options.issueId}. ${error}`
       : `${options.issueId} planning complete; work-agent start deferred by ${cause} and retried for up to 2 hours: ${error}`,

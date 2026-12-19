@@ -193,6 +193,7 @@ const TELEMETRY_MCP_TOOLS = [
  */
 const TELEMETRY_CLIENT_ROUTES = [
   "/api/activity",
+  "/api/activity/feed",
   "/api/agent-directory",
   "/api/agent-isolation/settings",
   "/api/agent-requests",
@@ -409,6 +410,7 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/internal/agents/:id/permissions/request",
   "/api/issues",
   "/api/issues/:id",
+  "/api/issues/:id/activity",
   "/api/issues/:id/check-runs",
   "/api/issues/:id/complete-planning",
   "/api/issues/:id/costs",

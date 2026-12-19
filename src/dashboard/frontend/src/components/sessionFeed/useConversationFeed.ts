@@ -30,7 +30,7 @@ export function mapConversationToFeedEntry(conversation: ConversationFeedRow): C
   // PAN-4301 FR-1: `timestamp` records a lifecycle fact (started / ended), never
   // the transcript mtime, so a working conversation does not jump back to
   // "Just Now" on every poll. The recency timestamp (PAN-1556 precedence) is kept
-  // separately; the Chats tab re-dates by it.
+  // separately.
   const recencyAt = conversation.lastActivityAt ?? conversation.lastAttachedAt ?? conversation.createdAt;
   const endedAt = conversation.status === 'ended' ? conversation.endedAt ?? null : null;
   const sessionAlive = conversation.sessionAlive === true;
@@ -71,6 +71,8 @@ export function mapConversationsToFeedEntries(
   return [...roots.map(mapConversationToFeedEntry), ...groupGauntletRuns(lanes, visible, now)];
 }
 
+const NO_CONVERSATIONS: readonly ConversationFeedRow[] = [];
+
 export function useConversationFeed(): UseConversationFeedResult {
   const query = useQuery({
     queryKey: ['conversations'],
@@ -79,7 +81,8 @@ export function useConversationFeed(): UseConversationFeedResult {
     staleTime: 5_000,
   });
 
-  const conversations = query.data ?? [];
+  // The ['conversations'] cache is shared, and a catch-all route may answer in another shape.
+  const conversations = Array.isArray(query.data) ? query.data : NO_CONVERSATIONS;
   const entries = useMemo(() => mapConversationsToFeedEntries(conversations), [conversations]);
 
   return {

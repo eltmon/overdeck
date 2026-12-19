@@ -423,12 +423,12 @@ describe('applyEventReducer — resources and activity', () => {
 
 describe('seedRecentActivity', () => {
   beforeEach(() => {
-    useDashboardStore.setState({ recentActivity: [] })
+    useDashboardStore.setState({ recentActivity: [], diagnosticActivity: [], activityFeedByKey: {} })
   })
 
   it('backfills persisted activity entries fetched over HTTP', () => {
     useDashboardStore.getState().seedRecentActivity([
-      { id: 'restart-1', timestamp: '2026-06-11T23:24:05.000Z', source: 'dashboard', message: 'Dashboard restarted via pan reload', link: '/conv/2762' },
+      { id: 'restart-1', timestamp: '2026-06-11T23:24:05.000Z', audience: 'feed', source: 'dashboard', message: 'Dashboard restarted via pan reload', link: '/conv/2762' },
     ])
     const activity = useDashboardStore.getState().recentActivity as Array<Record<string, unknown>>
     expect(activity).toHaveLength(1)
@@ -439,12 +439,12 @@ describe('seedRecentActivity', () => {
   it('keeps live entries on id collisions and sorts newest-first', () => {
     useDashboardStore.setState({
       recentActivity: [
-        { id: 'dup', timestamp: '2026-06-11T23:30:00.000Z', source: 'work', message: 'live version' },
+        { id: 'dup', timestamp: '2026-06-11T23:30:00.000Z', audience: 'timeline', source: 'work', message: 'live version' },
       ],
     })
     useDashboardStore.getState().seedRecentActivity([
-      { id: 'dup', timestamp: '2026-06-11T23:30:00.000Z', source: 'work', message: 'fetched version' },
-      { id: 'older', timestamp: '2026-06-11T22:00:00.000Z', source: 'dashboard', message: 'older entry' },
+      { id: 'dup', timestamp: '2026-06-11T23:30:00.000Z', audience: 'timeline', source: 'work', message: 'fetched version' },
+      { id: 'older', timestamp: '2026-06-11T22:00:00.000Z', audience: 'feed', source: 'dashboard', message: 'older entry' },
     ])
     const activity = useDashboardStore.getState().recentActivity as Array<Record<string, unknown>>
     expect(activity.map((e) => e['id'])).toEqual(['dup', 'older'])
@@ -455,11 +455,40 @@ describe('seedRecentActivity', () => {
     const fetched = Array.from({ length: 80 }, (_, i) => ({
       id: `entry-${i}`,
       timestamp: `2026-06-11T20:00:${String(i % 60).padStart(2, '0')}.000Z`,
+      audience: 'feed',
       source: 'dashboard',
       message: `entry ${i}`,
     }))
     useDashboardStore.getState().seedRecentActivity(fetched)
     expect((useDashboardStore.getState().recentActivity as unknown[]).length).toBe(50)
+  })
+
+  it('keeps diagnostic rows, and rows stored without an audience, apart from news', () => {
+    useDashboardStore.getState().seedRecentActivity([
+      { id: 'news', timestamp: '2026-06-11T20:00:00.000Z', audience: 'feed', message: 'merged' },
+      { id: 'phase', timestamp: '2026-06-11T20:00:01.000Z', audience: 'diagnostic', message: 'start-agent.phase=spawn' },
+      { id: 'old', timestamp: '2026-06-11T20:00:02.000Z', message: 'stored before PAN-6732' },
+    ])
+    const ids = (rows: unknown[]) => (rows as Array<{ id: string }>).map((row) => row.id)
+    expect(ids(useDashboardStore.getState().recentActivity)).toEqual(['news'])
+    expect(ids(useDashboardStore.getState().diagnosticActivity)).toEqual(['old', 'phase'])
+  })
+
+  it('seedActivityFeed replaces the rows but keeps every change made while the request was in flight', () => {
+    const row = (key: string, summary: string) => ({ kind: 'issue', key, at: '2026-06-11T20:00:00.000Z', summary }) as never
+    const patch = (key: string, value: unknown) =>
+      useDashboardStore.getState().applyEvent(makeEvent('activity.feed_row', 1, { key, row: value }))
+    useDashboardStore.setState({
+      activityFeedByKey: { same: row('same', 'old'), changed: row('changed', 'old'), left: row('left', 'old'), gone: row('gone', 'old') },
+    })
+    const before = useDashboardStore.getState().activityFeedByKey
+    patch('changed', row('changed', 'live'))
+    patch('left', null)
+    patch('appeared', row('appeared', 'live'))
+    useDashboardStore.getState().seedActivityFeed([row('same', 'fetched'), row('changed', 'fetched'), row('left', 'fetched')], before)
+    const rows = useDashboardStore.getState().activityFeedByKey as Record<string, { summary: string }>
+    expect(Object.fromEntries(Object.entries(rows).map(([key, value]) => [key, value.summary])))
+      .toEqual({ same: 'fetched', changed: 'live', appeared: 'live' })
   })
 })
 

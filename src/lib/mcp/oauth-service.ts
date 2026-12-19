@@ -446,6 +446,7 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
       emitActivityEntry({
         source: 'dashboard',
         level: 'warn',
+        audience: 'feed',
         message: `MCP sign-in approved automatically through the shared address (level ${autoLevel})`,
       });
     }
@@ -720,6 +721,7 @@ export function emitApprovalExpiredEntry(approval: PendingApprovalView): void {
   emitActivityEntry({
     source: 'dashboard',
     level: 'warn',
+    audience: 'diagnostic',
     // PAN-6231: the activity log never carries the code; the operator only sees it on the client's page.
     message: `MCP sign-in from ${mcpClientLabel(approval.clientName)} expired unapproved`,
     details: JSON.stringify({ clientId: approval.clientId, redirectHost: approval.redirectHost }),
@@ -741,6 +743,7 @@ export function emitSignInChangeEntry(event: SignInChange): void {
     emitActivityEntry({
       source: 'dashboard',
       level: 'info',
+      audience: 'feed',
       message: event.via === 'authorization-code'
         ? `MCP sign-in granted to ${label} (level ${event.level})`
         : `MCP sign-in issued for ${label} (level ${event.level})`,
@@ -752,6 +755,7 @@ export function emitSignInChangeEntry(event: SignInChange): void {
   emitActivityEntry({
     source: 'dashboard',
     level,
+    audience: 'feed',
     message: message(label),
     details: JSON.stringify({ clientId: event.clientId, reason: event.reason }),
   });

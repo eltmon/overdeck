@@ -9,11 +9,17 @@
  *
  * Usage:
  *   import { emitActivityEntry } from '../lib/activity-logger.js';
- *   emitActivityEntry({ source: 'ship', level: 'info', message: '...', issueId: 'PAN-123' });
+ *   emitActivityEntry({ source: 'ship', level: 'info', audience: 'timeline', message: '...', issueId: 'PAN-123' });
+ *
+ * Choosing `audience` (PAN-6732):
+ *   feed       — the operator must know: needs them, failed for good, a deploy or restart, a lasting
+ *                resource condition, an access or security change, a tool update.
+ *   timeline   — one issue's history; pass `issueId`. Stage changes come from the pipeline journal.
+ *   diagnostic — debugging only: phase timings, request logs, retries, housekeeping.
  */
 
 import { randomUUID } from 'crypto';
-import type { DomainEvent } from '@overdeck/contracts';
+import type { ActivityAudience, DomainEvent } from '@overdeck/contracts';
 import type { Role } from './agents/role.js';
 import { getDashboardApiUrl } from './config.js';
 
@@ -41,6 +47,10 @@ export interface EmitActivityOptions {
   id?: string;
   source: ActivitySource;
   level: ActivityLevel;
+  /** PAN-6732: where the row is shown. See the module header for how to choose. */
+  audience: ActivityAudience;
+  /** PAN-6732: pin a `feed` row to Needs you until a same-id row clears it. */
+  needsYou?: boolean;
   status?: ActivityStatus;
   command?: string;
   message: string;
@@ -153,10 +163,13 @@ export async function appendDomainEventAsync(
   }
 }
 
-function buildActivityEntryEvent(options: EmitActivityOptions): Omit<DomainEvent, 'sequence'> {
+function buildActivityEntryEvent(
+  options: EmitActivityOptions,
+  timestamp = new Date().toISOString(),
+): Omit<DomainEvent, 'sequence'> {
   return {
     type: 'activity.entry' as const,
-    timestamp: new Date().toISOString(),
+    timestamp,
     payload: {
       id: options.id ?? randomUUID(),
       source: options.source,
@@ -169,6 +182,8 @@ function buildActivityEntryEvent(options: EmitActivityOptions): Omit<DomainEvent
       issueId: options.issueId,
       link: options.link,
       desktop: options.desktop,
+      audience: options.audience,
+      needsYou: options.needsYou,
     },
   } as Omit<DomainEvent, 'sequence'>;
 }
@@ -238,6 +253,75 @@ export async function emitActivityEntryOncePortable(
   } catch {
     return 'failed';
   }
+}
+
+/**
+ * PAN-6732: emit from code that also runs in a CLI process (the detached `pan start`), where
+ * `emitActivityEntry` has no store and drops the row. Awaits delivery, because the process may exit.
+ *
+ * Unlike `emitActivityEntryOncePortable`, the idempotency key is fresh for each call: a later row
+ * may reuse `options.id` to replace an earlier one (a recovery clears its failure).
+ */
+export async function emitActivityEntryPortable(options: EmitActivityOptions): Promise<boolean> {
+  try {
+    if (getActivityEventStore()) {
+      await emitActivityEntryDurable(options);
+      return true;
+    }
+    const { createDeaconEventClient } = await import('./cloister/deacon-event-client.js');
+    const outcome = await createDeaconEventClient({ dashboardUrl: getDashboardApiUrl() })
+      .appendOnce(buildActivityEntryEvent(options), randomUUID());
+    return outcome === 'appended';
+  } catch {
+    return false;
+  }
+}
+
+/** An operation that retries by itself, and whose last failure needs the operator (PAN-6732 FR-8). */
+export type FinalFailureOperation = 'agent-start' | 'complete-planning';
+
+const FINAL_FAILURE_SOURCE: Record<FinalFailureOperation, ActivitySource> = {
+  'agent-start': 'start-agent',
+  'complete-planning': 'complete-planning',
+};
+
+function finalFailureId(operation: FinalFailureOperation, issueId: string): string {
+  return `final-failure:${operation}:${issueId.toUpperCase()}`;
+}
+
+/** The operation gave up: one feed row, pinned to Needs you until `emitFinalRecovery` replaces it. */
+export function emitFinalFailure(options: {
+  operation: FinalFailureOperation;
+  issueId: string;
+  message: string;
+  details?: string;
+}): Promise<boolean> {
+  return emitActivityEntryPortable({
+    id: finalFailureId(options.operation, options.issueId),
+    source: FINAL_FAILURE_SOURCE[options.operation],
+    level: 'error',
+    audience: 'feed',
+    needsYou: true,
+    message: options.message,
+    details: options.details,
+    issueId: options.issueId,
+  });
+}
+
+/** The operation worked after all: the same id leaves the feed and joins the issue's timeline. */
+export function emitFinalRecovery(options: {
+  operation: FinalFailureOperation;
+  issueId: string;
+  message: string;
+}): Promise<boolean> {
+  return emitActivityEntryPortable({
+    id: finalFailureId(options.operation, options.issueId),
+    source: FINAL_FAILURE_SOURCE[options.operation],
+    level: 'success',
+    audience: 'timeline',
+    message: options.message,
+    issueId: options.issueId,
+  });
 }
 
 /**
@@ -344,6 +428,7 @@ export function emitDashboardLifecycle(
       activity = {
         source,
         level: 'info',
+        audience: 'diagnostic',
         message: `Dashboard restart started via ${trigger}${issue} (${options.reason})`,
         issueId: options.issueId,
       };
@@ -359,8 +444,11 @@ export function emitDashboardLifecycle(
         },
       };
       activity = {
+        // The `dashboard-restart` id prefix puts the row in the feed's one-row-per-day restart family.
+        id: `dashboard-restart:${timestamp}`,
         source,
         level: 'success',
+        audience: 'feed',
         message: `Dashboard restart completed${issue} (${seconds}s, ${options.reason})`,
         issueId: options.issueId,
       };
@@ -377,6 +465,7 @@ export function emitDashboardLifecycle(
       activity = {
         source,
         level: 'error',
+        audience: 'feed',
         message: `Dashboard restart failed${issue} (${options.reason})`,
         details: options.error ?? 'unknown error',
         issueId: options.issueId,
@@ -384,19 +473,7 @@ export function emitDashboardLifecycle(
     }
 
     appendActivityEvent(event);
-    appendActivityEvent({
-      type: 'activity.entry' as const,
-      timestamp,
-      payload: {
-        id: randomUUID(),
-        source: activity.source,
-        level: activity.level,
-        message: activity.message,
-        details: activity.details,
-        issueId: activity.issueId,
-        link: activity.link,
-      },
-    });
+    appendActivityEvent(buildActivityEntryEvent(activity, timestamp));
   } catch {
     // Non-fatal
   }
