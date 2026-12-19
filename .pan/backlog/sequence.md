@@ -1,13 +1,12 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-19T10:48:39.463921Z · model: claude-opus-5-5 · open: 810_
+_Last sequenced: 2026-12-19T10:50:15.831312Z · model: claude-opus-5-5 · open: 809_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
 | 1 | PAN-6663 | S | medium | ok |  |  | PR-link right-click shows only Link to conversation; add Open in new tab and Copy link, rename to Attach/Detach PR. |
-| 1 | PAN-6799 | XS | low | ok |  |  | One minor CodeRabbit finding left on merged PR #6793 (PAN-6346 idle-stop wording in pan-flywheel SKILL.md); in pipeline. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
 | 10 | PAN-5987 | S | critical | ok |  |  | Watchdog follow-ups from PAN-5974 review: exponential restart backoff, grace only after a real successor, count flapping refusals. |
 | 10 | PAN-6579 | XS | high | ok |  |  | oauth-service eviction test (51 real file-store writes) times out at 5 s on CI. Covered by PAN-6580; take alone only if 6580 stalls. |
@@ -826,10 +825,6 @@ New in-pipeline epic with a live workspace, so it is pinned at rank 1 beside PAN
 
 New in-pipeline issue with no prior rank, so it is pinned at rank 1; a contained TranscriptPullRequestLink menu fix with the cause and fix named.
 
-### PAN-6799 (rank 1)
-
-Its parent PAN-6346 merged, so that dependency is cleared; the rank stays pinned at 1 because the follow-up is in the pipeline.
-
 ### PAN-6133 (rank 8)
 
 Rank held but condition set to needs-refinement and score lowered: PAN-6134 merged as #6191 on 2026-12-06 and implements this issue's first proposed fix (host-side upstream at workspace creation plus pre-launch repair), so the remaining work is to confirm a sandboxed agent can close items and then close this issue.
@@ -1138,6 +1133,10 @@ New follow-up on a critical substrate performance fix. Two Major findings could 
 
 New auto-filed follow-up to the PAN-6461 cost-archive fix, which merged before its CodeRabbit review settled. One Major finding (first-write keys recorded against an unverified replacement) can still drop or double-count cost events, so it sits beside its parent; the four Minor findings keep it small.
 
+### PAN-6502 (rank 21)
+
+New CodeRabbit follow-up on the merged PAN-6483 git-storm fix. Most findings concern the new git-dir-fs fast path, where a fingerprint that misses upstream or remote refs can serve stale branch data, so it sits with the other substrate follow-ups such as PAN-6494.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1145,10 +1144,10 @@ New auto-filed follow-up to the PAN-6461 cost-archive fix, which merged before i
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-19T10:48:39.463921Z",
+  "generatedAt": "2026-12-19T10:50:15.831312Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 810,
+  "openCount": 809,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -1174,19 +1173,6 @@ New auto-filed follow-up to the PAN-6461 cost-archive fix, which merged before i
       "dependsOn": [],
       "why": "PR-link right-click shows only Link to conversation; add Open in new tab and Copy link, rename to Attach/Detach PR.",
       "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; a contained TranscriptPullRequestLink menu fix with the cause and fix named.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6799",
-      "rank": 1,
-      "size": "XS",
-      "importance": "low",
-      "score": 30,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "One minor CodeRabbit finding left on merged PR #6793 (PAN-6346 idle-stop wording in pan-flywheel SKILL.md); in pipeline.",
-      "rationale": "Its parent PAN-6346 merged, so that dependency is cleared; the rank stays pinned at 1 because the follow-up is in the pipeline.",
       "gate": "auto",
       "planning": "auto"
     },
