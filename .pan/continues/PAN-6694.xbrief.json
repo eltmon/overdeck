@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6694",
   "created": "2026-12-18T23:23:00.728Z",
-  "updated": "2026-12-18T23:58:08.280Z",
+  "updated": "2026-12-19T00:09:47.137Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -72,9 +72,30 @@
       "doneAt": "2026-12-18T23:57:49.031Z"
     },
     "read-forge-approval-at-head": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6694",
-      "claimedAt": "2026-12-18T23:58:08.279Z"
+      "claimedAt": "2026-12-18T23:58:08.279Z",
+      "doneAt": "2026-12-19T00:09:47.137Z"
+    },
+    "read-forge-approval-at-head.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:09:47.137Z"
+    },
+    "read-forge-approval-at-head.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:09:47.137Z"
+    },
+    "read-forge-approval-at-head.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:09:47.137Z"
+    },
+    "read-forge-approval-at-head.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:09:47.137Z"
+    },
+    "read-forge-approval-at-head.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:09:47.137Z"
     }
   }
 }
