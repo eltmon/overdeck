@@ -26,6 +26,10 @@
  * viewer controls, everything except reclaim answers 409 `not_controller`. `set-controller` is
  * mirrored to the hub's appointment, and every view carries the hub's effective controller.
  *
+ * Timelapse shares (PAN-6708): a record's `scopeKind` picks the scope (`scopeOf`). `sendPrompt` on a
+ * timelapse share answers 409 `not_supported_for_scope`, and a share service that answers 400 to a
+ * timelapse room (a Worker older than PAN-6708) maps to 502 `share_service_outdated` (D20).
+ *
  * Plain async class with injected seams, like `directory-client.ts` (D-8). Nothing here logs.
  */
 import type {
@@ -142,13 +146,20 @@ function isLive(host: ShareHost | undefined): host is ShareHost {
   return host !== undefined && host.connection !== 'disconnected';
 }
 
+/** The scope a record names (PAN-6708): a conversation name or a timelapse target id. */
+function scopeOf(record: ShareRecord): ShareScope {
+  return record.scopeKind === 'timelapse'
+    ? { kind: 'timelapse', targetId: record.scopeId }
+    : { kind: 'conversation', conversationId: record.scopeId };
+}
+
 /** Builds a view field by field; a record is never spread into it (NFR-1). */
 function viewOf(shortCode: string, record: ShareRecord, host: ShareHost | undefined): ShareView {
   const controllerGithubId = host?.hub?.controllerGithubId() ?? host?.snapshot?.controllerGithubId;
   return {
     shortCode,
     joinUrl: record.joinUrl,
-    scope: { kind: 'conversation', conversationId: record.scopeId },
+    scope: scopeOf(record),
     createdAt: record.createdAt,
     connection: host ? host.connection : 'disconnected',
     snapshot: host ? host.snapshot : null,
@@ -179,7 +190,7 @@ function frameOf(command: ShareCommand): ShareCommand {
   }
 }
 
-function createFailure(status: number | null, error: string): CreateShareOutcome {
+function createFailure(scope: ShareScope, status: number | null, error: string): CreateShareOutcome {
   if (status === 401) {
     return { kind: 'error', status: 409, body: { error: 'account_rejected', message: 'overdeck.ai rejected this sign-in; run pan account login' } };
   }
@@ -188,6 +199,13 @@ function createFailure(status: number | null, error: string): CreateShareOutcome
   }
   if (status === 429) return { kind: 'error', status: 429, body: { error: 'rate_limited' } };
   if (status === null) return { kind: 'error', status: 502, body: { error: 'share_service_unreachable', message: error } };
+  if (status === 400 && scope.kind === 'timelapse') {
+    return {
+      kind: 'error',
+      status: 502,
+      body: { error: 'share_service_outdated', message: 'The share service does not accept timelapse shares yet. Try again after it is updated.' },
+    };
+  }
   return { kind: 'error', status: 502, body: { error: 'share_service_error', message: error } };
 }
 
@@ -250,7 +268,9 @@ export class ShareManager {
     body: SendSharePromptRequest,
   ): Promise<{ status: 202 | 400 | 404 | 409 | 429; body: object }> {
     const records = await this.deps.records.read();
-    if (!(shortCode in records)) return { status: 404, body: { error: 'share_not_found' } };
+    const record = records[shortCode];
+    if (!record) return { status: 404, body: { error: 'share_not_found' } };
+    if (record.scopeKind === 'timelapse') return { status: 409, body: { error: 'not_supported_for_scope' } };
     const host = this.hosts.get(shortCode);
     if (!host?.hub) return { status: 409, body: { error: 'share_not_live' } };
     const controller = host.hub.controllerGithubId();
@@ -364,11 +384,11 @@ export class ShareManager {
     }
 
     const created = await this.deps.createRoom(base.url, account.accessToken, scope);
-    if (!created.ok) return createFailure(created.status, created.error);
+    if (!created.ok) return createFailure(scope, created.status, created.error);
     const { room } = created;
 
     const record: ShareRecord = {
-      scopeKind: 'conversation',
+      scopeKind: scope.kind,
       scopeId: shareScopeId(scope),
       hostToken: room.hostToken,
       joinUrl: room.joinUrl,
@@ -405,7 +425,7 @@ export class ShareManager {
     this.hosts.set(shortCode, host);
     host.hub = this.deps.createHub?.({
       shortCode,
-      scope: { kind: 'conversation', conversationId: record.scopeId },
+      scope: scopeOf(record),
       sendFrame: (frame) => this.sendHostFrame(host, frame),
     }) ?? null;
     this.listen(host, host.conn);
