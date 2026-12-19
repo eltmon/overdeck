@@ -123,27 +123,20 @@ describe('classifyAgentHealth', () => {
     });
   });
 
-  it('PAN-6792: reports a live `starting` agent whose kickoff never landed as never started', () => {
-    const value = {
-      role: 'work',
-      status: 'starting',
-      startedAt: '2026-07-16T11:54:59.000Z',
-      kickoffDelivered: false,
+  it('PAN-6792: reports a live agent the caller found never started as stalled', () => {
+    const persisted = {
+      status: 'available' as const,
+      value: { role: 'work', status: 'starting', startedAt: '2026-07-16T11:54:59.000Z', kickoffDelivered: false },
     };
-    const snapshot = classifyAgentHealth(input({
-      persisted: { status: 'available', value },
-      runtime: { state: 'idle' },
-    }));
-
-    expect(snapshot).toMatchObject({
+    expect(classifyAgentHealth(input({ persisted, runtime: { state: 'idle' }, neverStarted: true }))).toMatchObject({
       status: 'stalled',
       reasons: [{ code: 'agent.kickoff.never_started', severity: 'critical' }],
     });
-    // Inside the kickoff window, the launch is still in progress.
-    expect(classifyAgentHealth(input({
-      persisted: { status: 'available', value: { ...value, startedAt: '2026-07-16T11:58:00.000Z' } },
-      runtime: { state: 'idle' },
-    })).status).toBe('idle');
+    // The same record without the verdict (a transcript exists, or the launcher still runs) is not flagged.
+    expect(classifyAgentHealth(input({ persisted, runtime: { state: 'idle' } })).status).toBe('idle');
+    // No live pane: the dead-pane rules apply instead.
+    expect(classifyAgentHealth(input({ persisted, runtime: null, liveSessions: new Set(), neverStarted: true })).reasons[0]?.code)
+      .toBe('agent.tmux.missing');
   });
 
   it.each([

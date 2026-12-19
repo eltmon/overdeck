@@ -3613,9 +3613,11 @@ card, with its existing Start work button (`POST /api/agents`) unchanged.
 ### Work agent never started: pane up, kickoff lost (PAN-6792)
 
 `spawnAgent` pastes the kickoff into the new pane and presses Enter from the
-`pan start` process. The dashboard starts that process inside its own
-systemd unit, so a dashboard reload that SIGKILLs the unit kills a spawn in
-progress. If the kill lands between the paste and Enter, the pane stays up
+`pan start` process. The dashboard starts that process as a `detached` child
+(`composer-commands/detached.ts`), which leaves it in the dashboard's
+transient systemd unit (`systemd-run` in `cli/commands/restart.ts`, default
+`KillMode=control-group`). A dashboard reload that SIGKILLs the unit
+therefore kills a spawn in progress. If the kill lands between the paste and Enter, the pane stays up
 with the kickoff unsent in the input box, and `state.json` stays at
 `status: starting` with `kickoffDelivered: false`. PAN-6476 sat like that for
 14 hours while every health read called it healthy. The settle routine
@@ -3631,9 +3633,12 @@ is **never started** when all of these hold:
   spawn's own two transcript-confirmed kickoff attempts take;
 - no start claim says a launch is still in flight (`isAgentStartInFlight`),
   so a slow but live launcher is never raced;
-- the agent's session transcript does not exist (`resolveJsonlPath` returns
-  null, the same check that logs `transcript resolution: failed` in the
-  agent's `lifecycle.log`). The harness writes it on the first turn.
+- no session transcript was written since that launch
+  (`hasTranscriptSince`). It resolves the transcript with `resolveJsonlPath`,
+  the same check that logs `transcript resolution: failed` in the agent's
+  `lifecycle.log`. The resolver falls back to an older session's file when
+  the current one is missing, so a file older than the launch does not
+  count. The harness writes the transcript on the first turn.
 
 Three readers use it:
 
@@ -3641,19 +3646,24 @@ Three readers use it:
   `NEVER-STARTED` with the reason, before the activity checks. It never
   increments `consecutiveFailures`, so the health daemon's stop-and-recover
   path never races the deacon's resubmit.
-- The dashboard health classifier (`src/lib/agents/health.ts`) reports a
-  live `starting` agent whose kickoff is overdue as `stalled` with reason
-  `agent.kickoff.never_started` ("agent never started"). The existing
-  `agent.kickoff.not_delivered` reason still covers a `running` agent.
+- `GET /api/health/agents` (the dashboard Health page) asks for the verdict
+  for each live `starting` work or strike agent, reading `kickoffDelivered`
+  from its `state.json`, and passes it to the classifier
+  (`src/lib/agents/health.ts`, input `neverStarted`). The agent is reported
+  `stalled` with reason `agent.kickoff.never_started`. The classifier stays
+  pure: it never reads the start claim or the transcript itself.
 - Deacon-lite's `recoverNeverStartedWorkAgents` (routine 15) repairs it. It
   skips an agent whose pane is not in the backend inventory, and one that is
   paused, troubled or stopped by the operator. Then it reads the pane before
   it types anything:
   - A menu or permission prompt is on screen: it presses nothing.
   - The kickoff is still in the input box (Claude Code shows
-    `[Pasted text #1 +N lines]`): it presses Enter and waits up to 15 s for
-    the transcript. If the kickoff is still in the box after that, it
-    presses Enter once more. It never pastes a second copy.
+    `[Pasted text #1 +N lines]`): it presses Enter and waits up to 30 s for
+    the transcript, the same ceiling the spawn's own kickoff confirmation
+    uses. If the kickoff is still in the box after that, it presses Enter
+    once more. If the box has cleared, the turn is under way, so it never
+    presses again and waits one more 30 s window for a late transcript. It
+    never pastes a second copy.
   - The input box is empty: it delivers `initial-prompt.md` again through
     `deliverInitialPromptWithRetry`, which confirms the turn itself.
   - It cannot find the input box, or cannot read the pane: it types nothing.

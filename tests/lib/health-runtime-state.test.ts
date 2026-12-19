@@ -1,3 +1,7 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { Effect } from 'effect';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatHealthStatus } from '../../src/lib/health.js';
@@ -116,8 +120,16 @@ describe('health runtime-state classification', () => {
     getAgentStateMock.mockReturnValue(unstartedWorkAgent());
     const { pingAgent } = await import('../../src/lib/health.js');
 
-    resolveJsonlPathMock.mockResolvedValue('/claude/projects/ws/88470265.jsonl');
-    expect((await Effect.runPromise(pingAgent('agent-pan-6476'))).status).toBe('healthy');
+    // A transcript written since the launch: the kickoff landed.
+    const dir = await mkdtemp(join(tmpdir(), 'pan-6792-'));
+    try {
+      const transcript = join(dir, '88470265.jsonl');
+      await writeFile(transcript, '{}\n');
+      resolveJsonlPathMock.mockResolvedValue(transcript);
+      expect((await Effect.runPromise(pingAgent('agent-pan-6476'))).status).toBe('healthy');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
 
     resolveJsonlPathMock.mockResolvedValue(null);
     isAgentStartInFlightMock.mockResolvedValue(true);

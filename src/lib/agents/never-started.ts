@@ -18,9 +18,11 @@
  *    own two transcript-confirmed kickoff attempts;
  * 3. no start holds the agent's start claim (`isAgentStartInFlight`), so a
  *    slow but live launcher is never raced;
- * 4. the agent's session transcript does not exist: the harness writes it on
- *    the first turn, so its absence is the "transcript resolution: failed"
- *    evidence read as a verdict.
+ * 4. no session transcript was written since that launch: the harness writes
+ *    it on the first turn, so its absence is the "transcript resolution:
+ *    failed" evidence read as a verdict. The resolver falls back to an older
+ *    session's file when the current one is missing, so a file whose mtime
+ *    predates the launch does not count.
  *
  * The pure half (`isKickoffOverdue`) feeds the dashboard health classifier,
  * which takes no filesystem input; the async half feeds `pan show --health`
@@ -43,7 +45,7 @@ export interface KickoffEvidence {
 }
 
 /** The launch time the kickoff clock runs from: the latest of spawn, launch and resume. */
-function launchedAtMs(state: KickoffEvidence): number | null {
+export function launchedAtMs(state: KickoffEvidence): number | null {
   const times = [state.startedAt, state.launchStartedAt, state.lastResumeAt]
     .map((value) => Date.parse(value ?? ''))
     .filter((value) => Number.isFinite(value));
@@ -59,16 +61,28 @@ export function isKickoffOverdue(state: KickoffEvidence, nowMs: number): boolean
   return launchedAt !== null && nowMs - launchedAt >= NEVER_STARTED_AFTER_MS;
 }
 
+/**
+ * True when the agent's resolved session transcript was written at or after
+ * `sinceMs`. An older session's file (the resolver's fallback when the
+ * current session has none) is not this launch's turn.
+ */
+export async function hasTranscriptSince(agentId: string, workspace: string, sinceMs: number): Promise<boolean> {
+  const { resolveJsonlPath } = await import('./transcript-resolver.js');
+  const path = await resolveJsonlPath(agentId, workspace);
+  if (path === null) return false;
+  const { stat } = await import('node:fs/promises');
+  return (await stat(path)).mtimeMs >= sinceMs;
+}
+
 export interface NeverStartedDeps {
   isStartInFlight: (agentId: string) => Promise<boolean>;
-  /** True when the agent's session transcript exists. */
-  hasTranscript: (agentId: string, workspace: string) => Promise<boolean>;
+  /** True when a session transcript was written at or after `sinceMs` (the launch). */
+  hasTranscript: (agentId: string, workspace: string, sinceMs: number) => Promise<boolean>;
 }
 
 const defaultDeps: NeverStartedDeps = {
   isStartInFlight: async (agentId) => (await import('./start-claim.js')).isAgentStartInFlight(agentId),
-  hasTranscript: async (agentId, workspace) =>
-    (await (await import('./transcript-resolver.js')).resolveJsonlPath(agentId, workspace)) !== null,
+  hasTranscript: hasTranscriptSince,
 };
 
 /**
@@ -84,7 +98,8 @@ export async function isNeverStarted(
   const deps = { ...defaultDeps, ...overrides };
   try {
     if (await deps.isStartInFlight(state.id)) return false;
-    return !(await deps.hasTranscript(state.id, state.workspace));
+    // isKickoffOverdue already required a launch time.
+    return !(await deps.hasTranscript(state.id, state.workspace, launchedAtMs(state)!));
   } catch {
     return false;
   }

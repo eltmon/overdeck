@@ -1,6 +1,14 @@
-import { describe, expect, it, vi } from 'vitest';
+import { mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const { resolveJsonlPathMock } = vi.hoisted(() => ({ resolveJsonlPathMock: vi.fn() }));
+vi.mock('../../../../src/lib/agents/transcript-resolver.js', () => ({ resolveJsonlPath: resolveJsonlPathMock }));
 
 import {
+  hasTranscriptSince,
   isKickoffOverdue,
   isNeverStarted,
   NEVER_STARTED_AFTER_MS,
@@ -48,7 +56,8 @@ describe('isNeverStarted (PAN-6792)', () => {
   it('is true when no start is in flight and the session has no transcript', async () => {
     const hasTranscript = vi.fn(async () => false);
     await expect(isNeverStarted(record(), NOW, { isStartInFlight: async () => false, hasTranscript })).resolves.toBe(true);
-    expect(hasTranscript).toHaveBeenCalledWith('agent-pan-6476', '/ws/feature-pan-6476');
+    // The transcript must postdate the current launch.
+    expect(hasTranscript).toHaveBeenCalledWith('agent-pan-6476', '/ws/feature-pan-6476', Date.parse('2026-12-18T18:27:48.551Z'));
   });
 
   it('is false while a launcher still holds the start claim, or once a transcript exists', async () => {
@@ -73,5 +82,32 @@ describe('isNeverStarted (PAN-6792)', () => {
     expect(neverStartedReason(record(), NOW)).toBe(
       'Never started: the kickoff was not delivered 856 min after launch and the session has no transcript',
     );
+  });
+});
+
+describe('hasTranscriptSince (PAN-6792)', () => {
+  let dir: string | null = null;
+  afterEach(async () => {
+    if (dir) await rm(dir, { recursive: true, force: true });
+    dir = null;
+    resolveJsonlPathMock.mockReset();
+  });
+
+  it('ignores an older session transcript the resolver falls back to, and counts one written since the launch', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'pan-6792-'));
+    const file = join(dir, 'older-session.jsonl');
+    await writeFile(file, '{}\n');
+    const launch = Date.parse('2026-12-18T18:27:48.551Z');
+    resolveJsonlPathMock.mockResolvedValue(file);
+
+    await utimes(file, new Date(launch - 3_600_000), new Date(launch - 3_600_000));
+    await expect(hasTranscriptSince('agent-pan-6476', '/ws', launch)).resolves.toBe(false);
+
+    await utimes(file, new Date(launch + 5_000), new Date(launch + 5_000));
+    await expect(hasTranscriptSince('agent-pan-6476', '/ws', launch)).resolves.toBe(true);
+    expect(resolveJsonlPathMock).toHaveBeenCalledWith('agent-pan-6476', '/ws');
+
+    resolveJsonlPathMock.mockResolvedValue(null);
+    await expect(hasTranscriptSince('agent-pan-6476', '/ws', launch)).resolves.toBe(false);
   });
 });

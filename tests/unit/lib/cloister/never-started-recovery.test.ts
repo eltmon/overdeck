@@ -81,7 +81,8 @@ describe('resubmitKickoff (PAN-6792)', () => {
     expect(deps.pressEnter).toHaveBeenCalledTimes(1);
     expect(deps.pressEnter).toHaveBeenCalledWith('agent-pan-6476');
     expect(deps.redeliver).not.toHaveBeenCalled();
-    expect(deps.hasTranscript).toHaveBeenCalledWith('agent-pan-6476', '/ws/feature-pan-6476');
+    // Only a transcript written since the launch counts.
+    expect(deps.hasTranscript).toHaveBeenCalledWith('agent-pan-6476', '/ws/feature-pan-6476', Date.parse('2026-12-18T18:27:48.552Z'));
   });
 
   it('retries a dropped submit: presses Enter again while the kickoff still sits in the input box', async () => {
@@ -98,16 +99,40 @@ describe('resubmitKickoff (PAN-6792)', () => {
     expect(deps.redeliver).not.toHaveBeenCalled();
   });
 
-  it('gives up after the last press with no turn, and does not press again once the box clears', async () => {
+  it('gives up after the last press when the kickoff is still in the input box', async () => {
     const deps = pane([HELD_PASTE, HELD_PASTE]);
-    const result = await resubmitKickoff(unstarted(), KICKOFF, deps);
-    expect(result).toEqual({ ok: false, failure: `Enter was pressed on the held kickoff but no turn started within ${TURN_START_TIMEOUT_MS / 1000} s` });
+    await expect(resubmitKickoff(unstarted(), KICKOFF, deps)).resolves.toEqual({
+      ok: false,
+      failure: `the kickoff is still in the input box after ${MAX_SUBMIT_PRESSES} Enter presses`,
+    });
     expect(deps.pressEnter).toHaveBeenCalledTimes(MAX_SUBMIT_PRESSES);
     expect(deps.sleep).toHaveBeenCalledWith(TURN_START_POLL_MS);
+  });
 
-    const cleared = pane([HELD_PASTE, EMPTY_BOX]);
-    await resubmitKickoff(unstarted(), KICKOFF, cleared);
-    expect(cleared.pressEnter).toHaveBeenCalledTimes(1);
+  it('once the input box takes the kickoff, keeps waiting for a late transcript and never presses again', async () => {
+    let polls = 0;
+    // The transcript lands only after the first window has passed.
+    const late = pane([HELD_PASTE, EMPTY_BOX], {
+      hasTranscript: vi.fn(async () => ++polls > TURN_START_TIMEOUT_MS / TURN_START_POLL_MS + 3),
+    });
+    await expect(resubmitKickoff(unstarted(), KICKOFF, late)).resolves.toEqual({ ok: true, via: 'enter' });
+    expect(late.pressEnter).toHaveBeenCalledTimes(1);
+
+    const never = pane([HELD_PASTE, EMPTY_BOX]);
+    await expect(resubmitKickoff(unstarted(), KICKOFF, never)).resolves.toEqual({
+      ok: false,
+      failure: `the input box took the kickoff but no transcript appeared within ${(2 * TURN_START_TIMEOUT_MS) / 1000} s`,
+    });
+    expect(never.pressEnter).toHaveBeenCalledTimes(1);
+  });
+
+  it('presses nothing more when a menu appears after Enter', async () => {
+    const deps = pane([HELD_PASTE, PERMISSION_MENU]);
+    await expect(resubmitKickoff(unstarted(), KICKOFF, deps)).resolves.toEqual({
+      ok: false,
+      failure: 'a menu or permission prompt appeared after Enter; no further key was pressed',
+    });
+    expect(deps.pressEnter).toHaveBeenCalledTimes(1);
   });
 
   it('redelivers the kickoff when the input box is empty', async () => {
@@ -227,8 +252,8 @@ describe('recoverNeverStartedWorkAgents (PAN-6792)', () => {
   });
 
   it('acts on at most one agent per tick, oldest launch first', async () => {
-    const older = unstarted({ id: 'agent-pan-10', issueId: 'PAN-10', launchStartedAt: '2026-12-18T17:00:00.000Z' });
-    const newer = unstarted({ id: 'agent-pan-11', issueId: 'PAN-11', launchStartedAt: '2026-12-18T18:00:00.000Z' });
+    const older = unstarted({ id: 'agent-pan-10', issueId: 'PAN-10', startedAt: '2026-12-18T17:00:00.000Z', launchStartedAt: '2026-12-18T17:00:00.000Z' });
+    const newer = unstarted({ id: 'agent-pan-11', issueId: 'PAN-11', startedAt: '2026-12-18T18:00:00.000Z', launchStartedAt: '2026-12-18T18:00:00.000Z' });
     const deps = host([newer, older]);
 
     await recoverNeverStartedWorkAgents(NOW, deps);

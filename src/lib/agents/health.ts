@@ -4,7 +4,6 @@ import type {
   HealthReason,
   SpecialistLifecycle,
 } from '@overdeck/contracts';
-import { isKickoffOverdue } from './never-started.js';
 
 const STARTUP_GRACE_MS = 5 * 60 * 1000;
 const ACTIVITY_WARNING_MS = 15 * 60 * 1000;
@@ -16,8 +15,6 @@ export interface PersistedAgentHealthState {
   role?: string;
   status?: string;
   startedAt?: string;
-  launchStartedAt?: string;
-  lastResumeAt?: string;
   lastActivity?: string;
   kickoffDelivered?: boolean;
   paused?: boolean;
@@ -55,6 +52,12 @@ export interface ClassifyAgentHealthInput {
   liveSessions: ReadonlySet<string>;
   reviewLifecycle?: SpecialistLifecycle;
   observations?: AgentHealthObservations;
+  /**
+   * PAN-6792: the caller's `isNeverStarted` verdict (agents/never-started.ts).
+   * It needs the start claim and the transcript, which this pure classifier
+   * never reads itself.
+   */
+  neverStarted?: boolean;
   nowMs: number;
 }
 
@@ -202,9 +205,8 @@ export function classifyAgentHealth(
     )]);
   }
 
-  // PAN-6792: a live pane still `starting` past the kickoff window was left
-  // by a launcher that died mid-kickoff; the harness never received a turn.
-  if (hasLivePane && state.status === 'starting' && isKickoffOverdue(state, input.nowMs)) {
+  // PAN-6792: a live pane whose launcher died mid-kickoff; the harness never received a turn.
+  if (hasLivePane && input.neverStarted === true) {
     return buildSnapshot(input, state, 'stalled', [reason(
       'agent.kickoff.never_started',
       'critical',

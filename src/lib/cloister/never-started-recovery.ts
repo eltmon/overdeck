@@ -31,15 +31,19 @@
 import type { AgentState } from '../agents/agent-state-read.js';
 import { getAgentResumeGateBlockReason } from '../agents/agent-state.js';
 import { listAgentStates } from '../agents.js';
-import { isNeverStarted, neverStartedReason } from '../agents/never-started.js';
+import { hasTranscriptSince, isNeverStarted, launchedAtMs, neverStartedReason } from '../agents/never-started.js';
 import { screenComposerPayloadPresence } from '../pane-composer.js';
 import { paneHasBlockingChoiceMenu } from '../pane-choice-menu.js';
 import { isDeaconGloballyPaused } from '../overdeck/control-settings.js';
 
 const ROUTINE = 'recoverNeverStartedWorkAgents';
 
-/** After an Enter, the transcript must appear within this long. */
-export const TURN_START_TIMEOUT_MS = 15_000;
+/**
+ * After an Enter, the transcript must appear within this long. The same
+ * ceiling as the kickoff's own confirmation in delivery.ts: a slow host can
+ * delay the first transcript flush well past the turn's start.
+ */
+export const TURN_START_TIMEOUT_MS = 30_000;
 export const TURN_START_POLL_MS = 500;
 /** Enter presses on a held kickoff before the routine gives up. */
 export const MAX_SUBMIT_PRESSES = 2;
@@ -56,7 +60,8 @@ export type KickoffResubmitResult =
 export interface KickoffResubmitDeps {
   readScreen: (agentId: string) => Promise<string>;
   pressEnter: (agentId: string) => Promise<void>;
-  hasTranscript: (agentId: string, workspace: string) => Promise<boolean>;
+  /** True when a session transcript was written at or after `sinceMs` (the launch). */
+  hasTranscript: (agentId: string, workspace: string, sinceMs: number) => Promise<boolean>;
   redeliver: (agent: AgentState, prompt: string) => Promise<{ ok: boolean; failure?: string }>;
   sleep: (ms: number) => Promise<void>;
   now: () => number;
@@ -83,8 +88,7 @@ const defaultResubmitDeps: KickoffResubmitDeps = {
     const { resolveAgentPaneIo } = await import('../terminal-backends/agent-pane-io.js');
     await (await resolveAgentPaneIo(agentId)).sendKey('Enter');
   },
-  hasTranscript: async (agentId, workspace) =>
-    (await (await import('../agents/transcript-resolver.js')).resolveJsonlPath(agentId, workspace)) !== null,
+  hasTranscript: hasTranscriptSince,
   redeliver: async (agent, prompt) => {
     const { deliverInitialPromptWithRetry } = await import('../agents/delivery.js');
     return deliverInitialPromptWithRetry(agent.id, prompt, `deacon-lite:${ROUTINE}`, agent.deliveryMethod);
@@ -138,32 +142,43 @@ export async function resubmitKickoff(
   }
 
   // The kickoff is held in the input box: submit it, never paste it again.
-  for (let press = 1; press <= MAX_SUBMIT_PRESSES; press += 1) {
-    if (press > 1) {
-      const screen = await read();
-      if (typeof screen !== 'string') return { ok: false, failure: screen.failure };
-      if (paneHasBlockingChoiceMenu(screen)) {
-        return { ok: false, failure: 'a menu or permission prompt appeared after Enter; no further key was pressed' };
-      }
-      // The input box cleared after the last Enter: the turn is starting; do not press again.
-      if (screenComposerPayloadPresence(screen, prompt) !== 'present') break;
+  const since = launchedAtMs(agent) ?? Number.NEGATIVE_INFINITY;
+  const waitForTurn = async (): Promise<boolean> => {
+    const deadline = deps.now() + TURN_START_TIMEOUT_MS;
+    for (;;) {
+      if (await deps.hasTranscript(agent.id, agent.workspace, since).catch(() => false)) return true;
+      if (deps.now() >= deadline) return false;
+      await deps.sleep(TURN_START_POLL_MS);
     }
+  };
+  for (let press = 1; ; press += 1) {
     try {
       await deps.pressEnter(agent.id);
     } catch (err) {
       return { ok: false, failure: `pressing Enter failed: ${errorMessage(err)}` };
     }
-    const deadline = deps.now() + TURN_START_TIMEOUT_MS;
-    for (;;) {
-      if (await deps.hasTranscript(agent.id, agent.workspace).catch(() => false)) return { ok: true, via: 'enter' };
-      if (deps.now() >= deadline) break;
-      await deps.sleep(TURN_START_POLL_MS);
+    if (await waitForTurn()) return { ok: true, via: 'enter' };
+
+    const screen = await read();
+    if (typeof screen !== 'string') return { ok: false, failure: screen.failure };
+    if (paneHasBlockingChoiceMenu(screen)) {
+      return { ok: false, failure: 'a menu or permission prompt appeared after Enter; no further key was pressed' };
+    }
+    if (screenComposerPayloadPresence(screen, prompt) !== 'present') {
+      // The input box took the kickoff: the turn is under way and its transcript is late. Never press again.
+      if (await waitForTurn()) return { ok: true, via: 'enter' };
+      return {
+        ok: false,
+        failure: `the input box took the kickoff but no transcript appeared within ${(2 * TURN_START_TIMEOUT_MS) / 1000} s`,
+      };
+    }
+    if (press >= MAX_SUBMIT_PRESSES) {
+      return {
+        ok: false,
+        failure: `the kickoff is still in the input box after ${MAX_SUBMIT_PRESSES} Enter presses`,
+      };
     }
   }
-  return {
-    ok: false,
-    failure: `Enter was pressed on the held kickoff but no turn started within ${TURN_START_TIMEOUT_MS / 1000} s`,
-  };
 }
 
 const defaultDeps: NeverStartedRecoveryDeps = {
@@ -225,9 +240,9 @@ function launchGeneration(agent: AgentState): string {
   return `${agent.startedAt}|${agent.launchStartedAt ?? ''}|${agent.lastResumeAt ?? ''}`;
 }
 
-function launchedAtMs(agent: AgentState): number {
-  const ms = Date.parse(agent.launchStartedAt ?? agent.startedAt ?? '');
-  return Number.isFinite(ms) ? ms : Number.NEGATIVE_INFINITY;
+/** Sort key, oldest launch first; a record with no launch time sorts first. */
+function launchOrderMs(agent: AgentState): number {
+  return launchedAtMs(agent) ?? Number.MIN_SAFE_INTEGER;
 }
 
 // ============================================================================
@@ -271,7 +286,7 @@ async function runOnce(now: number, deps: NeverStartedRecoveryDeps, actions: str
   if (inventory === null) return;
   const liveIds = new Set(inventory.panes.map((pane) => pane.agentId).filter((id): id is string => !!id));
 
-  const ordered = [...agents].sort((a, b) => launchedAtMs(a) - launchedAtMs(b));
+  const ordered = [...agents].sort((a, b) => launchOrderMs(a) - launchOrderMs(b));
   for (const agent of ordered) {
     if (!liveIds.has(agent.id)) continue; // a dead pane belongs to the crash and settle routines
     const generation = launchGeneration(agent);
