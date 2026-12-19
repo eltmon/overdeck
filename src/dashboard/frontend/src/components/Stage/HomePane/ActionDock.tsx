@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Terminal, FileCode, Globe, GitCommit, ListTodo, FileText, Plus, Home } from 'lucide-react'
+import { Terminal, FileCode, Globe, GitCommit, ListTodo, FileText, Plus, Home, Network } from 'lucide-react'
 import type { PaneType } from '../../../lib/panesStore'
 import styles from '../stage.module.css'
 
@@ -22,7 +22,7 @@ export interface ActionDockProps {
   mainCheckoutBusy?: boolean
 }
 
-const DEFAULT_ACTIONS: PaneType[] = ['terminal', 'files', 'browser', 'commits', 'plan', 'docs']
+const DEFAULT_ACTIONS: PaneType[] = ['terminal', 'files', 'browser', 'arch-map', 'commits', 'plan', 'docs']
 
 /**
  * ActionDock — the HomePane tool row (PAN-1549). Terminal, Files, Web, and
@@ -53,6 +53,12 @@ export function ActionDock({ onOpen, actions = DEFAULT_ACTIONS, onOpenMainChecko
         <button type="button" className={`${styles.pill} ${styles.pillTool}`} onClick={() => onOpen('browser')}>
           <Globe size={14} />
           Web
+        </button>
+      )}
+      {has('arch-map') && (
+        <button type="button" className={`${styles.pill} ${styles.pillTool}`} onClick={() => onOpen('arch-map')}>
+          <Network size={14} />
+          Architecture map
         </button>
       )}
       {onOpenMainCheckout && (
