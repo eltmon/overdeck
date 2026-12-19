@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5794",
   "created": "2026-12-19T11:59:24.458Z",
-  "updated": "2026-12-19T12:12:54.176Z",
+  "updated": "2026-12-19T12:12:57.837Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "refresher-routes-members.ac4": {
       "status": "completed",
       "doneAt": "2026-12-19T12:12:54.176Z"
+    },
+    "docs-and-thread": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5794",
+      "claimedAt": "2026-12-19T12:12:57.837Z"
     }
   }
 }
