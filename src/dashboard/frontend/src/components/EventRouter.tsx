@@ -18,6 +18,11 @@
  * budget) — and retries with backoff forever; the banner's Retry
  * (`requestReconnect`) always starts a fresh attempt, abandoning any attempt
  * still in flight.
+ *
+ * Settled reconnect (PAN-6720): a socket that flaps re-arms a settle timer on
+ * every automatic reconnect instead of re-bootstrapping per flap, so a
+ * sleep/wake with several flaps re-fetches the snapshot once, after the last
+ * reconnect holds for RECONNECT_SETTLE_MS (bounded by RECONNECT_SETTLE_MAX_WAIT_MS).
  */
 
 import { useEffect, useRef } from 'react'
@@ -44,6 +49,10 @@ export function bootstrapTimeoutMs(): number {
 export const EVENT_ROUTER_RECONNECT_BASE_DELAY_MS = 2_000
 export const EVENT_ROUTER_RECONNECT_MAX_DELAY_MS = 30_000
 export const EVENT_ROUTER_RECONNECT_JITTER_RATIO = 0.2
+/** PAN-6720: an automatic reconnect must hold this long, with no new stream failure, before it re-bootstraps. */
+export const RECONNECT_SETTLE_MS = 2_000
+/** PAN-6720: a stream that keeps flapping still re-bootstraps once this long after the episode's first reconnect. */
+export const RECONNECT_SETTLE_MAX_WAIT_MS = 15_000
 
 type SequencedDomainEvent = Exclude<DomainEvent, { type: 'system.heartbeat' }>
 
@@ -89,6 +98,8 @@ export function EventRouter() {
     let fallbackInterval: ReturnType<typeof setInterval> | null = null
     let stalenessTimeout: ReturnType<typeof setTimeout> | null = null
     let reconnectTimeout: ReturnType<typeof setTimeout> | null = null
+    let settleTimeout: ReturnType<typeof setTimeout> | null = null
+    let settleEpisodeStartedAt: number | null = null
     let reconnectAttempt = 0
     // Consecutive staleness-watchdog firings with no domain event in between.
     // Drives PAN-3778 escalation: strike 1 resubscribes only the domain
@@ -127,6 +138,30 @@ export function EventRouter() {
       reconnectTimeout = null
     }
 
+    function stopSettleTimer() {
+      if (settleTimeout) clearTimeout(settleTimeout)
+      settleTimeout = null
+    }
+
+    // PAN-6720: a socket that flaps on wake must trigger one snapshot fetch, not
+    // one per flap. Only onReconnect arms or re-arms this timer; onRetry cancels
+    // it; live events never re-arm it (heartbeats would postpone it forever).
+    function scheduleSettledRebootstrap() {
+      stopSettleTimer()
+      const now = Date.now()
+      settleEpisodeStartedAt ??= now
+      const untilMaxWait = settleEpisodeStartedAt + RECONNECT_SETTLE_MAX_WAIT_MS - now
+      settleTimeout = setTimeout(() => {
+        settleTimeout = null
+        settleEpisodeStartedAt = null
+        // Another path (gap replay, scheduled reconnect) already recovered, or a
+        // scheduled reconnect owns recovery and will bootstrap itself.
+        if (!reconnecting || reconnectTimeout) return
+        console.log('[EventRouter] transport reconnected and held — re-bootstrapping snapshot')
+        bootstrapWithReconnectRetry()
+      }, Math.max(0, Math.min(RECONNECT_SETTLE_MS, untilMaxWait)))
+    }
+
     // The stream is down: data is stale until the next bootstrap. Probe HTTP
     // so the phase reads `delayed` (server answers) rather than `unreachable`.
     function markStreamDown() {
@@ -156,6 +191,8 @@ export function EventRouter() {
       bootstrapInFlight = false
       bootstrapPromise = null
       reconnectAttempt = 0
+      stopSettleTimer()
+      settleEpisodeStartedAt = null
       reconnectDomainStream({ fullReset: true })
     }
 
@@ -163,6 +200,7 @@ export function EventRouter() {
       if (bootstrapInFlight) return
       const fullReset = options?.fullReset ?? true
       stopScheduledReconnect()
+      stopSettleTimer()
       markBackendReconnecting()
       unsubscribe?.()
       unsubscribe = null
@@ -391,8 +429,10 @@ export function EventRouter() {
         // recovery here: heartbeats arrive every 15s, so cancelling it left
         // `reconnecting` latched with nothing scheduled to clear it, and the
         // tab showed "Connection lost — reconnecting…" forever after a
-        // dashboard restart. With nothing scheduled or in flight, bootstrap now.
-        if (!reconnectTimeout && !bootstrapInFlight) bootstrapWithReconnectRetry()
+        // dashboard restart. With nothing scheduled or in flight, start the
+        // settle timer so a flapping socket re-bootstraps once it holds,
+        // instead of once per live event (heartbeats arrive every 15s).
+        if (!reconnectTimeout && !bootstrapInFlight && !settleTimeout) scheduleSettledRebootstrap()
       } else {
         reconnectAttempt = 0
         stopScheduledReconnect()
@@ -431,12 +471,14 @@ export function EventRouter() {
           // frontend operates on a stale snapshot and conversations/sessions
           // that were being viewed vanish with "no longer exists" errors.
           onReconnect: () => {
-            console.log('[EventRouter] transport reconnected — re-bootstrapping snapshot')
-            bootstrapWithReconnectRetry()
+            scheduleSettledRebootstrap()
           },
           // Retries never block the UI: the degraded-mode banner reports them,
           // and the health probe decides between `delayed` and `unreachable`.
+          // Never reset settleEpisodeStartedAt here: the max wait counts across
+          // flaps, not from the latest one.
           onRetry: () => {
+            stopSettleTimer()
             markBackendReconnecting()
           },
         },
@@ -456,6 +498,7 @@ export function EventRouter() {
       stopFallbackPoller()
       stopStalenessWatchdog()
       stopScheduledReconnect()
+      stopSettleTimer()
       unsubscribe?.()
     }
   }, [syncSnapshot, applyEvents, seedRecentActivity])
