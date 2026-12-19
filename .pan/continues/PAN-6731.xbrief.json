@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6731",
   "created": "2026-12-19T00:34:33.473Z",
-  "updated": "2026-12-19T01:07:03.515Z",
+  "updated": "2026-12-19T01:35:07.741Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,30 @@
       "doneAt": "2026-12-19T01:06:55.852Z"
     },
     "funnel-routine-counted": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6731",
-      "claimedAt": "2026-12-19T01:07:03.515Z"
+      "claimedAt": "2026-12-19T01:07:03.515Z",
+      "doneAt": "2026-12-19T01:35:07.740Z"
+    },
+    "funnel-routine-counted.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:35:07.740Z"
+    },
+    "funnel-routine-counted.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:35:07.740Z"
+    },
+    "funnel-routine-counted.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:35:07.740Z"
+    },
+    "funnel-routine-counted.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:35:07.740Z"
+    },
+    "funnel-routine-counted.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:35:07.740Z"
     }
   }
 }
