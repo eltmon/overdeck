@@ -83,12 +83,16 @@ export function pickDefaultDrawerAgent(agents: readonly SessionAgent[]): Session
  * Pick the session to show by default: a live work agent, then a live linked
  * conversation, then the agent rules above, then the latest conversation.
  * `conversations` is ordered by `linkedIssueConversations` (PAN-6824). One that
- * is not linked to an issue only worked on it, so it never displaces an agent.
+ * is not linked to this issue only worked on it, so it never displaces an agent.
  */
-export function pickDefaultSessionId(agents: readonly SessionAgent[], conversations: readonly Conversation[]): string | null {
+export function pickDefaultSessionId(agents: readonly SessionAgent[], conversations: readonly Conversation[], issueId: string): string | null {
   const agent = pickDefaultDrawerAgent(agents);
   if (agent?.role === 'work' && !isEndedAgent(agent)) return agent.id;
-  return conversations.find((conversation) => conversation.sessionAlive && (conversation.issueId || !agent))?.name ?? agent?.id ?? conversations[0]?.name ?? null;
+  return conversations.find((conversation) => conversation.sessionAlive && (isLinkedTo(conversation, issueId) || !agent))?.name ?? agent?.id ?? conversations[0]?.name ?? null;
+}
+
+function isLinkedTo(conversation: Conversation, issueId: string | null | undefined): boolean {
+  return Boolean(issueId) && conversation.issueId?.toUpperCase() === issueId?.toUpperCase();
 }
 
 function conversationLabel(conversation: Conversation): string {
@@ -232,7 +236,7 @@ interface LinkedConversationSessionProps {
   onToggleHideToolCalls: () => void;
   hideComposer: boolean;
   onChangeView?: ((view: 'conversation' | 'terminal') => void) | undefined;
-  /** The pick-up fix, when the PR waits for a review nobody requested (PAN-6829). */
+  /** What the operator can do next, above the transcript: the pick-up fix and the start controls (PAN-6829). */
   notice: ReactNode;
 }
 
@@ -294,7 +298,7 @@ function LinkedConversationSession({ conversation, view, layout, viewToggle, too
           </Fragment>
         ))}
       </div>
-      {notice && <div className="shrink-0 border-b border-border px-[20px] py-[10px]">{notice}</div>}
+      {notice && <div className="shrink-0 border-b border-border px-[20px] py-[10px] empty:hidden">{notice}</div>}
       <div data-section="SessionPanel" className="contents">
         <div className="min-h-0 flex-1 overflow-hidden">{panel}</div>
       </div>
@@ -383,6 +387,11 @@ export function DrawerAgentSession({ view, agents, conversations = NO_CONVERSATI
   if (linked) {
     const pickerProps = { agents: orderedAgents, conversations, selectedId: linked.name, onSelect: onSelectAgent };
     const header = layout === 'conversation-header';
+    // Never next to a working conversation: the fix can tell the operator to detach its worktree.
+    const working = (linked.sessionAlive && linked.isWorking === true) || Boolean(derived?.prOutsidePipeline?.workingConversation);
+    // A chat that only worked on the issue does not own it, so the no-agent surface stays available.
+    const onlyVisited = agents.length === 0 && !isLinkedTo(linked, issueId);
+    const showPrNotice = prNotice !== null && (onlyVisited || Boolean(derived?.prOutsidePipeline) || derived?.pr?.isDraft === true);
     return (
       <LinkedConversationSession
         conversation={linked}
@@ -405,9 +414,12 @@ export function DrawerAgentSession({ view, agents, conversations = NO_CONVERSATI
         onToggleHideToolCalls={toggleHideToolCalls}
         hideComposer={hideComposer}
         onChangeView={onChangeView}
-        notice={prNotice && derived?.prOutsidePipeline && !derived.prOutsidePipeline.workingConversation
-          ? <NoAgentPrNotice notice={prNotice} density="card" />
-          : null}
+        notice={!working && (showPrNotice || onlyVisited) ? (
+          <>
+            {showPrNotice && <NoAgentPrNotice notice={prNotice} density="card" />}
+            {onlyVisited && issueId && <StartAgentCta issueId={issueId} density="console" />}
+          </>
+        ) : null}
       />
     );
   }

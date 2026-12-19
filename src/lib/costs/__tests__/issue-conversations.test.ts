@@ -16,10 +16,11 @@ describe('listIssueCostConversations (PAN-6829)', () => {
     insert.run('pan-1', 'conv-20261219-9034');
     insert.run('PAN-1', 'agent-pan-1');
     insert.run('PAN-1', null);
+    insert.run('PAN-1', 'conv-flywheel');
     insert.run('PAN-11', 'conv-20261219-aaaa');
   });
 
-  it('names each conversation once, in any letter case, without agents or other issues', () => {
+  it('names each conversation once, in any letter case, without agents, the Flywheel or other issues', () => {
     expect(listIssueCostConversations('pan-1')).toEqual(['conv-20261219-9034']);
     expect(listIssueCostConversations('PAN-2')).toEqual([]);
   });
