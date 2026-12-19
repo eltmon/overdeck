@@ -23,6 +23,12 @@ vi.mock('../../../../src/lib/pan-dir/auto-commit.js', () => ({
   pushAutoCommits: vi.fn(() => Effect.succeed(null)),
 }));
 
+// PAN-6772: slot git runs through the registered git dir; each fixture repository is its own
+// registered checkout here.
+vi.mock('../../../../src/lib/git/trusted-git-env.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../src/lib/git/trusted-git-env.js')>();
+  return { ...actual, workspaceRootGitEnv: (_issueId: string, root: { dir: string }) => actual.trustedGitEnv(root.dir, root.dir) };
+});
 vi.mock('../../../../src/lib/projects.js', () => ({
   // PAN-3917: resolvePlanHome() asks projects.ts which repo owns `.pan/`.
   resolveInfraRepo: (_project: unknown, checkoutRoot: string) => ({ repoPath: checkoutRoot }),
@@ -473,7 +479,8 @@ describe('PAN-2372 WI-6 worktree clean predicate (FR-9, re-pointed by PAN-3917)'
 
   async function setupRepo(name: string): Promise<{ repo: string; git: (...args: string[]) => void }> {
     const { execFileSync } = await import('node:child_process');
-    const repo = join(tempRoot, name);
+    // A slot worktree path: the predicate reads only `<workspace>-slot-<n>` directories (PAN-6772).
+    const repo = join(tempRoot, name, 'feature-pan-950-slot-1');
     mkdirSync(repo, { recursive: true });
     const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, stdio: 'ignore' });
     git('init', '-b', 'main');

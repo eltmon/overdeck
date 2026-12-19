@@ -199,12 +199,15 @@ describe('checkWorkspaceIsWorktree (PAN-5932)', () => {
 describe('snapshotWorkspaceHeads never reads a head through an enclosing repo (PAN-5932)', () => {
   it('returns no head for a metadata-only dir, and the real head for a worktree', async () => {
     const { snapshotWorkspaceHeads } = await vi.importActual<typeof import('../../../../src/lib/git-utils.js')>('../../../../src/lib/git-utils.js');
+    const { trustedGitEnv } = await vi.importActual<typeof import('../../../../src/lib/git/trusted-git-env.js')>('../../../../src/lib/git/trusted-git-env.js');
+    // PAN-6772: the head is read through the git dir `primary`, the registered checkout, records.
+    const registered = (_issueId: string, root: { dir: string }) => trustedGitEnv(root.dir, primary);
     makeMetadataOnlyWorkspace();
-    expect(await snapshotWorkspaceHeads('PAN-1', workspace)).toBeUndefined();
+    expect(await snapshotWorkspaceHeads('PAN-1', workspace, registered)).toBeUndefined();
 
     rmSync(workspace, { recursive: true, force: true });
     git(primary, 'worktree', 'add', workspace, 'feature/pan-1');
-    expect(await snapshotWorkspaceHeads('PAN-1', workspace)).toBe(git(workspace, 'rev-parse', 'HEAD'));
+    expect(await snapshotWorkspaceHeads('PAN-1', workspace, registered)).toBe(git(workspace, 'rev-parse', 'HEAD'));
   });
 });
 

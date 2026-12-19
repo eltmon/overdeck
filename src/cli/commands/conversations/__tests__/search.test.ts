@@ -261,7 +261,26 @@ describe('searchAction', () => {
 
     await searchAction(undefined, { similar: '1' });
 
-    expect(logs.join('\n')).toContain('0 of 1 sessions have a session embedding');
+    expect(logs.join('\n')).toContain('0 of 1 sessions in scope have a session embedding');
+  });
+
+  it('PAN-6774 (ac1/ac3): embedded count is scoped to the filter, not catalog-wide', async () => {
+    const { insertEmbedding } = await import('../../../../lib/overdeck/discovered-sessions.js');
+    const alpha = await seedSession({ id: 1, workspace: '/home/user/Projects/alpha' });
+    const beta1 = await seedSession({ id: 2, workspace: '/home/user/Projects/beta' });
+    const beta2 = await seedSession({ id: 3, workspace: '/home/user/Projects/beta' });
+    insertEmbedding(beta1.id, 'text-embedding-3-small', new Float32Array([1, 0]));
+    insertEmbedding(beta2.id, 'text-embedding-3-small', new Float32Array([1, 0]));
+
+    const { searchAction } = await import('../search.js');
+    const logs: string[] = [];
+    vi.spyOn(console, 'log').mockImplementation((msg) => logs.push(String(msg ?? '')));
+
+    await searchAction(undefined, { similar: String(alpha.id), workspace: '/home/user/Projects/alpha' });
+
+    const output = logs.join('\n');
+    expect(output).toContain('0 of 1 sessions in scope have a session embedding');
+    expect(output).not.toContain('2 of 1');
   });
 });
 

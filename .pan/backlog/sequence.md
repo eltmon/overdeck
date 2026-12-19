@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-19T05:51:02.321071Z · model: claude-opus-5-5 · open: 828_
+_Last sequenced: 2026-12-19T06:33:08.106018Z · model: claude-opus-5-5 · open: 825_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -102,16 +102,15 @@ _Last sequenced: 2026-12-19T05:51:02.321071Z · model: claude-opus-5-5 · open: 
 | 25 | PAN-6561 | XS | high | ok |  |  | Flaky admission test misses its 4 s real-time drive budget under load; reddens unrelated PRs' CI shards. Small budget/fake-time fix. |
 | 25 | PAN-6586 | M | high | ok |  |  | Convert 17 sleep-then-assert waits in 12 test files to eventually()/fake timers; each is a CI flake. Needs PAN-6580 helper. |
 | 25 | PAN-6587 | M | high | ok |  |  | Move 13 elapsed-time assertions (11 files) out of the 5 s unit run or onto fake time; flake source. Needs PAN-6580 ratchet. |
-| 25 | PAN-6759 | XS | high | ok |  |  | Flaky e2e pan-6611-successors:56 clicks 'Move to main list' before the menu settles; reddens unrelated PRs' CI. Wait for the menu. |
+| 25 | PAN-6759 | XS | high | ok |  |  | Flaky e2e pan-6611-successors:56 clicks 'Move to main list' before the menu settles; hit PRs #6754 and #6780. Wait for the menu. |
 | 26 | PAN-4555 | XS | medium | ok |  |  | Date gate passed 2026-12-01: raise gemini-4-argon and gemini-4-carbon pricing rows to list rates; costs read at half today. |
 | 26 | PAN-4572 | M | medium | ok |  |  | Residual re-render offenders PAN-4560 profiled but left: unmemoized deck rows, App 5 s poll, clock/selector identity bugs. |
 | 26 | PAN-6340 | S | medium | ok |  |  | Superseded review runs leave a review.md with a Verdict line the journal never recorded; mark superseded runs and stamp verdicts. |
 | 27 | PAN-5962 | S | medium | ok |  |  | vault-service: a cycle that resumes after stopVaultService recreates and starts a sync loop, which later runs beside the new one. |
 | 27 | PAN-6623 | S | medium | ok |  |  | PAN-6621 excluded the left-column divider spec from CI; fix its geometry/pointer flakes over 40 runs and remove the exclusion marker. |
-| 27 | PAN-6735 | L | high | ok |  |  | Review, merge and verification routes run git and gh in polyrepo members via an agent-replaceable .git; pass the trusted git env. |
 | 28 | PAN-4217 | S | critical | ok |  |  | vbrief-ac gate reads AC statuses nothing writes; plans with nested ACs fail verification and pan done with no verb to clear it |
 | 28 | PAN-6747 | S | high | ok |  |  | Nested repo committed as a gitlink still runs agent-written git filters on host git status/add; follow-up gap to #6702. |
-| 28 | PAN-6772 | L | high | ok |  | PAN-6735 | Verification runner, start gate, review context and head reads still run host git via an agent-replaceable .git; use the trusted env. |
+| 28 | PAN-6772 | L | high | ok |  |  | Verification runner, start gate, review context and head reads still run host git via an agent-replaceable .git; use the trusted env. |
 | 29 | PAN-6782 | S | high | ok |  | PAN-6772 | verify-merged and specialists done run gh/glab/git via an agent-replaceable .git; pass workspaceRootGitEnv. Needs PR #6777 (PAN-6772). |
 | 30 | PAN-4708 | M | high | needs-refinement |  |  | docs.json nav is a hot file: concurrent docs PRs conflict, each costing a merge-main and re-review. Pick a fix option first. |
 | 30 | PAN-6124 | M | high | ok |  |  | Low-severity browser-stream follow-ups after PAN-6038: prompt focus, unbounded input, viewer caps. Item 6 must land before P6 agent access. |
@@ -669,7 +668,6 @@ _Last sequenced: 2026-12-19T05:51:02.321071Z · model: claude-opus-5-5 · open: 
 | 642 | PAN-649 | M | medium | ok |  |  | Render Excalidraw drawings inline in Claude Code conversations |
 | 643 | PAN-637 | XS | medium | ok |  |  | Direct issue kickoff (skip planning) from dashboard UI |
 | 645 | PAN-613 | M | medium | needs-refinement |  |  | Investigate thinking effort levels for agents |
-| 650 | PAN-6707 | M | low | needs-refinement |  |  | Public entry point that forwards portable links to each viewer's dashboard; hosted redirect vs overdeck:// handler still undecided. |
 | 651 | PAN-531 | XS | medium | ok |  |  | PAN: Windows Electron support (WSL2 required) |
 | 652 | PAN-452 | M | medium | ok |  |  | Conversation input bar |
 | 653 | PAN-450 | M | medium | ok |  |  | Adopt remaining Effect patterns |
@@ -723,7 +721,6 @@ _Last sequenced: 2026-12-19T05:51:02.321071Z · model: claude-opus-5-5 · open: 
 | 719 | PAN-1483 | XS | low | ok |  |  | Distinguish general-use skills from Panopticon-only dev skills in pan sync |
 | 720 | PAN-1482 | M | low | ok |  |  | Token spend report should aggregate data from repo, not just local machine |
 | 721 | PAN-1481 | M | low | ok |  |  | Add cost-event telemetry for Caveman token savings |
-| 722 | PAN-6669 | L | low | ok |  |  | Dashboard timelapse per project/workspace colored by agent, model and issue; reuses the merged PAN-6668 package. Feature, not pipeline. |
 | 723 | PAN-1356 | M | low | ok |  |  | Extend the memory Observation pipeline to ad-hoc conversations |
 | 724 | PAN-1242 | M | low | ok |  |  | Create a new issue directly from a kanban column |
 | 725 | PAN-1222 | M | low | ok |  |  | Project-templated DB lifecycle: auxiliary databases + seed refresh from prod |
@@ -751,8 +748,8 @@ _Last sequenced: 2026-12-19T05:51:02.321071Z · model: claude-opus-5-5 · open: 
 | 755 | PAN-898 | M | low | ok |  |  | Dashboard polling and WebSocket efficiency: remaining audit findings |
 | 756 | PAN-853 | L | low | needs-refinement |  |  | Evaluate terminal-bench@2.0 custom agent harnesses for Panopticon integration |
 | 759 | PAN-4347 | S | low | ok |  |  | pan done appends continue.json decisions to the PR body so significant decisions outlive the workspace |
-| 760 | PAN-6708 | L | low | ok |  | PAN-6669 | Timelapse MP4 export and a timelapse share kind in Shared Sessions; deferred feature 7 of PAN-6669. |
-| 760 | PAN-6709 | M | low | ok |  | PAN-6669 | Read-only phone-app timelapse screen with touch scrub and zoom; deferred from PAN-6669, which has to land first. |
+| 760 | PAN-6708 | L | low | ok |  |  | Timelapse MP4 export and a timelapse share kind in Shared Sessions; deferred feature 7 of PAN-6669. |
+| 760 | PAN-6709 | M | low | ok |  |  | Read-only phone-app timelapse screen with touch scrub and zoom; deferred from PAN-6669, which has to land first. |
 | 760 | PAN-797 | M | low | needs-refinement |  |  | Cost display: cache write tokens not shown separately; investigate Claude Code discrepancy |
 | 761 | PAN-4275 | S | low | ok |  |  | Prove a local Ollama model can finish a real work-agent task; gemma4:12b made zero tool calls. PAN-1641 has merged. |
 | 761 | PAN-6568 | S | low | ok |  |  | okf viewer "Referenced from" list from references/inbound.yaml; blocked until eltmon/okf#14 defines the file format. |
@@ -763,7 +760,7 @@ _Last sequenced: 2026-12-19T05:51:02.321071Z · model: claude-opus-5-5 · open: 
 | 770 | PAN-772 | M | low | stale |  |  | Auto-resume ladder paths it names are gone; terminal-stack consistency now means the Herdr/tmux contract in TERMINAL-BACKENDS.md |
 | 772 | PAN-769 | M | low | stale |  | PAN-750 | Phase-transition history no longer accumulates in a record; a churn metric would be rebuilt from PR review cycles or the pipeline journal |
 | 773 | PAN-765 | M | low | ok |  |  | Preserve trailing zeros in cost displays |
-| 774 | PAN-6723 | M | low | ok |  | PAN-6707 | overdeck:// URL handler so portable code links open in the desktop app window; follows PAN-6707's hosted link page. |
+| 774 | PAN-6723 | M | low | ok |  |  | overdeck:// URL handler so portable code links open in the desktop app window; follows PAN-6707's hosted link page. |
 | 775 | PAN-4425 | M | low | ok |  |  | Deft fork work in eltmon/directive (env off switch, external-orchestrator mode); outside the overdeck pipeline |
 | 778 | PAN-750 | L | low | ok |  |  | Complete Metrics Page Redesign |
 | 783 | PAN-735 | M | low | ok |  |  | Settings page: review and configure overridden subagent model files |
@@ -1163,10 +1160,10 @@ New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-19T05:51:02.321071Z",
+  "generatedAt": "2026-12-19T06:33:08.106018Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 828,
+  "openCount": 825,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -2435,11 +2432,11 @@ New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the
       "rank": 25,
       "size": "XS",
       "importance": "high",
-      "score": 62,
+      "score": 66,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Flaky e2e pan-6611-successors:56 clicks 'Move to main list' before the menu settles; reddens unrelated PRs' CI. Wait for the menu.",
-      "rationale": "New flaky e2e that failed CI on an unrelated PR (#6754) and passes locally 24/24, so it is timing-dependent; ranked beside the other small flaky-CI fixes (PAN-6561) because a red shard blocks merges across the pipeline, and the body already names the fix.",
+      "why": "Flaky e2e pan-6611-successors:56 clicks 'Move to main list' before the menu settles; hit PRs #6754 and #6780. Wait for the menu.",
+      "rationale": "A second CI failure on unrelated PR #6780 confirms the flake keeps reddening other PRs, so its score rises from 62 to 66 while its rank 25 holds.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2509,19 +2506,6 @@ New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the
       "planning": "auto"
     },
     {
-      "issue": "PAN-6735",
-      "rank": 27,
-      "size": "L",
-      "importance": "high",
-      "score": 58,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Review, merge and verification routes run git and gh in polyrepo members via an agent-replaceable .git; pass the trusted git env.",
-      "rationale": "PAN-6702 closed (merged #6749), so this isolation follow-up is no longer blocked; rank held beside its sibling splits.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-4217",
       "rank": 28,
       "size": "S",
@@ -2554,9 +2538,7 @@ New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the
       "importance": "high",
       "score": 56,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6735"
-      ],
+      "dependsOn": [],
       "why": "Verification runner, start gate, review context and head reads still run host git via an agent-replaceable .git; use the trusted env.",
       "rationale": "Rank kept; a new comment widened the audit to review-context, uncommitted-work, swarm completion, head snapshots and forge artifact discovery, so size moves from M to L.",
       "gate": "auto",
@@ -9640,18 +9622,6 @@ New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the
       "planning": "interactive"
     },
     {
-      "issue": "PAN-6707",
-      "rank": 650,
-      "size": "M",
-      "importance": "low",
-      "score": 28,
-      "condition": "needs-refinement",
-      "dependsOn": [],
-      "why": "Public entry point that forwards portable links to each viewer's dashboard; hosted redirect vs overdeck:// handler still undecided.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-531",
       "rank": 651,
       "size": "XS",
@@ -10303,19 +10273,6 @@ New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the
       "planning": "auto"
     },
     {
-      "issue": "PAN-6669",
-      "rank": 722,
-      "size": "L",
-      "importance": "low",
-      "score": 23,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Dashboard timelapse per project/workspace colored by agent, model and issue; reuses the merged PAN-6668 package. Feature, not pipeline.",
-      "rationale": "Its dependency PAN-6668 merged and closed, so the dependsOn edge is dropped; rank stays 722 because it adds visibility rather than shipping or substrate value.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-1356",
       "rank": 723,
       "size": "M",
@@ -10656,9 +10613,7 @@ New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the
       "importance": "low",
       "score": 20,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6669"
-      ],
+      "dependsOn": [],
       "why": "Timelapse MP4 export and a timelapse share kind in Shared Sessions; deferred feature 7 of PAN-6669.",
       "gate": "auto",
       "planning": "auto"
@@ -10670,9 +10625,7 @@ New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the
       "importance": "low",
       "score": 22,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6669"
-      ],
+      "dependsOn": [],
       "why": "Read-only phone-app timelapse screen with touch scrub and zoom; deferred from PAN-6669, which has to land first.",
       "gate": "auto",
       "planning": "auto"
@@ -10811,9 +10764,7 @@ New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the
       "importance": "low",
       "score": 20,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6707"
-      ],
+      "dependsOn": [],
       "why": "overdeck:// URL handler so portable code links open in the desktop app window; follows PAN-6707's hosted link page.",
       "rationale": "New split from in-pipeline PAN-6707; a desktop-only convenience with a clear scope, so it ranks low behind its parent.",
       "gate": "auto",
@@ -12959,20 +12910,6 @@ New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the
       "confidence": 0.5
     },
     {
-      "from": "PAN-6669",
-      "to": "PAN-6708",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6669",
-      "to": "PAN-6709",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.9
-    },
-    {
       "from": "PAN-6698",
       "to": "PAN-5824",
       "type": "informs",
@@ -12985,34 +12922,6 @@ New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
-    },
-    {
-      "from": "PAN-6707",
-      "to": "PAN-6723",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6735",
-      "to": "PAN-6772",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.7
-    },
-    {
-      "from": "PAN-6735",
-      "to": "PAN-6778",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.8
-    },
-    {
-      "from": "PAN-6747",
-      "to": "PAN-6735",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.7
     },
     {
       "from": "PAN-6772",

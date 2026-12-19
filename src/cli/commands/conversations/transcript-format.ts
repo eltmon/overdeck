@@ -22,12 +22,44 @@ function formatUtc(iso: string): string {
   }
 }
 
-/** The dim excerpt line under a hit's table row: matched segments bolded, collapsed to one line, cut at 160 chars. */
-export function excerptLine(hit: TranscriptSearchHit): string {
-  const raw = hit.excerptSegments.length > 0
-    ? hit.excerptSegments.map((segment) => (segment.match ? chalk.bold(segment.text) : segment.text)).join('')
-    : hit.excerpt.replaceAll(EXCERPT_OPEN, '').replaceAll(EXCERPT_CLOSE, '');
-  return cutEnd(raw.replace(/\s+/g, ' ').trim(), 160);
+/** One excerpt line: matched segments bolded, whitespace collapsed, cut to `max` visible characters. PAN-6774: the cut runs on plain text and bold is applied after it, so a cut never drops a style reset. */
+export function excerptLine(hit: TranscriptSearchHit, max = 160): string {
+  const source = hit.excerptSegments.length > 0
+    ? hit.excerptSegments
+    : [{ text: hit.excerpt.replaceAll(EXCERPT_OPEN, '').replaceAll(EXCERPT_CLOSE, ''), match: false }];
+  // Collapse whitespace runs across segment boundaries and drop leading whitespace.
+  const segments: Array<{ text: string; match: boolean }> = [];
+  let lastWasSpace = true;
+  for (const segment of source) {
+    let text = '';
+    for (const ch of segment.text) {
+      if (/\s/.test(ch)) {
+        if (!lastWasSpace) text += ' ';
+        lastWasSpace = true;
+      } else {
+        text += ch;
+        lastWasSpace = false;
+      }
+    }
+    segments.push({ text, match: segment.match });
+  }
+  // Drop trailing whitespace.
+  for (let i = segments.length - 1; i >= 0; i--) {
+    const trimmed = segments[i]!.text.trimEnd();
+    segments[i] = { ...segments[i]!, text: trimmed };
+    if (trimmed.length > 0) break;
+  }
+  const plainLength = segments.reduce((n, s) => n + s.text.length, 0);
+  const budget = plainLength <= max ? plainLength : max - 1;
+  let out = '';
+  let used = 0;
+  for (const segment of segments) {
+    if (used >= budget) break;
+    const text = segment.text.slice(0, budget - used);
+    used += text.length;
+    if (text.length > 0) out += segment.match ? chalk.bold(text) : text;
+  }
+  return plainLength <= max ? out : out + '…';
 }
 
 /** `null` when the semantic leg needs no caveat (off entirely, or it ran clean). */
@@ -82,7 +114,7 @@ export function formatTranscriptTable(
 export function formatTranscriptBrief(hits: TranscriptSearchHit[]): void {
   for (const hit of hits) {
     const date = hit.lastMatchAt ? formatUtc(hit.lastMatchAt) : '—';
-    console.log(`${hit.conversationId}  ${hit.title ?? '—'}  ${date}  — ${cutEnd(excerptLine(hit), 60)}`);
+    console.log(`${hit.conversationId}  ${hit.title ?? '—'}  ${date}  — ${excerptLine(hit, 60)}`);
   }
 }
 

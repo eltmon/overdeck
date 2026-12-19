@@ -186,9 +186,35 @@ per request — a stdio server serves one caller for its whole life.
   when every member resolves to a worktree of its registered checkout, and refuses any other `.git`, such as one
   an isolated planning agent made in a pre-worktree metadata directory; the plan-artifact commit and the branch
   push (`pushFeatureBranch`'s `env`) use the same environment. A wrapper `.git` in a workspace created before
-  this change may still be the agent's. Residual:
-  the verification runner and the start gate still run git in workspace repositories
-  ([#6772](https://github.com/eltmon/overdeck/issues/6772)).
+  this change may still be the agent's.
+- **Workspace observers (PAN-6772).** The paths that read a workspace run git through the same trusted git dir.
+  `buildReviewContext` (`review-context.ts`) resolves `resolveTrustedWorkspaceRepoRoots` before any git runs, so a
+  refused root fails the manifest (reviewers block on it), and passes each root's env to the head, branch,
+  merge-base and diff reads and to `scanStubUi`. `snapshotWorkspaceHeads` (`git-utils.ts`) reads each root's
+  HEAD with `workspaceRootGitEnv` and returns no snapshot when a root is refused, like a degraded resolution.
+  `checkWorkspaceUncommittedWork` settles every checkout's env with `registeredWorktreeGitEnv` (a worktree of any
+  repository the project registers, which covers `.swarm` worktrees) before any git runs, passes it to `git
+  status`, `findUnheldCommitWork` and the ignored-file listings, and answers `clean: false` for a checkout that
+  is none, so the reaper keeps the folder; a polyrepo wrapper there runs plain git only after every member
+  checkout it finds has resolved (a wrapper with no member checkouts left runs plain git, unlike planning, which
+  refuses it; only a wrapper from before PAN-6735 can be the agent's). Verification does the same: `syncWorkspaceRootsToPrHead`
+  (fetch, status, fast-forward or reset), `readPrHeadIdentity`, `syncSingleRepo` (the merge of the target) and
+  `workspaceChangesetHasContent` take each root's `workspaceRootGitEnv`, and a refused root fails the
+  `sync-target-branch` check; the head classification (`classifyWorkspaceVerificationHead`, `readVerifiedHead`)
+  runs on trusted roots. Reads at the workspace path itself (`readWorkspaceHeadShort`, the check run's HEAD)
+  and the start gate's `git status` and `git diff HEAD --stat` (`spawn-issue.ts`) use `workspacePathGitEnv`:
+  the registered git dir for a repository root, plain git at a polyrepo wrapper whose members all resolve, and
+  a refusal otherwise, which skips the start gate's wrapper `.gitignore` heal, its `.claude/` exclude write
+  and its dirty check (`start-gate-git.ts`). The exclude write itself still runs plain git at a monorepo root,
+  whose `.git` the sandbox write-denies. The swarm slot checks (`defaultIsSlotWorktreeClean`, `defaultGetSlotBranchAheadCount`,
+  `defaultIsSlotBranchPushed`) and `archiveBlockedSwarmSlot` (fetch, push, `worktree repair`, branch, switch) use
+  `workspaceRootGitEnv` per root; the moved root's env is resolved after `worktree repair`, and a slot path that
+  is no `<workspace>-slot-<n>` reads not clean. `DiscoverArtifactInput.env` carries the env to `gh`/`glab` in
+  `discoverArtifact` and `findMergedArtifact`; the sast gate's PR lookup passes it. Residual: a wrapper `.git`
+  in a workspace created before PAN-6735 may still be the agent's. The review context's CodeRabbit lookup (`gh
+  repo view`) and the UAT context diff (`workspace-data.ts`) still run at the workspace path. The verification
+  gate's own commands (the quality gates, including git a `{{CHANGED_BASE}}` gate runs, and the sast gate's git)
+  run agent-edited files on the host anyway (epic [#6004](https://github.com/eltmon/overdeck/issues/6004)).
 - **Host git never replaces a repository's config (PAN-6734).** Git writes `config` and `config.worktree` by
   renaming `config.lock` over them, and the shared `config` is one file for every worktree, so a host write from
   any worktree detached the running sandbox's read-only mount of it. `editGitConfig`

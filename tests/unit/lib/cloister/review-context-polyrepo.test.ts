@@ -21,6 +21,13 @@ vi.mock('../../../../src/lib/project-repos.js', async () => {
   };
 });
 
+// PAN-6772: the trusted git dir is covered in tests/unit/lib/workspace-git-dir-observers.test.ts;
+// here each mocked root runs with the plain environment.
+vi.mock('../../../../src/lib/git/trusted-git-env.js', () => ({
+  resolveTrustedWorkspaceRepoRoots: async (issueId: string, workspace: string) =>
+    (repoRootsMock.resolveWorkspaceRepoRoots(issueId, workspace) as Array<Record<string, unknown>>)
+      .map((root) => ({ ...root, gitEnv: { ...process.env } })),
+}));
 vi.mock('../../../../src/lib/cloister/coderabbit-ingestion.js', () => ({
   fetchCodeRabbitFindings: vi.fn().mockResolvedValue([]),
 }));

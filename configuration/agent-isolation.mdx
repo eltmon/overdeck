@@ -41,7 +41,7 @@ agent cannot reach" below for the full list.
 | `npm run lint:skills` failed in the sandbox: forwarded verbs rejected `--help` | [#6197](https://github.com/eltmon/overdeck/issues/6197) | fixed: `--help` and `-h` never forward, so help prints inside the agent |
 | Host git in `pan sync-main` and `pan done` read the workspace's `.git` file | [#6702](https://github.com/eltmon/overdeck/issues/6702) | fixed: both find each repository's git dir from the registered checkout ([#6692](https://github.com/eltmon/overdeck/issues/6692) fixed the rebase and push) |
 | The review, merge and verification routes still run host git through the workspace's `.git` file | [#6735](https://github.com/eltmon/overdeck/issues/6735) | fixed for merging, approving, the server rebase and the merge train; a polyrepo wrapper is a git repository from workspace creation |
-| The verification runner and the start gate still run host git through the workspace's `.git` file | [#6772](https://github.com/eltmon/overdeck/issues/6772) | open |
+| The verification runner, the start gate, the review context, the closed-issue reaper, head snapshots and the swarm slot checks ran host git through the workspace's `.git` file | [#6772](https://github.com/eltmon/overdeck/issues/6772) | fixed: they find each repository's git dir from the registered checkout; the verification gate's own commands still run agent-edited files on the host ([#6004](https://github.com/eltmon/overdeck/issues/6004)) |
 | A nested repository committed as a submodule makes host `git status` use that repository's own config | [#6747](https://github.com/eltmon/overdeck/issues/6747) | open |
 | A host write to a repository's git `config` (workspace setup, branch deletion, `push -u`) can undo the sandbox's read-only mount of it | [#6734](https://github.com/eltmon/overdeck/issues/6734) | fixed: Overdeck writes git config in place (same file), deletes branches without `git branch -D`, and never sets an upstream by push or tracking; `npm run lint:git-config-writes` blocks the old forms |
 | A setting change reaches new launches only; running agents keep their launch policy until restarted | by design | — |
@@ -275,6 +275,13 @@ registered checkout is refused, even with `pan done --force`, and the message na
 reason. Merging (the merge button, automatic merges and the server rebase), approving, the merge train and planning
 completion do the same, and `gh`/`glab` run with that git dir too. A polyrepo workspace's wrapper becomes a git repository when the
 workspace is created, so the sandbox makes its git dir read-only from the first launch.
+
+The paths that observe a workspace do the same: verification's move to the PR head and merge of the target
+branch, the start gate's uncommitted-changes check, the review context the reviewers get, the closed-issue
+reaper's uncommitted-work check, the head snapshots that review and verification compare, the swarm slot checks
+and the Semgrep pull-request lookup. A repository that is not a worktree of the registered checkout fails
+verification's sync check, gets no review context and no head snapshot, and the reaper keeps a workspace that
+holds one.
 
 A plain `git push` inside the sandbox still works only over https through a git credential helper. The sandbox
 denies `~/.ssh` and every socket, so the ssh agent, `libsecret` (D-Bus) and `git credential-cache` do not work

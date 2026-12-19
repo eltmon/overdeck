@@ -4,6 +4,7 @@ import { promisify } from 'node:util';
 import { messageAgent } from '../agents/messaging.js';
 import type { ReconciledSlotItem } from './swarm-slot-reconcile.js';
 import { resolveWorkspaceRepoRoots } from '../project-repos.js';
+import { workspaceRootGitEnv } from '../git/trusted-git-env.js';
 import { loadCloisterConfigSync, type SwarmInferCompletionMode } from './config.js';
 import type { ClassifiedSwarmSlot, ClassifyInFlightSlotsOptions, CoordinateSwarmSlotsDeps } from './deacon-swarm.js';
 import {
@@ -162,9 +163,11 @@ export async function defaultGetSlotBranchAheadCount(
   let total = 0;
   for (const root of roots) {
     if (root.degradedPolyrepo) return 0;
+    // PAN-6772: through the registered git dir, never the root's own `.git` file; throws when it is none.
+    const env = await workspaceRootGitEnv(issueId, root);
     const { stdout } = await execAsync(
       `git rev-list --count ${JSON.stringify(baseBranch)}..${JSON.stringify(branch)}`,
-      { cwd: root.dir },
+      { cwd: root.dir, env },
     );
     if (!/^\d+$/.test(stdout.trim())) return 0;
     total += Number(stdout.trim());
@@ -173,12 +176,18 @@ export async function defaultGetSlotBranchAheadCount(
 }
 
 export async function defaultIsSlotWorktreeClean(slotWorkspacePath: string): Promise<boolean> {
-  const match = /feature-([a-z]+-\d+)-slot-\d+$/.exec(slotWorkspacePath);
-  const roots = match ? resolveWorkspaceRepoRoots(match[1].toUpperCase(), slotWorkspacePath) : [];
-  if (roots.some(root => root.degradedPolyrepo)) return false;
-  const statuses = roots.length > 0
-    ? await Promise.all(roots.map(root => execAsync('git status --porcelain', { cwd: root.dir }).then(result => result.stdout)))
-    : [(await execAsync('git status --porcelain', { cwd: slotWorkspacePath })).stdout];
+  const match = /feature-([a-z][a-z0-9]*-\d+)-slot-\d+$/.exec(slotWorkspacePath);
+  if (!match) return false;
+  const issueId = match[1].toUpperCase();
+  const roots = resolveWorkspaceRepoRoots(issueId, slotWorkspacePath);
+  if (roots.length === 0 || roots.some(root => root.degradedPolyrepo)) return false;
+  // PAN-6772: `git status` hashes worktree files, so a clean filter the root's own `.git` config
+  // names would run on the host. Each root runs through its registered git dir; a root that is none
+  // throws, and the caller reads that as not clean.
+  const statuses = await Promise.all(roots.map(async root => {
+    const env = await workspaceRootGitEnv(issueId, root);
+    return (await execAsync('git status --porcelain', { cwd: root.dir, env })).stdout;
+  }));
   // PAN-2372 WI-6 / FR-9, re-pointed by PAN-3917: the only dirt that does not
   // block a slot from being inferred complete is the workspace runtime
   // directory, which is machine-local and gitignored. The old exemption also
