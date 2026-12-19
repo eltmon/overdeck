@@ -89,7 +89,7 @@ describe('ConversationMachineBanner (PAN-4650 WI-12)', () => {
 /**
  * PAN-4732: the five title-bar states of the PAN-4650 browser spec, in happy-dom. Rows copied
  * from tests/e2e/fixtures/linked-conversations.ts and outcomes from the EXPECTED table in
- * tests/e2e/linked-conversation-title-bar.spec.ts. Header colours stay in the browser spec.
+ * tests/e2e/browser/linked-conversation-title-bar.slow.test.ts. Header colours stay in the browser spec.
  */
 const STATES = ['local', 'remote', 'offline-saved', 'offline-none', 'released'] as const;
 type TitleBarState = (typeof STATES)[number];

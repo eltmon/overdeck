@@ -52,6 +52,7 @@
     "show": "Observation",
     "map": "Observation",
     "open": "Observation",
+    "review-branch": "Observation",
     "monitor": "Observation",
     "inbox": "Observation",
     "health": "Observation",

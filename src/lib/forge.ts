@@ -77,6 +77,11 @@ export interface CreateReviewArtifactInput {
   targetBranch: string;
   cwd?: string;
   repository?: string;
+  /**
+   * PAN-6702: the environment for `gh`/`glab`, which run git in `cwd`: an issue workspace's trusted
+   * git environment (`trustedGitEnv`), so the CLI never reads the workspace's `.git` file.
+   */
+  env?: NodeJS.ProcessEnv;
 }
 
 export interface CreateReviewArtifactResult extends ReviewArtifactRef {
@@ -218,7 +223,8 @@ function parseRepository(repository: string | undefined): { owner: string; repo:
 async function getExistingGitHubArtifact(
   branchName: string,
   cwd?: string,
-  repository?: string
+  repository?: string,
+  env?: NodeJS.ProcessEnv,
 ): Promise<CreateReviewArtifactResult | null> {
   const parsedRepo = parseRepository(repository);
   if (parsedRepo && await appCoversRepo(parsedRepo.owner, parsedRepo.repo)) {
@@ -240,7 +246,7 @@ async function getExistingGitHubArtifact(
   try {
     ({ stdout } = await execAsync(
       `gh pr view ${branchName}${buildRepositoryFlag(repository)} --json url,number,state`,
-      { cwd, encoding: 'utf-8', timeout: FORGE_OBSERVATION_TIMEOUT_MS },
+      { cwd, encoding: 'utf-8', timeout: FORGE_OBSERVATION_TIMEOUT_MS, ...(env ? { env } : {}) },
     ));
   } catch (err: any) {
     const stderr = String(err?.stderr ?? '');
@@ -265,14 +271,15 @@ async function getExistingGitHubArtifact(
 async function getExistingGitLabArtifact(
   branchName: string,
   cwd?: string,
-  repository?: string
+  repository?: string,
+  env?: NodeJS.ProcessEnv,
 ): Promise<CreateReviewArtifactResult | null> {
   // PAN-4263: a glab failure is not "no MR"; absence is an empty list.
   let stdout: string;
   try {
     ({ stdout } = await execAsync(
       `glab mr list --source-branch ${branchName}${buildRepositoryFlag(repository)} --output json`,
-      { cwd, encoding: 'utf-8', timeout: FORGE_OBSERVATION_TIMEOUT_MS },
+      { cwd, encoding: 'utf-8', timeout: FORGE_OBSERVATION_TIMEOUT_MS, ...(env ? { env } : {}) },
     ));
   } catch (err: any) {
     if (err?.killed) throw new Error(`glab mr list timed out after ${FORGE_OBSERVATION_TIMEOUT_MS}ms`);
@@ -466,18 +473,18 @@ const githubForgeAdapter: ForgeAdapter = {
   forge: 'github',
 
   async createReviewArtifact(input) {
-    const existing = await getExistingGitHubArtifact(input.sourceBranch, input.cwd, input.repository);
+    const existing = await getExistingGitHubArtifact(input.sourceBranch, input.cwd, input.repository, input.env);
     if (existing) return existing;
 
     return withBodyFile(input.body, 'pan-gh-pr-body', async (bodyFile) => {
       const bodyFlag = bodyFile ? ` --body-file "${bodyFile}"` : '';
       const { stdout } = await execAsync(
         `gh pr create --head ${input.sourceBranch} --base ${input.targetBranch} --title "$PAN_PR_TITLE"${bodyFlag}${buildRepositoryFlag(input.repository)}`,
-        { cwd: input.cwd, encoding: 'utf-8', env: { ...process.env, PAN_PR_TITLE: input.title }, shell: '/bin/bash' }
+        { cwd: input.cwd, encoding: 'utf-8', env: { ...(input.env ?? process.env), PAN_PR_TITLE: input.title }, shell: '/bin/bash' }
       );
       const url = stdout.trim().split('\n').pop()?.trim() || stdout.trim();
       // The PR exists now; a failed follow-up lookup must not lose it (PAN-4263).
-      const created = await getExistingGitHubArtifact(input.sourceBranch, input.cwd, input.repository)
+      const created = await getExistingGitHubArtifact(input.sourceBranch, input.cwd, input.repository, input.env)
         .catch(() => null);
       const parsedNumber = parseArtifactRef(url)?.number;
       return {
@@ -636,7 +643,7 @@ const gitlabForgeAdapter: ForgeAdapter = {
   forge: 'gitlab',
 
   async createReviewArtifact(input) {
-    const existing = await getExistingGitLabArtifact(input.sourceBranch, input.cwd, input.repository);
+    const existing = await getExistingGitLabArtifact(input.sourceBranch, input.cwd, input.repository, input.env);
     if (existing) return existing;
 
     const bodyEnv = input.body ? { PAN_MR_BODY: input.body } : {};
@@ -645,7 +652,7 @@ const gitlabForgeAdapter: ForgeAdapter = {
     try {
       ({ stdout } = await execAsync(
         `glab mr create --source-branch ${input.sourceBranch} --target-branch ${input.targetBranch} --title "$PAN_MR_TITLE"${bodyFlag}${buildRepositoryFlag(input.repository)}`,
-        { cwd: input.cwd, encoding: 'utf-8', env: { ...process.env, ...bodyEnv, PAN_MR_TITLE: input.title }, shell: '/bin/bash' }
+        { cwd: input.cwd, encoding: 'utf-8', env: { ...(input.env ?? process.env), ...bodyEnv, PAN_MR_TITLE: input.title }, shell: '/bin/bash' }
       ));
     } catch (error: any) {
       const message = String(error?.message ?? error);
@@ -654,13 +661,14 @@ const gitlabForgeAdapter: ForgeAdapter = {
           input.sourceBranch,
           input.cwd,
           input.repository,
+          input.env,
         );
         if (existingAfterConflict) return existingAfterConflict;
       }
       throw error;
     }
     const url = stdout.trim().split('\n').pop()?.trim() || stdout.trim();
-    const created = await getExistingGitLabArtifact(input.sourceBranch, input.cwd, input.repository);
+    const created = await getExistingGitLabArtifact(input.sourceBranch, input.cwd, input.repository, input.env);
     return {
       forge: 'gitlab',
       created: true,
