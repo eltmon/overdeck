@@ -11,7 +11,7 @@
  */
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -36,7 +36,9 @@ vi.mock('../../projects.js', () => ({
   getProjectSync: vi.fn(() => (mocks.project ? { name: 'zzq', path: mocks.project.path, workspace: mocks.project.workspace } : null)),
 }));
 
+import { recordWorkspaceSetupFiles } from '../overdeck-written-paths.js';
 import { checkWorkspaceUncommittedWork } from '../uncommitted-work.js';
+import { refreshRecordedFiles } from '../written-files-record.js';
 import { ensurePolyrepoWorkspaceGitignore } from '../../workspace-manager/polyrepo-gitignore.js';
 
 const ISSUE = 'PAN-1';
@@ -350,6 +352,42 @@ describe('checkWorkspaceUncommittedWork beyond git status (PAN-5990)', () => {
       write(join(ws, '.env'), 'PORT=1\n');
       expect(await verdict(ws)).toEqual({ clean: true });
     });
+
+    it('keeps a rendered .env that was edited after setup recorded it (PAN-6006)', async () => {
+      const workspace = { env: { template: 'PORT=1\n' } };
+      mocks.project = { path: projectPath, workspace };
+      write(join(ws, '.env'), 'PORT=1\n');
+      await recordWorkspaceSetupFiles(ws, projectPath, workspace);
+      expect(await verdict(ws)).toEqual({ clean: true });
+
+      writeFileSync(join(ws, '.env'), 'PORT=1\nAPI_KEY=mine\n');
+
+      const result = await verdict(ws);
+
+      expect(result.reason).toContain('gitignored files the reap would delete');
+      expect(result.reason).toContain('.env');
+    });
+
+    it('accepts an .env the dashboard rewrote once its hash is refreshed (PAN-6006)', async () => {
+      const workspace = { env: { template: 'PORT=1\n' } };
+      mocks.project = { path: projectPath, workspace };
+      write(join(ws, '.env'), 'PORT=1\n');
+      await recordWorkspaceSetupFiles(ws, projectPath, workspace);
+      writeFileSync(join(ws, '.env'), 'PORT=2\n');
+      await refreshRecordedFiles(ws, ['.env']);
+
+      expect(await verdict(ws)).toEqual({ clean: true });
+    });
+
+    it('starts no record when a rewrite is refreshed in a workspace without one (PAN-6006)', async () => {
+      await refreshRecordedFiles(ws, ['.env']);
+      expect(existsSync(join(ws, '.overdeck', 'written-files.json'))).toBe(false);
+    });
+
+    it('keeps the workspace when the written-files record cannot be read (PAN-6006)', async () => {
+      write(join(ws, '.overdeck', 'written-files.json'), '{ not json');
+      expect((await verdict(ws)).reason).toContain('cannot list the files Overdeck wrote');
+    });
   });
 
   describe('3. the .overdeck/ runtime names', () => {
@@ -434,6 +472,30 @@ describe('checkWorkspaceUncommittedWork beyond git status (PAN-5990)', () => {
 
       write(join(ws, '.claude', 'commands', 'mine.md'), '# mine\n');
       expect((await verdict(ws)).reason).toContain('.claude/commands/mine.md');
+    });
+
+    it('keeps a project agent template file that was edited after setup recorded it (PAN-6006)', async () => {
+      const templateDir = join(projectPath, 'infra', '.agent-template');
+      write(join(templateDir, '.mcp.json.template'), '{"mcpServers":{}}\n');
+      write(join(templateDir, '.claude', 'commands', 'work-issue.md'), '# work\n');
+      const workspace = { agent: { template_dir: 'infra/.agent-template', copy_dirs: ['.claude/commands'] } };
+      mocks.project = { path: projectPath, workspace };
+      write(join(ws, '.mcp.json'), '{"mcpServers":{}}\n');
+      write(join(ws, '.claude', 'commands', 'work-issue.md'), '# work for feature-pan-1\n');
+      await recordWorkspaceSetupFiles(ws, projectPath, workspace);
+      expect(await verdict(ws)).toEqual({ clean: true });
+
+      writeFileSync(join(ws, '.claude', 'commands', 'work-issue.md'), '# work, with my own notes\n');
+      expect((await verdict(ws)).reason).toContain('.claude/commands/work-issue.md');
+
+      writeFileSync(join(ws, '.claude', 'commands', 'work-issue.md'), '# work for feature-pan-1\n');
+      writeFileSync(join(ws, '.mcp.json'), '{"mcpServers":{"mine":{}}}\n');
+      expect((await verdict(ws)).reason).toContain('.mcp.json');
+    });
+
+    it('records nothing for a project whose workspace config writes no files (PAN-6006)', async () => {
+      await recordWorkspaceSetupFiles(ws, projectPath, {});
+      expect(existsSync(join(ws, '.overdeck', 'written-files.json'))).toBe(false);
     });
 
     it('does not keep the pan sync mirror of the checkout\'s own skills/; keeps a diverged copy', async () => {

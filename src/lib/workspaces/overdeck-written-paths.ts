@@ -11,17 +11,20 @@
  *   counts as work.
  * - `OVERDECK_WORKSPACE_SYNC_EXCLUDE_PATTERNS`: the exact `.claude/` files the
  *   sync writes (settings, `mcp.json`, the manifest, the caveman variant).
- * - The project's `workspace.agent` template: the rendered `*.template`
- *   targets (`.mcp.json`, …) and every file under its `copy_dirs`
- *   (`create.ts`, `copyProjectTemplateDirs`).
- * - `<workspace>/.env` when `workspace.env.template` renders it (`create.ts`).
+ * - `.overdeck/written-files.json` (PAN-6006, `written-files-record.ts`): the
+ *   hash of each file setup wrote from the project's `workspace` config, which
+ *   is the rendered `*.template` targets of `workspace.agent` (`.mcp.json`,
+ *   …), every file under its `copy_dirs` (`create.ts`,
+ *   `copyProjectTemplateDirs`) and `<workspace>/.env` when
+ *   `workspace.env.template` renders it. A file whose hash no longer matches
+ *   was edited, and counts as work. A workspace set up before PAN-6006 has no
+ *   record: there the same files are recognised by path alone, as before.
  * - `.hume-config` when it holds exactly the two lines `create.ts` writes. The
  *   content, not the config, decides: a project may drop `hume` later.
  * - `.claude/skills/<rel>` identical to `skills/<rel>`: `pan sync` run in a
  *   checkout that keeps a top-level `skills/` mirrors it (`mirrorProjectSkills`
  *   in `sync.ts`, whose manifest lives outside the checkout).
  */
-import { createHash } from 'node:crypto';
 import type { Dirent } from 'node:fs';
 import { existsSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
@@ -30,6 +33,7 @@ import { join } from 'node:path';
 import { isHarnessNativeTarget } from '../context-layers/native-instructions.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../projects.js';
 import { OVERDECK_WORKSPACE_SYNC_EXCLUDE_PATTERNS } from '../workspace-sync-paths.js';
+import { fileHash as sha256, readWrittenFilesRecord, recordWrittenFiles } from './written-files-record.js';
 
 const MANIFEST_PATH = '.claude/.overdeck-manifest.json';
 const HUME_CONFIG_PATH = '.hume-config';
@@ -42,14 +46,6 @@ const MAX_TEMPLATE_DEPTH = 8;
 const SYNC_FILES = OVERDECK_WORKSPACE_SYNC_EXCLUDE_PATTERNS
   .filter((pattern) => !pattern.endsWith('/') && !pattern.includes('*'))
   .map((pattern) => pattern.replace(/^\//, ''));
-
-async function sha256(path: string): Promise<string | null> {
-  try {
-    return `sha256:${createHash('sha256').update(await readFile(path)).digest('hex')}`;
-  } catch {
-    return null;
-  }
-}
 
 /** Manifest entries whose file on disk still has the hash the sync recorded. */
 async function unmodifiedManifestFiles(workspacePath: string): Promise<string[]> {
@@ -94,19 +90,24 @@ async function listFiles(dir: string): Promise<string[]> {
   return files;
 }
 
-/** What the project's agent template wrote into the workspace root. */
-async function projectTemplateFiles(issueId: string): Promise<string[]> {
-  const project = resolveProjectFromIssueSync(issueId);
-  const config = project ? getProjectSync(project.projectKey) : null;
-  const workspace = config?.workspace;
-  if (!project || !workspace) return [];
+/** The parts of a project's `workspace` config that make setup write files into the workspace root. */
+export interface WorkspaceSetupConfig {
+  agent?: { template_dir: string; templates?: Array<{ source: string; target: string }>; copy_dirs?: string[]; symlinks?: string[] };
+  env?: { template?: string };
+}
 
+/**
+ * The paths setup writes into a workspace root from the project's `workspace`
+ * config: `.env`, the agent template's rendered targets and its `copy_dirs`
+ * files. Throws when the template cannot be walked within its bounds.
+ */
+export async function workspaceSetupPaths(projectPath: string, workspace: WorkspaceSetupConfig): Promise<string[]> {
   const files: string[] = [];
   if (workspace.env?.template) files.push('.env');
 
   const agent = workspace.agent;
   if (!agent?.template_dir) return files;
-  const templateDir = join(project.projectPath, agent.template_dir);
+  const templateDir = join(projectPath, agent.template_dir);
   if (!existsSync(templateDir)) return files;
 
   const templates = agent.templates
@@ -123,6 +124,40 @@ async function projectTemplateFiles(issueId: string): Promise<string[]> {
       const path = `${prefix}/${rel}`;
       if (!isHarnessNativeTarget(path)) files.push(path);
     }
+  }
+  return files;
+}
+
+/**
+ * PAN-6006: record the hash of every file setup just wrote from the project's
+ * `workspace` config. `createWorkspace` calls it after the template and
+ * `.env` steps. A project that writes none gets no record.
+ */
+export async function recordWorkspaceSetupFiles(
+  workspacePath: string,
+  projectPath: string,
+  workspace: WorkspaceSetupConfig,
+): Promise<void> {
+  if (!workspace.agent?.template_dir && !workspace.env?.template) return;
+  await recordWrittenFiles(workspacePath, await workspaceSetupPaths(projectPath, workspace));
+}
+
+/**
+ * The files setup wrote from the project's `workspace` config that are still
+ * as written: the recorded ones whose hash matches. Without a record (a
+ * workspace set up before PAN-6006) every path the config names counts.
+ */
+async function setupWrittenFiles(workspacePath: string, issueId: string): Promise<string[]> {
+  const recorded = await readWrittenFilesRecord(workspacePath);
+  if (recorded === null) {
+    const project = resolveProjectFromIssueSync(issueId);
+    const workspace = project ? getProjectSync(project.projectKey)?.workspace : undefined;
+    return project && workspace ? workspaceSetupPaths(project.projectPath, workspace) : [];
+  }
+  const files: string[] = [];
+  for (const [path, hash] of Object.entries(recorded)) {
+    if (path.startsWith('/') || path.split('/').includes('..')) continue;
+    if (await sha256(join(workspacePath, path)) === hash) files.push(path);
   }
   return files;
 }
@@ -160,7 +195,7 @@ export async function loadOverdeckWrittenPaths(workspacePath: string, issueId: s
   return new Set([
     ...SYNC_FILES,
     ...await unmodifiedManifestFiles(workspacePath),
-    ...await projectTemplateFiles(issueId),
+    ...await setupWrittenFiles(workspacePath, issueId),
     ...await generatedHumeConfig(workspacePath),
     ...await mirroredProjectSkills(workspacePath),
   ]);
