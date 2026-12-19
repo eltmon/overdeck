@@ -4,17 +4,17 @@
     "created": "2026-12-19T00:25:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6731: Public MCP: every request becomes an Activity row, and a Claude client re-handshakes every ~20 s",
-    "updated": "2026-12-19T00:30:47.030Z"
+    "updated": "2026-12-19T00:32:04.116Z"
   },
   "plan": {
     "id": "pan-6731",
     "title": "Public MCP: every request becomes an Activity row, and a Claude client re-handshakes every ~20 s",
-    "status": "proposed",
+    "status": "running",
     "uid": "b17823c9-9dc6-4e1b-8c7f-bf0338b03042",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-19T00:25:00Z",
-    "updated": "2026-12-19T00:30:47.030Z",
+    "updated": "2026-12-19T00:32:04.116Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6731",
@@ -607,5 +607,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
