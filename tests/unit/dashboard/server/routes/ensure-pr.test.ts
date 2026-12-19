@@ -70,7 +70,8 @@ describe('ensurePRExists', () => {
 
     await ensurePRExists('PAN-3639', { cwd: WORKSPACE, branchName: BRANCH, targetBranch: TARGET, env });
 
-    expect(mockExecFile).toHaveBeenCalledWith('gh', expect.arrayContaining(['pr', 'list']), expect.objectContaining({ cwd: WORKSPACE, env }));
+    // PAN-6698: gh runs through the metered runGh door, which merges the given environment over the process's own.
+    expect(mockExecFile).toHaveBeenCalledWith('gh', expect.arrayContaining(['pr', 'list']), expect.objectContaining({ cwd: WORKSPACE, env: expect.objectContaining(env) }));
   });
 
   it('creates a fresh PR when the only matching PR is closed and unmerged', async () => {

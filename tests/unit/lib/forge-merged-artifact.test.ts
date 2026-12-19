@@ -6,12 +6,14 @@ const {
   getPullRequestStateMock,
   isGitHubAppConfiguredMock,
   listPullRequestsForHeadMock,
+  runGhMock,
 } = vi.hoisted(() => ({
   appCoversRepoMock: vi.fn<(owner: string, repo: string) => Promise<boolean | undefined>>(),
   execMock: vi.fn<[string, any?], Promise<{ stdout: string; stderr: string }>>(),
   getPullRequestStateMock: vi.fn(),
   isGitHubAppConfiguredMock: vi.fn(),
   listPullRequestsForHeadMock: vi.fn(),
+  runGhMock: vi.fn<(args: string[], options?: Record<string, unknown>) => Promise<{ stdout: string }>>(),
 }));
 
 vi.mock('child_process', () => {
@@ -27,6 +29,9 @@ vi.mock('child_process', () => {
   (exec as any)[kCustom] = execMock;
   return { exec };
 });
+
+// PAN-6698: gh goes through the metered door; glab stays on the child_process mock above.
+vi.mock('../../../src/lib/github-quota/run-gh.js', () => ({ runGh: runGhMock }));
 
 vi.mock('../../../src/lib/github-app-installations.js', () => ({
   // PAN-5153: coverage follows isGitHubAppConfigured() unless a test overrides it.
@@ -153,7 +158,7 @@ describe('findMergedArtifact', () => {
   });
 
   it('returns a merged GitHub artifact through the gh fallback', async () => {
-    execMock.mockResolvedValueOnce({
+    runGhMock.mockResolvedValueOnce({
       stdout: JSON.stringify([{
         url: 'https://github.com/org/repo/pull/42',
         number: 42,
@@ -164,7 +169,6 @@ describe('findMergedArtifact', () => {
         mergeCommit: { oid: 'merge-commit-sha' },
         isCrossRepository: false,
       }]),
-      stderr: '',
     });
 
     const result = await getForgeAdapter('github').findMergedArtifact({
@@ -175,9 +179,9 @@ describe('findMergedArtifact', () => {
       cwd: '/tmp/repo',
     });
 
-    expect(execMock).toHaveBeenCalledWith(
-      'gh pr list --state merged --head feature/pan-2467 --repo org/repo --json url,number,mergedAt,headRefOid,baseRefName,headRefName,mergeCommit,isCrossRepository',
-      expect.objectContaining({ cwd: '/tmp/repo' }),
+    expect(runGhMock).toHaveBeenCalledWith(
+      ['pr', 'list', '--state', 'merged', '--head', 'feature/pan-2467', '--repo', 'org/repo', '--json', 'url,number,mergedAt,headRefOid,baseRefName,headRefName,mergeCommit,isCrossRepository'],
+      { caller: 'merge', cwd: '/tmp/repo', timeout: 30000 },
     );
     expect(result).toEqual({
       forge: 'github',
@@ -193,7 +197,7 @@ describe('findMergedArtifact', () => {
   });
 
   it('skips a fork PR that shares the branch name in the gh fallback (PAN-5964)', async () => {
-    execMock.mockResolvedValueOnce({
+    runGhMock.mockResolvedValueOnce({
       stdout: JSON.stringify([
         {
           url: 'https://github.com/org/repo/pull/43', number: 43, mergedAt: '2026-07-26T12:00:00Z',
@@ -206,7 +210,6 @@ describe('findMergedArtifact', () => {
           mergeCommit: { oid: 'merge-commit-sha' }, isCrossRepository: false,
         },
       ]),
-      stderr: '',
     });
 
     const result = await getForgeAdapter('github').findMergedArtifact({
@@ -219,7 +222,7 @@ describe('findMergedArtifact', () => {
   });
 
   it('does not accept an old merged GitHub PR when the current cycle is still open', async () => {
-    execMock.mockResolvedValueOnce({
+    runGhMock.mockResolvedValueOnce({
       stdout: JSON.stringify([
         {
           url: 'https://github.com/org/repo/pull/41', number: 41,
@@ -227,7 +230,6 @@ describe('findMergedArtifact', () => {
           baseRefName: 'main', headRefName: 'feature/pan-2467',
         },
       ]),
-      stderr: '',
     });
 
     await expect(getForgeAdapter('github').findMergedArtifact({
@@ -431,7 +433,7 @@ describe('findMergedArtifact', () => {
   });
 
   it('propagates GitHub CLI failures', async () => {
-    execMock.mockRejectedValueOnce(new Error('gh authentication failed'));
+    runGhMock.mockRejectedValueOnce(new Error('gh authentication failed'));
 
     await expect(getForgeAdapter('github').findMergedArtifact({
       sourceBranch: 'feature/pan-2467',
@@ -451,7 +453,7 @@ describe('findMergedArtifact', () => {
   });
 
   it('returns null when no merged artifact exists', async () => {
-    execMock.mockResolvedValueOnce({ stdout: '[]', stderr: '' });
+    runGhMock.mockResolvedValueOnce({ stdout: '[]' });
 
     await expect(getForgeAdapter('github').findMergedArtifact({
       sourceBranch: 'feature/pan-2467',

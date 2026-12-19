@@ -82,7 +82,7 @@ export function __resetCodeRabbitRelaysForTests(): void {
   inFlight.clear();
 }
 
-const ghRunner: GhRunner = async (args) => (await runGh(args, { caller: 'other', timeout: 20_000 })).stdout;
+const ghRunner: GhRunner = async (args) => (await runGh(args, { caller: 'review', timeout: 20_000 })).stdout;
 
 function defaultWorkspacePathFor(issueId: string): string | null {
   const project = resolveProjectFromIssueSync(issueId);

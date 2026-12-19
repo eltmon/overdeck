@@ -10,14 +10,11 @@
  * `src/dashboard/`.
  */
 
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import { Effect } from 'effect';
 import { getClaudeAuthStatus } from './claude-auth.js';
+import { runGh } from './github-quota/run-gh.js';
 import { hostTerminalBackendName, probeHerdrAvailability } from './terminal-backends/select.js';
 import type { TerminalBackendName } from './terminal-backends/types.js';
-
-const execFileAsync = promisify(execFile);
 
 const MEMO_TTL_MS = 60_000;
 
@@ -74,7 +71,8 @@ async function probeClaudeLogin(): Promise<ClaudeLoginCheck> {
 
 async function probeGhLogin(): Promise<GhLoginCheck> {
   try {
-    await execFileAsync('gh', ['auth', 'status'], { timeout: 5000 });
+    // Caller `cli` is never paused: a quota pause must not read as "not signed in" (PAN-6698).
+    await runGh(['auth', 'status'], { caller: 'cli', timeout: 5000 });
     return { installed: true, ok: true };
   } catch (error) {
     if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') {

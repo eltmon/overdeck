@@ -23,6 +23,7 @@ import { join } from 'node:path';
 import type {
   GitHubQuotaBucket,
   GitHubQuotaCaller,
+  GitHubQuotaFamily,
   GitHubQuotaPool,
 } from '@overdeck/contracts';
 import { getOverdeckHome } from '../paths.js';
@@ -60,6 +61,15 @@ export interface LedgerEntry {
   resetAt?: string;
   /** Agent id, set by the agent `gh` shim. */
   agent?: string;
+  /** PAN-6698: endpoint family and operation. */
+  family?: GitHubQuotaFamily;
+  op?: string;
+  /** PAN-6698: HTTP status, 304 flag and `x-ratelimit-resource` (REST doors only). */
+  status?: number;
+  notModified?: boolean;
+  resource?: string;
+  /** PAN-6698: `retry-after` seconds on a refusal. */
+  retryAfterSec?: number;
 }
 
 /** A ledger entry before `appendLedgerEntry` stamps `ts` and `pid`. */

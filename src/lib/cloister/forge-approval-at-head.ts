@@ -78,7 +78,7 @@ export async function defaultReadGitHubReviews(
       '--jq',
       '{headRefOid, reviews: [.reviews[] | {id, state, submittedAt, authorAssociation, author: {login: .author.login}, commit: {oid: .commit.oid}}]}',
     ],
-    { timeout: 30_000, maxBuffer: 8 * 1024 * 1024 },
+    { fallbackCaller: 'pr-facts', timeout: 30_000, maxBuffer: 8 * 1024 * 1024 },
   );
   const read = JSON.parse(stdout) as GitHubReviewsAtHead;
   const ids = await readReviewDatabaseIds(repo, number);

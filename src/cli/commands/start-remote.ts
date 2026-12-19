@@ -119,8 +119,8 @@ async function markInProgress(issueId: string, shadow: boolean | undefined): Pro
         const yamlConfig = loadYamlConfig();
         const token = yamlConfig.config.trackerKeys?.github || process.env.GITHUB_TOKEN;
         if (token) {
-          const { Octokit } = await import('@octokit/rest');
-          const octokit = new Octokit({ auth: token });
+          const { createMeteredOctokit } = await import('../../lib/github-quota/octokit-meter.js');
+          const octokit = createMeteredOctokit({ auth: token }, 'cli');
           await octokit.issues.addLabels({ owner: gh.owner, repo: gh.repo, issue_number: gh.number, labels: ['in-progress'] });
           console.log(chalk.green(`  ✓ Updated ${issueId.toUpperCase()} to In Progress`));
         }

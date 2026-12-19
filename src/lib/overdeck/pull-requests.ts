@@ -110,7 +110,7 @@ export async function fetchCommitCheckRuns(
   const { stdout } = await runGh(
     ['api', `repos/${owner}/${repo}/commits/${encodeURIComponent(commit)}/check-runs?per_page=100`,
       '-H', 'Accept: application/vnd.github+json'],
-    { timeout: 15000, maxBuffer: 8 * 1024 * 1024 },
+    { caller: 'lifecycle', timeout: 15000, maxBuffer: 8 * 1024 * 1024 },
   );
   const payload = JSON.parse(stdout) as { check_runs?: Array<{ name?: string; status?: string; conclusion?: string | null }> };
   const runs = payload.check_runs ?? [];
@@ -148,7 +148,7 @@ export async function fetchRequiredStatusChecks(
         '-H',
         'Accept: application/vnd.github+json',
       ],
-      { timeout: 15000, maxBuffer: 1024 * 1024 },
+      { caller: 'lifecycle', timeout: 15000, maxBuffer: 1024 * 1024 },
     );
     const payload = JSON.parse(stdout) as { contexts?: unknown };
     if (
@@ -248,7 +248,7 @@ async function fetchIssuePullRequestFromRef(
         '--repo', prRef.repoArg,
         '--json', GH_PR_VIEW_FIELDS,
       ],
-      { timeout: 15000, maxBuffer: 8 * 1024 * 1024 },
+      { fallbackCaller: 'pr-facts', timeout: 15000, maxBuffer: 8 * 1024 * 1024 },
     );
     return {
       issueId: prRef.issueId,
@@ -298,7 +298,7 @@ async function fetchIssuePullRequestDiffFromRef(
         '--repo', prRef.repoArg,
         '--patch',
       ],
-      { timeout: 30000, maxBuffer: 16 * 1024 * 1024 },
+      { fallbackCaller: 'pr-facts', timeout: 30000, maxBuffer: 16 * 1024 * 1024 },
     );
     return { issueId: prRef.issueId, diff: stdout };
   } catch (err: any) {
@@ -440,7 +440,7 @@ export async function fetchIssueCheckRuns(issueId: string): Promise<IssueCheckRu
         '-H',
         'Accept: application/vnd.github+json',
       ],
-      { timeout: 15000, maxBuffer: 8 * 1024 * 1024 },
+      { fallbackCaller: 'pr-facts', timeout: 15000, maxBuffer: 8 * 1024 * 1024 },
     );
     const payload = JSON.parse(stdout) as { check_runs?: any[] };
     const checkRuns = (payload.check_runs ?? []).map(normalizeCheckRun);

@@ -16,6 +16,7 @@
  */
 
 import type { PlanUsageWindow } from '@overdeck/contracts';
+import { runGh } from '../github-quota/run-gh.js';
 
 import {
   errorAccount,
@@ -90,12 +91,25 @@ async function collectCopilot(ctx: CollectorContext): Promise<CollectedAccount[]
   if (gh === null) return [notConfigured('copilot', 'Copilot')];
   const env: NodeJS.ProcessEnv = { ...process.env };
   for (const name of INHERITED_TOKENS) delete env[name];
-  let result: { code: number; stdout: string; stderr: string };
+  // PAN-6698: through the metered door. The injected exec still runs the
+  // resolved binary with the cleaned environment; a non-zero exit is thrown so
+  // the door can see a refusal in stderr, and is read from `ran` below.
+  const ran: { result?: { code: number; stdout: string; stderr: string } } = {};
   try {
-    result = await ctx.execFile(gh, ['api', '/copilot_internal/user'], env);
+    await runGh(['api', '/copilot_internal/user'], {
+      caller: 'plan-usage',
+      exec: async (args) => {
+        const result = await ctx.execFile(gh, args, env);
+        ran.result = result;
+        if (result.code !== 0) throw Object.assign(new Error('gh api failed'), result);
+        return result;
+      },
+    });
   } catch {
-    return [errorAccount(BASE, 'gh api failed')];
+    // The exec itself failed (no result), or gh exited non-zero (handled below).
   }
+  const result = ran.result;
+  if (!result) return [errorAccount(BASE, 'gh api failed')];
   if (result.code !== 0) {
     if (result.stderr.includes('HTTP 404')) return [unavailableAccount(BASE, 'No Copilot subscription on this GitHub login')];
     if (result.stderr.includes('HTTP 401') || result.stderr.includes('gh auth login')) {

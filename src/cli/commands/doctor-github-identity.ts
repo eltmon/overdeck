@@ -41,7 +41,7 @@ type ProblemKind = 'saml' | 'access' | 'login' | 'credfile';
 interface Problem { kind: ProblemKind; message: string; path?: string }
 
 async function defaultCanPush(repo: string): Promise<string> {
-  const { stdout } = await runGh(['api', `repos/${repo}`, '--jq', '.permissions.push'], { timeout: 15_000 });
+  const { stdout } = await runGh(['api', `repos/${repo}`, '--jq', '.permissions.push'], { caller: 'cli', timeout: 15_000 });
   return stdout;
 }
 

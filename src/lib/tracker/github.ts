@@ -5,7 +5,7 @@
  */
 
 import { Effect } from 'effect';
-import { Octokit } from '@octokit/rest';
+import type { Octokit } from '@octokit/rest';
 import type {
   Issue,
   IssueFilters,
@@ -18,6 +18,7 @@ import type {
 } from './interface.js';
 import { IssueNotFoundError, TrackerAuthError } from './interface.js';
 import { GitHubApiError } from '../errors.js';
+import { createMeteredOctokit } from '../github-quota/octokit-meter.js';
 
 /**
  * Extract issue number from various formats: "300", "#300", "PAN-300"
@@ -80,7 +81,7 @@ export class GitHubTracker implements IssueTracker {
       throw new Error('GitHub owner and repo are required');
     }
 
-    this.octokit = new Octokit({ auth: token });
+    this.octokit = createMeteredOctokit({ auth: token }, 'tracker-client');
     this.owner = owner;
     this.repo = repo;
   }

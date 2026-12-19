@@ -138,8 +138,8 @@ async function fetchGitHubIssue(issueId: string): Promise<GitHubIssueResult> {
   }
 
   const token = await getGitHubToken();
-  const { Octokit } = await import('@octokit/rest');
-  const octokit = new Octokit({ auth: token });
+  const { createMeteredOctokit } = await import('../../lib/github-quota/octokit-meter.js');
+  const octokit = createMeteredOctokit({ auth: token }, 'cli');
 
   const { data } = await octokit.issues.get({
     owner: gh.owner,
@@ -167,8 +167,8 @@ async function reopenGitHubIssue(issueId: string): Promise<void> {
   }
 
   const token = await getGitHubToken();
-  const { Octokit } = await import('@octokit/rest');
-  const octokit = new Octokit({ auth: token });
+  const { createMeteredOctokit } = await import('../../lib/github-quota/octokit-meter.js');
+  const octokit = createMeteredOctokit({ auth: token }, 'cli');
 
   // Reopen the issue
   await octokit.issues.update({
@@ -201,8 +201,8 @@ async function addGitHubComment(issueId: string, body: string): Promise<void> {
   }
 
   const token = await getGitHubToken();
-  const { Octokit } = await import('@octokit/rest');
-  const octokit = new Octokit({ auth: token });
+  const { createMeteredOctokit } = await import('../../lib/github-quota/octokit-meter.js');
+  const octokit = createMeteredOctokit({ auth: token }, 'cli');
 
   await octokit.issues.createComment({
     owner: gh.owner,

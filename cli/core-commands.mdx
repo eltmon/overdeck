@@ -110,7 +110,16 @@ pan doctor --json
 The exit code matches text mode: `1` when any check is `error`, or when any
 check is `warn` and `--strict` was passed; otherwise `0`.
 
-`pan doctor github-quota` shows GitHub API quota use per caller, active pauses and skipped projects.
+`pan doctor github-quota` shows GitHub API quota use per caller, active pauses and skipped projects. It reads local files only and makes no GitHub call. Sections, in order:
+
+- **Callers, last hour:** GraphQL and REST points and calls per Overdeck subsystem.
+- **Calls by family:** the same callers by endpoint family (`graphql`, `core`, `actions`, `checks`, `search`, `other`). GitHub's burst limits apply per family. `unknown` counts calls recorded by a process that started before this version.
+- **Top operations:** the ten operations that spent the most points, for example `pr list` or `GET repos/:o/:r/actions/runs`.
+- **Refusals, last hour:** each rate-limit refusal with its time, kind (primary or secondary), family and caller, and what GitHub answered: HTTP status, the limit it was charged to, the remaining budget and `retry-after`.
+- **Unattributed by pool:** points GitHub reports spent on `user graphql`, `user rest` and `app rest` that no Overdeck caller claims. A large number means another tool or machine is using the same account.
+- **Latest samples**, **Active pause**, skipped projects, repos without the GitHub App, and other installs for this operator.
+
+`--json` prints the same data, with the new sections as `families`, `topOps`, `refusalLog` and `unattributedByPool`.
 
 ## pan semgrep ci-setup
 

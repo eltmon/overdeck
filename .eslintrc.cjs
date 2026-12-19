@@ -55,6 +55,52 @@ const MONEY_FORMAT_SELECTORS = [
     message: MONEY_FORMAT_MESSAGE,
   },
 ];
+// PAN-6698: every GitHub call goes through a metered door, so the quota ledger
+// sees it and the pause gate can stop it. The doors themselves are exempted by
+// the last override below.
+const RAW_GH_MESSAGE =
+  'Call gh through runGh(args, { caller }) from src/lib/github-quota/run-gh.ts, so the call is metered and gated (PAN-6698).';
+const RAW_GITHUB_FETCH_MESSAGE =
+  'Call the GitHub REST API through a metered door: githubApi() in src/lib/github-app.ts (App) or the GitHubClient service (PAT) (PAN-6698).';
+const RAW_GITHUB_SELECTORS = [
+  {
+    // Any execFile*/spawn* helper (execFileAsync, execFilePromise, spawnSync, …) run on the gh binary.
+    selector: "CallExpression[callee.name=/^(execFile|spawn)\\w*$/][arguments.0.value='gh']",
+    message: RAW_GH_MESSAGE,
+  },
+  {
+    // Any exec* helper (exec, execAsync, execSync, …) given a `gh …` command line.
+    selector: 'CallExpression[callee.name=/^exec\\w*$/][arguments.0.value=/^gh /]',
+    message: RAW_GH_MESSAGE,
+  },
+  {
+    selector: 'CallExpression[callee.name=/^exec\\w*$/][arguments.0.quasis.0.value.raw=/^gh /]',
+    message: RAW_GH_MESSAGE,
+  },
+  {
+    selector: "CallExpression[callee.name='fetch'][arguments.0.value=/^https:\\/\\/api\\.github\\.com/]",
+    message: RAW_GITHUB_FETCH_MESSAGE,
+  },
+  {
+    selector: "CallExpression[callee.name='fetch'][arguments.0.quasis.0.value.raw=/^https:\\/\\/api\\.github\\.com/]",
+    message: RAW_GITHUB_FETCH_MESSAGE,
+  },
+  {
+    selector: "NewExpression[callee.name='Octokit']",
+    message:
+      'Construct Octokit with createMeteredOctokit(options, caller) from src/lib/github-quota/octokit-meter.ts, so its requests are metered (PAN-6698).',
+  },
+];
+// The doors: the only files that may exec gh or fetch api.github.com directly.
+const GITHUB_DOOR_FILES = [
+  'src/lib/github-quota/run-gh.ts',
+  'src/lib/github-quota/rest-meter.ts',
+  'src/lib/github-quota/github-rest.ts',
+  'src/lib/github-quota/user-token.ts',
+  'src/lib/github-quota/octokit-meter.ts',
+  'src/lib/github-app.ts',
+  'src/dashboard/server/services/github-client.ts',
+];
 const MONEY_FORMAT_EXCLUDED_FILES = [
   '**/*.test.ts',
   '**/*.test.tsx',
@@ -80,14 +126,14 @@ module.exports = {
   },
   overrides: [
     // PAN-6010: applies everywhere in non-test src/; the server and font
-    // overrides below re-spread MONEY_FORMAT_SELECTORS into their own
-    // no-restricted-syntax arrays, since ESLint replaces (not merges) a
-    // rule's options across overrides matching the same file.
+    // overrides below re-spread MONEY_FORMAT_SELECTORS and RAW_GITHUB_SELECTORS
+    // into their own no-restricted-syntax arrays, since ESLint replaces (not
+    // merges) a rule's options across overrides matching the same file.
     {
       files: ['src/**/*.ts', 'src/**/*.tsx'],
       excludedFiles: MONEY_FORMAT_EXCLUDED_FILES,
       rules: {
-        'no-restricted-syntax': ['error', ...MONEY_FORMAT_SELECTORS],
+        'no-restricted-syntax': ['error', ...MONEY_FORMAT_SELECTORS, ...RAW_GITHUB_SELECTORS],
       },
     },
     {
@@ -100,6 +146,7 @@ module.exports = {
         'no-restricted-syntax': [
           'error',
           ...MONEY_FORMAT_SELECTORS,
+          ...RAW_GITHUB_SELECTORS,
           {
             selector: "ImportSpecifier[imported.name='execSync']",
             message: 'Dashboard server code must not import execSync; use async execFile/spawn helpers instead.',
@@ -158,6 +205,7 @@ module.exports = {
         'no-restricted-syntax': [
           'error',
           ...MONEY_FORMAT_SELECTORS,
+          ...RAW_GITHUB_SELECTORS,
           {
             selector: 'Literal[value=/font-\\[(?![0-9]|var\\()/]',
             message: 'Hardcoded font family. Use font-display, font-body, font-mono or font-mono-ui so the active theme applies (PAN-5929).',
@@ -184,12 +232,21 @@ module.exports = {
         'no-restricted-syntax': [
           'error',
           ...MONEY_FORMAT_SELECTORS,
+          ...RAW_GITHUB_SELECTORS,
           {
             selector: "CallExpression[callee.type='MemberExpression'][callee.property.name='fetch']",
             message:
               'Call fetchForRoute(route, read) from tests/fixtures/route-teardown.ts instead of route.fetch(), and close the context with closeContextQuietly (PAN-6626).',
           },
         ],
+      },
+    },
+    // PAN-6698: the doors keep every other restriction except the raw-GitHub one.
+    // Last of the no-restricted-syntax overrides, so it wins for these files.
+    {
+      files: GITHUB_DOOR_FILES,
+      rules: {
+        'no-restricted-syntax': ['error', ...MONEY_FORMAT_SELECTORS],
       },
     },
     ...(compilerAllowlist.length

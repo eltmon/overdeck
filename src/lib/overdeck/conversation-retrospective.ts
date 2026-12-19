@@ -17,10 +17,7 @@ import { join } from 'node:path';
 import { jsonResponse } from '../../dashboard/server/http-helpers.js';
 import { packageRoot, getOverdeckHome } from '../paths.js';
 import { listProjectsAsync, getProjectSync, getIssuePrefix } from '../projects.js';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-
-const execFileAsync = promisify(execFile);
+import { runGh } from '../github-quota/run-gh.js';
 
 const RETROSPECTIVE_WINDOWS = {
   '24h': { label: 'last 24 hours', ms: 24 * 60 * 60 * 1000 },
@@ -467,8 +464,7 @@ async function listRecordsThroughReadDoor(
     };
   }
 
-  const { stdout } = await execFileAsync(
-    'gh',
+  const { stdout } = await runGh(
     [
       'issue', 'list',
       '--repo', repo,
@@ -476,7 +472,7 @@ async function listRecordsThroughReadDoor(
       '--limit', String(EVIDENCE_LIMITS.maxIssuesPerProject),
       '--json', 'number,title,state,updatedAt,labels',
     ],
-    { encoding: 'utf-8', timeout: 30000, maxBuffer: 8 * 1024 * 1024 },
+    { caller: 'ui', timeout: 30000, maxBuffer: 8 * 1024 * 1024 },
   );
 
   const config = getProjectSync(project.key);

@@ -3470,15 +3470,24 @@ App pool's usage, which has no separate GraphQL source wired up.
 **Installation lookup (PAN-5153).** Before an App call, Overdeck looks up
 which installation covers the repository (`GET /repos/{owner}/{repo}/installation`
 with the App JWT) and caches the answer for 6 hours: a positive answer in
-memory, a 404 in `repo-notes.json`. The lookup is not recorded in the quota
-ledger. `pan doctor` forgets the cached answers and asks again. Every
+memory, a 404 in `repo-notes.json`. The lookup spends the App's JWT limit, not
+an installation's hourly budget, so the ledger records it at cost 0 (PAN-6698);
+so are token mints and `GET /app`. `pan doctor` forgets the cached answers and asks again. Every
 process re-reads `repo-notes.json` when the file changes, so a running
 dashboard sees a note that `pan doctor` cleared on its next lookup.
 
 **The ledger.** Every metered call and every `/rate_limit` sample appends one
 JSON line to `~/.overdeck/github-quota/ledger-<YYYYMMDDHH>.jsonl` (UTC hour):
 `{ ts, pid, kind: 'call' | 'sample', caller, pool, bucket, cost, estimated,
-outcome, remaining?, limit?, resetAt?, agent? }`. Within one process,
+outcome, remaining?, limit?, resetAt?, agent?, family?, op?, status?,
+notModified?, resource?, retryAfterSec? }`. `family` is the endpoint family of
+the call (`graphql`, `core`, `actions`, `checks`, `search` or `other`) and `op`
+names the operation without its ids: the `gh` subcommand pair (`pr view`) or
+the REST method plus a path template (`GET repos/:o/:r/actions/runs`). A REST
+door also records the HTTP `status`, `notModified` for a 304, and the
+`x-ratelimit-resource` header as `resource`; a refusal records `retryAfterSec`
+(PAN-6698). A line from an older process or agent shim has no `family`, and
+readers count it as `unknown`. Within one process,
 appends land in call order: each write starts after the previous one
 settles, and an entry's `ts` and file are fixed when the call is metered.
 Lines from different processes interleave in arrival order. The pool is
@@ -3495,7 +3504,20 @@ except `ship`, the shim also refuses `gh pr merge`, `gh release`,
 "Agent git and gh refusals" in WORKSPACES-AND-PROJECTS.md).
 `src/lib/github-quota/` owns it: `runGh` (metered `gh` exec),
 `withGitHubCaller` (the caller context), the App/PAT metering in
-`rest-meter.ts`, and the pause gate. PAN-6442: the `gh` reads in
+`rest-meter.ts`, `createMeteredOctokit` (`octokit-meter.ts`), and the pause gate.
+
+**Every call goes through a door (PAN-6698).** Code in `src/` reaches GitHub
+only through `runGh`, the App REST door (`githubApi` and `appRestFetch`), the
+PAT client (`ghFetch`) or `createMeteredOctokit`. `RAW_GITHUB_SELECTORS` in
+`.eslintrc.cjs` rejects a raw `gh` exec, a raw `fetch` of `api.github.com` and
+`new Octokit` anywhere else. Every call names its caller: `opts.caller`, else
+the enclosing `withGitHubCaller`, else the door's own default
+(`fallbackCaller`, `withDefaultGitHubCaller`). A call with none records
+`other` (or `app-rest` at the App door) in production and throws under a test
+runner, so an unlabelled call is found in tests. Two reads stay outside the
+doors on purpose: the release check in `update-manager.ts` and the Mnemos
+installer read other repositories' public releases without a token, so they
+spend none of the three pools. PAN-6442: the `gh` reads in
 `pull-requests.ts`, `github-pr-lookup.ts` and the `pr-facts.ts` reviews read go
 through `runGh`, and `getPrFacts` shares one in-flight read per issue and caller tier.
 The merged-issue Docker reconcile reads PR facts as `close-out`, with at most 4 reads at a time.
@@ -3507,19 +3529,26 @@ process writes `~/.overdeck/github-quota/pause.json` for that pool and bucket
 - Primary limit, the latest sample for that `(pool, bucket)` has a `resetAt` later than now: pause until that `resetAt` when the sample also shows `remaining == 0`; otherwise pause 10 minutes, capped at that `resetAt` when it is sooner. The sample's age does not matter — its `resetAt` is the current window's real reset either way (PAN-4291; there is no 60-second floor here).
 - Primary limit, no sample or the sample's `resetAt` has already passed: pause 10 minutes.
 - Every new sample reconciles the active primary pause on its exact `(pool, bucket)`: a sample showing headroom (`remaining > 0`) lifts the pause immediately, and a still-exhausted sample with a future `resetAt` moves the pause to that `resetAt` instead of riding out the original 10-minute guess.
-- Secondary limit: pause for `retry-after` seconds when present. Otherwise pause 60 seconds, doubling on each consecutive secondary refusal within 30 minutes, capped at 15 minutes.
+- Secondary limit: pause for `retry-after` seconds when present. Otherwise pause 60 seconds, doubling on each consecutive secondary refusal within 30 minutes, capped at 15 minutes. When the door knows the call's endpoint family, the pause and its doubling cover that family only (`pause.json` key `<pool>:<bucket>:<family>`): a burst limit on `actions` leaves `core` and `checks` calls running (PAN-6698).
+- A refusal that says "API rate limit exceeded" while budget is left is a burst limit, not an exhausted hour, and is recorded as secondary on its family (PAN-6698). Two cases: its own response headers show `x-ratelimit-remaining` above 0; or it has no headers (a `gh` exec), its bucket is REST, and a sample of the same pool taken less than 10 minutes ago shows more than 5 % remaining. The second case never applies to GraphQL, whose hidden per-user limit the samples under-report, nor to a refusal whose own headers were read.
 - For a **primary** refusal only, an `x-ratelimit-reset` header on the refused response wins over the sample-based rules, floored at 60 seconds. A **secondary** refusal ignores `x-ratelimit-reset`, because that header describes the hourly window, not the burst limit.
 
-A pause blocks only its exact `(pool, bucket)`: a GraphQL pause never stops
-REST calls, and a `pat` pause never stops the `user` or `app` pools.
+A pause blocks only its exact `(pool, bucket)`, or one family of it: a GraphQL
+pause never stops REST calls, a `pat` pause never stops the `user` or `app`
+pools, and a family pause never stops the bucket's other families.
 
 **Who is paused.** Only the non-essential read-model pollers skip GitHub
 during a pause: `pipeline-membership`, `pr-cache`, `pr-sync`, `ci-repair`,
-`issue-poller` and `close-out` (the deacon's closed-issue reaper, started
-every 60-second patrol tick).
-Every other caller is essential and is never paused: `tracker-client`,
-`app-rest`, `quota-sampler`, `agent` and `other` — merges, verdict recording,
-tracker writes, agents, `closeOut()` and `pan close`.
+`issue-poller`, `close-out` (the deacon's closed-issue reaper, started
+every 60-second patrol tick), `github-state` (board-only reads) and `ui`
+(reads a dashboard user asked for; the read fails at once with the pause end
+time). A write is never paused: it names an essential caller with
+`withGitHubCaller` or `opts.caller`, which no enclosing context overrides.
+Every other caller is essential and is never paused: `merge`, `review`,
+`ci-feedback`, `lifecycle`, `pr-facts`, `cli`, `mirror`, `plan-usage`,
+`tracker-client`, `pr-adoption`, `quota-sampler`, `agent`, and the unlabelled
+defaults `app-rest` and `other` — merges, verdict recording, tracker writes,
+agents, `closeOut()` and `pan close`.
 
 **Never "no data".** A skipped call throws `GitHubQuotaPausedError` and a
 refused call throws `GitHubRateLimitedError`. Callers keep their "failed"
@@ -3548,10 +3577,16 @@ failures, and the closed-issue reaper treats the issue as not closed.
 user GraphQL budget and lists the top callers; a banner in the system notices
 row names the pause end time and whether this machine's own use explains it;
 `pan doctor github-quota [--json]` prints the caller table, latest samples,
-the active pause, skipped projects and repos without the App.
-`GET /api/github-quota` returns the dashboard's snapshot. Calls from the ~35
-unmigrated `gh` sites show up only as the snapshot's `unattributed` points
-(migrating them is tracked in PAN-4302).
+the active pause, skipped projects and repos without the App. Since PAN-6698
+it also prints four sections after the caller table: **Calls by family**
+(caller rows, family columns), **Top operations** (the ten that spent the most
+points), **Refusals, last hour** (time, kind, family, caller, pool, and what
+GitHub said: HTTP status, `x-ratelimit-resource`, remaining, `retry-after`),
+and **Unattributed by pool** for `user graphql`, `user rest` and `app rest`
+(points the latest sample shows spent that no metered caller claims: another
+tool or machine on the same identity, or a call outside the doors).
+`GET /api/github-quota` returns the dashboard's snapshot, with the same four
+lists as `families`, `topOps`, `refusalLog` and `unattributedByPool`.
 
 ## The pipeline journal (post-Cut follow-up to PAN-3917)
 

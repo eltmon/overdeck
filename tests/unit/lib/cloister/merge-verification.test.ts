@@ -9,6 +9,7 @@ const {
   listPullRequestsForHeadMock,
   resolveGitHubIssueMock,
   resolveProjectMock,
+  runGhMock,
 } = vi.hoisted(() => ({
   appCoversRepoMock: vi.fn<(owner: string, repo: string) => Promise<boolean | undefined>>(),
   assessMergeCompletenessMock: vi.fn(),
@@ -18,6 +19,7 @@ const {
   listPullRequestsForHeadMock: vi.fn(),
   resolveGitHubIssueMock: vi.fn(),
   resolveProjectMock: vi.fn(),
+  runGhMock: vi.fn<(args: string[], options?: Record<string, unknown>) => Promise<{ stdout: string }>>(),
 }));
 
 vi.mock('child_process', () => {
@@ -33,6 +35,9 @@ vi.mock('child_process', () => {
   (exec as any)[kCustom] = execMock;
   return { exec };
 });
+
+// PAN-6698: gh goes through the metered door; git stays on the child_process mock above.
+vi.mock('../../../../src/lib/github-quota/run-gh.js', () => ({ runGh: runGhMock }));
 
 vi.mock('../../../../src/lib/github-app-installations.js', () => ({
   // PAN-5153: coverage follows isGitHubAppConfigured() unless a test overrides it.
@@ -93,6 +98,7 @@ describe('verifyMergedBeforeLifecycle', () => {
       summary: 'Merge complete across 2 repositories',
     });
     execMock.mockResolvedValue({ stdout: '[]', stderr: '' });
+    runGhMock.mockResolvedValue({ stdout: '[]' });
   });
 
   it('accepts a complete non-GitHub merge with positive per-repo evidence', async () => {
@@ -198,9 +204,8 @@ describe('verifyMergedBeforeLifecycle', () => {
   it('preserves the merged result when every sibling is complete through the CLI path', async () => {
     isGitHubAppConfiguredMock.mockReturnValue(false);
     getMergeSetMock.mockReturnValue(mergeSet(2));
-    execMock.mockResolvedValue({
+    runGhMock.mockResolvedValue({
       stdout: '[{"number":2467,"state":"MERGED","mergedAt":"2026-07-25T12:00:00Z"}]',
-      stderr: '',
     });
 
     const result = await verifyMergedBeforeLifecycle('PAN-2467', '/projects/overdeck');
@@ -212,9 +217,8 @@ describe('verifyMergedBeforeLifecycle', () => {
   it('decides through gh, not the App, on an uncovered repository (PAN-5153)', async () => {
     appCoversRepoMock.mockResolvedValue(false);
     getMergeSetMock.mockReturnValue(mergeSet(1));
-    execMock.mockResolvedValue({
+    runGhMock.mockResolvedValue({
       stdout: '[{"number":2467,"state":"MERGED","mergedAt":"2026-07-25T12:00:00Z"}]',
-      stderr: '',
     });
 
     const result = await verifyMergedBeforeLifecycle('PAN-2467', '/projects/overdeck');
@@ -222,7 +226,23 @@ describe('verifyMergedBeforeLifecycle', () => {
     expect(result).toEqual({ merged: true, reason: 'GitHub PR #2467 is merged' });
     expect(appCoversRepoMock).toHaveBeenCalledWith('eltmon', 'overdeck');
     expect(listPullRequestsForHeadMock).not.toHaveBeenCalled();
-    expect(execMock).toHaveBeenCalledWith(expect.stringContaining('gh pr list'), expect.anything());
+    // The repo and branch arrive as single argv elements; no timeout, as before.
+    expect(runGhMock).toHaveBeenCalledWith(
+      ['pr', 'list', '--repo', 'eltmon/overdeck', '--state', 'all', '--head', 'feature/pan-2467', '--json', 'number,state,mergedAt,headRefOid', '--limit', '5'],
+      { caller: 'merge', cwd: '/projects/overdeck', timeout: 0 },
+    );
+  });
+
+  it('passes a branch with a space and a quote to gh as one --head element (PAN-6698)', async () => {
+    appCoversRepoMock.mockResolvedValue(false);
+    getMergeSetMock.mockReturnValue(mergeSet(1));
+    const branch = `feature/it's a "branch"`;
+
+    await verifyMergedBeforeLifecycle('PAN-2467', '/projects/overdeck', branch);
+
+    const [args] = runGhMock.mock.calls[0]!;
+    expect(args[args.indexOf('--head') + 1]).toBe(branch);
+    expect(args).toHaveLength(12);
   });
 
   it('does not invoke the completeness assessor for a monorepo', async () => {
@@ -351,18 +371,17 @@ describe('a follow-up PR on a branch whose first PR merged (PAN-5851)', () => {
 
   it('finds the follow-up PR through gh on a repository the App does not cover', async () => {
     appCoversRepoMock.mockResolvedValue(false);
-    execMock.mockResolvedValue({
+    runGhMock.mockResolvedValue({
       stdout: JSON.stringify([
         { number: 5827, state: 'OPEN', mergedAt: null, headRefOid: '6b9ffa97c' },
         { number: 5817, state: 'MERGED', mergedAt: '2026-12-02T03:09:52Z', headRefOid: 'b1a171e52' },
       ]),
-      stderr: '',
     });
 
     const dispatch = await shouldSkipDispatchAsMerged('PAN-5805', project);
 
     expect(dispatch.skip).toBe(false);
     expect(dispatch.reason).toContain('follow-up PR #5827');
-    expect(execMock).toHaveBeenCalledWith(expect.stringContaining('headRefOid'), expect.anything());
+    expect(runGhMock).toHaveBeenCalledWith(expect.arrayContaining(['--json', 'number,state,mergedAt,headRefOid']), expect.anything());
   });
 });

@@ -86,7 +86,7 @@ export function __resetAdvisoryFollowupsForTests(): void {
   resolvedKeys.clear();
 }
 
-const ghRunner: GhRunner = async (args) => (await runGh(args, { caller: 'other', timeout: 20_000 })).stdout;
+const ghRunner: GhRunner = async (args) => (await runGh(args, { caller: 'review', timeout: 20_000 })).stdout;
 
 async function defaultFindExisting(owner: string, repo: string, dedupKey: string): Promise<{ number: number; url: string } | null> {
   const stdout = await ghRunner([
