@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6718",
   "created": "2026-12-18T23:56:23.277Z",
-  "updated": "2026-12-19T00:01:38.679Z",
+  "updated": "2026-12-19T00:01:55.311Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "clip-code-pane-root.ac3": {
       "status": "completed",
       "doneAt": "2026-12-19T00:01:38.678Z"
+    },
+    "flicker-regression-spec": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6718",
+      "claimedAt": "2026-12-19T00:01:55.311Z"
     }
   }
 }
