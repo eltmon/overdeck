@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6730",
   "created": "2026-12-19T01:21:31.545Z",
-  "updated": "2026-12-19T01:45:35.358Z",
+  "updated": "2026-12-19T01:59:56.783Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -58,9 +58,26 @@
       "doneAt": "2026-12-19T01:45:29.257Z"
     },
     "cli-semantic-failure-exit": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6730",
-      "claimedAt": "2026-12-19T01:45:35.357Z"
+      "claimedAt": "2026-12-19T01:45:35.357Z",
+      "doneAt": "2026-12-19T01:59:56.783Z"
+    },
+    "cli-semantic-failure-exit.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:59:56.783Z"
+    },
+    "cli-semantic-failure-exit.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:59:56.783Z"
+    },
+    "cli-semantic-failure-exit.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:59:56.783Z"
+    },
+    "cli-semantic-failure-exit.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:59:56.783Z"
     }
   }
 }
