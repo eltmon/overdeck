@@ -1022,8 +1022,12 @@ the real code sub-repos (e.g. `fe/`, `api/`) — no review-path git operation
 may run at that root (`docs/REVIEW-AGENT-ARCHITECTURE.md`, "Polyrepo
 workspaces (PAN-2948)"). Workspace creation runs its `git init`
 (`initPolyrepoWorkspaceGitAsync`, PAN-6735) before any agent launches, so the
-sandbox write-denies the wrapper's git dir; host git never runs through a
-wrapper `.git` an isolated agent could have made (`docs/AGENT-ISOLATION.md`).
+sandbox write-denies the wrapper's git dir. For a workspace created that way,
+host git never runs through a wrapper `.git` an isolated agent could have made.
+A workspace created before PAN-6735 got its wrapper `git init` only at planning
+completion, so its wrapper `.git` may be one an agent made, and planning
+completion still commits there when the members resolve
+(`docs/AGENT-ISOLATION.md`).
 The wrapper tracks its `.gitignore` and any planning
 artifacts the planning commit stages there, while all code lives in the
 sub-repos. The wrapper's HEAD moves only for planning commits and the

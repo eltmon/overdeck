@@ -98,7 +98,10 @@ export function ensurePolyrepoWorkspaceGitignore(
  */
 export async function initPolyrepoWorkspaceGitAsync(workspacePath: string): Promise<string | null> {
   if (existsSync(join(workspacePath, '.git'))) return null;
-  await execAsync('git init --quiet', { cwd: workspacePath });
+  // PAN-6778: an inherited GIT_DIR or GIT_WORK_TREE would initialise another repository and exit 0.
+  const { GIT_DIR: _gitDir, GIT_WORK_TREE: _workTree, ...env } = process.env;
+  await execAsync('git init --quiet', { cwd: workspacePath, env });
+  if (!existsSync(join(workspacePath, '.git'))) throw new Error(`git init left no .git in ${workspacePath}`);
   return 'Initialised the polyrepo workspace git repository';
 }
 

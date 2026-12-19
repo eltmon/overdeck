@@ -244,6 +244,20 @@ describe('polyrepo wrapper at workspace creation (PAN-6735)', () => {
     expect(await deniedWrites()).toContain(join(workspace, '.git'));
   });
 
+  it('initialises the wrapper itself even when the process inherited GIT_DIR (PAN-6778)', async () => {
+    const saved = { dir: process.env.GIT_DIR, tree: process.env.GIT_WORK_TREE };
+    Object.assign(process.env, { GIT_DIR: join(checkout, '.git'), GIT_WORK_TREE: checkout });
+    try {
+      expect(await initPolyrepoWorkspaceGitAsync(workspace)).toBe('Initialised the polyrepo workspace git repository');
+    } finally {
+      for (const [key, value] of [['GIT_DIR', saved.dir], ['GIT_WORK_TREE', saved.tree]] as const) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+    expect(git(workspace, 'rev-parse', '--absolute-git-dir')).toBe(join(workspace, '.git'));
+  });
+
   it('leaves an existing wrapper repository alone', async () => {
     git(workspace, 'init', '-q');
     commitFile(workspace, 'notes.txt', 'notes\n', 'wrapper');
