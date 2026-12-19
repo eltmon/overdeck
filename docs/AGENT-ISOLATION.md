@@ -168,6 +168,23 @@ per request — a stdio server serves one caller for its whole life.
   workspace repositories ([#6735](https://github.com/eltmon/overdeck/issues/6735)). A
   nested repository the agent commits as a gitlink still runs its own config: git enters it with its own `.git`
   during `git status` and `git add -A` ([#6747](https://github.com/eltmon/overdeck/issues/6747)).
+- **Workspace observers (PAN-6772).** The paths that read a workspace run git through the same trusted git dir.
+  `buildReviewContext` (`review-context.ts`) resolves `resolveTrustedWorkspaceRepoRoots` before any git runs, so a
+  refused root fails the manifest (reviewers block on it), and passes each root's env to the head, branch,
+  merge-base and diff reads and to `scanStubUi`. `snapshotWorkspaceHeads` (`git-utils.ts`) reads each root's
+  HEAD with `workspaceRootGitEnv` and returns no snapshot when a root is refused, like a degraded resolution.
+  `checkWorkspaceUncommittedWork` settles every checkout's env with `registeredWorktreeGitEnv` (a worktree of any
+  repository the project registers, which covers `.swarm` worktrees) before any git runs, passes it to `git
+  status`, `findUnheldCommitWork` and the ignored-file listings, and answers `clean: false` for a checkout that
+  is none, so the reaper keeps the folder. A polyrepo wrapper there still runs plain git, as in planning
+  (PAN-6735). The swarm slot checks (`defaultIsSlotWorktreeClean`, `defaultGetSlotBranchAheadCount`,
+  `defaultIsSlotBranchPushed`) and `archiveBlockedSwarmSlot` (fetch, push, `worktree repair`, branch, switch) use
+  `workspaceRootGitEnv` per root; the moved root's env is resolved after `worktree repair`, and a slot path that
+  is no `<workspace>-slot-<n>` reads not clean. `DiscoverArtifactInput.env` carries the env to `gh`/`glab` in
+  `discoverArtifact` and `findMergedArtifact`; the sast gate's PR lookup passes it. Residual: the UAT context
+  diff (`workspace-data.ts`) still runs git at the workspace path, and the sast gate's own git runs in the
+  verification gate, which already runs agent-edited files on the host (epic
+  [#6004](https://github.com/eltmon/overdeck/issues/6004)).
 - **Host git never replaces a repository's config (PAN-6734).** Git writes `config` and `config.worktree` by
   renaming `config.lock` over them, and the shared `config` is one file for every worktree, so a host write from
   any worktree detached the running sandbox's read-only mount of it. `editGitConfig`

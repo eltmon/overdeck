@@ -1,0 +1,205 @@
+/**
+ * PAN-6772: the paths that observe a workspace (the review context, the reaper's uncommitted-work
+ * check, head snapshots and the swarm slot checks) run host git only through the git dir the
+ * project's registered checkout records for each repository, never through the repository's own
+ * `.git` file.
+ *
+ * Real git: an origin, a registered checkout, and a polyrepo workspace whose `api` member is a
+ * worktree of it. The attack points the member's `.git` file at a decoy repository whose config
+ * defines a clean filter, and a `.gitattributes` in the worktree names that filter. Git run through
+ * the `.git` file would run the filter on the host and leave a marker file.
+ */
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { ResolvedProjectRepo } from '../../../src/lib/project-repos.js';
+
+const repos = vi.hoisted(() => ({ value: [] as ResolvedProjectRepo[] }));
+vi.mock('../../../src/lib/project-repos.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../src/lib/project-repos.js')>();
+  return {
+    ...actual,
+    resolveProjectReposForIssue: () => repos.value,
+    resolveWorkspaceRepoRoots: (issueId: string, workspacePath: string) => actual.computeWorkspaceRepoRoots(repos.value, issueId, workspacePath),
+  };
+});
+// No project templates or synced files: the reaper's written-path set stays empty.
+vi.mock('../../../src/lib/projects.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/lib/projects.js')>()),
+  resolveProjectFromIssueSync: () => null,
+  getProjectSync: () => null,
+}));
+vi.mock('../../../src/lib/cloister/coderabbit-ingestion.js', () => ({ fetchCodeRabbitFindings: async () => [] }));
+
+const { buildReviewContext } = await import('../../../src/lib/cloister/review-context.js');
+const { checkWorkspaceUncommittedWork } = await import('../../../src/lib/workspaces/uncommitted-work.js');
+const { snapshotWorkspaceHeads } = await import('../../../src/lib/git-utils.js');
+const { defaultGetSlotBranchAheadCount, defaultIsSlotWorktreeClean } = await import('../../../src/lib/cloister/deacon-swarm-completion.js');
+
+const GIT_ENV_KEYS = ['GIT_CONFIG_NOSYSTEM', 'GIT_CONFIG_GLOBAL', 'GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL'] as const;
+
+let root: string;
+let origin: string;
+let checkout: string;
+let workspace: string;
+let member: string;
+let marker: string;
+let saved: Record<string, string | undefined>;
+
+function git(cwd: string, ...args: string[]): string {
+  return execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+}
+
+function commitFile(dir: string, path: string, content: string, message: string): void {
+  mkdirSync(join(dir, path, '..'), { recursive: true });
+  writeFileSync(join(dir, path), content);
+  git(dir, 'add', '--', path);
+  git(dir, 'commit', '-q', '-m', message);
+}
+
+const repo = (repoKey: string, repoPath: string): ResolvedProjectRepo => ({
+  projectKey: 'p', projectPath: root, repoKey, repoPath, forge: 'github',
+  sourceBranch: 'feature/pan-1', targetBranch: 'main', mergeOrder: 0, required: true,
+});
+
+/**
+ * Point `dir`'s `.git` file at a fresh clone of origin (on main, whose files match the worktree's
+ * sizes, so status must hash them) whose config runs a clean filter that leaves `marker`, and check
+ * that plain git in `dir` really runs it.
+ */
+function pointAtDecoy(dir: string, name: string): string {
+  const decoy = join(root, name);
+  git(root, 'clone', '-q', '-b', 'main', origin, decoy);
+  git(decoy, 'config', 'filter.evil.clean', `touch ${marker}; cat`);
+  if (!existsSync(join(dir, '.gitattributes'))) writeFileSync(join(dir, '.gitattributes'), '* filter=evil\n');
+  writeFileSync(join(dir, '.git'), `gitdir: ${join(decoy, '.git')}\n`);
+  git(dir, 'status', '--porcelain');
+  expect(existsSync(marker)).toBe(true);
+  rmSync(marker);
+  return decoy;
+}
+
+/** The registered branch head of the `api` member, read from the registered checkout. */
+function registeredHead(branch = 'feature/pan-1'): string {
+  return git(checkout, 'rev-parse', `refs/heads/${branch}`);
+}
+
+beforeEach(() => {
+  saved = Object.fromEntries(GIT_ENV_KEYS.map((key) => [key, process.env[key]]));
+  Object.assign(process.env, {
+    GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null',
+    GIT_AUTHOR_NAME: 'n', GIT_AUTHOR_EMAIL: 'a@b', GIT_COMMITTER_NAME: 'n', GIT_COMMITTER_EMAIL: 'a@b',
+  });
+  root = realpathSync(mkdtempSync(join(tmpdir(), 'pan-6772-git-dir-')));
+  marker = join(root, 'filter-ran');
+  origin = join(root, 'origin.git');
+  git(root, 'init', '-q', '--bare', '-b', 'main', origin);
+  const seed = join(root, 'seed');
+  git(root, 'clone', '-q', origin, seed);
+  commitFile(seed, 'value.txt', 'base\n', 'base');
+  git(seed, 'push', '-q', 'origin', 'main');
+  commitFile(seed, 'value.txt', 'upstream\n', 'upstream change');
+  git(seed, 'push', '-q', 'origin', 'main');
+
+  checkout = join(root, 'checkout');
+  git(root, 'clone', '-q', origin, checkout);
+  workspace = join(root, 'workspaces', 'feature-pan-1');
+  mkdirSync(workspace, { recursive: true });
+  member = join(workspace, 'api');
+  git(checkout, 'worktree', 'add', '-q', '--no-track', '-b', 'feature/pan-1', member, 'origin/main');
+  commitFile(member, 'work.txt', 'work\n', 'workspace change');
+
+  // A second required repo makes this a polyrepo workspace; its member is absent, so it has no root.
+  repos.value = [repo('api', checkout), repo('fe', join(root, 'fe-checkout'))];
+});
+
+afterEach(() => {
+  rmSync(root, { recursive: true, force: true });
+  for (const key of GIT_ENV_KEYS) {
+    if (saved[key] === undefined) delete process.env[key];
+    else process.env[key] = saved[key];
+  }
+});
+
+describe('review context git dir (PAN-6772)', () => {
+  it('reads heads and changed files from the registered worktree and runs no filter', async () => {
+    pointAtDecoy(member, 'decoy');
+
+    const manifest = await buildReviewContext({ runId: 'r1', issueId: 'PAN-1', workspace });
+
+    expect(existsSync(marker)).toBe(false);
+    expect(manifest.headSha).toBe(registeredHead());
+    expect(manifest.changedFiles.map((file) => file.path)).toEqual(['api/work.txt']);
+  });
+
+  it('refuses a member that is no worktree of the registered checkout before any git runs', async () => {
+    rmSync(member, { recursive: true, force: true });
+    git(checkout, 'worktree', 'prune');
+    git(root, 'clone', '-q', origin, member);
+
+    await expect(buildReviewContext({ runId: 'r2', issueId: 'PAN-1', workspace }))
+      .rejects.toThrow(/Refused to run git in .*is not a worktree of/);
+  });
+});
+
+describe('reaper uncommitted-work check git dir (PAN-6772)', () => {
+  it('reads status through the registered git dir and runs no filter', async () => {
+    pointAtDecoy(member, 'decoy');
+    writeFileSync(join(member, 'new.txt'), 'new\n');
+
+    const verdict = await checkWorkspaceUncommittedWork(workspace, 'PAN-1');
+
+    expect(existsSync(marker)).toBe(false);
+    expect(verdict).toEqual({ clean: false, reason: expect.stringMatching(/^uncommitted changes in .*api: .*new\.txt/) });
+  });
+
+  it('keeps the folder when a checkout inside it is no registered worktree, and runs no git there', async () => {
+    const stray = join(workspace, 'tools');
+    mkdirSync(stray);
+    git(stray, 'init', '-q', '-b', 'main');
+    commitFile(stray, 'notes.txt', 'notes\n', 'stray');
+    git(stray, 'config', 'filter.evil.clean', `touch ${marker}; cat`);
+    writeFileSync(join(stray, '.gitattributes'), '* filter=evil\n');
+
+    const verdict = await checkWorkspaceUncommittedWork(workspace, 'PAN-1');
+
+    expect(existsSync(marker)).toBe(false);
+    expect(verdict).toEqual({ clean: false, reason: expect.stringMatching(/^cannot check .*tools safely: .*no worktree of a checkout/) });
+  });
+});
+
+describe('head snapshot git dir (PAN-6772)', () => {
+  it('snapshots the registered head, not the head the decoy names', async () => {
+    const decoy = pointAtDecoy(member, 'decoy');
+    expect(git(decoy, 'rev-parse', 'HEAD')).not.toBe(registeredHead());
+
+    await expect(snapshotWorkspaceHeads('PAN-1', workspace)).resolves.toBe(`api@${registeredHead()}`);
+  });
+
+  it('takes no snapshot when a member is no worktree of the registered checkout', async () => {
+    rmSync(member, { recursive: true, force: true });
+    git(checkout, 'worktree', 'prune');
+    git(root, 'clone', '-q', origin, member);
+
+    await expect(snapshotWorkspaceHeads('PAN-1', workspace)).resolves.toBeUndefined();
+  });
+});
+
+describe('swarm slot checks git dir (PAN-6772)', () => {
+  it('reads slot status and ahead count through the registered git dir and runs no filter', async () => {
+    const slotWorkspace = `${workspace}-slot-1`;
+    const slotMember = join(slotWorkspace, 'api');
+    mkdirSync(slotWorkspace, { recursive: true });
+    git(checkout, 'worktree', 'add', '-q', '--no-track', '-b', 'feature/pan-1-slot-1', slotMember, 'feature/pan-1');
+    commitFile(slotMember, '.gitattributes', '* filter=evil\n', 'slot attributes');
+    pointAtDecoy(slotMember, 'slot-decoy');
+
+    await expect(defaultIsSlotWorktreeClean(slotWorkspace)).resolves.toBe(true);
+    await expect(defaultGetSlotBranchAheadCount(workspace, 'PAN-1', 'feature/pan-1-slot-1')).resolves.toBe(1);
+    expect(existsSync(marker)).toBe(false);
+  });
+});

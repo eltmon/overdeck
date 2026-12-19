@@ -42,11 +42,12 @@ const PRECIOUS_EXTENSIONS = ['.sql', '.dump', '.sqlite', '.db'];
 /** The `.claude/` folders the workspace sync writes into. */
 export const SYNC_CLAUDE_FOLDERS = ['.claude/skills', '.claude/commands', '.claude/agents'] as const;
 
-async function listIgnored(dir: string, extra: string[]): Promise<string[]> {
+/** PAN-6772: `env` is the checkout's trusted git environment (`trustedGitEnv`), when the caller has one. */
+async function listIgnored(dir: string, extra: string[], env: NodeJS.ProcessEnv | undefined): Promise<string[]> {
   const { stdout } = await execFileAsync(
     'git',
     ['--no-optional-locks', 'ls-files', '--others', '--ignored', '--exclude-standard', '-z', ...extra],
-    { cwd: dir, encoding: 'utf-8', timeout: GIT_TIMEOUT_MS, maxBuffer: GIT_MAX_BUFFER },
+    { cwd: dir, encoding: 'utf-8', timeout: GIT_TIMEOUT_MS, maxBuffer: GIT_MAX_BUFFER, ...(env ? { env } : {}) },
   );
   return stdout.split('\0').filter(Boolean);
 }
@@ -74,10 +75,14 @@ export function isPreciousIgnoredPath(path: string): boolean {
  * Overdeck wrote itself, which never count. Throws when a listing fails or
  * exceeds its bounds.
  */
-export async function findPreciousIgnoredFiles(dir: string, generated: ReadonlySet<string> = new Set()): Promise<string[]> {
+export async function findPreciousIgnoredFiles(
+  dir: string,
+  generated: ReadonlySet<string> = new Set(),
+  env?: NodeJS.ProcessEnv,
+): Promise<string[]> {
   const found: string[] = [];
   const toList: string[] = [];
-  for (const entry of await listIgnored(dir, ['--directory', '--no-empty-directory'])) {
+  for (const entry of await listIgnored(dir, ['--directory', '--no-empty-directory'], env)) {
     if (segments(entry).includes('node_modules')) continue;
     if (!entry.endsWith('/')) {
       if (isPreciousIgnoredPath(entry) && !generated.has(entry)) found.push(entry);
@@ -91,7 +96,7 @@ export async function findPreciousIgnoredFiles(dir: string, generated: ReadonlyS
     throw new Error(`${toList.length} ignored folders to inspect, more than ${MAX_FOLDERS_TO_LIST}`);
   }
   for (const folder of toList) {
-    for (const path of await listIgnored(dir, ['--', folder, ':(exclude,glob)**/node_modules/**'])) {
+    for (const path of await listIgnored(dir, ['--', folder, ':(exclude,glob)**/node_modules/**'], env)) {
       if (isPreciousIgnoredPath(path) && !generated.has(path)) found.push(path);
     }
   }
@@ -103,7 +108,11 @@ export async function findPreciousIgnoredFiles(dir: string, generated: ReadonlyS
  * not write (`written`, from `loadOverdeckWrittenPaths`): an operator's own
  * skill, command or agent. Throws when the listing fails.
  */
-export async function findUnwrittenSyncFolderFiles(dir: string, written: ReadonlySet<string>): Promise<string[]> {
-  const paths = await listIgnored(dir, ['--', ...SYNC_CLAUDE_FOLDERS]);
+export async function findUnwrittenSyncFolderFiles(
+  dir: string,
+  written: ReadonlySet<string>,
+  env?: NodeJS.ProcessEnv,
+): Promise<string[]> {
+  const paths = await listIgnored(dir, ['--', ...SYNC_CLAUDE_FOLDERS], env);
   return paths.filter((path) => !written.has(path));
 }

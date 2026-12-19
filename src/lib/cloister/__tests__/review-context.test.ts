@@ -58,6 +58,15 @@ vi.mock('../lint-stub-ui.js', () => ({
 
 // ── CodeRabbit ingestion mock ───────────────────────────────────────────────
 const mockFetchCodeRabbitFindings = vi.fn();
+// PAN-6772: the trusted git dir is covered in tests/unit/lib/workspace-git-dir-observers.test.ts;
+// here each root runs with the plain environment.
+vi.mock('../../git/trusted-git-env.js', async () => {
+  const { resolveWorkspaceRepoRoots } = await import('../../project-repos.js');
+  return {
+    resolveTrustedWorkspaceRepoRoots: async (issueId: string, workspace: string) =>
+      resolveWorkspaceRepoRoots(issueId, workspace).map((root) => ({ ...root, gitEnv: { ...process.env } })),
+  };
+});
 vi.mock('../coderabbit-ingestion.js', () => ({
   fetchCodeRabbitFindings: (...args: unknown[]) => mockFetchCodeRabbitFindings(...args),
 }));

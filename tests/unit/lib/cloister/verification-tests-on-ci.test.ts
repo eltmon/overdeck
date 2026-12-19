@@ -28,6 +28,13 @@ const { mockResolveProjectFromIssue, mockGetProjectSync } = vi.hoisted(() => ({
   mockGetProjectSync: vi.fn((): unknown => null),
 }));
 
+// PAN-6772: head snapshots read through the registered git dir; each fixture repository is its own
+// registered checkout here.
+vi.mock('../../../../src/lib/git/trusted-git-env.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../src/lib/git/trusted-git-env.js')>();
+  return { ...actual, workspaceRootGitEnv: (_issueId: string, root: { dir: string }) => actual.trustedGitEnv(root.dir, root.dir) };
+});
+
 vi.mock('../../../../src/lib/projects.js', () => ({
   findProjectByPath: mockFindProject,
   resolveProjectFromIssueSync: mockResolveProjectFromIssue,

@@ -163,6 +163,8 @@ export interface DiscoverArtifactInput {
   sourceBranch: string;
   cwd?: string;
   repository?: string;
+  /** PAN-6772: the environment for `gh`/`glab` (`CreateReviewArtifactInput.env`). */
+  env?: NodeJS.ProcessEnv;
 }
 
 export interface FindMergedArtifactInput extends DiscoverArtifactInput {
@@ -373,7 +375,7 @@ async function findMergedGitHubArtifact(
     const target = input.artifactUrl || input.artifactId!;
     const { stdout } = await execAsync(
       `gh pr view ${target}${buildRepositoryFlag(input.repository)} --json url,number,state,mergedAt,headRefOid,baseRefName,headRefName,mergeCommit,isCrossRepository`,
-      { cwd: input.cwd, encoding: 'utf-8', timeout: FORGE_OBSERVATION_TIMEOUT_MS },
+      { cwd: input.cwd, encoding: 'utf-8', timeout: FORGE_OBSERVATION_TIMEOUT_MS, ...(input.env ? { env: input.env } : {}) },
     );
     const pr = JSON.parse(stdout.trim()) as GhMergedPr;
     if (!pr.mergedAt || !matchesCurrentArtifact(input, {
@@ -389,7 +391,7 @@ async function findMergedGitHubArtifact(
 
   const { stdout } = await execAsync(
     `gh pr list --state merged --head ${input.sourceBranch}${buildRepositoryFlag(input.repository)} --json url,number,mergedAt,headRefOid,baseRefName,headRefName,mergeCommit,isCrossRepository`,
-    { cwd: input.cwd, encoding: 'utf-8', timeout: FORGE_OBSERVATION_TIMEOUT_MS },
+    { cwd: input.cwd, encoding: 'utf-8', timeout: FORGE_OBSERVATION_TIMEOUT_MS, ...(input.env ? { env: input.env } : {}) },
   );
   const parsed = JSON.parse(stdout.trim() || '[]') as GhMergedPr[];
   // PAN-5964: `--head` also matches a fork's branch of the same name.
@@ -420,6 +422,7 @@ async function findMergedGitLabArtifact(
     cwd: input.cwd,
     encoding: 'utf-8',
     timeout: FORGE_OBSERVATION_TIMEOUT_MS,
+    ...(input.env ? { env: input.env } : {}),
   });
   const artifacts = (target ? [JSON.parse(stdout.trim())] : JSON.parse(stdout.trim() || '[]')) as GlabMergedMr[];
   // PAN-5990: a fork's MR can share the branch name, as with GitHub; a listed
@@ -631,7 +634,7 @@ const githubForgeAdapter: ForgeAdapter = {
   },
 
   async discoverArtifact(input) {
-    return retryTransientForgeOp(() => getExistingGitHubArtifact(input.sourceBranch, input.cwd, input.repository));
+    return retryTransientForgeOp(() => getExistingGitHubArtifact(input.sourceBranch, input.cwd, input.repository, input.env));
   },
 
   async findMergedArtifact(input) {
@@ -714,7 +717,7 @@ const gitlabForgeAdapter: ForgeAdapter = {
   },
 
   async discoverArtifact(input) {
-    return retryTransientForgeOp(() => getExistingGitLabArtifact(input.sourceBranch, input.cwd, input.repository));
+    return retryTransientForgeOp(() => getExistingGitLabArtifact(input.sourceBranch, input.cwd, input.repository, input.env));
   },
 
   async findMergedArtifact(input) {
