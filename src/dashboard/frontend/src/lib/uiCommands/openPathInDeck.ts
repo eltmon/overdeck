@@ -1,9 +1,10 @@
 // Act on an open-path UI command (PAN-5349 O-D6): show the project's deck,
 // then open a file in a code pane or reveal a folder in the Files dock.
-// Uses only exported helpers; never edits the Stage.
+// Uses only exported helpers; never edits the Stage. A portable link opened at
+// a different version than it was made at adds a warning (PAN-6657).
 
 import { toast } from 'sonner'
-import { uiOpenSummary, type UiOpenResolution } from '@overdeck/contracts'
+import { refNoticeText, uiOpenSummary, type UiOpenResolution } from '@overdeck/contracts'
 import { openCodePane } from '../../components/explorer/openCodePane'
 import { useActiveDock } from '../../components/dock/activeDock'
 import { useWorkDockStore } from '../../components/dock/workDockStore'
@@ -31,4 +32,5 @@ export function openPathInDeck(resolution: UiOpenResolution, navigation: Pick<De
     dock.openDock(deckKey, { tab: 'files', reveal: relPath === '' ? undefined : { rootId, path: relPath } })
   }
   toast(uiOpenSummary(resolution))
+  if (resolution.refNotice) toast.warning(refNoticeText(resolution.refNotice, resolution.kind))
 }

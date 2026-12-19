@@ -1292,6 +1292,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'pan.explorerWatch',              kind: 'rpc', disposition: 'READ',       door: 'Explorer door (src/dashboard/server/services/explorer/, PAN-5183)' },
   { surface: 'pan.subscribeTimelapseLive',     kind: 'rpc', disposition: 'READ',       door: 'timelapse-live hub (PAN-6669)' },
   { surface: 'pan.explorerBeginEdit',          kind: 'rpc', disposition: 'WRITE',      door: 'Explorer door (src/dashboard/server/services/explorer/, PAN-5183)' },
+  { surface: 'pan.explorerCodeLink',           kind: 'rpc', disposition: 'READ',       door: 'Explorer door (src/dashboard/server/services/explorer/, PAN-6657): portable code link for a file' },
   { surface: 'pan.wikiRoots',                  kind: 'rpc', disposition: 'READ',       door: 'Wiki browse door (src/lib/wiki/, PAN-6388)' },
   { surface: 'pan.wikiIndex',                  kind: 'rpc', disposition: 'READ',       door: 'Wiki browse door (src/lib/wiki/, PAN-6388)' },
 

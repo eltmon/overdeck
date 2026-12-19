@@ -511,37 +511,39 @@ code commit still runs CI once, at the pushed tip. The `no-planning-on-main`
 guard workflow has no path filter and always runs, so every push to `main`
 still gets at least one check.
 
-`ci.yml` also carries a workflow-level `concurrency` group. PR and `uat/**`
-batch pushes share one group per ref/PR
-(`ci-${{ github.event.pull_request.number || github.ref }}`,
-`cancel-in-progress: true`): a newer push's run cancels whatever run was
-still in flight for the same ref, so a burst of PR updates leaves only the
-last push's run to finish. A `main` push instead gets its own group per
-commit (PAN-6630): the group expression falls through to `github.sha` when
-`github.ref` is `refs/heads/main`, so a main run never shares a concurrency
-slot with another main run and can neither cancel one nor be queued behind
-one (`cancel-in-progress` stays `false` for `main`, though it no longer
-matters there — the group is unique per run).
+`ci.yml` also carries a workflow-level `concurrency` group
+(`ci-${{ github.event.pull_request.number || github.ref }}`). PR and `uat/**`
+batch pushes use `cancel-in-progress: true`: a newer push's run cancels
+whatever run was still in flight for the same ref, so a burst of PR updates
+leaves only the last push's run to finish.
 
-The per-commit group exists because the shared-group fix is not enough.
-GitHub's concurrency queue replaces more than the currently *running* run:
-by default ("Control the concurrency of workflows and jobs", docs.github.com)
-a newer run also replaces whatever is *pending* in the same group. Auto-merge
-can land a PR on `main` every 10-15 minutes while a full `CI` run takes about
-35 minutes, so three pushes landing within one run's duration would leave
-the middle one `cancelled` even with `cancel-in-progress: false` and a
-shared group for `main` — only the oldest (already running) and the newest
-(now pending) would survive. Giving `main` a per-commit group removes the
-shared slot entirely, so every `main` push that starts a `CI` run gets its
-own run to completion, whatever the merge cadence.
+`main` pushes share one group, `ci-refs/heads/main`, with
+`cancel-in-progress: false` (PAN-6765). A running main run is never
+cancelled, so main always reaches a verdict however fast PRs merge — the
+problem PAN-6630 fixed, when every main push cancelled the run before it and
+main went hours with no verdict. While a main run is in progress, a newer
+push waits as the group's one *pending* run. GitHub's concurrency queue
+("Control the concurrency of workflows and jobs", docs.github.com) replaces
+a pending run when a newer one joins the group, and marks the replaced run
+`cancelled`. So during a merge burst only the oldest push (already running)
+and the newest push (pending) run in full; each commit between them is
+covered by the newer run, whose commit contains it.
 
-Both changes mean a commit — including the newest one — commonly has no CI
-run at all (the bookkeeping path-filter skip), and that is expected, not a
-signal the forge is unreachable. Because a `main` run no longer shares a
-concurrency slot, a `cancelled` run on `main` now does mean something broke
-it (a runner failure, a manual cancel), not routine churn. Readers of main's
-CI still treat the newest commit without a decisive run as "keep looking,"
-not "unknown," since a push can still produce no run at all:
+PAN-6630 first gave each main push its own group (`github.sha`) so that no
+main run was ever replaced. That made every merge run the full suite (~115
+runner-minutes) even though only the newest result decides anything, and it
+queued about 85 minutes of runs behind a merge burst on GitHub's free-tier
+concurrency (PAN-6765). The shared group keeps PAN-6630's guarantee (the
+running run finishes) and drops only runs that a newer run supersedes.
+
+Both rules mean a commit — including the newest one — commonly has no
+decisive CI run: the bookkeeping path filter starts none, and a superseded
+pending run ends `cancelled`. Neither is a signal the forge is
+unreachable or that the code is broken. The newest main run is never a
+superseded one (the run that replaced it is newer), so a `cancelled` newest
+run still means an operator or a runner failure cancelled it. Readers of
+main's CI treat a commit without a decisive run as "keep looking," not
+"unknown":
 
 - **The default-branch test verdict**
   (`cloister/ci-default-branch-tests.ts`) scans up to 100 commits, skipping a
@@ -570,7 +572,38 @@ not "unknown," since a push can still produce no run at all:
 - **The Flywheel** reads main's CI by the same rule: the red-main verdict is
   the newest run that concluded `success` or `failure` (skipping queued,
   in-progress and `cancelled` runs), and the deploy rule requires the newest
-  run to be `completed`/`success` before `pan reload`.
+  run to be `completed`/`success` before `pan reload`. The Flywheel page's
+  health strip (`flywheel/health.ts`) shows the same verdict: the newest of
+  the last 20 completed main runs that concluded `success` or `failure`, so a
+  superseded `cancelled` run never replaces it (PAN-6765).
+- **DoD row 6 provenance** (`lifecycle/dod-main-provenance.ts`) counts any
+  `push` run of a commit on `main`, whatever its conclusion; it only proves
+  where a candidate was built, and the green check itself is judged
+  separately.
+
+#### CI job layout and runner cost (PAN-6765)
+
+The repo is public, so it gets GitHub's free-tier concurrency of about 20
+jobs at once, which is roughly one full `CI` run. Measured on 2026-12-19
+(run 50429486879 on `main`), one run had 22 jobs and took 113 runner-minutes
+and 32 minutes of wall time, and `test-e2e` alone took 27.6 minutes: the
+frontend vitest subset (11.7 minutes) and the Command Deck Playwright spec
+(11.4 minutes) ran one after the other. They now run as two jobs side by
+side. `test-frontend` runs the frontend subset, the desktop suite and the
+resource-discovery benchmark. `test-e2e` keeps the Anywhere AC-1
+two-machine test and the Playwright spec. The `test` aggregator requires
+both. The split costs about 3 more runner-minutes per run (one more
+checkout, install and build) and cuts the critical path from ~28 to ~15
+minutes, so the run's wall time is set by the test shards and the bare-host
+jobs instead.
+
+Jobs that feed the `lint` or `test` aggregator are never skipped on `main` by
+a path filter or a `needs:` condition: the aggregator requires each one to
+conclude `success`, so a skipped job fails it, and DoD row 6 requires both
+names on main. The workflow-level `paths-ignore` must equal
+`BOOKKEEPING_PATH_GLOBS` in `cloister/bookkeeping-paths.ts`, so docs-only pushes
+are not added to it; contract tests also read docs, so a docs-only change
+can still turn `test` red.
 
 #### Dagger Cloud checks (PAN-4589)
 
