@@ -230,7 +230,7 @@ describe('pan.explorerCodeLink (PAN-6657)', () => {
       const result = await Effect.runPromise(
         explorerRpcHandlers[WS_METHODS.explorerCodeLink]({ rootId: 'issue:x', path: 'src/a.ts', line: 3 }),
       );
-      expect(result.url.startsWith('http://localhost:3011/open?repo=')).toBe(true);
+      expect(result.url.startsWith('https://links.overdeck.ai/open#repo=')).toBe(true);
       expect(result).toMatchObject({ repo: 'github.com/acme/widget', path: 'src/a.ts', warnings: ['unpushed'] });
       expect(result.url).toContain('&line=3&ref=');
     } finally {

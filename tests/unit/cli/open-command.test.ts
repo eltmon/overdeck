@@ -20,7 +20,7 @@ function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 }
 
-const LINK = 'http://localhost:3011/open?repo=github.com%2Facme%2Fwidget&path=README.md&ref=abc';
+const LINK = 'https://links.overdeck.ai/open#repo=github.com%2Facme%2Fwidget&path=README.md&ref=abc';
 
 function makeDeps(
   response: Response | Error,

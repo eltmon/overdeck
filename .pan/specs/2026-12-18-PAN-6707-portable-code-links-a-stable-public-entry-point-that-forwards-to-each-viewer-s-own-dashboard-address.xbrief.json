@@ -1,0 +1,548 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T23:31:47Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6707: Portable code links: a stable public entry point that forwards to each viewer's own dashboard address",
+    "updated": "2026-12-19T04:13:47.820Z"
+  },
+  "plan": {
+    "id": "pan-6707",
+    "title": "Portable code links: a stable public entry point that forwards to each viewer's own dashboard address",
+    "status": "running",
+    "uid": "056e235a-a06c-418b-af46-128e21cb6d71",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 4,
+    "created": "2026-12-18T23:31:47Z",
+    "updated": "2026-12-19T04:13:47.820Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6707",
+        "label": "PAN-6707",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6657",
+        "label": "PAN-6657 (dependency)",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6723",
+        "label": "PAN-6723 (split out: overdeck:// handler)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "code-links",
+      "cloudflare-worker",
+      "overdeck.ai",
+      "security",
+      "contracts"
+    ],
+    "narratives": {
+      "Problem": "PAN-6657 portable code links start with the fixed address http://localhost:3011, so a viewer whose dashboard runs on another port, behind https://overdeck.localhost or on another machine cannot open them.",
+      "Proposal": "A new static Cloudflare Worker (services/links) at https://links.overdeck.ai serves /open. Links become https://links.overdeck.ai/open#<repo, path, line, column, ref>: the parameters ride in the URL fragment, so the service never receives them. The page validates the parameters, and forwards (location.replace) to <saved origin>/open?<same parameters>, where the saved origin is the dashboard address the viewer typed once on links.overdeck.ai and that browser's localStorage remembers. Nothing in a link can set or change the destination. The PORTABLE_LINK_BASE default flips to the entry point; dashboards keep reading the PAN-6657 query form. Worker deploy stays operator-only, with a runbook in docs/LINKS-SERVICE.md.",
+      "NonGoals": "- Deploying the links Worker, running wrangler login or wrangler deploy, or creating DNS records (operator-only)\n- An overdeck:// OS URL handler or opening links in the desktop app window (PAN-6723)\n- Probing local addresses, auto-detecting a dashboard, or any network request from the entry pages\n- Setting the saved dashboard address from a link, a setup URL, postMessage, a referrer or the dashboard; remembering more than one address; syncing it through an overdeck.ai account\n- A configurable link base (per user, per project or self-hosted) or a direct link that skips the entry point\n- Changes to the dashboard /open page (OpenPathHost.tsx), POST /api/ui/open or the PAN-6657 repo resolver\n- Changes to the overdeck.ai apex site (Vercel) or to the share, account and connect Workers"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Hosted redirect page, not an overdeck:// OS URL handler; the handler is split out as PAN-6723",
+        "rationale": "The hosted page works in GitHub markdown, Linear, Slack and artifacts with nothing installed; GitHub's markdown sanitizer drops non-http(s) link schemes, so an overdeck:// link would be dead on GitHub."
+      },
+      {
+        "summary": "Serve it from a new static Worker services/links at https://links.overdeck.ai, held in one constant CODE_LINK_ENTRY_ORIGIN",
+        "rationale": "Entry links are pasted into documents and must never move, so the host belongs to this job alone rather than to the Shared Sessions Worker; the Worker has no storage, secrets or bindings beyond static assets."
+      },
+      {
+        "summary": "Link parameters move from the query to the URL fragment (https://links.overdeck.ai/open#repo=...), changing PAN-6657's FR-1 link form",
+        "rationale": "Browsers never send the fragment, so private repository names and paths never reach Cloudflare or overdeck.ai; this satisfies 'the entry point never receives' by construction. The dashboard form <dashboard>/open?... is unchanged."
+      },
+      {
+        "summary": "The viewer types the dashboard address once on links.overdeck.ai; it is stored in that browser's localStorage and nothing else can set it; no local probing",
+        "rationale": "Meets the issue rule that a link's author cannot choose where a viewer is sent, and avoids Chrome's local-network permission prompt that probing would trigger."
+      },
+      {
+        "summary": "The PORTABLE_LINK_BASE flip ships in this issue as its own item, without waiting for the operator's Worker deploy",
+        "rationale": "The entry link is stable, so links made between merge and deploy start working once the Worker is deployed; splitting the flip off would leave this issue unable to meet its own acceptance. The PR body and an issue comment carry the operator's deploy step."
+      }
+    ],
+    "items": [
+      {
+        "id": "code-link-entry-helpers",
+        "title": "Contracts: entry-link helpers (codeLinkQuery, dashboardOpenUrl, parseCodeLinkQuery, normalizeDashboardOrigin)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:31:47Z",
+        "metadata": {
+          "issueLabel": "pan-6707",
+          "inspectionDepth": "deep",
+          "difficulty": "medium",
+          "kind": "api",
+          "requiresInspection": true,
+          "foundationFor": [
+            "links-open-flow",
+            "portable-link-base-flip"
+          ],
+          "files_scope": [
+            "packages/contracts/src/code-link.ts",
+            "packages/contracts/src/__tests__/code-link.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/code-link.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck:contracts"
+          ],
+          "expected_outputs": [
+            "code-link.test.ts passes, including the existing codeLinkUrl exact-string test unchanged",
+            "typecheck:contracts exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6707.md WI-1. FIRST run the Dependency gate in the PRD: pan sync-main PAN-6707, then `test -f packages/contracts/src/code-link.ts`; if missing, PAN-6657 has not merged: raise the exact pan ask from the PRD and stop. Additive only (do NOT change PORTABLE_LINK_BASE or codeLinkUrl output): add CODE_LINK_ENTRY_ORIGIN='https://links.overdeck.ai', DEFAULT_DASHBOARD_ORIGIN='http://localhost:3011', extract codeLinkQuery from codeLinkUrl (byte-identical output), add dashboardOpenUrl, parseCodeLinkQuery (strip one leading # or ?, validate repo via normalizeRepoKey, path via isSafeRepoRelativePath, line/column via /^[1-9][0-9]{0,8}$/, ref via isSafeLinkRef, drop unknown keys), parseCodeLinkUrl (fragment if present else query), normalizeDashboardOrigin (http/https only, host required, no credentials, returns url.origin, path/query/hash dropped, scheme-less input rejected). Keep code-link.ts free of imports. Add the tests listed in WI-1."
+        },
+        "items": [
+          {
+            "id": "code-link-entry-helpers.ac1",
+            "title": "Given the query string repo=github.com%2Fo%2Fr&path=src%2Fa.ts&line=42&ref=abc with a leading '#', '?' or nothing, parseCodeLinkQuery returns { repo: 'github.com/o/r', path: 'src/a.ts', line: 42, ref: 'abc' }, and dashboardOpenUrl(that, 'https://overdeck.localhost/') returns 'https://overdeck.localhost/open?repo=github.com%2Fo%2Fr&path=src%2Fa.ts&line=42&ref=abc'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "code-link-entry-helpers.ac2",
+            "title": "parseCodeLinkQuery returns null for a missing or invalid repo, path '../x' or '/abs', line or column of 0, -3, 1.5 or 'abc', and ref '-x' or 'a..b'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "code-link-entry-helpers.ac3",
+            "title": "parseCodeLinkQuery('repo=GitHub.com%2Facme%2Fwidget.git&dashboard=https%3A%2F%2Fevil.test&x=1') returns exactly { repo: 'github.com/acme/widget', path: '' } (unknown keys dropped)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "code-link-entry-helpers.ac4",
+            "title": "normalizeDashboardOrigin returns 'https://overdeck.localhost' for 'https://overdeck.localhost/command-deck/x?y=1#z' and 'http://localhost:4000' for ' http://localhost:4000 ', and returns null for 'localhost:3011', 'javascript:alert(1)', 'data:text/html,x', 'file:///etc/passwd', 'ftp://h', 'https://user:pw@h.test' and blank input",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "code-link-entry-helpers.ac5",
+            "title": "The existing codeLinkUrl exact-string test still returns 'http://localhost:3011/open?repo=github.com%2Fo%2Fr&path=src%2Fa.ts&line=42&ref=abc' after this item (output unchanged)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "links-worker-package",
+        "title": "Links Worker: package, wrangler config, tsconfig and repo typecheck wiring",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:31:47Z",
+        "metadata": {
+          "issueLabel": "pan-6707",
+          "inspectionDepth": "fast",
+          "difficulty": "simple",
+          "kind": "infra",
+          "requiresInspection": false,
+          "files_scope": [
+            "services/links/package.json",
+            "services/links/wrangler.jsonc",
+            "services/links/tsconfig.json",
+            "services/links/.gitignore",
+            "services/links/src/index.ts",
+            "package.json",
+            "bun.lock",
+            "tests/unit/scripts/admitted-chains.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "bun install",
+            "npx vitest run tests/unit/scripts/admitted-chains.test.ts",
+            "npm run typecheck:links",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "admitted-chains.test.ts passes",
+            "npm run typecheck:links exits 0",
+            "bun.lock contains services/links"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Create services/links/package.json (@overdeck/links-service; scripts dev, build:web (esbuild web/main.ts -> public/links.js, iife, minify, es2022), build:dry; devDependencies esbuild 0.28.1 and wrangler 4.146.0 matching services/share), wrangler.jsonc (name overdeck-links, custom_domain links.overdeck.ai, assets ./public with binding ASSETS and run_worker_first true, build command npm run build:web, no other bindings), tsconfig.json (one config, lib ES2022+DOM+DOM.Iterable, include src and web, no workers-types), .gitignore (public/ and dist/), and a placeholder services/links/src/index.ts containing `export {};`. Root package.json: add services/links to workspaces after services/mcp-relay, add typecheck:links (node scripts/tsc-admitted.mjs --noEmit -p services/links/tsconfig.json), insert npm run typecheck:links after typecheck:mcp-relay in typecheck:lanes; run bun install; add 'npm run typecheck:links', // PAN-6707 to TYPECHECK_LANES in tests/unit/scripts/admitted-chains.test.ts after the mcp-relay line. Never run wrangler login or wrangler deploy."
+        },
+        "items": [
+          {
+            "id": "links-worker-package.ac1",
+            "title": "Given the root package.json, typecheck:lanes split on ' && ' contains 'npm run typecheck:links' immediately after 'npm run typecheck:mcp-relay', and admitted-chains.test.ts passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "links-worker-package.ac2",
+            "title": "npm run typecheck:links exits 0 and services/links/tsconfig.json includes both src and web with lib DOM",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "links-worker-package.ac3",
+            "title": "services/links/wrangler.jsonc contains the custom domain links.overdeck.ai, the ASSETS binding with run_worker_first true and the build command npm run build:web, and contains no vars, secrets, D1, Durable Object or service bindings",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "links-worker-package.ac4",
+            "title": "After bun install, bun.lock contains the services/links workspace entry (@overdeck/links-service)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "links-worker-routes",
+        "title": "Links Worker: routes, HTML pages and security headers",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:31:47Z",
+        "metadata": {
+          "issueLabel": "pan-6707",
+          "inspectionDepth": "fast",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "services/links/src/index.ts",
+            "services/links/src/pages.ts",
+            "tests/unit/services/links/routes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/links/routes.test.ts",
+            "npm run typecheck:links",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "routes.test.ts passes",
+            "npm run typecheck:links exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-2",
+            "NFR-3",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Replace the placeholder index.ts with handle(req, env) and the default export; add pages.ts with PAGE_CSP and NOT_FOUND_CSP (exact strings in the PRD), htmlResponse (Content-Type text/html, CSP, Referrer-Policy no-referrer, nosniff, Cache-Control no-store, Cross-Origin-Opener-Policy same-origin), openPage, homePage, notFoundPage with the exact element ids from the PRD (status, choose, choose-target, origin-form, origin-input, origin-submit, origin-error, forward, forward-link, current, forget, saved) and <script src=\"/links.js\" defer></script>. Routes: GET/HEAD / , /open, /links.js (via env.ASSETS, re-served as text/javascript with no-store and nosniff; 404 JSON when ASSETS is missing or non-200), /healthz ({ok:true}); other methods on known paths 405 with Allow: GET, HEAD; unknown paths the script-less 404 page. Pages are static strings: never interpolate request data."
+        },
+        "items": [
+          {
+            "id": "links-worker-routes.ac1",
+            "title": "GET /open returns 200 text/html whose Content-Security-Policy equals PAGE_CSP and whose Referrer-Policy, X-Content-Type-Options, Cache-Control and Cross-Origin-Opener-Policy are no-referrer, nosniff, no-store and same-origin, with a body containing data-page=\"open\", id=\"origin-form\", id=\"forward-link\" and <script src=\"/links.js\" defer></script>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "links-worker-routes.ac2",
+            "title": "GET /open?repo=%3Cscript%3Ealert(1)%3C%2Fscript%3E returns a body that contains neither 'alert(1)' nor '%3Cscript' (no request data reflected)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "links-worker-routes.ac3",
+            "title": "GET /links.js returns 200 text/javascript; charset=utf-8 with the asset body when ASSETS serves it, and 404 when env has no ASSETS",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "links-worker-routes.ac4",
+            "title": "POST /open returns 405 with Allow: GET, HEAD; GET /nope returns 404 whose CSP equals NOT_FOUND_CSP and whose body has no <script; GET /healthz returns 200 JSON {\"ok\":true}; HEAD /open returns 200",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "links-open-flow",
+        "title": "Links Worker: page logic that forwards to the viewer's saved dashboard address",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:31:47Z",
+        "metadata": {
+          "issueLabel": "pan-6707",
+          "inspectionDepth": "fast",
+          "difficulty": "medium",
+          "kind": "frontend",
+          "requiresInspection": false,
+          "files_scope": [
+            "services/links/web/open-flow.ts",
+            "services/links/web/main.ts",
+            "tests/unit/services/links/web/open-flow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/links/web/open-flow.test.ts",
+            "npm --prefix services/links run build:web",
+            "npm run typecheck:links",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "open-flow.test.ts passes",
+            "services/links/public/links.js is written",
+            "npm run typecheck:links exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. open-flow.ts (pure, imports only from ../../../packages/contracts/src/code-link.ts): DASHBOARD_ORIGIN_KEY 'overdeck.links.dashboardOrigin', readSavedOrigin/saveOrigin/forgetOrigin (try/catch, value used only when normalizeDashboardOrigin(value) === value), describeLinkTarget, planOpen(hash, saved) -> invalid | choose | forward with the exact status texts in the PRD, submitOrigin, homeStatus, SAVED_TEXT, FORGOTTEN_TEXT, STORAGE_BLOCKED_TEXT. main.ts wires the DOM by element id: /open forwards with location.replace (never assign) and fills #forward-link; the choose form prefills DEFAULT_DASHBOARD_ORIGIN, cancels submit, saves and replaces to dashboardOpenUrl(plan.params, origin); / shows, saves and forgets the address. textContent and href only; never read document.referrer, location.search or window.name; no message listener. UAT checkpoint (test role, isolated Playwright profile): build:web + wrangler dev --local --port 8787, open http://localhost:8787/open#<fragment of a pan open --link link>, enter this workspace's dashboard origin, land on <origin>/open?repo=...&line=7; a reload forwards without the form."
+        },
+        "items": [
+          {
+            "id": "links-open-flow.ac1",
+            "title": "Given saved origin 'http://localhost:4000', planOpen('#repo=github.com%2Facme%2Fwidget&path=src%2Fapp.ts&line=7', saved) returns kind 'forward' with url 'http://localhost:4000/open?repo=github.com%2Facme%2Fwidget&path=src%2Fapp.ts&line=7'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "links-open-flow.ac2",
+            "title": "Given no saved origin, the same hash returns kind 'choose' with suggestion 'http://localhost:3011' and target 'Open src/app.ts, line 7 from github.com/acme/widget in your Overdeck.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "links-open-flow.ac3",
+            "title": "Given a hash that also carries dashboard=https%3A%2F%2Fevil.test and saved origin 'https://overdeck.localhost', planOpen returns a forward url that starts with 'https://overdeck.localhost/open?' and does not contain 'evil.test'; planOpen('', s), planOpen('#', s) and planOpen('#repo=x&path=..%2Fetc', s) return kind 'invalid'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "links-open-flow.ac4",
+            "title": "readSavedOrigin returns null for a stored 'javascript:alert(1)', a stored 'http://localhost:4000/x' and a throwing store; saveOrigin and forgetOrigin return false for a throwing store; submitOrigin('localhost:3011') returns ok false with 'Enter an address that starts with http:// or https://, such as http://localhost:3011.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "links-open-flow.ac5",
+            "title": "npm --prefix services/links run build:web exits 0 and writes services/links/public/links.js",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "portable-link-base-flip",
+        "title": "Flip the portable link base to https://links.overdeck.ai with parameters in the fragment",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:31:47Z",
+        "metadata": {
+          "issueLabel": "pan-6707",
+          "inspectionDepth": "fast",
+          "difficulty": "simple",
+          "kind": "api",
+          "requiresInspection": false,
+          "files_scope": [
+            "packages/contracts/src/code-link.ts",
+            "packages/contracts/src/__tests__/code-link.test.ts",
+            "src/dashboard/server/__tests__/ws-rpc-explorer.test.ts",
+            "src/dashboard/server/routes/__tests__/ui-open-repo-link.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/code-link.test.ts src/dashboard/server/__tests__/ws-rpc-explorer.test.ts src/dashboard/server/routes/__tests__/ui-open-repo-link.test.ts",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the three test files pass",
+            "npm run typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-8",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. In code-link.ts set PORTABLE_LINK_BASE = CODE_LINK_ENTRY_ORIGIN (declared above it) and make codeLinkUrl return `${base without trailing /}/open#${codeLinkQuery(params)}`. Update the exact-string test, add parseCodeLinkUrl(codeLinkUrl(p)) round-trip and PORTABLE_LINK_BASE === CODE_LINK_ENTRY_ORIGIN. Run `git grep -n \"localhost:3011/open\" -- packages src tests` and update every expectation of the old base: ws-rpc-explorer.test.ts expects a url starting 'https://links.overdeck.ai/open#repo='; ui-open-repo-link.test.ts reads the link with parseCodeLinkUrl(url) instead of new URL(url).searchParams. Do NOT change OpenPathHost.tsx or the server's /api/ui/open: dashboards keep reading the query form."
+        },
+        "items": [
+          {
+            "id": "portable-link-base-flip.ac1",
+            "title": "codeLinkUrl({ repo: 'github.com/o/r', path: 'src/a.ts', line: 42, ref: 'abc' }) returns 'https://links.overdeck.ai/open#repo=github.com%2Fo%2Fr&path=src%2Fa.ts&line=42&ref=abc' and parseCodeLinkUrl of that string returns the same params",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "portable-link-base-flip.ac2",
+            "title": "ws-rpc-explorer.test.ts passes with the RPC url starting 'https://links.overdeck.ai/open#repo=', and ui-open-repo-link.test.ts passes after reading the link through parseCodeLinkUrl",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "portable-link-base-flip.ac3",
+            "title": "git grep -n \"localhost:3011/open\" -- packages src tests returns no test expectation of the old link base, and the diff leaves src/dashboard/frontend/src/components/open/OpenPathHost.tsx unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "links-docs",
+        "title": "Docs: links service runbook, How a link finds your dashboard, CLAUDE.md row, changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:31:47Z",
+        "metadata": {
+          "issueLabel": "pan-6707",
+          "inspectionDepth": "fast",
+          "difficulty": "simple",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/LINKS-SERVICE.md",
+            "features/open-in-overdeck.mdx",
+            "CLAUDE.md",
+            "changelog.d/pan-6707.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs passes on changelog.d/pan-6707.md"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-7",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. New docs/LINKS-SERVICE.md (What it is, Security properties, Files, Local development, Deploy (operator only) with wrangler login / wrangler deploy / curl healthz and the sentence that links made before the first deploy start working once it is done and that the hostname must never change). features/open-in-overdeck.mdx: in PAN-6657's Portable links section replace the 'until PAN-6707' base sentence with a 'How a link finds your dashboard' subsection (content listed in the PRD, including the desktop-app note pointing at PAN-6723). CLAUDE.md Topic Index row after the connect-service row. changelog.d/pan-6707.md with the exact #### Improved entry. PR body section 'Operator action: deploy the links Worker' and the same text as an issue comment at pan done."
+        },
+        "items": [
+          {
+            "id": "links-docs.ac1",
+            "title": "docs/LINKS-SERVICE.md contains a 'Deploy' section that names `npx wrangler deploy`, `curl -s https://links.overdeck.ai/healthz` and states that no agent runs these commands",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "links-docs.ac2",
+            "title": "features/open-in-overdeck.mdx contains a 'How a link finds your dashboard' subsection that names https://links.overdeck.ai, the prefilled http://localhost:3011, where to change the address, that the part after # never leaves the browser, and PAN-6723 for the desktop app",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "links-docs.ac3",
+            "title": "CLAUDE.md Topic Index renders a row linking docs/LINKS-SERVICE.md, and npm run lint:docs accepts changelog.d/pan-6707.md under '#### Improved'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "code-link-entry-helpers",
+        "to": "links-open-flow",
+        "type": "blocks"
+      },
+      {
+        "from": "code-link-entry-helpers",
+        "to": "portable-link-base-flip",
+        "type": "blocks"
+      },
+      {
+        "from": "links-worker-package",
+        "to": "links-worker-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "links-worker-package",
+        "to": "links-open-flow",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One feature with three surfaces that cannot ship apart: the contract helpers, the static links Worker that uses them, and the link-base flip. The Worker alone changes nothing users see, and the flip alone would send every new link to a page that does not exist. The 10 subsystems are mostly fixed overhead of adding any Worker (root package.json, bun.lock, the admitted-chains lane test) and the required docs (docs/, features/, CLAUDE.md, changelog.d/); the code itself lives in packages/contracts and services/links, plus two PAN-6657 test expectations. 21 files total.",
+      "canonicalFilename": "2026-12-18-PAN-6707-portable-code-links-a-stable-public-entry-point-that-forwards-to-each-viewer-s-own-dashboard-address.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}
