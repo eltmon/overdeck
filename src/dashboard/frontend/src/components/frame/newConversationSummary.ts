@@ -9,6 +9,7 @@ import { MODEL_EFFORT_SUPPORT } from '../chat/ModelPicker';
 import { SHORT_LABELS, type EffortLevel } from '../chat/EffortPicker';
 import { nonDefaultHarnessLabel } from '../CommandDeck/conversationMeta';
 import { compactModelName, shortModelLabel } from '../../lib/model-names';
+import { NO_PROJECT_LABEL } from '../CommandDeck/projectsData';
 
 export interface NewConversationSummary {
   provider: string | undefined;
@@ -42,7 +43,8 @@ export function newConversationSummary(input: {
   return { provider, providerLabel, fullLabel, shortName, harnessLabel, effortLabel };
 }
 
-export function newConversationTitle(summary: NewConversationSummary): string {
+/** PAN-6825: `unscoped` names No project right after "New conversation" when the button would create one. */
+export function newConversationTitle(summary: NewConversationSummary, unscoped = false): string {
   const parts = [summary.fullLabel, summary.harnessLabel, summary.effortLabel].filter(Boolean);
-  return `New conversation with ${parts.join(' · ')} (N)`;
+  return `New conversation${unscoped ? ` in ${NO_PROJECT_LABEL}` : ''} with ${parts.join(' · ')} (N)`;
 }

@@ -3,7 +3,8 @@
  * or `unknown` — written once when `createConversation` inserts the row
  * (`started_by`, plus `started_by_conversation_id`, the starter row's id for
  * `agent`). Rows older than the column get the backfill below, which never
- * writes `operator`. Read by the palette's conversation search.
+ * writes `operator`. Read by the palette's conversation search and by the
+ * conversation list (GET /api/conversations, PAN-6825).
  * Not the same fact as `started_by_environment_id` (which machine, PAN-4651)
  * or an agent's `startedBy` state token (src/lib/agents/provenance.ts).
  * This module never imports infra.js: infra.ts imports it.

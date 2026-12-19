@@ -8,6 +8,9 @@ import { VirtualConversationRows, type ConversationFlatRow } from './VirtualConv
 import { HiddenMachinesFooter } from './LinkedConversationRow';
 import { buildConversationTree, groupSummary, preferredSuccessorId, type ConversationTreeNode } from './conversation-tree';
 import { partitionConversationSections, SECTION_ORDER, snoozePresets, type ConversationSectionId } from './conversation-triage';
+import { countConversations, originEmptyText, splitTreeByOrigin } from './conversation-origin';
+import { ConversationOriginNotice } from './ConversationOriginNotice';
+import type { ConversationOriginFilter } from '../palette-conversation-hits';
 import { useConversationMutations, type ConversationMutations } from './useConversationMutations';
 import { useDashboardStore } from '../../lib/store';
 import { useConversationPendingInputRows, usePendingAgentRequestDecisions, withPendingAgentRequests, withPendingPaneChoices } from '../../lib/useDecisions';
@@ -155,6 +158,8 @@ export interface Conversation extends LinkedRowFields {
   workspaceId?: string | null;
   /** PAN-1577: explicit project assignment override. Null = fall back to deriving the project from cwd. */
   projectKey?: string | null;
+  /** PAN-6825: who started the conversation; absent reads as unknown. */
+  startedBy?: 'operator' | 'agent' | 'pipeline' | 'unknown';
   /** PAN-4436: 'vault' = a read-only Session Vault browse copy owned by another machine; PAN-4650: 'linked' = a live row another machine owns. */
   origin?: 'local' | 'vault' | 'linked';
   /** PAN-4436: the owning machine's label for a browse copy. */
@@ -280,6 +285,10 @@ interface ConversationListProps {
   onOpenProject?: (projectKey: string) => void;
   /** PAN-5343 H-D8: a conversation's own project deck; when given, rows drag onto Stage panes. */
   deckKeyOf?: (conv: Conversation) => string;
+  /** PAN-6825: the Mine / Agents / All filter; absent shows every origin. */
+  originFilter?: ConversationOriginFilter;
+  /** PAN-6825: the hidden-count control's Show all action. */
+  onShowAllOrigins?: () => void;
 }
 
 /** The sections the 'active' scope shows. */
@@ -503,7 +512,7 @@ function itemPropsEqual(a: ConversationListItemProps, b: ConversationListItemPro
 
 const ConversationListItem = memo(ConversationListItemImpl, itemPropsEqual);
 
-export function ConversationList({ selectedConversation, onSelectConversation, excludeIds, includeIds, scope = 'all', groupByProject, paneSlots, onOpenBeside, onOpenInProject, onOpenProject, deckKeyOf }: ConversationListProps) {
+export function ConversationList({ selectedConversation, onSelectConversation, excludeIds, includeIds, scope = 'all', groupByProject, paneSlots, onOpenBeside, onOpenInProject, onOpenProject, deckKeyOf, originFilter = 'all', onShowAllOrigins }: ConversationListProps) {
   const shownSections = scope === 'active' ? ACTIVE_SECTION_ORDER : SECTION_ORDER;
   const [sort, setSort] = useState<SortOption>(loadSort);
   const [tab, setTab] = useState<ListTab>(loadTab);
@@ -562,7 +571,7 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
   const pendingInputRows = useConversationPendingInputRows();
 
   // ── Sorted, grouped, sectioned list ──────────────────────────────────────────
-  const sections = useMemo(() => {
+  const { sections, hiddenSections } = useMemo(() => {
     let filtered = withPendingPaneChoices(withPendingAgentRequests(conversations, agentRequests), pendingInputRows);
 
     if (excludeIds && excludeIds.size > 0) {
@@ -587,9 +596,12 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
       sort,
     );
 
-    const tree = buildConversationTree([...active, ...inactive]);
-    return partitionConversationSections(tree, now.getTime());
-  }, [conversations, agentRequests, pendingInputRows, sort, tab, excludeIds, includeIds, now]);
+    const split = splitTreeByOrigin(buildConversationTree([...active, ...inactive]), originFilter, selectedConversation);
+    return {
+      sections: partitionConversationSections(split.shown, now.getTime()),
+      hiddenSections: partitionConversationSections(split.hidden, now.getTime()),
+    };
+  }, [conversations, agentRequests, pendingInputRows, sort, tab, excludeIds, includeIds, now, originFilter, selectedConversation]);
 
   // PAN-4223 D18: per-viewer group collapse. Persisted: names the viewer
   // collapsed. Session-only: names the viewer expanded against the default.
@@ -758,6 +770,8 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
   // D10: Needs you and Inbox both quiet, but something is parked — say so instead
   // of the generic "No conversations yet" message, which would be misleading.
   const showInboxClear = needsYouCount === 0 && inboxCount === 0 && (snoozedCount > 0 || settledCount > 0);
+  const hiddenCount = countConversations(hiddenSections.flatMap(({ id, nodes }) => shownSections.includes(id) ? nodes : []));
+  const emptiedByOrigin = hiddenSections.some(({ nodes }) => nodes.length > 0);
 
   // PAN-5343 H-D3: in the All projects list the Inbox renders grouped by project.
   const inboxGroups = groupByProject
@@ -948,11 +962,14 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
       )}
 
       {/* List */}
+      <ConversationOriginNotice filter={originFilter} count={hiddenCount} onShowAll={onShowAllOrigins} />
       {totalCount === 0 ? (
         <div className={styles.conversationEmpty}>
-          {tab === 'favorites'
-            ? 'No favorites yet — hover a conversation and click ★ to star it.'
-            : 'No conversations yet'}
+          {emptiedByOrigin
+            ? originEmptyText(originFilter, tab === 'favorites')
+            : tab === 'favorites'
+              ? 'No favorites yet — hover a conversation and click ★ to star it.'
+              : 'No conversations yet'}
         </div>
       ) : (
         <VirtualConversationRows className={styles.conversationList} rows={conversationRows}

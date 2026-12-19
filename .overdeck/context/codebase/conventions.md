@@ -108,7 +108,7 @@
   `harnessTailwindConfig` (absolute content globs); the frontend config's cwd-relative globs scan
   the whole repo `src/` from the repo root (PAN-6532).
 - Every Playwright spec under `src/dashboard/frontend/tests/` runs in CI (`npm run test:playwright`
-  → `scripts/run-playwright-ci.mjs`) unless its first line is `// playwright-ci: exclude <reason>`;
+  → `src/dashboard/frontend/scripts/run-playwright-ci.mjs`) unless its first line is `// playwright-ci: exclude <reason>`;
   adding a spec edits no shared file (PAN-6567). To put issues/agents in the store there, seed
   `localStorage['pan-snapshot-cache-v1']` with `addInitScript` and close `/ws/rpc`
   (`pan-4523-river-bands.spec.ts`); never add a production store hook. Proxy handlers use
