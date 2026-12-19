@@ -2736,6 +2736,25 @@ fills, and groups with `groupPipelineIssues` in `lib/pipeline-state.ts`,
 which the desktop `PipelineView` shares — one definition of "active issue",
 one phase order, one sort. It adds no API route and no HTTP request.
 
+**The phone timelapse screen (PAN-6709).** The shell adds `/m/timelapse` (the
+project list, reached from the Pipeline tab's **Codebase timelapse** row),
+`/m/timelapse?project=<key>` and `/m/timelapse?workspace=<id>`, each with an
+optional `&issue=<ID>` that Back returns to; `workspace` wins over `project`.
+`App.tsx` matches `/m/timelapse` and `/m/timelapse/` exactly, like the other
+`/m` paths. The issue sheet's **Timelapse** row finds the issue's workspace
+through `GET /api/issues/:id/workspace` (`read:state`, `routes/issue-workspace.ts`),
+which returns `{ workspace: { id, name, isGitRepository } | null }` from
+`getWorkspaceForIssue`: the workspace list route is admin-only, and agent events
+carry a directory basename, not the registry id. The screen reads PAN-6669's
+`GET /api/projects/:projectKey/timelapse` and
+`GET /api/workspace-registry/:id/timelapse` (`read:costs`, which phone tokens
+carry) through `useTimelapseData`. `MobileApp` lazy-loads
+`components/mobile/timelapse/MobileTimelapseScreen.tsx`, so the player is not in
+the `/m` start-up bundle, and the phone app's build maps `@overdeck/timelapse` to
+its browser core source (`apps/mobile/vite.config.ts`, `tsconfig.json`). There is
+no live mode: `pan.subscribeTimelapseLive` needs admin, so a phone token cannot
+open it.
+
 **Pipeline row verbs (PAN-5934, PAN-6067).** The desktop `PipelineView` row
 verb comes from `lib/pipeline-state.ts`: `reviewPhaseVerb` for the Review lane
 and `agentPhaseVerb` for the Work and Plan lanes, both reading
