@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6712",
   "created": "2026-12-19T00:11:41.668Z",
-  "updated": "2026-12-19T02:09:53.073Z",
+  "updated": "2026-12-19T02:09:55.076Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -27,7 +27,9 @@
       "claimedAt": "2026-12-19T02:09:53.072Z"
     },
     "layout-gradle": {
-      "status": "pending"
+      "status": "pending",
+      "claimedBy": "agent-pan-6712",
+      "claimedAt": "2026-12-19T02:09:55.076Z"
     },
     "layout-maven": {
       "status": "pending"
