@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6788",
   "created": "2026-12-19T07:09:44.228Z",
-  "updated": "2026-12-19T07:14:00.924Z",
+  "updated": "2026-12-19T07:14:13.077Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "clear-git-location-env.ac3": {
       "status": "completed",
       "doneAt": "2026-12-19T07:14:00.924Z"
+    },
+    "wrapper-member-rule-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6788",
+      "claimedAt": "2026-12-19T07:14:13.077Z"
     }
   }
 }
