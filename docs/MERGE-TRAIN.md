@@ -73,7 +73,7 @@ answers for three project shapes (PAN-4753 WI-4, PAN-3657):
 | --- | --- | --- |
 | GitHub monorepo | the cached open `gh pr list` rows | its checks are green, it is mergeable, and the row's review decision is approved; a row with no review decision at all (a repo without branch protection, such as a new standalone project) is judged by the PR's own facts, the same `readGitHubMemberReadyFacts` read a polyrepo GitHub member gets, cached per PR head for a minute (PAN-5625). A `REVIEW_REQUIRED` row costs no facts read |
 | GitLab monorepo | the cached MR listing: every page of open MRs plus the newest 100 merged | the MR is open, not a draft and has no conflicts on the listing, and its own facts (`readGitLabMrFacts`: `glab mr view` plus the approvals endpoint) show a named approver, a green pipeline and mergeability (`detailed_merge_status` `mergeable`; see `cloister/gitlab-merge-status.ts`) |
-| Polyrepo | every writable member repo, each with its own forge and branch prefix (`memberReposForProject`) | every open PR/MR for the issue, across the member repos, is ready by its forge's rule; a GitHub member PR with no forge review decision is judged by its own facts (`readGitHubMemberReadyFacts`: a trusted `overdeck-verdict: APPROVED` marker no older than the head commit, or a trusted standing review of the head); a GitLab member that declares `ci: none` in `projects.yaml` has its MRs' `none` checks counted as passing (`checksPass`, `src/lib/cloister/member-ci.ts`, PAN-5637); `red` and `pending` still block |
+| Polyrepo | every writable member repo, each with its own forge and branch prefix (`memberReposForProject`) | every open PR/MR for the issue, across the member repos, is ready by its forge's rule; a GitHub member PR with no forge review decision is judged by its own facts (`readGitHubMemberReadyFacts`: a trusted `overdeck-verdict: APPROVED` marker no older than the head commit, or a trusted standing review of the head); a member that declares `ci: none` in `projects.yaml` has its PRs' and MRs' `none` checks counted as passing (`checksPass`, `src/lib/cloister/member-ci.ts`, PAN-5637; GitHub members, whose listing reads an empty check rollup as `pending`, through `withCiNone`, #6830); `red` and `pending` still block |
 
 The merge gate (`evaluateMergeReadiness`, `src/lib/cloister/pr-facts.ts`) applies
 the same `ci: none` waiver to facts read from such a member, so the ready set
@@ -113,7 +113,8 @@ root, which is not a git repo. It returns an open MR from any member repo
 before a merged one, so a polyrepo merge that stopped partway still derives
 as not merged and its retry can resume. The issue derives `ready` only when the
 approval answer is `true` at every open writable member MR's head
-(`openHeadShas`, #6818).
+(`openHeads`, #6818), looked up by MR URL because two member MRs can share a
+commit (#6832).
 
 The approval refresher's `listOpenPullRequestsForProject` and the Flywheel
 strike lookup's `readStrikePrFromListings` read a polyrepo project the same
@@ -143,7 +144,7 @@ having no PRs:
 
 | Reader | What it reads for a polyrepo project |
 | --- | --- |
-| Derived issue state (`loadIssueStatesForProject`, `getDerivedIssueState`) with a GitHub project forge | Each GitHub member repo's listing once per batch (`loadGitHubMemberPrsForIssues` in `src/lib/overdeck/github-member-prs.ts`), in `gitHubPrSources` order: writable members first. It applies the GitLab rules above: an open PR in any member beats a merged one, several open PRs report the first one's identity with the worst checks and are mergeable only when every one is, changes requested on any member PR wins and the issue is approved only when every member PR is, the issue derives `ready` only when the merge gate's approval answer is `true` for every writable member PR's head (`openHeadShas`), a `ci: none` member with no checks passes, and a member whose listing failed rules out the merged answer. |
+| Derived issue state (`loadIssueStatesForProject`, `getDerivedIssueState`) with a GitHub project forge | Each GitHub member repo's listing once per batch (`loadGitHubMemberPrsForIssues` in `src/lib/overdeck/github-member-prs.ts`), in `gitHubPrSources` order: writable members first. It applies the GitLab rules above: an open PR in any member beats a merged one, several open PRs report the first one's identity with the worst checks and are mergeable only when every one is, changes requested on any member PR wins and the issue is approved only when every member PR is, the issue derives `ready` only when the merge gate's approval answer is `true` for every writable member PR at its head (`openHeads`, looked up by PR URL, since two member PRs can share a commit, #6832), a `ci: none` member with no checks passes, and a member whose listing failed rules out the merged answer. On either forge, when another member has an open PR or MR, a writable member whose listing failed leaves the issue's `mergeable` unknown (`null`), so it never derives `ready` (#6830). |
 | Pull-request sync, substrate stats and `GET /api/merge-train/auto-merge` | The raw `gh` rows of every GitHub member repo (`readProjectGitHubRows` in `project-pr-listing.ts`). For pull-request sync, one failed member read fails the whole listing, so "failed" is never read as "no PRs" and the project backs off. Substrate stats and the auto-merge route read a failed listing as an empty one, as they did for a single-repo project. Pull-request sync never matches a conversation on any member's default branch. |
 | Strike review (`dispatchStrikeReviews`) | Nothing. Strikes are single-repo, so a polyrepo project is skipped and the skip is logged once per process. |
 
@@ -594,7 +595,7 @@ ready set's own per-head caches, and judges them together:
   approved at head, or changes requested.
 - It is in the ready set (so `held` on the batch route) only when every
   member passes the ready set's rule: open, not a draft, approved, green (a
-  `ci: none` GitLab member's missing pipeline passes) and mergeable.
+  `ci: none` member's missing checks pass) and mergeable.
 - Its blockers are every member's blockers, each summary prefixed with the
   member's label (`fe !11: CI checks are failing …`).
 - A `ready` car with a member not yet approved carries "Awaiting approval:

@@ -19,7 +19,9 @@
  * reads across every PR of the issue and answers for whichever one matches
  * the asked-for head (the newest when more than one does); `needsRefresh`
  * likewise asks whether *any* of the issue's PRs already has a fresh answer
- * at that head.
+ * at that head. #6832: member repos forked from one another can have PRs at the
+ * same commit, so a caller that judges member PRs one by one passes the PR's
+ * URL, and only that PR's answer counts.
  *
  * Process-local and short-lived, like the PR-facts cache: nothing here is
  * stored anywhere or answers anything a fresh gate evaluation would not. It has
@@ -100,18 +102,20 @@ function pruneExpired(byPr: Map<string, Answer>, now: number, ttlMs: number): vo
   }
 }
 
-/** The newest unexpired answer of the issue's PRs whose head matches, if any. */
+/** The newest unexpired answer of the issue's PRs (only `url`'s, when given) whose head matches, if any. */
 function newestMatching(
   byIssue: Map<string, Map<string, Answer>>,
   issueId: string,
   headSha: string,
   now: number,
   ttlMs: number,
+  url?: string,
 ): Answer | undefined {
   const byPr = byIssue.get(issueId);
   if (!byPr) return undefined;
   let best: Answer | undefined;
-  for (const answer of byPr.values()) {
+  for (const [prKey, answer] of byPr) {
+    if (url && prKey !== url.toLowerCase()) continue;
     if (now - answer.at >= ttlMs) continue;
     if (!sameCommit(answer.head, headSha)) continue;
     if (!best || answer.at > best.at) best = answer;
@@ -174,28 +178,28 @@ export function recordReadApprovalAtHead(facts: RecordedFacts): void {
  * The approval answer for this issue at this head: the gate's answer when one
  * of the issue's PRs judged exactly this head recently (the newest, when more
  * than one PR shares the head), else `true` when a recent read proved it,
- * else `undefined` (unknown).
+ * else `undefined` (unknown). With `url`, only that PR's answers count.
  */
-export function cachedApprovalAtHead(issueId: string, headSha: string | null | undefined): boolean | undefined {
+export function cachedApprovalAtHead(issueId: string, headSha: string | null | undefined, url?: string): boolean | undefined {
   if (!headSha) return undefined;
   const key = issueId.toUpperCase();
   const now = Date.now();
-  const judged = newestMatching(gateAnswers, key, headSha, now, GATE_ANSWER_TTL_MS);
+  const judged = newestMatching(gateAnswers, key, headSha, now, GATE_ANSWER_TTL_MS, url);
   if (judged) return judged.approved;
-  const read = newestMatching(readProofs, key, headSha, now, READ_PROOF_TTL_MS);
+  const read = newestMatching(readProofs, key, headSha, now, READ_PROOF_TTL_MS, url);
   if (read) return true;
   return undefined;
 }
 
 /**
  * PAN-4597: whether the gate should judge this issue at this head again — none
- * of the issue's PRs has an answer for exactly this head younger than
+ * of the issue's PRs (only `url`'s, when given) has an answer for exactly this head younger than
  * `GATE_ANSWER_REFRESH_AFTER_MS`. A read proof does not count: it lives only
  * as long as one PR-facts cache entry.
  */
-export function approvalAtHeadNeedsRefresh(issueId: string, headSha: string | null | undefined): boolean {
+export function approvalAtHeadNeedsRefresh(issueId: string, headSha: string | null | undefined, url?: string): boolean {
   if (!headSha) return false;
-  return newestMatching(gateAnswers, issueId.toUpperCase(), headSha, Date.now(), GATE_ANSWER_REFRESH_AFTER_MS) === undefined;
+  return newestMatching(gateAnswers, issueId.toUpperCase(), headSha, Date.now(), GATE_ANSWER_REFRESH_AFTER_MS, url) === undefined;
 }
 
 /**

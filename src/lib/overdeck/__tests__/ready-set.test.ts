@@ -476,6 +476,8 @@ describe('readMemberPrFacts', () => {
 });
 
 describe('ci: none members (PAN-5637)', () => {
+  beforeEach(() => _resetReadySetCacheForTests());
+
   const INFRA_REPOS_PLAIN: ReadySetRepo[] = [
     { repoKey: 'api', repoPath: '/repos/myn/api', forge: 'gitlab', branchPrefix: 'feature/' },
     { repoKey: 'infra', repoPath: '/repos/myn/infra', forge: 'gitlab', branchPrefix: 'feature/' },
@@ -514,6 +516,43 @@ describe('ci: none members (PAN-5637)', () => {
   it('still refuses a ci: none member MR with pending checks', async () => {
     const ready = await listReadyIssuesForProject('/repos/myn', { ...min1144('pending'), memberRepos: () => INFRA_CI_NONE_REPOS });
     expect(ready).toEqual([]);
+  });
+
+  // #6830: GitHub reports a PR with no checks as an empty rollup, which the listing reads as `pending`.
+  describe('a GitHub member (#6830)', () => {
+    const ready = (row: Partial<GhPrRow>, checks: PrFacts['checks'], ciNone: boolean) => listReadyIssuesForProject('/repos/myn', {
+      ...poly(
+        {}, { '/repos/myn/myn-skills': [ghRow('feature/min-1', 30, row)] }, undefined,
+        async (issueId, r) => ghFacts(issueId, { headSha: r.headRefOid ?? null, approved: true, checks }),
+      ),
+      memberRepos: () => [{ ...POLY_REPOS[2]!, ...(ciNone ? { ciNone: true } : {}) }],
+    });
+    const READY = [{ issueId: 'MIN-1', title: 'PR 30', pr: 30 }];
+
+    it.each(['APPROVED', null])('is ready with no checks only when it declares ci: none (review decision %s)', async (reviewDecision) => {
+      const row = { reviewDecision, statusCheckRollup: [] };
+
+      expect(await ready(row, 'none', true)).toEqual(READY);
+      expect(await ready(row, 'none', false)).toEqual([]);
+    });
+
+    it('still refuses running or failed checks', async () => {
+      const running = [{ status: 'IN_PROGRESS', conclusion: null }];
+      const failed = [{ status: 'COMPLETED', conclusion: 'FAILURE' }];
+
+      expect(await ready({ statusCheckRollup: running }, 'pending', true)).toEqual([]);
+      expect(await ready({ statusCheckRollup: failed }, 'red', true)).toEqual([]);
+      // A check that appeared after the listing.
+      expect(await ready({ reviewDecision: null, statusCheckRollup: [] }, 'pending', true)).toEqual([]);
+    });
+
+    it('readMemberPrFacts marks its facts, so the board and the batch promote apply the waiver', async () => {
+      const row = { number: 30, url: 'https://github.com/eltmon/x/pull/30', headSha: 'sha-30', branch: 'feature/min-1' };
+      const githubPrFacts = async (issueId: string) => ghFacts(issueId, { checks: 'none' });
+
+      expect(await readMemberPrFacts({ ...POLY_REPOS[2]!, ciNone: true }, 'MIN-1', row, { githubPrFacts })).toMatchObject({ checks: 'none', ciNone: true });
+      expect((await readMemberPrFacts(POLY_REPOS[2]!, 'MIN-1', row, { githubPrFacts })).ciNone).toBeUndefined();
+    });
   });
 
   it('memberReposForProject carries ciNone from the config', () => {
