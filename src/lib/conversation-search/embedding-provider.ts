@@ -1,6 +1,7 @@
 import { createOpenAI } from '@ai-sdk/openai';
 import { embedMany as aiEmbedMany } from 'ai';
 import type { EmbeddingKeySource } from '@overdeck/contracts';
+import { createHash } from 'node:crypto';
 
 import { getConversationSearchConfig, loadConfigSync, type NormalizedConversationSearchConfig } from '../config-yaml.js';
 
@@ -125,6 +126,15 @@ function resolveConfiguredOpenAiApiKey(): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** PAN-6733: changes when the resolved OpenAI key changes; '' when none. Only for in-memory cache signatures — never log or return it. */
+export function conversationEmbeddingKeyFingerprint(
+  config: NormalizedConversationSearchConfig,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  const key = resolveOpenAiApiKey(config, env, env !== process.env).value;
+  return key ? createHash('sha256').update(key).digest('hex').slice(0, 16) : '';
 }
 
 export function estimateConversationEmbeddingCost(

@@ -8,6 +8,7 @@ vi.mock('../dashboard-db-task.js', () => ({ runDashboardDbJob: vi.fn() }));
 vi.mock('../../../../lib/config-yaml.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../lib/config-yaml.js')>()),
   getConversationSearchConfig: vi.fn(),
+  loadConfigSync: vi.fn(),
 }));
 vi.mock('../../../../lib/conversation-search/embedding-provider.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../lib/conversation-search/embedding-provider.js')>()),
@@ -18,7 +19,7 @@ vi.mock('../../../../lib/conversation-search/health.js', () => ({
   recordConversationSearchSuccess: vi.fn(),
 }));
 
-import { getConversationSearchConfig } from '../../../../lib/config-yaml.js';
+import { getConversationSearchConfig, loadConfigSync } from '../../../../lib/config-yaml.js';
 import { createConversationEmbeddingProvider } from '../../../../lib/conversation-search/embedding-provider.js';
 import { recordConversationSearchFailure, recordConversationSearchSuccess } from '../../../../lib/conversation-search/health.js';
 import {
@@ -77,6 +78,11 @@ const liveAll: JobHandler = async (payload) => ({ available: true, value: payloa
 describe('searchConversationChunks (PAN-5447)', () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    // PAN-6733: the key fingerprint in signatureForConfig must stay hermetic;
+    // the env var never wins here, and loadConfigSync never reads the operator's
+    // real ~/.overdeck/config.yaml.
+    vi.stubEnv('OPENAI_API_KEY', '');
+    vi.mocked(loadConfigSync).mockReset();
     vi.mocked(getConversationSearchConfig).mockReturnValue(config);
     vi.mocked(createConversationEmbeddingProvider).mockReturnValue(provider(okEmbed));
     vi.mocked(recordConversationSearchFailure).mockClear();
@@ -89,6 +95,7 @@ describe('searchConversationChunks (PAN-5447)', () => {
   afterEach(() => {
     closeConversationSearchService();
     vi.useRealTimers();
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 
@@ -213,6 +220,30 @@ describe('searchConversationChunks (PAN-5447)', () => {
 
     expect(hits.map((hit) => hit.sessionId)).toEqual(['session-a', 'session-b']);
     expect(signals['filterLiveConversationSessions']?.aborted).toBe(true);
+  });
+
+  it('constructs the provider again only when the saved OpenAI key changes (PAN-6733)', async () => {
+    answerJobs({
+      searchConversationBm25: async () => ({ available: false, reason: 'no sqlite-vec' }),
+      searchConversationVector: async () => ({ available: false, reason: 'no sqlite-vec' }),
+    });
+    vi.mocked(loadConfigSync).mockReturnValue({
+      config: { apiKeys: { openai: 'sk-a' } },
+    } as unknown as ReturnType<typeof loadConfigSync>);
+    const calls = () => vi.mocked(createConversationEmbeddingProvider).mock.calls.length;
+    const baseline = calls();
+
+    await searchConversationChunks({ rawQuery: 'needle', matchQuery: 'needle', limit: 5 });
+    expect(calls()).toBe(baseline + 1);
+
+    await searchConversationChunks({ rawQuery: 'needle', matchQuery: 'needle', limit: 5 });
+    expect(calls()).toBe(baseline + 1);
+
+    vi.mocked(loadConfigSync).mockReturnValue({
+      config: { apiKeys: { openai: 'sk-b' } },
+    } as unknown as ReturnType<typeof loadConfigSync>);
+    await searchConversationChunks({ rawQuery: 'needle', matchQuery: 'needle', limit: 5 });
+    expect(calls()).toBe(baseline + 2);
   });
 
   describe('sort: recent (PAN-5677)', () => {

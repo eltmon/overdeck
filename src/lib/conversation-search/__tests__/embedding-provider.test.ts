@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   ConversationEmbeddingUnavailableError,
+  conversationEmbeddingKeyFingerprint,
   createConversationEmbeddingProvider,
   estimateConversationEmbeddingCost,
   estimateTokenCount,
@@ -134,5 +135,22 @@ describe('conversation embedding provider', () => {
       pricePerMillionTokens: 0.13,
     });
     expect(estimate.estimatedUsd).toBeCloseTo(0.00013);
+  });
+
+  describe('conversationEmbeddingKeyFingerprint (PAN-6733)', () => {
+    it('differs between two keys, matches for the same key, and never contains the key', () => {
+      const fingerprintA = conversationEmbeddingKeyFingerprint(config(), { OPENAI_API_KEY: 'sk-a' });
+      const fingerprintA2 = conversationEmbeddingKeyFingerprint(config(), { OPENAI_API_KEY: 'sk-a' });
+      const fingerprintB = conversationEmbeddingKeyFingerprint(config(), { OPENAI_API_KEY: 'sk-b' });
+
+      expect(fingerprintA).toBe(fingerprintA2);
+      expect(fingerprintA).not.toBe(fingerprintB);
+      expect(fingerprintA).not.toContain('sk-a');
+      expect(fingerprintB).not.toContain('sk-b');
+    });
+
+    it('is empty when no key resolves', () => {
+      expect(conversationEmbeddingKeyFingerprint(config(), {})).toBe('');
+    });
   });
 });
