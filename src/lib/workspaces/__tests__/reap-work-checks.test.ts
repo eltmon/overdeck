@@ -172,6 +172,21 @@ describe('checkWorkspaceUncommittedWork beyond git status (PAN-5990)', () => {
         expect((await verdict(ws)).reason).toContain(`cannot tell which branch holds the commits in ${clone}`);
       });
 
+      it('keeps a clone the git-dir resolver refuses, before any git runs in it (PAN-6772)', async () => {
+        const clone = join(ws, 'vendor', 'x');
+        git(root, ['clone', '-q', join(root, 'origin.git'), clone]);
+        const resolved: string[] = [];
+
+        const result = await checkWorkspaceUncommittedWork(ws, ISSUE, async (_issueId, dir) => {
+          resolved.push(dir);
+          if (dir === clone) throw new Error('it is no worktree of a registered checkout');
+          return { ...process.env };
+        });
+
+        expect(resolved).toEqual([ws, clone]);
+        expect(result).toEqual({ clean: false, reason: `cannot check ${clone} safely: it is no worktree of a registered checkout` });
+      });
+
       it('keeps a clone that is itself the ignored folder', async () => {
         const clone = join(ws, 'vendor');
         git(root, ['clone', '-q', join(root, 'origin.git'), clone]);
