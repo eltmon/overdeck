@@ -4,17 +4,17 @@
     "created": "2026-12-18T23:24:35Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6715: Commit trailer (Overdeck-Conversation) is added in every repo with no per-project opt-out",
-    "updated": "2026-12-18T23:31:05.161Z"
+    "updated": "2026-12-19T00:03:39.655Z"
   },
   "plan": {
     "id": "pan-6715",
     "title": "Commit trailer (Overdeck-Conversation) is added in every repo with no per-project opt-out",
-    "status": "proposed",
+    "status": "running",
     "uid": "3cadd941-7a88-4a08-a21d-44474501d02c",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-18T23:24:35Z",
-    "updated": "2026-12-18T23:31:05.161Z",
+    "updated": "2026-12-19T00:03:39.655Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6715",
@@ -462,5 +462,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
