@@ -85,6 +85,7 @@ describe('assertWorkspaceStackHealthyForSpawn on a stack with no containers (PAN
       + 'Error response from daemon: all predefined address pools have been fully subnetted',
     );
     expect(detail).toContain("Docker's bridge network pool is full");
+    expect(detail).toContain('found no stopped workspace stack');
     expect(detail).toContain('default-address-pools');
     expect((err as Error).message).toContain('all predefined address pools have been fully subnetted');
   });
@@ -102,6 +103,18 @@ describe('assertWorkspaceStackHealthyForSpawn on a stack with no containers (PAN
     }
     await expect(assertWorkspaceStackHealthyForSpawn('PAN-67483', 'work')).resolves.toBeUndefined();
     expect(mocks.rebuildWorkspaceStack).toHaveBeenCalledTimes(5);
+  });
+
+  it('a rebuild that already brought a stack down keeps its attempt and starts the cooldown (PAN-6752)', async () => {
+    const spent = `${COMPOSE_FAILURE}\nBrought down the stopped stack of MIN-1209, but Docker still refused the network.`;
+    mocks.rebuildWorkspaceStack.mockReturnValue(Effect.succeed({ success: false, error: spent }));
+
+    const first = stackSpawnRefusalDetail(await refusal('PAN-67485'));
+    expect(first).toContain('Brought down the stopped stack of MIN-1209');
+    expect(first).not.toContain('found no stopped workspace stack');
+    await refusal('PAN-67485');
+
+    expect(mocks.rebuildWorkspaceStack).toHaveBeenCalledTimes(1);
   });
 
   it('a pool-exhausted rebuild still lets a ship spawn fall back to the host', async () => {

@@ -58,7 +58,7 @@ export function registerConversationsCommands(program: Command): void {
   // ── search ──────────────────────────────────────────────────────────────────
   conversations
     .command('search [query]')
-    .description('Full-text search across session summaries and tags')
+    .description('Search conversation transcripts and titles (session summaries with --summaries or any filter flag)')
     .option('--workspace <path>', 'Filter by workspace path')
     .option('--model <name>', 'Filter by primary model')
     .option('--since <time>', 'Filter sessions after time (ISO or "7d", "today")')
@@ -77,6 +77,7 @@ export function registerConversationsCommands(program: Command): void {
     .option('--issue <id>', 'Filter by associated issue ID')
     .option('--similar <id>', 'Find sessions similar to this session ID (semantic)')
     .option('--semantic <query>', 'Find sessions semantically similar to query text')
+    .option('--summaries', 'Search session summaries, tags and touched files instead of transcript text')
     .option('--format <fmt>', 'Output format: table | json | brief | ids', 'table')
     .option('--limit <n>', 'Maximum results', '20')
     .option('--offset <n>', 'Pagination offset', '0')

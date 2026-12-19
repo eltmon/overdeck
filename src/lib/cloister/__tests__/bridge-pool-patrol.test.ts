@@ -11,6 +11,9 @@ function deps(count: number, emit = vi.fn()) {
   return {
     listBridgeNetworkNames: async () => networks(count),
     readPools: async () => null,
+    readRefusal: async () => null,
+    deleteRefusal: vi.fn(async () => undefined),
+    now: () => Date.parse('2026-12-19T12:00:00.000Z'),
     emit,
   };
 }
@@ -50,7 +53,8 @@ describe('patrolDockerBridgePool (PAN-3053)', () => {
     const actions = await patrolDockerBridgePool(deps(31, emit));
 
     expect(actions[0]).toContain('EXHAUSTED');
-    expect(actions[0]).toContain('queued agent feedback will not be delivered');
+    expect(actions[0]).toContain('31 of ~31');
+    expect(actions[0]).toContain('with none to bring down, rebuilds fail and queued agent feedback waits');
     expect(emit).toHaveBeenCalledWith('error', expect.stringContaining('EXHAUSTED'));
   });
 
@@ -72,6 +76,7 @@ describe('patrolDockerBridgePool (PAN-3053)', () => {
     const actions = await patrolDockerBridgePool({
       listBridgeNetworkNames: async () => networks(40),
       readPools: async () => [{ base: '10.200.0.0/16', size: 24 }],
+      readRefusal: async () => null,
       emit,
     });
 
@@ -85,10 +90,61 @@ describe('patrolDockerBridgePool (PAN-3053)', () => {
     const actions = await patrolDockerBridgePool({
       listBridgeNetworkNames: async () => { throw new Error('docker daemon not running'); },
       readPools: async () => null,
+      readRefusal: async () => null,
       emit,
     });
 
     expect(actions).toEqual([]);
     expect(emit).not.toHaveBeenCalled();
+  });
+
+  describe('learned limit from a recorded refusal (PAN-6752)', () => {
+    const refusal = { at: '2026-12-19T11:00:00.000Z', total: 30, poolLimit: 31 };
+
+    it('reports EXHAUSTED at the bridge count Docker refused at', async () => {
+      const emit = vi.fn();
+      const deleteRefusal = vi.fn(async () => undefined);
+
+      const actions = await patrolDockerBridgePool({
+        ...deps(30, emit),
+        readRefusal: async () => refusal,
+        deleteRefusal,
+      });
+
+      expect(actions).toHaveLength(1);
+      expect(actions[0]).toContain('EXHAUSTED');
+      expect(actions[0]).toContain('30 of 30');
+      expect(actions[0]).toContain('Docker refused a new network at 30 bridges');
+      expect(emit).toHaveBeenCalledTimes(1);
+      expect(emit).toHaveBeenCalledWith('error', expect.stringContaining('EXHAUSTED'));
+      expect(deleteRefusal).not.toHaveBeenCalled();
+    });
+
+    it('falls back to the pool limit and deletes a record disproven by more networks', async () => {
+      const emit = vi.fn();
+      const deleteRefusal = vi.fn(async () => undefined);
+
+      const actions = await patrolDockerBridgePool({
+        ...deps(31, emit),
+        readRefusal: async () => refusal,
+        deleteRefusal,
+      });
+
+      expect(actions[0]).toContain('31 of ~31');
+      expect(actions[0]).not.toContain('Docker refused a new network');
+      expect(deleteRefusal).toHaveBeenCalledTimes(1);
+    });
+
+    it('ignores an unreadable refusal record', async () => {
+      const emit = vi.fn();
+
+      const actions = await patrolDockerBridgePool({
+        ...deps(30, emit),
+        readRefusal: async () => { throw new Error('EACCES'); },
+      });
+
+      expect(actions[0]).toContain('30 of ~31');
+      expect(emit).toHaveBeenCalledWith('warn', expect.stringContaining('under pressure'));
+    });
   });
 });

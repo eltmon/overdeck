@@ -1,0 +1,466 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T23:24:35Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6715: Commit trailer (Overdeck-Conversation) is added in every repo with no per-project opt-out",
+    "updated": "2026-12-19T00:03:39.655Z"
+  },
+  "plan": {
+    "id": "pan-6715",
+    "title": "Commit trailer (Overdeck-Conversation) is added in every repo with no per-project opt-out",
+    "status": "running",
+    "uid": "3cadd941-7a88-4a08-a21d-44474501d02c",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-18T23:24:35Z",
+    "updated": "2026-12-19T00:03:39.655Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6715",
+        "label": "PAN-6715",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6715.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "git-shim",
+      "commit-trailers",
+      "projects-yaml",
+      "privacy"
+    ],
+    "narratives": {
+      "Problem": "Since PAN-5281 the conversation git shim adds `Overdeck-Conversation: <id>` and the agent git shim adds `Overdeck-Agent: <id>` to every `git commit`, in any repository the session commits to, including an employer's repository. There is no way to turn this off for a project; the only bypass is the internal OVERDECK_PAN_GIT_OP=1.",
+      "Proposal": "Add `commit_trailers?: boolean` to ProjectConfig (only the YAML boolean false opts out). A new module src/lib/projects/commit-trailers.ts turns projects.yaml into an opt-out list of repository paths (project path plus polyrepo workspace.repos paths), or 'all' when projects.yaml cannot be read (fail closed). generateLauncherScript passes that list to both shim builders; the launcher resolves each path to its canonical common git dir in bash and bakes the result into the shim as `_OVERDECK_TRAILER_OFF` (`:a:b:`). At commit time the shim compares `_overdeck_common_dir \"$@\"` (cwd, -C, --git-dir, --work-tree) against the list and skips the trailer rewrite on a match, so every worktree and subdirectory of an opted-out repository is covered and `git -C` is followed. Default stays on; docs and changelog describe the setting next to the PAN-5281 shim description.",
+      "NonGoals": "- No detection of whether a remote is the operator's own, and no ask-once-per-project prompt.\n- Repositories not registered as an Overdeck project keep the trailer.\n- Secondary target paths from `pan project add-target` (SQLite project_targets) are not read.\n- No rewriting or stripping of trailers already in history.\n- The `Item:` trailer work agents add and harness `Co-Authored-By` lines are unchanged.\n- No global config.yaml default, dashboard route, Settings UI, or `pan project` flag for the setting.\n- No git hooks and no `git config` writes.\n- Agent shim refusals (rebase, stash, reset --hard, branch check, push guard, read-only mode) must not change.\n- With an empty opt-out list the shims must not run any extra git process per commit."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Decide trailer on/off per commit target repository at commit time, matched by canonical common git dir.",
+        "rationale": "Conversations commit in any repository via `git -C`, which is the issue's scenario; a launch-time decision keyed on the conversation's project would miss it. Common-dir matching covers every linked worktree for free."
+      },
+      {
+        "summary": "Resolve projects.yaml once per launch; a running session keeps its list until it is started again or resumed after a stop.",
+        "rationale": "A POSIX shim cannot parse YAML, and launcher generation must spawn no child process (server-reachable). handleConversationResume regenerates the launcher, so resume applies the new setting."
+      },
+      {
+        "summary": "The opt-out covers both Overdeck-Agent and Overdeck-Conversation.",
+        "rationale": "Both put Overdeck metadata into the project's history; only display code (attributed-commits, conversation-change-commits, project-changes) reads them, so no pipeline logic breaks."
+      },
+      {
+        "summary": "Boolean setting `commit_trailers: false`, not a list of trailer names; only the YAML boolean false disables.",
+        "rationale": "Each shim adds exactly one trailer, so a boolean covers the issue's ask; strict typing keeps the rule simple and is documented."
+      },
+      {
+        "summary": "Default stays on for every project; remote-ownership detection and ask-once prompts are out of scope.",
+        "rationale": "The issue marks those as 'possibly'; keeping the default preserves PAN-5281 attribution for existing users."
+      },
+      {
+        "summary": "When projects.yaml cannot be loaded, the session adds no trailers at all ('all') and logs one console.warn line.",
+        "rationale": "Launch must not fail on a malformed projects.yaml (workspace-env.ts precedent), and failing closed never adds metadata the operator may have refused."
+      },
+      {
+        "summary": "YAML-only setting, no dashboard route or UI.",
+        "rationale": "Matches mcp_strict and auto_merge_polyrepo, and avoids route-list and no-loss-matrix work the issue does not ask for."
+      }
+    ],
+    "items": [
+      {
+        "id": "trailer-optout-resolver",
+        "title": "Add commit_trailers to ProjectConfig with an opt-out path resolver",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T23:24:35Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6715",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "launcher-trailer-wiring"
+          ],
+          "files_scope": [
+            "src/lib/projects.ts",
+            "src/lib/projects/commit-trailers.ts",
+            "src/lib/projects/__tests__/commit-trailers.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/projects/__tests__/commit-trailers.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "commit-trailers.test.ts passes (5 tests)",
+            "lint:changed exits 0 (file-size guard keeps src/lib/projects.ts at or under 1217 lines)",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-6",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 exactly. In src/lib/projects.ts change the one line `mcp_servers?: unknown; mcp_strict?: boolean;` (ProjectConfig, ~line 547) to also declare `commit_trailers?: boolean; // PAN-6715: false = shims add no Overdeck-* trailer` on the same line. Create src/lib/projects/commit-trailers.ts exporting `type CommitTrailerOptOut = readonly string[] | 'all'`, `commitTrailerOptOutPaths(config: ProjectsConfig): string[]` (projects with `commit_trailers === false` only: canonicalPath(project.path) plus each workspace.repos[].path joined under it unless absolute; de-duplicated, sorted) and `resolveCommitTrailerOptOut(load = loadProjectsConfigSync): CommitTrailerOptOut` (returns 'all' and console.warn one line when load throws). Write the five tests named in the PRD using plain config objects."
+        },
+        "items": [
+          {
+            "id": "trailer-optout-resolver.ac1",
+            "title": "Given projects with commit_trailers false, true, unset and the string \"false\", when commitTrailerOptOutPaths runs, then it returns only the canonical path of the project whose value is the boolean false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trailer-optout-resolver.ac2",
+            "title": "Given an opted-out polyrepo project with workspace.repos [{path:'fe'},{path:'api'}], when commitTrailerOptOutPaths runs, then it returns the project root plus <root>/api and <root>/fe, sorted and without duplicates",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trailer-optout-resolver.ac3",
+            "title": "Given a project path written as ~/work, when commitTrailerOptOutPaths runs, then it returns join(realpathSync(os.homedir()), 'work')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trailer-optout-resolver.ac4",
+            "title": "Given a loader that throws, when resolveCommitTrailerOptOut runs, then it returns 'all' and emits exactly one console.warn call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "conversation-shim-optout",
+        "title": "Conversation git shim skips the trailer for opted-out repositories",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T23:24:35Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6715",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "agent-shim-optout",
+            "launcher-trailer-wiring"
+          ],
+          "files_scope": [
+            "src/lib/launcher-git-guard.ts",
+            "src/lib/__tests__/launcher-conversation-git-shim.test.ts",
+            "src/lib/__tests__/launcher-generator.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/launcher-conversation-git-shim.test.ts src/lib/__tests__/launcher-git-guard-trailer.test.ts src/lib/__tests__/launcher-git-guard-gh-shim.test.ts src/lib/__tests__/launcher-git-guard-destructive.test.ts src/lib/__tests__/launcher-generator.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "launcher-conversation-git-shim.test.ts passes, including the 7 new PAN-6715 tests",
+            "launcher-git-guard-trailer.test.ts, launcher-git-guard-gh-shim.test.ts and launcher-git-guard-destructive.test.ts still pass",
+            "launcher-generator.test.ts passes with its inline agent-launcher snapshots updated for the new TRAILER_SH gate lines",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-6",
+            "FR-7",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. In src/lib/launcher-git-guard.ts: declare `export type TrailerOptOut = readonly string[] | 'all';` locally below GitGuardMode (never import it from projects/commit-trailers.ts — that item runs in parallel and the unions are structurally identical); prepend the `_ot_on` gate to TRAILER_SH and change its existing first `if` to test `$_ot_on`; add trailerOptOutLauncherLines(optOut) and trailerProbeLines(optOut) helpers exactly as in the PRD; give buildConversationShimLines a third parameter `trailerOptOut: TrailerOptOut = []`, replace its probe line with trailerProbeLines + trailerOptOutLauncherLines, bake `_OVERDECK_TRAILER_OFF=\"$_OVERDECK_TRAILER_OFF\"` into the heredoc, and emit commonDirShimLines() after FIND_COMMAND_SHIM_LINES; add the PAN-6715 sentence to the module header. Note: the agent shim also uses TRAILER_SH, so after this item it must still define `_OVERDECK_TRAILER_OFF` — until agent-shim-optout lands, an unset variable is empty and the gate is skipped, so agent behavior is unchanged. Add the seven real-git tests named in the PRD to launcher-conversation-git-shim.test.ts (fixture repos must exist with an initial commit before the shim is materialized). TRAILER_SH is also emitted into the agent shim, so update the two full-script inline expectations in src/lib/__tests__/launcher-generator.test.ts (the planning-role launcher around the `_OVERDECK_TRAILER_KEY=Overdeck-Agent` / `_OVERDECK_TRAILER_VALUE='plan-abc'` lines, ~line 534, and the review-role launcher ~line 1108) to include the new escaped gate lines exactly as generateLauncherScript now prints them; change no other expectation."
+        },
+        "items": [
+          {
+            "id": "conversation-shim-optout.ac1",
+            "title": "Given a conversation shim built with trailerOptOut [optedRepo], when git commit runs in optedRepo, in a linked worktree of it, or in a subdirectory of it, then the new commit has no Overdeck-Conversation trailer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-shim-optout.ac2",
+            "title": "Given the same shim, when git -C optedRepo commit runs from otherRepo, then that commit has no trailer, and when git -C otherRepo commit runs from optedRepo, then that commit carries Overdeck-Conversation: conv-6715-optout",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-shim-optout.ac3",
+            "title": "Given the same shim, when git commit --amend -m runs in optedRepo, then the amended commit has no Overdeck-Conversation trailer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-shim-optout.ac4",
+            "title": "Given a conversation shim built with trailerOptOut 'all', when git commit runs in any repository, then the commit has no Overdeck-Conversation trailer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-shim-optout.ac5",
+            "title": "Given trailerOptOut lists a missing path and a non-repository directory, when the shim lines run under bash -ec, then materialization exits 0 and a commit in otherRepo still carries the trailer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agent-shim-optout",
+        "title": "Agent git shim skips Overdeck-Agent for opted-out repositories",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T23:24:35Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6715",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/launcher-git-guard.ts",
+            "src/lib/__tests__/launcher-git-guard-trailer.test.ts",
+            "src/lib/__tests__/launcher-generator.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/launcher-git-guard-trailer.test.ts src/lib/__tests__/launcher-git-guard-behavior.test.ts src/lib/__tests__/launcher-git-guard-destructive.test.ts src/lib/__tests__/launcher-git-guard-gh-shim.test.ts src/lib/__tests__/launcher-generator.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "launcher-git-guard-trailer.test.ts passes, including the 3 new PAN-6715 tests",
+            "launcher-git-guard-behavior.test.ts, launcher-git-guard-destructive.test.ts and launcher-git-guard-gh-shim.test.ts still pass",
+            "launcher-generator.test.ts passes with its inline agent-launcher snapshots updated for `_OVERDECK_TRAILER_OFF=\"\"` and the baked `_OVERDECK_TRAILER_OFF=\"$_OVERDECK_TRAILER_OFF\"` line",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. Give buildGitGuardLines a fifth parameter `trailerOptOut: TrailerOptOut = []`; replace the `commit -h` probe line (~line 491) with `...trailerProbeLines(trailerOptOut), ...trailerOptOutLauncherLines(trailerOptOut),`; in the heredoc add `'_OVERDECK_TRAILER_OFF=\"$_OVERDECK_TRAILER_OFF\"',` after the `_OVERDECK_GUARD_COMMON` line. commonDirShimLines() is already emitted before trailerShimLines('Overdeck-Agent', agentId). Add the three tests named in the PRD to launcher-git-guard-trailer.test.ts, materializing extra shims under separate agent ids. Then update the two full-script inline expectations in src/lib/__tests__/launcher-generator.test.ts (planning-role launcher ~lines 414-425 and review-role launcher ~lines 988-999): add the launcher line `_OVERDECK_TRAILER_OFF=\"\"` right after the `commit -h` probe line, and the heredoc line `_OVERDECK_TRAILER_OFF=\"$_OVERDECK_TRAILER_OFF\"` right after `_OVERDECK_GUARD_COMMON=\"$_OVERDECK_GUARD_COMMON\"` (the test home has no projects.yaml, so the default empty opt-out applies). For the branch-guard test, build the shim with guardRoot set to the `feature-x` linked worktree of optedRepo (the branch check only fires inside the guard root) and trailerOptOut [optedRepo]."
+        },
+        "items": [
+          {
+            "id": "agent-shim-optout.ac1",
+            "title": "Given an agent shim built with trailerOptOut [guardRoot repo], when git commit runs in that repo, then the commit has no Overdeck-Agent trailer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-shim-optout.ac2",
+            "title": "Given an agent shim built with guardRoot set to a feature-x linked worktree of optedRepo that is checked out on another branch, and trailerOptOut [optedRepo], when git commit runs in that worktree, then the shim exits 1 with 'must be on branch feature/x' (branch guard preserved)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-shim-optout.ac3",
+            "title": "Given an agent shim built with trailerOptOut 'all', when git commit runs in its guard root, then the commit has no Overdeck-Agent trailer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "launcher-trailer-wiring",
+        "title": "generateLauncherScript passes the resolved opt-out to both shims",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T23:24:35Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6715",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/launcher-generator.ts",
+            "src/lib/__tests__/launcher-commit-trailer-wiring.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/launcher-commit-trailer-wiring.test.ts src/lib/__tests__/launcher-generator.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "launcher-commit-trailer-wiring.test.ts passes (3 tests)",
+            "launcher-generator.test.ts still passes",
+            "lint:changed exits 0, including lint:circular and the file-size guard (launcher-generator.ts at or under 938 lines)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-6",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4. Import resolveCommitTrailerOptOut from './projects/commit-trailers.js' in src/lib/launcher-generator.ts and pass its result as the new last argument to buildConversationShimLines and buildGitGuardLines at the two call sites (~lines 397-398); call it only when a shim is actually built. Create src/lib/__tests__/launcher-commit-trailer-wiring.test.ts with vi.mock('../projects/commit-trailers.js') and the three tests from the PRD, asserting on the string generateLauncherScript returns (never read source files)."
+        },
+        "items": [
+          {
+            "id": "launcher-trailer-wiring.ac1",
+            "title": "Given the resolver mock returns ['/srv/opted'], when generateLauncherScript builds a conversation launcher with ghShim, then the script contains `for _overdeck_off_path in '/srv/opted'; do` and `_OVERDECK_TRAILER_OFF=\"$_OVERDECK_TRAILER_OFF\"`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launcher-trailer-wiring.ac2",
+            "title": "Given the same mock, when generateLauncherScript builds an agent launcher with overdeckEnv.agentId, then the script contains the same opt-out loop and baked variable",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launcher-trailer-wiring.ac3",
+            "title": "Given the resolver mock returns 'all', when generateLauncherScript builds a conversation launcher, then the script contains no `commit -h` probe and still writes the git-guard/git shim",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "trailer-optout-docs",
+        "title": "Document commit_trailers next to the PAN-5281 shim description",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:24:35Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6715",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/WORKSPACES-AND-PROJECTS.md",
+            "configuration/projects.mdx",
+            "configuration/permissions.mdx",
+            "features/conversations.mdx",
+            "src/lib/git/attributed-commits.ts",
+            "changelog.d/pan-6715.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0 with changelog.d/pan-6715.md present",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-5. docs/WORKSPACES-AND-PROJECTS.md: in `## Commit attribution (PAN-5281)` qualify 'Every git commit ... ends with one trailer' with the commit_trailers exception and add a `### Turning trailers off for a project (PAN-6715)` subsection covering: per-target-repository matching by common git dir (worktrees, subdirectories, -C), both trailers, polyrepo repos, takes effect for sessions started or resumed after the change, unreadable projects.yaml means no trailers for that session, the non-goals (unregistered repos, add-target paths, existing history, Item:/Co-Authored-By), and the YAML example from the PRD. configuration/projects.mdx: add the `commit_trailers` row after `mcp_strict` with the exact text in the PRD. configuration/permissions.mdx: add the one sentence after the Overdeck-Conversation sentence. features/conversations.mdx `## What a conversation changed`: the trailer is added unless the project sets commit_trailers: false, in which case those commits are found the same way as commits made before the trailer existed: from the `git commit` output in the conversation's own shell (toolOutputCommitCandidates in src/lib/overdeck/conversation-change-commits.ts); make no claim about specific harnesses. src/lib/git/attributed-commits.ts header: add the PAN-6715 sentence. Create changelog.d/pan-6715.md with the `#### New` entry from the PRD."
+        },
+        "items": [
+          {
+            "id": "trailer-optout-docs.ac1",
+            "title": "configuration/projects.mdx Configuration Fields table renders a `commit_trailers` row stating false stops both Overdeck-Conversation and Overdeck-Agent trailers in every checkout and polyrepo repo, and that the default is true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trailer-optout-docs.ac2",
+            "title": "docs/WORKSPACES-AND-PROJECTS.md contains a `Turning trailers off for a project (PAN-6715)` subsection under Commit attribution with a projects.yaml example setting `commit_trailers: false` and a sentence that the setting applies to sessions started or resumed after the change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trailer-optout-docs.ac3",
+            "title": "Given the `What a conversation changed` section of features/conversations.mdx, when read, then it contains the exception for projects with commit_trailers: false and says those commits are found from the git commit output in the conversation's own shell, and it no longer contains the claim that the trailer is added to every commit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trailer-optout-docs.ac4",
+            "title": "changelog.d/pan-6715.md exists with a `#### New` heading and one bullet linking issue #6715, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "conversation-shim-optout",
+        "to": "agent-shim-optout",
+        "type": "blocks"
+      },
+      {
+        "from": "trailer-optout-resolver",
+        "to": "launcher-trailer-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "conversation-shim-optout",
+        "to": "launcher-trailer-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "agent-shim-optout",
+        "to": "launcher-trailer-wiring",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-18-PAN-6715-commit-trailer-overdeck-conversation-is-added-in-every-repo-with-no-per-project-opt-out.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

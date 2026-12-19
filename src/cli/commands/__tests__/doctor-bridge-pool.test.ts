@@ -20,15 +20,23 @@ vi.mock('child_process', async () => {
   };
 });
 
-// Mock fs.promises.readFile for /etc/docker/daemon.json.
+// Mock fs.promises.readFile for /etc/docker/daemon.json and the PAN-6752
+// refusal record; any other path rejects with ENOENT.
 const readFileMock = vi.fn<(path: string, encoding: string) => Promise<string>>();
+let refusalJson: string | null = null;
 vi.mock('fs', async () => {
   const actual = await vi.importActual<typeof import('fs')>('fs');
   return {
     ...actual,
     promises: {
       ...actual.promises,
-      readFile: (path: string, encoding: string) => readFileMock(path, encoding),
+      readFile: (path: string, encoding: string) => {
+        if (path === '/etc/docker/daemon.json') return readFileMock(path, encoding);
+        if (path.endsWith('docker-bridge-pool-refusal.json') && refusalJson !== null) {
+          return Promise.resolve(refusalJson);
+        }
+        return Promise.reject(Object.assign(new Error(`ENOENT: ${path}`), { code: 'ENOENT' }));
+      },
     },
   };
 });
@@ -43,6 +51,7 @@ describe('doctor checkDockerBridgeNetworkPool (PAN-2510, PAN-3053)', () => {
     execSyncMock.mockReset();
     execMock.mockReset();
     readFileMock.mockReset();
+    refusalJson = null;
 
     // Docker is on PATH by default.
     execSyncMock.mockImplementation((cmd: string) => {
@@ -178,5 +187,34 @@ describe('doctor checkDockerBridgeNetworkPool (PAN-2510, PAN-3053)', () => {
       String(call[0]).includes('docker network') || String(call[0]).includes('daemon.json'),
     );
     expect(syncDockerCalls).toEqual([]);
+  });
+
+  describe('learned limit from a recorded refusal (PAN-6752)', () => {
+    const networks = Array.from({ length: 30 }, (_, i) => `myn-feature-min-${800 + i}_devnet`);
+
+    it('reports an error at the bridge count Docker refused at', async () => {
+      execMock.mockResolvedValue({ stdout: networks.join('\n'), stderr: '' });
+      readFileMock.mockRejectedValue(new Error('ENOENT')); // default ~31 limit
+      refusalJson = JSON.stringify({ at: new Date(Date.now() - 60 * 60 * 1000).toISOString(), total: 30, poolLimit: 31 });
+
+      const results = await checkDockerBridgeNetworkPool();
+
+      const check = results.find((r) => r.name === 'Docker bridge network pool');
+      expect(check?.status).toBe('error');
+      expect(check?.message).toContain('30-network pool');
+      expect(check?.message).toContain('Docker refused a new network at 30 bridges');
+    });
+
+    it('still warns against the default limit with no refusal record', async () => {
+      execMock.mockResolvedValue({ stdout: networks.join('\n'), stderr: '' });
+      readFileMock.mockRejectedValue(new Error('ENOENT'));
+
+      const results = await checkDockerBridgeNetworkPool();
+
+      const check = results.find((r) => r.name === 'Docker bridge network pool');
+      expect(check?.status).toBe('warn');
+      expect(check?.message).toContain('30 of ~31');
+      expect(check?.message).not.toContain('Docker refused');
+    });
   });
 });
