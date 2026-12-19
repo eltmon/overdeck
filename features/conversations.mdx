@@ -955,8 +955,9 @@ shows the last turn ended, so a successor that is mid-turn, waiting for an
 answer, or running on another harness is kept and named in the close-out
 output. Each archived successor's handoff worktree is removed only when it is
 clean, every commit is on a remote, and its only gitignored content is
-rebuildable (`node_modules`, `dist`, `.cache` and similar). A worktree with
-ignored notes, such as a `.tmp/` folder, is kept and the reason is printed.
+rebuildable (`node_modules`, `dist`, `.cache`, the Android build folders and
+similar) or the handoff brief (`.pan/handoff-*.md`). A worktree with other
+ignored files, such as notes in `.tmp/`, is kept and the files are named.
 Handoffs you start yourself are never archived.
 
 <Note>
