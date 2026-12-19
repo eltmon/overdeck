@@ -48,6 +48,18 @@ const { workspacePathGitEnv, workspaceRootGitEnv } = await import('../../../src/
 
 const GIT_ENV_KEYS = ['GIT_CONFIG_NOSYSTEM', 'GIT_CONFIG_GLOBAL', 'GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL'] as const;
 
+// PAN-6788: repository-location variables (`git rev-parse --local-env-vars`). An inherited one
+// (a git hook's GIT_DIR, say) would point the fixture's git, and the code under test, at the caller's repository.
+const GIT_LOCATION_KEYS = [
+  'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_CONFIG', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_COUNT', 'GIT_OBJECT_DIRECTORY',
+  'GIT_DIR', 'GIT_WORK_TREE', 'GIT_IMPLICIT_WORK_TREE', 'GIT_GRAFT_FILE', 'GIT_INDEX_FILE', 'GIT_NO_REPLACE_OBJECTS',
+  'GIT_REPLACE_REF_BASE', 'GIT_PREFIX', 'GIT_SHALLOW_FILE', 'GIT_COMMON_DIR',
+] as const;
+
+function clearGitLocationEnv(): void {
+  for (const key of GIT_LOCATION_KEYS) delete process.env[key];
+}
+
 let root: string;
 let origin: string;
 let checkout: string;
@@ -95,7 +107,8 @@ function registeredHead(branch = 'feature/pan-1'): string {
 }
 
 beforeEach(() => {
-  saved = Object.fromEntries(GIT_ENV_KEYS.map((key) => [key, process.env[key]]));
+  saved = Object.fromEntries([...GIT_ENV_KEYS, ...GIT_LOCATION_KEYS].map((key) => [key, process.env[key]]));
+  clearGitLocationEnv();
   Object.assign(process.env, {
     GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null',
     GIT_AUTHOR_NAME: 'n', GIT_AUTHOR_EMAIL: 'a@b', GIT_COMMITTER_NAME: 'n', GIT_COMMITTER_EMAIL: 'a@b',
@@ -125,7 +138,7 @@ beforeEach(() => {
 
 afterEach(() => {
   rmSync(root, { recursive: true, force: true });
-  for (const key of GIT_ENV_KEYS) {
+  for (const key of [...GIT_ENV_KEYS, ...GIT_LOCATION_KEYS]) {
     if (saved[key] === undefined) delete process.env[key];
     else process.env[key] = saved[key];
   }
@@ -157,6 +170,20 @@ describe('review context git dir (PAN-6772)', () => {
 
     await expect(buildReviewContext({ runId: 'r2', issueId: 'PAN-1', workspace }))
       .rejects.toThrow(/Refused to run git in .*is not a worktree of/);
+  });
+});
+
+describe('inherited git location (PAN-6788)', () => {
+  it('clears an inherited GIT_DIR before fixture git runs', () => {
+    const callerHead = git(checkout, 'rev-parse', 'HEAD');
+    process.env.GIT_DIR = join(checkout, '.git');
+
+    clearGitLocationEnv();
+
+    expect(process.env.GIT_DIR).toBeUndefined();
+    commitFile(member, 'inherited.txt', 'x\n', 'inherited env commit');
+    expect(git(member, 'log', '-1', '--format=%s')).toBe('inherited env commit');
+    expect(git(checkout, 'rev-parse', 'HEAD')).toBe(callerHead);
   });
 });
 
