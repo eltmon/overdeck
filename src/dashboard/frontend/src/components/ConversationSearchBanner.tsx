@@ -74,7 +74,7 @@ export function ConversationSearchBanner({ onOpenSettings }: ConversationSearchB
       ? '— new transcripts are not indexed until the watcher is back.'
       : '— Ctrl+K conversation hits and transcript indexing are unavailable until this is fixed.';
   const keyFailureDetail = keyFailure && envSource
-    ? `Conversation search uses the OpenAI key from the ${envSource} environment variable on the dashboard server, which overrides Settings → Providers → OpenAI. Replace it there or in ~/.overdeck.env, then restart the dashboard.`
+    ? `Conversation search uses the OpenAI key from the ${envSource} environment variable, which overrides Settings → Providers → OpenAI. Change the variable where it is set, then restart the dashboard. ~/.overdeck.env applies only when nothing else sets it.`
     : keyFailure
       ? 'Conversation search uses this key (Settings → Providers → OpenAI) to embed transcripts. Ctrl+K conversation hits and transcript indexing are unavailable until you replace it.'
       : null;
@@ -105,9 +105,10 @@ export function ConversationSearchBanner({ onOpenSettings }: ConversationSearchB
           <span className="text-muted-foreground">
             Conversation search uses the OpenAI key from the{' '}
             <code className="font-mono text-[11px] text-foreground">{envSource}</code>{' '}
-            environment variable on the dashboard server, which overrides Settings → Providers → OpenAI.
-            Replace it there or in{' '}
-            <code className="font-mono text-[11px] text-foreground">~/.overdeck.env</code>, then restart the dashboard.
+            environment variable, which overrides Settings → Providers → OpenAI. Change the variable where it is
+            set, then restart the dashboard.{' '}
+            <code className="font-mono text-[11px] text-foreground">~/.overdeck.env</code> applies only when nothing
+            else sets it.
           </span>
         ) : keyFailure ? (
           <span className="text-muted-foreground">{keyFailureDetail}</span>

@@ -20,12 +20,12 @@
 import {
   findDiscoveredSessions,
   countDiscoveredSessions,
+  countEmbeddedDiscoveredSessions,
   searchFtsSessions,
   countFtsSessions,
   loadEmbeddings,
   getEmbedding,
   topKCosine,
-  getDiscoveredStats,
 } from '../overdeck/discovered-sessions.js';
 import type { DiscoveredSession, ConversationFilter } from '../overdeck/discovered-sessions.js';
 import { embed } from './embeddings/providers.js';
@@ -34,9 +34,14 @@ import { getConversationsConfig } from '../config-yaml.js';
 import type { RuntimeConversationsConfig } from '../config-yaml.js';
 import { Effect } from 'effect';
 
-/** PAN-3771: each word of q as a quoted FTS5 term (implicit AND), so ids like PAN-3771 and stray punctuation never raise FTS5 syntax errors; '' when q has no words. */
+/**
+ * PAN-3771: each word of q as a quoted FTS5 term (implicit AND), so ids like PAN-3771 and stray
+ * punctuation never raise FTS5 syntax errors; '' when q has no words. PAN-6774: normalize to NFC
+ * and keep combining marks (\p{M}) so a query decomposed into base letter + accent (NFD) still
+ * matches a word stored precomposed, instead of splitting into separate unmatched terms.
+ */
 export function toSessionFtsQuery(q: string): string {
-  const terms = q.match(/[\p{L}\p{N}_-]+/gu) ?? [];
+  const terms = q.normalize('NFC').match(/[\p{L}\p{M}\p{N}_-]+/gu) ?? [];
   return terms.map((term) => `"${term.replaceAll('"', '""')}"`).join(' ');
 }
 
@@ -170,13 +175,13 @@ function normalizeFilter(raw: RawFilter | undefined, limit: number | undefined, 
   return f;
 }
 
-/** PAN-3771: catalog counts for an empty-result explanation; total/enriched respect the filter, embedded is catalog-wide. */
+/** PAN-3771/PAN-6774: catalog counts for an empty-result explanation, all scoped to the same filter. */
 export function describeSearchScope(filter?: RawFilter): { total: number; enriched: number; embedded: number } {
   const scope = normalizeFilter(filter, undefined, undefined);
   return {
     total: countDiscoveredSessions(scope),
     enriched: countDiscoveredSessions({ ...scope, enriched: true }),
-    embedded: getDiscoveredStats().embedded,
+    embedded: countEmbeddedDiscoveredSessions(scope),
   };
 }
 
