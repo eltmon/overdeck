@@ -50,7 +50,7 @@ export interface MergedPrFacts {
 }
 
 /** `gh` returns `mergeCommit` as `{ oid }` (or, from some callers, the bare sha). */
-function mergeCommitOidOf(mergeCommit: unknown): string | null {
+export function mergeCommitOidOf(mergeCommit: unknown): string | null {
   if (typeof mergeCommit === 'string') return mergeCommit || null;
   if (mergeCommit && typeof mergeCommit === 'object') {
     const oid = (mergeCommit as { oid?: unknown }).oid;
@@ -527,8 +527,8 @@ async function verifySquashMergedMrByBranch(
  * target ref. A missing field is a refusal. PAN-5990: a merged GitLab MR is
  * judged the same way, under its own `label`.
  */
-async function mergedIntoTargetRefusal(
-  root: MergeVerificationRoot,
+export async function mergedIntoTargetRefusal(
+  root: Pick<MergeVerificationRoot, 'dir' | 'targetBranch'>,
   pr: MergedPrFacts,
   targetRef: string,
   label = typeof pr.number === 'number' ? `PR #${pr.number}` : 'the merged GitHub PR',
