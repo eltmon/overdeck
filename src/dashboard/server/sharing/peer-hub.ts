@@ -62,6 +62,7 @@ import {
   SHARE_MAX_INBOUND_ENVELOPE_CHARS,
   SharedChannelReader,
   negotiateHello,
+  shareScopeId,
   type ControlPayload,
   type ConversationPayload,
   type DraftPayload,
@@ -234,7 +235,7 @@ export class PeerHub implements HostHub {
     private readonly ctx: PeerHubContext,
     private readonly deps: PeerHubDeps,
   ) {
-    this.label = deps.streamLabel().catch(() => ctx.scope.conversationId);
+    this.label = deps.streamLabel().catch(() => shareScopeId(ctx.scope));
     this.hostHello = { v: SHARED_WIRE_VERSION, scopeKinds: SHARED_SCOPE_KINDS, scope: ctx.scope };
     this.drafts = new DraftBoard({ now: () => deps.now(), onRelay: (payload) => this.relayDraft(payload) });
     this.queue = new SubmitQueue(deps.queue, {
@@ -769,7 +770,7 @@ export class PeerHub implements HostHub {
     if (!writer) return;
     const seq = (entry.seq.get(ch) ?? 0) + 1;
     // A RangeError (envelope too large) sends nothing, so it must not consume the seq.
-    writer.send({ v: SHARED_WIRE_VERSION, ch, streamId: this.ctx.scope.conversationId, seq, t: this.deps.now(), payload });
+    writer.send({ v: SHARED_WIRE_VERSION, ch, streamId: shareScopeId(this.ctx.scope), seq, t: this.deps.now(), payload });
     entry.seq.set(ch, seq);
   }
 
@@ -829,7 +830,7 @@ export function presenceOf(
       })),
     ],
     streams: [
-      { streamId: scope.conversationId, label, kind: 'conversation', agentWorking: status.agentWorking, queued: status.queued },
+      { streamId: shareScopeId(scope), label, kind: 'conversation', agentWorking: status.agentWorking, queued: status.queued },
     ],
   };
 }

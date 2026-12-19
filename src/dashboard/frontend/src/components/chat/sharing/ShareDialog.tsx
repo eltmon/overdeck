@@ -20,7 +20,7 @@ import { create } from 'zustand';
 import { useQueryClient } from '@tanstack/react-query';
 import { Copy, Users } from 'lucide-react';
 import { toast } from 'sonner';
-import type { ShareCommand, ShareView } from '@overdeck/contracts';
+import { shareScopeId, type ShareCommand, type ShareView } from '@overdeck/contracts';
 
 import type { Conversation } from '../../CommandDeck/ConversationList';
 import { MenuItemButton } from '../../shared/ContextMenu';
@@ -148,7 +148,7 @@ function ConnectionLine({ share }: { share: ShareView }) {
 export function ShareDialog({ target, onClose }: { target: ShareTarget; onClose: () => void }) {
   const queryClient = useQueryClient();
   const shares = useShares({ enabled: true });
-  const share = shares.data?.find((s) => s.scope.kind === 'conversation' && s.scope.conversationId === target.name) ?? null;
+  const share = shares.data?.find((s) => s.scope.kind === 'conversation' && shareScopeId(s.scope) === target.name) ?? null;
   const [createError, setCreateError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const [confirmingEnd, setConfirmingEnd] = useState(false);

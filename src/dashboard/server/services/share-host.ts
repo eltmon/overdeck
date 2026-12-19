@@ -39,6 +39,7 @@ import type {
   ShareScope,
   ShareView,
 } from '@overdeck/contracts';
+import { shareScopeId } from '@overdeck/contracts';
 import { type RawData, WebSocket } from 'ws';
 
 import { readAccount, type AccountRecord } from '../../../lib/account/store.js';
@@ -199,7 +200,7 @@ export class ShareManager {
   constructor(private readonly deps: ShareManagerDeps) {}
 
   async create(scope: ShareScope): Promise<CreateShareOutcome> {
-    const key = scopeKey(scope.kind, scope.conversationId);
+    const key = scopeKey(scope.kind, shareScopeId(scope));
     const live = this.liveHostFor(key);
     if (live) return { kind: 'existing', view: viewOf(live.shortCode, live.record, live) };
     const pending = this.inFlight.get(key);
@@ -355,7 +356,7 @@ export class ShareManager {
       return { kind: 'error', status: 500, body: { error: 'share_record_unreadable', message: (error as Error).message } };
     }
     for (const [code, record] of Object.entries(records)) {
-      if (record.scopeKind !== scope.kind || record.scopeId !== scope.conversationId) continue;
+      if (record.scopeKind !== scope.kind || record.scopeId !== shareScopeId(scope)) continue;
       // A stale record for this conversation (D-3): end it best-effort, then forget it.
       this.dropHost(code, 'close');
       await this.deps.deleteRoom(base.url, code, record.hostToken).catch(() => undefined);
@@ -368,7 +369,7 @@ export class ShareManager {
 
     const record: ShareRecord = {
       scopeKind: 'conversation',
-      scopeId: scope.conversationId,
+      scopeId: shareScopeId(scope),
       hostToken: room.hostToken,
       joinUrl: room.joinUrl,
       createdAt: this.deps.now().toISOString(),
@@ -611,7 +612,7 @@ function productionDeps(): ShareManagerDeps {
     records: { read: readShareRecords, put: putShareRecord, remove: removeShareRecord },
     openSocket: defaultOpenSocket,
     now: () => new Date(),
-    createHub: (ctx) => new PeerHub(ctx, productionPeerHubDeps(ctx.scope.conversationId)),
+    createHub: (ctx) => new PeerHub(ctx, productionPeerHubDeps(shareScopeId(ctx.scope))),
   };
 }
 

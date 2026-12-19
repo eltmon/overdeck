@@ -6,15 +6,20 @@ import {
   SHARE_MAX_ENVELOPE_CHARS,
   SHARE_MAX_INBOUND_ENVELOPE_CHARS,
   SHARE_MAX_MESSAGE_CHARS,
+  SHARED_CHANNELS,
   SHARED_PROMPT_MAX_CHARS,
+  SHARED_SCOPE_KINDS,
   SeqTracker,
   SharedChannelReader,
   decodeEnvelope,
   encodeSharedMessage,
   hasPromptControlCharacter,
   negotiateHello,
+  parseTimelapseTargetId,
   readDraftPayload,
+  shareScopeId,
   sharedPromptRefusal,
+  timelapseTargetId,
   toSharedMessage,
 } from "../sharing-wire"
 
@@ -205,6 +210,69 @@ describe("negotiateHello", () => {
 
   it("rejects null as invalid", () => {
     expect(negotiateHello(local, null)).toEqual({ ok: false, code: "invalid_hello" })
+  })
+})
+
+describe("timelapse scopes (PAN-6708)", () => {
+  const timelapse: SharedHello = {
+    v: 1,
+    scopeKinds: ["conversation", "timelapse"],
+    scope: { kind: "timelapse", targetId: "project:alpha" },
+  }
+
+  it("names both scope kinds with shareScopeId", () => {
+    expect(shareScopeId({ kind: "timelapse", targetId: "project:x" })).toBe("project:x")
+    expect(shareScopeId({ kind: "conversation", conversationId: "conv-a" })).toBe("conv-a")
+  })
+
+  it("parses project and workspace target ids", () => {
+    expect(parseTimelapseTargetId("project:overdeck")).toEqual({ kind: "project", projectKey: "overdeck" })
+    expect(parseTimelapseTargetId("workspace:ws-1")).toEqual({ kind: "workspace", workspaceId: "ws-1" })
+    expect(parseTimelapseTargetId("project:a:b")).toEqual({ kind: "project", projectKey: "a:b" })
+  })
+
+  it.each(["issue:PAN-1", "project:", "project", "workspace:a\u0007b", `project:${"k".repeat(191)}`])("rejects target id %j", (id) => {
+    expect(parseTimelapseTargetId(id)).toBeNull()
+  })
+
+  it("accepts a 190-character key and round-trips through timelapseTargetId", () => {
+    const id = `workspace:${"w".repeat(190)}`
+    const target = parseTimelapseTargetId(id)
+    expect(target).not.toBeNull()
+    expect(timelapseTargetId(target!)).toBe(id)
+    expect(timelapseTargetId({ kind: "project", projectKey: "alpha" })).toBe("project:alpha")
+  })
+
+  it("lists both scope kinds and six channels", () => {
+    expect(SHARED_SCOPE_KINDS).toEqual(["conversation", "timelapse"])
+    expect(SHARED_CHANNELS).toEqual(["control", "conversation", "drafts", "terminal", "presence", "timelapse"])
+  })
+
+  it("agrees on matching timelapse hellos", () => {
+    expect(negotiateHello(timelapse, { ...timelapse })).toEqual({ ok: true, v: 1 })
+  })
+
+  it("rejects a timelapse scope without a targetId as invalid", () => {
+    expect(negotiateHello(timelapse, { ...timelapse, scope: { kind: "timelapse" } })).toEqual({ ok: false, code: "invalid_hello" })
+  })
+
+  it("rejects a remote that lists only conversation as unsupported", () => {
+    expect(negotiateHello(timelapse, { ...timelapse, scopeKinds: ["conversation"] })).toEqual({ ok: false, code: "scope_kind_unsupported" })
+  })
+
+  it("rejects a different targetId as invalid", () => {
+    const remote = { ...timelapse, scope: { kind: "timelapse", targetId: "project:beta" } }
+    expect(negotiateHello(timelapse, remote)).toEqual({ ok: false, code: "invalid_hello" })
+  })
+
+  it("answers an unknown kind with no id as unsupported", () => {
+    const remote = { v: 1, scopeKinds: ["task"], scope: { kind: "task", taskId: "t-1" } }
+    expect(negotiateHello(timelapse, remote)).toEqual({ ok: false, code: "scope_kind_unsupported" })
+  })
+
+  it("rejects a conversation hello against a timelapse share as unsupported", () => {
+    const remote = { v: 1, scopeKinds: ["conversation"], scope: { kind: "conversation", conversationId: "project:alpha" } }
+    expect(negotiateHello(timelapse, remote)).toEqual({ ok: false, code: "scope_kind_unsupported" })
   })
 })
 

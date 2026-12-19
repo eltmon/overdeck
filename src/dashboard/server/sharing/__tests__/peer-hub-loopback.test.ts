@@ -188,7 +188,7 @@ describe('PeerHub over werift loopback', () => {
   it('streams the host hello, the history, then a live append', async () => {
     const { emit, viewer: v } = await start();
     const hello = await v.waitFor((channel) => channel === 'control');
-    expect(hello.payload).toEqual({ kind: 'hello', hello: { v: 1, scopeKinds: ['conversation'], scope } });
+    expect(hello.payload).toEqual({ kind: 'hello', hello: { v: 1, scopeKinds: ['conversation', 'timelapse'], scope } });
 
     const history = payloadOf(await v.waitFor((channel) => channel === 'conversation'));
     expect(history.kind).toBe('history');

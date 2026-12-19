@@ -351,7 +351,7 @@ describe('WebRtcViewer (PAN-4475 WI-8)', () => {
 });
 
 describe('WebRtcViewer terminal (PAN-4477 WI-7)', () => {
-  const HELLO = { kind: 'hello', hello: { v: 1, scopeKinds: ['conversation'], scope: SCOPE } };
+  const HELLO = { kind: 'hello', hello: { v: 1, scopeKinds: ['conversation', 'timelapse'], scope: SCOPE } };
   const sentPayloads = (channel: FakeChannel) => channel.sent.map((part) => JSON.parse(part) as SharedEnvelope);
 
   it('forwards a terminal snapshot after the hello with only the known fields', async () => {
