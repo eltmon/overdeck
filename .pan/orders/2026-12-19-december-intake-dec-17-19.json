@@ -1129,8 +1129,30 @@
       "reVerify": false,
       "addedAt": "2026-12-19T23:29:08.279Z",
       "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6875",
+      "lane": "A",
+      "order": 120,
+      "prereqs": [
+        "PAN-6860"
+      ],
+      "reVerify": false,
+      "addedAt": "2026-12-19T23:36:10.006Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6876",
+      "lane": "A",
+      "order": 121,
+      "prereqs": [
+        "PAN-6860"
+      ],
+      "reVerify": false,
+      "addedAt": "2026-12-19T23:36:10.006Z",
+      "addedBy": "conv-flywheel"
     }
   ],
   "createdAt": "2026-12-19T00:17:20.937Z",
-  "updatedAt": "2026-12-19T23:29:08.279Z"
+  "updatedAt": "2026-12-19T23:36:10.007Z"
 }
