@@ -209,9 +209,14 @@ per request — a stdio server serves one caller for its whole life.
   a refusal otherwise, which skips the start gate's wrapper `.gitignore` heal, its `.claude/` exclude write
   and its dirty check (`start-gate-git.ts`). The exclude write itself still runs plain git at a monorepo root,
   whose `.git` the sandbox write-denies. The swarm slot checks (`defaultIsSlotWorktreeClean`, `defaultGetSlotBranchAheadCount`,
-  `defaultIsSlotBranchPushed`) and `archiveBlockedSwarmSlot` (fetch, push, `worktree repair`, branch, switch) use
-  `workspaceRootGitEnv` per root; the moved root's env is resolved after `worktree repair`, and a slot path that
-  is no `<workspace>-slot-<n>` reads not clean. `DiscoverArtifactInput.env` carries the env to `gh`/`glab` in
+  `defaultIsSlotBranchPushed`) use `workspaceRootGitEnv` per root, and a slot path that is no `<workspace>-slot-<n>`
+  reads not clean. `archiveBlockedSwarmSlot` refuses a slot (`SlotArchiveRefusedError`) before any fetch, push or
+  rename when a member has no base repository, is no worktree of its registered checkout, or has a `.git` that is
+  no regular file naming the admin the registered checkout records. It runs fetch, push, branch and switch with
+  `workspaceRootGitEnv` per root. After the rename it writes that admin's `gitdir` itself instead of running
+  `git worktree repair <path>`, which follows the moved root's `.git` and could rewrite another repository's
+  admin (PAN-6788). The swarm reports a refusal as a needs-you action and keeps the slot's assignment.
+  `DiscoverArtifactInput.env` carries the env to `gh`/`glab` in
   `discoverArtifact` and `findMergedArtifact`; the sast gate's PR lookup passes it. Residual: a wrapper `.git`
   in a workspace created before PAN-6735 may still be the agent's. The review context's CodeRabbit lookup (`gh
   repo view`) and the UAT context diff (`workspace-data.ts`) still run at the workspace path. The verification
