@@ -137,6 +137,32 @@ export function dashboardOpenUrl(params: CodeLinkParams, dashboardOrigin: string
   return `${dashboardOrigin.replace(/\/+$/, "")}/open?${codeLinkQuery(params)}`
 }
 
+/** The desktop app's OS URL scheme (PAN-6723). The internal `overdeck://app/` file protocol shares the name but never sees OS links. */
+export const DESKTOP_LINK_SCHEME = "overdeck"
+
+/** `overdeck://open?<codeLinkQuery>`: the link the links page hands the OS to open in the desktop app (PAN-6723 D-1). */
+export function desktopOpenUrl(params: CodeLinkParams): string {
+  return `${DESKTOP_LINK_SCHEME}://open?${codeLinkQuery(params)}`
+}
+
+/**
+ * Link parameters from an `overdeck://open?…` URL; null for any other URL or invalid parameters (PAN-6723 D-1).
+ * The host of a non-special scheme keeps its case and folds in a port, so `OPEN` and `open:99` fail the exact
+ * host check. The fragment is ignored; `parseCodeLinkQuery` validates every field and drops unknown keys.
+ */
+export function parseDesktopOpenUrl(url: string): CodeLinkParams | null {
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    return null
+  }
+  if (parsed.protocol !== `${DESKTOP_LINK_SCHEME}:`) return null
+  if (parsed.host !== "open" || parsed.username !== "" || parsed.password !== "") return null
+  if (parsed.pathname !== "" && parsed.pathname !== "/") return null
+  return parseCodeLinkQuery(parsed.search)
+}
+
 const LINE_OR_COLUMN_SHAPE = /^[1-9][0-9]{0,8}$/
 
 /** Validates and normalizes link parameters from a query or fragment string (leading `?` or `#` allowed); null when invalid. */
