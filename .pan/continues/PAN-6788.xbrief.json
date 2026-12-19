@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6788",
   "created": "2026-12-19T07:09:44.228Z",
-  "updated": "2026-12-19T07:25:33.267Z",
+  "updated": "2026-12-19T07:25:39.667Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -66,6 +66,11 @@
     "slot-git-file-validation.ac4": {
       "status": "completed",
       "doneAt": "2026-12-19T07:25:33.267Z"
+    },
+    "archive-refusal-needs-you": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6788",
+      "claimedAt": "2026-12-19T07:25:39.667Z"
     }
   }
 }
