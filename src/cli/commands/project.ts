@@ -110,10 +110,22 @@ function writeProgress(progress: ProjectCreateProgress): void {
   }
 }
 
+/** PAN-6689: one yellow line per repo the registration found with no CI. */
+function printCiWarnings(warnings: readonly string[] | undefined): void {
+  for (const warning of warnings ?? []) console.log(chalk.yellow(`⚠ ${warning}`));
+}
+
 /** Report a completed creation, including the metadata registration produced. */
 function reportCreated(
   verb: string,
-  result: { key: string; name: string; path: string; seededContextLayer: boolean; hooksInstalled: number },
+  result: {
+    key: string;
+    name: string;
+    path: string;
+    seededContextLayer: boolean;
+    hooksInstalled: number;
+    ciWarnings?: string[];
+  },
 ): void {
   console.log(chalk.green(`✓ ${verb}: ${result.name}`));
   console.log(chalk.dim(`  Key: ${result.key}`));
@@ -124,6 +136,7 @@ function reportCreated(
   if (result.seededContextLayer) {
     console.log(chalk.dim('  Context layer: .overdeck/context/project.md (commit this)'));
   }
+  printCiWarnings(result.ciWarnings);
 }
 
 interface AddOptions {
@@ -217,6 +230,7 @@ export async function projectAddCommand(
 
   // Step 3: Perform the actual create
   let regResult: Awaited<ReturnType<typeof registerProjectFromPath>>;
+  let ciWarnings: string[] | undefined;
   try {
     const result = await performProjectCreate(intent);
     // The real written config, not a stub: the spread below replaces the whole
@@ -229,6 +243,7 @@ export async function projectAddCommand(
       hooksInstalled: result.hooksInstalled,
       seededContextLayer: result.seededContextLayer,
     };
+    ciWarnings = result.ciWarnings;
   } catch (err) {
     if (err instanceof DuplicateProjectError) {
       console.log(chalk.yellow(`Project already registered with key: ${err.key}`));
@@ -274,6 +289,7 @@ export async function projectAddCommand(
   if (regResult.config.tracker === 'jira') {
     console.log(chalk.dim(`  ${jiraSummary(regResult.config)}`));
   }
+  printCiWarnings(ciWarnings);
   console.log('');
 
   // Check what the project has and guide them on next steps. Resolve may have
@@ -475,6 +491,7 @@ export async function projectFinishSetupCommand(
     console.log(chalk.dim(`  Key: ${result.key}`));
     console.log(chalk.dim(`  Path: ${result.path}`));
     console.log(chalk.dim(`  Main workspace: ${result.mainWorkspaceId}`));
+    printCiWarnings(result.ciWarnings);
     console.log('');
   } catch (err) {
     if (err instanceof ProjectCreateFailureError) {

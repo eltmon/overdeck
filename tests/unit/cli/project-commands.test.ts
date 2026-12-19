@@ -211,6 +211,83 @@ describe('pan project add (PAN-3836: resolve-before-create)', () => {
     expect(mockPerformProjectCreate).toHaveBeenCalled();
     expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('✓ Added project'));
   });
+
+  it('PAN-6689: prints a ⚠ line for each ciWarning the create result carries', async () => {
+    mockResolveProjectCreateIntent.mockResolvedValue({
+      mode: 'existing',
+      key: 'test-proj',
+      name: 'Test Project',
+      path: projectDir,
+      notices: [],
+      findings: [],
+      isGitRepository: true,
+      wouldClone: false,
+      wouldGitInit: false,
+      willCreateMainWorkspace: false,
+      cloneUrl: null,
+      provider: null,
+      repoSlug: null,
+      defaultBranch: null,
+      remoteChecked: false,
+      proposedIssuePrefix: 'TP',
+      parentDir: projectDir,
+      homeDir: '/home/user',
+      gitRoot: null,
+      registeredKeyAtPath: null,
+    });
+
+    mockPerformProjectCreate.mockResolvedValue({
+      key: 'test-proj',
+      name: 'Test Project',
+      path: projectDir,
+      mainWorkspaceId: 'ws-123',
+      seededContextLayer: true,
+      hooksInstalled: 2,
+      ciWarnings: ['Project X (o/r) has no CI: GitHub lists no workflow under .github/workflows and its default branch reports no checks.'],
+    });
+
+    await projectAddCommand(projectDir);
+
+    expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('⚠ Project X (o/r) has no CI'));
+  });
+
+  it('PAN-6689: prints no ⚠ line when the create result has no ciWarnings', async () => {
+    mockResolveProjectCreateIntent.mockResolvedValue({
+      mode: 'existing',
+      key: 'test-proj',
+      name: 'Test Project',
+      path: projectDir,
+      notices: [],
+      findings: [],
+      isGitRepository: true,
+      wouldClone: false,
+      wouldGitInit: false,
+      willCreateMainWorkspace: false,
+      cloneUrl: null,
+      provider: null,
+      repoSlug: null,
+      defaultBranch: null,
+      remoteChecked: false,
+      proposedIssuePrefix: 'TP',
+      parentDir: projectDir,
+      homeDir: '/home/user',
+      gitRoot: null,
+      registeredKeyAtPath: null,
+    });
+
+    mockPerformProjectCreate.mockResolvedValue({
+      key: 'test-proj',
+      name: 'Test Project',
+      path: projectDir,
+      mainWorkspaceId: 'ws-123',
+      seededContextLayer: true,
+      hooksInstalled: 2,
+    });
+
+    await projectAddCommand(projectDir);
+
+    expect(consoleLogSpy).not.toHaveBeenCalledWith(expect.stringContaining('⚠'));
+  });
 });
 
 describe('pan project add --tracker jira (PAN-5152)', () => {
@@ -392,6 +469,43 @@ describe('pan project clone (PAN-3836: clone support)', () => {
     );
     expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('✓ Cloned and registered'));
   });
+
+  it('PAN-6689: prints a ⚠ line for each ciWarning the clone result carries', async () => {
+    mockResolveProjectCreateIntent.mockResolvedValue({
+      mode: 'clone',
+      key: 'orca',
+      name: 'Orca',
+      path: '/home/test/Projects/orca',
+      notices: [],
+      findings: [],
+      isGitRepository: true,
+      wouldClone: true,
+      wouldGitInit: false,
+      willCreateMainWorkspace: false,
+      cloneUrl: 'https://github.com/stablyai/orca.git',
+      provider: 'github',
+      repoSlug: 'stablyai/orca',
+      defaultBranch: 'main',
+      remoteChecked: true,
+      proposedIssuePrefix: 'ORCA',
+      parentDir: '/home/user/Projects',
+      homeDir: '/home/user',
+      gitRoot: null,
+      registeredKeyAtPath: null,
+    });
+
+    mockPerformProjectCreate.mockResolvedValue({
+      key: 'orca',
+      name: 'Orca',
+      path: '/home/test/Projects/orca',
+      mainWorkspaceId: 'ws-123',
+      ciWarnings: ['Project X (o/r) has no CI: GitHub lists no workflow under .github/workflows and its default branch reports no checks.'],
+    });
+
+    await projectCloneCommand('stablyai/orca');
+
+    expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('⚠ Project X (o/r) has no CI'));
+  });
 });
 
 describe('pan project add-target (PAN-1990)', () => {
@@ -490,6 +604,28 @@ describe('pan project finish-setup (PAN-3836 WI-3)', () => {
     expect(mockFinishProjectSetup).toHaveBeenCalledWith(
       expect.objectContaining({ expectedPath: '/somewhere/else' }),
     );
+  });
+
+  it('PAN-6689: prints a ⚠ line after Main workspace: for each ciWarning', async () => {
+    mockGetProjectSync.mockReturnValue({ name: 'Widget', path: '/home/user/Projects/widget' });
+    mockFinishProjectSetup.mockResolvedValue({
+      key: 'widget',
+      name: 'Widget',
+      path: '/home/user/Projects/widget',
+      mainWorkspaceId: 'ws-1',
+      seededContextLayer: false,
+      hooksInstalled: 1,
+      ciWarnings: ['Project X (o/r) has no CI: GitHub lists no workflow under .github/workflows and its default branch reports no checks.'],
+    });
+
+    await projectFinishSetupCommand('widget');
+
+    const mainWorkspaceIdx = consoleLogSpy.mock.calls.findIndex((call: unknown[]) =>
+      typeof call[0] === 'string' && call[0].includes('Main workspace:'));
+    const warningIdx = consoleLogSpy.mock.calls.findIndex((call: unknown[]) =>
+      typeof call[0] === 'string' && call[0].includes('⚠ Project X (o/r) has no CI'));
+    expect(mainWorkspaceIdx).toBeGreaterThanOrEqual(0);
+    expect(warningIdx).toBeGreaterThan(mainWorkspaceIdx);
   });
 });
 
