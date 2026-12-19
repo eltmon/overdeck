@@ -38,8 +38,9 @@ export async function createItemWorktree(workspacePath: string, itemId: string):
   await execFileAsync(
     'git',
     branchExists
+      // git-config-write-ok: an existing local branch; git sets no upstream and rejects --no-track
       ? ['worktree', 'add', path, itemBranch]
-      : ['worktree', 'add', '-b', itemBranch, path, featureBranch],
+      : ['worktree', 'add', '--no-track', '-b', itemBranch, path, featureBranch],
     { cwd: workspacePath },
   );
   return path;

@@ -3220,8 +3220,12 @@ Auto-resume is intentionally suppressible:
   after a network frees rebuilds and starts the work agent. The gate reads the
   daemon's error rather than counting networks: Docker skips subnets that
   overlap host routes, so it refused at 30 bridges while the PAN-3053 patrol
-  still counted one free slot. Nothing evicts another workspace's stopped stack
-  to make room.
+  still counted one free slot. The rebuild itself first brings down one stopped
+  workspace stack of another issue to free a network and retries once
+  (PAN-6752); the refusal reaches the spawn gate only when no such stack exists
+  or Docker still refuses. A rebuild failure after a stack was already brought
+  down keeps its attempt and its cooldown, so retries cannot bring down stack
+  after stack.
 - **Host override on auto-start (PAN-5498):** `pan start <id> --plan auto
   --host` sends `host: true` with the confirmation phrase to start-planning,
   which records `hostOverride: true` on the auto-start consent record. A

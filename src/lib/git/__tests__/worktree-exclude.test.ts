@@ -6,7 +6,7 @@
  * config (GIT_CONFIG_GLOBAL, XDG_CONFIG_HOME).
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -109,6 +109,24 @@ describe('setExcludeBlock in a linked worktree', () => {
     expect(gitCode(wt, 'config', '--worktree', '--get', 'core.excludesFile')).toBe(1);
     expect(existsSync(target.file)).toBe(false);
     expect(git(wt, 'config', '--get', 'extensions.worktreeConfig').trim()).toBe('true');
+  });
+
+  it('never replaces the shared config or config.worktree (PAN-6734)', async () => {
+    const shared = join(main, '.git', 'config');
+    const own = join(main, '.git', 'worktrees', 'wt', 'config.worktree');
+    writeFileSync(own, ''); // the isolation launch creates it empty so its deny holds
+    git(main, 'config', 'extensions.worktreeConfig', 'true');
+    const pins = mkdtempSync(join(scratch, 'pins-'));
+    linkSync(shared, join(pins, 'config'));
+    linkSync(own, join(pins, 'config.worktree'));
+    const same = () => statSync(shared).ino === statSync(join(pins, 'config')).ino
+      && statSync(own).ino === statSync(join(pins, 'config.worktree')).ino;
+
+    const target = await setExcludeBlock(wt, 'sageox', ['/.sageox/']);
+    expect(git(wt, 'config', '--worktree', '--get', 'core.excludesFile').trim()).toBe(target.file);
+    expect(await removeExcludeBlock(wt, 'sageox')).toBe(true);
+    expect(gitCode(wt, 'config', '--worktree', '--get', 'core.excludesFile')).toBe(1);
+    expect(same()).toBe(true);
   });
 
   it('replaces an owner block in place on a second call', async () => {

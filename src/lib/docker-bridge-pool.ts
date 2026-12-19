@@ -13,7 +13,14 @@
  * diagnostic detail on the message; the threshold is taken on the total.
  */
 
+import { execFile } from 'node:child_process';
 import { promises as fsp } from 'fs';
+import { dirname, join } from 'node:path';
+import { promisify } from 'node:util';
+
+import { getOverdeckHome } from './paths.js';
+
+const execFileAsync = promisify(execFile);
 
 /**
  * Usable bridge networks under Docker's built-in default pools
@@ -136,4 +143,152 @@ export function assessBridgePoolPressure(
 /** `myn-feature-* 13, overdeck-feature-* 6, other 5` — empty when nothing to show. */
 export function formatBridgePoolBreakdown(groups: BridgePoolGroup[]): string {
   return groups.map((group) => `${group.label} ${group.count}`).join(', ');
+}
+
+/** PAN-6752: the daemon's own refusal; the only reliable sign the pool is full. */
+export const BRIDGE_POOL_EXHAUSTED_RE = /all predefined address pools have been fully subnetted/i;
+
+export function isBridgePoolExhaustedError(text: string | null | undefined): boolean {
+  return BRIDGE_POOL_EXHAUSTED_RE.test(text ?? '');
+}
+
+/**
+ * FR-7: an error after which a rebuild already brought a stack down. Lives here
+ * so the spawn gate needs no import from the eviction module.
+ */
+export const EVICTION_SPENT_PHRASE = 'Brought down the stopped stack of';
+
+export function isEvictionSpentError(text: string | null | undefined): boolean {
+  return (text ?? '').includes(EVICTION_SPENT_PHRASE);
+}
+
+/** How long a recorded refusal sets the limit. */
+export const BRIDGE_POOL_REFUSAL_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * PAN-6752: Docker skips pool subnets that overlap host routes, so it can refuse
+ * a new network below the pool-derived limit. A refusal records the bridge count
+ * at that moment so every process (patrol, doctor) learns the real limit.
+ */
+export interface BridgePoolRefusal {
+  /** ISO time of the refusal. */
+  at: string;
+  /** Bridge networks on the host right after the refusal: the real limit. */
+  total: number;
+  /** The pool-derived limit (daemon.json or the default) when it was recorded. */
+  poolLimit: number;
+}
+
+export function bridgePoolRefusalPath(): string {
+  return join(getOverdeckHome(), 'cache', 'docker-bridge-pool-refusal.json');
+}
+
+function isPositiveInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0;
+}
+
+/** null when missing, unreadable or malformed (every field checked). */
+export async function readBridgePoolRefusal(path = bridgePoolRefusalPath()): Promise<BridgePoolRefusal | null> {
+  try {
+    const parsed = JSON.parse(await fsp.readFile(path, 'utf-8')) as Partial<BridgePoolRefusal> | null;
+    if (!parsed || typeof parsed !== 'object') return null;
+    const { at, total, poolLimit } = parsed;
+    if (typeof at !== 'string' || !Number.isFinite(Date.parse(at))) return null;
+    if (!isPositiveInteger(total) || !isPositiveInteger(poolLimit)) return null;
+    return { at, total, poolLimit };
+  } catch {
+    return null;
+  }
+}
+
+/** Writes via a temp file + rename; creates the cache dir. */
+export async function writeBridgePoolRefusal(
+  refusal: BridgePoolRefusal,
+  path = bridgePoolRefusalPath(),
+): Promise<void> {
+  await fsp.mkdir(dirname(path), { recursive: true });
+  const tmp = `${path}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    await fsp.writeFile(tmp, `${JSON.stringify(refusal)}\n`, 'utf-8');
+    await fsp.rename(tmp, path);
+  } catch (error) {
+    await fsp.rm(tmp, { force: true }).catch(() => undefined);
+    throw error;
+  }
+}
+
+/** FR-13: removes the record; never throws. */
+export async function deleteBridgePoolRefusal(path = bridgePoolRefusalPath()): Promise<void> {
+  try {
+    await fsp.rm(path, { force: true });
+  } catch {
+    // A record that cannot be removed is ignored once disproven; nothing to do.
+  }
+}
+
+export interface BridgePoolLimit {
+  limit: number;
+  /** Set when the learned limit applies. */
+  refusal?: BridgePoolRefusal;
+  /** The observed count is above refusal.total: the record is wrong (FR-13). */
+  disproven?: boolean;
+}
+
+/** D7: min(poolLimit, refusal.total) while the refusal is valid. */
+export function resolveBridgePoolLimit(input: {
+  poolLimit: number;
+  refusal: BridgePoolRefusal | null;
+  observedTotal: number;
+  nowMs: number;
+}): BridgePoolLimit {
+  const { poolLimit, refusal, observedTotal, nowMs } = input;
+  if (!refusal) return { limit: poolLimit };
+  const at = Date.parse(refusal.at);
+  const valid = Number.isFinite(at)
+    && nowMs - at >= 0 && nowMs - at < BRIDGE_POOL_REFUSAL_TTL_MS
+    && refusal.poolLimit === poolLimit
+    && observedTotal <= refusal.total
+    && refusal.total > 0;
+  if (valid) return { limit: Math.min(poolLimit, refusal.total), refusal };
+  return observedTotal > refusal.total ? { limit: poolLimit, disproven: true } : { limit: poolLimit };
+}
+
+export interface RecordRefusalDeps {
+  listBridgeNetworkNames: () => Promise<string[]>;
+  readPools: () => Promise<unknown[] | null>;
+  write: (refusal: BridgePoolRefusal) => Promise<void>;
+  now: () => number;
+}
+
+async function listHostBridgeNetworkNames(): Promise<string[]> {
+  const { stdout } = await execFileAsync(
+    'docker',
+    ['network', 'ls', '--filter', 'driver=bridge', '--format', '{{.Name}}'],
+    { timeout: 10_000, encoding: 'utf8' },
+  );
+  return parseBridgeNetworkNames(stdout);
+}
+
+/** FR-2: count bridge networks and record the refusal. Never throws. */
+export async function recordBridgePoolRefusal(
+  deps: Partial<RecordRefusalDeps> = {},
+): Promise<BridgePoolRefusal | null> {
+  const listNames = deps.listBridgeNetworkNames ?? listHostBridgeNetworkNames;
+  const readPools = deps.readPools ?? readDockerDaemonPools;
+  const write = deps.write ?? ((refusal: BridgePoolRefusal) => writeBridgePoolRefusal(refusal));
+  const now = deps.now ?? Date.now;
+  try {
+    const [names, pools] = await Promise.all([listNames(), readPools()]);
+    const total = names.length;
+    if (total <= 0) return null;
+    const refusal: BridgePoolRefusal = {
+      at: new Date(now()).toISOString(),
+      total,
+      poolLimit: bridgePoolLimitFromPools(pools) ?? DEFAULT_DOCKER_BRIDGE_POOL_LIMIT,
+    };
+    await write(refusal);
+    return refusal;
+  } catch {
+    return null;
+  }
 }

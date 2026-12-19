@@ -25,6 +25,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
+import { editGitConfig } from '../git/config-in-place.js';
 import { readDeftSnapshot, writeDeftSnapshot } from './install-snapshot.js';
 
 const execFileAsync = promisify(execFile);
@@ -142,7 +143,8 @@ export async function withDeftInstallLifted<T>(
   }
   let liftedEnv: NodeJS.ProcessEnv | undefined;
   if (env) liftedEnv = withGitConfigEntry(env, 'core.hooksPath', await hooksPathWithoutWorktreeConfig(worktree, env));
-  else await gitSucceeds(worktree, ['config', '--worktree', '--unset', 'core.hooksPath']);
+  // In place (PAN-6734): a rename would detach a running agent sandbox's read-only mount.
+  else await editGitConfig(worktree, [{ op: 'unset', key: 'core.hooksPath' }], { scope: 'worktree' }).catch(() => false);
 
   try {
     return await fn(liftedEnv);
@@ -171,7 +173,7 @@ export async function withDeftInstallLifted<T>(
       await writeFile(join(worktree, entry.path), bytes);
       await git(worktree, ['update-index', '--skip-worktree', '--', entry.path], env);
     }
-    if (!env) await git(worktree, ['config', '--worktree', 'core.hooksPath', '.githooks']);
+    if (!env) await editGitConfig(worktree, [{ op: 'set', key: 'core.hooksPath', value: '.githooks' }], { scope: 'worktree' });
     if (conflicts.size > 0) snapshot.liftConflicts = [...conflicts].sort();
     else delete snapshot.liftConflicts;
     await writeDeftSnapshot(worktree, snapshot);

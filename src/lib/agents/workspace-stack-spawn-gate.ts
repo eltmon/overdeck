@@ -5,7 +5,12 @@ import { recordDockerContainerLifecycleSnapshot } from '../docker-stats.js';
 import { collectDockerContainerLifecycleSnapshot, getWorkspaceStackHealth, type DockerContainerLifecycle } from '../workspace/stack-health.js';
 import { ensureUiContainersRunning, restoreReclaimedStackForSpawn } from '../workspace/stack-restore.js';
 import { resolveIssueStackDiskHold } from '../workspace/disk-cost.js';
-import { DOCKER_DAEMON_JSON_PATH } from '../docker-bridge-pool.js';
+import {
+  DOCKER_DAEMON_JSON_PATH,
+  EVICTION_SPENT_PHRASE,
+  isBridgePoolExhaustedError,
+  isEvictionSpentError,
+} from '../docker-bridge-pool.js';
 import { getPrFacts } from '../cloister/pr-facts.js';
 import { wipeVolumesHint } from '../cloister/deferred-verification.js';
 import type { Role } from './role.js';
@@ -93,10 +98,13 @@ function summarizeRebuildError(error: string): string {
  * PAN-6748: Docker refused the stack's network because its bridge pool is
  * full. Only the daemon knows: subnets that overlap host routes are skipped,
  * so a host refused at 30 networks while the PAN-3053 count said one was free.
+ * PAN-6752: the rebuild itself first brings down one stopped workspace stack
+ * (`isBridgePoolExhaustedError` is shared with it), so a refusal that reaches
+ * this gate means it found none to bring down, or Docker still refused.
  */
-const BRIDGE_POOL_EXHAUSTED_RE = /all predefined address pools have been fully subnetted/i;
-const BRIDGE_POOL_FIX = 'Docker\'s bridge network pool is full: free a network by bringing down an idle workspace stack '
-  + `('docker compose -p <project> down'), or add default-address-pools to ${DOCKER_DAEMON_JSON_PATH} and restart Docker (see 'pan doctor').`;
+const BRIDGE_POOL_FIX = 'Docker\'s bridge network pool is full and the rebuild found no stopped workspace stack to bring down: '
+  + 'bring down an idle workspace stack (\'docker compose -p <project> down\'), or add default-address-pools to '
+  + `${DOCKER_DAEMON_JSON_PATH} and restart Docker (see 'pan doctor').`;
 
 /**
  * Spawn a role-based Overdeck run. Work delegates to the existing work-agent
@@ -301,7 +309,12 @@ export async function assertWorkspaceStackHealthyForSpawn(
 
   console.warn(`[agents] Workspace stack rebuild failed for ${normalizedIssue}: ${result.error}`);
   record.lastRebuildError = summarizeRebuildError(result.error ?? 'unknown error');
-  if (BRIDGE_POOL_EXHAUSTED_RE.test(result.error ?? '')) {
+  if (isEvictionSpentError(result.error)) {
+    // PAN-6752: this rebuild already brought another issue's stack down. Keep
+    // the attempt and its cooldown, so retries cannot bring down stack after stack.
+    const spent = (result.error ?? '').split('\n').find((line) => line.includes(EVICTION_SPENT_PHRASE))?.trim();
+    if (spent) record.lastRebuildError = `${record.lastRebuildError}. ${spent}`;
+  } else if (isBridgePoolExhaustedError(result.error)) {
     // PAN-6748: the stack is not broken; the host is out of networks. Give the
     // attempt back and skip the cooldown, so the first retry after a network
     // frees rebuilds instead of finding the three attempts spent.

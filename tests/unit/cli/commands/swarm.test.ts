@@ -821,6 +821,11 @@ describe('pan swarm reset (PAN-2214)', () => {
         }
         return { stdout: '' };
       }),
+      // PAN-6734: recorded in gitCalls so ordering assertions see the delete.
+      deleteLocalBranch: vi.fn(async (_repo: string, branch: string) => {
+        gitCalls.push(`delete-branch ${JSON.stringify(branch)}`);
+        return 'deleted' as const;
+      }),
       console: { log: vi.fn(), error: vi.fn() },
     };
     return Object.assign(deps as unknown as SwarmResetCommandDeps, { gitCalls });
@@ -844,7 +849,7 @@ describe('pan swarm reset (PAN-2214)', () => {
     expect(result.ok).toBe(true);
     const pushIndex = deps.gitCalls.findIndex(cmd => cmd === 'git push origin "feature/pan-2203-slot-1"');
     const removeIndex = deps.gitCalls.findIndex(cmd => cmd.startsWith('git worktree remove'));
-    const deleteIndex = deps.gitCalls.findIndex(cmd => cmd.startsWith('git branch -D'));
+    const deleteIndex = deps.gitCalls.findIndex(cmd => cmd.startsWith('delete-branch'));
     expect(pushIndex).toBeGreaterThanOrEqual(0);
     expect(removeIndex).toBeGreaterThan(pushIndex);
     expect(deleteIndex).toBeGreaterThan(pushIndex);
@@ -908,8 +913,8 @@ describe('pan swarm reset (PAN-2214)', () => {
     expect(deps.runGitCommand).toHaveBeenCalledWith('git worktree prune', '/repo/api');
     // …both merged slot branches are deleted without a push, the slot
     // directory is removed, and slot state is cleared through the writer.
-    expect(deps.runGitCommand).toHaveBeenCalledWith('git branch -D "feature/pan-2203-slot-2"', '/repo/fe');
-    expect(deps.runGitCommand).toHaveBeenCalledWith('git branch -D "feature/pan-2203-slot-2"', '/repo/api');
+    expect(deps.deleteLocalBranch).toHaveBeenCalledWith('/repo/fe', 'feature/pan-2203-slot-2');
+    expect(deps.deleteLocalBranch).toHaveBeenCalledWith('/repo/api', 'feature/pan-2203-slot-2');
     expect(deps.gitCalls.some(cmd => cmd.startsWith('git push'))).toBe(false);
     expect(deps.removeDirectory).toHaveBeenCalledWith(slotWorkspace);
     expect(deps.clearAllSlotAssignments).toHaveBeenCalledWith('/repo/workspaces/feature-pan-2203', 'PAN-2203');
@@ -968,7 +973,7 @@ describe('pan swarm reset (PAN-2214)', () => {
     expect(loggedText(deps)).toContain('feature/pan-2203-slot-1');
     expect(loggedText(deps)).toContain('Nothing was deleted');
     expect(deps.gitCalls.some(cmd => cmd.startsWith('git worktree remove'))).toBe(false);
-    expect(deps.gitCalls.some(cmd => cmd.startsWith('git branch -D'))).toBe(false);
+    expect(deps.gitCalls.some(cmd => cmd.startsWith('delete-branch'))).toBe(false);
     expect(deps.clearAllSlotAssignments).not.toHaveBeenCalled();
     // PAN-3694: an aborted reset must preserve the superseded-attempt history —
     // clearing it is only valid once every slot workspace/branch removal succeeded.
@@ -984,7 +989,7 @@ describe('pan swarm reset (PAN-2214)', () => {
     const result = await swarmResetCommand('PAN-2203', { force: true }, deps);
 
     expect(result.ok).toBe(true);
-    expect(deps.gitCalls.some(cmd => cmd === 'git branch -D "feature/pan-2203-slot-1"')).toBe(true);
+    expect(deps.gitCalls.some(cmd => cmd === 'delete-branch "feature/pan-2203-slot-1"')).toBe(true);
   });
 
   it('clears slot assignments, the failed-merge block, and stops lingering slot agent rows', async () => {
@@ -1075,14 +1080,14 @@ describe('pan swarm reset (PAN-2214)', () => {
     const clean = makeResetDeps({ slotBranches: {}, worktreeSlotPaths: [] });
     await expect(swarmResetCommand('PAN-2203', {}, clean)).resolves.toEqual({ ok: true });
     expect(clean.gitCalls.some(cmd => cmd.startsWith('git push'))).toBe(false);
-    expect(clean.gitCalls.some(cmd => cmd.startsWith('git branch -D'))).toBe(false);
+    expect(clean.gitCalls.some(cmd => cmd.startsWith('delete-branch'))).toBe(false);
     expect(clean.removeAgent).not.toHaveBeenCalled();
     expect(loggedText(clean)).toContain('retired no dead slot agent records');
 
     const merged = makeResetDeps({ slotBranches: { 'feature/pan-2203-slot-1': '0' } });
     await expect(swarmResetCommand('PAN-2203', {}, merged)).resolves.toEqual({ ok: true });
     expect(merged.gitCalls.some(cmd => cmd.startsWith('git push'))).toBe(false);
-    expect(merged.gitCalls.some(cmd => cmd === 'git branch -D "feature/pan-2203-slot-1"')).toBe(true);
+    expect(merged.gitCalls.some(cmd => cmd === 'delete-branch "feature/pan-2203-slot-1"')).toBe(true);
   });
 
   it('a stale slot directory removal failure is a controlled reset failure and clears no state (PAN-3717)', async () => {

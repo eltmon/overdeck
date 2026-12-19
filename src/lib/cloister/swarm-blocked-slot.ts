@@ -140,7 +140,7 @@ export async function archiveBlockedSwarmSlot(
     const nestedPath = relative(slotWorkspace, root.dir);
     const archivedRoot = nestedPath ? resolve(archivedWorktree, nestedPath) : archivedWorktree;
     await execFileAsync('git', ['worktree', 'repair', archivedRoot], { cwd: baseRoot.dir });
-    await execFileAsync('git', ['branch', archivedBranch, branch], { cwd: baseRoot.dir });
+    await execFileAsync('git', ['branch', '--no-track', archivedBranch, branch], { cwd: baseRoot.dir });
     await execFileAsync('git', ['switch', archivedBranch], { cwd: archivedRoot });
   }
 

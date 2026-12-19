@@ -14,6 +14,13 @@ const mocks = vi.hoisted(() => ({
   isDeaconGloballyPaused: vi.fn(() => false),
 }));
 
+// PAN-6734: archiving a failed slot renames its branch through renameLocalBranch (real git);
+// these fixtures have no repository.
+vi.mock('../../../../src/lib/git/branch-delete.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../../src/lib/git/branch-delete.js')>(),
+  renameLocalBranch: vi.fn(async () => undefined),
+}));
+
 vi.mock('../../../../src/lib/pan-dir/auto-commit.js', () => ({
   queueAutoCommit: vi.fn(),
   flushAutoCommits: vi.fn(() => Effect.succeed({ committed: false, reason: 'no pending' })),

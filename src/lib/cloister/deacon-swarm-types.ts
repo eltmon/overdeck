@@ -1,4 +1,5 @@
 import type { AgentRuntimeSnapshot } from '@overdeck/contracts';
+import type { BranchDeleteOutcome } from '../git/branch-delete.js';
 import type { SpawnRunOptions } from '../agents/spawn-prep.js';
 import type { SlotMergeResult } from '../agents/slot-merge.js';
 import type { SlotReconcileResult } from './swarm-slot-reconcile.js';
@@ -67,6 +68,11 @@ export interface CoordinateSwarmSlotsDeps {
   recordSlotAssignment: (workspacePath: string, issueId: string, assignment: SlotAssignment) => Promise<void>;
   clearSlotAssignment: (workspacePath: string, issueId: string, slotIndex: number, itemId?: string) => Promise<void>;
   runGitCommand: (command: string, cwd: string) => Promise<unknown>;
+  /**
+   * PAN-6734: force-delete a local slot branch without replacing the repository's config file.
+   * Optional; the default is `deleteLocalBranch(repo, branch, { force: true })`.
+   */
+  deleteLocalBranch?: (repo: string, branch: string) => Promise<BranchDeleteOutcome>;
   /**
    * PAN-3900: tear down a slot workspace's Docker stack and networks before
    * its worktree is removed (`<issue>-slot-<n>`, lowercase). Optional so unit
