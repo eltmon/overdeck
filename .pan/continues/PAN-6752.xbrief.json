@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6752",
   "created": "2026-12-19T02:50:31.748Z",
-  "updated": "2026-12-19T03:42:47.023Z",
+  "updated": "2026-12-19T03:42:51.091Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -198,6 +198,11 @@
     "spawn-gate-shared-refusal.ac4": {
       "status": "completed",
       "doneAt": "2026-12-19T03:42:47.022Z"
+    },
+    "docs-eviction": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6752",
+      "claimedAt": "2026-12-19T03:42:51.091Z"
     }
   }
 }
