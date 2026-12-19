@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6752",
   "created": "2026-12-19T02:50:31.748Z",
-  "updated": "2026-12-19T03:38:51.028Z",
+  "updated": "2026-12-19T03:38:56.967Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -176,6 +176,11 @@
     "workspace-up-evicted-hint.ac2": {
       "status": "completed",
       "doneAt": "2026-12-19T03:38:51.028Z"
+    },
+    "spawn-gate-shared-refusal": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6752",
+      "claimedAt": "2026-12-19T03:38:56.967Z"
     }
   }
 }
