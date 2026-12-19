@@ -14,6 +14,7 @@ pan open ~/Projects/my-app/docs          # reveal a folder in the Files dock
 pan open src/server.ts:120               # open a file at line 120
 pan open src/server.ts:120:8             # ... at line 120, column 8
 pan open README.md --line 10             # same as README.md:10
+pan open src/server.ts:120 --link        # print a portable link to line 120
 pan open PAN-123                         # open an issue's feature workspace
 pan open . --editor                      # open in the first editor found on PATH
 pan open . --editor zed                  # open in a named editor
@@ -31,6 +32,7 @@ The target can be:
 | `-e, --editor [editor]` | Open in an external editor instead of the dashboard: the named editor (`cursor`, `vscode`, `zed`, `file-manager`, …), or the first editor on PATH when you give no name. Line and column are ignored. |
 | `--line <n>`, `--column <n>` | Open a file at this position. |
 | `--new-tab` | Open a new browser tab instead of using a dashboard tab that is already open. |
+| `--link` | Print a [portable link](#portable-links) to the file or folder instead of opening it. It never contacts the dashboard, and can't be combined with `--editor`, `--new-tab` or an issue id. |
 
 Before PAN-5349, `pan open <issue>` opened the issue's workspace in an editor. That is now `pan open <issue> --editor`.
 
@@ -43,6 +45,27 @@ When a dashboard tab opens the path, `pan open` prints `Opened <path> in <projec
 ### The `/open` link
 
 `<dashboard>/open?path=<absolute path>[&line=<n>&column=<n>]` opens the same thing in the tab that loads it, then moves that tab to the project's deck. `pan open` builds this link for you (`pan open --new-tab` always uses it). The dashboard address comes from `OVERDECK_DASHBOARD_URL`, or `http://localhost:3011` by default.
+
+### Portable links
+
+The `/open?path=` link names a folder on one disk, so it only works on the machine that made it. A portable link names a repository and a path inside it instead, so a link in a shared doc or architecture map opens the same file in each reader's own Overdeck, wherever their checkout lives:
+
+```
+http://localhost:3011/open?repo=github.com%2Facme%2Fwidget&path=src%2Fserver.ts&line=120&ref=<commit>
+```
+
+`repo` is the repository's origin without the scheme, user name, port or `.git` (`github.com/acme/widget`), `path` is relative to the repository's top folder (left out for the top folder itself), and `ref` is the commit the link was made at. Make one with `pan open <file>[:line] --link`, or with **Copy link** (the link icon) in a code tab's header.
+
+When a dashboard opens a portable link, it looks for a checkout whose `origin` remote is that repository: first each registered project's own checkout, in registry order, then each of those projects' feature workspaces in name order. The first one that holds the path opens it. If the file has changed since the link's commit, the dashboard warns `This file is at <commit>; the link was made at <commit>, and the file has changed since.` If this checkout doesn't have the commit, it warns `The link was made at <commit>, which this checkout doesn't have. Showing the file at <commit>.` A link to a file that is unchanged opens without a warning, even if newer commits exist.
+
+When the link can't open:
+
+- **No checkout of the repository.** A dialog asks **Open this repository?** **Clone and add as a project** opens the add-project dialog with the repository's HTTPS clone URL filled in (you can change it, for example to an SSH URL), and opens the link once the project is added. **Open on GitHub** (or GitLab, or the repository's host) opens the file on its website instead. Nothing is cloned without your click.
+- **The repository is here but the path isn't.** An error toast says `<path> isn't in <project> on this machine`, with an **Open on GitHub** action.
+
+`pan open --link` and **Copy link** still give a link when other checkouts may not see the same thing, with a warning: for a file that isn't committed (it opens only where the file exists), and for a commit that isn't on any remote branch (other checkouts may not have it). A file in a repository with no `origin`, or whose origin is a local folder, has no portable link.
+
+Every portable link starts with `http://localhost:3011`, the default dashboard address, so it is the same on every machine. A reader whose dashboard runs on another address must change the start of the link. [PAN-6707](https://github.com/eltmon/overdeck/issues/6707) tracks a stable public entry point.
 
 ### Paths Overdeck cannot open
 
