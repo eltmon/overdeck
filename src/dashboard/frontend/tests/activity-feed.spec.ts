@@ -100,6 +100,17 @@ const QUESTION_AGENT = {
   },
 };
 
+/** PAN-6848: the top bar counts these, so the feed has to list them. */
+const FLYWHEEL = {
+  lastTick: {
+    tickNumber: 12, createdAt: at(6), needsYou: '',
+    needsYouItems: [
+      { text: 'PAN-6344 needs a decision: keep the nested route scanner in its own module, or fold it into the no-loss matrix test' },
+      { text: 'Renew the Apple developer agreement <https://developer.apple.com/account>' },
+    ],
+  },
+};
+
 async function installFixtures(page: Page, { dark, sidebar }: { dark: boolean; sidebar: boolean }): Promise<void> {
   const snapshot = {
     sequence: 1, timestamp: NOW.toISOString(), specialists: [], backendPanes: [], derivedIssueStates: [{ issueId: 'PAN-6703', state: 'planned' }], agents: [QUESTION_AGENT],
@@ -133,6 +144,7 @@ async function installFixtures(page: Page, { dark, sidebar }: { dark: boolean; s
       case '/api/session-trees': return route.fulfill({ json: { trees: [] } });
       case '/api/settings': return route.fulfill({ json: { ui: {}, models: {} } });
       case '/api/pipeline/membership': return route.fulfill({ json: {} });
+      case '/api/flywheel/status': return route.fulfill({ json: FLYWHEEL });
       case '/api/orders': return route.fulfill({ json: { books: [] } });
       case '/api/conversations/pending-input': return route.fulfill({ json: [] });
       case '/api/agent-requests': return route.fulfill({ json: { requests: [{ id: 'req-1', kind: 'secret', agentId: 'agent-pan-6653', agentKind: 'agent', issueId: 'PAN-6653', label: 'PAN-6653', name: 'OPENAI_API_KEY', prompt: 'Needed to run the embeddings test', createdAt: at(2), expiresAt: at(-28) }] } });
@@ -191,6 +203,8 @@ test('a decision link lands on the Feed although Diagnostics is the stored view'
     await page.goto(`${baseUrl}/activity?view=feed`);
     await expect(page.getByTestId('activity-stream-feed')).toHaveAttribute('aria-pressed', 'true', { timeout: 60_000 });
     await expect(page.getByRole('region', { name: 'Needs you' })).toContainText('OPENAI_API_KEY');
+    await expect(page.getByTestId('needs-you-flywheel-row')).toHaveCount(2);
+    await expect(page.getByTestId('needs-you-flywheel-row').first().getByTestId('feed-row-title')).toHaveText('Flywheel request');
   } finally {
     await closeContextQuietly(context);
   }

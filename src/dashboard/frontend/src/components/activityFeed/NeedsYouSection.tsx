@@ -123,7 +123,8 @@ function NeedsYouIssueRow({ row, now }: { row: FeedIssueRow; now: Date }) {
 function CountedFeedRow({ item, now }: { item: CountedItem; now: Date }) {
   const issueTitle = useIssueTitle(item.issueId);
   const flywheel = item.kind === 'flywheel';
-  const title = issueTitle ?? (item.issueId ? item.ask : item.title);
+  // A title is cut to fit its line, so a request is never the title: it has to be read in full.
+  const title = issueTitle ?? (flywheel ? 'Flywheel request' : item.issueId ? item.ask : item.title);
   return (
     <FeedRow
       testId={flywheel ? 'needs-you-flywheel-row' : `needs-you-row-${item.issueId ?? item.key}`}
@@ -133,7 +134,7 @@ function CountedFeedRow({ item, now }: { item: CountedItem; now: Date }) {
       at={item.since ?? ''}
       now={now}
       summary={title === item.ask ? undefined : item.ask}
-      note={flywheel && item.issueId && <span>Flywheel request</span>}
+      note={flywheel && issueTitle && <span>Flywheel request</span>}
       onOpen={item.open}
       actions={
         <>
