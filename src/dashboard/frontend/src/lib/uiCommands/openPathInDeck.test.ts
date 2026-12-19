@@ -3,7 +3,7 @@ import type { UiOpenResolution } from '@overdeck/contracts'
 
 const openCodePane = vi.fn()
 vi.mock('../../components/explorer/openCodePane', () => ({ openCodePane: (...args: unknown[]) => openCodePane(...args) }))
-vi.mock('sonner', () => ({ toast: vi.fn() }))
+vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { warning: vi.fn() }) }))
 
 import { toast } from 'sonner'
 import { useActiveDock, type ActiveDock } from '../../components/dock/activeDock'
@@ -118,5 +118,19 @@ describe('openPathInDeck', () => {
     )
     expect(setRootOverride).not.toHaveBeenCalled()
     expect(openDock).toHaveBeenCalledWith('overdeck', { tab: 'files', reveal: { rootId: 'project:od-registry', path: 'docs' } })
+  })
+
+  it('warns with the ref notice text when the link was made at a different version (PAN-6657)', () => {
+    const local = '0123456789abcdef0123456789abcdef01234567'
+    openPathInDeck(
+      { projectKey: 'demo', deckKey: 'demo', rootId: 'project:demo', relPath: 'a.ts', kind: 'file', refNotice: { linkRef: 'main', localCommit: local, state: 'changed' } },
+      navigation,
+    )
+    expect(toast.warning).toHaveBeenCalledWith('This file is at 0123456; the link was made at main, and the file has changed since.')
+  })
+
+  it('shows no warning without a ref notice', () => {
+    openPathInDeck(dir('docs'), navigation)
+    expect(toast.warning).not.toHaveBeenCalled()
   })
 })
