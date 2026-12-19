@@ -9,7 +9,7 @@ import { buildPiFamilyCommand, provisionPiFamilyModel } from './launcher-pi-comm
 import { shellQuoteModelId } from './model-validation.js';
 import { colorFgBgForTheme, getUiThemeSync } from './ui-theme.js';
 import { getOverdeckHome, packageRoot } from './paths.js';
-import { buildConversationShimLines, buildGitGuardLines, type GitGuardMode } from './launcher-git-guard.js';
+import { buildConversationShimLines, buildGitGuardLines, guardFirstPathLines, type GitGuardMode } from './launcher-git-guard.js';
 import { resolveCommitTrailerOptOut } from './projects/commit-trailers.js';
 import type { LauncherIdentity } from './launcher-identity.js';
 import { buildCodexCommand, type CodexNativeEndpointOption } from './launcher-codex-command.js';
@@ -480,6 +480,9 @@ export function generateLauncherScript(config: LauncherConfig): string {
       lines.push(`unset ${keysToUnset.join(' ')}`);
     }
   }
+
+  // PAN-6874: keep this after every PATH change above, so `git` and `gh` are always the shims.
+  lines.push(...guardFirstPathLines(config.spawnMode === 'conversation' ? { conversationId: config.ghShim?.id } : { agentId: config.overdeckEnv?.agentId }));
 
   // Trap HUP
   if (config.trapHup) {

@@ -1044,6 +1044,14 @@ describe('generateLauncherScript', () => {
       cd -- '/workspace/project'
       export ANTHROPIC_BASE_URL="http://proxy"
       export CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1
+      IFS=':' read -r -a _overdeck_path_segments <<< "$PATH"
+      _overdeck_kept_path=()
+      for _overdeck_path_segment in "\${_overdeck_path_segments[@]}"; do
+        [[ "$_overdeck_path_segment" == */git-guard ]] || _overdeck_kept_path+=("$_overdeck_path_segment")
+      done
+      PATH="$(IFS=':'; echo "\${_overdeck_kept_path[*]}")"
+      unset _overdeck_path_segments _overdeck_kept_path _overdeck_path_segment
+      export PATH="<OVERDECK_HOME>/agents/plan-abc/git-guard:$PATH"
       trap '' HUP
       prompt=$(cat '/tmp/init-prompt.txt')
       echo "[launcher] Claude starting at $(date)" >> '/tmp/pan-launcher-debug.log'
@@ -1739,6 +1747,14 @@ describe('generateLauncherScript', () => {
       export ANTHROPIC_BASE_URL="http://proxy"
       export CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1
       export CAVEMAN_DEFAULT_MODE="active"
+      IFS=':' read -r -a _overdeck_path_segments <<< "$PATH"
+      _overdeck_kept_path=()
+      for _overdeck_path_segment in "\${_overdeck_path_segments[@]}"; do
+        [[ "$_overdeck_path_segment" == */git-guard ]] || _overdeck_kept_path+=("$_overdeck_path_segment")
+      done
+      PATH="$(IFS=':'; echo "\${_overdeck_kept_path[*]}")"
+      unset _overdeck_path_segments _overdeck_kept_path _overdeck_path_segment
+      export PATH="<OVERDECK_HOME>/agents/spec-123/git-guard:$PATH"
       prompt=$(cat '/tmp/prompt.md')
       set -m
       claude \${PAN_SKILL_SETTINGS:+--settings "$PAN_SKILL_SETTINGS"} \${PAN_SKILL_PLUGIN_DIR:+--plugin-dir "$PAN_SKILL_PLUGIN_DIR"} --dangerously-skip-permissions --permission-mode bypassPermissions --session-id 'sess-abc' --model 'claude-sonnet-4-6' "$prompt"

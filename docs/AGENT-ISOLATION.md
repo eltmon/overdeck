@@ -440,6 +440,8 @@ agents run without the shims, because the guard directory is a path on the spawn
 `gitGuardMode` is required there too (PAN-6872). `spawnRun` states the mode of a first launch; every relaunch path
 asks `relaunchGitGuardMode` (`src/lib/agents/worker/git-guard-mode.ts`), which reads `readOnly` from `worker.json` and
 answers `read-only` for a worker whose facts it cannot read.
+The launcher puts the guard directory first on `PATH` after its last `PATH` change (`guardFirstPathLines`, PAN-6874),
+ahead of the harness binary's directory and the sandbox binaries. A new line that changes `PATH` goes before that call.
 After the grant-label and destructive refusals, and before the ledger line, it refuses two kinds of polling with
 exit 1. A refused call never reaches GitHub and is not counted.
 
