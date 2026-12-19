@@ -48,11 +48,11 @@ function setEntries(env: NodeJS.ProcessEnv, base: number, entries: GitConfigEntr
   env.GIT_CONFIG_COUNT = String(base + entries.length);
 }
 
-/** A copy of `env` with `SUBMODULE_GUARD_ENTRIES` added, for a process the whole guard is not applied to. */
-export function withSubmoduleGuard(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  const guarded = { ...env };
-  setEntries(guarded, baseCount(env), SUBMODULE_GUARD_ENTRIES);
-  return guarded;
+/** A copy of `env` with `entries` added after its config entries. Each outranks every config file. */
+export function withGitConfigEntries(env: NodeJS.ProcessEnv, entries: GitConfigEntries): NodeJS.ProcessEnv {
+  const next = { ...env };
+  setEntries(next, baseCount(env), entries);
+  return next;
 }
 
 /**

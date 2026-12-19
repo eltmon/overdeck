@@ -28,6 +28,7 @@ import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
 import { getOverdeckHome } from '../paths.js';
+import { registeredCommonDir } from './host-git-dir.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -194,7 +195,8 @@ export interface GitConfigFiles {
 export async function gitConfigFiles(root: string, env?: NodeJS.ProcessEnv): Promise<GitConfigFiles> {
   const { stdout } = await execFileAsync('git', ['rev-parse', '--git-dir', '--git-common-dir'], { cwd: root, ...(env ? { env } : {}) });
   const [gitDir = '', commonDir = ''] = stdout.split('\n').map((line) => line.trim());
-  return { local: join(resolve(root, commonDir), 'config'), worktree: join(resolve(root, gitDir), 'config.worktree') };
+  // PAN-6860: under a trusted environment git names the folder Overdeck made, not the registered git dir.
+  return { local: join(await registeredCommonDir(resolve(root, commonDir)), 'config'), worktree: join(resolve(root, gitDir), 'config.worktree') };
 }
 
 export interface EditGitConfigOptions extends ConfigInPlaceOptions {

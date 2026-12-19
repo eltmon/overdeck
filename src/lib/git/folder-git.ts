@@ -13,12 +13,9 @@
  * the way `trustedGitEnv` does it. Nothing in the folder can change which repository git uses.
  *
  * Not every harness's sandbox keeps an agent from adding a record, or from writing its own (Codex cannot
- * deny a path inside a writable folder). Two files of a record decide which git config applies:
- * - `commondir` names the shared git dir, whose `config` and `info/attributes` git reads. `GIT_COMMON_DIR` is
- *   set to the registered one, so git takes them from there whatever the file says. (Refs still follow the
- *   file in git 2.43.0. They run no command.)
- * - `config.worktree` adds settings, and no variable replaces it. A record is used only while that file holds
- *   nothing but the settings Overdeck and `git sparse-checkout` write (`SAFE_SETTINGS`).
+ * deny a path inside a writable folder). `pinnedGitEnv` (`host-git-dir.ts`) therefore tells git the shared
+ * git dir and the few settings a record may add, so git opens neither its `config.worktree` nor, for config
+ * and attributes, its `commondir`. (Refs still follow `commondir` in git 2.43.0. They run no command.)
  * A folder that two records name is refused. Hooks and fsmonitor are off in the pinned environment.
  *
  * - `recorded`: the folder is in a registered checkout or in a worktree one records. Git runs pinned.
@@ -35,10 +32,10 @@ import { dirname, join, resolve } from 'node:path';
 
 import { parse as parseYaml } from 'yaml';
 
-import { applyGitRepoExecGuard } from '../git-repo-exec-guard.js';
 import { getOverdeckHome } from '../paths.js';
 import { canonicalPathAsync } from '../projects/path-containment.js';
 import { findGitToplevel, readGitDirs } from './git-dir-fs.js';
+import { pinnedGitEnv } from './host-git-dir.js';
 
 export type FolderGit =
   | { readonly kind: 'recorded'; /** The top of the worktree. */ readonly top: string; readonly env: NodeJS.ProcessEnv }
@@ -129,19 +126,6 @@ async function readRecordPath(file: string): Promise<string | null> {
   return text === '' ? null : resolve(dirname(file), text);
 }
 
-/**
- * The lines a record's `config.worktree` may hold: whole lines in the one form git writes them, with no
- * quote, comment or backslash, so there is nothing to parse differently from git. Anything else is refused.
- */
-const SAFE_SETTINGS = /^(?:\[core\]|\[index\]|\t(?:excludesFile|hooksPath|sparseCheckout|sparseCheckoutCone|sparse) = [^\\"#;\r\n]*|)$/i;
-
-/** Throws when the record at `record` adds a git setting that is not a known safe one. */
-async function assertSafeRecordSettings(record: string): Promise<void> {
-  const file = join(record, 'config.worktree');
-  const unsafe = (await readRecordFile(file)).split('\n').find((line) => !SAFE_SETTINGS.test(line));
-  if (unsafe !== undefined) throw new Error(`${file} holds a setting Overdeck does not write there`);
-}
-
 /** Worktree folder -> its records, per shared git dir, read again when its `worktrees/` changed. */
 const recordCache = new Map<string, { mtimeMs: number; records: Map<string, Set<string>> }>();
 
@@ -167,7 +151,7 @@ async function worktreeRecords(commonDir: string, reread: boolean): Promise<Map<
 
 /**
  * The git dir a registered checkout records for the linked worktree at `folder` (a real path), or null.
- * Throws when two records name it, or when its record adds an unknown setting: an agent may have made it.
+ * Throws when two records name it: an agent may have made one.
  */
 async function recordedGitDir(folder: string, registry: Registry, reread: boolean): Promise<PinnedGitDirs | null> {
   const found: PinnedGitDirs[] = [];
@@ -180,9 +164,7 @@ async function recordedGitDir(folder: string, registry: Registry, reread: boolea
     }
   }
   if (found.length > 1) throw new Error(`${found.map((record) => record.gitDir).join(' and ')} both record ${folder}`);
-  if (found.length === 0) return null;
-  await assertSafeRecordSettings(found[0]!.gitDir);
-  return found[0]!;
+  return found[0] ?? null;
 }
 
 /** Whether `path` exists; a path that cannot be looked at counts as one. */
@@ -202,16 +184,8 @@ async function gitMightStopAt(folder: string): Promise<boolean> {
   return Boolean(commondir || (objects && refs));
 }
 
-/** Variables that would point git at another repository, index or object store than the pinned one. */
-const LOCATION_VARS = ['GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_COMMON_DIR', 'GIT_NAMESPACE', 'GIT_PREFIX'];
-
-function pinned(top: string, { gitDir, commonDir }: PinnedGitDirs): FolderGit {
-  const env: NodeJS.ProcessEnv = { ...process.env, GIT_DIR: gitDir, GIT_WORK_TREE: top };
-  applyGitRepoExecGuard(env);
-  for (const name of LOCATION_VARS) delete env[name];
-  // Set, not checked: git would otherwise read `<gitDir>/commondir`, which an agent may have written.
-  if (commonDir !== gitDir) env.GIT_COMMON_DIR = commonDir;
-  return { kind: 'recorded', top, env };
+async function pinned(top: string, { gitDir, commonDir }: PinnedGitDirs): Promise<FolderGit> {
+  return { kind: 'recorded', top, env: await pinnedGitEnv({ gitDir, commonDir, workTree: top }) };
 }
 
 async function climb(start: string, registry: Registry, reread: boolean): Promise<FolderGit> {

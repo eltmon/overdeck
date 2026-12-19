@@ -16,6 +16,10 @@
  * PAN-6747: `GIT_DIR` does not reach a repository nested in the workspace repository, so one the
  * registered checkout does not have is refused too, and the submodule guard is always added.
  *
+ * PAN-6860: the worktree record is not trusted to add settings either. `GIT_COMMON_DIR` names a folder
+ * Overdeck makes (`host-git-dir.ts`), so git never opens the record's `config.worktree`, and the whole
+ * exec guard is in the environment, so hooks are off in a `pan` command run in a terminal too.
+ *
  * PAN-6847: a merge or rebase opens a submodule's repository when both sides moved its pointer, and
  * git fetches the commits it lacks from the promisor remote that repository's config names, with the
  * upload-pack command it names. `GIT_NO_LAZY_FETCH=1` turns such fetches off (git 2.39.4, 2.43.4,
@@ -25,10 +29,9 @@
  */
 import { execFile } from 'node:child_process';
 import { lstat, realpath } from 'node:fs/promises';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { join, relative, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 
-import { withSubmoduleGuard } from '../git-repo-exec-guard.js';
 import {
   computeWorkspaceRepoRoots,
   resolveProjectReposForIssue,
@@ -36,6 +39,7 @@ import {
   type WorkspaceRepoRoot,
 } from '../project-repos.js';
 import { trustedGitDir } from '../work/branch-push.js';
+import { pinnedGitEnv } from './host-git-dir.js';
 import { assertNoUntrustedNestedRepository, NestedRepositoryError, type NestedRepoGit } from './nested-repositories.js';
 
 const execFileAsync = promisify(execFile);
@@ -74,11 +78,10 @@ async function couldOpenSubmodule(gitDir: string, git: NestedRepoGit, sourceGit:
 }
 
 /**
- * The environment for host git in the repository at `dir`: `process.env` plus `GIT_DIR`,
- * `GIT_WORK_TREE`, `GIT_COMMON_DIR` for a linked worktree (PAN-6850: git would otherwise find the shared
- * config through the worktree record's `commondir`, which an agent may write), the submodule guard and `GIT_NO_LAZY_FETCH` (a partial clone gets it only when git
- * could open a submodule). Throws `NestedRepositoryError` when the repository holds a nested one the
- * registered checkout does not have.
+ * The environment for host git in the repository at `dir`: `process.env` with the exec guard, `GIT_DIR` and
+ * `GIT_WORK_TREE`; for a linked worktree also `GIT_COMMON_DIR` and the harmless settings of its record. A
+ * full clone gets `GIT_NO_LAZY_FETCH`, a partial clone only when git could open a submodule. Throws `NestedRepositoryError` when the repository holds a nested
+ * one the registered checkout does not have.
  */
 export async function trustedGitEnv(
   dir: string,
@@ -86,13 +89,11 @@ export async function trustedGitEnv(
   resolveGitDir: ResolveGitDir = defaultResolveGitDir,
 ): Promise<NodeJS.ProcessEnv> {
   const gitDir = await resolveGitDir(dir, sourceRepoPath);
-  const env = withSubmoduleGuard({ ...process.env, GIT_DIR: gitDir, GIT_WORK_TREE: resolve(dir) });
-  delete env.GIT_COMMON_DIR;
   const run = async (args: readonly string[], options: { cwd?: string; env?: NodeJS.ProcessEnv }) =>
     (await execFileAsync('git', [...args], { ...options, encoding: 'utf8', maxBuffer: INDEX_LIST_MAX_BUFFER })).stdout;
   const sourceGit: NestedRepoGit = (args) => run(args, { cwd: sourceRepoPath });
   const commonDir = await real((await sourceGit(['rev-parse', '--path-format=absolute', '--git-common-dir'])).trim());
-  if (dirname(gitDir) === join(commonDir, 'worktrees')) env.GIT_COMMON_DIR = commonDir;
+  const env = await pinnedGitEnv({ gitDir, commonDir, workTree: resolve(dir) });
   const workspaceGit: NestedRepoGit = (args) => run(args, { cwd: dir, env });
   const nested = await assertNoUntrustedNestedRepository(dir, workspaceGit, sourceGit);
   if (nested || !(await isPartialClone(sourceGit)) || await couldOpenSubmodule(gitDir, workspaceGit, sourceGit)) env.GIT_NO_LAZY_FETCH = '1';
