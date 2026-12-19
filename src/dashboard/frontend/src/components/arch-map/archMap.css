@@ -11,7 +11,7 @@
   border: 1px solid var(--border);
   border-radius: calc(var(--radius) + 4px);
   background: color-mix(in srgb, var(--card) 55%, transparent);
-  position: relative;
+  /* No position here: this class sits on reactflow's node wrapper, which must stay absolute. */
 }
 .arch-map-root .arch-map-eyebrow {
   font-family: var(--font-mono); font-size: 11px; font-weight: 500; letter-spacing: 0.12em;

@@ -5049,7 +5049,7 @@ routes above; there is no server code of its own. Files are in
 | `ArchMapPane.tsx` | The tab body: list, show and impact queries, empty and error states, the default-name rewrite. |
 | `ArchMapCanvas.tsx`, `archMapLayout.ts`, `archMap.css` | reactflow canvas; the pure region-and-column layout from the mockup; the state colours. |
 | `ArchMapToolbar.tsx` | Map picker, input chips, Add issue, Changed since presets, legend. |
-| `ArchMapBoxPanel.tsx`, `changeMeta.ts`, `ArchMapStateBadge.tsx` | Click-through side panel; source grouping and meta lines; state badges. |
+| `ArchMapBoxPanel.tsx`, `changeMeta.ts`, `ArchMapStateBadge.tsx`, `archMapStates.ts` | Click-through side panel; source grouping and meta lines; state badges; state words and count lines. |
 | `ArchMapBelow.tsx` | Unmapped list, warnings, computed line. |
 | `ArchitectureHomeCard.tsx` | The project Home Architecture card. |
 | `ArchMapMenuItem.tsx` | "Show on architecture map" in the conversation header menu. |
