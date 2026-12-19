@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6672",
   "created": "2026-12-19T00:03:39.022Z",
-  "updated": "2026-12-19T00:21:45.502Z",
+  "updated": "2026-12-19T00:21:52.626Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -44,6 +44,11 @@
     "root-build-timelapse-checks.ac2": {
       "status": "completed",
       "doneAt": "2026-12-19T00:21:45.501Z"
+    },
+    "release-workflow-timelapse": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6672",
+      "claimedAt": "2026-12-19T00:21:52.625Z"
     }
   }
 }
