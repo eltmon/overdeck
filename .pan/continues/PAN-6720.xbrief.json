@@ -1,0 +1,151 @@
+{
+  "version": "1",
+  "issueId": "PAN-6720",
+  "created": "2026-12-19T00:42:48.343Z",
+  "updated": "2026-12-19T02:13:10.679Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "wi1-outage-log": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6720",
+      "claimedAt": "2026-12-19T00:51:27.469Z",
+      "doneAt": "2026-12-19T00:52:13.049Z"
+    },
+    "wi1-outage-log.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:52:13.049Z"
+    },
+    "wi1-outage-log.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:52:13.049Z"
+    },
+    "wi1-outage-log.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:52:13.049Z"
+    },
+    "wi1-outage-log.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:52:13.049Z"
+    },
+    "wi2-transport-wiring": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6720",
+      "claimedAt": "2026-12-19T01:19:55.982Z",
+      "doneAt": "2026-12-19T01:20:45.624Z"
+    },
+    "wi2-transport-wiring.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:20:45.624Z"
+    },
+    "wi2-transport-wiring.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:20:45.624Z"
+    },
+    "wi2-transport-wiring.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:20:45.624Z"
+    },
+    "wi2-transport-wiring.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:20:45.624Z"
+    },
+    "wi2-transport-wiring.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:20:45.624Z"
+    },
+    "wi3-event-router-settle": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6720",
+      "claimedAt": "2026-12-19T01:45:18.569Z",
+      "doneAt": "2026-12-19T01:45:59.705Z"
+    },
+    "wi3-event-router-settle.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:45:59.705Z"
+    },
+    "wi3-event-router-settle.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:45:59.705Z"
+    },
+    "wi3-event-router-settle.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:45:59.705Z"
+    },
+    "wi3-event-router-settle.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:45:59.705Z"
+    },
+    "wi4-full-query-refresh": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6720",
+      "claimedAt": "2026-12-19T01:53:33.653Z",
+      "doneAt": "2026-12-19T01:54:09.790Z"
+    },
+    "wi4-full-query-refresh.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:54:09.790Z"
+    },
+    "wi4-full-query-refresh.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:54:09.790Z"
+    },
+    "wi4-full-query-refresh.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:54:09.790Z"
+    },
+    "wi5-commanddeck-reconnect-hook": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6720",
+      "claimedAt": "2026-12-19T02:01:25.771Z",
+      "doneAt": "2026-12-19T02:02:07.873Z"
+    },
+    "wi5-commanddeck-reconnect-hook.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:02:07.873Z"
+    },
+    "wi5-commanddeck-reconnect-hook.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:02:07.873Z"
+    },
+    "wi5-commanddeck-reconnect-hook.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:02:07.873Z"
+    },
+    "wi6-boundary-coalesced-refresh": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6720",
+      "claimedAt": "2026-12-19T02:09:12.430Z",
+      "doneAt": "2026-12-19T02:09:51.872Z"
+    },
+    "wi6-boundary-coalesced-refresh.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:09:51.872Z"
+    },
+    "wi6-boundary-coalesced-refresh.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:09:51.872Z"
+    },
+    "wi6-boundary-coalesced-refresh.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:09:51.872Z"
+    },
+    "wi7-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6720",
+      "claimedAt": "2026-12-19T02:12:30.816Z",
+      "doneAt": "2026-12-19T02:13:10.678Z"
+    },
+    "wi7-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:13:10.678Z"
+    },
+    "wi7-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:13:10.678Z"
+    }
+  }
+}
