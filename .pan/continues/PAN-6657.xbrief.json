@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6657",
   "created": "2026-12-19T00:04:17.039Z",
-  "updated": "2026-12-19T01:21:52.743Z",
+  "updated": "2026-12-19T01:24:02.463Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -194,6 +194,11 @@
     "explorer-code-link-rpc.ac3": {
       "status": "completed",
       "doneAt": "2026-12-19T01:21:52.743Z"
+    },
+    "code-pane-copy-link": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6657",
+      "claimedAt": "2026-12-19T01:24:02.463Z"
     }
   }
 }
