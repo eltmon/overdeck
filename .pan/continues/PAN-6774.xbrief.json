@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6774",
   "created": "2026-12-19T05:07:34.662Z",
-  "updated": "2026-12-19T05:32:46.052Z",
+  "updated": "2026-12-19T05:32:53.682Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -120,6 +120,11 @@
     "skill-ids-guidance.ac2": {
       "status": "completed",
       "doneAt": "2026-12-19T05:32:46.051Z"
+    },
+    "changelog-entry": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6774",
+      "claimedAt": "2026-12-19T05:32:53.682Z"
     }
   }
 }
