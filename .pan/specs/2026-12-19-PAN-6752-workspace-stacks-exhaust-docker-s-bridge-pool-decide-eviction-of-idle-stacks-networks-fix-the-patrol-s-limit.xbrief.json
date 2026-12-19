@@ -4,17 +4,17 @@
     "created": "2026-12-19T02:36:46Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6752: Workspace stacks exhaust Docker's bridge pool: decide eviction of idle stacks' networks, fix the patrol's limit",
-    "updated": "2026-12-19T02:45:10.207Z"
+    "updated": "2026-12-19T02:45:52.261Z"
   },
   "plan": {
     "id": "pan-6752",
     "title": "Workspace stacks exhaust Docker's bridge pool: decide eviction of idle stacks' networks, fix the patrol's limit",
-    "status": "proposed",
+    "status": "running",
     "uid": "94cf158d-9daa-4299-9590-41c56629e419",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-19T02:36:46Z",
-    "updated": "2026-12-19T02:45:10.207Z",
+    "updated": "2026-12-19T02:45:52.261Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6752",
@@ -832,5 +832,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
