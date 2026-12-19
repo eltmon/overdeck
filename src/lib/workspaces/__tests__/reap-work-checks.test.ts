@@ -294,6 +294,21 @@ describe('checkWorkspaceUncommittedWork beyond git status (PAN-5990)', () => {
       expect(await verdict(ws)).toEqual({ clean: true });
     });
 
+    it('keeps a precious file inside a gitignored .devcontainer/, not the rendered files (PAN-6006)', async () => {
+      writeFileSync(join(projectPath, '.git', 'info', 'exclude'), '.devcontainer/\n');
+      write(join(ws, '.devcontainer', 'docker-compose.devcontainer.yml'), 'services: {}\n');
+      write(join(ws, '.devcontainer', 'Dockerfile'), 'FROM node:22\n');
+      write(join(ws, '.devcontainer', 'dev'), '#!/bin/sh\n');
+      expect(await verdict(ws)).toEqual({ clean: true });
+
+      write(join(ws, '.devcontainer', 'prod.dump'), 'precious\n');
+
+      const result = await verdict(ws);
+
+      expect(result.reason).toContain('gitignored files the reap would delete');
+      expect(result.reason).toContain('.devcontainer/prod.dump');
+    });
+
     it('does not keep the .env Overdeck rendered from workspace.env.template', async () => {
       mocks.project = { path: projectPath, workspace: { env: { template: 'PORT=1\n' } } };
       write(join(ws, '.env'), 'PORT=1\n');

@@ -13,10 +13,12 @@
  * Bounds: `--directory` collapses each wholly ignored folder into one entry,
  * so `node_modules/` is never walked. A collapsed folder that is not build,
  * cache or Overdeck output (`backups/`, say) is listed once more on its own,
- * without its `node_modules/`. Every git call has a timeout and a buffer cap,
- * and too many such folders is itself a reason to keep the workspace. Git does
- * not list ignored files inside an untracked folder; such a folder's untracked
- * files keep the workspace through `git status` already.
+ * without its `node_modules/`. The rendered `.devcontainer/` is listed too
+ * (PAN-6006): people put an `.env` or a database dump beside the compose file.
+ * Every git call has a timeout and a buffer cap, and too many such folders is
+ * itself a reason to keep the workspace. Git does not list ignored files
+ * inside an untracked folder; such a folder's untracked files keep the
+ * workspace through `git status` already.
  */
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -32,7 +34,7 @@ const NOT_LISTED_FOLDERS = new Set([
   'node_modules', 'dist', 'build', 'out', 'target', 'coverage', '.nyc_output',
   '.vite', '.turbo', '.next', '.nuxt', '.svelte-kit', '.cache', '.parcel-cache',
   '.gradle', '.venv', 'venv', '__pycache__', '.pytest_cache', '.mypy_cache', '.ruff_cache',
-  '.swarm', '.devcontainer', '.overdeck', '.pan', '.claude',
+  '.swarm', '.overdeck', '.pan', '.claude',
 ]);
 /** The generated git-hooks folder (`isGeneratedGitHookPath`). */
 const HOOKS_FOLDER = '.husky/_/';
