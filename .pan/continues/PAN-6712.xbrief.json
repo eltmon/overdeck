@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6712",
   "created": "2026-12-19T00:11:41.668Z",
-  "updated": "2026-12-19T00:12:01.735Z",
+  "updated": "2026-12-19T00:12:03.926Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,9 @@
       "status": "blocked"
     },
     "cli-generate": {
+      "status": "blocked"
+    },
+    "docs": {
       "status": "blocked"
     }
   }
