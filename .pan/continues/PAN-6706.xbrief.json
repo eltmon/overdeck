@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6706",
   "created": "2026-12-19T04:13:26.967Z",
-  "updated": "2026-12-19T05:10:39.139Z",
+  "updated": "2026-12-19T05:37:37.231Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -185,6 +185,9 @@
     "docs-view-at-ref.ac4": {
       "status": "completed",
       "doneAt": "2026-12-19T05:10:39.139Z"
+    },
+    "ref-notice-view-action.ac4": {
+      "status": "cancelled"
     }
   }
 }
