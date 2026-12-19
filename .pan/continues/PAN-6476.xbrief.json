@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6476",
   "created": "2026-12-19T08:46:14.676Z",
-  "updated": "2026-12-19T09:06:22.065Z",
+  "updated": "2026-12-19T09:06:24.477Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -132,6 +132,11 @@
     "w6-process-tree-ps-bound.ac2": {
       "status": "completed",
       "doneAt": "2026-12-19T09:06:22.064Z"
+    },
+    "w8-census-ps-sigkill": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6476",
+      "claimedAt": "2026-12-19T09:06:24.477Z"
     }
   }
 }
