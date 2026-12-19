@@ -96,15 +96,23 @@ export function parseProcessTreeSnapshot(psOutput: string): ProcessTreeSnapshot 
   return { commByPid, argsByPid, childrenByPpid };
 }
 
+/** PAN-6476: the longest the process-table read may run. */
+const PS_TIMEOUT_MS = 10_000;
+
 /**
  * One `ps` for the whole host, or `null` when it could not run. `null` is
- * indeterminate: no caller may read it as "no harness process".
+ * indeterminate: no caller may read it as "no harness process". A `ps` still
+ * running after 10 s is killed and reads as `null`.
  */
 export async function readProcessTreeSnapshot(): Promise<ProcessTreeSnapshot | null> {
   try {
     const { stdout } = await execFileAsync('ps', ['-eo', 'pid=,ppid=,comm=,args='], {
       encoding: 'utf-8',
       maxBuffer: 8 * 1024 * 1024,
+      // PAN-6476: a hung ps is killed (SIGKILL: procps catches SIGTERM); the catch below
+      // makes it null, which the tmux adapter reads as `unknown`, still an admitted agent.
+      timeout: PS_TIMEOUT_MS,
+      killSignal: 'SIGKILL',
     });
     const snapshot = parseProcessTreeSnapshot(String(stdout));
     // A readable process table always holds at least `ps` itself.
