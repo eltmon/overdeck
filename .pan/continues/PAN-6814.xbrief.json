@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6814",
   "created": "2026-12-19T14:02:32.527Z",
-  "updated": "2026-12-19T14:13:22.264Z",
+  "updated": "2026-12-19T14:13:24.977Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "assistant-row-hides-marker.ac5": {
       "status": "completed",
       "doneAt": "2026-12-19T14:13:22.264Z"
+    },
+    "search-skips-marker": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6814",
+      "claimedAt": "2026-12-19T14:13:24.976Z"
     }
   }
 }
