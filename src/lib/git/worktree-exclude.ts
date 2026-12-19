@@ -48,8 +48,8 @@ const LEGACY_DEFT_HEADER = /^# overdeck:deft \S+$/;
 const GLOBAL_COPY_HEADER = '# overdeck: copy of the global excludes file';
 const BLOCK_LINE = /^# overdeck:([a-z]+) (begin|end)$/;
 
-async function git(root: string, args: string[]): Promise<string> {
-  return (await execFileAsync('git', args, { cwd: root })).stdout;
+async function git(root: string, args: string[], env?: NodeJS.ProcessEnv): Promise<string> {
+  return (await execFileAsync('git', args, { cwd: root, ...(env ? { env } : {}) })).stdout;
 }
 
 /** `git config <scope> --get <key>`, or null when unset. */
@@ -61,12 +61,13 @@ async function configGet(root: string, scope: string, key: string): Promise<stri
   }
 }
 
-export async function excludeTarget(root: string): Promise<ExcludeTarget> {
-  const [gitDirRaw = '', commonDirRaw = ''] = (await git(root, ['rev-parse', '--git-dir', '--git-common-dir'])).split('\n');
+/** `env`: PAN-6702's trusted git environment (`trustedGitEnv`) when the caller has one. */
+export async function excludeTarget(root: string, env?: NodeJS.ProcessEnv): Promise<ExcludeTarget> {
+  const [gitDirRaw = '', commonDirRaw = ''] = (await git(root, ['rev-parse', '--git-dir', '--git-common-dir'], env)).split('\n');
   const gitDir = resolve(root, gitDirRaw.trim());
   const commonDir = resolve(root, commonDirRaw.trim());
   if (gitDir !== commonDir) return { scope: 'worktree', file: join(gitDir, 'info', WORKTREE_EXCLUDE_NAME) };
-  return { scope: 'common', file: resolve(root, (await git(root, ['rev-parse', '--git-path', 'info/exclude'])).trim()) };
+  return { scope: 'common', file: resolve(root, (await git(root, ['rev-parse', '--git-path', 'info/exclude'], env)).trim()) };
 }
 
 // ── block text ───────────────────────────────────────────────────────────
@@ -225,8 +226,8 @@ export async function setExcludeBlock(root: string, owner: ExcludeOwner, pattern
 }
 
 /** `owner`'s patterns, or null when its block is absent. */
-export async function readExcludeBlock(root: string, owner: ExcludeOwner): Promise<string[] | null> {
-  const target = await excludeTarget(root);
+export async function readExcludeBlock(root: string, owner: ExcludeOwner, env?: NodeJS.ProcessEnv): Promise<string[] | null> {
+  const target = await excludeTarget(root, env);
   const text = await readText(target.file);
   if (text === null) return null;
   return parse(text).blocks.find(block => block.owner === owner)?.patterns ?? null;

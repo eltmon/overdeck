@@ -45,11 +45,16 @@ vi.mock('../../../src/lib/merge-set.js', () => ({
 }));
 vi.mock('../../../src/lib/project-repos.js', () => ({
   resolveProjectReposForIssue: () => [{ repoKey: 'main', forge: 'github' }],
-  computeWorkspaceRepoRoots: () => [{
+}));
+// PAN-6702: pan done resolves each root's git dir from the registered checkout before any git runs.
+vi.mock('../../../src/lib/git/trusted-git-env.js', () => ({
+  resolveTrustedWorkspaceRepoRoots: async () => [{
     repoKey: 'main',
     dir: '/project/workspaces/feature-min-1',
     sourceBranch: 'feature/min-1',
     targetBranch: 'main',
+    isPolyrepo: false,
+    gitEnv: { GIT_DIR: '/project/.git/worktrees/feature-min-1', GIT_WORK_TREE: '/project/workspaces/feature-min-1' },
   }],
 }));
 vi.mock('../../../src/lib/forge.js', () => ({

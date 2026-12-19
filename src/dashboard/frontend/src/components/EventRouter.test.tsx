@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Schema } from 'effect'
 import { toast } from 'sonner'
 import type { DashboardSnapshot, DomainEvent } from '@overdeck/contracts'
-import { applyEvent, DomainEvent as DomainEventSchema, INITIAL_READ_MODEL_STATE } from '@overdeck/contracts'
-import { BOOTSTRAP_TIMEOUT_MS, bootstrapTimeoutMs, EventRouter, eventRouterReconnectDelayMs, NATIVE_BOOTSTRAP_TIMEOUT_MS } from './EventRouter'
+import { applyEvent, DomainEvent as DomainEventSchema, INITIAL_READ_MODEL_STATE, WS_METHODS } from '@overdeck/contracts'
+import { BOOTSTRAP_TIMEOUT_MS, bootstrapTimeoutMs, EventRouter, eventRouterReconnectDelayMs, NATIVE_BOOTSTRAP_TIMEOUT_MS, RECONNECT_SETTLE_MAX_WAIT_MS, RECONNECT_SETTLE_MS } from './EventRouter'
 import { useDashboardStore } from '../lib/store'
 import { deriveConnectionPhase, useConnectionState } from '../lib/connectionState'
 import { installStrictFetchMock } from '../test-utils/strictFetchMock'
@@ -198,6 +198,11 @@ function requestedMethods(): string[] {
     execute(new Proxy({}, { get: (_target, prop) => () => { name = String(prop); return undefined } }))
     return name
   })
+}
+
+/** PAN-6720: snapshot fetches, excluding replayEvents and other RPC calls. */
+function snapshotCount(): number {
+  return requestedMethods().filter((method) => method === WS_METHODS.getSnapshot).length
 }
 
 describe('EventRouter memory updates', () => {
@@ -558,8 +563,7 @@ describe('EventRouter memory updates', () => {
 
     await act(async () => {
       wsTransport.subscribeOptions!.onReconnect!()
-      await Promise.resolve()
-      await Promise.resolve()
+      await vi.advanceTimersByTimeAsync(RECONNECT_SETTLE_MS)
     })
 
     expect(request).toHaveBeenCalledTimes(1)
@@ -585,8 +589,7 @@ describe('EventRouter memory updates', () => {
       wsTransport.subscribeOptions!.onReconnect!()
     })
     await act(async () => {
-      await Promise.resolve()
-      await Promise.resolve()
+      await vi.advanceTimersByTimeAsync(RECONNECT_SETTLE_MS)
     })
 
     await act(async () => {
@@ -625,7 +628,7 @@ describe('EventRouter memory updates', () => {
       wsTransport.subscribeOptions!.onReconnect!()
     })
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(0)
+      await vi.advanceTimersByTimeAsync(RECONNECT_SETTLE_MS)
     })
     expect(restartedRequest).toHaveBeenCalledTimes(1)
     expect(reconnected).not.toHaveBeenCalled()
@@ -663,15 +666,183 @@ describe('EventRouter memory updates', () => {
     act(() => {
       wsTransport.subscribeOptions!.onRetry!(1)
     })
-    await act(async () => {
+    act(() => {
       wsTransport.subscribed!(systemHeartbeatEvent())
-      await Promise.resolve()
-      await Promise.resolve()
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(RECONNECT_SETTLE_MS)
     })
 
     expect(request).toHaveBeenCalledTimes(2)
     expect(reconnected).toHaveBeenCalledTimes(1)
     window.removeEventListener(BACKEND_RECONNECTED_EVENT, reconnected)
+  })
+
+  it('three flaps within 5 s re-bootstrap once, after the last reconnect holds', async () => {
+    const reconnected = vi.fn()
+    window.addEventListener(BACKEND_RECONNECTED_EVENT, reconnected)
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined)
+    render(<EventRouter />)
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(snapshotCount()).toBe(1)
+
+    // t=0
+    act(() => {
+      wsTransport.subscribeOptions!.onRetry!(1)
+    })
+    // t=300: onReconnect + heartbeat
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300)
+    })
+    act(() => {
+      wsTransport.subscribeOptions!.onReconnect!()
+      wsTransport.subscribed!(systemHeartbeatEvent())
+    })
+    // t=1_800
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_500)
+    })
+    act(() => {
+      wsTransport.subscribeOptions!.onRetry!(1)
+    })
+    // t=2_100: onReconnect + heartbeat
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300)
+    })
+    act(() => {
+      wsTransport.subscribeOptions!.onReconnect!()
+      wsTransport.subscribed!(systemHeartbeatEvent())
+    })
+    // t=3_600
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_500)
+    })
+    act(() => {
+      wsTransport.subscribeOptions!.onRetry!(1)
+    })
+    // t=3_900: onReconnect + heartbeat
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300)
+    })
+    act(() => {
+      wsTransport.subscribeOptions!.onReconnect!()
+      wsTransport.subscribed!(systemHeartbeatEvent())
+    })
+
+    // t=5_899: the settle timer armed at t=3_900 fires at t=5_900, not yet.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_999)
+    })
+    expect(snapshotCount()).toBe(1)
+    expect(reconnected).not.toHaveBeenCalled()
+
+    // t=5_900 plus microtasks for the re-bootstrap's resolved request.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1)
+    })
+    expect(snapshotCount()).toBe(2)
+    expect(reconnected).toHaveBeenCalledTimes(1)
+    expect(log).toHaveBeenCalledWith('[EventRouter] transport reconnected and held — re-bootstrapping snapshot')
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000)
+    })
+    expect(snapshotCount()).toBe(2)
+    expect(reconnected).toHaveBeenCalledTimes(1)
+
+    window.removeEventListener(BACKEND_RECONNECTED_EVENT, reconnected)
+    log.mockRestore()
+  })
+
+  it('a stream that never holds still re-bootstraps within the max wait', async () => {
+    const reconnected = vi.fn()
+    window.addEventListener(BACKEND_RECONNECTED_EVENT, reconnected)
+    render(<EventRouter />)
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(snapshotCount()).toBe(1)
+
+    const CYCLE_MS = 1_500
+    const RECONNECT_OFFSET_MS = 300
+    let elapsed = 0
+    let firstOnReconnectAt: number | null = null
+    const deadline = () => (firstOnReconnectAt ?? Infinity) + RECONNECT_SETTLE_MAX_WAIT_MS + CYCLE_MS
+
+    while (reconnected.mock.calls.length === 0 && elapsed < deadline()) {
+      act(() => {
+        wsTransport.subscribeOptions!.onRetry!(1)
+      })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(RECONNECT_OFFSET_MS)
+      })
+      elapsed += RECONNECT_OFFSET_MS
+      if (reconnected.mock.calls.length > 0) break
+      act(() => {
+        wsTransport.subscribeOptions!.onReconnect!()
+      })
+      firstOnReconnectAt ??= elapsed
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(CYCLE_MS - RECONNECT_OFFSET_MS)
+      })
+      elapsed += CYCLE_MS - RECONNECT_OFFSET_MS
+    }
+
+    expect(firstOnReconnectAt).not.toBeNull()
+    expect(elapsed).toBeLessThanOrEqual(firstOnReconnectAt! + RECONNECT_SETTLE_MAX_WAIT_MS + CYCLE_MS)
+    expect(snapshotCount()).toBe(2)
+    expect(reconnected).toHaveBeenCalledTimes(1)
+
+    window.removeEventListener(BACKEND_RECONNECTED_EVENT, reconnected)
+  })
+
+  it('operator Retry bootstraps immediately and cancels a pending settle', async () => {
+    render(<EventRouter />)
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(snapshotCount()).toBe(1)
+
+    act(() => {
+      wsTransport.subscribeOptions!.onRetry!(1)
+      wsTransport.subscribeOptions!.onReconnect!()
+    })
+
+    act(() => {
+      useConnectionState.getState().requestReconnect()
+    })
+    expect(snapshotCount()).toBe(2)
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(RECONNECT_SETTLE_MS)
+    })
+    expect(snapshotCount()).toBe(2)
+  })
+
+  it('unmount clears a pending settle timer', async () => {
+    const { unmount } = render(<EventRouter />)
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(snapshotCount()).toBe(1)
+
+    act(() => {
+      wsTransport.subscribeOptions!.onRetry!(1)
+      wsTransport.subscribeOptions!.onReconnect!()
+    })
+
+    unmount()
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(RECONNECT_SETTLE_MS)
+    })
+    expect(snapshotCount()).toBe(1)
   })
 
   it('requestReconnect starts a fresh bootstrap while one is in flight and ignores the stale result', async () => {

@@ -12,6 +12,9 @@ const spawnRunMock = vi.hoisted(() => vi.fn());
 // Module mocks (must be declared before imports that use them)
 // ---------------------------------------------------------------------------
 
+// PAN-6702: git runs with the registered git dir's environment; exec is mocked, so any env serves.
+vi.mock('../../src/lib/git/trusted-git-env.js', () => ({ workspaceRootGitEnv: async () => ({ ...process.env }) }));
+
 vi.mock('../../src/lib/cloister/specialists.js', () => ({
   getTmuxSessionName: vi.fn((name: string, projectKey?: string) =>
     projectKey ? `specialist-${projectKey}-${name}` : `specialist-${name}`

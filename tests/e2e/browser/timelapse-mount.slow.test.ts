@@ -6,11 +6,11 @@
  * PAN-6688 WI-7: bloom, quad edges and labels after a seek; the caption
  * stack while playing; no glow but bloom under reduced motion.
  *
- * Run: npx vitest run --configLoader runner tests/e2e/timelapse-mount.spec.ts
+ * Run: VITEST_INCLUDE_SLOW=1 npx vitest run --configLoader runner tests/e2e/browser/timelapse-mount.slow.test.ts
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { chromium, type Browser, type BrowserContextOptions, type Page } from 'playwright';
-import { CHROMIUM_ARGS, serveHarness, type Harness } from './fixtures/timelapse-harness.js';
+import { CHROMIUM_ARGS, serveHarness, type Harness } from '../fixtures/timelapse-harness.js';
 
 let browser: Browser;
 let harness: Harness;

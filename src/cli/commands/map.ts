@@ -32,6 +32,7 @@ import type { ResolvedProjectRepo } from '../../lib/project-repos.js';
 import { getProjectSync, resolveProjectFromIssueSync, resolveProjectKeyForCwdAsync } from '../../lib/projects.js';
 import type { ProjectConfig } from '../../lib/projects.js';
 import { exitCli } from '../exit.js';
+import { registerMapGenerateCommand } from './map-generate.js';
 
 export interface MapProject {
   key: string;
@@ -284,7 +285,9 @@ export async function mapImpactCommand(targets: string[], options: MapImpactOpti
 export function registerMapCommands(program: Command): void {
   const map = program
     .command('map')
-    .description('Architecture maps: list, show and validate them, and project changes onto them');
+    .description('Architecture maps: generate, list, show and validate them, and project changes onto them');
+
+  registerMapGenerateCommand(map);
 
   map
     .command('list')

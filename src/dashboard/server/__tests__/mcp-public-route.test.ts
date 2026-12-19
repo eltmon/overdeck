@@ -159,3 +159,47 @@ describe('/api/mcp/public (PAN-4947)', () => {
     expect(save).not.toHaveBeenCalled();
   });
 });
+
+describe('/api/mcp/public usage field (PAN-6731)', () => {
+  const VIEW = {
+    bucketMinutes: 10 as const,
+    clients: [{
+      clientId: `odc_${'a'.repeat(32)}`,
+      clientName: 'Claude',
+      lastHour: { ok: 1, refused: 0 },
+      lastDay: { ok: 1, refused: 0 },
+      lastWeek: { ok: 1, refused: 0 },
+    }],
+  };
+
+  function appWithUsage(usage: () => Promise<typeof VIEW>) {
+    return Layer.mergeAll(
+      remoteRequestGateLayer,
+      makeMcpPublicRouteLayer({ save, isEnabled: () => enabled, port: () => 4000, trustedOrigins: () => origins, applyRelay: () => applyRelay(), usage }),
+    );
+  }
+
+  async function sendOn(layer: Layer.Layer<never, never, never>, headers: Record<string, string>) {
+    const request = HttpServerRequest.fromWeb(new Request('http://dashboard.test/api/mcp/public', { method: 'GET', headers }))
+      .modify({ remoteAddress: Option.some(LAN_PEER) });
+    const response = await Effect.runPromise(Effect.scoped(Effect.flatMap(
+      HttpRouter.toHttpEffect(layer),
+      (handler) => Effect.provideService(handler, HttpServerRequest.HttpServerRequest, request),
+    )));
+    const raw = response as unknown as { status: number; body: { body?: Uint8Array } };
+    const text = raw.body.body ? new TextDecoder().decode(raw.body.body) : '';
+    return { status: raw.status, json: text ? JSON.parse(text) : null };
+  }
+
+  it('includes the usage view when the deps provide one (PAN-6731)', async () => {
+    const response = await sendOn(appWithUsage(async () => VIEW), asInternal);
+    expect(response.status).toBe(200);
+    expect(response.json).toMatchObject({ usage: VIEW });
+  });
+
+  it('leaves usage out when the usage read fails (PAN-6731)', async () => {
+    const response = await sendOn(appWithUsage(async () => { throw new Error('boom'); }), asInternal);
+    expect(response.status).toBe(200);
+    expect(response.json).not.toHaveProperty('usage');
+  });
+});

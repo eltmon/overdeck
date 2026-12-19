@@ -1,0 +1,167 @@
+{
+  "version": "1",
+  "issueId": "PAN-6731",
+  "created": "2026-12-19T00:34:33.473Z",
+  "updated": "2026-12-19T02:18:03.686Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "usage-store": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6731",
+      "claimedAt": "2026-12-19T00:34:33.473Z",
+      "doneAt": "2026-12-19T01:06:55.852Z"
+    },
+    "usage-store.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:06:55.852Z"
+    },
+    "usage-store.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:06:55.852Z"
+    },
+    "usage-store.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:06:55.852Z"
+    },
+    "usage-store.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:06:55.852Z"
+    },
+    "usage-store.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:06:55.852Z"
+    },
+    "funnel-routine-counted": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6731",
+      "claimedAt": "2026-12-19T01:07:03.515Z",
+      "doneAt": "2026-12-19T01:35:07.740Z"
+    },
+    "funnel-routine-counted.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:35:07.740Z"
+    },
+    "funnel-routine-counted.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:35:07.740Z"
+    },
+    "funnel-routine-counted.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:35:07.740Z"
+    },
+    "funnel-routine-counted.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:35:07.740Z"
+    },
+    "funnel-routine-counted.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:35:07.740Z"
+    },
+    "oauth-signin-events": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6731",
+      "claimedAt": "2026-12-19T01:35:13.412Z",
+      "doneAt": "2026-12-19T01:47:03.456Z"
+    },
+    "oauth-signin-events.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:47:03.456Z"
+    },
+    "oauth-signin-events.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:47:03.456Z"
+    },
+    "oauth-signin-events.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:47:03.456Z"
+    },
+    "oauth-signin-events.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:47:03.456Z"
+    },
+    "api-usage-field": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6731",
+      "claimedAt": "2026-12-19T01:47:10.851Z",
+      "doneAt": "2026-12-19T01:54:34.258Z"
+    },
+    "api-usage-field.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:54:34.258Z"
+    },
+    "api-usage-field.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:54:34.258Z"
+    },
+    "api-usage-field.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:54:34.258Z"
+    },
+    "panel-requests-by-client": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6731",
+      "claimedAt": "2026-12-19T01:54:41.616Z",
+      "doneAt": "2026-12-19T02:09:11.214Z"
+    },
+    "panel-requests-by-client.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:09:11.214Z"
+    },
+    "panel-requests-by-client.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:09:11.214Z"
+    },
+    "panel-requests-by-client.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:09:11.214Z"
+    },
+    "panel-requests-by-client.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:09:11.214Z"
+    },
+    "docs-user-finding": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6731",
+      "claimedAt": "2026-12-19T02:09:17.986Z",
+      "doneAt": "2026-12-19T02:12:38.572Z"
+    },
+    "docs-user-finding.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:12:38.572Z"
+    },
+    "docs-user-finding.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:12:38.572Z"
+    },
+    "docs-user-finding.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:12:38.572Z"
+    },
+    "docs-dev-followup": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6731",
+      "claimedAt": "2026-12-19T02:12:45.974Z",
+      "doneAt": "2026-12-19T02:18:03.686Z"
+    },
+    "docs-dev-followup.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:18:03.686Z"
+    },
+    "docs-dev-followup.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:18:03.686Z"
+    },
+    "docs-dev-followup.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:18:03.686Z"
+    },
+    "docs-dev-followup.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:18:03.686Z"
+    }
+  }
+}
