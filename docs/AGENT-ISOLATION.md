@@ -215,13 +215,31 @@ per request — a stdio server serves one caller for its whole life.
     commit made, or a base ref moved, behind the host's back is not seen. The dashboard's own git guard does not set the
     variable, because every project's git inherits that guard. Git supports it from 2.39.4, 2.43.4, 2.44.1 and
     2.45.0, and distributions backport it (Ubuntu's 2.43.0 has it); older git ignores it and stays exposed.
-  - Residual: both checks run before the git command they protect. An agent that commits a gitlink with an
+  - Reads and merges that had only the guard entries (PAN-6850). `ignore = none` in the agent's `.gitmodules`
+    outranks `diff.ignoreSubmodules`, and with it `git status`, `git diff` against the work tree, `git diff-index`,
+    and the change summary `git switch` and `git checkout` print all run the nested filter (probed with git 2.43.0).
+    Host reads of an agent's folder therefore pass `--ignore-submodules=dirty` on the command line, which nothing
+    outranks: lane facts and reports, conversation changes and diffs, workspace status, the review dirty check, the
+    reapers, the vault's folder state. The explorer's `runGit` adds it to every `status` and `diff`. **New host git
+    that compares an agent's work tree must pass it or run through `trustedGitEnv`.** Swarm slot merges
+    (`slot-merge.ts`, `deacon-swarm-gc.ts`), the conflict probe (`conflict-gate.ts`), review artifact creation, the
+    remote agent handback and the `pan workspace migrate` checkpoint run through `trustedGitEnv`. A refused
+    environment merges nothing, probes as `unknown`, and fails the migration before it commits.
+  - Repositories an agent makes (PAN-6850). The sandbox write-denies `<folder>/.git` only when it exists at launch,
+    and denying a missing one breaks git in the sandbox (P30). So an agent started in a subfolder
+    (`pan worker run --cwd`) can write a `.git` there that names a repository of its own, and git run in that folder
+    reads its config: `git add` runs its filters and `git diff A B` its `textconv`. `findPlantedRepository`
+    (`src/lib/git/planted-repository.ts`) finds one from files alone: a repository below a workspace folder, or
+    inside a linked worktree of a registered checkout, that no registered checkout records as a worktree. Snapshots,
+    vault captures and turn diffs refuse it; conversation diffs, the compare view, workspace status, an agent's file
+    list and the vault's folder state read it as no repository. A repository elsewhere is not affected.
+  - `pan lane reap` refuses a lane that holds a repository made inside a tracked directory
+    (`trackedDirectoryRepositories`): git lists it nowhere, so the lane looked clean and its commits were deleted.
+  - Residual: the checks run before the git command they protect. An agent that commits a gitlink with an
     `ignore = none` setting after the environment is resolved can still reach a later `git status` that passes no
-    explicit `--ignore-submodules` (the pre-sync commit and the `pan done` check pass it), and one created after
-    an exclude list is made can still be entered by the `git add` that uses it. Host git that runs without
-    `trustedGitEnv` has only the guard entries, which `ignore = none` in `.gitmodules` outranks, and fetches from a
-    promisor remote (swarm slot merges, the conflict probe); and a snapshot trusts a `.git` the agent made in a folder
-    that had none at launch ([#6850](https://github.com/eltmon/overdeck/issues/6850)).
+    explicit `--ignore-submodules`, one created after an exclude list is made can still be entered by the `git add`
+    that uses it, and a `.git` written after `findPlantedRepository` is not seen. In a partial clone a merge can still
+    fetch through a submodule's config that way ([#6855](https://github.com/eltmon/overdeck/issues/6855)).
 - **Merge door, approve route, server rebase and merge train (PAN-6735).** The polyrepo merge door resolves each
   member's `workspaceRootGitEnv` before it runs any git in that member, refuses the merge when one cannot be
   resolved, and runs the member's git (with `DOOR_GIT_ENV` on top) and its `gh`/`glab` readiness, merge and

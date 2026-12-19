@@ -15,6 +15,8 @@ vi.mock('node:fs/promises', () => ({ stat: statMock }));
 // PAN-6483: repoRootForDir reads `.git` from disk with findGitToplevel, never git.
 const findGitToplevelMock = vi.hoisted(() => vi.fn(async (_dir: string): Promise<string | null> => '/repo'));
 vi.mock('../../git/git-dir-fs.js', () => ({ findGitToplevel: findGitToplevelMock }));
+// PAN-6850: covered with real git in git/__tests__/agent-writable-git.test.ts.
+vi.mock('../../git/planted-repository.js', () => ({ findPlantedRepository: async () => null }));
 
 const checkpointMocks = vi.hoisted(() => ({
   findCommitAtTime: vi.fn(),

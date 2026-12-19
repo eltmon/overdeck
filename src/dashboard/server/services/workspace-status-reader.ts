@@ -7,6 +7,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 import { createSettledTtlPromiseCache } from '../../../lib/concurrency.js';
+import { findPlantedRepository } from '../../../lib/git/planted-repository.js';
 import {
   getCachedDockerContainerLifecycleObservedAt,
   getCachedDockerContainerLifecycleSnapshot,
@@ -47,8 +48,9 @@ export function parsePorcelainV2Status(out: string): { branch: string; uncommitt
 }
 
 async function loadGitStatus(repoDir: string): Promise<WorkspaceGitStatus | null> {
+  if (await findPlantedRepository(repoDir) !== null) return null; // PAN-6850: an agent may have made it
   const [status, log] = await Promise.allSettled([
-    git(repoDir, ['status', '--porcelain=v2', '--branch', '--no-ahead-behind']),
+    git(repoDir, ['status', '--porcelain=v2', '--branch', '--no-ahead-behind', '--ignore-submodules=dirty']),
     git(repoDir, ['log', '-1', '--format=%s']),
   ]);
   if (status.status === 'rejected') return null; // not a git repo, or git failed

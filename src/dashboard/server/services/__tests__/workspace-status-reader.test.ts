@@ -78,7 +78,7 @@ describe('workspace-status-reader', () => {
     expect(b).toBe(a);
     expect(execFileState.calls).toHaveLength(2);
     expect(execFileState.calls.every((c) => c.file === 'git')).toBe(true);
-    expect(execFileState.calls.some((c) => c.args.join(' ') === 'status --porcelain=v2 --branch --no-ahead-behind')).toBe(true);
+    expect(execFileState.calls.some((c) => c.args.join(' ') === 'status --porcelain=v2 --branch --no-ahead-behind --ignore-submodules=dirty')).toBe(true);
     expect(execFileState.calls.some((c) => c.args.join(' ') === 'log -1 --format=%s')).toBe(true);
 
     execFileState.calls = [];

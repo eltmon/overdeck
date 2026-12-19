@@ -13,8 +13,9 @@
  * Git runs through promisified `execFile` only (never `execSync`, never
  * `git stash`, no shell pipes); intermediate output goes to temp files.
  *
- * Imports only Node built-ins, sibling vault modules (NFR-1) and the nested-repository
- * listing every host `git add -A` shares (PAN-6845).
+ * Imports only Node built-ins, sibling vault modules (NFR-1) and the two checks every host
+ * `git add -A` shares: the nested-repository listing (PAN-6845) and the planted-repository
+ * refusal (PAN-6850).
  */
 import { execFile } from 'node:child_process';
 import { copyFile, mkdtemp, readFile, rm, stat } from 'node:fs/promises';
@@ -22,6 +23,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { NESTED_LIST_MAX_BUFFER, nestedRepositoryExcludes } from '../git/nested-repositories.js';
+import { assertNotPlantedRepository } from '../git/planted-repository.js';
 import { encodeWipParts, type Settlement, type WipSnapshotRef } from './format.js';
 import type { VaultSubkeys } from './identity.js';
 import { scanWipPatch, type WipSecretHit } from './secrets.js';
@@ -163,11 +165,13 @@ export interface WipCommit {
  * work tree, git is unavailable, or HEAD is unborn ("no-git"). The temporary
  * index is a copy of the user's, so tracked-but-ignored files stay tracked;
  * the user's index file is never written. PAN-6845: a nested repository is never
- * entered, because `git add` would run the filters its own config names.
+ * entered, because `git add` would run the filters its own config names. PAN-6850: throws when an
+ * agent may have made the repository `cwd` is in.
  */
 export async function buildWipCommit(cwd: string, vaultId = 'snapshot'): Promise<WipCommit | null> {
   const inside = await tryWipGit(cwd, ['rev-parse', '--is-inside-work-tree']);
   if (inside === null || inside.trim() !== 'true') return null;
+  await assertNotPlantedRepository(cwd);
   const base = (await tryWipGit(cwd, ['rev-parse', '--verify', '--quiet', 'HEAD']))?.trim() ?? '';
   if (base.length === 0) return null;
   const root = (await runWipGit(cwd, ['rev-parse', '--show-toplevel'])).trim();

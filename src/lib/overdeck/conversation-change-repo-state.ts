@@ -84,7 +84,7 @@ export function parsePorcelainV2BranchStatus(raw: string): PorcelainV2BranchStat
 }
 
 async function readState(repoRoot: string): Promise<RepoState> {
-  const raw = await git(repoRoot, ['-c', 'core.quotePath=false', 'status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all']);
+  const raw = await git(repoRoot, ['-c', 'core.quotePath=false', 'status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all', '--ignore-submodules=dirty']);
   return raw === null ? { head: '', branch: null, status: '' } : parsePorcelainV2BranchStatus(raw);
 }
 

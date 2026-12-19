@@ -107,7 +107,7 @@ function defaultDeps(): ConflictAgentDeps {
 
   return {
     listConflictedFiles: async (cwd) => {
-      const { stdout } = await run('git', ['diff', '--name-only', '--diff-filter=U'], cwd);
+      const { stdout } = await run('git', ['diff', '--ignore-submodules=dirty', '--name-only', '--diff-filter=U'], cwd);
       return stdout.split('\n').map((l) => l.trim()).filter(Boolean);
     },
     stagedFiles: async (cwd) => {
@@ -132,7 +132,7 @@ function defaultDeps(): ConflictAgentDeps {
     unsafeChangedFiles: async (cwd, files) => {
       const allowed = allowlist(files);
       const [{ stdout: unstaged }, { stdout: untracked }] = await Promise.all([
-        run('git', ['diff', '--name-only', '-z'], cwd),
+        run('git', ['diff', '--ignore-submodules=dirty', '--name-only', '-z'], cwd),
         run('git', ['ls-files', '--others', '--exclude-standard', '-z'], cwd),
       ]);
       return [...new Set([...splitNul(unstaged), ...splitNul(untracked)])]

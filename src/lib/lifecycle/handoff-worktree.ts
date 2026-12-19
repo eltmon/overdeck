@@ -116,9 +116,9 @@ async function keepReason(path: string, deps: Required<HandoffWorktreeDeps>): Pr
   const ownCwd = await realOrSelf(deps.processCwd());
   if (pids.length > 0 || atOrInside(ownCwd, path)) return `in use by process ${pids.length > 0 ? pids.join(', ') : String(process.pid)}`;
   // --untracked-files=all: the checks must not depend on status.showUntrackedFiles.
-  const dirty = (await deps.git(['status', '--porcelain', '--untracked-files=all'], path)).split('\n').filter((line) => line.trim()).length;
+  const dirty = (await deps.git(['status', '--porcelain', '--untracked-files=all', '--ignore-submodules=dirty'], path)).split('\n').filter((line) => line.trim()).length;
   if (dirty > 0) return `${dirty} uncommitted or untracked paths`;
-  const ignored = (await deps.git(['status', '--porcelain=v1', '-z', '--ignored=matching', '--untracked-files=all'], path))
+  const ignored = (await deps.git(['status', '--porcelain=v1', '-z', '--ignored=matching', '--untracked-files=all', '--ignore-submodules=dirty'], path))
     .split('\0')
     .filter((entry) => entry.startsWith('!! '))
     .map((entry) => entry.slice(3))

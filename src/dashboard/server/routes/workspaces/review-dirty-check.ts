@@ -24,7 +24,7 @@ import { resolveWorkspaceRepoRoots } from '../../../../lib/project-repos.js';
 
 const execAsync = promisify(exec);
 
-export const TREE_STATUS_CMD = 'git status --porcelain -uno';
+export const TREE_STATUS_CMD = 'git status --porcelain -uno --ignore-submodules=dirty';
 
 /** Prints `TREE_STATUS_CMD` for a repo dir; throws when it cannot. */
 export type TreeStatusReader = (dir: string) => Promise<string>;

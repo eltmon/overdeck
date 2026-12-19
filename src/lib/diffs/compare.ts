@@ -18,6 +18,7 @@
 import { execFile } from 'node:child_process'
 import { realpath } from 'node:fs/promises'
 import { isAbsolute, resolve, sep } from 'node:path'
+import { findPlantedRepository } from '../git/planted-repository.js'
 import { listProjectsAsync } from '../projects.js'
 import { listConversations } from '../overdeck/conversations.js'
 import { diffOptionArgs, parseNumstatWithStatus, type DiffOptions, type TurnDiffFileChange } from './diff-output.js'
@@ -122,7 +123,7 @@ export function validateRefShape(ref: string | null): CompareResult<string> {
   return ok(ref)
 }
 
-/** Absolute path → realpath → allowed-roots check → `git rev-parse --show-toplevel`. */
+/** Absolute path → realpath → allowed-roots check → planted-repository check (PAN-6850) → `git rev-parse --show-toplevel`. */
 export async function resolveCompareRepo(repo: string | null, roots: AllowedDiffRoots): Promise<CompareResult<string>> {
   if (!repo) return fail('INVALID_REPO', 'repo is required')
   if (repo.length > MAX_REPO_PATH_LENGTH) return fail('INVALID_REPO', 'repo path is too long')
@@ -134,6 +135,10 @@ export async function resolveCompareRepo(repo: string | null, roots: AllowedDiff
   const allowed = roots.containing.some((root) => isInsidePath(root, real)) || roots.exact.includes(real)
   if (!allowed) {
     return fail('REPO_NOT_ALLOWED', 'repo is outside the registered projects, their workspaces, and conversation directories')
+  }
+
+  if (await findPlantedRepository(real) !== null) {
+    return fail('REPO_NOT_ALLOWED', `repo is a git repository inside an agent's workspace that no registered project has: ${repo}`)
   }
 
   try {

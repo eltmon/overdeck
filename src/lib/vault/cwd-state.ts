@@ -13,6 +13,8 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
+import { findPlantedRepository } from '../git/planted-repository.js';
+
 const execFileAsync = promisify(execFile);
 
 export interface CwdState {
@@ -72,17 +74,19 @@ export function countPorcelainStatus(porcelain: string): Pick<CwdState, 'staged'
 
 /**
  * Read the git summary of `cwd`. Returns null when `cwd` is not inside a git
- * work tree (or git is unavailable), which FR-12 treats as "skip the comparison".
+ * work tree (or git is unavailable), which FR-12 treats as "skip the comparison", or when an agent
+ * may have made the repository there (PAN-6850).
  */
 export async function readCwdState(cwd: string): Promise<CwdState | null> {
   const inside = await git(cwd, ['rev-parse', '--is-inside-work-tree']);
   if (inside === null || inside.trim() !== 'true') return null;
+  if (await findPlantedRepository(cwd) !== null) return null;
 
   const [origin, head, branch, status] = await Promise.all([
     git(cwd, ['remote', 'get-url', 'origin']),
     git(cwd, ['rev-parse', '--verify', '--quiet', 'HEAD']),
     git(cwd, ['branch', '--show-current']),
-    git(cwd, ['status', '--porcelain=v1', '--untracked-files=all']),
+    git(cwd, ['status', '--porcelain=v1', '--untracked-files=all', '--ignore-submodules=dirty']),
   ]);
   const counts = countPorcelainStatus(status ?? '');
   const branchName = branch?.trim() ?? '';

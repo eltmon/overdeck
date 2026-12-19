@@ -27,6 +27,7 @@ import {
 } from '../../../../lib/agents/transcript-resolver.js';
 import { isExternalAgentId, readExternalRegistration } from '../../../../lib/agents/external-registry.js';
 import { checkTranscriptPath } from '../../../../lib/agents/external-paths.js';
+import { findPlantedRepository } from '../../../../lib/git/planted-repository.js';
 import { resolveRelaunchEffort } from '../../../../lib/agents/relaunch-effort.js';
 import {
   isSafeSubagentId,
@@ -418,8 +419,10 @@ export const getAgentFilesRoute = HttpRouter.add(
     if (!existsSync(workspacePath)) {
       return jsonResponse({ files: [] });
     }
+    // PAN-6850: an agent may have made the repository there, and its config could run commands.
+    if ((yield* Effect.promise(() => findPlantedRepository(workspacePath))) !== null) return jsonResponse({ files: [] });
     const { stdout } = yield* Effect.promise(() => execAsync(
-      'git diff --name-status HEAD 2>/dev/null || git status --porcelain 2>/dev/null || echo ""',
+      'git diff --ignore-submodules=dirty --name-status HEAD 2>/dev/null || git status --porcelain --ignore-submodules=dirty 2>/dev/null || echo ""',
       { cwd: workspacePath, encoding: 'utf-8' }
     ));
     const files = stdout

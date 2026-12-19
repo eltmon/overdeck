@@ -229,7 +229,7 @@ async function runFinishStrike(
     let dirty = '';
     let statusUnknown = false;
     try {
-      const { stdout } = await execAsync('git status --porcelain --untracked-files=no', { ...opts, cwd: worktreePath });
+      const { stdout } = await execAsync('git status --porcelain --untracked-files=no --ignore-submodules=dirty', { ...opts, cwd: worktreePath });
       dirty = stdout.trim();
     } catch (err) {
       // A vanished directory is handled by prune below; any other status failure

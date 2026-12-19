@@ -55,7 +55,7 @@ export async function assertCommittable(planHome: string, panIgnore: PanIgnoreSt
     );
   }
   if (panIgnore.kind !== 'legacy') return;
-  const dirty = await runPlanHomeGit(planHome, ['status', '--porcelain', '--', panIgnore.source]);
+  const dirty = await runPlanHomeGit(planHome, ['status', '--porcelain', '--ignore-submodules=dirty', '--', panIgnore.source]);
   if (dirty.trim()) {
     throw new MigratePlanHomeError(
       'gitignore-dirty',
@@ -131,7 +131,7 @@ export async function uncommittedPaths(planHome: string, paths: readonly string[
   if (paths.length === 0) return [];
   // Porcelain paths are relative to the repo root; the plan home may sit below it.
   const prefix = (await runPlanHomeGit(planHome, ['rev-parse', '--show-prefix'])).trim();
-  const out = await runPlanHomeGit(planHome, ['status', '--porcelain', '-z', '--untracked-files=all', '--', ...paths]);
+  const out = await runPlanHomeGit(planHome, ['status', '--porcelain', '-z', '--untracked-files=all', '--ignore-submodules=dirty', '--', ...paths]);
   const fields = out.split('\0');
   const dirty = new Set<string>();
   for (let i = 0; i < fields.length; i += 1) {

@@ -92,7 +92,7 @@ async function readGit(cwd: string): Promise<WorkerReportGit | null> {
 
 /** FR-12: the reason a builder may not report done, or null when it may. */
 async function builderDoneRefusal(cwd: string, allowUnpushed: boolean): Promise<string | null> {
-  const status = await git(cwd, ['status', '--porcelain']);
+  const status = await git(cwd, ['status', '--porcelain', '--ignore-submodules=dirty']);
   if (status) return `the working tree in ${cwd} is dirty (git status --porcelain is not empty); commit or discard first`;
   if (allowUnpushed) return null;
   let ahead: string;

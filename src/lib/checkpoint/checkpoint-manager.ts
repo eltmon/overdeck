@@ -17,6 +17,7 @@ import { mkdtemp, rm } from 'fs/promises'
 import { Effect } from 'effect'
 import { CheckpointError, InvalidAgentIdError, VcsError } from '../errors.js'
 import { NESTED_LIST_MAX_BUFFER, nestedRepositoryExcludes } from '../git/nested-repositories.js'
+import { assertNotPlantedRepository } from '../git/planted-repository.js'
 import { PAN_RUNTIME_SUBDIRS } from '../state-plane.js'
 import { diffOptionArgs, parseNumstatWithStatus, type DiffOptions, type TurnDiffFileChange } from '../diffs/diff-output.js'
 
@@ -115,6 +116,7 @@ async function resolveCheckpointCommit(cwd: string, agentId: string, turnId: str
 
 async function captureCheckpointBody(cwd: string, agentId: string, turnId: string): Promise<void> {
   assertSafeAgentId(agentId)
+  await assertNotPlantedRepository(cwd)
   const tempDir = await mkdtemp(join(tmpdir(), 'pan-checkpoint-'))
   const tempIndex = join(tempDir, `index-${randomUUID()}`)
 
@@ -209,6 +211,7 @@ async function diffCheckpointsBody(
   options: DiffOptions = {},
 ): Promise<string> {
   assertSafeAgentId(agentId)
+  await assertNotPlantedRepository(cwd)
   const fromCommit = await resolveCheckpointCommit(cwd, agentId, fromTurnId)
   const toCommit = await resolveCheckpointCommit(cwd, agentId, toTurnId)
 
@@ -232,6 +235,7 @@ async function diffCheckpointFilesBody(
   options: DiffOptions = {},
 ): Promise<TurnDiffFileChange[]> {
   assertSafeAgentId(agentId)
+  await assertNotPlantedRepository(cwd)
   const fromCommit = await resolveCheckpointCommit(cwd, agentId, fromTurnId)
   const toCommit = await resolveCheckpointCommit(cwd, agentId, toTurnId)
 
@@ -453,6 +457,7 @@ export async function deleteLegacyCheckpointRefs(cwd: string): Promise<number> {
  * optionally ignoring whitespace-only changes (PAN-4503).
  */
 export async function diffAgainstBase(cwd: string, baseRef: string, filePath?: string, options: DiffOptions = {}): Promise<string> {
+  await assertNotPlantedRepository(cwd)
   const args = ['diff', '--patch', '--minimal', '--no-color', ...diffOptionArgs(options), `${baseRef}...HEAD`]
   if (filePath) args.push('--', filePath)
   const { stdout } = await execFileAsync('git', args, { cwd, encoding: 'utf-8', maxBuffer: 50 * 1024 * 1024 })
@@ -464,6 +469,7 @@ export async function diffAgainstBase(cwd: string, baseRef: string, filePath?: s
  * optionally ignoring whitespace-only changes (PAN-4503).
  */
 export async function diffAgainstBaseFiles(cwd: string, baseRef: string, options: DiffOptions = {}): Promise<TurnDiffFileChange[]> {
+  await assertNotPlantedRepository(cwd)
   const [numstatResult, nameStatusResult] = await Promise.all([
     execFileAsync('git', ['diff', '--numstat', '--no-color', ...diffOptionArgs(options), `${baseRef}...HEAD`], { cwd, encoding: 'utf-8' }),
     execFileAsync('git', ['diff', '--name-status', '--no-color', `${baseRef}...HEAD`], { cwd, encoding: 'utf-8' }),
@@ -509,8 +515,8 @@ export async function diffFilesAgainstHead(cwd: string, filePaths: string[]): Pr
   // input path (getConversationDiffs) would otherwise drop a renamed file and miss
   // non-ASCII paths that git prints quoted by default.
   const [numstatResult, nameStatusResult] = await Promise.all([
-    execFileAsync('git', ['-c', 'core.quotePath=false', 'diff', '--no-renames', '--numstat', '--no-color', 'HEAD', '--', ...filePaths], { cwd, encoding: 'utf-8' }),
-    execFileAsync('git', ['-c', 'core.quotePath=false', 'diff', '--no-renames', '--name-status', '--no-color', 'HEAD', '--', ...filePaths], { cwd, encoding: 'utf-8' }),
+    execFileAsync('git', ['-c', 'core.quotePath=false', 'diff', '--ignore-submodules=dirty', '--no-renames', '--numstat', '--no-color', 'HEAD', '--', ...filePaths], { cwd, encoding: 'utf-8' }),
+    execFileAsync('git', ['-c', 'core.quotePath=false', 'diff', '--ignore-submodules=dirty', '--no-renames', '--name-status', '--no-color', 'HEAD', '--', ...filePaths], { cwd, encoding: 'utf-8' }),
   ])
 
   return parseNumstatWithStatus(numstatResult.stdout, nameStatusResult.stdout)
@@ -523,7 +529,7 @@ export async function diffPatchSinceCommit(
   filePath?: string,
   options: DiffOptions = {},
 ): Promise<string> {
-  const args = ['diff', '--patch', '--minimal', '--no-color', ...diffOptionArgs(options), baseCommit]
+  const args = ['diff', '--ignore-submodules=dirty', '--patch', '--minimal', '--no-color', ...diffOptionArgs(options), baseCommit]
   if (filePath) args.push('--', filePath)
   const { stdout } = await execFileAsync('git', args, { cwd, encoding: 'utf-8', maxBuffer: 50 * 1024 * 1024 })
   return stdout
@@ -537,7 +543,7 @@ export async function diffPatchFilesAgainstHead(
 ): Promise<string> {
   if (filePaths.length === 0) return ''
   const { stdout } = await execFileAsync('git', [
-    'diff', '--patch', '--minimal', '--no-color', ...diffOptionArgs(options), 'HEAD', '--', ...filePaths,
+    'diff', '--ignore-submodules=dirty', '--patch', '--minimal', '--no-color', ...diffOptionArgs(options), 'HEAD', '--', ...filePaths,
   ], { cwd, encoding: 'utf-8', maxBuffer: 50 * 1024 * 1024 })
   return stdout
 }

@@ -3,7 +3,7 @@
  * processes as the lane's state allows. Lane checkouts can sit on
  * single-threaded FUSE, where each spawn is expensive.
  *
- * - `readLaneGitFacts`: one `git --no-optional-locks status --porcelain=v2 --branch -z`.
+ * - `readLaneGitFacts`: one `git --no-optional-locks status --porcelain=v2 --branch -z --ignore-submodules=dirty`.
  * - `laneGitFingerprint`: HEAD, branch, index mtime and directory mtime from disk; no git.
  * - `readLaneGitFactsCached`: reuses a real read while the fingerprint holds, for
  *   60 s (5 min for a read taken after the lane settled), and joins a read already
@@ -32,7 +32,7 @@ export async function readLaneGitFacts(cwd: string): Promise<LaneGitFacts | null
   try {
     ({ stdout: raw } = await execFileAsync(
       'git',
-      ['--no-optional-locks', 'status', '--porcelain=v2', '--branch', '-z'],
+      ['--no-optional-locks', 'status', '--porcelain=v2', '--branch', '-z', '--ignore-submodules=dirty'],
       { cwd, encoding: 'utf8', timeout: GIT_TIMEOUT_MS, maxBuffer: GIT_MAX_BUFFER },
     ));
   } catch {

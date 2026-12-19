@@ -167,7 +167,7 @@ export async function buildOwnPatches(
     if (await combinedPatchIsExact(repoRoot, path, own, unc !== undefined, untracked)) {
       const range = unc ? [`${own[0].sha}^`] : [`${own[0].sha}^`, own[own.length - 1].sha];
       const patch = await git(repoRoot, [
-        'diff', '--patch', '--minimal', '--no-color', ...diffOptionArgs(options), ...range, '--', path,
+        'diff', '--ignore-submodules=dirty', '--patch', '--minimal', '--no-color', ...diffOptionArgs(options), ...range, '--', path,
       ]);
       return { kind: 'plain', patch };
     }

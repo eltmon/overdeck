@@ -15,6 +15,7 @@ import {
 import { diffVsDefaultBranch } from '../checkpoint/vs-default-branch.js';
 import { diffOptionArgs, type DiffOptions } from '../diffs/diff-output.js';
 import { findGitToplevel } from '../git/git-dir-fs.js';
+import { findPlantedRepository } from '../git/planted-repository.js';
 import { buildOwnPatches, ownFileChanges } from './conversation-diff-own.js';
 import {
   getConversationById,
@@ -91,7 +92,8 @@ const repoRootCache = new Map<string, { root: string | null; at: number }>();
 const repoRootInFlight = new Map<string, Promise<string | null>>();
 
 /**
- * The git top-level of `dir`, or null when `dir` is not inside a repository (PAN-4501).
+ * The git top-level of `dir`, or null when `dir` is not inside a repository (PAN-4501) or an agent
+ * may have made that repository (PAN-6850).
  * Read spawn-free from disk with `findGitToplevel` (PAN-6483), memoized per dir for
  * 5 min (≤512 entries, oldest evicted); concurrent callers share one read.
  */
@@ -100,7 +102,8 @@ export async function repoRootForDir(dir: string): Promise<string | null> {
   if (hit && Date.now() - hit.at < REPO_ROOT_TTL_MS) return hit.root;
   const pending = repoRootInFlight.get(dir);
   if (pending) return pending;
-  const read = findGitToplevel(dir)
+  const read = findPlantedRepository(dir)
+    .then((planted) => (planted === null ? findGitToplevel(dir) : null))
     .catch(() => null)
     .then((root) => {
       repoRootCache.delete(dir);
@@ -220,7 +223,7 @@ async function diffPatchSinceBase(
   // Only constant flags from diffOptionArgs join this command string.
   const optionFlags = diffOptionArgs(options).map(arg => ` ${arg}`).join('');
   const { stdout } = await promisify(exec)(
-    `git diff --patch --minimal --no-color${optionFlags} ${baseCommit} -- ${quotedPaths}`,
+    `git diff --ignore-submodules=dirty --patch --minimal --no-color${optionFlags} ${baseCommit} -- ${quotedPaths}`,
     { cwd: repoRoot, encoding: 'utf-8', maxBuffer: 50 * 1024 * 1024 },
   );
   return stdout;

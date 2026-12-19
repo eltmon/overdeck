@@ -109,7 +109,7 @@ async function originHeadRef(cwd: string): Promise<string | null> {
  * NUL-separated paths and would count it twice.
  */
 async function countDirtyFiles(cwd: string): Promise<number | null> {
-  const status = await git(cwd, ['status', '--porcelain']);
+  const status = await git(cwd, ['status', '--porcelain', '--ignore-submodules=dirty']);
   if (!status.ok) return null;
   if (!status.stdout) return 0;
   return status.stdout.split('\n').filter((line) => line.length > 0).length;
@@ -227,7 +227,7 @@ export async function getWorkspaceGitState(
     else fetchFailed = true;
   }
 
-  const status = await git(workspacePath, ['status', '--porcelain=v2', '--branch']);
+  const status = await git(workspacePath, ['status', '--porcelain=v2', '--branch', '--ignore-submodules=dirty']);
   const parsed = status.ok ? parsePorcelainV2Status(status.stdout) : null;
 
   let branch: string | null;

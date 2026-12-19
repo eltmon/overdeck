@@ -54,7 +54,7 @@ export async function branchChangedPaths(dir: string, headRef: string, baseRef: 
 
 /** Staged, unstaged and untracked paths; a rename or copy yields both its paths. */
 export async function uncommittedPaths(dir: string): Promise<string[]> {
-  const entries = splitNul(await git(dir, ['status', '--porcelain=v1', '-z', '--untracked-files=all']));
+  const entries = splitNul(await git(dir, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=dirty']));
   const paths = new Set<string>();
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i];

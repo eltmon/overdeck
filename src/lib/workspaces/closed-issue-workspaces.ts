@@ -185,7 +185,7 @@ const DEFAULT_CLEANUP_DEPS: Pick<ClosedIssueWorkspaceCleanupDeps, 'isMerged' | '
     return result.status;
   },
   isDirty: async (path) => {
-    const { stdout } = await execFileAsync('git', ['status', '--porcelain'], { cwd: path, encoding: 'utf-8' });
+    const { stdout } = await execFileAsync('git', ['status', '--porcelain', '--ignore-submodules=dirty'], { cwd: path, encoding: 'utf-8' });
     return stdout.trim().length > 0;
   },
   destroy: async (issueId, projectPath) => {
