@@ -1020,7 +1020,11 @@ For a `workspace.type: polyrepo` project (PAN-2948), the workspace *root* is
 an Overdeck-created wrapper repo with no remote, whose `.gitignore` excludes
 the real code sub-repos (e.g. `fe/`, `api/`) — no review-path git operation
 may run at that root (`docs/REVIEW-AGENT-ARCHITECTURE.md`, "Polyrepo
-workspaces (PAN-2948)"). The wrapper tracks its `.gitignore` and any planning
+workspaces (PAN-2948)"). Workspace creation runs its `git init`
+(`initPolyrepoWorkspaceGitAsync`, PAN-6735) before any agent launches, so the
+sandbox write-denies the wrapper's git dir; host git never runs through a
+wrapper `.git` an isolated agent could have made (`docs/AGENT-ISOLATION.md`).
+The wrapper tracks its `.gitignore` and any planning
 artifacts the planning commit stages there, while all code lives in the
 sub-repos. The wrapper's HEAD moves only for planning commits and the
 `.gitignore` heal commit below, never for code, so anything that snapshots it

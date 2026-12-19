@@ -97,7 +97,7 @@ export async function commitPlanArtifacts(
  * (`gitEnvForWorkspaceDir`): a polyrepo wrapper plan home is left uncommitted
  * (no git runs there, and no rebase or push touches it), and any other plan home
  * inside the workspace that is no root is refused. The approve route's rebase
- * does not pass them yet (#6735).
+ * passes its workspace root (PAN-6735).
  */
 export async function commitPendingIssueArtifacts(
   workspacePath: string,

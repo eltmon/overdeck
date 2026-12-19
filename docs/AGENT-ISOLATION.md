@@ -162,12 +162,31 @@ per request — a stdio server serves one caller for its whole life.
   and contract-gate diffs, per root), `commitPendingIssueArtifacts`/`recordTestWaiver` (`gitEnvForWorkspaceDir`)
   and `openOrUpdatePullRequests` (git, and `gh`/`glab` through `CreateReviewArtifactInput.env`). No git runs at
   a polyrepo workspace's wrapper: the sandbox write-denies `<workspace>/.git` only when it existed at launch
-  (`findRepoRoots`, `policy-input.ts`), and a wrapper gets its `git init` only at planning completion, so the
-  agent may have created that `.git`. A wrapper plan home is left uncommitted (`pan done` neither rebases nor
-  pushes the wrapper), and any other plan home inside the workspace that is no root is refused. Residual: the review, merge and verification routes still run git in
-  workspace repositories ([#6735](https://github.com/eltmon/overdeck/issues/6735)). A
+  (`findRepoRoots`, `policy-input.ts`), and a workspace created before PAN-6735 got its wrapper `git init` only
+  at planning completion, so the agent may have created that `.git`. A wrapper plan home is left uncommitted
+  (`pan done` neither rebases nor pushes the wrapper), and any other plan home inside the workspace that is no
+  root is refused. Residual: a
   nested repository the agent commits as a gitlink still runs its own config: git enters it with its own `.git`
   during `git status` and `git add -A` ([#6747](https://github.com/eltmon/overdeck/issues/6747)).
+- **Merge door, approve route, server rebase and merge train (PAN-6735).** The polyrepo merge door resolves each
+  member's `workspaceRootGitEnv` before it runs any git in that member, refuses the merge when one cannot be
+  resolved, and runs the member's git (with `DOOR_GIT_ENV` on top) and its `gh`/`glab` readiness, merge and
+  cleanup calls with it (`MergeReviewArtifactInput.env`, `PolyrepoMember.env`, `GitLabMrTarget.env`). The
+  monorepo path resolves the workspace's environment once (`workspaceGitEnvFor`) and passes it to the PR lookup
+  (`ensurePRExists`), the start checks, `isBranchAlreadyRebased`, `rebaseWithAgentFallback`, the `.planning/`
+  strip, and the forge merge and comments. `rebaseFeatureBranch` takes `gitEnvFor`: it resolves the workspace's
+  environment before the Deft lift, and the approved-head rebase's temporary worktree gets its own git dir from
+  the registered checkout (the workspace's `GIT_DIR` would make the rebase act on the agent's worktree). The
+  approve route and the merge train (`TrainIo.gitEnvFor`) resolve it the same way, so a polyrepo wrapper, which
+  is no worktree of the registered checkout, is refused there. The forge-merge route runs `gh`/`glab` in the
+  registered checkout. A polyrepo wrapper is git-initialised when the workspace is created
+  (`initPolyrepoWorkspaceGitAsync`), before any launch, so the sandbox write-denies its whole git dir; a failed
+  init fails the creation. Planning completion (`resolvePlanningWorkspaceGit`, `planning-workspace-git.ts`)
+  runs git at a workspace that is a repository root through its trusted environment, at a polyrepo wrapper only
+  when every member resolves to a worktree of its registered checkout, and refuses any other `.git`, such as one
+  an isolated planning agent made in a pre-worktree metadata directory; the plan-artifact commit and the branch
+  push (`pushFeatureBranch`'s `env`) use the same environment. A wrapper `.git` in a workspace created before
+  this change may still be the agent's.
 - **Workspace observers (PAN-6772).** The paths that read a workspace run git through the same trusted git dir.
   `buildReviewContext` (`review-context.ts`) resolves `resolveTrustedWorkspaceRepoRoots` before any git runs, so a
   refused root fails the manifest (reviewers block on it), and passes each root's env to the head, branch,

@@ -454,6 +454,18 @@ describe('forge adapters', () => {
     );
   });
 
+  it('runs gh merge and comment with the given trusted git environment (PAN-6735)', async () => {
+    execMock.mockResolvedValue({ stdout: '', stderr: '' });
+    const env = { GIT_DIR: '/project/.git/worktrees/feature-pan-1', GIT_WORK_TREE: '/tmp/repo' };
+    const adapter = getForgeAdapter('github');
+
+    await adapter.mergeReviewArtifact({ forge: 'github', url: 'https://github.com/org/repo/pull/42', cwd: '/tmp/repo', method: 'squash', env });
+    await adapter.commentOnArtifact({ forge: 'github', url: 'https://github.com/org/repo/pull/42', cwd: '/tmp/repo', body: 'hi', env });
+
+    expect(execMock).toHaveBeenCalledWith(expect.stringMatching(/^gh pr merge /), expect.objectContaining({ cwd: '/tmp/repo', env }));
+    expect(execMock).toHaveBeenCalledWith(expect.stringMatching(/^gh pr comment /), expect.objectContaining({ cwd: '/tmp/repo', env }));
+  });
+
   it('refuses a pin that is not a commit SHA (#3983)', async () => {
     await expect(getForgeAdapter('github').mergeReviewArtifact({
       forge: 'github',
