@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { deleteLocalBranch } from '../branch-delete.js';
+import { deleteLocalBranch, renameLocalBranch } from '../branch-delete.js';
 
 let scratch: string;
 let repo: string;
@@ -92,5 +92,26 @@ describe('deleteLocalBranch', () => {
     expect(hasRef('refs/heads/feature/ahead')).toBe(true);
     expect(await deleteLocalBranch(repo, 'feature/merged')).toBe('deleted');
     expect(unchanged()).toBe(true);
+  });
+});
+
+describe('renameLocalBranch', () => {
+  it('renames a checked-out branch and its section without replacing the config file', async () => {
+    const wt = join(repo, '..', 'wt-r');
+    git(repo, 'worktree', 'add', '-q', '--no-track', '-b', 'feature/old', wt);
+    writeFileSync(config, `${readFileSync(config, 'utf8')}[branch "feature/old"]\n\tremote = origin\n`);
+    await renameLocalBranch(repo, 'feature/old', 'feature/new');
+    expect(hasRef('refs/heads/feature/old')).toBe(false);
+    expect(hasRef('refs/heads/feature/new')).toBe(true);
+    expect(git(wt, 'branch', '--show-current').trim()).toBe('feature/new');
+    expect(readFileSync(config, 'utf8')).toContain('[branch "feature/new"]');
+    expect(unchanged()).toBe(true);
+  });
+
+  it('refuses to overwrite an existing branch', async () => {
+    git(repo, 'branch', 'feature/a1');
+    git(repo, 'branch', 'feature/a2');
+    await expect(renameLocalBranch(repo, 'feature/a1', 'feature/a2')).rejects.toThrow();
+    expect(hasRef('refs/heads/feature/a1')).toBe(true);
   });
 });

@@ -35,7 +35,9 @@ export type GitConfigEdit =
   /** `git config --unset-all <key>`; nothing when the key is not set. */
   | { op: 'unset'; key: string }
   /** `git config --remove-section <section>`; nothing when the section is absent. */
-  | { op: 'remove-section'; section: string };
+  | { op: 'remove-section'; section: string }
+  /** `git config --rename-section <from> <to>`; nothing when `from` is absent. */
+  | { op: 'rename-section'; from: string; to: string };
 
 export interface ConfigInPlaceOptions {
   /** How many times to try taking `<file>.lock` while another writer holds it. Default 40. */
@@ -82,11 +84,12 @@ async function applyEdit(copy: string, edit: GitConfigEdit, cwd: string): Promis
       await run(['--replace-all', edit.key, edit.value]);
     }
     else if (edit.op === 'unset') await run(['--unset-all', edit.key]);
-    else await run(['--remove-section', edit.section]);
+    else if (edit.op === 'remove-section') await run(['--remove-section', edit.section]);
+    else await run(['--rename-section', edit.from, edit.to]);
   } catch (error) {
     // Exit 5: `--unset-all` of a key that is not set.
     if (edit.op === 'unset' && code(error) === 5) return;
-    if (edit.op === 'remove-section' && /no such section/.test(stderr(error))) return;
+    if ((edit.op === 'remove-section' || edit.op === 'rename-section') && /no such section/.test(stderr(error))) return;
     throw error;
   }
 }

@@ -70,3 +70,32 @@ export async function deleteLocalBranch(
   }
   return 'deleted';
 }
+
+/**
+ * `git branch -m <from> <to>` without replacing the config file: create `<to>` at `<from>`'s
+ * commit, point every worktree that has `<from>` checked out at `<to>`, delete `<from>`, and rename
+ * its `branch.<from>` section in place. `<from>`'s reflog is not carried over. Throws when `<from>`
+ * is missing or `<to>` exists, as git does.
+ */
+export async function renameLocalBranch(
+  repo: string,
+  from: string,
+  to: string,
+  options: { env?: NodeJS.ProcessEnv } = {},
+): Promise<void> {
+  const { env } = options;
+  const fromRef = `refs/heads/${from}`;
+  const toRef = `refs/heads/${to}`;
+  const sha = await gitOk(repo, ['rev-parse', '--verify', '--quiet', `${fromRef}^{commit}`], env);
+  if (!sha) throw new Error(`cannot rename ${from}: no such branch`);
+  // The empty old value makes update-ref refuse an existing <to>.
+  await git(repo, ['update-ref', '-m', `branch: renamed ${fromRef} to ${toRef}`, toRef, sha, ''], env);
+  const listing = await git(repo, ['worktree', 'list', '--porcelain'], env);
+  let worktree: string | null = null;
+  for (const line of listing.split('\n')) {
+    if (line.startsWith('worktree ')) worktree = line.slice('worktree '.length);
+    else if (line === `branch ${fromRef}` && worktree) await git(worktree, ['symbolic-ref', 'HEAD', toRef], env);
+  }
+  await git(repo, ['update-ref', '-d', fromRef, sha], env);
+  await editGitConfigFileInPlace((await gitConfigFiles(repo, env)).local, [{ op: 'rename-section', from: `branch.${from}`, to: `branch.${to}` }]);
+}
