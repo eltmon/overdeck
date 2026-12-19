@@ -117,9 +117,11 @@ check is `warn` and `--strict` was passed; otherwise `0`.
 - **Top operations:** the ten operations that spent the most points, for example `pr list` or `GET repos/:o/:r/actions/runs`.
 - **Refusals, last hour:** each rate-limit refusal with its time, kind (primary or secondary), family and caller, and what GitHub answered: HTTP status, the limit it was charged to, the remaining budget and `retry-after`.
 - **Unattributed by pool:** points GitHub reports spent on `user graphql`, `user rest` and `app rest` that no Overdeck caller claims. A large number means another tool or machine is using the same account.
-- **Latest samples**, **Active pause**, skipped projects, repos without the GitHub App, and other installs for this operator.
+- **Latest samples**, **Active pause**, skipped projects and repos without the GitHub App.
+- **GitHub state store:** the dashboard keeps pull request state in memory and compares it with its current readers before anything uses it. This section shows the hours compared, the hours since the last unexplained difference, the newest differences, the requests it makes per hour, and the webhook events your GitHub App does not send.
+- Other installs for this operator.
 
-`--json` prints the same data, with the new sections as `families`, `topOps`, `refusalLog` and `unattributedByPool`.
+`--json` prints the same data, with these sections as `families`, `topOps`, `refusalLog`, `unattributedByPool` and `stateStore`.
 
 ## pan semgrep ci-setup
 

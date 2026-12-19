@@ -2,13 +2,13 @@
  * PAN-6698 WI-6: where waits read PR and CI state. Phase 2 answers from data
  * the dashboard already keeps: the cached PR listing, and the commit ring
  * webhooks and the CI reader fill. The GitHub state store of phase 4 implements
- * the same interface.
+ * the same interface (`store-source.ts`) and answers only in `serve` mode.
  *
  * A read may start a GitHub call (a listing whose TTL passed, a CI read that is
  * due). It is shared and spaced, so a wait races it against its deadline and
  * never cancels it.
  */
-import type { PullRequestKey, PullRequestSnapshot } from '@overdeck/contracts';
+import { pullRequestKeyId, type CiStateView, type PrStateView, type PullRequestKey, type PullRequestSnapshot } from '@overdeck/contracts';
 
 import { resolveProjectForRepo } from '../../../../lib/ci/project-ci-observation.js';
 import { activeGitHubPause } from '../../../../lib/github-quota/pause-gate.js';
@@ -20,40 +20,12 @@ import { githubPullRequestKeyFromUrl, readGithubPullRequest, readPullRequestSnap
 import { confirmChecks, type ConfirmChecks } from '../pr-checks-confirm.js';
 import { githubStateChanges } from './changes.js';
 import { holdCi, needsConfirmation, refreshCi, type CiReaderDeps } from './ci-reader.js';
-import { ciHeadOf, ciSuitesOf, ciVerdictOf, commitRecord, readBranchRecord, type CiVerdict } from './commit-ring.js';
+import { ciHeadOf, ciSuitesOf, ciVerdictOf, commitRecord, type CommitRing, liveRing, readBranchRecord } from './commit-ring.js';
 import type { CiJudgement } from './predicates.js';
 import { readProjectCi } from './project-ci-view.js';
 
 export { emitRepoChange, githubStateChanges, repoChangeKey } from './changes.js';
-
-export interface PrStateView {
-  key: PullRequestKey;
-  snapshot: PullRequestSnapshot;
-  headSha: string | null;
-  /** Increases on every observed change. */
-  version: number;
-  observedAt: string;
-}
-
-export interface CiStateView {
-  repository: string;
-  branch: string;
-  /** The branch's CI head: the newest commit CI was started for. */
-  headSha: string | null;
-  /** The commit `suites` belong to: the one asked for, else the CI head. */
-  sha: string | null;
-  suites: ReadonlyArray<{ id: string; workflowPath: string | null; name: string; status: string; conclusion: string | null; /** Decides the CI result. */ isCi: boolean }>;
-  /** Whether the repository has the CI workflow; null until GitHub answered. */
-  hasCiWorkflow: boolean | null;
-  /** The newest decisive (`success` or `failure`) CI result on the branch. */
-  verdict: CiVerdict | null;
-  firstSeenAt: string | null;
-  headFirstSeenAt: string | null;
-  /** False while a finished result still needs a fresh read (see `CiJudgement.confirmed`). */
-  confirmed: boolean;
-  version: number;
-  observedAt: string;
-}
+export type { CiStateView, PrStateView } from '@overdeck/contracts';
 
 export interface GitHubStateSource {
   /** Null when the PR does not exist. Rejects with `GitHubStateUnavailable` when GitHub could not be read. */
@@ -62,7 +34,7 @@ export interface GitHubStateSource {
   readCi(repository: string, branch: string, sha?: string): Promise<CiStateView | null>;
   /** Calls `listener` when the key may have changed. */
   onChange(key: string, listener: () => void): () => void;
-  /** Keeps a CI key fresh until released; a PR key needs nothing in this phase. */
+  /** Keeps a key fresh until released; only the state store needs it for a PR key. */
   holdInterest(key: string): () => void;
   /** The PR of an issue's feature branch: the open one, else the newest. */
   findIssuePr(issueId: string): Promise<PullRequestKey | null>;
@@ -75,6 +47,11 @@ export class GitHubStateUnavailable extends Error {
 /** `ci:<owner>/<repo>@<branch>[#<sha>]`. */
 export function ciInterestKey(repository: string, branch: string, sha?: string): string {
   return `ci:${repository}@${branch}${sha ? `#${sha}` : ''}`;
+}
+
+/** `pr:<host>/<owner>/<repo>#<number>`. */
+export function prInterestKey(key: PullRequestKey): string {
+  return `pr:${pullRequestKeyId({ ...key, host: key.host.toLowerCase(), repository: key.repository.toLowerCase() })}`;
 }
 
 const CI_KEY = /^ci:([^@]+)@(.+?)(?:#([0-9a-f]{40}))?$/i;
@@ -97,6 +74,37 @@ export function ciJudgementOf(view: CiStateView): CiJudgement | null {
 
 /** A PR outside every listing is read alone at most this often. */
 const UNLISTED_PR_READ_MS = 60_000;
+
+/** What a commit ring knows about a branch, or about one commit of it; `projected` fills the head of an empty ring. */
+export function ciViewOf(
+  repository: string,
+  branch: string,
+  sha: string | undefined,
+  projected: { headSha: string; updatedAt: string } | null,
+  ring: CommitRing = liveRing,
+): CiStateView | null {
+  const record = readBranchRecord(repository, branch, ring);
+  if (!record && !projected) return null;
+  const head = ciHeadOf(record);
+  const target = sha ?? head?.sha ?? projected?.headSha ?? null;
+  const commit = target ? record?.commits.get(target) : undefined;
+  const deciding = new Set(record && commit ? ciSuitesOf(record, commit).map((suite) => suite.id) : []);
+  const iso = (ms: number | undefined) => (ms === undefined ? null : new Date(ms).toISOString());
+  return {
+    repository,
+    branch,
+    headSha: head?.sha ?? projected?.headSha ?? null,
+    sha: target,
+    suites: [...(commit?.suites.values() ?? [])].map(({ id, workflowPath, name, status, conclusion }) => ({ id, workflowPath, name, status, conclusion, isCi: deciding.has(id) })),
+    hasCiWorkflow: record?.hasCiWorkflow ?? null,
+    verdict: ciVerdictOf(record),
+    firstSeenAt: iso(commit?.firstSeenAt),
+    headFirstSeenAt: iso(head?.firstSeenAt),
+    confirmed: target !== null && !needsConfirmation(repository, branch, target, ring),
+    version: record?.version ?? 0,
+    observedAt: iso(record?.checkedAt ?? undefined) ?? projected?.updatedAt ?? new Date().toISOString(),
+  };
+}
 
 export interface ExistingDataSourceDeps {
   readListing?: (projectPath: string) => Promise<readonly GhPrRow[] | null>;
@@ -180,29 +188,9 @@ export function existingDataSource(deps: ExistingDataSourceDeps = {}): GitHubSta
     async readCi(repository, branch, sha) {
       if (sha) commitRecord(repository, branch, sha);
       await refreshCi(repository, branch, sha, { held: false }, deps.ci);
-      const record = readBranchRecord(repository, branch);
       const project = resolveProjectForRepo(repository);
       const projected = project && project.branch === branch ? readProjectCi(project.projectKey) : null;
-      if (!record && !projected) return null;
-      const head = ciHeadOf(record);
-      const target = sha ?? head?.sha ?? projected?.headSha ?? null;
-      const commit = target ? record?.commits.get(target) : undefined;
-      const deciding = new Set(record && commit ? ciSuitesOf(record, commit).map((suite) => suite.id) : []);
-      const iso = (ms: number | undefined) => (ms === undefined ? null : new Date(ms).toISOString());
-      return {
-        repository,
-        branch,
-        headSha: head?.sha ?? projected?.headSha ?? null,
-        sha: target,
-        suites: [...(commit?.suites.values() ?? [])].map(({ id, workflowPath, name, status, conclusion }) => ({ id, workflowPath, name, status, conclusion, isCi: deciding.has(id) })),
-        hasCiWorkflow: record?.hasCiWorkflow ?? null,
-        verdict: ciVerdictOf(record),
-        firstSeenAt: iso(commit?.firstSeenAt),
-        headFirstSeenAt: iso(head?.firstSeenAt),
-        confirmed: target !== null && !needsConfirmation(repository, branch, target),
-        version: record?.version ?? 0,
-        observedAt: iso(record?.checkedAt ?? undefined) ?? projected?.updatedAt ?? new Date().toISOString(),
-      };
+      return ciViewOf(repository, branch, sha, projected);
     },
 
     onChange(key, listener) {
@@ -231,9 +219,17 @@ export function existingDataSource(deps: ExistingDataSourceDeps = {}): GitHubSta
 }
 
 let shared: GitHubStateSource | null = null;
+let serving: GitHubStateSource | null = null;
+
+/** PAN-6698: the state store answers instead, while `github_reader.mode` is `serve`. Returns the function that takes it back. */
+export function serveGitHubStateFrom(source: GitHubStateSource): () => void {
+  serving = source;
+  return () => { if (serving === source) serving = null; };
+}
 
 /** The process's one source, so every wait shares its caches and spacing. */
 export function githubStateSource(): GitHubStateSource {
+  if (serving) return serving;
   shared ??= existingDataSource();
   return shared;
 }

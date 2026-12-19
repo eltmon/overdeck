@@ -572,6 +572,7 @@ export interface YamlConfig {
   computer_use?: import('./computer-use.js').YamlComputerUseConfig;
   integrations?: import('./integrations.js').YamlIntegrationsConfig; // PAN-6147, global layer only
   browser?: import('./browser.js').YamlBrowserConfig; // PAN-6037, global layer only
+  github_reader?: import('../github-state/config.js').YamlGitHubReaderConfig; // PAN-6698, global layer only
 
   /** Conversation-specific configuration */
   conversations?: ConversationsConfig;
@@ -825,6 +826,7 @@ export interface NormalizedConfig {
   computerUse: import('./computer-use.js').NormalizedComputerUseConfig;
   integrations: import('./integrations.js').NormalizedIntegrationsConfig;
   browser?: import('./browser.js').NormalizedBrowserConfig; // PAN-6037; unset = DEFAULT_NORMALIZED_BROWSER
+  githubReader: import('../github-state/config.js').NormalizedGitHubReaderConfig;
 
   /** Enabled providers */
   enabledProviders: Set<ModelProvider>;

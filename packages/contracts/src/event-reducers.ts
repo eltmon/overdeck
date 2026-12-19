@@ -29,6 +29,7 @@ import type {
 import { defaultRuntimeSnapshot, mergeSnapshotRuntimeById } from './agent-runtime-merge'
 import type { DerivedIssueState } from './derived-issue-state'
 import type { GitHubQuotaSnapshot } from './github-quota'
+import { GITHUB_PRS_READ_MODEL_LIMIT, pullRequestKeyId, type PrStateView } from './github-state'
 import type { PlanUsageSnapshot } from './plan-usage'
 import type { BackendPane } from './backend-pane'
 import type {
@@ -137,6 +138,8 @@ export interface ReadModelState {
   restartGate: RestartGateSnapshot | null
   /** PAN-4264 — GitHub API quota view; null until the publisher first reports. */
   githubQuota: GitHubQuotaSnapshot | null
+  /** PAN-6698 — open PRs in the GitHub state store, by `<host>/<repo>#<n>`; at most 200, newest first. */
+  githubPrs: Record<string, PrStateView>
   /** PAN-6054 — subscription plan usage; null until the plan-usage service first reports. */
   planUsage: PlanUsageSnapshot | null
   /** PAN-3751 — in-flight deploys keyed by project key; derived, never stored. */
@@ -195,6 +198,7 @@ export const INITIAL_READ_MODEL_STATE: ReadModelState = {
   ciByProjectKey: {},
   restartGate: null,
   githubQuota: null,
+  githubPrs: {},
   planUsage: null,
   deployByProjectKey: {},
   shutdown: null,
@@ -353,6 +357,7 @@ export function syncSnapshot(state: ReadModelState, snapshot: DashboardSnapshot)
     ciByProjectKey: snapshot.ciByProjectKey ?? state.ciByProjectKey,
     restartGate: snapshot.restartGate ?? state.restartGate,
     githubQuota: snapshot.githubQuota ?? state.githubQuota,
+    githubPrs: snapshot.githubPrs ?? {},
     planUsage: snapshot.planUsage ?? state.planUsage,
     deployByProjectKey: snapshot.deployByProjectKey ?? state.deployByProjectKey,
     // PAN-5342: never fall back to the old state; a fresh boot has no drain.
@@ -836,6 +841,26 @@ export function applyEvent(state: ReadModelState, event: DomainEvent): ReadModel
         sequence: Math.max(state.sequence, event.sequence),
         githubQuota: event.payload,
       }
+
+    // PAN-6698: one PR's complete view; a finished PR leaves the record.
+    case 'github.pr_state_changed': {
+      const id = pullRequestKeyId(event.payload.key)
+      const { [id]: _previous, ...others } = state.githubPrs
+      const entries: Array<[string, PrStateView]> = Object.entries(others)
+      if (event.payload.snapshot.state === 'open') entries.push([id, event.payload])
+      if (entries.length > GITHUB_PRS_READ_MODEL_LIMIT) {
+        entries.sort(([, a], [, b]) => (a.observedAt < b.observedAt ? 1 : a.observedAt > b.observedAt ? -1 : 0))
+      }
+      return {
+        ...state,
+        sequence: Math.max(state.sequence, event.sequence),
+        githubPrs: Object.fromEntries(entries.slice(0, GITHUB_PRS_READ_MODEL_LIMIT)),
+      }
+    }
+
+    // PAN-6698: for live subscribers; `ciByProjectKey` stays the read model's CI record.
+    case 'github.ci_state_changed':
+      return { ...state, sequence: Math.max(state.sequence, event.sequence) }
 
     // PAN-6054: the complete plan-usage snapshot, plain replace — like the GitHub quota.
     case 'plan_usage.changed':

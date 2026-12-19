@@ -3595,7 +3595,9 @@ and **Unattributed by pool** for `user graphql`, `user rest` and `app rest`
 (points the latest sample shows spent that no metered caller claims: another
 tool or machine on the same identity, or a call outside the doors).
 `GET /api/github-quota` returns the dashboard's snapshot, with the same four
-lists as `families`, `topOps`, `refusalLog` and `unattributedByPool`.
+lists as `families`, `topOps`, `refusalLog` and `unattributedByPool`. The
+doctor's last local section, **GitHub state store**, says whether readers may
+move to the store ([GITHUB-STATE.md](GITHUB-STATE.md)).
 
 ## The pipeline journal (post-Cut follow-up to PAN-3917)
 

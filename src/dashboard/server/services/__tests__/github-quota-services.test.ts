@@ -6,6 +6,7 @@ const stops = vi.hoisted(() => ({
   publisher: vi.fn(),
   telemetry: vi.fn(),
   rateLimited: vi.fn(),
+  state: vi.fn(),
 }));
 const starts = vi.hoisted(() => ({
   sampler: vi.fn(),
@@ -13,6 +14,7 @@ const starts = vi.hoisted(() => ({
   publisher: vi.fn(),
   telemetry: vi.fn(),
   rateLimited: vi.fn(),
+  state: vi.fn(),
 }));
 
 vi.mock('../../../../lib/github-quota/sampler.js', () => ({
@@ -29,6 +31,10 @@ vi.mock('../../../../lib/telemetry/github-quota-telemetry.js', () => ({
   registerGitHubRateLimitedTelemetry: starts.rateLimited.mockImplementation(() => stops.rateLimited),
 }));
 
+vi.mock('../github-state-service.js', () => ({
+  startGitHubStateService: starts.state.mockImplementation(() => stops.state),
+}));
+
 import { startGitHubQuotaServices } from '../github-quota-services.js';
 
 describe('startGitHubQuotaServices (PAN-6037)', () => {
@@ -36,10 +42,11 @@ describe('startGitHubQuotaServices (PAN-6037)', () => {
     for (const fn of [...Object.values(stops), ...Object.values(starts)]) fn.mockClear();
   });
 
-  it('starts all five services and stops each once', () => {
+  it('starts all six services and stops each once', () => {
     const stop = startGitHubQuotaServices({ isPeerDashboard: false });
     for (const start of Object.values(starts)) expect(start).toHaveBeenCalledTimes(1);
     expect(starts.freshness).toHaveBeenCalledWith({ isPeerDashboard: false });
+    expect(starts.state).toHaveBeenCalledWith({ isPeerDashboard: false });
     stop();
     for (const fn of Object.values(stops)) expect(fn).toHaveBeenCalledTimes(1);
   });
@@ -51,6 +58,7 @@ describe('startGitHubQuotaServices (PAN-6037)', () => {
     expect(starts.telemetry).not.toHaveBeenCalled();
     expect(starts.freshness).toHaveBeenCalledWith({ isPeerDashboard: true });
     expect(starts.rateLimited).toHaveBeenCalledTimes(1);
+    expect(starts.state).toHaveBeenCalledWith({ isPeerDashboard: true });
     stop();
     expect(stops.freshness).toHaveBeenCalledTimes(1);
     expect(stops.rateLimited).toHaveBeenCalledTimes(1);

@@ -14,6 +14,7 @@ const TIMESTAMP_PATHS: ReadonlyArray<readonly string[]> = [
   ['check_run', 'completed_at'],
   ['check_run', 'started_at'],
   ['check_suite', 'updated_at'],
+  ['workflow_run', 'updated_at'],
   ['pull_request', 'updated_at'],
   ['review', 'submitted_at'],
   ['comment', 'updated_at'],

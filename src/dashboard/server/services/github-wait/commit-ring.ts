@@ -62,22 +62,35 @@ export interface BranchRecord {
   version: number;
 }
 
-const branches = new Map<string, BranchRecord>();
+export type CommitRing = Map<string, BranchRecord>;
+
+/** What waits and the Flywheel read. */
+export const liveRing: CommitRing = new Map();
+/**
+ * PAN-6698 WI-14: what the GitHub state reader and its webhook reducers write
+ * while `github_reader.mode` is `shadow`. Only the comparison reads it, and it
+ * wakes nobody.
+ */
+export const shadowRing: CommitRing = new Map();
 
 function branchKey(repository: string, branch: string): string {
   return `${repository.toLowerCase()}@${branch}`;
 }
 
-export function readBranchRecord(repository: string, branch: string): BranchRecord | undefined {
-  return branches.get(branchKey(repository, branch));
+export function readBranchRecord(repository: string, branch: string, ring: CommitRing = liveRing): BranchRecord | undefined {
+  return ring.get(branchKey(repository, branch));
 }
 
-function branchRecord(repository: string, branch: string): BranchRecord {
+function changed(repository: string, ring: CommitRing): void {
+  if (ring === liveRing) emitRepoChange(repository);
+}
+
+function branchRecord(repository: string, branch: string, ring: CommitRing): BranchRecord {
   const key = branchKey(repository, branch);
-  let record = branches.get(key);
+  let record = ring.get(key);
   if (!record) {
     record = { commits: new Map(), hasCiWorkflow: null, checkedAt: null, version: 0 };
-    branches.set(key, record);
+    ring.set(key, record);
   }
   return record;
 }
@@ -112,8 +125,8 @@ function trim(record: BranchRecord): void {
  * An older observation never replaces a newer one, and at the same timestamp a
  * completed suite is not reopened, because GitHub does not order deliveries.
  */
-export function recordCommitSuite(repository: string, branch: string, sha: string, input: CommitSuiteInput, now: number = Date.now()): void {
-  const record = branchRecord(repository, branch);
+export function recordCommitSuite(repository: string, branch: string, sha: string, input: CommitSuiteInput, now: number = Date.now(), ring: CommitRing = liveRing): void {
+  const record = branchRecord(repository, branch, ring);
   const createdAt = parseMs(input.createdAt) ?? parseMs(input.updatedAt) ?? now;
   let commit = record.commits.get(sha);
   if (!commit) {
@@ -139,18 +152,18 @@ export function recordCommitSuite(repository: string, branch: string, sha: strin
     updatedAt: base.updatedAt,
     recordedAt: existing && existing.status === base.status && existing.conclusion === base.conclusion ? existing.recordedAt : now,
   };
-  const changed = !existing || existing.status !== next.status || existing.conclusion !== next.conclusion
+  const differs = !existing || existing.status !== next.status || existing.conclusion !== next.conclusion
     || existing.workflowPath !== next.workflowPath || existing.name !== next.name;
   commit.suites.set(input.id, next);
-  if (!changed) return;
+  if (!differs) return;
   record.version += 1;
   trim(record);
-  emitRepoChange(repository);
+  changed(repository, ring);
 }
 
 /** The commit's record; a commit seen for the first time (a wait names it before its CI starts) begins now. */
-export function commitRecord(repository: string, branch: string, sha: string, now: number = Date.now()): CommitRecord {
-  const record = branchRecord(repository, branch);
+export function commitRecord(repository: string, branch: string, sha: string, now: number = Date.now(), ring: CommitRing = liveRing): CommitRecord {
+  const record = branchRecord(repository, branch, ring);
   let commit = record.commits.get(sha);
   if (!commit) {
     commit = { sha, firstSeenAt: now, suites: new Map(), checkedAt: null };
@@ -165,8 +178,9 @@ export function recordCiCheck(
   repository: string,
   branch: string,
   check: { hasCiWorkflow?: boolean; sha?: string; at: number },
+  ring: CommitRing = liveRing,
 ): void {
-  const record = branchRecord(repository, branch);
+  const record = branchRecord(repository, branch, ring);
   if (check.hasCiWorkflow !== undefined) record.hasCiWorkflow = check.hasCiWorkflow;
   if (check.sha === undefined) {
     record.checkedAt = check.at;
@@ -175,7 +189,7 @@ export function recordCiCheck(
     if (commit) commit.checkedAt = check.at;
   }
   record.version += 1;
-  emitRepoChange(repository);
+  changed(repository, ring);
 }
 
 /** The newest commit CI was started for: never a bookkeeping commit, which starts no CI run. */
@@ -214,5 +228,6 @@ export function ciVerdictOf(record: BranchRecord | undefined): CiVerdict | null 
 
 /** Tests only. */
 export function resetCommitRingForTests(): void {
-  branches.clear();
+  liveRing.clear();
+  shadowRing.clear();
 }

@@ -25,6 +25,7 @@ import {
   resolveProjectForRepo,
 } from './ci/project-ci-observation.js';
 import { resolveCiHead } from './ci/project-ci-github.js';
+import { knownHeadBranch } from './github-state/active.js';
 import { polyrepoMemberPathsForRepo } from './overdeck/github-listing-repos.js';
 
 export { ADVISORY_CHECK_NAMES, isAdvisoryCheckName };
@@ -86,10 +87,13 @@ function prUrlFor(repo: string, prNumber: number): string {
 }
 
 /**
- * Resolve the issue a PR belongs to from its head branch, asking the forge.
+ * Resolve the issue a PR belongs to from its head branch, asking the forge
+ * when the GitHub state store does not know the PR (PAN-6698).
  * PAN-3917: the branch name is the only issue binding Overdeck keeps.
  */
 async function issueIdForPrNumber(repo: string, prNumber: number): Promise<string | null> {
+  const known = knownHeadBranch(repo, prNumber);
+  if (known) return issueIdFromBranch(known);
   try {
     const { runGh } = await import('./github-quota/run-gh.js');
     const { stdout } = await runGh(

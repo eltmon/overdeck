@@ -1,0 +1,161 @@
+/**
+ * PAN-6698 WI-13: webhook payloads to store writes, without a GitHub read.
+ * Each event's payload already carries the new state. Pure apart from the
+ * writes on `sink`.
+ */
+import { checkRunFromRest, factsFromRest, type RestCheckRun, type RestPullRequest } from './types.js';
+import type { GitHubStateStore } from './store.js';
+
+/** One GitHub Actions suite, as `recordCommitSuite` takes it. */
+export interface SuiteFacts {
+  id: string;
+  name?: string;
+  workflowPath?: string;
+  status: string;
+  conclusion: string | null;
+  htmlUrl?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface GitHubStateSink {
+  store: GitHubStateStore;
+  /** The branch whose CI is tracked, or null for a repository without one. */
+  ciBranch: (repository: string) => string | null;
+  recordSuite: (repository: string, branch: string, sha: string, suite: SuiteFacts) => void;
+  /** A commit was pushed to the CI branch; its CI may not have started. */
+  recordPush: (repository: string, branch: string, sha: string) => void;
+  /** GitHub is computing `mergeable`, or it may have changed. */
+  wantMergeable: (repository: string, number: number) => void;
+  /** The review decision may have changed. Only a review batch can say what it is. */
+  wantReviews: (repository: string) => void;
+}
+
+interface SuitePayload {
+  id?: number;
+  head_branch?: string | null;
+  head_sha?: string;
+  created_at?: string;
+  updated_at?: string;
+  status?: string;
+  conclusion?: string | null;
+  app?: { slug?: string };
+}
+
+/** The payload fields the reducers read, over every event type. */
+export interface GitHubStatePayload {
+  action?: string;
+  repository?: { full_name?: string };
+  pull_request?: RestPullRequest;
+  check_run?: RestCheckRun & { head_sha?: string; app?: { slug?: string }; check_suite?: SuitePayload };
+  check_suite?: SuitePayload;
+  workflow_run?: SuitePayload & { name?: string; path?: string; event?: string; check_suite_id?: number; html_url?: string };
+  /** `status` event. */
+  sha?: string;
+  state?: string;
+  context?: string;
+  updated_at?: string;
+  /** `push` event. */
+  ref?: string;
+  after?: string;
+  deleted?: boolean;
+}
+
+/** After these a `mergeable: null` means GitHub is computing it; on any other action it says nothing. */
+const MERGEABILITY_ACTIONS = new Set(['opened', 'reopened', 'synchronize', 'edited', 'ready_for_review']);
+const REVIEW_ACTIONS = new Set(['opened', 'reopened', 'synchronize', 'ready_for_review']);
+
+function times(suite: SuitePayload): Pick<SuiteFacts, 'createdAt' | 'updatedAt'> {
+  return { ...(suite.created_at ? { createdAt: suite.created_at } : {}), ...(suite.updated_at ? { updatedAt: suite.updated_at } : {}) };
+}
+
+function reducePullRequest(repository: string, payload: GitHubStatePayload, sink: GitHubStateSink, now: number): void {
+  const pr = payload.pull_request;
+  if (!pr) return;
+  const action = payload.action ?? '';
+  const computing = pr.mergeable == null && MERGEABILITY_ACTIONS.has(action);
+  const record = sink.store.applyPr(repository, {
+    ...factsFromRest(pr),
+    ...(pr.mergeable != null || computing ? { mergeable: pr.mergeable ?? null } : {}),
+  }, now);
+  if (!record) return;
+  // Every check of a commit pushed while this process listens reaches it as a webhook.
+  if (action === 'synchronize' && record.headSha) sink.store.markChecksComplete(repository, record.headSha);
+  if (record.state === 'open') {
+    if (computing) sink.wantMergeable(repository, pr.number);
+    if (REVIEW_ACTIONS.has(action)) sink.wantReviews(repository);
+  } else if (record.state === 'merged' && action === 'closed') {
+    for (const number of sink.store.clearMergeableOn(repository, record.baseBranch, now)) sink.wantMergeable(repository, number);
+  }
+}
+
+export function reduceGitHubWebhook(event: string, payload: GitHubStatePayload, sink: GitHubStateSink, now: number = Date.now()): void {
+  const repository = payload.repository?.full_name;
+  if (!repository) return;
+  const ciBranch = sink.ciBranch(repository);
+  switch (event) {
+    case 'pull_request':
+      reducePullRequest(repository, payload, sink, now);
+      return;
+
+    case 'pull_request_review':
+      // One approval may not satisfy the required count, so the payload never sets the review state (D-3).
+      sink.wantReviews(repository);
+      return;
+
+    case 'check_run': {
+      const run = payload.check_run;
+      if (!run?.head_sha) return;
+      const suite = run.check_suite;
+      if (ciBranch !== null && suite?.head_branch === ciBranch) {
+        // GitHub sends no check_suite event when a suite starts; an unfinished run says it is running.
+        if (run.app?.slug === 'github-actions' && run.status !== 'completed' && suite.id != null) {
+          sink.recordSuite(repository, ciBranch, run.head_sha, {
+            id: String(suite.id), status: 'in_progress', conclusion: null,
+            ...times({ created_at: suite.created_at, updated_at: run.started_at ?? undefined }),
+          });
+        }
+        return;
+      }
+      const record = checkRunFromRest(run);
+      if (record) sink.store.applyCheckRun(repository, run.head_sha, record, now);
+      return;
+    }
+
+    case 'check_suite': {
+      const suite = payload.check_suite;
+      if (suite?.app?.slug !== 'github-actions' || suite.id == null || !suite.head_sha) return;
+      if (ciBranch === null || suite.head_branch !== ciBranch) return;
+      sink.recordSuite(repository, ciBranch, suite.head_sha, {
+        id: String(suite.id), status: suite.status ?? 'queued', conclusion: suite.conclusion ?? null, ...times(suite),
+      });
+      return;
+    }
+
+    case 'workflow_run': {
+      const run = payload.workflow_run;
+      // A fork's PR from its own `main` also names this branch; only a push run is the branch's CI.
+      if (!run || run.event !== 'push' || run.check_suite_id == null || !run.head_sha) return;
+      if (ciBranch === null || run.head_branch !== ciBranch) return;
+      sink.recordSuite(repository, ciBranch, run.head_sha, {
+        id: String(run.check_suite_id), status: run.status ?? 'queued', conclusion: run.conclusion ?? null, ...times(run),
+        ...(run.name ? { name: run.name } : {}),
+        ...(run.path ? { workflowPath: run.path.replace(/@.*$/, '') } : {}),
+        ...(run.html_url ? { htmlUrl: run.html_url } : {}),
+      });
+      return;
+    }
+
+    case 'push':
+      if (ciBranch !== null && payload.ref === `refs/heads/${ciBranch}` && payload.after && payload.deleted !== true) {
+        sink.recordPush(repository, ciBranch, payload.after);
+      }
+      return;
+
+    case 'status':
+      if (!payload.sha || !payload.context || !payload.state) return;
+      sink.store.applyStatus(repository, payload.sha, {
+        context: payload.context, state: payload.state, at: Date.parse(payload.updated_at ?? '') || now,
+      }, now);
+  }
+}
