@@ -1,12 +1,13 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-19T13:35:58.929631Z · model: claude-opus-5-5 · open: 799_
+_Last sequenced: 2026-12-19T14:06:31.343123Z · model: claude-opus-5-5 · open: 801_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
 | 1 | PAN-6663 | S | medium | ok |  |  | PR-link right-click shows only Link to conversation; add Open in new tab and Copy link, rename to Attach/Detach PR. |
+| 1 | PAN-6814 | S | medium | ok |  |  | Raw flywheel-tick marker line shows at the end of every Flywheel chat message; hide it or show a small chip linking to /flywheel. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
 | 10 | PAN-6698 | L | critical | ok |  |  | GitHub secondary rate limit stalled merges and deploys 2026-12-18; PRD for one webhook-fed reader per machine and a pan wait API. |
 | 14 | PAN-5527 | M | high | needs-refinement |  |  | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
@@ -23,6 +24,7 @@ _Last sequenced: 2026-12-19T13:35:58.929631Z · model: claude-opus-5-5 · open: 
 | 15 | PAN-6113 | M | high | ok |  |  | Verification's merge-main commit plus review push cancels in-flight PR CI (23 of 69 cancellations); merge only when needed. |
 | 15 | PAN-6129 | M | high | ok |  |  | Resumed agents reuse launch-time isolation policy; post-reboot reviewers still recreate .git/config.lock; security fixes miss them. |
 | 15 | PAN-6339 | S | high | ok |  |  | PR watch reports checks passed before CI creates its jobs and counts cancelled runs as failed; watchers act at the wrong time. |
+| 15 | PAN-6813 | S | high | ok |  |  | Cached PR listings pass no --repo, so a fork checkout (bot-land) lists the upstream's PRs and misses the project's own. |
 | 16 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
 | 16 | PAN-6000 | S | high | ok |  |  | 6 CodeRabbit findings (3 major) on merged PAN-5966 UAT fix: overlapping promotes, unresolved contributions, teardown lock waits. |
 | 16 | PAN-6007 | S | high | ok |  |  | pan done can push a half-rebased HEAD (fix in PR #5993); --ours keeps main's .pan copy in a rebase, dropping planning edits. |
@@ -815,6 +817,10 @@ New in-pipeline epic with a live workspace, so it is pinned at rank 1 beside PAN
 
 New in-pipeline issue with no prior rank, so it is pinned at rank 1; a contained TranscriptPullRequestLink menu fix with the cause and fix named.
 
+### PAN-6814 (rank 1)
+
+New in-pipeline issue with no prior rank, so it is pinned at rank 1; a contained conversation-renderer fix from an operator report, with the marker kept in the transcript for the Flywheel page parser.
+
 ### PAN-6133 (rank 8)
 
 Rank held but condition set to needs-refinement and score lowered: PAN-6134 merged as #6191 on 2026-12-06 and implements this issue's first proposed fix (host-side upstream at workspace creation plus pre-launch repair), so the remaining work is to confirm a sandboxed agent can close items and then close this issue.
@@ -878,6 +884,10 @@ New substrate issue ranked with the high merge/pipeline fixes: resumed reviewers
 ### PAN-6339 (rank 15)
 
 New: toChecksState reads a partial rollup as green and CANCELLED as red, so Flywheel and agent watchers merge, celebrate or rework on false notices; cause and tests are specified, and the cancellation volume from PAN-6113 makes it frequent.
+
+### PAN-6813 (rank 15)
+
+New substrate issue found while fixing PAN-5791: after PR #6812 the botland member read succeeds but gh still resolves the upstream repository, so the ready set, merge-train board and auto-merge scheduler miss the project's PRs and could read an upstream PR as its own. It ranks beside PAN-5791 because botland scheduling needs both; the fix is an explicit --repo on three calls in pr-listing.ts.
 
 ### PAN-4511 (rank 16)
 
@@ -1119,14 +1129,6 @@ New issue. Spend for every non-Anthropic Claude Code transcript collapses to one
 
 New PAN-6231 follow-up with a substrate label, so the high floor applies. It is explicitly non-blocking and isolation is off by default, so it sits in the small-hardening band at 24 rather than beside the audit findings at 20.
 
-### PAN-6302 (rank 24)
-
-New PAN-6231 follow-up with a substrate label; a one-pattern tightening that is non-blocking, so it joins the small-hardening band at 24.
-
-### PAN-6561 (rank 25)
-
-New issue. A flaky CI test fails unrelated PRs (seen on #6555 shard 2/4), which stalls the merge pipeline, so it ranks with the other quality-gate-admission test hardening (PAN-4705) near the top; the fix is a small change to the drive budget or to fake-time-only admission in one test file.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1134,10 +1136,10 @@ New issue. A flaky CI test fails unrelated PRs (seen on #6555 shard 2/4), which 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-19T13:35:58.929631Z",
+  "generatedAt": "2026-12-19T14:06:31.343123Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 799,
+  "openCount": 801,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -1163,6 +1165,19 @@ New issue. A flaky CI test fails unrelated PRs (seen on #6555 shard 2/4), which 
       "dependsOn": [],
       "why": "PR-link right-click shows only Link to conversation; add Open in new tab and Copy link, rename to Attach/Detach PR.",
       "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; a contained TranscriptPullRequestLink menu fix with the cause and fix named.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6814",
+      "rank": 1,
+      "size": "S",
+      "importance": "medium",
+      "score": 50,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Raw flywheel-tick marker line shows at the end of every Flywheel chat message; hide it or show a small chip linking to /flywheel.",
+      "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; a contained conversation-renderer fix from an operator report, with the marker kept in the transcript for the Flywheel page parser.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1371,6 +1386,19 @@ New issue. A flaky CI test fails unrelated PRs (seen on #6555 shard 2/4), which 
       "dependsOn": [],
       "why": "PR watch reports checks passed before CI creates its jobs and counts cancelled runs as failed; watchers act at the wrong time.",
       "rationale": "New: toChecksState reads a partial rollup as green and CANCELLED as red, so Flywheel and agent watchers merge, celebrate or rework on false notices; cause and tests are specified, and the cancellation volume from PAN-6113 makes it frequent.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6813",
+      "rank": 15,
+      "size": "S",
+      "importance": "high",
+      "score": 74,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Cached PR listings pass no --repo, so a fork checkout (bot-land) lists the upstream's PRs and misses the project's own.",
+      "rationale": "New substrate issue found while fixing PAN-5791: after PR #6812 the botland member read succeeds but gh still resolves the upstream repository, so the ready set, merge-train board and auto-merge scheduler miss the project's PRs and could read an upstream PR as its own. It ranks beside PAN-5791 because botland scheduling needs both; the fix is an explicit --repo on three calls in pr-listing.ts.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12001,6 +12029,13 @@ New issue. A flaky CI test fails unrelated PRs (seen on #6555 shard 2/4), which 
       "confidence": 0.6
     },
     {
+      "from": "PAN-5791",
+      "to": "PAN-6813",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
       "from": "PAN-5824",
       "to": "PAN-5792",
       "type": "informs",
@@ -12510,6 +12545,13 @@ New issue. A flaky CI test fails unrelated PRs (seen on #6555 shard 2/4), which 
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
+    },
+    {
+      "from": "PAN-6813",
+      "to": "PAN-6285",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.4
     },
     {
       "from": "PAN-750",
