@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6731",
   "created": "2026-12-19T00:34:33.473Z",
-  "updated": "2026-12-19T02:12:38.572Z",
+  "updated": "2026-12-19T02:12:45.974Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -140,6 +140,11 @@
     "docs-user-finding.ac3": {
       "status": "completed",
       "doneAt": "2026-12-19T02:12:38.572Z"
+    },
+    "docs-dev-followup": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6731",
+      "claimedAt": "2026-12-19T02:12:45.974Z"
     }
   }
 }
