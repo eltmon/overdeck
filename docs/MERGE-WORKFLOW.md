@@ -828,6 +828,31 @@ all-change-free result is not proof a merge occurred. There is no inferred
 ancestor-of-main or diff fallback; both were sources of "the oracles
 disagree" bugs (PAN-1024, May 2026).
 
+When a repository's source branch is gone from origin (a forge that deletes
+the branch on merge), `assessRepoMergeCompleteness` in
+`src/lib/cloister/merge-completeness.ts` asks the forge for a merged PR/MR
+(PAN-5964). With a stored PR/MR link it asks for that PR/MR. With no stored
+link it can ask only by branch name, and a reopened issue uses the same branch
+name again, so the answer may be a PR/MR an earlier round merged. On that path
+the repository's reviewed head, from the server's review record
+(`reviewedHeadsForMerge`), must be an ancestor of the merged PR/MR's head
+(`git merge-base --is-ancestor <reviewedHead> <mergedHead>` in the repository,
+PAN-5994). The head need not equal the reviewed head: the merge door merges
+the target into each member and pushes before it merges, so the merged head is
+often the door's merge commit on top of the reviewed head.
+
+- The reviewed head is an ancestor: the repository is `merged`.
+- It is not an ancestor: the PR/MR is an earlier merge and does not count. The
+  repository reads `no-changes`, as it does when the forge finds no merged
+  PR/MR for a missing branch.
+- Git cannot compare the two commits, even after one `git fetch origin
+  <mergedHead>`, or the forge reports no head for the PR/MR: the repository is
+  `unverifiable`, never `merged`.
+- The server recorded no proven reviewed head for the repository (a
+  single-repository issue, an approval made before PAN-5786, a merge made
+  outside the door): there is nothing to compare, and the PR/MR counts as
+  before.
+
 A repeated Merge click re-reads the merge set from the forge before acting.
 Repositories the forge already reports merged or skipped are excluded from
 rebase, verification, and merge calls; a partially merged issue processes
