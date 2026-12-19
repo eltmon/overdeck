@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6731",
   "created": "2026-12-19T00:34:33.473Z",
-  "updated": "2026-12-19T01:47:03.456Z",
+  "updated": "2026-12-19T01:47:10.851Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,6 +82,11 @@
     "oauth-signin-events.ac4": {
       "status": "completed",
       "doneAt": "2026-12-19T01:47:03.456Z"
+    },
+    "api-usage-field": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6731",
+      "claimedAt": "2026-12-19T01:47:10.851Z"
     }
   }
 }
