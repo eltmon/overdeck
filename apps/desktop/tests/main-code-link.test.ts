@@ -209,6 +209,13 @@ describe("overdeck://open links in the desktop main process", () => {
     expect(win.urls).toEqual([`http://desk:3011${QUERY}`]);
   });
 
+  it("never registers the OS handler in an unpackaged build, and still boots", () => {
+    electron.app.setAsDefaultProtocolClient.mockClear();
+    const win = bootLocal(7825);
+    expect(electron.app.setAsDefaultProtocolClient).not.toHaveBeenCalled();
+    expect(win.urls.at(-1)).toBe("http://127.0.0.1:7825");
+  });
+
   it("still loads /open?path= for a second launch with --open", () => {
     const win = bootLocal(7825);
     fire("second-instance", {}, ["app", "--open", "/a/b"]);

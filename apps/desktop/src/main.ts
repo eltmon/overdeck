@@ -1,4 +1,6 @@
+import { execFile } from "node:child_process";
 import * as FS from "node:fs";
+import * as FSP from "node:fs/promises";
 import * as OS from "node:os";
 import * as Path from "node:path";
 
@@ -41,6 +43,7 @@ import { configureTouchIdPasskeys, installAccountPicker, touchIdKeychainGroup } 
 import { installPreviewTunnel } from "./browser/preview-tunnel-main.js";
 import { createWebLinkInbox, installWebLinks, WEB_LINK_IPC } from "./browser/web-links.js";
 import { appLinkFromArgv, createCodeLinkInbox, installCodeLinks } from "./code-links.js";
+import { applyAppLinkRegistration, planAppLinkRegistration } from "./app-link-registration.js";
 import { installWebviewGuard } from "./browser/webview-guard.js";
 import { servedFileEtag } from "./csp-policy.js";
 import {
@@ -870,6 +873,22 @@ app.on("ready", () => {
   // D-15: Touch ID passkeys for native tabs, before the embedded server's channel says hello.
   touchIdPasskeys = configureTouchIdPasskeys(app, touchIdKeychainGroup({ platform: process.platform, isPackaged: app.isPackaged, readPackageJson: () => readAppPackageJson() }));
   loadDesktopSettings();
+  // PAN-6723 D-8: register the overdeck:// OS URL handler (packaged builds only); never blocks startup.
+  void applyAppLinkRegistration(
+    planAppLinkRegistration({ platform: process.platform, isPackaged: app.isPackaged, execPath: process.execPath, env: process.env, home: OS.homedir() }),
+    {
+      setAsDefaultProtocolClient: (protocol, path, args) =>
+        path === undefined ? app.setAsDefaultProtocolClient(protocol) : app.setAsDefaultProtocolClient(protocol, path, args),
+      readFile: (path) => FSP.readFile(path, "utf8"),
+      writeFile: (path, content) => FSP.writeFile(path, content, { mode: 0o644 }),
+      mkdir: async (path) => {
+        await FSP.mkdir(path, { recursive: true });
+      },
+      run: (command, args) =>
+        new Promise((resolve, reject) => execFile(command, [...args], (err, stdout) => (err ? reject(err) : resolve(String(stdout))))),
+      log: (message) => console.warn(message),
+    },
+  );
   registerIpcHandlers();
   registerNotificationHandlers();
   initializeNotifications();

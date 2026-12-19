@@ -29,6 +29,12 @@ describe("package.json", () => {
     );
   });
 
+  it("declares the overdeck:// scheme for macOS (PAN-6723)", () => {
+    const build = readPkg().build as { mac: { protocols: Array<{ schemes: string[]; role: string }> } };
+    const schemes = build.mac.protocols.flatMap((protocol) => protocol.schemes);
+    expect(schemes).toContain("overdeck");
+  });
+
   it("is not marked private (publishable)", () => {
     const pkg = readPkg();
     expect(pkg.private).toBeUndefined();
