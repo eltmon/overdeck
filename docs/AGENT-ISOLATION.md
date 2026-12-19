@@ -212,6 +212,16 @@ per request — a stdio server serves one caller for its whole life.
   agent can write. `npm run lint:git-config-writes` (`scripts/guard-git-config-writes.mjs`) refuses these forms
   in `src/`; a line that is not git on a project repository (a remote Fly shell, a private clone, message text,
   a checked existing branch) carries `git-config-write-ok: <reason>`.
+- **Review verdict artifact lookup (PAN-6782).** `pan admin specialists done`, a forwarded `review`/`test` verb,
+  finds the issue's PR or MR with `discoverArtifact` and posts a test or UAT comment with `commentOnArtifact`.
+  `resolveReviewArtifactTargets` (`src/lib/cloister/review-artifact-targets.ts`) gives a single-repo target, whose
+  `cwd` is the issue workspace, the workspace's `trustedGitEnv` from the project's registered checkout
+  (`ReviewArtifactTarget.env`). `gh`/`glab` and the `git remote get-url origin` read (a project that configures no
+  forge) run with it, so a decoy `.git` cannot choose the forge or the repository. An issue with no registered
+  project, or a workspace that is no worktree of the registered checkout, is refused (exit 1). A polyrepo member's
+  `cwd` is the registered checkout itself and needs no env. The close-out merge check (`verify-merged.ts`) runs
+  its git and `gh`/`glab` only in the registered checkout (`ResolvedProjectRepo.repoPath`, or the project path),
+  never in a workspace.
 - **Token fence.** `isolatedAgentFence` (`src/dashboard/server/isolated-agent-fence.ts`) runs beside
   `linkActorFence` in the remote request gate and the `/ws/terminal` upgrade. While isolation is on, an
   isolated-role token (or an agent token with no role) is refused on `/ws/terminal` and `/ws/forward`, on

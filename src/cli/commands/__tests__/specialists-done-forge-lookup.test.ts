@@ -21,10 +21,12 @@ const mocks = vi.hoisted(() => ({
 }));
 
 // PAN-5614: one GitHub target at the workspace, independent of this host's projects.yaml.
+// PAN-6782: it carries the workspace's trusted git environment.
+const TRUSTED_ENV = { GIT_DIR: '/project/.git/worktrees/feature-pan-4222', GIT_WORK_TREE: '/project/workspaces/feature-pan-4222' };
 vi.mock('../../../lib/cloister/review-artifact-targets.js', () => ({
   resolveReviewArtifactTargets: vi.fn(async (issueId: string, cwd: string) => ({
     polyrepo: false,
-    targets: [{ repoKey: 'repo', forge: 'github', cwd, sourceBranch: `feature/${issueId.toLowerCase()}` }],
+    targets: [{ repoKey: 'repo', forge: 'github', cwd, sourceBranch: `feature/${issueId.toLowerCase()}`, env: TRUSTED_ENV }],
   })),
   readMemberMrFacts: vi.fn(),
 }));
@@ -118,6 +120,16 @@ describe('specialists done: forge lookup failure is not absence (PAN-4263)', () 
         reason: expect.stringContaining('rate limit'),
       }),
     })]);
+  });
+
+  it('looks the artifact up with the target\'s trusted git environment (PAN-6782)', async () => {
+    await recordReview();
+
+    expect(mocks.discoverArtifact).toHaveBeenCalledWith('github', {
+      sourceBranch: 'feature/pan-4222',
+      cwd: '/project/workspaces/feature-pan-4222',
+      env: TRUSTED_ENV,
+    });
   });
 
   it('keeps the no-artifact message for a true absence and defers nothing', async () => {
