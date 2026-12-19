@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6825",
   "created": "2026-12-19T15:17:56.586Z",
-  "updated": "2026-12-19T15:45:12.488Z",
+  "updated": "2026-12-19T15:45:17.493Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -108,6 +108,11 @@
     "section-origin-control.ac5": {
       "status": "completed",
       "doneAt": "2026-12-19T15:45:12.488Z"
+    },
+    "no-project-line": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6825",
+      "claimedAt": "2026-12-19T15:45:17.493Z"
     }
   }
 }
