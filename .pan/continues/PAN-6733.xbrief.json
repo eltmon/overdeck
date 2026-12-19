@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6733",
   "created": "2026-12-19T00:50:57.361Z",
-  "updated": "2026-12-19T01:41:56.436Z",
+  "updated": "2026-12-19T02:41:15.617Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -142,7 +142,7 @@
       "doneAt": "2026-12-19T01:41:28.049Z"
     },
     "cli-settings-url": {
-      "status": "blocked",
+      "status": "pending",
       "claimedBy": "agent-pan-6733",
       "claimedAt": "2026-12-19T01:41:52.847Z"
     }
