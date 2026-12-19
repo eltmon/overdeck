@@ -3881,6 +3881,13 @@ Command Deck groups the attention into Needs you with the subline
 whose tooltip is the fix. `pan show <id>` prints the fix on a `fix` line, and
 `--json` carries `prOutsidePipeline`.
 
+When a conversation linked to the issue runs in the worktree that holds the
+branch, and its terminal reports `working` or its transcript changed in the
+last 30 minutes, `prOutsidePipeline.workingConversation` names it (PAN-6824). The fix then says
+to let it finish, no attention is derived, and the badge reads "In a
+conversation". A conversation that is open but idle keeps the attention and
+the commands, and the fix says to check that conversation first.
+
 On the Pipeline page, a review-lane row with an outside PR reads `PR OUTSIDE
 PIPELINE`; with no agent, the issue drawer's Conversation tab shows the fix
 (PAN-5934). A draft PR never qualifies for `pr-outside-pipeline`: widening it

@@ -24,7 +24,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import type { Agent } from '../../types';
 import type { DerivedIssueState } from '../../types';
 import { cn } from '../../lib/utils';
-import { DrawerAgentSession, pickDefaultDrawerAgent } from '../drawer/DrawerAgentSession';
+import { DrawerAgentSession, pickDefaultSessionId } from '../drawer/DrawerAgentSession';
 import { useIssueTasksBadge } from '../drawer/useDrawerData';
 import { IssueActionMenu } from '../IssueActionMenu';
 import { IssueDetailShell } from './IssueDetailShell';
@@ -32,6 +32,7 @@ import { openIssueOnTracker } from './IssueDetailSections';
 import { IssueDrawerDetails } from './IssueDrawerDetails';
 import { SpecialistStrip } from './SpecialistStrip';
 import { deriveSpecialistChips } from './deriveSpecialists';
+import { useIssueConversations } from './useIssueConversations';
 import { useReviewSessions } from './useReviewSessions';
 import { IssueSkillsTabPanel } from '../skills/SkillOverridesSections';
 import { useIssueSkillOverrideCount } from '../skills/useIssueSkillOverrideCount';
@@ -158,7 +159,9 @@ function IssueDetailTabs({ issueId, tab, onSelectTab, tasksBadge, skillsBadge, h
 }
 
 export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTab, focusAgentId, tasksBadge, conversationHeight = 420, showTabs = true, detailsFooter, className }: IssueDetailProps) {
-  // Selected agent for the Conversation/Terminal panes. Owned here so the
+  // PAN-6824: a supervised handoff works in a conversation, not an agent.
+  const conversations = useIssueConversations(issueId);
+  // Selected agent or linked conversation for the Conversation/Terminal panes. Owned here so the
   // choice survives a Conversation ⇄ Terminal switch; falls back to the
   // default pick whenever the selection is cleared or no longer matches.
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(focusAgentId ?? null);
@@ -166,11 +169,12 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
     if (focusAgentId) setSelectedAgentId(focusAgentId);
   }, [focusAgentId]);
   const effectiveAgentId = useMemo(() => {
-    if (selectedAgentId && agents.some((agent) => agent.id === selectedAgentId)) {
+    if (selectedAgentId && (agents.some((agent) => agent.id === selectedAgentId)
+      || conversations.some((conversation) => conversation.name === selectedAgentId))) {
       return selectedAgentId;
     }
-    return pickDefaultDrawerAgent(agents)?.id ?? null;
-  }, [selectedAgentId, agents]);
+    return pickDefaultSessionId(agents, conversations);
+  }, [selectedAgentId, agents, conversations]);
 
   // C-DETAIL: the phase rail and specialist strip double as the per-agent
   // conversation switcher — click a phase/specialist, talk to it.
@@ -256,6 +260,7 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
     <div id={density === 'drawer' ? 'active-agent' : undefined} data-section="DrawerAgentSession" className="flex min-h-0 flex-1 flex-col"><div data-section="DrawerActiveAgent" className="contents"><DrawerAgentSession
       view={view}
       agents={agents}
+      conversations={conversations}
       agentId={effectiveAgentId}
       onSelectAgent={setSelectedAgentId}
       onChangeView={onChangeView}

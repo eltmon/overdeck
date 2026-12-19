@@ -256,7 +256,8 @@ function deriveAttention(facts: IssueStateFacts): IssueAttention | undefined {
   if (livePanes.some((pane) => pane.state === 'blocked')) return 'needs-you';
 
   if (facts.apiError) return 'api-error';
-  if (facts.prOutsidePipeline && facts.issueOpen !== false) return 'pr-outside-pipeline';
+  // PAN-6824: a conversation still working on the branch requests the review itself.
+  if (facts.prOutsidePipeline && !facts.prOutsidePipeline.workingConversation && facts.issueOpen !== false) return 'pr-outside-pipeline';
 
   const stuckAfterMs = facts.stuckAfterMs ?? DEFAULT_STUCK_AFTER_MS;
   const unpushedWork = facts.branch !== undefined

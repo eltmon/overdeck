@@ -6,6 +6,8 @@
  * `onChangeView`; its parent owns the active view mode. The component picks the
  * requested issue agent (defaulting to the active work agent) and renders its
  * JSONL transcript (`<ConversationPanel>`) or tmux terminal (`<XTerminal>`).
+ * A conversation linked to the issue (PAN-6824) is a session here too: it is in
+ * the same picker, and `LinkedConversationSession` renders its real row.
  * When an issue has multiple agents — e.g. a swarm — the compact picker changes
  * sessions independently, so the parent-owned selection survives view switches.
  *
@@ -26,6 +28,7 @@ import { Fragment, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { GitFork, TriangleAlert, AlertCircle, Wrench, ChevronDown, Copy } from 'lucide-react';
 
+import type { Conversation } from '../CommandDeck/ConversationList';
 import { ConversationPanel } from '../chat/ConversationPanel';
 import { PendingAgentRequestCards } from '../chat/PendingAgentRequestCard';
 import { StartAgentCta } from '../issue-view/StartAgentCta';
@@ -76,6 +79,25 @@ export function pickDefaultDrawerAgent(agents: readonly SessionAgent[]): Session
   );
 }
 
+/**
+ * Pick the session to show by default: a live work agent, then a live linked
+ * conversation, then the agent rules above, then the latest conversation.
+ * `conversations` is ordered by `linkedIssueConversations` (PAN-6824).
+ */
+export function pickDefaultSessionId(agents: readonly SessionAgent[], conversations: readonly Conversation[]): string | null {
+  const agent = pickDefaultDrawerAgent(agents);
+  if (agent?.role === 'work' && !isEndedAgent(agent)) return agent.id;
+  return conversations.find((conversation) => conversation.sessionAlive)?.name ?? agent?.id ?? conversations[0]?.name ?? null;
+}
+
+function conversationLabel(conversation: Conversation): string {
+  return conversation.title || conversation.name;
+}
+
+function conversationStatus(conversation: Conversation): 'working' | 'idle' | 'ended' {
+  return !conversation.sessionAlive ? 'ended' : conversation.isWorking ? 'working' : 'idle';
+}
+
 function agentOptionLabel(agent: SessionAgent): string {
   const slotMatch = /^agent-[a-z]+-\d+-slot-(\d+)$/i.exec(agent.id);
   if (slotMatch) return `Slot ${slotMatch[1]} · ${agent.id}`;
@@ -87,7 +109,9 @@ function agentOptionLabel(agent: SessionAgent): string {
 interface DrawerAgentSessionProps {
   view: 'conversation' | 'terminal';
   agents: readonly SessionAgent[];
-  /** The agent to display — resolved by IssueDrawer, shared across both tabs. */
+  /** Conversations linked to the issue, best default first (PAN-6824). */
+  conversations?: readonly Conversation[];
+  /** The agent id or linked-conversation name to display, resolved by the parent. */
   agentId: string | null;
   onSelectAgent: (agentId: string) => void;
   /** Switch the shared session surface between transcript and terminal modes. */
@@ -113,7 +137,169 @@ function AgentMenuRow({ agent, selected, onSelect }: { agent: SessionAgent; sele
   );
 }
 
-export function DrawerAgentSession({ view, agents, agentId, onSelectAgent, onChangeView, issueId, hideComposer = false, layout = 'toolbar', belowHeader }: DrawerAgentSessionProps) {
+interface SessionPickerProps {
+  agents: readonly SessionAgent[];
+  conversations: readonly Conversation[];
+  selectedId: string;
+  onSelect: (id: string) => void;
+}
+
+/** conversation-header layout: the session's name, and a menu when the issue has more than one. */
+function SessionPicker({ name, agents, conversations, selectedId, onSelect }: SessionPickerProps & { name: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  if (agents.length + conversations.length <= 1) {
+    return <span data-testid="drawer-agent-name" className="inline-flex min-w-0 items-center gap-[8px] whitespace-nowrap text-[13.5px] font-semibold text-foreground">{name}</span>;
+  }
+  const select = (id: string) => { setOpen(false); onSelect(id); };
+  const menuLabel = [
+    agents.length > 0 ? `${agents.length} agents` : null,
+    conversations.length > 0 ? `${conversations.length} conversations` : null,
+  ].filter(Boolean).join(' and ');
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        data-testid="drawer-agent-picker"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title="Every agent and conversation on this issue, workers included"
+        onClick={() => setOpen((value) => !value)}
+        className="-ml-[6px] inline-flex min-w-0 items-center gap-[8px] whitespace-nowrap rounded-[var(--radius)] px-[6px] py-[2px] text-[13.5px] font-semibold text-foreground transition-colors hover:bg-accent"
+      >
+        {name}<ChevronDown aria-hidden className="h-[14px] w-[14px] shrink-0 text-muted-foreground" />
+      </button>
+      {open && (
+        <>
+          <MenuOverlay onClick={() => setOpen(false)} />
+          <MenuSurface
+            aria-label={`${menuLabel} on this issue`}
+            data-testid="drawer-agent-menu"
+            onClose={() => setOpen(false)}
+            returnFocusRef={triggerRef}
+            className="absolute left-[14px] top-full z-[1000] mt-1 w-[340px]"
+          >
+            {agents.map((candidate) => (
+              <AgentMenuRow key={candidate.id} agent={candidate} selected={candidate.id === selectedId} onSelect={() => select(candidate.id)} />
+            ))}
+            {conversations.map((candidate) => (
+              <MenuItemButton
+                key={candidate.name}
+                active={candidate.name === selectedId}
+                data-testid={`drawer-conversation-option-${candidate.name}`}
+                onClick={() => select(candidate.name)}
+              >
+                <span className="min-w-0 flex-1 truncate">{conversationLabel(candidate)}</span>
+                <span className="shrink-0 font-mono-ui text-[11.5px] text-muted-foreground">{conversationStatus(candidate)}</span>
+              </MenuItemButton>
+            ))}
+          </MenuSurface>
+        </>
+      )}
+    </>
+  );
+}
+
+/** toolbar layout: the compact session picker, shown when the issue has more than one session. */
+function SessionSelect({ agents, conversations, selectedId, onSelect }: SessionPickerProps) {
+  if (agents.length + conversations.length <= 1) return null;
+  return (
+    <>
+      <span className="text-[10px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Agent</span>
+      <select
+        value={selectedId}
+        onChange={(event) => onSelect(event.target.value)}
+        aria-label="Select agent session"
+        className="min-w-0 rounded-[var(--radius-sm)] border border-border bg-card px-[8px] py-[4px] text-[12px] text-foreground"
+      >
+        {agents.map((candidate) => <option key={candidate.id} value={candidate.id}>{agentOptionLabel(candidate)}</option>)}
+        {conversations.map((candidate) => <option key={candidate.name} value={candidate.name}>{conversationLabel(candidate)}</option>)}
+      </select>
+    </>
+  );
+}
+
+interface LinkedConversationSessionProps {
+  conversation: Conversation;
+  view: 'conversation' | 'terminal';
+  layout: 'toolbar' | 'conversation-header';
+  viewToggle: ReactNode;
+  toolsButton: ReactNode;
+  picker: ReactNode;
+  hideToolCalls: boolean;
+  onToggleHideToolCalls: () => void;
+  hideComposer: boolean;
+  onChangeView?: ((view: 'conversation' | 'terminal') => void) | undefined;
+}
+
+/**
+ * PAN-6824: a conversation linked to the issue. It renders the listed row, not
+ * a synthesized one: its terminal session and transcript are not its name.
+ */
+function LinkedConversationSession({ conversation, view, layout, viewToggle, toolsButton, picker, hideToolCalls, onToggleHideToolCalls, hideComposer, onChangeView }: LinkedConversationSessionProps) {
+  const status = conversationStatus(conversation);
+  const started = new Date(conversation.createdAt);
+  const panel = (
+    <ConversationPanel
+      key={conversation.name}
+      conversation={conversation}
+      viewMode={view}
+      onViewModeChange={onChangeView}
+      embedded
+      hideToolCalls={hideToolCalls}
+      onToggleHideToolCalls={onToggleHideToolCalls}
+      hideComposer={hideComposer}
+    />
+  );
+  if (layout === 'toolbar') {
+    return (
+      <div data-testid={`drawer-tab-panel-${view}`} className="flex min-h-0 flex-1 flex-col gap-[10px]">
+        <div className="flex shrink-0 items-center gap-[8px]">{viewToggle}{picker}{toolsButton}</div>
+        <div className="min-h-0 flex-1 overflow-hidden rounded-[var(--radius)] border border-border">{panel}</div>
+      </div>
+    );
+  }
+  const metaItems: ReactNode[] = [
+    <span data-testid="drawer-agent-status" className={status === 'working' ? 'text-info-foreground' : 'text-body-foreground'}>{status}</span>,
+    conversation.branch ? <span className="truncate font-mono-ui">{conversation.branch}</span> : null,
+    conversation.model ? <span>{getFriendlyModelName(conversation.model)}{conversation.harness ? ` · ${conversation.harness}` : ''}</span> : null,
+    conversation.totalCost ? (
+      <span data-testid="drawer-agent-cost" className="font-mono-ui tabular-nums text-signal-cost-foreground"><Money usd={conversation.totalCost} /></span>
+    ) : null,
+    <span className="font-mono-ui">{conversation.name}</span>,
+    Number.isNaN(started.getTime()) ? null : (
+      <span data-testid="drawer-agent-started" title={conversation.createdAt}>
+        started {started.toLocaleString([], { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+      </span>
+    ),
+  ].filter((item) => item !== null);
+  return (
+    <div data-testid={`drawer-tab-panel-${view}`} className="flex min-h-0 flex-1 flex-col">
+      <div data-section="AgentsLane" data-testid="drawer-agent-header" className="relative flex shrink-0 items-center gap-[8px] px-[20px] pt-[9px]">
+        {picker}
+        {viewToggle}
+        <span className="flex-1" />
+        {toolsButton}
+      </div>
+      <div data-testid="drawer-agent-meta" className="flex shrink-0 items-center gap-[8px] overflow-hidden whitespace-nowrap border-b border-border px-[20px] pb-[9px] pt-[7px] text-[12px] text-muted-foreground">
+        {metaItems.map((item, index) => (
+          <Fragment key={index}>
+            {index > 0 && <span aria-hidden>·</span>}
+            {item}
+          </Fragment>
+        ))}
+      </div>
+      <div data-section="SessionPanel" className="contents">
+        <div className="min-h-0 flex-1 overflow-hidden">{panel}</div>
+      </div>
+    </div>
+  );
+}
+
+const NO_CONVERSATIONS: readonly Conversation[] = [];
+
+export function DrawerAgentSession({ view, agents, conversations = NO_CONVERSATIONS, agentId, onSelectAgent, onChangeView, issueId, hideComposer = false, layout = 'toolbar', belowHeader }: DrawerAgentSessionProps) {
   const testId = `drawer-tab-panel-${view}`;
   const orderedAgents = useMemo(() => sortIssueAgents(agents), [agents]);
 
@@ -121,13 +307,14 @@ export function DrawerAgentSession({ view, agents, agentId, onSelectAgent, onCha
     () => orderedAgents.find((candidate) => candidate.id === agentId) ?? null,
     [agentId, orderedAgents],
   );
+  const linked = agent ? null : conversations.find((candidate) => candidate.name === agentId) ?? null;
   const conversation = useMemo(() => (agent ? agentToConversation(agent) : null), [agent]);
   const outcome = useAgentSessionOutcome(agent);
 
   // Tool-call visibility toggle for the embedded ConversationPanel. Keyed by
   // agent.id (== session name) so it matches SessionPanel's key for the same
   // agent and the standalone conversation view. (PAN-XXXX)
-  const { hideToolCalls, toggleHideToolCalls } = useConversationUiState(agent?.id ?? '');
+  const { hideToolCalls, toggleHideToolCalls } = useConversationUiState(agent?.id ?? linked?.name ?? '');
 
   // PAN-1523: surface the agent's actual branch + drift/missing-workspace
   // state. ConversationPanel is embedded here so its own header is hidden;
@@ -140,10 +327,8 @@ export function DrawerAgentSession({ view, agents, agentId, onSelectAgent, onCha
     refetchInterval: 30_000,
   });
 
-  // conversation-header layout: the agent menu, and the read-model snapshot
-  // (it carries `paused` and `costSoFar`, which SessionAgent does not).
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const pickerRef = useRef<HTMLButtonElement>(null);
+  // conversation-header layout: the read-model snapshot carries `paused` and
+  // `costSoFar`, which SessionAgent does not.
   const snapshot = useDashboardStore(selectAgentById(agent?.id ?? ''));
 
   // PAN-5934: what the empty Conversation state says about an open PR, or
@@ -152,7 +337,9 @@ export function DrawerAgentSession({ view, agents, agentId, onSelectAgent, onCha
   const derived = useDerivedIssueState(issueId ? issueId.toUpperCase() : null);
   const prNotice = issueId ? noAgentPrNotice(derived, issueId) : null;
 
-  const terminalDisabledReason = !agent
+  const terminalDisabledReason = linked
+    ? (linked.sessionAlive ? undefined : `${SESSION_ENDED_FALLBACK.label} — no live terminal to attach`)
+    : !agent
     ? 'No agent selected — start work to attach a terminal'
     : isEndedAgent(agent)
       ? `${(outcome ?? SESSION_ENDED_FALLBACK).label} — no live terminal to attach`
@@ -173,6 +360,49 @@ export function DrawerAgentSession({ view, agents, agentId, onSelectAgent, onCha
       ]}
     />
   ) : null;
+
+  const toolsButton = (extraClass: string) => (
+    <button
+      type="button"
+      className={`${extraClass}${styles.conversationAboutToggle} ${hideToolCalls ? styles.conversationAboutToggleActive : ''}`}
+      onClick={toggleHideToolCalls}
+      title={hideToolCalls ? 'Show tool calls' : 'Hide tool calls'}
+      aria-label={hideToolCalls ? 'Show tool calls' : 'Hide tool calls'}
+      aria-pressed={hideToolCalls}
+    >
+      <Wrench size={14} />
+      <span>Tools</span>
+    </button>
+  );
+
+  if (linked) {
+    const pickerProps = { agents: orderedAgents, conversations, selectedId: linked.name, onSelect: onSelectAgent };
+    const header = layout === 'conversation-header';
+    return (
+      <LinkedConversationSession
+        conversation={linked}
+        view={view}
+        layout={layout}
+        viewToggle={viewToggle}
+        toolsButton={toolsButton(header ? '' : 'ml-auto ')}
+        picker={header ? (
+          <SessionPicker
+            {...pickerProps}
+            name={(
+              <>
+                {linked.isWorking && linked.sessionAlive && <span aria-hidden className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-info motion-reduce:animate-none" />}
+                <span className="truncate">{conversationLabel(linked)}</span>
+              </>
+            )}
+          />
+        ) : <SessionSelect {...pickerProps} />}
+        hideToolCalls={hideToolCalls}
+        onToggleHideToolCalls={toggleHideToolCalls}
+        hideComposer={hideComposer}
+        onChangeView={onChangeView}
+      />
+    );
+  }
 
   if (!agent || !conversation) {
     if (layout === 'conversation-header') {
@@ -276,19 +506,6 @@ export function DrawerAgentSession({ view, agents, agentId, onSelectAgent, onCha
       )}
     </span>
   ) : null;
-  const toolsButton = (extraClass: string) => (
-    <button
-      type="button"
-      className={`${extraClass}${styles.conversationAboutToggle} ${hideToolCalls ? styles.conversationAboutToggleActive : ''}`}
-      onClick={toggleHideToolCalls}
-      title={hideToolCalls ? 'Show tool calls' : 'Hide tool calls'}
-      aria-label={hideToolCalls ? 'Show tool calls' : 'Hide tool calls'}
-      aria-pressed={hideToolCalls}
-    >
-      <Wrench size={14} />
-      <span>Tools</span>
-    </button>
-  );
   const sessionBody = view === 'conversation' ? (
     <ConversationPanel
       key={agent.id}
@@ -347,43 +564,7 @@ export function DrawerAgentSession({ view, agents, agentId, onSelectAgent, onCha
     return (
       <div data-testid={testId} className="flex min-h-0 flex-1 flex-col">
         <div data-section="AgentsLane" data-testid="drawer-agent-header" className="relative flex shrink-0 items-center gap-[8px] px-[20px] pt-[9px]">
-          {orderedAgents.length > 1 ? (
-            <button
-              ref={pickerRef}
-              type="button"
-              data-testid="drawer-agent-picker"
-              aria-haspopup="menu"
-              aria-expanded={pickerOpen}
-              title="Every agent on this issue, workers included"
-              onClick={() => setPickerOpen((open) => !open)}
-              className="-ml-[6px] inline-flex items-center gap-[8px] whitespace-nowrap rounded-[var(--radius)] px-[6px] py-[2px] text-[13.5px] font-semibold text-foreground transition-colors hover:bg-accent"
-            >
-              {name}<ChevronDown aria-hidden className="h-[14px] w-[14px] text-muted-foreground" />
-            </button>
-          ) : (
-            <span data-testid="drawer-agent-name" className="inline-flex items-center gap-[8px] whitespace-nowrap text-[13.5px] font-semibold text-foreground">{name}</span>
-          )}
-          {pickerOpen && (
-            <>
-              <MenuOverlay onClick={() => setPickerOpen(false)} />
-              <MenuSurface
-                aria-label={`${orderedAgents.length} agents on this issue`}
-                data-testid="drawer-agent-menu"
-                onClose={() => setPickerOpen(false)}
-                returnFocusRef={pickerRef}
-                className="absolute left-[14px] top-full z-[1000] mt-1 w-[340px]"
-              >
-                {orderedAgents.map((candidate) => (
-                  <AgentMenuRow
-                    key={candidate.id}
-                    agent={candidate}
-                    selected={candidate.id === agent.id}
-                    onSelect={() => { setPickerOpen(false); onSelectAgent(candidate.id); }}
-                  />
-                ))}
-              </MenuSurface>
-            </>
-          )}
+          <SessionPicker name={name} agents={orderedAgents} conversations={conversations} selectedId={agent.id} onSelect={onSelectAgent} />
           {viewToggle}
           <span className="flex-1" />
           {toolsButton('')}
@@ -418,25 +599,7 @@ export function DrawerAgentSession({ view, agents, agentId, onSelectAgent, onCha
     <div data-testid={testId} className="flex min-h-0 flex-1 flex-col gap-[10px]">
       <div className="flex shrink-0 items-center gap-[8px]">
         {viewToggle}
-        {orderedAgents.length > 1 && (
-          <>
-            <span className="text-[10px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
-              Agent
-            </span>
-            <select
-              value={agent.id}
-              onChange={(event) => onSelectAgent(event.target.value)}
-              aria-label="Select agent session"
-              className="rounded-[var(--radius-sm)] border border-border bg-card px-[8px] py-[4px] text-[12px] text-foreground"
-            >
-              {orderedAgents.map((candidate) => (
-                <option key={candidate.id} value={candidate.id}>
-                  {agentOptionLabel(candidate)}
-                </option>
-              ))}
-            </select>
-          </>
-        )}
+        <SessionSelect agents={orderedAgents} conversations={conversations} selectedId={agent.id} onSelect={onSelectAgent} />
         {branchChip}
         {toolsButton('ml-auto ')}
       </div>
