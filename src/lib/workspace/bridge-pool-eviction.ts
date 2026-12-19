@@ -32,7 +32,7 @@
  */
 import { existsSync } from 'node:fs';
 
-import { Effect } from 'effect';
+import { Data, Effect } from 'effect';
 
 import { emitActivityEntry } from '../activity-logger.js';
 import {
@@ -377,6 +377,11 @@ export async function evictIdleStackForBridgeNetwork(
  * failure after a stack was brought down carries `EVICTION_SPENT_PHRASE`, so
  * the spawn gate counts it as a spent attempt.
  */
+/** FR-7: a rebuild's `up` still failed after the pool refusal was handled; `message` keeps the compose error first. */
+export class BridgePoolRecoveryError extends Data.TaggedError('BridgePoolRecoveryError')<{
+  readonly message: string;
+}> {}
+
 export const composeUpRecoveringBridgePool = (
   input: {
     up: Effect.Effect<void, Error>;
@@ -399,19 +404,19 @@ export const composeUpRecoveringBridgePool = (
       }));
       if (evicted.kind !== 'evicted') {
         const why = `${evicted.reason}${evicted.detail ? `: ${evicted.detail}` : ''}`;
-        return yield* Effect.fail(new Error(
-          `${error.message}\nNo stopped workspace stack could be brought down to free a network (${why}).`,
-        ));
+        return yield* Effect.fail(new BridgePoolRecoveryError({
+          message: `${error.message}\nNo stopped workspace stack could be brought down to free a network (${why}).`,
+        }));
       }
       if (!evicted.networksFreed) {
         const remaining = evicted.networksRemaining.join(', ') || 'unknown';
-        return yield* Effect.fail(new Error(
-          `${error.message}\n${EVICTION_SPENT_PHRASE} ${evicted.victim.issueId}, but its network ${remaining} remains.`,
-        ));
+        return yield* Effect.fail(new BridgePoolRecoveryError({
+          message: `${error.message}\n${EVICTION_SPENT_PHRASE} ${evicted.victim.issueId}, but its network ${remaining} remains.`,
+        }));
       }
       input.onProgress(`Brought down the stopped stack of ${evicted.victim.issueId} (volumes kept) to free a network; starting again...`);
-      return yield* input.up.pipe(Effect.mapError((retryError: Error) => new Error(
-        `${retryError.message}\n${EVICTION_SPENT_PHRASE} ${evicted.victim.issueId}, but Docker still refused the network.`,
-      )));
+      return yield* input.up.pipe(Effect.mapError((retryError: Error) => new BridgePoolRecoveryError({
+        message: `${retryError.message}\n${EVICTION_SPENT_PHRASE} ${evicted.victim.issueId}, but Docker still refused the network.`,
+      })));
     });
   }));
