@@ -1,0 +1,368 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-19T00:20:08Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6730: pan conversations search --semantic crashes with a stack trace when the embedding API key has expired",
+    "updated": "2026-12-19T00:26:03.740Z"
+  },
+  "plan": {
+    "id": "pan-6730",
+    "title": "pan conversations search --semantic crashes with a stack trace when the embedding API key has expired",
+    "status": "proposed",
+    "uid": "98167442-12c3-458c-9d9d-818ed2573df0",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-19T00:20:08Z",
+    "updated": "2026-12-19T00:26:03.740Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6730",
+        "label": "PAN-6730",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/3771",
+        "label": "PAN-3771",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "cli",
+      "conversations",
+      "semantic-search",
+      "error-handling",
+      "bug"
+    ],
+    "narratives": {
+      "Problem": "searchAction in src/cli/commands/conversations/search.ts awaits searchSessions with no try/catch. On the --semantic path, Effect.runPromise(embed(...)) rejects with the raw EmbedHttpError (Effect 4 rejects with the failure value itself), so an expired OpenAI key prints an uncaught error with a stack trace and the provider's raw JSON body truncated to 200 chars. Agents read it as an Overdeck bug and never tell the operator to renew the key. The provider error code can also be lost past character 200.",
+      "Proposal": "Capture the provider's error code and message from the full body on EmbedHttpError (exported); add a pure describeEmbeddingFailure classifier with a fixed decision table and exact strings; in the CLI, catch semantic-search rejections, print one line 'Semantic search failed: <reason>. <Fix>, or search without --semantic.' to stderr and exit 1 via exitCli, rethrowing anything that is not an embedding failure. searchSessions and the dashboard keep their current error text. Docs, skill and changelog describe the line.",
+      "NonGoals": "- Changing the dashboard semantic search error text (routes/discovered-sessions.ts, ws-rpc.ts, ConversationsPage.tsx)\n- Changing what searchSessions rejects with (same error values and messages)\n- Changing pan conversations embed error output\n- Changing --similar, plain FTS or filter search\n- Changing the Ctrl-K palette conversation search or its health banners (PAN-3771 territory)\n- Adding a CLI command that sets API keys or suggesting pan admin config set api_keys.* in messages\n- Retrying the embed call\n- Catching non-embedding errors in searchAction (they keep their stack trace)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Classify in a pure lib module and format the line in the CLI; leave searchSessions and the dashboard error text unchanged",
+        "rationale": "The dashboard prints err.message after 'Semantic search unavailable:'; a CLI hint ('search without --semantic') would be wrong there and the issue scopes the CLI only."
+      },
+      {
+        "summary": "Fix text for OpenAI keys always names Settings → Providers → OpenAI, never pan admin config set",
+        "rationale": "A key saved there takes precedence over OPENAI_API_KEY (load.ts applies env only when the config key is empty), so the one instruction works for both key sources; config set would put a secret in argv and shell history."
+      },
+      {
+        "summary": "Cover every embedding failure kind (missing/expired/rejected key, quota, rate limit, unreachable, bad response, other HTTP), not only expired keys",
+        "rationale": "They share one code path and one catch; handling only expired keys would leave the same stack-trace crash for a missing key or a network error."
+      },
+      {
+        "summary": "Rethrow non-embedding errors unchanged",
+        "rationale": "Database or programming errors are real bugs; labelling them 'semantic search failed' would mislead."
+      },
+      {
+        "summary": "Capture providerCode from the full response body instead of parsing the 200-char truncated message",
+        "rationale": "OpenAI pretty-prints errors and the code can start after character 200, so the stored message is neither valid JSON nor a reliable source."
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-19-PAN-6730-pan-conversations-search-semantic-crashes-with-a-stack-trace-when-the-embedding-api-key-has-expired.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "capture-provider-error-code",
+        "title": "Capture provider error code before body truncation in embedding providers",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-19T00:20:08Z",
+        "metadata": {
+          "issueLabel": "pan-6730",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "backend",
+          "files_scope": [
+            "src/lib/conversations/embeddings/providers.ts",
+            "src/lib/conversations/__tests__/embedding-provider-errors.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/conversations/__tests__/embedding-provider-errors.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "embedding-provider-errors.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1 (.pan/drafts/PAN-6730.md). In src/lib/conversations/embeddings/providers.ts: export class EmbedHttpError and add optional readonly providerCode?: string and providerMessage?: string fields. Add exported pure parseProviderErrorBody(body: string): { code?: string; message?: string } reading JSON {error:{code,message}} (OpenAI), {error:string} (Ollama), {detail:string} (Voyage); non-string values ignored; non-JSON or truncated JSON returns {} and never throws. In the !resp.ok branch of embedOpenAI, embedVoyage and embedOllama, parse the FULL body and pass providerCode/providerMessage while keeping message: body.slice(0, 200) unchanged. No new exported Effect wrapper. Tests in a new file stub fetch via vi.stubGlobal and build key fixtures at runtime from plain words (push protection rejects sk- literals). Also guard each 2xx parse: if the vector is not an array (OpenAI/Voyage data.data[0].embedding, Ollama data.embedding), fail with EmbedHttpError {status: resp.status, message: 'Unexpected response shape'} instead of throwing a TypeError. Fixture: JSON.stringify(openaiExpiredBody, null, 8) places \"code\" at char 207."
+        },
+        "items": [
+          {
+            "id": "capture-provider-error-code.ac1",
+            "title": "Given an OpenAI 401 pretty-printed body longer than 200 chars whose \"code\" starts after character 200, when embedOpenAI fails, then the EmbedHttpError has providerCode 'expired_secret_key', providerMessage equal to the expired text, and message length <= 200",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "capture-provider-error-code.ac2",
+            "title": "Given a Voyage 401 body {\"detail\":\"Provided API key is invalid.\"}, when embedVoyage fails, then providerMessage equals 'Provided API key is invalid.' and providerCode is undefined",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "capture-provider-error-code.ac3",
+            "title": "Given a non-JSON 500 body 'upstream exploded', when a provider fails, then providerCode and providerMessage are undefined and message equals 'upstream exploded'; and parseProviderErrorBody('{\"error\":') returns {} without throwing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "capture-provider-error-code.ac4",
+            "title": "Given an OpenAI 200 response {\"data\":[]} or an Ollama 200 response {}, when the provider runs, then it fails with an EmbedHttpError whose status is 200 and message is 'Unexpected response shape' instead of throwing a TypeError",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "classify-embedding-failure",
+        "title": "Add pure describeEmbeddingFailure classifier for embedding errors",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-19T00:20:08Z",
+        "metadata": {
+          "issueLabel": "pan-6730",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "backend",
+          "files_scope": [
+            "src/lib/conversations/embeddings/failure.ts",
+            "src/lib/conversations/__tests__/embedding-failure.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/conversations/__tests__/embedding-failure.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "embedding-failure.test.ts passes with one case per decision-table row",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Create src/lib/conversations/embeddings/failure.ts exporting EmbeddingFailureKind, EmbeddingFailureDescription {kind, provider, reason, fix} and describeEmbeddingFailure(error: unknown, provider: EmbeddingProviderName): EmbeddingFailureDescription | null. Implement the PRD 'Decision table' (rows 1-12, first match wins) with the EXACT reason/fix strings from the PRD (lowercase, no final period). Detect errors by _tag ('EmbedHttpError' / 'ConfigError'); for EmbedHttpError use error.provider, for ConfigError use the provider argument. Pure synchronous function: no I/O, no Effect. Module header cites PAN-6730 and says the strings are documented CLI output."
+        },
+        "items": [
+          {
+            "id": "classify-embedding-failure.ac1",
+            "title": "Given an EmbedHttpError {provider:'openai', status:401, providerCode:'expired_secret_key'}, describeEmbeddingFailure returns kind 'expired-key', reason 'the OpenAI API key has expired', fix 'replace it in Settings → Providers → OpenAI'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "classify-embedding-failure.ac2",
+            "title": "Given a ConfigError and provider 'openai', it returns kind 'missing-key' with reason 'no OpenAI API key is configured'; given EmbedHttpError status 0 for openai it returns kind 'unreachable' with reason 'could not reach the OpenAI API'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "classify-embedding-failure.ac3",
+            "title": "Given a plain Error('db locked') or the string 'x', it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "classify-embedding-failure.ac4",
+            "title": "Given each PRD decision-table row (rows 2-12), describeEmbeddingFailure returns the exact kind, reason and fix from the table, including 429 -> 'rate-limited' and insufficient_quota -> 'quota'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "classify-embedding-failure.ac5",
+            "title": "Given a 401 whose providerMessage contains the runtime key fixture, the returned reason and fix do not contain the fixture; a row-12 providerMessage longer than 160 chars is cut to 160 chars in reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-semantic-failure-exit",
+        "title": "Print one-line semantic search failure and exit 1 in pan conversations search",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-19T00:20:08Z",
+        "metadata": {
+          "issueLabel": "pan-6730",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "backend",
+          "files_scope": [
+            "src/lib/conversations/search.ts",
+            "src/cli/commands/conversations/search.ts",
+            "src/cli/commands/conversations/__tests__/search-failure.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/cli/commands/conversations/__tests__/search-failure.test.ts src/cli/commands/conversations/__tests__/search.test.ts src/lib/conversations/__tests__/search.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "search-failure.test.ts passes all four cases",
+            "existing CLI and lib search.test.ts files still pass",
+            "typecheck exits 0"
+          ],
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. (1) In src/lib/conversations/search.ts export resolveSemanticProvider(config: Pick<RuntimeConversationsConfig,'embeddingProvider'>, override?) returning override ?? config.embeddingProvider ?? 'openai', and use it at the existing provider resolution (line ~205); nothing else in searchSessions changes (it still rejects with the same errors). (2) In src/cli/commands/conversations/search.ts: when --semantic is set, load config once via Effect.runPromise(getConversationsConfig()) and pass it as query.config; wrap searchSessions in try/catch; on rejection call describeEmbeddingFailure(error, resolveSemanticProvider(config)) only when semanticQuery is set; null -> rethrow unchanged; otherwise console.error(chalk.red(formatSemanticSearchFailure(f))) and return exitCli(1). Export formatSemanticSearchFailure returning exactly `Semantic search failed: ${reason}. ${Fix capitalized}, or search without --semantic.` (3) Tests: put ALL failure cases in a new src/cli/commands/conversations/__tests__/search-failure.test.ts (do not modify search.test.ts). OVERDECK_HOME/GLOBAL_CONFIG_PATH are fixed at import, so mock getConversationsConfig in ../../../../lib/config-yaml.js (importOriginal spread) to return Effect.succeed({embeddingProvider:'openai', apiKeys:{openai: KEY_FIXTURE}}); mock ../../../../lib/conversations/search.js as a pass-through ({...actual, searchSessions: vi.fn(actual.searchSessions)}) so the rethrow case can mockRejectedValueOnce(new Error('db locked')); spy process.exit to throw like heal.test.ts lines 41-42; vi.stubGlobal fetch; restore in afterEach. Build KEY_FIXTURE at runtime from plain words."
+        },
+        "items": [
+          {
+            "id": "cli-semantic-failure-exit.ac1",
+            "title": "Given fetch answers 401 with OpenAI's expired_secret_key body, when searchAction(undefined, {semantic:'find x'}) runs, then it calls process.exit(1) and console.error is called once with exactly 'Semantic search failed: the OpenAI API key has expired. Replace it in Settings → Providers → OpenAI, or search without --semantic.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-semantic-failure-exit.ac2",
+            "title": "Given the same failure with format 'json' or the default table, console.log is never called (stdout stays empty) and the stderr line contains neither 'EmbedHttpError', a '    at ' stack frame, nor the key fixture",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-semantic-failure-exit.ac3",
+            "title": "Given fetch rejects with TypeError('fetch failed'), the stderr line is exactly 'Semantic search failed: could not reach the OpenAI API. Check the network connection and try again, or search without --semantic.' and the process exits 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-semantic-failure-exit.ac4",
+            "title": "Given searchSessions rejects with Error('db locked'), searchAction rejects with 'db locked' (rethrown unchanged), does not call process.exit, and writes nothing to console.error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-semantic-failure",
+        "title": "Document the semantic search failure line in CLI docs, feature docs, skill and changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T00:20:08Z",
+        "metadata": {
+          "issueLabel": "pan-6730",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "docs",
+          "files_scope": [
+            "cli/conversation-commands.mdx",
+            "features/conversations.mdx",
+            "sync-sources/skills/pan-conversations/SKILL.md",
+            "changelog.d/pan-6730.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -F 'Semantic search failed:' cli/conversation-commands.mdx features/conversations.mdx sync-sources/skills/pan-conversations/SKILL.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep matches in all three files"
+          ],
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. cli/conversation-commands.mdx: extend the --semantic <query> row (line ~73) with one sentence: on an embedding provider failure (expired, rejected or missing key, no credits, rate limit, unreachable) it prints one 'Semantic search failed: …' line naming the fix, prints nothing else, and exits 1. features/conversations.mdx: after the 'For keys:' paragraph (~line 1839) quote verbatim 'Semantic search failed: the OpenAI API key has expired. Replace it in Settings → Providers → OpenAI, or search without --semantic.' and explain that a key saved in Settings → Providers → OpenAI takes precedence over OPENAI_API_KEY. sync-sources/skills/pan-conversations/SKILL.md: in the search note (~lines 67-69) add that a 'Semantic search failed: …' line with exit 1 is a provider/key problem, not an Overdeck bug, and the agent should relay the named fix to the operator or retry without --semantic. changelog.d/pan-6730.md: '#### Fixed' bullet per changelog.d/README.md format linking [#6730](https://github.com/eltmon/overdeck/issues/6730). The pan-conversations skill does not need a Prompt-Change trailer (only roles/*.md and pan-flywheel SKILL.md do)."
+        },
+        "items": [
+          {
+            "id": "docs-semantic-failure.ac1",
+            "title": "Given the docs change, grep -F 'Semantic search failed:' returns a match in each of cli/conversation-commands.mdx, features/conversations.mdx and sync-sources/skills/pan-conversations/SKILL.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-semantic-failure.ac2",
+            "title": "features/conversations.mdx renders the exact expired-key example line and states that a key saved in Settings → Providers → OpenAI takes precedence over OPENAI_API_KEY",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-semantic-failure.ac3",
+            "title": "changelog.d/pan-6730.md exists with a '#### Fixed' heading and a bullet linking https://github.com/eltmon/overdeck/issues/6730, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "capture-provider-error-code",
+        "to": "classify-embedding-failure",
+        "type": "blocks"
+      },
+      {
+        "from": "classify-embedding-failure",
+        "to": "cli-semantic-failure-exit",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
