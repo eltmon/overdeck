@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6135",
   "created": "2026-12-19T09:33:27.640Z",
-  "updated": "2026-12-19T09:45:22.756Z",
+  "updated": "2026-12-19T09:45:26.360Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,6 +82,11 @@
     "planning-no-empty-init.ac4": {
       "status": "completed",
       "doneAt": "2026-12-19T09:45:22.756Z"
+    },
+    "docs-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6135",
+      "claimedAt": "2026-12-19T09:45:26.359Z"
     }
   }
 }
