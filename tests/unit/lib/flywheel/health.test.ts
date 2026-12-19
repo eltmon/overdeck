@@ -68,7 +68,27 @@ describe('deriveFlywheelHealth (PAN-5283 WI-8)', () => {
     const ghApi = fakeGh();
     const { health } = await deriveFlywheelHealth({ projectRoot: '/repo', deps: deps({ ghApi }) });
     expect(health.mainCi).toEqual({ conclusion: 'success', sha: VERDICT, url: 'https://github.com/o/r/actions/runs/1', at: at(13) });
-    expect(ghApi).toHaveBeenCalledWith('repos/o/r/actions/workflows/ci.yml/runs?branch=main&event=push&status=completed&per_page=1');
+    expect(ghApi).toHaveBeenCalledWith('repos/o/r/actions/workflows/ci.yml/runs?branch=main&event=push&status=completed&per_page=20');
+  });
+
+  it('mainCi skips a superseded cancelled run for the newest decisive one (PAN-6765)', async () => {
+    const older = 'def'.padEnd(40, '0');
+    const ghApi = fakeGh([
+      { conclusion: 'cancelled', head_sha: VERDICT, html_url: 'https://github.com/o/r/actions/runs/3', updated_at: at(13, 30) },
+      { conclusion: 'failure', head_sha: older, html_url: 'https://github.com/o/r/actions/runs/2', updated_at: at(13) },
+      { conclusion: 'success', head_sha: 'f'.repeat(40), html_url: 'https://github.com/o/r/actions/runs/1', updated_at: at(12) },
+    ]);
+    const { health } = await deriveFlywheelHealth({ projectRoot: '/repo', deps: deps({ ghApi }) });
+    expect(health.mainCi).toEqual({ conclusion: 'failure', sha: older, url: 'https://github.com/o/r/actions/runs/2', at: at(13) });
+  });
+
+  it('mainCi falls back to the newest completed run when none is decisive', async () => {
+    const ghApi = fakeGh([
+      { conclusion: 'cancelled', head_sha: VERDICT, html_url: 'https://github.com/o/r/actions/runs/3', updated_at: at(13, 30) },
+    ]);
+    const { health } = await deriveFlywheelHealth({ projectRoot: '/repo', deps: deps({ ghApi }) });
+    expect(health.mainCi?.conclusion).toBe('cancelled');
+    expect(health.mainCi?.sha).toBe(VERDICT);
   });
 
   it('mainCi is null when the project has no GitHub repo', async () => {

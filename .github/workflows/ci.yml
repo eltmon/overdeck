@@ -17,17 +17,17 @@ on:
 # runner until completion. A quick follow-up push (or PR update) replaces the
 # in-flight run for the same ref/PR rather than queuing behind it.
 #
-# PAN-6630: `main` gets its own group per commit (the `github.sha` arm),
-# instead of sharing one group per ref like PR and uat/** runs. Auto-merge
-# can land a PR on main every 10-15 minutes while a full run takes ~35
-# minutes. Disabling cancel-in-progress for a *shared* main group is not
-# enough: GitHub's concurrency queue also replaces a *pending* run in the
-# same group, so a third push landing before the first run finishes would
-# still cancel the middle one. A per-commit group means a main run never
-# shares a slot with another main run, so every main push that starts a run
-# gets a verdict for its own commit.
+# PAN-6765: `main` pushes share one group (`ci-refs/heads/main`) with
+# cancel-in-progress off. A running main run always finishes, so main always
+# gets a verdict (the PAN-6630 problem). While it runs, a newer push waits as
+# the group's one pending run and replaces any older pending run, which
+# GitHub marks `cancelled`. During a merge burst only the oldest and newest
+# pushes run in full; the ones between are covered by the newer run that
+# contains them. Every reader of main's CI already skips `cancelled` runs:
+# see "Bookkeeping commits skip CI and superseded runs are cancelled" in
+# docs/PIPELINE-GATES.md.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || (github.ref == 'refs/heads/main' && github.sha) || github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 # PAN-1659: skip the heavy docs-index build in CI. The docs-RAG index is a
