@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6752",
   "created": "2026-12-19T02:50:31.748Z",
-  "updated": "2026-12-19T03:19:37.368Z",
+  "updated": "2026-12-19T03:27:48.382Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -112,9 +112,30 @@
       "doneAt": "2026-12-19T03:19:28.381Z"
     },
     "eviction-module": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6752",
-      "claimedAt": "2026-12-19T03:19:37.368Z"
+      "claimedAt": "2026-12-19T03:19:37.368Z",
+      "doneAt": "2026-12-19T03:27:48.381Z"
+    },
+    "eviction-module.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T03:27:48.381Z"
+    },
+    "eviction-module.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T03:27:48.381Z"
+    },
+    "eviction-module.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T03:27:48.381Z"
+    },
+    "eviction-module.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T03:27:48.381Z"
+    },
+    "eviction-module.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-19T03:27:48.381Z"
     }
   }
 }
