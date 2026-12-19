@@ -1,0 +1,589 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-19T00:21:16Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6720: Dashboard WsTransport: sleep/wake reconnect floods console (one warn per subscription per retry) and invalidates all query caches on every flap",
+    "updated": "2026-12-19T00:23:42.346Z"
+  },
+  "plan": {
+    "id": "pan-6720",
+    "title": "Dashboard WsTransport: sleep/wake reconnect floods console (one warn per subscription per retry) and invalidates all query caches on every flap",
+    "status": "proposed",
+    "uid": "8d985ceb-676a-47ae-b307-653349766bc8",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-19T00:21:16Z",
+    "updated": "2026-12-19T00:23:42.346Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6720",
+        "label": "PAN-6720",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6720.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "websocket",
+      "reconnect",
+      "logging",
+      "react-query"
+    ],
+    "narratives": {
+      "Problem": "After a sleep/wake the dashboard console fills with '[WsTransport] subscription error, retrying: SocketCloseError: 1006'. Effect's RpcClient keeps currentError after a 1006 close until the next successful open, so every retry of every subscription fails at once and WsTransport.subscribe() logs once per subscription per retry (three per-subscription warn sites: silent re-issue, retry, exit). Separately, every flap of the socket re-bootstraps EventRouter's snapshot (onReconnect and the handleEvent reconnecting branch bootstrap immediately) and each successful bootstrap dispatches overdeck:reconnected, which makes CommandDeck invalidate every query; BackendConnectionBoundary also invalidates every query when the health-probe-driven phase leaves an outage. A flapping wake therefore refetches everything several times.",
+      "Proposal": "(1) A pure WsOutageLog class, one instance per TransportPool (WeakMap registry in wsTransport.ts), logs the first failure of an outage once, counts the rest, and logs one 'reconnected after N s' line when the socket reopens or a failed subscription receives data again; a silent reconnect logs one line with the re-issued count. (2) EventRouter routes both automatic post-reconnect bootstrap entries through one settle timer: RECONNECT_SETTLE_MS = 2000 of holding with no onRetry, capped by RECONNECT_SETTLE_MAX_WAIT_MS = 15000 under endless flapping; Retry, the staleness watchdog and failed-bootstrap reconnects stay immediate. (3) A requestFullQueryRefresh helper coalesces full invalidateQueries() calls per QueryClient with a trailing 1 s window; CommandDeck's reconnect handler (moved into a useReconnectQueryRefresh hook) and BackendConnectionBoundary's outage-recovery effect both use it, and a new outage cancels a pending refresh. Full detail with before/after code: .pan/drafts/PAN-6720.md.",
+      "NonGoals": "- Pausing retries while document.visibilityState is hidden (hidden tabs still need the domain stream for TTS, notifications and pending-input announcements)\n- Pausing retries while navigator.onLine is false\n- Narrowing which queries refresh on reconnect (it stays every query, once)\n- Changing lib/queryRecovery.ts, the WsTransport retry schedule constants, the 35 s staleness watchdog, or the PAN-5767 silent-reconnect re-issue rule\n- Suppressing Chrome's own network-error console lines for failed fetches (ERR_NETWORK_IO_SUSPENDED)\n- Reducing /api/health probes during an outage\n- Adding .skip/.only/skipIf to any test or deleting/weakening existing EventRouter or BackendConnectionBoundary assertions"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Do not implement the issue's optional pause on document hidden or navigator.onLine false.",
+        "rationale": "The issue marks it optional. Hidden tabs still consume the domain stream (TTS, notifications, pending-input announcements), and navigator.onLine is not a reliable signal during OS network suspension. Once log lines are suppressed the retries themselves are cheap."
+      },
+      {
+        "summary": "Coalesce BackendConnectionBoundary's outage refresh together with CommandDeck's reconnect refresh, although the issue only names CommandDeck.",
+        "rationale": "On a wake the health probe fails during sleep, so the boundary's invalidateQueries() fires in the same millisecond as CommandDeck's. Without coalescing, the issue's 'exactly one cache invalidation' acceptance fails in real use."
+      },
+      {
+        "summary": "RECONNECT_SETTLE_MS = 2000 and RECONNECT_SETTLE_MAX_WAIT_MS = 15000.",
+        "rationale": "The acceptance flap pattern (3 closes within 5 s) leaves reconnect holds under about 2.5 s; 2 s covers the test timeline and adds at most 2 s after a real restart. The max wait bounds endless flapping, during which the 35 s staleness watchdog never fires because events keep arriving."
+      },
+      {
+        "summary": "Outage log state is per TransportPool, not per WsTransport and not module-global.",
+        "rationale": "resetTransport() replaces the transport mid-outage (per-transport state would log twice); linked-machine pools are separate connections and must not share outage state."
+      },
+      {
+        "summary": "Extract CommandDeck's reconnect effect into useReconnectQueryRefresh so it can be tested without mounting CommandDeck.",
+        "rationale": "The handler has no test today and CommandDeck is heavy to mount; a one-hook extraction is the smallest testable shape."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "11 distinct files across one subsystem (dashboard frontend connection handling); every item is a small vertical slice.",
+      "canonicalFilename": "2026-12-19-PAN-6720-dashboard-wstransport-sleep-wake-reconnect-floods-console-one-warn-per-subscription-per-retry-and-invalidates-all-query-caches-on-every-flap.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "wi1-outage-log",
+        "title": "Add the pure WsOutageLog class that logs one line per outage",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-19T00:21:16Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6720",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "wi2-transport-wiring"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/wsOutageLog.ts",
+            "src/dashboard/frontend/src/lib/__tests__/wsOutageLog.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/lib/__tests__/wsOutageLog.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "wsOutageLog.test.ts passes all 6 tests",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "NFR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/dashboard/frontend/src/lib/wsOutageLog.ts exactly as PRD WI-1 shows: class WsOutageLog(now = Date.now, sink = console warn/info) with recordFailure(detail), recordConnected(reissued), recordRecovered() and isOpen. First failure of an outage logs one warn '[WsTransport] connection lost, retrying subscriptions until it returns: <detail>'; later failures only increment a counter; recordConnected/recordRecovered on an open outage log one info '[WsTransport] reconnected after <s.s> s (<n> repeated failures not logged)'; recordConnected(n>0) with no outage logs one warn '[WsTransport] socket reconnected silently, re-issuing <n> subscription(s)'. The file imports nothing from wsTransport.ts (lint:circular). Add wsOutageLog.test.ts with the 6 tests listed in PRD WI-1 using an injected now() and a vi.fn() sink, and append 'src/lib/__tests__/wsOutageLog.test.ts' in sorted position to scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "wi1-outage-log.ac1",
+            "title": "Given 56 consecutive recordFailure calls, the sink's warn is called exactly once and info is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-outage-log.ac2",
+            "title": "Given a failure at now=0 and recordRecovered at now=30000, info is called once with text matching /^\\[WsTransport\\] reconnected after 30\\.0 s/",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-outage-log.ac3",
+            "title": "recordConnected(5) with no open outage emits one warn containing 're-issuing 5 subscription(s)', and recordConnected(0) emits nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-outage-log.ac4",
+            "title": "scripts/frontend-test-subset.txt contains the line src/lib/__tests__/wsOutageLog.test.ts and wsOutageLog.ts has no import from ./wsTransport",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi2-transport-wiring",
+        "title": "Route WsTransport's three per-subscription warnings through the pool's WsOutageLog",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-19T00:21:16Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6720",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/wsTransport.ts",
+            "src/dashboard/frontend/src/lib/socketGenerations.ts",
+            "src/dashboard/frontend/src/lib/__tests__/socketGenerations.test.ts",
+            "src/dashboard/frontend/src/lib/__tests__/wsTransport-outage-log.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/lib/__tests__/wsTransport-outage-log.test.ts src/lib/__tests__/socketGenerations.test.ts src/lib/__tests__/wsTransport-silent-reconnect.test.ts src/lib/__tests__/wsTransport.test.ts src/lib/__tests__/wsTransport-dispose.test.ts",
+            "npm run typecheck:frontend",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "wsTransport-outage-log.test.ts passes its 3 tests",
+            "socketGenerations.test.ts, wsTransport-silent-reconnect.test.ts, wsTransport.test.ts and wsTransport-dispose.test.ts still pass",
+            "typecheck:frontend reports no errors",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-1",
+            "NFR-2",
+            "NFR-4",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2 steps 1-6. socketGenerations.ts onConnect() returns the number of attempts it orphaned. wsTransport.ts: add exported outageLogFor(pool) backed by a WeakMap<TransportPool, WsOutageLog>; add a readonly outageLog field set from outageLogFor(pool) in the constructor; pass it into createPanRpcProtocolLayer, whose onConnect hook becomes outageLog.recordConnected(tracker.onConnect()). In subscribe(): call this.outageLog.recordRecovered() where hasConnectedOnce is reset in runStream; delete the console.warn in the orphan callback; replace the tapError console.warn with this.outageLog.recordFailure(formatError(err)); replace the onExit console.warn with this.outageLog.recordFailure('subscription exited, reconnecting on a fresh transport'). onRetry/onReconnect callbacks and the retry schedule do not change. Update the module header. Extend socketGenerations.test.ts to assert the return value; add wsTransport-outage-log.test.ts with the 3 tests in PRD WI-2 (copy the FakeWebSocket harness from wsTransport-silent-reconnect.test.ts, vi.useFakeTimers()). Implementation checkpoint: if Effect's retry schedule does not advance under fake timers, use the fallback in PRD WI-2 (retryDelay: Duration.millis(1) on real timers with vi.waitFor until each subscription failed >= 5 times, same line bounds) and say which path you used in the commit message. Append both test paths in sorted position to scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "wi2-transport-wiring.ac1",
+            "title": "Given 8 subscriptions through a simulated 30 s outage in wsTransport-outage-log.test.ts, console.warn receives exactly one line starting '[WsTransport] connection lost' and console.info exactly one line matching /^\\[WsTransport\\] reconnected after/, while connect() ran more than 24 times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-transport-wiring.ac2",
+            "title": "grep -c 'console.warn' src/dashboard/frontend/src/lib/wsTransport.ts returns 0, and no console line containing 'subscription error' is emitted in the outage test",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-transport-wiring.ac3",
+            "title": "A FakeWebSocket open() after a recorded failure emits exactly one '[WsTransport] reconnected after' info line through the real ConnectionHooks onConnect path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-transport-wiring.ac4",
+            "title": "outageLogFor returns the same instance for one pool and distinct instances for two pools, and a failure on pool A leaves outageLogFor(poolB).isOpen false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-transport-wiring.ac5",
+            "title": "SocketGenerationTracker.onConnect() returns 1 after a silent reconnect that orphans one attempt and 0 when nothing is orphaned, asserted in socketGenerations.test.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi3-event-router-settle",
+        "title": "Settle EventRouter's automatic re-bootstrap until the reconnect holds",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-19T00:21:16Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6720",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/EventRouter.tsx",
+            "src/dashboard/frontend/src/components/EventRouter.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/EventRouter.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "EventRouter.test.tsx passes, including the 4 new settle tests and the 4 updated reconnect tests",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "NFR-1",
+            "NFR-2",
+            "NFR-5",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. Export RECONNECT_SETTLE_MS = 2_000 and RECONNECT_SETTLE_MAX_WAIT_MS = 15_000. Add settleTimeout and settleEpisodeStartedAt, stopSettleTimer() and scheduleSettledRebootstrap() as the PRD shows (the timer returns without bootstrapping when !reconnecting or a reconnectTimeout is already scheduled; otherwise it logs '[EventRouter] transport reconnected and held — re-bootstrapping snapshot' once before bootstrapWithReconnectRetry()). onReconnect calls scheduleSettledRebootstrap(); onRetry calls stopSettleTimer() then markBackendReconnecting() and does not reset settleEpisodeStartedAt; handleEvent's reconnecting branch calls scheduleSettledRebootstrap() only when !reconnectTimeout && !bootstrapInFlight && !settleTimeout (never bootstraps directly, never re-arms). forceReconnect, reconnectDomainStream and the unmount cleanup call stopSettleTimer() (forceReconnect also clears settleEpisodeStartedAt). In EventRouter.test.tsx, update the four tests at ~539, ~572, ~606, ~652 by adding an advance of RECONNECT_SETTLE_MS where they previously expected an immediate bootstrap, keeping every original assertion; add the 4 new tests in PRD WI-3, counting snapshots with requestedMethods().filter(m => m === WS_METHODS.getSnapshot)."
+        },
+        "items": [
+          {
+            "id": "wi3-event-router-settle.ac1",
+            "title": "Given failures at t=0, 1800, 3600 ms each followed 300 ms later by onReconnect plus a heartbeat, getSnapshot is requested once more and overdeck:reconnected is dispatched exactly once at t=5900 ms, with no extra getSnapshot before t=5900 or in the following 10 s",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-event-router-settle.ac2",
+            "title": "Given onRetry then onReconnect 300 ms later repeating every 1500 ms, EventRouter requests one additional getSnapshot no later than RECONNECT_SETTLE_MAX_WAIT_MS + 1500 ms after the first onReconnect",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-event-router-settle.ac3",
+            "title": "requestReconnect() during a pending settle requests getSnapshot immediately (microtasks only) and no second getSnapshot follows after advancing RECONNECT_SETTLE_MS; unmount with a pending settle produces no getSnapshot",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-event-router-settle.ac4",
+            "title": "Each of the four existing reconnect tests preserves all its original expect() assertions and passes after adding only an advance of RECONNECT_SETTLE_MS, and the diff contains no .skip, .only or skipIf",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi4-full-query-refresh",
+        "title": "Add requestFullQueryRefresh to coalesce full query invalidations",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T00:21:16Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6720",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/fullQueryRefresh.ts",
+            "src/dashboard/frontend/src/lib/__tests__/fullQueryRefresh.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/lib/__tests__/fullQueryRefresh.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "fullQueryRefresh.test.ts passes all 5 tests",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "NFR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/dashboard/frontend/src/lib/fullQueryRefresh.ts as PRD WI-4 shows: FULL_QUERY_REFRESH_COALESCE_MS = 1_000, a WeakMap<QueryClient, { timer, reasons }>, requestFullQueryRefresh(queryClient, reason) (trailing debounce; on fire logs one console.log naming the coalesced reasons and calls queryClient.invalidateQueries() with no arguments) and cancelFullQueryRefresh(queryClient). Add fullQueryRefresh.test.ts with the 5 tests in PRD WI-4 under vi.useFakeTimers(), and append its path in sorted position to scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "wi4-full-query-refresh.ac1",
+            "title": "Given requests at t=0, 400 and 800 ms, invalidateQueries is not called at t=1799 and is called exactly once with no arguments at t=1800",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4-full-query-refresh.ac2",
+            "title": "cancelFullQueryRefresh after a request produces zero invalidateQueries calls after advancing 5 s",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4-full-query-refresh.ac3",
+            "title": "Given requests on two different QueryClients, each client receives exactly one invalidateQueries call, and a two-reason burst logs one console.log line that contains both reasons",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi5-commanddeck-reconnect-hook",
+        "title": "Move CommandDeck's reconnect refresh into useReconnectQueryRefresh using the coalesced helper",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T00:21:16Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6720",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/index.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/useReconnectQueryRefresh.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/useReconnectQueryRefresh.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/CommandDeck/__tests__/useReconnectQueryRefresh.test.tsx src/components/CommandDeck/CommandDeck.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "useReconnectQueryRefresh.test.tsx passes its 2 tests",
+            "CommandDeck.test.tsx still passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "NFR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-5. Create CommandDeck/useReconnectQueryRefresh.ts (the hook listens for BACKEND_RECONNECTED_EVENT and calls requestFullQueryRefresh(queryClient, 'transport reconnected')). In CommandDeck/index.tsx replace the effect at lines ~276-285 (anchor \"console.log('[CommandDeck] transport reconnected — invalidating query caches');\") with useReconnectQueryRefresh(queryClient), keeping the comment above it; useEffect stays imported. Add useReconnectQueryRefresh.test.tsx (renderHook, fresh QueryClient, fake timers) with the 2 tests in PRD WI-5, and append its path in sorted position to scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "wi5-commanddeck-reconnect-hook.ac1",
+            "title": "Given two dispatchBackendReconnected() calls 200 ms apart, invalidateQueries is called exactly once, FULL_QUERY_REFRESH_COALESCE_MS after the second",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi5-commanddeck-reconnect-hook.ac2",
+            "title": "After the hook unmounts, a dispatched reconnect event followed by a 5 s advance produces zero invalidateQueries calls",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi5-commanddeck-reconnect-hook.ac3",
+            "title": "grep -c \"overdeck:reconnected\\|invalidateQueries()\" src/dashboard/frontend/src/components/CommandDeck/index.tsx returns 0 and the file calls useReconnectQueryRefresh(queryClient)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi6-boundary-coalesced-refresh",
+        "title": "Make BackendConnectionBoundary request a coalesced refresh and cancel it on a new outage",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T00:21:16Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6720",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/BackendConnectionBoundary.tsx",
+            "src/dashboard/frontend/src/App/BackendConnectionBoundary.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/App/BackendConnectionBoundary.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "BackendConnectionBoundary.test.tsx passes, including the 2 new flapping/cancel tests",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-6. In App/BackendConnectionBoundary.tsx the outage effect (anchor 'if (wasOutage.current && !outage) void queryClient.invalidateQueries();') calls cancelFullQueryRefresh(queryClient) when the phase enters an outage and requestFullQueryRefresh(queryClient, 'server answering again') when it leaves one; update the comment above it. In BackendConnectionBoundary.test.tsx use fake timers for the refetch tests: the existing 'refetches every query once the server answers again after an outage' keeps both original expectations and adds an advance of FULL_QUERY_REFRESH_COALESCE_MS before the toHaveBeenCalledTimes(1) check; 'does not refetch on a delayed-only blip' also advances 5 s; add 'a flapping outage refreshes once after it settles' and 'a new outage cancels a refresh still waiting'."
+        },
+        "items": [
+          {
+            "id": "wi6-boundary-coalesced-refresh.ac1",
+            "title": "Given unreachable then reachable, invalidateQueries is not called before FULL_QUERY_REFRESH_COALESCE_MS and is called exactly once with no arguments after it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi6-boundary-coalesced-refresh.ac2",
+            "title": "Given unreachable, reachable, unreachable 300 ms later, then reachable, exactly one invalidateQueries call follows after the coalesce window",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi6-boundary-coalesced-refresh.ac3",
+            "title": "Given unreachable, reachable, then unreachable again 500 ms later, zero invalidateQueries calls occur after advancing 5 s, and a delayed-only blip also produces zero calls",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi7-docs",
+        "title": "Document per-outage logging, the settled reconnect and the coalesced refresh",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T00:21:16Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6720",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6720.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-7. In docs/DASHBOARD-ARCHITECTURE.md: extend the wsTransport.ts bullet (~line 205) with per-outage logging through lib/wsOutageLog.ts (one 'connection lost' line per outage per pool, one 'reconnected after N s' line, one silent re-issue line with a count); note in the queryRecovery bullet (~line 216) that the reconnect refetch follows EventRouter's settled re-bootstrap; in Degraded mode, change the First-load screen bullet's 'one duty' sentence (~line 2017) to say the boundary requests a coalesced refresh through lib/fullQueryRefresh.ts (1 s trailing window shared with CommandDeck's reconnect refresh) and cancels it when a new outage starts; add a 'Settled reconnect (PAN-6720)' bullet after 'Silent reconnect (PAN-5767)' (~line 2039) naming RECONNECT_SETTLE_MS (2 s), RECONNECT_SETTLE_MAX_WAIT_MS (15 s) and that Retry, the staleness watchdog and failed-bootstrap reconnects stay immediate. Create changelog.d/pan-6720.md with the '#### Fixed' entry from PRD WI-7."
+        },
+        "items": [
+          {
+            "id": "wi7-docs.ac1",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains the strings 'Settled reconnect (PAN-6720)', 'RECONNECT_SETTLE_MS', 'wsOutageLog' and 'fullQueryRefresh'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi7-docs.ac2",
+            "title": "changelog.d/pan-6720.md exists with a '#### Fixed' heading and one bullet linking issue #6720, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "wi1-outage-log",
+        "to": "wi2-transport-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "wi4-full-query-refresh",
+        "to": "wi5-commanddeck-reconnect-hook",
+        "type": "blocks"
+      },
+      {
+        "from": "wi4-full-query-refresh",
+        "to": "wi6-boundary-coalesced-refresh",
+        "type": "blocks"
+      },
+      {
+        "from": "wi2-transport-wiring",
+        "to": "wi7-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "wi3-event-router-settle",
+        "to": "wi7-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "wi6-boundary-coalesced-refresh",
+        "to": "wi7-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
