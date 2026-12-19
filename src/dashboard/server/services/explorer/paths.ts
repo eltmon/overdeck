@@ -3,8 +3,8 @@
  *
  * `resolveInsideRoot` turns a root-relative POSIX path into an absolute path
  * that is guaranteed to sit inside the root after every symlink is resolved.
- * With `forWrite` it also refuses project and knowledge roots (read-only) and any path in
- * a git folder.
+ * With `forWrite` it also refuses project, knowledge and target roots (read-only) and any
+ * path in a git folder.
  */
 import { lstat, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -31,6 +31,9 @@ function isMissing(error: unknown): boolean {
 export async function resolveInsideRoot(root: ExplorerRoot, rel: string, opts: ResolveOptions): Promise<string> {
   if (opts.forWrite && (root.kind === 'project' || root.kind === 'knowledge')) {
     throw explorerError('EDIT_WORKSPACE_REQUIRED', `${root.id} is read-only; open an edit workspace to change files`);
+  }
+  if (opts.forWrite && root.kind === 'target') {
+    throw explorerError('EDIT_WORKSPACE_REQUIRED', `${root.id} is a read-only project target; edit it in your own editor`);
   }
 
   if (rel === '') {

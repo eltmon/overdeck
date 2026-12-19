@@ -1233,7 +1233,9 @@ Rules:
   the project's `github_repo` or `gitlab_repo`, a URL-shaped
   `workspace.repos[].remote`, or the `origin` remote of the project checkout or
   of the conversation's working directory. Anything else is refused, and
-  nothing is stored.
+  nothing is stored. When none of these resolves, any full PR/MR URL is
+  accepted, and `#42` then fails with a message naming the project and the
+  `github_repo` setting in `~/.overdeck/projects.yaml`.
 - A PR you link by hand wins over one found by branch detection.
 - Unlinking hides the link, and branch detection won't add that PR back. Linking
   the same PR by hand again restores it.

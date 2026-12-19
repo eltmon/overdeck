@@ -151,6 +151,14 @@ describe('WorkDock', () => {
     await waitFor(() => expect(scopeText()).toBe('Issue PAN-9 · Fix the gate'))
   })
 
+  it('shows a read-only Folder scope for a target root override', async () => {
+    render(wrap(<WorkDock {...props({ activePane: homePane })} />))
+    openDock()
+    act(() => useWorkDockStore.getState().setRootOverride(DECK, 'target:p:%2Fhome%2Fu%2Fouter%2Frepo', 'home'))
+    await waitFor(() => expect(scopeText()).toContain('Folder'))
+    expect(scopeText()).toContain('read-only')
+  })
+
   it('offers Open project files for a linked conversation, anchored to that pane, and Follow tab undoes it', async () => {
     const conversations = [conv({ name: 'c1', origin: 'linked' } as Partial<Conversation> & { name: string }), conv({ name: 'c2', title: 'Other' })]
     const otherChat = pane({ paneId: 'a2', paneType: 'agent', conversationId: 'c2' })

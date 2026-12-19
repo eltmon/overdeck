@@ -6,6 +6,7 @@ const {
   mockResolveProjectFromIssueSync,
   mockReadSlotAssignments,
   mockEmitActivityEntrySync,
+  mockEmitActivityEntryOncePortable,
   mockSessionExists,
   mockIsAlive,
   mockListSessionNames,
@@ -16,6 +17,7 @@ const {
   mockResolveProjectFromIssueSync: vi.fn(),
   mockReadSlotAssignments: vi.fn(),
   mockEmitActivityEntrySync: vi.fn(),
+  mockEmitActivityEntryOncePortable: vi.fn(async () => 'appended' as const),
   mockSessionExists: vi.fn(),
   mockIsAlive: vi.fn(),
   mockListSessionNames: vi.fn(),
@@ -34,6 +36,7 @@ vi.mock('../../../../src/lib/cloister/deacon-swarm-record.js', () => ({
 
 vi.mock('../../../../src/lib/activity-logger.js', () => ({
   emitActivityEntry: mockEmitActivityEntrySync,
+  emitActivityEntryOncePortable: mockEmitActivityEntryOncePortable,
 }));
 
 vi.mock('../../../../src/lib/agents/agent-state-source.js', () => ({
@@ -297,7 +300,7 @@ describe('resolveIssueFeedbackTarget', () => {
       feedbackPath: '/repo/.pan/feedback/001-test-agent-failed.md',
     });
 
-    expect(mockEmitActivityEntrySync).toHaveBeenCalledWith(expect.objectContaining({
+    expect(mockEmitActivityEntryOncePortable).toHaveBeenCalledWith(expect.objectContaining({
       source: 'cloister',
       level: 'warn',
       issueId: 'PAN-2214',

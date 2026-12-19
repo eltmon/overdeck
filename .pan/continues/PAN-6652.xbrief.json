@@ -1,0 +1,151 @@
+{
+  "version": "1",
+  "issueId": "PAN-6652",
+  "created": "2026-12-18T22:34:22.860Z",
+  "updated": "2026-12-18T23:47:56.555Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "hooks-for-repo": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6652",
+      "claimedAt": "2026-12-18T22:34:22.860Z",
+      "doneAt": "2026-12-18T22:43:06.265Z"
+    },
+    "hooks-for-repo.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:43:06.265Z"
+    },
+    "hooks-for-repo.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:43:06.265Z"
+    },
+    "hooks-for-repo.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:43:06.265Z"
+    },
+    "hooks-for-repo.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:43:06.265Z"
+    },
+    "hooks-for-repo.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:43:06.265Z"
+    },
+    "registration-worktree": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6652",
+      "claimedAt": "2026-12-18T22:43:14.169Z",
+      "doneAt": "2026-12-18T22:53:58.375Z"
+    },
+    "registration-worktree.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:53:58.375Z"
+    },
+    "registration-worktree.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:53:58.375Z"
+    },
+    "registration-worktree.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:53:58.375Z"
+    },
+    "finish-setup-worktree-hooks": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6652",
+      "claimedAt": "2026-12-18T22:54:03.337Z",
+      "doneAt": "2026-12-18T23:05:44.700Z"
+    },
+    "finish-setup-worktree-hooks.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:05:44.700Z"
+    },
+    "finish-setup-worktree-hooks.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:05:44.700Z"
+    },
+    "finish-setup-worktree-hooks.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:05:44.700Z"
+    },
+    "exclude-common-dir": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6652",
+      "claimedAt": "2026-12-18T23:05:49.719Z",
+      "doneAt": "2026-12-18T23:17:23.769Z"
+    },
+    "exclude-common-dir.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:17:23.769Z"
+    },
+    "exclude-common-dir.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:17:23.769Z"
+    },
+    "exclude-common-dir.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:17:23.769Z"
+    },
+    "exclude-common-dir.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:17:23.769Z"
+    },
+    "cli-shared-hooks-notice": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6652",
+      "claimedAt": "2026-12-18T23:17:27.867Z",
+      "doneAt": "2026-12-18T23:29:16.920Z"
+    },
+    "cli-shared-hooks-notice.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:29:16.920Z"
+    },
+    "cli-shared-hooks-notice.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:29:16.920Z"
+    },
+    "cli-shared-hooks-notice.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:29:16.920Z"
+    },
+    "cli-shared-hooks-notice.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:29:16.920Z"
+    },
+    "repos-source-hooks": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6652",
+      "claimedAt": "2026-12-18T23:29:25.616Z",
+      "doneAt": "2026-12-18T23:44:22.621Z"
+    },
+    "repos-source-hooks.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:44:22.621Z"
+    },
+    "repos-source-hooks.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:44:22.621Z"
+    },
+    "docs-worktree-setup": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6652",
+      "claimedAt": "2026-12-18T23:44:27.402Z",
+      "doneAt": "2026-12-18T23:47:56.555Z"
+    },
+    "docs-worktree-setup.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:47:56.555Z"
+    },
+    "docs-worktree-setup.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:47:56.555Z"
+    },
+    "docs-worktree-setup.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:47:56.555Z"
+    }
+  }
+}

@@ -2050,7 +2050,16 @@ forge that does not show the rejection yet, and a delivery that hit the
 `specialists done` deadline. A repeated verdict is skipped
 before its target is resolved, so it no longer revives a stopped agent; the
 feedback file written for the verdict stays in the workspace as the durable
-record the agent reads on its next start.
+record the agent reads on its next start. The relay's needs-you
+announcements (`surfaceIssueFeedbackNeedsYou`) go through
+`emitActivityEntryOncePortable`, because the CLI process has no activity
+store; with no store the entry is posted to the dashboard's
+`/api/internal/events/append-once` route. The `specialists done` deadline
+branches use the keys `review-feedback-timeout:<issue>:<run id>` and
+`uat-feedback-timeout:<issue>:<UAT anchor>` when those exist, so a
+re-recorded verdict shows one entry; other calls get a fresh key per call. A
+failed settled append falls back to the queued `emitActivityEntry` path with
+the same id (PAN-6687).
 
 **Keyed nudges to Codex app-server agents fall back to unkeyed (PAN-6190).**
 The relays send their nudge with a dedup key, and the keyed delivery cascade
