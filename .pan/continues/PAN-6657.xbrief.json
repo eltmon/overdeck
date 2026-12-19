@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6657",
   "created": "2026-12-19T00:04:17.039Z",
-  "updated": "2026-12-19T00:57:13.609Z",
+  "updated": "2026-12-19T01:05:51.639Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -140,6 +140,11 @@
     "server-ref-notice.ac4": {
       "status": "completed",
       "doneAt": "2026-12-19T00:57:13.608Z"
+    },
+    "frontend-open-repo-link": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6657",
+      "claimedAt": "2026-12-19T01:05:51.639Z"
     }
   }
 }
