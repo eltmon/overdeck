@@ -1140,9 +1140,10 @@ conversation is not changed. It works on the harnesses listed in the table under
 
 The work dock's **Changes** tab lists the commits and uncommitted edits each conversation made.
 Commits are tied to a conversation exactly by the `Overdeck-Conversation`
-trailer that Overdeck adds to every commit a conversation makes. Older commits,
-made before the trailer existed, are found from the `git commit` output in the
-conversation's own shell.
+trailer Overdeck adds to its commits, unless the project sets
+`commit_trailers: false` ([Projects](/configuration/projects#configuration-fields)). Those
+commits, and older commits made before the trailer existed, are found the
+same way: from the `git commit` output in the conversation's own shell.
 
 Uncommitted edits come from git. Overdeck snapshots the conversation's folder
 when each turn starts and when it ends, so a turn's changes include edits made

@@ -922,7 +922,8 @@ the repository cannot be read (`src/cli/commands/doctor-branch-protection.ts`).
 ## Commit attribution (PAN-5281)
 
 Every `git commit` an Overdeck session makes ends with one trailer naming the
-session:
+session, unless the commit's repository belongs to a project with
+`commit_trailers: false` ([below](#turning-trailers-off-for-a-project-pan-6715)):
 
 - an agent commit carries `Overdeck-Agent: <agent id>` (the value exported as
   `OVERDECK_AGENT_ID`, for example `agent-pan-5185`);
@@ -956,6 +957,42 @@ are not attributed either.
 `listAttributedCommits` in `src/lib/git/attributed-commits.ts` reads the
 trailers back: it lists a session's non-merge commits reachable from `HEAD`,
 newest first, with each commit's files, status and line counts.
+
+### Turning trailers off for a project (PAN-6715)
+
+Set `commit_trailers: false` on a project in `projects.yaml` to stop both
+trailers for every one of its repositories:
+
+```yaml
+projects:
+  work-api:
+    name: Work API
+    path: ~/work/api
+    commit_trailers: false
+```
+
+- **Per target repository, at commit time.** The decision is made by the
+  shim from the commit's *target* repository (resolved through `-C`, a linked
+  worktree, or a subdirectory), not from the conversation's project or
+  working directory, because a conversation can commit in any repository.
+- **Launch-time list, commit-time match.** `projects.yaml` is read once when
+  the launcher is generated: the launcher turns each opted-out path into its
+  canonical common git dir, and the shim compares the commit's target against
+  that baked list at commit time. A running session keeps the list it was
+  launched (or resumed) with — a change to `commit_trailers` takes effect for
+  sessions started or resumed after the change, not for one already running.
+- **Both trailers.** The opt-out covers `Overdeck-Agent` and
+  `Overdeck-Conversation`, since both write Overdeck metadata into the
+  project's history.
+- **Fails closed.** When `projects.yaml` cannot be read, every repository is
+  treated as opted out for that launch (`'all'`), so a broken config never
+  widens trailer coverage.
+- **Not covered:** a repository that is not registered as an Overdeck project
+  (register it to opt out); secondary target paths added with
+  `pan project add-target`; trailers already in existing commit history; and
+  the `Item:` trailer `pan task done` writes, or the `Co-Authored-By` lines a
+  harness adds — neither is an Overdeck-Conversation/Overdeck-Agent trailer,
+  and this setting does not touch them.
 
 ## Wrapper-repo git posture (polyrepo projects)
 

@@ -187,7 +187,8 @@ A `pan worker run --read-only` worker gets a stricter shim: any git write in the
 while reads such as `status`, `diff`, `log` and `show` still work.
 
 Each agent commit gets an `Overdeck-Agent` trailer naming the agent id; a conversation's commits get an
-`Overdeck-Conversation` trailer instead and are not otherwise restricted. This is accident prevention, not a
+`Overdeck-Conversation` trailer instead and are not otherwise restricted. A project with `commit_trailers: false`
+gets neither trailer ([Projects](/configuration/projects#configuration-fields)). This is accident prevention, not a
 sandbox: an absolute `/usr/bin/git` bypasses it, and file-system and network writes are not restricted at all.
 
 ## Primary checkout refusals
