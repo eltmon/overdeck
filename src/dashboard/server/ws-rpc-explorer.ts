@@ -8,9 +8,11 @@
  */
 import { Effect, Queue, Stream } from 'effect';
 import { PanRpcGroup, WS_METHODS, type ExplorerWatchBatch, type PanRpcError } from '@overdeck/contracts';
+import { codeLinkFailureMessage, codeLinkForPath } from '../../lib/code-links.js';
 import { beginEdit } from './services/explorer/edit-workspace.js';
-import { toExplorerRpcError } from './services/explorer/errors.js';
+import { explorerError, toExplorerRpcError } from './services/explorer/errors.js';
 import { gitStage, gitStatus } from './services/explorer/git.js';
+import { resolveInsideRoot } from './services/explorer/paths.js';
 import { listDir, readFile } from './services/explorer/read.js';
 import { resolveExplorerRoot } from './services/explorer/roots.js';
 import { invalidateFileListCache, searchContent, searchFiles } from './services/explorer/search.js';
@@ -18,7 +20,7 @@ import { restore, trashPaths } from './services/explorer/trash.js';
 import { getExplorerWatchSupervisor } from './services/explorer/watch-supervisor.js';
 import { copy, create, rename, writeFile } from './services/explorer/write.js';
 
-/** The 14 pan.explorer* method tags. */
+/** The 15 pan.explorer* method tags. */
 type ExplorerMethodTag = Extract<(typeof WS_METHODS)[keyof typeof WS_METHODS], `pan.explorer${string}`>;
 
 const run = <A>(fn: () => Promise<A>): Effect.Effect<A, PanRpcError> =>
@@ -77,4 +79,15 @@ export const explorerRpcHandlers = {
       ).pipe(Effect.catch((error) => Queue.fail(queue, error))),
     ),
   [WS_METHODS.explorerBeginEdit]: (input) => run(() => beginEdit(input.projectKey, input.forceNew)),
+  [WS_METHODS.explorerCodeLink]: (input) =>
+    run(async () => {
+      const root = await resolveExplorerRoot(input.rootId);
+      const abs = await resolveInsideRoot(root, input.path, { forWrite: false, allowRoot: true });
+      const link = await codeLinkForPath(abs, { line: input.line, column: input.column });
+      if (!link.ok) {
+        const code = link.reason === 'not-found' ? 'NOT_FOUND' : 'NOT_A_GIT_REPO';
+        throw explorerError(code, codeLinkFailureMessage(link.reason, input.path || root.id));
+      }
+      return { url: link.url, repo: link.repo, path: link.path, ...(link.ref ? { ref: link.ref } : {}), warnings: link.warnings };
+    }),
 } satisfies Pick<Parameters<typeof PanRpcGroup.of>[0], ExplorerMethodTag>;

@@ -1,0 +1,343 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-19T05:02:23Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6770: CodeRabbit follow-up for PAN-6733 (PR #6763): 4 unsettled finding(s)",
+    "updated": "2026-12-19T05:11:12.906Z"
+  },
+  "plan": {
+    "id": "pan-6770",
+    "title": "CodeRabbit follow-up for PAN-6733 (PR #6763): 4 unsettled finding(s)",
+    "status": "running",
+    "uid": "5d430ed4-1808-4692-a875-5aa00e072307",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-19T05:02:23Z",
+    "updated": "2026-12-19T05:11:12.906Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6770",
+        "label": "PAN-6770",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/6763",
+        "label": "PR #6763 (PAN-6733)",
+        "type": "pull_request"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6770.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "coderabbit-followup",
+      "conversation-search",
+      "dashboard",
+      "settings"
+    ],
+    "narratives": {
+      "Problem": "CodeRabbit left four Minor findings on PR #6763 (PAN-6733) that were not settled before merge. F1: the expired-key banner tells the operator that editing ~/.overdeck.env and restarting replaces an env-supplied key, which is false when the launcher exports the variable (both env-file loaders skip variables already set). F2: the Settings live deep-link handler never consumes the sessionStorage intent, so a later Settings mount or /settings#<id> load replays it. F3: overlapping syncConversationSearchWatcher calls can orphan a live watcher that keeps indexing until restart. F4: env-derived config keys are labelled { kind: 'settings' }.",
+      "Proposal": "Fix F1 with qualified banner wording (no plumbing). Fix F2 by moving the mount/listener wiring into settingsSection.ts (initialSettingsSection, subscribeSettingsSection), where the live handler consumes the intent. Fix F3 by running syncConversationSearchWatcher through a module-level promise queue (the runSettingsWriteSerialized pattern). Close F4 with a reason: saving a key in Settings fixes both mislabelled paths, so the label never leads to a failing fix. Update features/conversations.mdx and add changelog.d/pan-6770.md. Full detail, before/after code and exact strings: .pan/drafts/PAN-6770.md.",
+      "NonGoals": "- No change to EmbeddingKeySource, NormalizedConfig, src/lib/config-yaml/*, src/lib/env-loader.ts or packages/contracts (F4 is closed, not fixed)\n- No detection of whether ~/.overdeck.env supplied a variable\n- No change making ~/.overdeck.env override an exported variable, and no supervisor env reload on restart\n- stopConversationSearchWatcher and startConversationSearchWatcher are not put on the sync queue\n- Not closing the pre-existing reindex window between stopConversationSearchWatcher({ drainIndexLane: true }) and the reindex route's later sync\n- No change to pan conversations search --semantic error text\n- No edit to SettingsPage.test.ts and no new test that reads source files"
+    },
+    "autoDecisions": [
+      {
+        "summary": "F4 (embedding-provider.ts:118 key provenance) is closed with a reason, not fixed.",
+        "rationale": "Both env-derived paths labelled 'settings' (OPENAI_API_KEY fallback when apiKeyRef names an unset variable; whole $VAR reference) are fixed by saving a key in Settings, which is where the banner's Replace OpenAI key button leads; a real fix threads provenance through schema.ts (13 lines under cap), merge.ts, load.ts and the contracts package for a label-only gain. CodeRabbit itself says replacing the key in Settings fixes the inspected case."
+      },
+      {
+        "summary": "F1 is fixed with wording only: 'Change the variable where it is set, then restart the dashboard. ~/.overdeck.env applies only when nothing else sets it.' No restart recipe and no detection of whether ~/.overdeck.env supplied the variable.",
+        "rationale": "The pan CLI preloads ~/.overdeck.env and the dashboard inherits it, so a server-side 'loaded from file' record would misreport; which environment a restart uses differs per host (pan restart --setenv from its own env, supervisor watchdog env, Herdr panes without the file's keys), so only the generic wording is true everywhere."
+      },
+      {
+        "summary": "F2 logic moves into settingsSection.ts helpers tested in settingsSection.test.ts.",
+        "rationale": "SettingsPage.test.ts is a source-text test and lint:source-introspection rejects new source-reading tests; a behavior seam gives a real DOM test."
+      },
+      {
+        "summary": "F3 serializes only syncConversationSearchWatcher.",
+        "rationale": "The sync body calls stopConversationSearchWatcher, so queueing stop would deadlock; start is synchronous and runs once at boot."
+      },
+      {
+        "summary": "PR thread replies (fixed / closed-with-reason) are a work-agent step recorded in continue.json, not an xBRIEF item.",
+        "rationale": "xBRIEF items close on an Item: commit trailer; a PR comment produces no commit."
+      }
+    ],
+    "metadata": {
+      "prd": ".pan/drafts/PAN-6770.md",
+      "canonicalFilename": "2026-12-19-PAN-6770-coderabbit-follow-up-for-pan-6733-pr-6763-4-unsettled-finding-s.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "banner-env-key-guidance",
+        "title": "Banner: qualify the env-variable key guidance (F1)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T05:02:23Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6770",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/ConversationSearchBanner.tsx",
+            "src/dashboard/frontend/src/components/__tests__/ConversationSearchBanner.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/__tests__/ConversationSearchBanner.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ConversationSearchBanner.test.tsx passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In ConversationSearchBanner.tsx replace the keyFailureDetail env-source string (grep anchor 'Replace it there or in ~/.overdeck.env') with exactly: `Conversation search uses the OpenAI key from the ${envSource} environment variable, which overrides Settings → Providers → OpenAI. Change the variable where it is set, then restart the dashboard. ~/.overdeck.env applies only when nothing else sets it.` Replace the inline JSX branch `keyFailure && envSource` (grep anchor \"Replace it there or in{' '}\") with the PRD WI-1 After block: envSource and ~/.overdeck.env each render once inside <code className=\"font-mono text-[11px] text-foreground\">. Name no restart recipe (no 'pan restart', no 'new terminal'): which environment a restart uses differs per host (PRD D1). In the PAN-6733 env-source test keep the /restart the dashboard/ assertion and add the PRD WI-1 Tests assertions."
+        },
+        "items": [
+          {
+            "id": "banner-env-key-guidance.ac1",
+            "title": "Given apiKeySource { kind: 'env', envVar: 'OPENAI_API_KEY' } and an expired-key failure, when the banner renders, then its text contains 'Change the variable where it is set', 'restart the dashboard' and 'applies only when nothing else sets it', with '~/.overdeck.env' rendered as a <code> element",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "banner-env-key-guidance.ac2",
+            "title": "Given the same env-source expired key, the banner text does not contain 'Replace it there or in' or 'pan restart' and renders no 'Replace OpenAI key' button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "banner-env-key-guidance.ac3",
+            "title": "Given the same env-source expired key, the paragraph's title tooltip contains 'Change the variable where it is set' and 'applies only when nothing else sets it'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "settings-intent-consume",
+        "title": "Settings: consume a deep-link request when the live listener handles it (F2)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T05:02:23Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6770",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/settingsSection.ts",
+            "src/dashboard/frontend/src/components/Settings/SettingsPage.tsx",
+            "src/dashboard/frontend/src/lib/__tests__/settingsSection.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/lib/__tests__/settingsSection.test.ts src/components/Settings/__tests__/SettingsPage.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "settingsSection.test.ts passes, including the new 'live settings-section requests (PAN-6770)' cases",
+            "SettingsPage.test.ts still passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Add initialSettingsSection(hash) and subscribeSettingsSection(onSection) to settingsSection.ts exactly as the PRD snippet (the subscriber calls consumePendingSettingsSection() before onSection). Replace the deep-link useEffect in SettingsPage.tsx (grep anchor 'PAN-6733: /settings#<section-id> is the URL form') with the PRD After block; fix the line-8 import, removing names the file no longer uses. Add the five tests listed in PRD WI-2 to settingsSection.test.ts. Do not edit SettingsPage.test.ts; do not add a test that reads source files."
+        },
+        "items": [
+          {
+            "id": "settings-intent-consume.ac1",
+            "title": "Given a subscribeSettingsSection listener, when requestSettingsSection('provider-openai') is called, then the callback receives 'provider-openai' once and sessionStorage 'overdeck.settingsSection' returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-intent-consume.ac2",
+            "title": "After a live-handled request, initialSettingsSection('#usage') returns 'usage' and initialSettingsSection('') returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-intent-consume.ac3",
+            "title": "Given no subscriber, when requestSettingsSection('provider-openai') is called, then initialSettingsSection('#usage') returns 'provider-openai' (in-app request still wins over the hash)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-intent-consume.ac4",
+            "title": "SettingsPage.tsx's deep-link effect calls initialSettingsSection(window.location.hash) and returns subscribeSettingsSection(scrollToSection); it no longer adds its own SETTINGS_SECTION_EVENT listener",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "watcher-sync-serialize",
+        "title": "Watcher: run overlapping syncConversationSearchWatcher calls one at a time (F3)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T05:02:23Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6770",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/conversation-search-watcher.ts",
+            "src/dashboard/server/services/__tests__/conversation-search-watcher.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/conversation-search-watcher.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "conversation-search-watcher.test.ts passes, including the overlapping-sync and rejected-sync cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Rename the body of syncConversationSearchWatcher to a private async syncConversationSearchWatcherNow(options) (body unchanged). Add `let syncQueue: Promise<unknown> = Promise.resolve();` and a public non-async syncConversationSearchWatcher that chains `syncQueue.then(() => syncConversationSearchWatcherNow(options))` and sets `syncQueue = turn.then(() => undefined, () => undefined)`, with the PRD doc comment. Leave stopConversationSearchWatcher and startConversationSearchWatcher off the queue. Write the overlapping-sync test FIRST and confirm it fails on the current code (red-first checkpoint in the PRD, with its fallback of a hand-resolved close promise), then apply the fix. Add the rejected-sync test: bad = Object.defineProperty({ ...options }, 'config', { get() { throw new Error('boom'); } }); expect syncConversationSearchWatcher(bad) to reject with 'boom', then syncConversationSearchWatcher(options) to resolve to a non-null watcher. The suite already uses vi.useFakeTimers(); advance with vi.advanceTimersByTimeAsync, never real time."
+        },
+        "items": [
+          {
+            "id": "watcher-sync-serialize.ac1",
+            "title": "Given a live watcher, when two un-awaited syncs with different roots run and then stopConversationSearchWatcher() is awaited, then every FakeWatcher the factory created has close called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "watcher-sync-serialize.ac2",
+            "title": "When the overlapping-sync test runs against the pre-change code it fails (one FakeWatcher never closes; the commit message records this), and when it runs after the change it passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "watcher-sync-serialize.ac3",
+            "title": "Given one sync that rejects, when a following syncConversationSearchWatcher(options) is called, then it resolves to a running watcher instead of hanging or rejecting",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "watcher-sync-serialize.ac4",
+            "title": "When the existing conversation-search-watcher tests (breaker replacement, PAN-6733 key change) run unchanged, they pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-and-changelog",
+        "title": "Docs: describe the env-variable key case in conversations.mdx; add changelog.d/pan-6770.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T05:02:23Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6770",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/conversations.mdx",
+            "changelog.d/pan-6770.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -c 'applies only when nothing else sets the variable' features/conversations.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep prints 1 or more"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. In features/conversations.mdx, section '### When search is not working', bullet '- **Expired or rejected key.**' (~lines 1805-1812): replace the sentence ending 'asks you to replace it there and restart the dashboard; it shows no Settings button, since Settings can't fix it.' with the PRD WI-4 points: the variable overrides Settings, so the banner names it and shows no Settings button; change the variable where it is set, then restart the dashboard; ~/.overdeck.env applies only when nothing else sets the variable (keep that phrase on one line), because pan and the dashboard skip variables the environment already has. Name no restart recipe. Keep the rest of the bullet. Create changelog.d/pan-6770.md with the PRD's #### Fixed block (three bullets; use '/settings#usage', never a bare <word>, because MDX parses it as a tag when the release folds it into changelog.mdx)."
+        },
+        "items": [
+          {
+            "id": "docs-and-changelog.ac1",
+            "title": "features/conversations.mdx contains the one-line phrase 'applies only when nothing else sets the variable' and no longer contains 'asks you to replace it there and restart the dashboard'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac2",
+            "title": "changelog.d/pan-6770.md contains exactly one '#### Fixed' heading followed by three bullets, each linking #6770",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac3",
+            "title": "npm run lint:docs exits 0 with the new changelog entry and the edited page",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "active"
+}

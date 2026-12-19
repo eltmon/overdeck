@@ -21,6 +21,7 @@ import { CI_PENDING_REASON, type ChecksVerdict, type MergeReadiness } from '../.
 import type { VerificationRunnerOptions } from '../../../../lib/cloister/verification-types.js';
 import type { DerivedIssueState } from '@overdeck/contracts';
 import { rebaseFeatureBranch } from '../../../../lib/cloister/merge-rebase.js';
+import type { GitEnvFor } from '../../../../lib/git/trusted-git-env.js';
 import type { MergeRunPatch, MergeRunPhase } from '../../services/merge-queue-service.js';
 import { agentPushRefusal } from './merge-agent-push.js';
 import { POLYREPO_READY_POLL_MS, POLYREPO_READY_TIMEOUT_MS } from './polyrepo-merge-readiness.js';
@@ -191,7 +192,7 @@ export interface MergeQueueAdvanceDeps {
 
 /** What `evaluateIssueMergeGate` answers, narrowed to what the merge doors read. */
 export interface MergeGateVerdict extends MergeReadiness {
-  facts?: { headBranch: string | null; headSha?: string | null; url?: string | null; checks?: ChecksVerdict; merged?: boolean };
+  facts?: { headBranch: string | null; headSha?: string | null; url?: string | null; checks?: ChecksVerdict; merged?: boolean; error?: string };
   /** PAN-4820: Deft-hidden files edited outside any commit. */
   deftDrift?: string[];
 }
@@ -221,12 +222,28 @@ export async function advanceMergeQueue(
   projectKey: string,
   completedIssueId?: string,
 ): Promise<void> {
-  // PAN-5876: a walk is waiting for a head's CI. It goes on with the queue when
-  // the wait ends; this call only removes the entry that completed.
-  if (waitingQueues.has(projectKey)) {
+  // PAN-5916: one walk per project, claimed before the first await. The running
+  // walk goes on with the queue, so this call only removes the entry that completed.
+  if (walkingQueues.has(projectKey)) {
     deps.dequeue(projectKey, completedIssueId);
     return;
   }
+  walkingQueues.add(projectKey);
+  try {
+    await walkMergeQueue(deps, projectKey, completedIssueId);
+  } finally {
+    walkingQueues.delete(projectKey);
+  }
+}
+
+/** PAN-5916: projects whose merge queue is being walked, a wait for a head's CI (PAN-5876) included. */
+const walkingQueues = new Set<string>();
+
+async function walkMergeQueue(
+  deps: MergeQueueAdvanceDeps,
+  projectKey: string,
+  completedIssueId?: string,
+): Promise<void> {
   // `dropped` guarantees termination even if a dequeue keeps handing back the
   // same entry — the queue must never be able to spin this loop.
   const dropped = new Set<string>();
@@ -238,21 +255,17 @@ export async function advanceMergeQueue(
     let verdict = ineligible ? null : await checkMergeGate(issueId);
     let waited = false;
     if (verdict && checksStillRunning(verdict)) {
-      waitingQueues.add(projectKey);
-      try {
-        verdict = await awaitQueuedChecks(issueId, verdict, checkMergeGate, deps);
-      } finally {
-        waitingQueues.delete(projectKey);
-      }
+      verdict = await awaitQueuedChecks(issueId, verdict, checkMergeGate, deps);
       waited = true;
-      // The entry may have left the queue during the wait (an auto-merge
-      // cancel, an operator): then it is neither started nor dropped here.
-      const head = deps.dequeue(projectKey);
-      if (head !== issueId) {
-        deps.log(`[merge] ${issueId} left the ${projectKey} merge queue while it waited for CI`);
-        nextIssueId = head;
-        continue;
-      }
+    }
+    // The entry may have left the queue during the reads or the wait (it
+    // completed, an auto-merge cancel, an operator): then it is neither started
+    // nor dropped here.
+    const head = deps.dequeue(projectKey);
+    if (head !== issueId) {
+      deps.log(`[merge] ${issueId} left the ${projectKey} merge queue while its readiness was checked`);
+      nextIssueId = head;
+      continue;
     }
     const unstartable = ineligible ?? (verdict ? mergeGateRefusal(verdict) : null);
     if (!unstartable) {
@@ -273,9 +286,6 @@ export async function advanceMergeQueue(
   }
 }
 
-/** PAN-5876: projects whose queue walk is waiting for a head's CI. */
-const waitingQueues = new Set<string>();
-
 /** PAN-5876: the gate refuses only because CI on the head is still running. */
 function checksStillRunning(verdict: MergeGateVerdict): boolean {
   return !verdict.ready && verdict.facts?.checks === 'pending' && (verdict.reason ?? '').startsWith(CI_PENDING_REASON);
@@ -287,6 +297,8 @@ function checksStillRunning(verdict: MergeGateVerdict): boolean {
  * Dropping it there ended the run with nothing journaled (MIN-1201). The walk
  * re-reads the gate, fresh, until it answers something else or the PAN-5826
  * bound runs out. The entry stays queued meanwhile; it holds no merge slot.
+ * PAN-5915: a failed forge read is no answer, so the wait goes on; if the bound
+ * runs out on one, the last real verdict stands and its reason names the error.
  */
 async function awaitQueuedChecks(
   issueId: string,
@@ -297,11 +309,20 @@ async function awaitQueuedChecks(
   deps.log(`[merge] ${issueId}: ${first.reason}; waiting up to ${POLYREPO_READY_TIMEOUT_MS / 60000} minutes for it before starting the merge`);
   const deadline = Date.now() + POLYREPO_READY_TIMEOUT_MS;
   let verdict = first;
+  let readError: string | null = null;
   while (checksStillRunning(verdict) && Date.now() < deadline) {
     await new Promise<void>((resolve) => setTimeout(resolve, POLYREPO_READY_POLL_MS));
-    verdict = await checkMergeGate(issueId, { fresh: true });
+    const read = await checkMergeGate(issueId, { fresh: true });
+    readError = failedGateRead(read);
+    if (readError === null) verdict = read;
   }
-  return verdict;
+  return readError === null ? verdict : { ...verdict, reason: `${verdict.reason} (the last forge read failed: ${readError})` };
+}
+
+/** PAN-5915: why the gate could not read the forge, or null when it read it. */
+function failedGateRead(verdict: MergeGateVerdict): string | null {
+  if (verdict.ready || (verdict.facts && !verdict.facts.error)) return null;
+  return verdict.facts?.error ?? verdict.reason ?? 'no PR facts';
 }
 
 /**
@@ -707,17 +728,28 @@ export async function rebaseWithAgentFallback(options: {
    * also be this head rebased and nothing more (`agentPushRefusal`).
    */
   reviewedHead?: string;
+  /** PAN-6735: the trusted git environment of a worktree of the issue's repository (`workspaceGitEnvFor`). */
+  gitEnvFor?: GitEnvFor;
   setStatus: (update: MergeRunPatch) => void;
 }): Promise<RebaseEscalationResult> {
-  const { issueId, workspacePath, branchName, targetBranch, agentId, rebaseMsg, allowFreshStart, liveAgentOnly, expectedHead, reviewedHead, setStatus } = options;
+  const { issueId, workspacePath, branchName, targetBranch, agentId, rebaseMsg, allowFreshStart, liveAgentOnly, expectedHead, reviewedHead, gitEnvFor, setStatus } = options;
   const pinnedHead = expectedHead ?? reviewedHead;
   let serverRebaseReason: string | undefined;
   let conflictFiles: string[] = [];
+  let gitEnv: NodeJS.ProcessEnv | undefined;
+  if (gitEnvFor && existsSync(workspacePath)) {
+    try {
+      gitEnv = await gitEnvFor(workspacePath);
+    } catch (error) {
+      return { success: false, reason: error instanceof Error ? error.message : String(error), conflictFiles: [], retryable: false };
+    }
+  }
+  const inWorkspace = (timeout: number) => ({ cwd: workspacePath, encoding: 'utf-8' as const, timeout, ...(gitEnv ? { env: gitEnv } : {}) });
 
   if (existsSync(workspacePath)) {
     try {
       const result = await Effect.runPromise(rebaseFeatureBranch(
-        workspacePath, branchName, targetBranch, issueId, pinnedHead ? { expectedHead: pinnedHead } : {},
+        workspacePath, branchName, targetBranch, issueId, { ...(pinnedHead ? { expectedHead: pinnedHead } : {}), ...(gitEnvFor ? { gitEnvFor } : {}) },
       ));
       console.log(`[merge] Server-side rebase completed for ${issueId}`);
       return { success: true, newHead: result.newHead };
@@ -745,7 +777,7 @@ export async function rebaseWithAgentFallback(options: {
   // reviewed head. A workspace that moved off it (a commit made after the
   // start check) would have the agent push commits nobody reviewed.
   if (reviewedHead) {
-    const head = (await execAsync('git rev-parse HEAD', { cwd: workspacePath, encoding: 'utf-8', timeout: 10000 }).catch(() => ({ stdout: '' }))).stdout.trim();
+    const head = (await execAsync('git rev-parse HEAD', inWorkspace(10000)).catch(() => ({ stdout: '' }))).stdout.trim();
     if (!sameKnownCommit(head, reviewedHead)) {
       const reason = `Cannot merge: the workspace HEAD moved to ${head ? head.slice(0, 12) : 'unknown'} from the reviewed PR head ${reviewedHead.slice(0, 12)} `
         + `during the merge, so the work agent would push commits nobody reviewed. ${WORKSPACE_REMEDY}`;
@@ -779,7 +811,7 @@ export async function rebaseWithAgentFallback(options: {
     if (!preparation.ok) throw new Error(preparation.error);
     const { stdout: headBefore } = await execAsync(
       `git rev-parse origin/${branchName} 2>/dev/null || echo NONE`,
-      { cwd: workspacePath, encoding: 'utf-8', timeout: 10000 }
+      inWorkspace(10000)
     );
     const timeoutMs = 30 * 60 * 1000;
     const startTime = Date.now();
@@ -788,8 +820,8 @@ export async function rebaseWithAgentFallback(options: {
     while (Date.now() - startTime < timeoutMs) {
       await new Promise(resolve => setTimeout(resolve, 5000));
       try {
-        await execAsync('git fetch origin', { cwd: workspacePath, encoding: 'utf-8', timeout: 15000 });
-        const { stdout: headNow } = await execAsync(`git rev-parse origin/${branchName}`, { cwd: workspacePath, encoding: 'utf-8', timeout: 5000 });
+        await execAsync('git fetch origin', inWorkspace(15000));
+        const { stdout: headNow } = await execAsync(`git rev-parse origin/${branchName}`, inWorkspace(5000));
         if (headNow.trim() !== headBefore.trim()) {
           newHead = headNow.trim();
           console.log(`[merge] Work agent pushed rebased branch for ${issueId} (new HEAD: ${newHead.slice(0, 8)})`);
@@ -807,7 +839,7 @@ export async function rebaseWithAgentFallback(options: {
 
     // PAN-5780: the merge lands this push, so it must be the reviewed head rebased and nothing more.
     if (newHead) {
-      const git: GitRun = args => execAsync(`git ${args}`, { cwd: workspacePath, encoding: 'utf-8', timeout: 30000 });
+      const git: GitRun = args => execAsync(`git ${args}`, inWorkspace(30000));
       const refusal = reviewedHead
         ? await agentPushRefusal(git, { reviewedHead, newHead, targetBranch })
         : `Cannot merge: there is no reviewed head to compare the work agent's push ${newHead.slice(0, 12)} with; merge again`;

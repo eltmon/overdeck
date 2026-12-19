@@ -51,7 +51,7 @@ html,body{margin:0;height:100%;background:#0a0a0f;color:#e8e8f0;font-family:syst
 (function () {
   var data = JSON.parse(document.getElementById('timelapse-data').textContent);
   var debug = location.hash === '#debug';
-  OverdeckTimelapse.mount(document.getElementById('app'), data, { debug: debug });
+  OverdeckTimelapse.mount(document.getElementById('app'), data, { debug: debug, wheelZoom: 'always' });
 })();
 </script>
 </body>

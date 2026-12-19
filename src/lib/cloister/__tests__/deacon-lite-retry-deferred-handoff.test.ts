@@ -2,9 +2,10 @@
  * deacon-lite's deferred planning hand-off retry (PAN-4155).
  *
  * A spawn guardrail refused the post-planning work-agent start. The retry
- * re-sends it with no acknowledgement on a backoff read from the pipeline
- * journal, stands down when the operator acted, and gives up after two hours
- * with `planning.failed` and an activity warning.
+ * re-sends it on a backoff read from the pipeline journal, with the same
+ * scoped acknowledgement as the first request (PAN-4710), stands down when the
+ * operator acted, and gives up after two hours with `planning.failed` and an
+ * activity warning.
  */
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -23,7 +24,10 @@ vi.mock('../../internal-token.js', async (importOriginal) => ({
   getInternalToken: mocks.getInternalToken,
 }));
 
-const { readPipelineJournal } = await import('../pipeline-journal.js');
+const { appendPipelineEntry, readPipelineJournal } = await import('../pipeline-journal.js');
+const { parseSpawnGuardrailAcknowledgement, unacknowledgedSpawnGuardrailWarnings } = await import(
+  '../../../dashboard/server/routes/agents/shared.js'
+);
 const { setCloisterEventStoreProvider } = await import('../event-store-provider.js');
 const deferred = await import('../deferred-handoff.js');
 
@@ -132,6 +136,7 @@ describe('retryDeferredHandoffs', () => {
   });
 
   it('gives up after two hours, records planning.failed and warns in activity', async () => {
+    spawn.mockResolvedValue({ spawned: false, skippedReason: 'guardrails', error: 'Work agent count is at the configured ceiling (10/10).' });
     for (let minute = 0; minute < 125; minute += 1) await tick(1);
 
     // Retries at 2, 6, 14, 30, 50, 70, 90 and 110 minutes.
@@ -146,6 +151,11 @@ describe('retryDeferredHandoffs', () => {
       level: 'warn',
       issueId: ISSUE,
       message: expect.stringContaining(`pan start ${ISSUE}`),
+    }));
+    // PAN-4710: the warning names the last refusal, not the first deferral's error.
+    expect(emitActivity).toHaveBeenCalledWith(expect.objectContaining({
+      level: 'warn',
+      message: expect.stringContaining('Work agent count is at the configured ceiling (10/10).'),
     }));
   });
 
@@ -221,7 +231,7 @@ describe('retryDeferredHandoffs', () => {
     expect(spawn).toHaveBeenCalledWith(ISSUE, 'flywheel:conv-flywheel');
   });
 
-  it('re-sends the spawn with no guardrail acknowledgement', async () => {
+  it('re-sends the spawn with the same scoped acknowledgement as the first request (PAN-4710)', async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({
       success: false,
       blocked: true,
@@ -240,23 +250,202 @@ describe('retryDeferredHandoffs', () => {
       role: 'work',
       startedBy: 'planning-auto-handoff',
       autoSpawnConsentRequired: true,
+      guardrailAcknowledgedWarnings: ['memory_tight', 'agent_count_high'],
     });
+    expect(body).not.toHaveProperty('guardrailAcknowledged');
     expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.retried', data: { skipReason: 'guardrails' } });
   });
 
-  it('stands down when the retried spawn reports the agent already starting or running', async () => {
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
+  // PAN-4710: the retry's body goes through the route's own acknowledgement
+  // check. A hand-off deferred at the ceiling must go through once the count
+  // drops into the warning band, and must still be refused at the ceiling.
+  describe('against the route\'s guardrail acknowledgement check', () => {
+    function warning(kind: 'agent_count_high' | 'agent_count_ceiling', message: string) {
+      return { severity: 'warning' as const, code: 'agent_capacity' as const, kind, message };
+    }
+
+    function routeWithWarning(kind: 'agent_count_high' | 'agent_count_ceiling', message: string) {
+      return vi.fn(async (_url: unknown, init: RequestInit) => {
+        const decision = {
+          blocked: false,
+          requiresAcknowledgement: true,
+          status: 409,
+          warnings: [warning(kind, message)],
+          health: {} as never,
+        };
+        const unacknowledged = unacknowledgedSpawnGuardrailWarnings(
+          decision,
+          parseSpawnGuardrailAcknowledgement(JSON.parse(String(init.body))),
+        );
+        if (unacknowledged.length === 0) {
+          return new Response(JSON.stringify({ success: true, agentId: 'agent-pan-4155' }), { status: 200 });
+        }
+        return new Response(JSON.stringify({
+          success: false,
+          requiresAcknowledgement: true,
+          error: unacknowledged[0]!.message,
+          guardrails: { warnings: unacknowledged },
+        }), { status: 409 });
+      });
+    }
+
+    async function retryThroughFetch(fetchMock: ReturnType<typeof vi.fn>): Promise<void> {
+      vi.stubGlobal('fetch', fetchMock);
+      const { spawn: _unused, ...withoutSpawn } = deps()!;
+      await vi.advanceTimersByTimeAsync(2 * MINUTE);
+      await deferred.retryDeferredHandoffs(Date.now(), withoutSpawn);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    }
+
+    it('starts the work agent when the count is high but below the ceiling', async () => {
+      await retryThroughFetch(routeWithWarning('agent_count_high', 'Work agent count is high (8/10).'));
+
+      expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.started', data: { attempt: 1, agentId: 'agent-pan-4155' } });
+      expect(emitActivity).toHaveBeenCalledWith(expect.objectContaining({
+        level: 'info',
+        message: expect.stringContaining('after the spawn guardrails cleared'),
+      }));
+    });
+
+    it('is still refused at the ceiling and keeps retrying', async () => {
+      await retryThroughFetch(routeWithWarning('agent_count_ceiling', 'Work agent count is at the configured ceiling (10/10).'));
+
+      expect(handoffEntries().at(-1)).toMatchObject({
+        type: 'handoff.retried',
+        data: { attempt: 1, skipReason: 'guardrails', error: 'Work agent count is at the configured ceiling (10/10).' },
+      });
+    });
+  });
+
+  // PAN-5983: an in-flight claim is another start that may still fail (a remote
+  // start that times out), so the retry waits it out instead of abandoning.
+  it('keeps retrying while another start holds the in-flight claim, then starts the agent once it clears', async () => {
+    const inFlight = new Response(JSON.stringify({
       success: false,
       error: 'Agent agent-pan-4155 is already starting or running.',
       code: 'AGENT_START_IN_FLIGHT',
-    }), { status: 409 }));
+    }), { status: 409 });
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(inFlight)
+      .mockResolvedValueOnce(new Response(JSON.stringify({ success: true, agentId: 'agent-pan-4155' }), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
     const { spawn: _unused, ...withoutSpawn } = deps()!;
     await vi.advanceTimersByTimeAsync(2 * MINUTE);
     await deferred.retryDeferredHandoffs(Date.now(), withoutSpawn);
 
-    expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.abandoned', data: { outcome: 'stood-down' } });
+    expect(handoffEntries().at(-1)).toMatchObject({
+      type: 'handoff.retried',
+      data: { attempt: 1, skipReason: 'start-in-flight' },
+    });
+
+    // The in-flight start failed and wrote no agent state, so nothing stands down.
+    await vi.advanceTimersByTimeAsync(4 * MINUTE);
+    await deferred.retryDeferredHandoffs(Date.now(), withoutSpawn);
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.started', data: { attempt: 2 } });
     expect(appended).toEqual([]);
+  });
+
+  it('stands down after an in-flight refusal once that start brought the agent up', async () => {
+    spawn.mockResolvedValueOnce({ spawned: false, skippedReason: 'start-in-flight', error: 'already starting or running' });
+    await tick(2);
+    expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.retried', data: { skipReason: 'start-in-flight' } });
+
+    liveAgentInventory.mockResolvedValue({ backend: 'herdr', panes: [{ agentId: 'agent-pan-4155' }] });
+    await tick(4);
+
+    expect(spawn).toHaveBeenCalledTimes(1);
+    expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.abandoned', data: { outcome: 'stood-down' } });
+  });
+
+  // PAN-5529: only a missing, spent or revoked consent stands the retry down.
+  it('waits on an unreadable consent instead of abandoning, and names it when it gives up', async () => {
+    readConsent.mockRejectedValue(new Error('Invalid auto-start consent state for PAN-4155'));
+
+    await tick(2);
+    expect(spawn).not.toHaveBeenCalled();
+    expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.deferred' });
+
+    for (let minute = 0; minute < 120; minute += 1) await tick(1);
+    expect(handoffEntries().at(-1)).toMatchObject({
+      type: 'handoff.abandoned',
+      data: { outcome: 'gave-up', error: expect.stringContaining('could not be read') },
+    });
+    expect(appended.map((event) => event.type)).toContain('planning.failed');
+  });
+
+  it('waits while a live start holds the consent claim, then retries once it is granted again', async () => {
+    readConsent.mockResolvedValue('in-flight');
+    await tick(2);
+    expect(spawn).not.toHaveBeenCalled();
+    expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.deferred' });
+
+    readConsent.mockResolvedValue('granted');
+    spawn.mockResolvedValueOnce({ spawned: true, agentId: 'agent-pan-4155' });
+    await tick(1);
+    expect(spawn).toHaveBeenCalledTimes(1);
+    expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.started' });
+  });
+
+  it('stands down when the consent is gone', async () => {
+    readConsent.mockResolvedValue('gone');
+    await tick(2);
+    expect(spawn).not.toHaveBeenCalled();
+    expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.abandoned', data: { outcome: 'stood-down' } });
+  });
+
+  // PAN-5529: the container wait of a queued start lives only in the dashboard.
+  describe('a queued container start', () => {
+    beforeEach(() => {
+      appendPipelineEntry(workspace, {
+        type: 'handoff.started',
+        issueId: ISSUE,
+        source: 'complete-planning',
+        data: { agentId: 'agent-pan-4155', queued: true, requestedAt: new Date(T0).toISOString() },
+      });
+    });
+
+    it('re-sends the start when no work agent started within the resume delay', async () => {
+      spawn.mockResolvedValueOnce({ spawned: true, agentId: 'agent-pan-4155' });
+
+      await tick(9);
+      expect(spawn).not.toHaveBeenCalled();
+
+      await tick(1);
+      expect(spawn).toHaveBeenCalledTimes(1);
+      expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.started', source: 'deacon-lite', data: { attempt: 1 } });
+    });
+
+    it('leaves a queued start alone once its work agent started, writing nothing', async () => {
+      getAgentState.mockImplementation((id: string) => (id === 'agent-pan-4155'
+        ? { id, status: 'running', startedAt: new Date(T0 + 4 * MINUTE).toISOString() }
+        : null));
+      const before = handoffEntries().length;
+
+      await tick(30);
+
+      expect(spawn).not.toHaveBeenCalled();
+      expect(readConsent).not.toHaveBeenCalled();
+      expect(handoffEntries()).toHaveLength(before);
+    });
+
+    it('gives up two hours after the first request when every retry is queued again and never starts', async () => {
+      spawn.mockResolvedValue({ spawned: true, queued: true, agentId: 'agent-pan-4155' });
+
+      for (let minute = 0; minute < 135; minute += 1) await tick(1);
+
+      expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.abandoned', data: { outcome: 'gave-up' } });
+      expect(appended.map((event) => event.type)).toContain('planning.failed');
+      const callsAtGiveUp = spawn.mock.calls.length;
+      await tick(30);
+      expect(spawn).toHaveBeenCalledTimes(callsAtGiveUp);
+    });
+
+    it('keeps retrying a queued start whose retry is refused, on the usual backoff', async () => {
+      await tick(10);
+      expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.retried', data: { attempt: 1, reason: 'interrupted' } });
+    });
   });
 
   // PAN-4399: a `stack-unhealthy` deferral carries its reason through every

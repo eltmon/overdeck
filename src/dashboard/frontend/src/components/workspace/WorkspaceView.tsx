@@ -20,7 +20,7 @@
  * (ConversationList's `includeIds` prop already supports this — no changes
  * needed to ConversationList or ConversationPanel).
  */
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useContext, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Group, Panel, Separator, useDefaultLayout, type LayoutStorage } from 'react-resizable-panels';
 import { ConversationList, fetchConversations, type Conversation } from '../CommandDeck/ConversationList';
@@ -36,6 +36,10 @@ import { FolderPicker } from '../CommandDeck/FolderPicker';
 import { fetchWithTimeout } from '../../lib/apiFetch';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import type { Agent } from '../../types';
+import type { RegisteredProject } from '../CommandDeck/UnknownProjectState';
+import { DeckNavigationContext } from '../frame/deck/deckNavigation';
+import { usePanesStore } from '../../lib/panesStore';
+import { openTimelapsePane } from '../timelapse/openTimelapsePane';
 
 interface WorkspaceRegistryDetail {
   id: string;
@@ -80,6 +84,13 @@ interface WorkspaceMemoryResponse {
 export interface WorkspaceViewProps {
   workspaceId: string;
   onBack?: () => void;
+}
+
+/** The explorer root a workspace's files open in (PAN-6669 D12). */
+function timelapseRootIdFor(workspace: Pick<WorkspaceRegistryDetail, 'id' | 'kind' | 'issueId' | 'projectId'>): string {
+  if (workspace.kind === 'issue' && workspace.issueId) return `issue:${workspace.issueId}`;
+  if (workspace.kind === 'main') return `project:${workspace.projectId}`;
+  return `workspace:${workspace.id}`;
 }
 
 function isUnderWorkspacePath(cwd: string, workspacePath: string): boolean {
@@ -188,6 +199,8 @@ export function WorkspaceView({ workspaceId, onBack }: WorkspaceViewProps) {
   const confirm = useConfirm();
   const [relocating, setRelocating] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  // Absent outside the app shell (tests); the pane still opens in the deck's store.
+  const deckNavigation = useContext(DeckNavigationContext);
 
   const refreshWorkspace = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ['workspace-registry'] });
@@ -252,6 +265,17 @@ export function WorkspaceView({ workspaceId, onBack }: WorkspaceViewProps) {
     return <div className="p-6 text-sm text-muted-foreground" data-testid="workspace-view-loading">Loading workspace…</div>;
   }
 
+  // PAN-6669: open this workspace's timelapse in its project's deck. Decks are
+  // keyed by the project's name (else its key); the API and the root use the key.
+  const onOpenTimelapse = () => {
+    const projects = queryClient.getQueryData<RegisteredProject[]>(['registered-projects']);
+    const project = projects?.find((p) => p.key === workspace.projectId);
+    const deckKey = project ? (project.name ?? project.key) : workspace.projectId;
+    usePanesStore.getState().ensureHome(deckKey);
+    openTimelapsePane(deckKey, { kind: 'workspace', workspaceId: workspace.id }, timelapseRootIdFor(workspace), `Timelapse · ${workspace.name}`);
+    deckNavigation?.openInDeck({ projectKey: deckKey });
+  };
+
   return (
     <div className="flex flex-col w-full h-full overflow-hidden" data-testid="workspace-view">
       <div className="flex items-center gap-3 px-4 py-2 border-b border-border shrink-0">
@@ -263,8 +287,19 @@ export function WorkspaceView({ workspaceId, onBack }: WorkspaceViewProps) {
         <span className="text-sm font-medium text-foreground truncate">{workspace.title ?? workspace.name}</span>
         <span className="text-xs text-muted-foreground uppercase tracking-wide">{workspace.kind}</span>
 
+        {workspace.isGitRepository !== false && (
+          <button
+            type="button"
+            data-testid="workspace-view-timelapse"
+            onClick={onOpenTimelapse}
+            className="ml-auto text-xs text-muted-foreground hover:text-foreground"
+          >
+            Timelapse
+          </button>
+        )}
+
         {workspace.kind !== 'issue' && (
-          <div className="ml-auto flex items-center gap-3" data-testid="workspace-view-actions">
+          <div className={`${workspace.isGitRepository !== false ? '' : 'ml-auto '}flex items-center gap-3`} data-testid="workspace-view-actions">
             <button
               type="button"
               data-testid="workspace-view-favorite"

@@ -68,10 +68,10 @@ type DiffUrlParams = {
 
 const DIFF_URL_KEYS = ['diff', 'diffTurnId', 'diffFilePath', 'diffBase', 'diffHead', 'diffMode'] as const
 
-function readDiffParamsFromUrl(): DiffUrlParams {
-  return parseDiffRouteSearch(
-    Object.fromEntries(new URLSearchParams(window.location.search)),
-  )
+/** With `compareOnly` the URL carries only the compare keys (PAN-6703 D2); read it as a compare selection. */
+function readDiffParamsFromUrl(compareOnly = false): DiffUrlParams {
+  const search = Object.fromEntries(new URLSearchParams(window.location.search))
+  return parseDiffRouteSearch(compareOnly ? { ...search, diff: '1', diffTurnId: 'compare' } : search)
 }
 
 function writeDiffParamsToUrl(params: DiffUrlParams) {
@@ -199,6 +199,10 @@ interface DiffPanelProps {
   repoPath?: string
   /** Explorer root of the conversation (PAN-5338): enables Open file and Preview reads. */
   explorerRootId?: string | null
+  /** Pin the panel to the Compare view: hides the conversation turn strip and the pop-out button (PAN-6703). */
+  compareOnly?: boolean
+  /** Called with the applied selection after the compare bar applies new refs (PAN-6703). */
+  onCompareChange?: (next: { base?: string; head?: string; mode?: DiffCompareMode }) => void
 }
 
 export function DiffPanel({
@@ -211,6 +215,8 @@ export function DiffPanel({
   isolateSelection = false,
   repoPath,
   explorerRootId,
+  compareOnly = false,
+  onCompareChange,
 }: DiffPanelProps) {
   const { resolvedTheme } = useTheme()
   const { prefs: diffPrefs, update: updateDiffPrefs } = useDiffPreferences()
@@ -221,17 +227,17 @@ export function DiffPanel({
   const turnStripRef = useRef<HTMLDivElement>(null)
   const [canScrollTurnStripLeft, setCanScrollTurnStripLeft] = useState(false)
   const [canScrollTurnStripRight, setCanScrollTurnStripRight] = useState(false)
-  const [urlParams, setUrlParams] = useState(readDiffParamsFromUrl)
+  const [urlParams, setUrlParams] = useState(() => readDiffParamsFromUrl(compareOnly))
 
   // Listen for URL changes (popstate) — only when selection is URL-driven.
   // `isolateSelection` embeds keep their selection in component-local state and
   // ignore the global URL entirely.
   useEffect(() => {
     if (isolateSelection) return
-    const onPopState = () => setUrlParams(readDiffParamsFromUrl())
+    const onPopState = () => setUrlParams(readDiffParamsFromUrl(compareOnly))
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
-  }, [isolateSelection])
+  }, [isolateSelection, compareOnly])
 
   // Component-local selection for embedded surfaces (drawer Files tab). Kept
   // separate from the global `?diff` URL so the embed neither inherits stale
@@ -248,7 +254,7 @@ export function DiffPanel({
       setIsolatedParams(params)
     } else {
       writeDiffParamsToUrl(params)
-      setUrlParams(readDiffParamsFromUrl())
+      setUrlParams(readDiffParamsFromUrl(compareOnly))
     }
   }
   const clearParams = () => {
@@ -256,7 +262,7 @@ export function DiffPanel({
       setIsolatedParams({})
     } else {
       clearDiffParamsFromUrl()
-      setUrlParams(readDiffParamsFromUrl())
+      setUrlParams(readDiffParamsFromUrl(compareOnly))
     }
   }
 
@@ -288,6 +294,8 @@ export function DiffPanel({
   const isVsMain = selectedTurnId === 'vs-main'
   const isCompare = selectedTurnId === 'compare'
   const { diffBase, diffHead, diffMode } = effectiveParams
+  // The branch review page defaults to the PR-shaped three-dot diff (PAN-6703 D7).
+  const compareMode: DiffCompareMode = diffMode ?? (compareOnly ? 'three-dot' : 'two-dot')
   const compareReady = isCompare && !!repoPath && !!diffBase && !!diffHead
   const selectedTurn =
     selectedTurnId === null || isVsMain || isCompare
@@ -307,7 +315,7 @@ export function DiffPanel({
 
   const { data: diffResponse, isLoading: isLoadingDiff, error: diffError } = useQuery({
     queryKey: isCompare
-      ? ['diff-compare', repoPath, diffBase, diffHead, diffMode ?? 'two-dot', selectedFilePath ?? null, ignoreWhitespace]
+      ? ['diff-compare', repoPath, diffBase, diffHead, compareMode, selectedFilePath ?? null, ignoreWhitespace]
       : isVsMain
       ? ['diff-vs-main', agentId, selectedFilePath ?? null, ignoreWhitespace]
       : selectedTurn
@@ -322,7 +330,7 @@ export function DiffPanel({
       const whitespace = ignoreWhitespace ? '1' : null
       const url = isCompare
         ? buildDiffFetchUrl('/api/diffs/compare', {
-            repo: repoPath, base: diffBase, head: diffHead, mode: diffMode ?? 'two-dot',
+            repo: repoPath, base: diffBase, head: diffHead, mode: compareMode,
             file: selectedFilePath, ignoreWhitespace: whitespace,
           })
         : buildDiffFetchUrl(path, {
@@ -490,6 +498,7 @@ export function DiffPanel({
     base: diffBase, head: diffHead, mode: diffMode,
   }) => {
     writeParams({ diff: '1', diffTurnId: 'compare', diffBase: next.base, diffHead: next.head, diffMode: next.mode })
+    onCompareChange?.(next)
   }
 
   const handleClose = () => {
@@ -501,7 +510,7 @@ export function DiffPanel({
 
   const headerRow = (
     <>
-      <div className="relative min-w-0 flex-1">
+      {compareOnly ? <div className="min-w-0 flex-1" /> : <div className="relative min-w-0 flex-1">
         {canScrollTurnStripLeft && (
           <div className="pointer-events-none absolute inset-y-0 left-8 z-10 w-7 bg-gradient-to-r from-card to-transparent" />
         )}
@@ -624,7 +633,7 @@ export function DiffPanel({
             </button>
           ))}
         </div>
-      </div>
+      </div>}
       <div className="flex shrink-0 items-center gap-1">
         <ToggleButton
           pressed={diffRenderMode === 'stacked'}
@@ -656,7 +665,7 @@ export function DiffPanel({
         >
           <Space className="size-3" />
         </ToggleButton>
-        {mode === 'inline' && (
+        {mode === 'inline' && !compareOnly && (
           <button
             type="button"
             className="inline-flex size-7 items-center justify-center rounded-md border border-border/70 bg-background/70 text-muted-foreground transition-colors hover:border-border hover:text-foreground/80"
@@ -709,7 +718,7 @@ export function DiffPanel({
           repoPath={repoPath}
           base={diffBase ?? ''}
           head={diffHead ?? ''}
-          mode={diffMode ?? 'two-dot'}
+          mode={compareMode}
           error={compareError}
           onApply={selectCompare}
         />

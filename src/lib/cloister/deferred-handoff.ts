@@ -10,10 +10,13 @@
  * planned with no work agent until someone ran `pan start`.
  *
  * Now the refusal is journaled as `handoff.deferred`, and deacon-lite's
- * `retryDeferredHandoffs` re-sends the spawn on a backoff with NO guardrail
- * acknowledgement at all, so a machine never waives a health warning on a
- * retry. When the warnings clear the spawn goes through and spends the consent
- * as usual. After `DEFERRED_HANDOFF_WINDOW_MS` it gives up, records
+ * `retryDeferredHandoffs` re-sends the spawn on a backoff. PAN-4710: each retry
+ * sends the same scoped acknowledgement as the first request (tight RAM and a
+ * high agent count below the ceiling), so a hand-off deferred at the ceiling
+ * goes through once the count drops back into the warning band. The ceiling,
+ * leaked specialists, CPU saturation and every critical warning still refuse
+ * it. When those clear the spawn goes through and spends the consent as
+ * usual. After `DEFERRED_HANDOFF_WINDOW_MS` it gives up, records
  * `planning.failed stage=auto-handoff`, and warns in activity.
  *
  * The schedule lives in the pipeline journal, never in memory, so a dashboard
@@ -24,6 +27,10 @@
  * When the dashboard dies mid-request (a slow stack rebuild, then a restart),
  * `handoff.requested` stays the last entry, and the same retry resumes the
  * hand-off after `HANDOFF_REQUEST_RESUME_DELAY_MS`.
+ *
+ * PAN-5529: a queued container start (`handoff.started`, `queued: true`) whose
+ * agent never started is resumed the same way, and the consent read waits on
+ * an unreadable record or a claim a live start holds instead of standing down.
  */
 import { existsSync } from 'node:fs';
 
@@ -32,7 +39,8 @@ import type { DomainEvent } from '@overdeck/contracts';
 import { emitActivityEntry } from '../activity-logger.js';
 import { getAgentState } from '../agents/agent-state-read.js';
 import { planningHandoffStartedBy } from '../agents/provenance.js';
-import { readAutoSpawnOnFinalizeFlagAsync } from '../planning/auto-spawn-consent.js';
+import { AUTOMATIC_SPAWN_GUARDRAIL_ACKNOWLEDGEMENT } from '../agents/spawn-guardrail-kinds.js';
+import { type AutoSpawnConsentRetryState, readAutoSpawnConsentForRetry } from '../planning/auto-spawn-consent.js';
 import { liveAgentInventory } from '../terminal-backends/inventory.js';
 import { listWorkspaces } from '../workspaces/resolver.js';
 import { getCloisterEventStore } from './event-store-provider.js';
@@ -148,6 +156,43 @@ function describeCleared(reason: DeferredHandoffReason): string {
   return 'after the spawn guardrails cleared';
 }
 
+/**
+ * PAN-5529: an accepted start that answered `startingContainers` is journaled
+ * `handoff.started` with `queued: true`, and its container wait runs only in the
+ * dashboard process. A restart before the agent launches loses it, so the
+ * entry stays pending: once `HANDOFF_REQUEST_RESUME_DELAY_MS` passes with no
+ * work agent started since the request, it is retried like an interrupted one.
+ */
+function queuedStartSchedule(entry: PipelineJournalEntry): DeferredHandoffSchedule | null {
+  if (entry.type !== 'handoff.started' || entry.data?.['queued'] !== true) return null;
+  const requestedAt = typeof entry.data['requestedAt'] === 'string' ? entry.data['requestedAt'] : entry.at;
+  const requestedAtMs = Date.parse(requestedAt);
+  if (Number.isNaN(requestedAtMs)) return null;
+  // A retry that was queued again keeps the first deferral, so the window never restarts.
+  const deferredAt = typeof entry.data['deferredAt'] === 'string' && !Number.isNaN(Date.parse(entry.data['deferredAt']))
+    ? entry.data['deferredAt']
+    : requestedAt;
+  return {
+    deferredAt,
+    attempt: typeof entry.data['attempt'] === 'number' ? entry.data['attempt'] : 0,
+    nextRetryAt: new Date(Math.max(requestedAtMs, Date.parse(entry.at) || requestedAtMs) + HANDOFF_REQUEST_RESUME_DELAY_MS).toISOString(),
+    reason: 'interrupted',
+  };
+}
+
+/** True when the queued start's work agent is live or started since the request. */
+function queuedStartLanded(
+  issueId: string,
+  schedule: DeferredHandoffSchedule,
+  liveAgentIds: ReadonlySet<string>,
+  readAgentState: typeof getAgentState,
+): boolean {
+  const workAgentId = `agent-${issueId.toLowerCase()}`;
+  if (liveAgentIds.has(workAgentId)) return true;
+  const startedAt = Date.parse(readAgentState(workAgentId)?.startedAt ?? '');
+  return !Number.isNaN(startedAt) && startedAt >= Date.parse(schedule.deferredAt);
+}
+
 function readSchedule(entry: PipelineJournalEntry): DeferredHandoffSchedule | null {
   const data = entry.data ?? {};
   const deferredAt = typeof data['deferredAt'] === 'string' ? data['deferredAt'] : entry.at;
@@ -201,7 +246,8 @@ export interface RetryDeferredHandoffsDeps {
   listWorkspaces?: typeof listWorkspaces;
   liveAgentInventory?: typeof liveAgentInventory;
   getAgentState?: typeof getAgentState;
-  readConsent?: (issueId: string) => Promise<boolean>;
+  /** `true`/`false` read as `granted`/`gone`; a throw means the consent is unreadable (PAN-5529). */
+  readConsent?: (issueId: string) => Promise<boolean | AutoSpawnConsentRetryState>;
   spawn?: (issueId: string, startedBy: string) => Promise<SpawnWorkAgentResult>;
   emitActivity?: typeof emitActivityEntry;
 }
@@ -209,9 +255,11 @@ export interface RetryDeferredHandoffsDeps {
 const inFlight = new Set<string>();
 
 function defaultSpawn(issueId: string, startedBy: string): Promise<SpawnWorkAgentResult> {
-  // No acknowledgement: `spawnWorkAgentThroughAgentsEndpoint` sends none, so
-  // every guardrail warning still refuses the retry.
-  return spawnWorkAgentThroughAgentsEndpoint(issueId, undefined, true, startedBy);
+  // PAN-4710: the same scoped acknowledgement complete-planning's first request
+  // sends. Without it, a hand-off deferred at the ceiling (10/10) was refused
+  // again at "agent count high" (8/10), which the first request would have
+  // accepted, until the retries gave up.
+  return spawnWorkAgentThroughAgentsEndpoint(issueId, undefined, true, startedBy, AUTOMATIC_SPAWN_GUARDRAIL_ACKNOWLEDGEMENT);
 }
 
 /** Skip reasons that end the retries without calling it a failure: the operator or the tracker decided. */
@@ -248,10 +296,17 @@ export async function retryDeferredHandoffs(
     const issueId = workspace.issueId?.toUpperCase();
     if (!issueId || !workspace.path || !existsSync(workspace.path)) continue;
     const last = lastPipelineEntry(workspace.path, 'handoff.');
-    if (!last || (last.type !== 'handoff.deferred' && last.type !== 'handoff.retried'
-      && last.type !== 'handoff.requested')) continue;
-    const schedule = readSchedule(last);
+    if (!last) continue;
+    const queued = queuedStartSchedule(last);
+    if (!queued && last.type !== 'handoff.deferred' && last.type !== 'handoff.retried'
+      && last.type !== 'handoff.requested') continue;
+    const schedule = queued ?? readSchedule(last);
     if (!schedule) continue;
+    // A queued start that landed needs nothing; one not yet due waits without a consent read.
+    // A first queued start older than the window is left to the read model's "not started"
+    // (journals from before PAN-5529); a re-queued retry goes on to the give-up.
+    if (queued && (queuedStartLanded(issueId, queued, liveAgentIds, readAgentState) || now < Date.parse(queued.nextRetryAt)
+      || (queued.attempt === 0 && now - Date.parse(queued.deferredAt) >= DEFERRED_HANDOFF_WINDOW_MS))) continue;
     if (inFlight.has(issueId)) continue;
     inFlight.add(issueId);
     try {
@@ -283,10 +338,12 @@ async function retryOne(input: {
   const { issueId, workspacePath, schedule, now, emitActivity, deps } = input;
   const deferredAtMs = Date.parse(schedule.deferredAt);
 
-  const standDown = operatorStandDownReason(issueId, deferredAtMs, input.liveAgentIds, input.readAgentState, schedule.reason)
-    ?? (await (deps.readConsent ?? readAutoSpawnOnFinalizeFlagAsync)(issueId).catch(() => false)
-      ? null
-      : 'auto-start consent is no longer granted');
+  // PAN-5529: only a missing, spent or revoked consent stands the retry down.
+  // An unreadable one, or a claim a live start still holds, waits instead.
+  const operatorStandDown = operatorStandDownReason(issueId, deferredAtMs, input.liveAgentIds, input.readAgentState, schedule.reason);
+  const consent = operatorStandDown ? null : await readRetryConsent(issueId, deps.readConsent);
+  const standDown = operatorStandDown ?? (consent?.kind === 'gone' ? 'auto-start consent is no longer granted' : null);
+  const consentHold = consent?.kind === 'hold' ? consent.reason : null;
   // PAN-5498: complete-planning may journal its own outcome while consent is read.
   // Leave a newer entry to the next scan rather than act on this stale one.
   const latest = lastPipelineEntry(workspacePath, 'handoff.');
@@ -297,7 +354,7 @@ async function retryOne(input: {
   }
 
   if (now - deferredAtMs >= DEFERRED_HANDOFF_WINDOW_MS) {
-    const message = schedule.lastError ?? (schedule.reason === 'stack-unhealthy'
+    const message = consentHold ?? schedule.lastError ?? (schedule.reason === 'stack-unhealthy'
       ? 'the workspace docker stack is still unhealthy'
       : schedule.reason === 'interrupted'
         ? 'the work agent start request never completed'
@@ -306,6 +363,10 @@ async function retryOne(input: {
           : 'spawn guardrails still refused the work agent');
     giveUpHandoff(workspacePath, issueId, schedule, schedule.reason, message, emitActivity);
     return `gave up after ${schedule.attempt} retries`;
+  }
+  if (consentHold) {
+    console.warn(`[deacon-lite] ${issueId} deferred hand-off waits: ${consentHold}`);
+    return null;
   }
   if (now < Date.parse(schedule.nextRetryAt)) return null;
 
@@ -367,6 +428,21 @@ async function retryOne(input: {
     },
   });
   return `retry ${attempt} refused (${skipReason})`;
+}
+
+/** The consent read for one retry: go ahead, stand down, or wait with a reason. */
+async function readRetryConsent(
+  issueId: string,
+  readConsent: RetryDeferredHandoffsDeps['readConsent'],
+): Promise<{ kind: 'granted' | 'gone' } | { kind: 'hold'; reason: string }> {
+  try {
+    const consent = await (readConsent ?? readAutoSpawnConsentForRetry)(issueId);
+    if (consent === true || consent === 'granted') return { kind: 'granted' };
+    if (consent === 'in-flight') return { kind: 'hold', reason: 'another start still holds the auto-start consent claim' };
+    return { kind: 'gone' };
+  } catch (err) {
+    return { kind: 'hold', reason: `the auto-start consent could not be read: ${err instanceof Error ? err.message : String(err)}` };
+  }
 }
 
 function standDownHandoff(

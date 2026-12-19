@@ -21,6 +21,7 @@ import { buildChildEnv, redactEnvValues } from '../child-env.js';
 import type { SemgrepTier } from '../config-yaml/semgrep.js';
 import { forgeFromRemoteUrl, type WorkspaceRepoRoot } from '../project-repos.js';
 import { getForgeAdapter } from '../forge.js';
+import { workspaceRootGitEnv } from '../git/trusted-git-env.js';
 import { SEMGREP_QUIET_ENV, managedSemgrepPath, semgrepToolsDir } from '../semgrep/install.js';
 import { loadSemgrepPlatformContext, type SemgrepPlatformContext } from '../semgrep/platform.js';
 import { acquireQualityGateAdmission } from './quality-gate-admission.js';
@@ -245,6 +246,8 @@ export interface PlatformClone {
 }
 
 export interface PlatformArtifactInput {
+  /** PAN-6772: the issue whose workspace `root` belongs to, so `gh`/`glab` run with its trusted git env. */
+  issueId: string;
   root: WorkspaceRepoRoot;
   repoName: string;
   repoUrl: string;
@@ -276,10 +279,13 @@ export function semgrepRepositoryName(remoteUrl: string, repoRoot: string): stri
 async function defaultResolvePlatformArtifact(input: PlatformArtifactInput): Promise<PlatformArtifact | undefined> {
   const forge = forgeFromRemoteUrl(input.repoUrl);
   if (!forge) return undefined;
+  // PAN-6772: `gh`/`glab` run git in the workspace repository, so they get its trusted git dir.
+  const env = await workspaceRootGitEnv(input.issueId, input.root);
   const artifact = await getForgeAdapter(forge).discoverArtifact({
     sourceBranch: input.root.sourceBranch,
     cwd: input.root.dir,
     repository: input.repoName,
+    env,
   });
   return artifact?.id ? { id: artifact.id, ...(artifact.url ? { url: artifact.url } : {}) } : undefined;
 }
@@ -316,6 +322,7 @@ export async function createSemgrepPlatformClone(input: PlatformCloneInput): Pro
     await input.git(cloneDir, ['checkout', '--detach', input.head]);
     const originUrl = input.originUrl?.trim()
       ?? await input.git(input.root.dir, ['remote', 'get-url', 'origin']).then((value) => value.trim()).catch(() => '');
+    // git-config-write-ok: Overdeck's private scan clone, never mounted by an agent sandbox
     if (originUrl) await input.git(cloneDir, ['remote', 'set-url', 'origin', originUrl]);
     for (const target of input.targets) {
       const source = targetPath(input.root.dir, target);
@@ -415,7 +422,7 @@ export async function runSastGate(opts: SastRunOptions, deps: SastRunDeps = {}):
             .catch(() => '');
           const repoName = semgrepRepositoryName(originUrl, root.dir);
           const artifact = originUrl
-            ? await resolvePlatformArtifact({ root, repoName, repoUrl: originUrl }).catch(() => undefined)
+            ? await resolvePlatformArtifact({ issueId: opts.issueId, root, repoName, repoUrl: originUrl }).catch(() => undefined)
             : undefined;
           platformMetadata = {
             repoName,

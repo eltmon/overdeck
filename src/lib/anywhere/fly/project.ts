@@ -124,6 +124,7 @@ export async function ensureFlyWorkspace(
   const projectDir = `/workspace/${projectKey}`;
   const worktree = `${projectDir}/${relative}`;
   const created = await exec(
+    // git-config-write-ok: runs on a remote Fly machine, not a host repository
     `cd ${projectDir} && ${AGENT_GIT_IDENTITY} && git fetch origin ${branch} && git worktree add -b ${branch} ${relative} origin/${branch}`,
   );
   if (created.exit_code !== 0) {

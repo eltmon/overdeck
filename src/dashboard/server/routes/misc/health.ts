@@ -17,6 +17,7 @@ import {
   type AgentHealthObservations,
   type AgentHealthRuntimeState,
 } from '../../../../lib/agents/health.js';
+import { isNeverStarted } from '../../../../lib/agents/never-started.js';
 import { getOverdeckHome } from '../../../../lib/paths.js';
 import { getRuntimeCensusSnapshot } from '../../../../lib/runtime-census.js';
 import { listLiveAgentIds } from '../../../../lib/terminal-backends/inventory.js';
@@ -145,6 +146,8 @@ interface HealthAgentsRouteDependencies {
   snapshot: Effect.Effect<unknown, unknown>;
   sessionNames: Effect.Effect<readonly string[], unknown>;
   readObservations?: (agentId: string) => Promise<AgentHealthObservations>;
+  /** PAN-6792: asked only for a live `starting` work or strike agent. */
+  readNeverStarted?: (agentId: string, nowMs: number) => Promise<boolean>;
   nowMs?: number;
 }
 
@@ -177,6 +180,33 @@ async function readAgentHealthObservations(
   } catch {}
 
   return observations;
+}
+
+/**
+ * PAN-6792: the never-started verdict needs `kickoffDelivered`, which the read
+ * model's agent snapshot does not carry, so read it from `state.json`.
+ */
+async function readAgentNeverStarted(agentId: string, nowMs: number): Promise<boolean> {
+  if (!/^[A-Za-z0-9._-]+$/.test(agentId) || agentId.includes('..')) return false;
+  try {
+    const stored: unknown = JSON.parse(await readFile(join(getOverdeckHome(), 'agents', agentId, 'state.json'), 'utf-8'));
+    if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return false;
+    const state = stored as Record<string, unknown>;
+    if (typeof state['workspace'] !== 'string') return false;
+    const text = (key: string) => (typeof state[key] === 'string' ? state[key] as string : undefined);
+    return await isNeverStarted({
+      id: agentId,
+      workspace: state['workspace'],
+      role: text('role'),
+      status: text('status'),
+      kickoffDelivered: typeof state['kickoffDelivered'] === 'boolean' ? state['kickoffDelivered'] : undefined,
+      startedAt: text('startedAt'),
+      launchStartedAt: text('launchStartedAt'),
+      lastResumeAt: text('lastResumeAt'),
+    }, nowMs);
+  } catch {
+    return false;
+  }
 }
 
 function runtimeHealthState(
@@ -243,6 +273,7 @@ async function projectAgentHealth(
   sessionNames: readonly string[],
   readObservations: (agentId: string) => Promise<AgentHealthObservations>,
   nowMs: number,
+  readNeverStarted: (agentId: string, nowMs: number) => Promise<boolean> = readAgentNeverStarted,
 ): Promise<AgentHealthSnapshot[]> {
   const snapshot = snapshotSource(snapshotValue);
   const liveSessions = new Set(sessionNames);
@@ -269,6 +300,10 @@ async function projectAgentHealth(
     const runtimeCandidate = Schema.decodeUnknownResult(AgentRuntimeSnapshot)(runtimes[agent.id]);
     const runtime = runtimeCandidate._tag === 'Success' ? runtimeCandidate.success : null;
     const observations = await readObservations(agent.id).catch(() => ({}));
+    const neverStarted = (agent.role === 'work' || agent.role === 'strike')
+      && agent.status === 'starting'
+      && liveSessions.has(agent.id)
+      && await readNeverStarted(agent.id, nowMs).catch(() => false);
     return classifyAgentHealth({
       agentId: agent.id,
       persisted: {
@@ -288,6 +323,7 @@ async function projectAgentHealth(
       runtime: runtimeHealthState(runtime),
       liveSessions,
       observations,
+      ...(neverStarted ? { neverStarted } : {}),
       nowMs,
     });
   }));
@@ -306,6 +342,7 @@ export function buildHealthAgentsResponse(
         sessionNames,
         dependencies.readObservations ?? readAgentHealthObservations,
         dependencies.nowMs ?? Date.now(),
+        dependencies.readNeverStarted,
       ))
     )),
     Effect.catchCause(() => Effect.succeed(jsonResponse({

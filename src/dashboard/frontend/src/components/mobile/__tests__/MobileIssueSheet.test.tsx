@@ -546,4 +546,54 @@ describe('MobileIssueSheet', () => {
     const post = fetchMock.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === 'POST');
     expect(JSON.parse(String((post![1] as RequestInit).body))).toEqual({ owner: { kind: 'issue', issueId: 'PAN-9' } });
   });
+  describe('Timelapse row (PAN-6709)', () => {
+    const directory = () => Response.json({ generatedAt: '2026-01-01T00:00:00.000Z', windowHours: 0, scope: 'live', entries: [] });
+    const projects = () => Response.json([{ key: 'overdeck', name: 'Overdeck', path: '/p/overdeck', linearTeam: 'PAN' }]);
+
+    it('links the git workspace and the project, and Workspace opens the workspace timelapse', async () => {
+      stubFetch({
+        '/api/agent-directory': directory,
+        '/api/issues/PAN-90010/workspace': () => Response.json({ workspace: { id: 'w-1', name: 'feature-pan-90010', isGitRepository: true } }),
+        '/api/registered-projects': projects,
+      });
+      renderSheet('PAN-90010');
+      const workspace = await screen.findByRole('button', { name: 'Workspace' });
+      expect(await screen.findByRole('button', { name: 'Overdeck' })).toBeInTheDocument();
+      fireEvent.click(workspace);
+      expect(`${window.location.pathname}${window.location.search}`).toBe('/m/timelapse?workspace=w-1&issue=PAN-90010');
+    });
+
+    it('opens the project timelapse from the project link', async () => {
+      stubFetch({
+        '/api/agent-directory': directory,
+        '/api/issues/PAN-90010/workspace': () => Response.json({ workspace: null }),
+        '/api/registered-projects': projects,
+      });
+      renderSheet('PAN-90010');
+      fireEvent.click(await screen.findByRole('button', { name: 'Overdeck' }));
+      expect(`${window.location.pathname}${window.location.search}`).toBe('/m/timelapse?project=overdeck&issue=PAN-90010');
+    });
+
+    it('renders Not available with no workspace and no matching project', async () => {
+      stubFetch({
+        '/api/agent-directory': directory,
+        '/api/issues/LEX-4/workspace': () => Response.json({ workspace: null }),
+        '/api/registered-projects': projects,
+      });
+      renderSheet('LEX-4');
+      const row = (await screen.findByText('Timelapse')).closest('div') as HTMLElement;
+      await waitFor(() => expect(row).toHaveTextContent('Not available'));
+    });
+
+    it('hides Workspace for a workspace that is not a git repository', async () => {
+      stubFetch({
+        '/api/agent-directory': directory,
+        '/api/issues/PAN-90010/workspace': () => Response.json({ workspace: { id: 'w-1', name: 'scratch', isGitRepository: false } }),
+        '/api/registered-projects': projects,
+      });
+      renderSheet('PAN-90010');
+      expect(await screen.findByRole('button', { name: 'Overdeck' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Workspace' })).toBeNull();
+    });
+  });
 });

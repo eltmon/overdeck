@@ -9,6 +9,7 @@ import {
   SHARED_SCOPE_KINDS,
   SHARED_WIRE_VERSION,
   SharedChannelReader,
+  shareScopeId,
   type SharedChannel,
   type SharedEnvelope,
   type SharedHello,
@@ -96,7 +97,7 @@ export class LoopbackViewer {
   /** Sends one envelope on `ch` with that channel's next seq; throws when the channel is not open. */
   send(ch: SharedChannel, payload: unknown): void {
     const channel = this.channels.get(ch);
-    const streamId = this.hostHello?.scope.conversationId;
+    const streamId = this.hostHello ? shareScopeId(this.hostHello.scope) : undefined;
     if (!channel || streamId === undefined) throw new Error(`channel ${ch} is not ready`);
     const seq = (this.outSeq.get(ch) ?? 0) + 1;
     this.outSeq.set(ch, seq);

@@ -17,31 +17,11 @@ import { mapGitHubStateToCanonical, type CanonicalState } from '../../core/state
 import { acceptFlagFor, canAcceptDodMisses, DOD_ROWS, type DodRowId } from '../../lib/lifecycle/dod.js';
 import { isTrackerIssueClosed } from '../../lib/cloister/issue-closed.js';
 import { resolveGitHubIssue } from '../../lib/tracker-utils.js';
-import { createDeaconEventClient } from '../../lib/cloister/deacon-event-client.js';
-import { getDashboardApiUrl } from '../../lib/config.js';
+import { sendCloseOutMembershipRefresh } from '../../lib/cloister/close-out-refresh.js';
 import { runGh } from '../../lib/github-quota/run-gh.js';
 
 async function notifyCloseOutMembershipRefresh(issueId: string): Promise<void> {
-  const timestamp = new Date().toISOString();
-  let outcome: 'appended' | 'duplicate' | 'failed' = 'failed';
-  try {
-    outcome = await createDeaconEventClient({
-      dashboardUrl: getDashboardApiUrl(),
-      appendOnceTimeoutMs: 2_000,
-    }).appendOnce({
-      type: 'issue.statusChanged',
-      timestamp,
-      payload: {
-        issueId,
-        status: 'Done',
-        state: 'done',
-        canonicalStatus: 'done',
-        labels: ['closed-out'],
-      },
-    }, `close-out-membership-refresh:${issueId}:${timestamp}`);
-  } catch {
-    // Close-out is already durable; periodic convergence repairs a missed live signal.
-  }
+  const outcome = await sendCloseOutMembershipRefresh(issueId);
 
   if (outcome === 'failed') {
     console.warn(chalk.yellow(

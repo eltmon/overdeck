@@ -7,12 +7,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   GATE_ANSWER_REFRESH_AFTER_MS,
   GATE_ANSWER_TTL_MS,
+  approvalAtHeadNeedsRefresh,
   cachedApprovalAtHead,
   recordApprovalAtHead,
   resetApprovalAtHeadCache,
 } from '../../../../lib/cloister/approval-at-head.js';
 import { loadIssueStatesForProject, mrFromGlabRow, prFromGhRow, type GhPrRow, type GlabMrRow, type LoadedPr } from '../../../../lib/overdeck/derived-issue-state.js';
-import type { PrFacts } from '../../../../lib/cloister/pr-facts.js';
+import { evaluateMemberPrApprovalAtHead } from '../../../../lib/cloister/merge-gate.js';
+import { emptyPrFacts, type GitHubReviewsAtHead, type PrFacts } from '../../../../lib/cloister/pr-facts.js';
 import { resetApprovalAtHeadRefresh, runApprovalAtHeadRefreshTick } from '../approval-at-head-refresh.js';
 
 const PROJECT = '/nonexistent/pan-4597-project';
@@ -279,5 +281,102 @@ describe('GitLab MRs as refresh candidates (#5792)', () => {
 
     expect(gitlabMrFacts).not.toHaveBeenCalled();
     expect(evaluateGate).not.toHaveBeenCalled();
+  });
+});
+
+describe('polyrepo GitHub member rows (PAN-5794)', () => {
+  const MEMBER_HEAD = 'cccc333300000000000000000000000000000000';
+  const MEMBER_URL = 'https://github.com/mindyournow/myn-skills/pull/9';
+  const GITLAB_URL = 'https://gitlab.com/mindyournow/api/-/merge_requests/1';
+  const MR_HEAD = 'ab12cd34'.padEnd(40, '0');
+
+  function memberFacts(overrides: Partial<PrFacts> = {}): PrFacts {
+    return {
+      ...emptyPrFacts('MIN-5'),
+      forge: 'github', url: MEMBER_URL, number: 9, exists: true, open: true, draft: false,
+      headSha: MEMBER_HEAD, reviewDecision: 'APPROVED', approved: true, approvedAtHead: false,
+      changesRequested: false, mergeable: true, checks: 'green',
+      ...overrides,
+    };
+  }
+
+  function memberRow() {
+    return [{
+      issueId: 'MIN-5',
+      pr: prFromGhRow(row({ url: MEMBER_URL, number: 9, headRefName: 'feature/min-5', headRefOid: MEMBER_HEAD }))!,
+      repo: { repoPath: '/fake/myn/myn-skills' },
+    }];
+  }
+
+  /** The real evaluateMemberPrApprovalAtHead, with its forge read stubbed. */
+  function realEvaluateMemberGate(readFacts = vi.fn(async () => memberFacts())) {
+    const readReviews = vi.fn(async (): Promise<GitHubReviewsAtHead> => ({
+      headRefOid: MEMBER_HEAD,
+      reviews: [{ state: 'APPROVED', author: { login: 'eltmon' }, authorAssociation: 'MEMBER', commit: { oid: MEMBER_HEAD } }],
+    }));
+    return {
+      readFacts,
+      readReviews,
+      evaluateMemberGate: (issueId: string, url: string) => evaluateMemberPrApprovalAtHead(issueId, url, { readFacts, readReviews }),
+    };
+  }
+
+  it("judges a polyrepo GitHub member row by its own URL, never evaluateGate's issue-only lookup", async () => {
+    const evaluateGate = vi.fn(async () => undefined);
+    const { readFacts, evaluateMemberGate } = realEvaluateMemberGate();
+
+    await runApprovalAtHeadRefreshTick({
+      listProjectPaths: () => ['/fake/myn'], listOpenPullRequests: async () => memberRow(), evaluateGate, evaluateMemberGate,
+    });
+
+    expect(evaluateGate).not.toHaveBeenCalled();
+    expect(readFacts).toHaveBeenCalledWith('MIN-5', MEMBER_URL);
+    expect(cachedApprovalAtHead('MIN-5', MEMBER_HEAD)).toBe(true);
+  });
+
+  it('keeps the GitLab member answer when the GitHub member is judged', async () => {
+    recordApprovalAtHead({
+      issueId: 'MIN-5', url: GITLAB_URL, headSha: MR_HEAD, forge: 'gitlab',
+      approved: true, open: true, draft: false, exists: true, changesRequested: false,
+    });
+    const evaluateGate = vi.fn(async () => undefined);
+    const { evaluateMemberGate } = realEvaluateMemberGate();
+
+    await runApprovalAtHeadRefreshTick({
+      listProjectPaths: () => ['/fake/myn'], listOpenPullRequests: async () => memberRow(), evaluateGate, evaluateMemberGate,
+    });
+
+    expect(cachedApprovalAtHead('MIN-5', MR_HEAD)).toBe(true);
+    expect(cachedApprovalAtHead('MIN-5', MEMBER_HEAD)).toBe(true);
+  });
+
+  it('the member head no longer needs a refresh once judged (before the fix this stayed true forever)', async () => {
+    const evaluateGate = vi.fn(async () => undefined);
+    const { evaluateMemberGate } = realEvaluateMemberGate();
+
+    await runApprovalAtHeadRefreshTick({
+      listProjectPaths: () => ['/fake/myn'], listOpenPullRequests: async () => memberRow(), evaluateGate, evaluateMemberGate,
+      needsRefresh: () => true,
+    });
+
+    expect(approvalAtHeadNeedsRefresh('MIN-5', MEMBER_HEAD)).toBe(false);
+    expect(evaluateGate).not.toHaveBeenCalled();
+  });
+
+  it('keeps the one-PR gate for a monorepo row whose repo.repoPath is the walked project path', async () => {
+    const evaluateGate = vi.fn(async () => undefined);
+    const evaluateMemberGate = vi.fn(async () => undefined);
+    const rows = [{
+      issueId: 'PAN-20',
+      pr: prFromGhRow(row({ headRefName: 'feature/pan-20' }))!,
+      repo: { repoPath: PROJECT },
+    }];
+
+    await runApprovalAtHeadRefreshTick({
+      listProjectPaths: () => [PROJECT], listOpenPullRequests: async () => rows, evaluateGate, evaluateMemberGate,
+    });
+
+    expect(evaluateGate).toHaveBeenCalledWith('PAN-20');
+    expect(evaluateMemberGate).not.toHaveBeenCalled();
   });
 });

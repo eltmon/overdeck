@@ -22,6 +22,8 @@ export interface OverdeckKeysPlugin {
   reset(): Promise<void>;
   /** iOS only: the APNs host this build's tokens belong to (PAN-4838 D-7). */
   pushEnvironment(): Promise<{ apsEnvironment: ApsEnvironment }>;
+  /** iOS only (PAN-6649): copies the notification preferences JSON into the shared Keychain group the NotificationService extension reads. */
+  mirrorNotificationPrefs(options: { prefs: string }): Promise<void>;
 }
 
 export const OverdeckKeys = registerPlugin<OverdeckKeysPlugin>('OverdeckKeys', {

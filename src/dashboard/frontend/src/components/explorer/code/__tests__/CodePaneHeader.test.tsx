@@ -145,4 +145,27 @@ describe('CodePaneHeader', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Forward' }))
     expect(onForward).toHaveBeenCalledTimes(1)
   })
+
+  it('hides Copy link without onCopyLink (PAN-6657)', () => {
+    renderHeader()
+    expect(screen.queryByRole('button', { name: 'Copy link' })).toBeNull()
+  })
+
+  it('calls onCopyLink from the Copy link button', () => {
+    const props = renderHeader({ onCopyLink: vi.fn() })
+    fireEvent.click(screen.getByRole('button', { name: 'Copy link' }))
+    expect(props.onCopyLink).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows "At <short> · read-only" with the full sha as title when atCommit is set (PAN-6706)', () => {
+    renderHeader({ atCommit: '0123456789abcdef0123456789abcdef01234567' })
+    const badge = screen.getByTestId('code-pane-at-commit')
+    expect(badge.textContent).toBe('At 0123456 · read-only')
+    expect(badge.getAttribute('title')).toBe('0123456789abcdef0123456789abcdef01234567')
+  })
+
+  it('hides the commit badge without atCommit', () => {
+    renderHeader()
+    expect(screen.queryByTestId('code-pane-at-commit')).toBeNull()
+  })
 })

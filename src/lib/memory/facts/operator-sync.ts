@@ -204,6 +204,7 @@ async function refExists(dir: string, ref: string): Promise<boolean> {
 
 /** Push HEAD to `main`; returns false on a non-fast-forward rejection, throws offline otherwise. */
 async function pushHead(dir: string, setUpstream: boolean): Promise<boolean> {
+  // git-config-write-ok: the operator memory repository, not a project repository
   const args = setUpstream ? ['push', '-u', 'origin', `HEAD:${SYNC_BRANCH}`] : ['push', 'origin', `HEAD:${SYNC_BRANCH}`];
   const pushed = await runGit(dir, args, true);
   if (pushed.ok) return true;
@@ -277,6 +278,7 @@ async function syncLocked(dir: string, label: string): Promise<OperatorMemorySyn
 
       if (!(await refExists(dir, 'HEAD'))) {
         // Nothing was ever committed here: adopt the remote branch as-is.
+        // git-config-write-ok: the operator memory repository, not a project repository
         const checkedOut = await runGit(dir, ['checkout', '-q', '-B', SYNC_BRANCH, '--track', `origin/${SYNC_BRANCH}`]);
         if (!checkedOut.ok) return { status: 'failed', dir, error: `checkout failed: ${checkedOut.stderr.trim()}` };
         for (const path of splitLines(await git(dir, ['ls-files']))) {
@@ -392,11 +394,13 @@ async function setupLocked(
       const existing = origin.stdout.trim();
       if (existing !== remoteUrl) {
         throw new OperatorMemorySetupError(
+          // git-config-write-ok: advice text in an error message
           `already synced with ${redactRemoteUrl(existing)}; to switch, run git -C ${dir} remote set-url origin <url>`,
         );
       }
     } else {
       await assertReachable(remoteUrl);
+      // git-config-write-ok: the operator memory repository, not a project repository
       await git(dir, ['remote', 'add', 'origin', remoteUrl]);
     }
   } else {
@@ -405,6 +409,7 @@ async function setupLocked(
     await mkdir(dir, { recursive: true });
     await git(dir, ['init', '-q']);
     await git(dir, ['symbolic-ref', 'HEAD', `refs/heads/${SYNC_BRANCH}`]);
+    // git-config-write-ok: the operator memory repository, not a project repository
     await git(dir, ['remote', 'add', 'origin', remoteUrl]);
   }
 

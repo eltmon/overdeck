@@ -69,11 +69,11 @@ afterEach(() => {
 
 describe('claudeLaunchEnv (ac1)', () => {
   it("returns CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG for 'claude-code'", () => {
-    expect(claudeLaunchEnv('claude-code')).toEqual({ CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG: '1' });
+    expect(claudeLaunchEnv('claude-code', 'conversation')).toEqual({ CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG: '1' });
   });
 
   it('returns {} for every other harness', () => {
-    expect(claudeLaunchEnv('codex')).toEqual({});
+    expect(claudeLaunchEnv('codex', 'work')).toEqual({});
   });
 });
 
@@ -118,6 +118,33 @@ describe('launchAgentPane env for Claude Code panes (ac2)', () => {
     }, fakeBackend(specs));
 
     expect(specs[0]?.env?.['CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG']).toBe('1');
+  });
+
+  it('turns claude.ai connectors off for an agent pane, over request.env (PAN-6755)', async () => {
+    const specs: StartAgentSpec[] = [];
+    await launchAgentPane({
+      issueId: 'PAN-1',
+      cwd: '/w/feature-pan-1',
+      agentId: 'agent-pan-1',
+      argv,
+      env: { ENABLE_CLAUDEAI_MCP_SERVERS: 'true' },
+      tokens: { issue: 'PAN-1', role: 'work', harness: 'claude-code', model: 'm' },
+    }, fakeBackend(specs));
+
+    expect(specs[0]?.env?.['ENABLE_CLAUDEAI_MCP_SERVERS']).toBe('false');
+  });
+
+  it('leaves claude.ai connectors on for an operator conversation pane (PAN-6755)', async () => {
+    const specs: StartAgentSpec[] = [];
+    await launchAgentPane({
+      cwd: '/w/conversations',
+      agentId: 'conv-test',
+      argv,
+      env: {},
+      tokens: { role: 'conversation', harness: 'claude-code', model: 'm' },
+    }, fakeBackend(specs));
+
+    expect(specs[0]?.env?.['ENABLE_CLAUDEAI_MCP_SERVERS']).toBeUndefined();
   });
 });
 

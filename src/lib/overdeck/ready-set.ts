@@ -13,6 +13,8 @@
  *     row itself (review decision, check rollup, mergeability). A row with no
  *     review decision at all (a repo without branch protection) is judged by
  *     the PR's own facts instead, like a polyrepo GitHub member (PAN-5625).
+ *     A failed reviews or identity read in those facts is an error, so the
+ *     set is unavailable rather than missing the PR (PAN-6694).
  *   - **GitLab monorepo**: the cached MR listing (every open MR, recent merged). It has
  *     no approval and no pipeline (GitLab's list endpoint omits `approved` and
  *     `head_pipeline`), so each open, non-draft, conflict-free MR is judged by
@@ -37,7 +39,7 @@
  * tick instead, and the queue route reports the project's error.
  */
 import type { PrFacts } from '../cloister/pr-facts.js';
-import { checksPass } from '../cloister/member-ci.js';
+import { checksPass, withMemberCi } from '../cloister/member-ci.js';
 import { createSettledTtlPromiseCache } from '../concurrency.js';
 import type { ForgeType } from '../forge.js';
 import { resolveConfiguredRepos } from '../project-repos.js';
@@ -182,6 +184,41 @@ async function githubRowReady(
   // the GitLab path below both require (FR-9).
   return facts.open && !facts.draft && !facts.changesRequested && facts.approved
     && facts.checks === 'green' && facts.mergeable === true;
+}
+
+/** One open member PR or MR as a listing reports it. */
+export interface MemberPrRow {
+  readonly number: number;
+  readonly url: string | null;
+  readonly headSha: string | null;
+  readonly branch: string;
+}
+
+/**
+ * PAN-5641: one open member PR or MR's facts, read the way the ready set reads
+ * them and from the same per-head caches, so a caller that judges a polyrepo
+ * issue member by member (the merge-train board) agrees with the ready set and
+ * costs no second forge read. GitHub: the PR's facts with a trusted standing
+ * review of the head folded in. GitLab: the MR's view and approvals, marked
+ * `ciNone` when the member declares `ci: none`. Never throws; a failed read
+ * sets `error`.
+ */
+export async function readMemberPrFacts(
+  repo: Pick<ReadySetRepo, 'repoPath' | 'forge' | 'ciNone'>,
+  issueId: string,
+  row: MemberPrRow,
+  deps: Pick<ReadySetDeps, 'githubPrFacts' | 'gitlabMrFacts'> = {},
+): Promise<PrFacts> {
+  if (repo.forge === 'gitlab') {
+    const mr = { iid: row.number, web_url: row.url ?? undefined, sha: row.headSha ?? undefined, source_branch: row.branch };
+    const facts = await readCachedGitLabMrFacts(repo.repoPath, issueId, mr, deps.gitlabMrFacts ?? defaultGitLabMrFactsReader);
+    return withMemberCi(facts, repo);
+  }
+  const ghRow: GhPrRow = { number: row.number, url: row.url ?? undefined, headRefOid: row.headSha, headRefName: row.branch };
+  return githubPrFactsCache(
+    `${repo.repoPath}|${row.number}|${row.headSha ?? ''}`,
+    () => (deps.githubPrFacts ?? defaultGithubPrFacts)(issueId, ghRow),
+  );
 }
 
 async function githubRows(repo: ReadySetRepo, deps: ReadySetDeps, scope: 'open' | 'all'): Promise<IssueRow[]> {

@@ -10,6 +10,9 @@
  * A corrupt file is never silently replaced: reading it throws, naming the file and
  * telling the operator to delete it. Error messages never contain a host token.
  *
+ * PAN-6708 adds `scopeKind: 'timelapse'` (scopeId is a timelapse target id). A dashboard older than
+ * PAN-6708 cannot read a file that holds a timelapse record: it throws on the unknown kind.
+ *
  * This module imports only Node built-ins and `../paths.js`, like `../account/store.ts`.
  */
 import { randomUUID } from 'node:crypto';
@@ -20,8 +23,8 @@ import { getOverdeckHome } from '../paths.js';
 export const SHARED_SESSIONS_FILENAME = 'shared-sessions.json';
 
 export interface ShareRecord {
-  scopeKind: 'conversation';
-  /** The conversation name. */
+  scopeKind: 'conversation' | 'timelapse';
+  /** The conversation name, or the timelapse target id (`project:<key>` or `workspace:<id>`). */
   scopeId: string;
   /** `odh_` + 64 lowercase hex. Never leaves this machine except to the share service. */
   hostToken: string;
@@ -38,6 +41,7 @@ export interface ShareRecordFile {
 
 const SHORT_CODE_RE = /^[BCDFGHJKLMNPQRSTVWXZ2-9]{8}$/;
 const HOST_TOKEN_RE = /^odh_[0-9a-f]{64}$/;
+const SCOPE_KINDS: readonly ShareRecord['scopeKind'][] = ['conversation', 'timelapse'];
 
 let writeQueue: Promise<unknown> = Promise.resolve();
 
@@ -73,7 +77,8 @@ function parseRecords(raw: string, path: string): Record<string, ShareRecord> {
     if (!SHORT_CODE_RE.test(code)) throw unreadable(path, 'invalid short code');
     if (typeof value !== 'object' || value === null) throw unreadable(path, `room ${code} has an unexpected shape`);
     const entry = value as Record<string, unknown>;
-    if (entry.scopeKind !== 'conversation') throw unreadable(path, `room ${code} has an unknown scope kind`);
+    const scopeKind = SCOPE_KINDS.find((kind) => kind === entry.scopeKind);
+    if (!scopeKind) throw unreadable(path, `room ${code} has an unknown scope kind`);
     if (typeof entry.hostToken !== 'string' || !HOST_TOKEN_RE.test(entry.hostToken)) {
       throw unreadable(path, `room ${code} has a malformed host token`);
     }
@@ -81,7 +86,7 @@ function parseRecords(raw: string, path: string): Record<string, ShareRecord> {
       throw unreadable(path, `room ${code} has an unexpected shape`);
     }
     rooms[code] = {
-      scopeKind: 'conversation',
+      scopeKind,
       scopeId: entry.scopeId,
       hostToken: entry.hostToken,
       joinUrl: entry.joinUrl,
@@ -140,7 +145,7 @@ export async function putShareRecord(shortCode: string, record: ShareRecord): Pr
   await mutate((rooms) => {
     for (const [code, existing] of Object.entries(rooms)) {
       if (code !== shortCode && existing.scopeKind === record.scopeKind && existing.scopeId === record.scopeId) {
-        throw new Error(`A share already exists for conversation ${record.scopeId} (${code})`);
+        throw new Error(`A share already exists for ${record.scopeKind} ${record.scopeId} (${code})`);
       }
     }
     return { rooms: { ...rooms, [shortCode]: record }, result: undefined };
@@ -159,7 +164,7 @@ export async function removeShareRecord(shortCode: string): Promise<boolean> {
 
 /** Find the record for one scope, or `null`. */
 export async function findShareRecordByScope(
-  scopeKind: 'conversation',
+  scopeKind: ShareRecord['scopeKind'],
   scopeId: string,
 ): Promise<{ shortCode: string; record: ShareRecord } | null> {
   const rooms = await readShareRecords();

@@ -5,6 +5,7 @@ import { Effect } from 'effect';
 import type { ReconciledSlotItem } from './swarm-slot-reconcile.js';
 import { getAgentState } from '../agents/agent-state.js';
 import { stopAgent } from '../agents/termination.js';
+import { deleteLocalBranch } from '../git/branch-delete.js';
 import {
   resolveSlotWorkspaceWorktrees,
   resolveWorkspaceRepoRoots,
@@ -68,7 +69,7 @@ export async function gcMergedSlotsWithStatus(
   issueId: string,
   workspacePath: string,
   slots: ReconciledSlotItem[],
-  deps: Pick<CoordinateSwarmSlotsDeps, 'runGitCommand' | 'clearSlotAssignment' | 'listSessionNames' | 'teardownSlotDocker'> & {
+  deps: Pick<CoordinateSwarmSlotsDeps, 'runGitCommand' | 'deleteLocalBranch' | 'clearSlotAssignment' | 'listSessionNames' | 'teardownSlotDocker'> & {
     slotWorktreeExists?: (path: string) => boolean;
     getAgentLastActivity?: (agentId: string) => string | undefined;
     stopSlotAgent?: (agentId: string) => Promise<void>;
@@ -129,7 +130,7 @@ export async function gcMergedSlotsWithStatus(
     }
     if (branchExists) {
       try {
-        await deps.runGitCommand(`git branch -D ${JSON.stringify(slotBranch)}`, workspacePath);
+        await forceDeleteSlotBranch(deps, workspacePath, slotBranch);
       } catch (error) {
         actions.push(`[swarm] gc deferred slot ${slot.slotIndex} (item ${slot.itemId}) for ${issueId}: branch delete failed: ${error instanceof Error ? error.message : String(error)}`);
         uncleared.push(slot);
@@ -169,7 +170,21 @@ async function slotBranchExists(
   }
 }
 
-export type SlotRemovalDeps = Pick<CoordinateSwarmSlotsDeps, 'runGitCommand' | 'teardownSlotDocker'> & {
+/**
+ * PAN-6734: force-delete a slot branch without `git branch -D`, which replaces the shared config
+ * file. Throws, as `git branch -D` would, when the branch is absent or still checked out.
+ */
+export async function forceDeleteSlotBranch(
+  deps: Pick<CoordinateSwarmSlotsDeps, 'deleteLocalBranch'>,
+  repo: string,
+  branch: string,
+): Promise<void> {
+  const remove = deps.deleteLocalBranch ?? ((dir: string, name: string) => deleteLocalBranch(dir, name, { force: true }));
+  const outcome = await remove(repo, branch);
+  if (outcome !== 'deleted') throw new Error(`branch ${branch} not deleted: ${outcome}`);
+}
+
+export type SlotRemovalDeps = Pick<CoordinateSwarmSlotsDeps, 'runGitCommand' | 'deleteLocalBranch' | 'teardownSlotDocker'> & {
   listSlotWorkspaceWorktrees?: (issueId: string, slotWorkspace: string) => SlotWorkspaceWorktrees;
   listFeatureWorkspaceRepoRoots?: (issueId: string, workspacePath: string) => WorkspaceRepoRoot[];
   removeDirectory?: (path: string) => Promise<void>;
@@ -325,7 +340,7 @@ export async function detachAndRemoveSlotWorkspace(
       return `nested worktree remove failed in ${worktree.repoKey}${partial}: ${error instanceof Error ? error.message : String(error)}`;
     }
     try {
-      await deps.runGitCommand(`git branch -D ${JSON.stringify(slotBranch)}`, worktree.parentRepo);
+      await forceDeleteSlotBranch(deps, worktree.parentRepo, slotBranch);
     } catch (error) {
       // The worktree is already detached; a leftover merged branch is cosmetic.
       note(`nested branch ${slotBranch} delete failed in ${worktree.repoKey}: ${error instanceof Error ? error.message : String(error)}`);

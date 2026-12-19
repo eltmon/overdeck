@@ -312,8 +312,9 @@ export async function sendOrderBookToFlywheel(
 /**
  * Graceful stop: ask the loop to write, commit, and push its report, then
  * poll every 5 s for the loop's `phase=stopping` tick newer than the request
- * — the skill prints it only after the commit and push, so pausing earlier
- * could kill the session mid-commit. On timeout it pauses anyway.
+ * — the skill prints it after the commit and push attempt (a failed one is
+ * named in needs-you), so pausing earlier could kill the session
+ * mid-commit. On timeout it pauses anyway.
  * `reportWritten` is whether `report.md` (read from the same plan home the
  * page and `pan flywheel report` read) was modified after the request.
  */

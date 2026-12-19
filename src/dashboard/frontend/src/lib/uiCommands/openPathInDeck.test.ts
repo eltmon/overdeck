@@ -3,7 +3,7 @@ import type { UiOpenResolution } from '@overdeck/contracts'
 
 const openCodePane = vi.fn()
 vi.mock('../../components/explorer/openCodePane', () => ({ openCodePane: (...args: unknown[]) => openCodePane(...args) }))
-vi.mock('sonner', () => ({ toast: vi.fn() }))
+vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { warning: vi.fn() }) }))
 
 import { toast } from 'sonner'
 import { useActiveDock, type ActiveDock } from '../../components/dock/activeDock'
@@ -118,5 +118,89 @@ describe('openPathInDeck', () => {
     )
     expect(setRootOverride).not.toHaveBeenCalled()
     expect(openDock).toHaveBeenCalledWith('overdeck', { tab: 'files', reveal: { rootId: 'project:od-registry', path: 'docs' } })
+  })
+
+  it('warns with the ref notice text when the link was made at a different version (PAN-6657)', () => {
+    const local = '0123456789abcdef0123456789abcdef01234567'
+    openPathInDeck(
+      { projectKey: 'demo', deckKey: 'demo', rootId: 'project:demo', relPath: 'a.ts', kind: 'file', refNotice: { linkRef: 'main', localCommit: local, state: 'changed' } },
+      navigation,
+    )
+    expect(toast.warning).toHaveBeenCalledWith('This file is at 0123456; the link was made at main, and the file has changed since.')
+  })
+
+  it('shows no warning without a ref notice', () => {
+    openPathInDeck(dir('docs'), navigation)
+    expect(toast.warning).not.toHaveBeenCalled()
+  })
+
+  it('offers "View at <ref>" for a file whose notice resolved a linkCommit, and the action opens a commit tab (PAN-6706)', () => {
+    const local = '0123456789abcdef0123456789abcdef01234567'
+    const linkCommit = 'fedcba9876543210fedcba9876543210fedcba98'
+    openPathInDeck(
+      {
+        projectKey: 'demo',
+        deckKey: 'demo',
+        rootId: 'project:demo',
+        relPath: 'a.ts',
+        kind: 'file',
+        line: 10,
+        column: 3,
+        refNotice: { linkRef: linkCommit, localCommit: local, state: 'changed', linkCommit },
+      },
+      navigation,
+    )
+    expect(toast.warning).toHaveBeenCalledTimes(1)
+    const [text, options] = (toast.warning as ReturnType<typeof vi.fn>).mock.calls[0] as [string, { duration: number; action: { label: string; onClick: () => void } }]
+    expect(text).toBe('This file is at 0123456; the link was made at fedcba9, and the file has changed since.')
+    expect(options.duration).toBe(20_000)
+    expect(options.action.label).toBe('View at fedcba9')
+    options.action.onClick()
+    expect(openCodePane).toHaveBeenLastCalledWith('demo', { rootId: 'project:demo', path: 'a.ts', ref: linkCommit, line: 10, column: 3 })
+  })
+
+  it('labels the action with the branch ref but still opens the resolved commit (PAN-6706)', () => {
+    const local = '0123456789abcdef0123456789abcdef01234567'
+    const linkCommit = 'fedcba9876543210fedcba9876543210fedcba98'
+    openPathInDeck(
+      {
+        projectKey: 'demo',
+        deckKey: 'demo',
+        rootId: 'project:demo',
+        relPath: 'a.ts',
+        kind: 'file',
+        refNotice: { linkRef: 'linked', localCommit: local, state: 'changed', linkCommit },
+      },
+      navigation,
+    )
+    const [, options] = (toast.warning as ReturnType<typeof vi.fn>).mock.calls[0] as [string, { action: { label: string; onClick: () => void } }]
+    expect(options.action.label).toBe('View at linked')
+    options.action.onClick()
+    expect(openCodePane).toHaveBeenLastCalledWith('demo', { rootId: 'project:demo', path: 'a.ts', ref: linkCommit, line: undefined, column: undefined })
+  })
+
+  it('shows no action for a missing notice, a dir resolution, or a changed notice without linkCommit (PAN-6706)', () => {
+    const local = '0123456789abcdef0123456789abcdef01234567'
+    const linkCommit = 'fedcba9876543210fedcba9876543210fedcba98'
+
+    openPathInDeck(
+      { projectKey: 'demo', deckKey: 'demo', rootId: 'project:demo', relPath: 'a.ts', kind: 'file', refNotice: { linkRef: 'main', localCommit: local, state: 'missing' } },
+      navigation,
+    )
+    expect((toast.warning as ReturnType<typeof vi.fn>).mock.calls[0]).toHaveLength(1)
+
+    vi.clearAllMocks()
+    openPathInDeck(
+      { projectKey: 'demo', deckKey: 'demo', rootId: 'project:demo', relPath: 'docs', kind: 'dir', refNotice: { linkRef: linkCommit, localCommit: local, state: 'changed', linkCommit } },
+      navigation,
+    )
+    expect((toast.warning as ReturnType<typeof vi.fn>).mock.calls[0]).toHaveLength(1)
+
+    vi.clearAllMocks()
+    openPathInDeck(
+      { projectKey: 'demo', deckKey: 'demo', rootId: 'project:demo', relPath: 'a.ts', kind: 'file', refNotice: { linkRef: 'main', localCommit: local, state: 'changed' } },
+      navigation,
+    )
+    expect((toast.warning as ReturnType<typeof vi.fn>).mock.calls[0]).toHaveLength(1)
   })
 })

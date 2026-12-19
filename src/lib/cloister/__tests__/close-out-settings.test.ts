@@ -3,7 +3,12 @@ import { mkdtemp, readFile, rm, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { DEFAULT_CLOISTER_CONFIG } from '../config.js';
-import { CloseOutSettingsError, readCloseOutSettings, writeCloseOutSetting } from '../close-out-settings.js';
+import {
+  CloseOutSettingsError,
+  MAX_AUTO_DELAY_MINUTES,
+  readCloseOutSettings,
+  writeCloseOutSetting,
+} from '../close-out-settings.js';
 
 describe('close-out-settings', () => {
   let dir: string;
@@ -24,12 +29,8 @@ describe('close-out-settings', () => {
       expect(view).toEqual({
         remove_workspace: { value: DEFAULT_CLOISTER_CONFIG.close_out.remove_workspace, source: 'default' },
         delete_feature_branch: { value: DEFAULT_CLOISTER_CONFIG.close_out.delete_feature_branch, source: 'default' },
-        auto: { value: DEFAULT_CLOISTER_CONFIG.close_out.auto, source: 'default', inert: true },
-        auto_delay_minutes: {
-          value: DEFAULT_CLOISTER_CONFIG.close_out.auto_delay_minutes,
-          source: 'default',
-          inert: true,
-        },
+        auto: { value: DEFAULT_CLOISTER_CONFIG.close_out.auto, source: 'default' },
+        auto_delay_minutes: { value: DEFAULT_CLOISTER_CONFIG.close_out.auto_delay_minutes, source: 'default' },
       });
     });
 
@@ -56,11 +57,34 @@ describe('close-out-settings', () => {
       expect(raw.startup).toBeUndefined();
     });
 
-    it('rejects the inert auto key with 400', async () => {
-      await expect(writeCloseOutSetting('auto', true, configFile)).rejects.toMatchObject({
-        status: 400,
-      });
-      await expect(writeCloseOutSetting('auto', true, configFile)).rejects.toBeInstanceOf(CloseOutSettingsError);
+    it('PAN-4547: writes the auto key', async () => {
+      const view = await writeCloseOutSetting('auto', false, configFile);
+
+      expect(view.auto).toEqual({ value: false, source: 'cloister.toml' });
+      const raw = (await import('@iarna/toml')).parse(await readFile(configFile, 'utf-8')) as any;
+      expect(raw.close_out.auto).toBe(false);
+    });
+
+    it('PAN-4547: writes a whole-number auto_delay_minutes', async () => {
+      const view = await writeCloseOutSetting('auto_delay_minutes', 90, configFile);
+
+      expect(view.auto_delay_minutes).toEqual({ value: 90, source: 'cloister.toml' });
+    });
+
+    it.each([['90'], [1.5], [-1], [MAX_AUTO_DELAY_MINUTES + 1], [true]])(
+      'PAN-4547: rejects auto_delay_minutes %s with 400',
+      async (value) => {
+        await expect(writeCloseOutSetting('auto_delay_minutes', value, configFile)).rejects.toMatchObject({ status: 400 });
+        await expect(writeCloseOutSetting('auto_delay_minutes', value, configFile)).rejects.toBeInstanceOf(CloseOutSettingsError);
+      },
+    );
+
+    it('rejects a key that is not a close-out setting with 400', async () => {
+      await expect(writeCloseOutSetting('max_work_agents', true, configFile)).rejects.toMatchObject({ status: 400 });
+    });
+
+    it('rejects a non-boolean auto with 400', async () => {
+      await expect(writeCloseOutSetting('auto', 1, configFile)).rejects.toMatchObject({ status: 400 });
     });
 
     it('rejects a non-boolean value with 400', async () => {

@@ -11,8 +11,10 @@
  * `trend` compares the window with the preceding window of equal length. The
  * default issue reader shells `gh issue list` once for both windows (`runGh`,
  * 20 s timeout) and caches the answer for 60 s per project. The merged-PR
- * reader wraps `listRepoPullRequests`, which is capped at 100 PRs — a 90-day
- * window on a busy repo undercounts the denominator.
+ * reader reads the listing of each of the project's GitHub repos
+ * (`readProjectGitHubRows`, PAN-5791: a polyrepo project's member repos, never
+ * its wrapper root), capped at 100 closed PRs per repo — a 90-day window on a
+ * busy repo undercounts the denominator.
  */
 
 import type {
@@ -126,8 +128,12 @@ async function listSubstrateIssuesWithGh(projectPath: string, since: Date): Prom
 }
 
 async function listMergedPrsFromForge(projectPath: string, since: Date): Promise<readonly MergedPr[]> {
-  const { listRepoPullRequests } = await import('../overdeck/derived-issue-state.js');
-  const rows = await listRepoPullRequests(projectPath);
+  // PAN-5791: a polyrepo project's root is not a repo; read its GitHub member repos.
+  const [{ readProjectGitHubRows }, { readRepoPullRequests }] = await Promise.all([
+    import('../overdeck/project-pr-listing.js'),
+    import('../overdeck/pr-listing.js'),
+  ]);
+  const rows = (await readProjectGitHubRows(projectPath, readRepoPullRequests)) ?? [];
   return rows.flatMap((row): MergedPr[] => (
     typeof row.number === 'number' && row.mergedAt && Date.parse(row.mergedAt) >= since.getTime()
       ? [{ number: row.number, mergedAt: row.mergedAt }]

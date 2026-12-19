@@ -68,7 +68,7 @@ Plain `tmux list-sessions` queries the default socket and will show "no server r
 
 1. **Touched tests pass** - Run the tests for what you changed with the project's test runner (`npx vitest run <files>`, `go test ./<pkg>/...`, or equivalent). Do not run the full suite yourself: the verification gate runs it after `pan done` (on CI where the project's tests run on CI)
 2. **All changes committed** - `git status` shows "nothing to commit, working tree clean"
-3. **Pushed to remote** - `git push -u origin $(git branch --show-current)`
+3. **Pushed to remote** - `pan task push <ISSUE-ID>` (works for ssh remotes, which the agent sandbox cannot reach with `git push`)
 
 **Completion checklist:**
 ```bash
@@ -89,7 +89,7 @@ Co-Authored-By: <your-exact-model-id-here> <noreply@anthropic.com>"
 # Co-Authored-By: claude-sonnet-4-5-20250929 <noreply@anthropic.com>"
 
 # 3. Push to remote
-git push -u origin $(git branch --show-current)
+pan task push <ISSUE-ID>
 
 # 4. Verify clean state
 git status  # Must show "nothing to commit"

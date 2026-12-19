@@ -1,6 +1,6 @@
 import { resolveSlotWorkspaceWorktrees, type NestedSlotWorktree } from '../project-repos.js';
 import { listSlotAssignments as listDurableSlotAssignments, type SlotReconcileResult } from './swarm-slot-reconcile.js';
-import { detachAndRemoveSlotWorkspace, type SlotRemovalDeps } from './deacon-swarm-gc.js';
+import { detachAndRemoveSlotWorkspace, forceDeleteSlotBranch, type SlotRemovalDeps } from './deacon-swarm-gc.js';
 import type { CoordinateSwarmSlotsDeps } from './deacon-swarm-types.js';
 
 type OrphanGcDeps = Pick<CoordinateSwarmSlotsDeps, 'runGitCommand' | 'listSessionNames' | 'listSlotAssignments'>
@@ -87,7 +87,7 @@ export async function gcOrphanedSlots(
     }
     if (branch) {
       try {
-        await deps.runGitCommand(`git branch -D ${JSON.stringify(branch)}`, workspacePath);
+        await forceDeleteSlotBranch(deps, workspacePath, branch);
       } catch (error) {
         actions.push(`[swarm] gc-orphan deferred slot ${slotIndex} for ${issueId}: branch delete failed: ${error instanceof Error ? error.message : String(error)}`);
         continue;

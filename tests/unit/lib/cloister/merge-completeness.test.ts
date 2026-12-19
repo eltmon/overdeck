@@ -8,6 +8,7 @@ const {
   getForgeAdapterMock,
   getMergeSetMock,
   resolveProjectReposForIssueMock,
+  reviewedHeadsForMergeMock,
   upsertMergeSetMock,
   withRepoArtifactUrlMock,
   withRepoStateMock,
@@ -19,6 +20,7 @@ const {
   getForgeAdapterMock: vi.fn(),
   getMergeSetMock: vi.fn(),
   resolveProjectReposForIssueMock: vi.fn(),
+  reviewedHeadsForMergeMock: vi.fn(),
   upsertMergeSetMock: vi.fn(),
   withRepoArtifactUrlMock: vi.fn(),
   withRepoStateMock: vi.fn(),
@@ -52,6 +54,10 @@ vi.mock('../../../../src/lib/project-repos.js', () => ({
 
 vi.mock('../../../../src/lib/forge.js', () => ({
   getForgeAdapter: getForgeAdapterMock,
+}));
+
+vi.mock('../../../../src/lib/cloister/reviewed-heads-record.js', () => ({
+  reviewedHeadsForMerge: reviewedHeadsForMergeMock,
 }));
 
 import {
@@ -90,6 +96,22 @@ function repoGitResult(command: string, aheadCount: string): { stdout: string; s
   return gitResult();
 }
 
+const reviewedHead = 'a'.repeat(40);
+const doorMergeHead = 'b'.repeat(40);
+const earlierMergeHead = 'c'.repeat(40);
+
+/** `git merge-base --is-ancestor` failing as git does: exit 1 is "not an ancestor", 128 a commit it does not have. */
+function gitExit(code: number, stderr = '') {
+  const error = new Error(`Command failed: git merge-base --is-ancestor\n${stderr}`) as Error & { code: number; stderr: string };
+  error.code = code;
+  error.stderr = stderr;
+  return error;
+}
+
+function mergedMr(headSha: string | undefined) {
+  return { forge: 'gitlab', created: false, url: 'https://gitlab.com/org/api/-/merge_requests/41', id: '41', headSha };
+}
+
 function missingBranchError(branch: string) {
   const error = new Error(`Command failed: fatal: couldn't find remote ref ${branch}`) as Error & { stderr: string };
   error.stderr = `fatal: couldn't find remote ref ${branch}`;
@@ -108,6 +130,7 @@ describe('assessMergeCompleteness', () => {
     execMock.mockResolvedValue(gitResult());
     discoverArtifactMock.mockResolvedValue(null);
     findMergedArtifactMock.mockResolvedValue(null);
+    reviewedHeadsForMergeMock.mockResolvedValue({ refusal: 'no review run of this issue is on the dashboard server\'s record' });
     withRepoArtifactUrlMock.mockImplementation((current, repoKey, artifactUrl, artifactId) => ({
       ...current,
       repos: current.repos.map((entry) => (
@@ -321,5 +344,132 @@ describe('assessMergeCompleteness', () => {
       reason: expect.stringContaining('glab mr list timed out'),
     }));
   });
-});
 
+  // PAN-5994: with no stored MR link the forge is asked by branch name, and a
+  // reopened issue uses the same branch name again.
+  describe('a merged artifact found by branch name for a branch that is gone', () => {
+    /** The branch is gone from origin; `ancestry` answers each `merge-base --is-ancestor`. */
+    function branchGone(ancestry: (command: string) => Promise<{ stdout: string; stderr: string }>) {
+      execMock.mockImplementation(async (command) => {
+        if (command.includes('merge-base --is-ancestor')) return ancestry(command);
+        if (command.includes("'feature/min-857'")) throw missingBranchError('feature/min-857');
+        return gitResult();
+      });
+    }
+
+    beforeEach(() => {
+      ensureMergeSetForIssueMock.mockReturnValue(mergeSet([repo('api', 'gitlab')]));
+      reviewedHeadsForMergeMock.mockResolvedValue({ heads: { api: reviewedHead }, runId: 'agent-min-857-review-12345678', anchor: `api@${reviewedHead}` });
+    });
+
+    it('does not count an earlier merged MR that does not hold the reviewed head', async () => {
+      findMergedArtifactMock.mockResolvedValue(mergedMr(earlierMergeHead));
+      branchGone(async () => { throw gitExit(1); });
+
+      const result = await assessMergeCompleteness('MIN-857');
+
+      expect(reviewedHeadsForMergeMock).toHaveBeenCalledWith('MIN-857');
+      expect(execMock).toHaveBeenCalledWith(
+        `git merge-base --is-ancestor ${reviewedHead} ${earlierMergeHead}`,
+        expect.objectContaining({ cwd: '/projects/myn/api' }),
+      );
+      expect(hasPositiveMergedEvidence(result.repos)).toBe(false);
+      expect(result.repos).toEqual([expect.objectContaining({
+        repoKey: 'api',
+        state: 'no-changes',
+        reason: expect.stringContaining(`does not hold the reviewed head ${reviewedHead.slice(0, 12)}`),
+      })]);
+      expect(result.repos[0]).not.toHaveProperty('artifactUrl');
+    });
+
+    it('counts a merged MR whose head is the door\'s merge commit on top of the reviewed head', async () => {
+      findMergedArtifactMock.mockResolvedValue(mergedMr(doorMergeHead));
+      branchGone(async () => gitResult());
+
+      const result = await assessMergeCompleteness('MIN-857');
+
+      expect(execMock).toHaveBeenCalledWith(
+        `git merge-base --is-ancestor ${reviewedHead} ${doorMergeHead}`,
+        expect.objectContaining({ cwd: '/projects/myn/api' }),
+      );
+      expect(result.complete).toBe(true);
+      expect(result.repos).toEqual([expect.objectContaining({
+        repoKey: 'api',
+        state: 'merged',
+        artifactUrl: 'https://gitlab.com/org/api/-/merge_requests/41',
+        artifactId: '41',
+      })]);
+    });
+
+    it('fetches the merged head when the commit is not in the local repo, then counts the merge', async () => {
+      findMergedArtifactMock.mockResolvedValue(mergedMr(doorMergeHead));
+      let fetched = false;
+      execMock.mockImplementation(async (command) => {
+        if (command === `git fetch origin ${doorMergeHead}`) { fetched = true; return gitResult(); }
+        if (command.includes('merge-base --is-ancestor')) {
+          if (!fetched) throw gitExit(128, `fatal: Not a valid commit name ${doorMergeHead}`);
+          return gitResult();
+        }
+        if (command.includes("'feature/min-857'")) throw missingBranchError('feature/min-857');
+        return gitResult();
+      });
+
+      const result = await assessMergeCompleteness('MIN-857');
+
+      expect(fetched).toBe(true);
+      expect(result.repos[0]).toEqual(expect.objectContaining({ repoKey: 'api', state: 'merged' }));
+    });
+
+    it('is unverifiable, never merged, when the commits are still missing after the fetch', async () => {
+      findMergedArtifactMock.mockResolvedValue(mergedMr(doorMergeHead));
+      branchGone(async () => { throw gitExit(128, `fatal: Not a valid commit name ${doorMergeHead}`); });
+
+      const result = await assessMergeCompleteness('MIN-857');
+
+      expect(execMock).toHaveBeenCalledWith(`git fetch origin ${doorMergeHead}`, expect.objectContaining({ cwd: '/projects/myn/api' }));
+      expect(result.complete).toBe(false);
+      expect(hasPositiveMergedEvidence(result.repos)).toBe(false);
+      expect(result.repos[0]).toEqual(expect.objectContaining({
+        repoKey: 'api',
+        state: 'unverifiable',
+        reason: expect.stringContaining('Not a valid commit name'),
+      }));
+    });
+
+    it('is unverifiable when the forge reports no head commit for the merged MR', async () => {
+      findMergedArtifactMock.mockResolvedValue(mergedMr(undefined));
+      branchGone(async () => gitResult());
+
+      const result = await assessMergeCompleteness('MIN-857');
+
+      expect(result.repos[0]).toEqual(expect.objectContaining({
+        repoKey: 'api',
+        state: 'unverifiable',
+        reason: expect.stringContaining('no head commit'),
+      }));
+      expect(execMock).not.toHaveBeenCalledWith(expect.stringContaining('merge-base'), expect.anything());
+    });
+
+    it('counts the merge as before when the server recorded no reviewed head for the repo', async () => {
+      reviewedHeadsForMergeMock.mockResolvedValue({ heads: { fe: reviewedHead }, runId: 'agent-min-857-review-12345678', anchor: `fe@${reviewedHead}` });
+      findMergedArtifactMock.mockResolvedValue(mergedMr(earlierMergeHead));
+      branchGone(async () => { throw gitExit(1); });
+
+      const result = await assessMergeCompleteness('MIN-857');
+
+      expect(result.repos[0]).toEqual(expect.objectContaining({ repoKey: 'api', state: 'merged' }));
+      expect(execMock).not.toHaveBeenCalledWith(expect.stringContaining('merge-base'), expect.anything());
+    });
+
+    it('trusts a stored MR link without reading the reviewed heads', async () => {
+      ensureMergeSetForIssueMock.mockReturnValue(mergeSet([{ ...repo('api', 'gitlab'), artifactId: '41' }]));
+      findMergedArtifactMock.mockResolvedValue(mergedMr(earlierMergeHead));
+      branchGone(async () => { throw gitExit(1); });
+
+      const result = await assessMergeCompleteness('MIN-857');
+
+      expect(result.repos[0]).toEqual(expect.objectContaining({ repoKey: 'api', state: 'merged' }));
+      expect(reviewedHeadsForMergeMock).not.toHaveBeenCalled();
+    });
+  });
+});

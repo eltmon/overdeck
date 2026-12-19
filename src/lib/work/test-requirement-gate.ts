@@ -227,13 +227,14 @@ export function fetchIssueBodyForGate(issueId: string): Effect.Effect<string | n
  * three-dot diff against `origin/main...HEAD`. Returns a ProcessSpawnError on
  * failure so the caller can decide whether to soft-fail.
  */
-function fetchNumstatForGate(workspacePath: string): Effect.Effect<string, ProcessSpawnError> {
+function fetchNumstatForGate(workspacePath: string, gitEnv?: NodeJS.ProcessEnv): Effect.Effect<string, ProcessSpawnError> {
+  const options = { cwd: workspacePath, ...(gitEnv ? { env: gitEnv } : {}) };
   return Effect.gen(function* () {
     const { stdout: baseStdout } = yield* Effect.tryPromise<
       { stdout: string; stderr: string },
       ProcessSpawnError
     >({
-      try: () => execAsync('git merge-base origin/main HEAD', { cwd: workspacePath }),
+      try: () => execAsync('git merge-base origin/main HEAD', options),
       catch: (cause) =>
         new ProcessSpawnError({
           command: 'git merge-base',
@@ -247,7 +248,7 @@ function fetchNumstatForGate(workspacePath: string): Effect.Effect<string, Proce
       { stdout: string; stderr: string },
       ProcessSpawnError
     >({
-      try: () => execAsync(`git diff --numstat ${base}...HEAD`, { cwd: workspacePath }),
+      try: () => execAsync(`git diff --numstat ${base}...HEAD`, options),
       catch: (cause) =>
         new ProcessSpawnError({
           command: 'git diff --numstat',
@@ -264,7 +265,7 @@ function fetchNumstatForGate(workspacePath: string): Effect.Effect<string, Proce
           { stdout: string; stderr: string },
           ProcessSpawnError
         >({
-          try: () => execAsync('git diff --numstat origin/main...HEAD', { cwd: workspacePath }),
+          try: () => execAsync('git diff --numstat origin/main...HEAD', options),
           catch: (cause) =>
             new ProcessSpawnError({
               command: 'git diff --numstat',
@@ -284,12 +285,15 @@ function fetchNumstatForGate(workspacePath: string): Effect.Effect<string, Proce
  *
  * Composes `fetchIssueBodyForGate`, `detectTestRequirements`, git diff, and
  * `countTestDeltaInDiff`. Returns failure lines if the issue body asks for
- * tests but the branch adds no new test-file lines.
+ * tests but the branch adds no new test-file lines. `gitRepos` (PAN-6702): the
+ * repositories to diff, each with its trusted git environment; their diffs are
+ * summed. Without it, the diff runs in `workspacePath` with plain git.
  */
 export function runTestRequirementCheck(
   workspacePath: string,
   issueId: string,
   waivedReason?: string,
+  gitRepos?: ReadonlyArray<{ readonly dir: string; readonly gitEnv: NodeJS.ProcessEnv }>,
 ): Effect.Effect<string[], ProcessSpawnError> {
   return Effect.gen(function* () {
     if (waivedReason && waivedReason.trim().length > 0) {
@@ -320,18 +324,17 @@ export function runTestRequirementCheck(
       return [];
     }
 
-    const numstat = yield* fetchNumstatForGate(workspacePath).pipe(
-      Effect.catch(() => {
-        console.warn(
-          chalk.yellow(
-            `  ⚠ Could not determine diff base for test-requirement gate; skipping.`,
-          ),
-        );
-        return Effect.succeed(null);
-      }),
-    );
-
-    if (numstat === null) return [];
+    const targets = gitRepos ?? [{ dir: workspacePath, gitEnv: undefined }];
+    const diffs: string[] = [];
+    for (const target of targets) {
+      const diff = yield* fetchNumstatForGate(target.dir, target.gitEnv).pipe(Effect.catch(() => Effect.succeed(null)));
+      if (diff !== null) diffs.push(diff);
+    }
+    if (diffs.length === 0) {
+      console.warn(chalk.yellow(`  ⚠ Could not determine diff base for test-requirement gate; skipping.`));
+      return [];
+    }
+    const numstat = diffs.join('\n');
 
     const delta = countTestDeltaInDiff(numstat);
     if (delta === 0) {

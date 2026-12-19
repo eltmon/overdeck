@@ -1,0 +1,221 @@
+{
+  "description": "PAN-6649: phone-side notification filter cases, shared by Vitest and OverdeckPush swift test.",
+  "cases": [
+    {
+      "name": "no-mirror-shows-question",
+      "prefs": null,
+      "kind": "question",
+      "tag": "auq:toolu_01",
+      "category": "question",
+      "now": "2026-12-18T12:00:00.000Z",
+      "allowed": true
+    },
+    {
+      "name": "invalid-prefs-v2-shows-muted-category",
+      "prefs": { "v": 2, "pause": null, "muted": ["question"] },
+      "kind": "question",
+      "tag": "auq:toolu_02",
+      "category": "question",
+      "now": "2026-12-18T12:00:00.000Z",
+      "allowed": true
+    },
+    {
+      "name": "invalid-prefs-v-boolean-shows-muted-category",
+      "prefs": { "v": true, "pause": null, "muted": ["question"] },
+      "kind": "question",
+      "tag": "auq:toolu_03",
+      "category": "question",
+      "now": "2026-12-18T12:00:00.000Z",
+      "allowed": true
+    },
+    {
+      "name": "invalid-prefs-missing-pause-key-shows-muted-category",
+      "prefs": { "v": 1, "muted": ["question"] },
+      "kind": "question",
+      "tag": "auq:toolu_04",
+      "category": "question",
+      "now": "2026-12-18T12:00:00.000Z",
+      "allowed": true
+    },
+    {
+      "name": "invalid-prefs-unparseable-until-shows-muted-category",
+      "prefs": { "v": 1, "pause": { "until": "not a date" }, "muted": ["question"] },
+      "kind": "question",
+      "tag": "auq:toolu_05",
+      "category": "question",
+      "now": "2026-12-18T12:00:00.000Z",
+      "allowed": true
+    },
+    {
+      "name": "muted-permission-drops-pending-approval",
+      "prefs": { "v": 1, "pause": null, "muted": ["permission"] },
+      "kind": "approval",
+      "tag": "perm:pending",
+      "category": "permission",
+      "now": "2026-12-18T12:00:00.000Z",
+      "allowed": false
+    },
+    {
+      "name": "muted-permission-shows-plan",
+      "prefs": { "v": 1, "pause": null, "muted": ["permission"] },
+      "kind": "approval",
+      "tag": "plan:toolu_06",
+      "category": "plan",
+      "now": "2026-12-18T12:00:00.000Z",
+      "allowed": true
+    },
+    {
+      "name": "paused-indefinitely-drops-question",
+      "prefs": { "v": 1, "pause": { "until": null }, "muted": [] },
+      "kind": "question",
+      "tag": "auq:toolu_07",
+      "category": "question",
+      "now": "2026-12-18T12:00:00.000Z",
+      "allowed": false
+    },
+    {
+      "name": "paused-indefinitely-drops-summary",
+      "prefs": { "v": 1, "pause": { "until": null }, "muted": [] },
+      "kind": "summary",
+      "tag": "summary",
+      "category": "summary",
+      "now": "2026-12-18T12:00:00.000Z",
+      "allowed": false
+    },
+    {
+      "name": "paused-indefinitely-drops-finished",
+      "prefs": { "v": 1, "pause": { "until": null }, "muted": [] },
+      "kind": "finished",
+      "tag": "journal:PAN-1:merge.completed:2026-12-18T11:00:00.000Z",
+      "category": "finished",
+      "now": "2026-12-18T12:00:00.000Z",
+      "allowed": false
+    },
+    {
+      "name": "paused-indefinitely-shows-test",
+      "prefs": { "v": 1, "pause": { "until": null }, "muted": [] },
+      "kind": "test",
+      "tag": "test",
+      "category": "test",
+      "now": "2026-12-18T12:00:00.000Z",
+      "allowed": true
+    },
+    {
+      "name": "paused-future-with-fractional-seconds-drops",
+      "prefs": { "v": 1, "pause": { "until": "2026-12-18T12:00:01.000Z" }, "muted": [] },
+      "kind": "question",
+      "tag": "auq:toolu_08",
+      "category": "question",
+      "now": "2026-12-18T12:00:00.000Z",
+      "allowed": false
+    },
+    {
+      "name": "paused-future-without-fractional-seconds-drops",
+      "prefs": { "v": 1, "pause": { "until": "2026-12-18T12:00:01Z" }, "muted": [] },
+      "kind": "question",
+      "tag": "auq:toolu_09",
+      "category": "question",
+      "now": "2026-12-18T12:00:00.000Z",
+      "allowed": false
+    },
+    {
+      "name": "paused-until-equal-now-shows",
+      "prefs": { "v": 1, "pause": { "until": "2026-12-18T12:00:00.000Z" }, "muted": [] },
+      "kind": "question",
+      "tag": "auq:toolu_10",
+      "category": "question",
+      "now": "2026-12-18T12:00:00.000Z",
+      "allowed": true
+    },
+    {
+      "name": "paused-until-in-past-shows",
+      "prefs": { "v": 1, "pause": { "until": "2026-12-18T11:00:00.000Z" }, "muted": [] },
+      "kind": "question",
+      "tag": "auq:toolu_11",
+      "category": "question",
+      "now": "2026-12-18T12:00:00.000Z",
+      "allowed": true
+    },
+    {
+      "name": "muted-stopped-drops-dead-agent",
+      "prefs": { "v": 1, "pause": null, "muted": ["stopped"] },
+      "kind": "failed",
+      "tag": "dead:agent-1:2026-12-18T12:00:00.000Z",
+      "category": "stopped",
+      "now": "2026-12-18T12:00:00.000Z",
+      "allowed": false
+    },
+    {
+      "name": "muted-stopped-shows-merge-failed",
+      "prefs": { "v": 1, "pause": null, "muted": ["stopped"] },
+      "kind": "failed",
+      "tag": "journal:PAN-1:merge.failed:2026-12-18T12:00:00.000Z",
+      "category": "failed",
+      "now": "2026-12-18T12:00:00.000Z",
+      "allowed": true
+    },
+    {
+      "name": "muted-failed-drops-disk-alert",
+      "prefs": { "v": 1, "pause": null, "muted": ["failed"] },
+      "kind": "failed",
+      "tag": "disk:warning:2026-12-18T12:00:00.000Z",
+      "category": "failed",
+      "now": "2026-12-18T12:00:00.000Z",
+      "allowed": false
+    },
+    {
+      "name": "muted-failed-drops-journal-failed",
+      "prefs": { "v": 1, "pause": null, "muted": ["failed"] },
+      "kind": "failed",
+      "tag": "journal:PAN-2:merge.failed:2026-12-18T12:00:00.000Z",
+      "category": "failed",
+      "now": "2026-12-18T12:00:00.000Z",
+      "allowed": false
+    },
+    {
+      "name": "muted-finished-drops-merge-completed",
+      "prefs": { "v": 1, "pause": null, "muted": ["finished"] },
+      "kind": "finished",
+      "tag": "journal:PAN-3:merge.completed:2026-12-18T12:00:00.000Z",
+      "category": "finished",
+      "now": "2026-12-18T12:00:00.000Z",
+      "allowed": false
+    },
+    {
+      "name": "muted-unknown-and-duplicate-entries-drops-question",
+      "prefs": { "v": 1, "pause": null, "muted": ["question", "bogus", "question"] },
+      "kind": "question",
+      "tag": "auq:toolu_12",
+      "category": "question",
+      "now": "2026-12-18T12:00:00.000Z",
+      "allowed": false
+    },
+    {
+      "name": "unknown-approval-prefix-maps-to-summary-and-shows",
+      "prefs": { "v": 1, "pause": null, "muted": ["question", "plan", "permission", "finished", "failed", "stopped"] },
+      "kind": "approval",
+      "tag": "other:x",
+      "category": "summary",
+      "now": "2026-12-18T12:00:00.000Z",
+      "allowed": true
+    },
+    {
+      "name": "unknown-kind-reminder-maps-to-summary-and-drops-when-paused",
+      "prefs": { "v": 1, "pause": { "until": null }, "muted": [] },
+      "kind": "reminder",
+      "tag": "reminder:x",
+      "category": "summary",
+      "now": "2026-12-18T12:00:00.000Z",
+      "allowed": false
+    },
+    {
+      "name": "test-shows-even-when-muted-and-paused",
+      "prefs": { "v": 1, "pause": { "until": null }, "muted": ["question", "plan", "permission", "finished", "failed", "stopped"] },
+      "kind": "test",
+      "tag": "test",
+      "category": "test",
+      "now": "2026-12-18T12:00:00.000Z",
+      "allowed": true
+    }
+  ]
+}

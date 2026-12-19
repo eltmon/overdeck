@@ -1,0 +1,301 @@
+/**
+ * PAN-4547: automatic close-out, restored as a deacon-lite routine.
+ *
+ * PAN-3917 removed automatic close-out, so a merged and deployed issue sat in
+ * `verifying-on-main` until someone ran `pan close`. This routine closes it
+ * the way `pan close <id> --force` does: it runs the lifecycle `closeOut`
+ * workflow with no `--accept-*` overrides, so the Definition-of-Done gate
+ * decides. The gate returns before any destructive step, so a missed row
+ * leaves the issue open and untouched.
+ *
+ * Each pass (at most every `AUTO_CLOSE_OUT_SCAN_INTERVAL_MS`):
+ *
+ * 1. Reads `close_out.auto` and `close_out.auto_delay_minutes` from
+ *    cloister.toml, so a Settings change applies on the next pass. With
+ *    `auto: false` it does nothing.
+ * 2. Lists the open issues labelled `verifying-on-main` on every GitHub
+ *    tracker. Only GitHub states the phase as a label, so other trackers are
+ *    out of scope: close those out by hand.
+ * 3. Skips an issue the operator holds: the `parked` label, or an operator
+ *    pause of its work agent (`getIssuePause`; an unreadable pause counts as a
+ *    hold). The pause is read again just before close-out, because the merge
+ *    and deploy reads take time, and `closeOut` reads it a third time after
+ *    the gate passes (`ctx.auto`).
+ * 4. Waits `auto_delay_minutes` from the deploy that contains the merge. The
+ *    first pass that sees the live build contain the merge commit journals
+ *    `close-out.deploy-observed`, and that entry's time is the anchor, so a
+ *    later reload does not restart the clock. When the deploy row does not
+ *    apply to the project (it skips), the merge time is the anchor. Row 8 is
+ *    probed on every scan from the merge on, until it passes. An issue merged
+ *    at least the delay ago whose merge is still not live gets one activity
+ *    entry naming row 8.
+ * 5. Runs close-out. On success it sends the same membership-refresh signal
+ *    `pan close` sends. On a gate miss it posts one activity entry naming the
+ *    missed rows; the entry id is keyed on the set of missed rows, so the
+ *    store's idempotency key keeps it to one post across passes and deacon
+ *    restarts, and a different set of misses posts again.
+ *
+ * A miss or a failure backs the issue off for `AUTO_CLOSE_OUT_RETRY_MS`, and a
+ * pass runs at most `AUTO_CLOSE_OUT_MAX_PER_PASS` close-outs. Never throws.
+ */
+import { existsSync } from 'node:fs';
+
+import { PARKED_LABEL } from '../backlog/pickup.js';
+import type { DodRowResult } from '../lifecycle/dod.js';
+import type { LifecycleContext, WorkflowResult } from '../lifecycle/types.js';
+import { appendPipelineEntry, readPipelineJournal } from './pipeline-journal.js';
+
+export const AUTO_CLOSE_OUT_SCAN_INTERVAL_MS = 5 * 60_000;
+export const AUTO_CLOSE_OUT_RETRY_MS = 30 * 60_000;
+export const AUTO_CLOSE_OUT_MAX_PER_PASS = 3;
+
+export interface AutoCloseOutSettings {
+  auto: boolean;
+  /**
+   * `close_out.auto_delay_minutes` exactly as cloister.toml holds it. The
+   * patrol validates it, so a hand-edited `false` or `""` is not coerced to 0.
+   */
+  delayMinutes: unknown;
+}
+
+export interface AutoCloseOutCandidate {
+  issueId: string;
+  labels: string[];
+}
+
+export interface AutoCloseOutMerge {
+  mergedAt: string;
+  mergeCommit?: string;
+}
+
+export interface AutoCloseOutDeps {
+  readSettings(): Promise<AutoCloseOutSettings>;
+  /** Open issues labelled `verifying-on-main`, on every GitHub tracker. */
+  listCandidates(): Promise<AutoCloseOutCandidate[]>;
+  /** `getIssuePause(issueId).status`. */
+  issuePause(issueId: string): 'unpaused' | 'paused' | 'unknown';
+  /** The merged PR's merge time and commit, or null when no merged PR is found. */
+  readMerge(issueId: string): Promise<AutoCloseOutMerge | null>;
+  resolveContext(issueId: string): LifecycleContext | null;
+  /** The issue's workspace path (where its pipeline journal lives), or null. */
+  workspacePath(issueId: string): string | null;
+  /** DoD row 8 (`checkDeployRow`) for this merge commit. */
+  checkDeploy(ctx: LifecycleContext, merge: AutoCloseOutMerge): Promise<DodRowResult>;
+  runCloseOut(ctx: LifecycleContext): Promise<WorkflowResult>;
+  notifyClosed(issueId: string): Promise<void>;
+  /** `emitOnce`: post an activity entry once per id. */
+  announce(id: string, entry: { level: 'info' | 'warn'; message: string; issueId: string; details?: string }): Promise<boolean>;
+}
+
+let lastScanAt: number | null = null;
+const retryAfter = new Map<string, number>();
+const mergeMemo = new Map<string, AutoCloseOutMerge>();
+/** Fallback anchor when the issue has no workspace to journal into. */
+const deployObservedInMemory = new Map<string, number>();
+
+let passInFlight: Promise<void> | null = null;
+
+/** Test seam: forget the scan throttle, back-offs, in-memory anchors and any pass in flight. */
+export function __resetAutoCloseOutPatrolForTests(): void {
+  passInFlight = null;
+  lastScanAt = null;
+  retryAfter.clear();
+  mergeMemo.clear();
+  deployObservedInMemory.clear();
+}
+
+function journalDeployObservedAt(workspacePath: string | null, mergeCommit: string): number | null {
+  if (!workspacePath || !existsSync(workspacePath)) return null;
+  let found: number | null = null;
+  for (const entry of readPipelineJournal(workspacePath)) {
+    if (entry.type !== 'close-out.deploy-observed' || entry.data?.['mergeCommit'] !== mergeCommit) continue;
+    const at = Date.parse(entry.at);
+    if (Number.isFinite(at) && (found === null || at < found)) found = at;
+  }
+  return found;
+}
+
+/**
+ * When the delay clock started: the first observation of a live build that
+ * contains the merge, or the merge time when the deploy row does not apply.
+ * Null while the live build does not contain the merge yet.
+ */
+async function deployAnchor(
+  issueId: string,
+  ctx: LifecycleContext,
+  merge: AutoCloseOutMerge,
+  mergedAtMs: number,
+  now: number,
+  deps: AutoCloseOutDeps,
+): Promise<{ at: number; recorded?: true } | { at: null; deploy: DodRowResult }> {
+  if (!merge.mergeCommit) return { at: mergedAtMs };
+  const workspacePath = deps.workspacePath(issueId);
+  const memoKey = `${issueId}:${merge.mergeCommit}`;
+  const journaled = journalDeployObservedAt(workspacePath, merge.mergeCommit);
+  if (journaled !== null) return { at: journaled };
+  const remembered = deployObservedInMemory.get(memoKey);
+  if (remembered !== undefined) return { at: remembered };
+
+  const deploy = await deps.checkDeploy(ctx, merge);
+  if (deploy.status === 'skip') return { at: mergedAtMs };
+  if (deploy.status !== 'pass') return { at: null, deploy };
+
+  deployObservedInMemory.set(memoKey, now);
+  if (workspacePath && existsSync(workspacePath)) {
+    appendPipelineEntry(workspacePath, {
+      type: 'close-out.deploy-observed',
+      issueId,
+      source: 'deacon-lite',
+      data: { mergeCommit: merge.mergeCommit },
+    });
+  }
+  return { at: now, recorded: true };
+}
+
+async function announceMisses(
+  issueId: string,
+  rows: readonly DodRowResult[],
+  deps: AutoCloseOutDeps,
+): Promise<{ posted: boolean; line: string }> {
+  const misses = rows.map((row) => row.id).sort();
+  const details = rows.map((row) => `Row ${row.num} (${row.id}) ${row.title}: ${row.observed}`).join('\n');
+  const posted = await deps.announce(`auto-close-out-miss:${issueId}:${misses.join(',')}`, {
+    level: 'warn',
+    message: `Automatic close-out held ${issueId}: Definition-of-Done row${misses.length > 1 ? 's' : ''} ${misses.join(', ')} missed`,
+    issueId,
+    details,
+  });
+  return { posted, line: `auto-close-out: ${issueId} stays open, DoD missed ${misses.join(', ')}` };
+}
+
+function missedRows(result: WorkflowResult): DodRowResult[] {
+  return (result.dodGate?.rows ?? []).filter((row) => row.status === 'miss' && !row.acceptedBy);
+}
+
+async function announceRefusal(issueId: string, result: WorkflowResult, deps: AutoCloseOutDeps): Promise<string> {
+  const misses = missedRows(result);
+  if (misses.length > 0) return (await announceMisses(issueId, misses, deps)).line;
+  const failed = result.steps.find((step) => !step.success && !step.skipped);
+  const stepName = failed?.step ?? 'close-out';
+  await deps.announce(`auto-close-out-failed:${issueId}:${stepName}`, {
+    level: 'warn',
+    message: `Automatic close-out of ${issueId} failed at ${stepName}`,
+    issueId,
+    ...(failed?.error ? { details: failed.error } : {}),
+  });
+  return `auto-close-out: ${issueId} close-out failed at ${stepName}${failed?.error ? `: ${failed.error}` : ''}`;
+}
+
+export async function autoCloseOutVerifiedIssues(now: number, deps: AutoCloseOutDeps): Promise<string[]> {
+  if (lastScanAt !== null && now - lastScanAt < AUTO_CLOSE_OUT_SCAN_INTERVAL_MS) return [];
+  lastScanAt = now;
+
+  const actions: string[] = [];
+  let settings: AutoCloseOutSettings;
+  try {
+    settings = await deps.readSettings();
+  } catch (err) {
+    console.warn(`[deacon-lite] auto close-out could not read close_out settings: ${err instanceof Error ? err.message : String(err)}`);
+    return actions;
+  }
+  if (!settings.auto) return actions;
+  // A hand-edited cloister.toml can hold anything. A delay that is not a
+  // number of minutes fails closed: no wait would close issues at once.
+  const delayMinutes = settings.delayMinutes;
+  if (typeof delayMinutes !== 'number' || !Number.isFinite(delayMinutes) || delayMinutes < 0) {
+    console.warn(`[deacon-lite] auto close-out is off this pass: close_out.auto_delay_minutes is not a number of minutes (${typeof delayMinutes === 'number' ? String(delayMinutes) : JSON.stringify(delayMinutes) ?? String(delayMinutes)})`);
+    return actions;
+  }
+  const delayMs = delayMinutes * 60_000;
+
+  let candidates: AutoCloseOutCandidate[];
+  try {
+    candidates = await deps.listCandidates();
+  } catch (err) {
+    console.warn(`[deacon-lite] auto close-out could not list verifying-on-main issues: ${err instanceof Error ? err.message : String(err)}`);
+    return actions;
+  }
+
+  let ran = 0;
+  for (const { issueId, labels } of candidates) {
+    if (ran >= AUTO_CLOSE_OUT_MAX_PER_PASS) break;
+    if (labels.some((label) => label.toLowerCase() === PARKED_LABEL)) continue;
+    if (deps.issuePause(issueId) !== 'unpaused') continue;
+    const retryAt = retryAfter.get(issueId);
+    if (retryAt !== undefined && now < retryAt) continue;
+
+    try {
+      // A merged PR stays merged, so its merge is read once per issue.
+      const merge = mergeMemo.get(issueId) ?? await deps.readMerge(issueId);
+      const mergedAtMs = merge ? Date.parse(merge.mergedAt) : Number.NaN;
+      if (!merge || !Number.isFinite(mergedAtMs)) {
+        retryAfter.set(issueId, now + AUTO_CLOSE_OUT_RETRY_MS);
+        continue;
+      }
+      mergeMemo.set(issueId, merge);
+
+      const ctx = deps.resolveContext(issueId);
+      if (!ctx) {
+        retryAfter.set(issueId, now + AUTO_CLOSE_OUT_RETRY_MS);
+        continue;
+      }
+
+      const anchor = await deployAnchor(issueId, ctx, merge, mergedAtMs, now, deps);
+      if (anchor.at === null) {
+        // Not live yet: look again next scan. Once the merge is at least the
+        // delay old, the gate would miss row 8, so say so once.
+        retryAfter.set(issueId, now + AUTO_CLOSE_OUT_SCAN_INTERVAL_MS);
+        if (now - mergedAtMs >= delayMs) {
+          const told = await announceMisses(issueId, [anchor.deploy], deps);
+          if (told.posted) actions.push(told.line);
+        }
+        continue;
+      }
+      if ('recorded' in anchor) actions.push(`auto-close-out: ${issueId} live build contains its merge; closing after ${delayMinutes} min`);
+      if (now - anchor.at < delayMs) continue;
+      // The pause read above is stale after the merge and deploy reads.
+      if (deps.issuePause(issueId) !== 'unpaused') continue;
+
+      ran += 1;
+      const result = await deps.runCloseOut({ ...ctx, auto: true });
+      if (result.success) {
+        retryAfter.delete(issueId);
+        await deps.notifyClosed(issueId);
+        actions.push(`auto-close-out: closed out ${issueId}`);
+      } else if (result.steps.some((step) => step.step === 'close-out:operator-hold')) {
+        // closeOut saw a pause that began after the read above: a hold, like
+        // the skips at the top of the loop, so no failure entry and no back-off.
+        actions.push(`auto-close-out: ${issueId} held, the operator paused it during close-out`);
+      } else {
+        retryAfter.set(issueId, now + AUTO_CLOSE_OUT_RETRY_MS);
+        actions.push(await announceRefusal(issueId, result, deps));
+      }
+    } catch (err) {
+      retryAfter.set(issueId, now + AUTO_CLOSE_OUT_RETRY_MS);
+      console.warn(`[deacon-lite] auto close-out of ${issueId} failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  return actions;
+}
+
+/**
+ * Start a pass beside the deacon-lite tick, or join the one running. A
+ * close-out tears a workspace down and can outlast the 60s patrol interval,
+ * so the tick never awaits it (the closed-issue reaper's pattern, PAN-6066).
+ */
+export function runAutoCloseOutPass(
+  deps: AutoCloseOutDeps,
+  logActions: (actions: readonly string[]) => void,
+): Promise<void> {
+  if (passInFlight) return passInFlight;
+  const pass: Promise<void> = autoCloseOutVerifiedIssues(Date.now(), deps)
+    .then(logActions)
+    .catch((err) => {
+      console.error('[deacon-lite] auto close-out pass failed:', err);
+    })
+    .finally(() => {
+      if (passInFlight === pass) passInFlight = null;
+    });
+  passInFlight = pass;
+  return pass;
+}

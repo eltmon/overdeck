@@ -43,6 +43,7 @@ import { invalidateLiveAgentInventoryCache } from './terminal-backends/inventory
 export { paneTreeHasHarnessProcess } from './tmux-process-tree.js';
 // PAN-6441: the managed-server preflight lives in its own module; callers keep importing it from here.
 import {
+  BOUNDED_TMUX_CHILD,
   ensureOverdeckTmuxServerAsync,
   ensureOverdeckTmuxServerSync,
   getManagedTmuxConfigPath,
@@ -145,11 +146,12 @@ async function reloadManagedTmuxConfigAsync(): Promise<void> {
   try {
     const cleanEnv = buildPaneServerEnv();
     await ensureOverdeckTmuxServerAsync(cleanEnv);
-    await execFileAsync('tmux', ['-L', getManagedTmuxSocketName(), 'start-server'], { encoding: 'utf-8', env: cleanEnv });
-    await execFileAsync('tmux', ['-L', getManagedTmuxSocketName(), 'source-file', getManagedTmuxConfigPath()], { encoding: 'utf-8' });
+    await execFileAsync('tmux', ['-L', getManagedTmuxSocketName(), 'start-server'], { encoding: 'utf-8', env: cleanEnv, ...BOUNDED_TMUX_CHILD });
+    await execFileAsync('tmux', ['-L', getManagedTmuxSocketName(), 'source-file', getManagedTmuxConfigPath()], { encoding: 'utf-8', ...BOUNDED_TMUX_CHILD });
   } catch {
     // If tmux isn't available or the server can't be started yet, callers will
     // still write the managed config file and retry on the next tmux interaction.
+    // PAN-6476: a timed-out preflight child lands here too; the caller's own command still runs.
   }
 }
 
@@ -524,13 +526,18 @@ const toTmuxError = (op: string, cause: unknown): TmuxError =>
     cause,
   });
 
-export const listSessions = (): Effect.Effect<readonly TmuxSession[], TmuxError> =>
+/**
+ * Every session on the socket; any failure reads as no sessions. PAN-6476: with
+ * `bounded`, the read is killed after 10 s and that kill fails the Effect instead
+ * (the inventory's tmux probe must tell "no answer" from "no sessions").
+ */
+export const listSessions = (options?: { bounded?: boolean }): Effect.Effect<readonly TmuxSession[], TmuxError> =>
   Effect.tryPromise({
     try: async () => {
       try {
         const { stdout } = await tmuxExecAsync(
           ['list-sessions', '-F', '#{session_name}|#{session_created}|#{session_attached}|#{session_windows}'],
-          { encoding: 'utf8' },
+          options?.bounded ? { encoding: 'utf8', ...BOUNDED_TMUX_CHILD } : { encoding: 'utf8' },
         );
         return String(stdout).trim().split('\n').filter(Boolean).map((line: string) => {
           const [name, created, attached, windows] = line.split('|');
@@ -541,7 +548,8 @@ export const listSessions = (): Effect.Effect<readonly TmuxSession[], TmuxError>
             windows: parseInt(windows),
           };
         });
-      } catch {
+      } catch (error) {
+        if (options?.bounded && (error as { killed?: unknown } | null)?.killed === true) throw error;
         return [];
       }
     },
@@ -585,7 +593,7 @@ export const listAllPaneRecords = (): Effect.Effect<readonly TmuxPaneRecord[], T
         '-a',
         '-F',
         '#{session_name}\t#{pane_pid}\t#{pane_dead}\t#{pane_dead_status}',
-      ], { encoding: 'utf-8' });
+      ], { encoding: 'utf-8', ...BOUNDED_TMUX_CHILD });
       return parseTmuxPaneRecords(String(stdout));
     },
     catch: (cause) => toTmuxError('list-all-pane-records', cause),

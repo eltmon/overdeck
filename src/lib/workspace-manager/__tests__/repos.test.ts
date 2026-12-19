@@ -104,6 +104,29 @@ describe('workspace repo registration', () => {
     });
   });
 
+  it('accepts an existing source repo that is a linked worktree (PAN-6652)', async () => {
+    const root = tempDir();
+    const projectRoot = join(root, 'project');
+    const workspaceRoot = join(projectRoot, 'workspaces', 'feature-min-850');
+    mkdirSync(workspaceRoot, { recursive: true });
+    const remote = createRemote(root);
+    const clone = join(root, 'clone');
+    git(root, ['clone', '--quiet', remote, clone]);
+    git(clone, ['worktree', 'add', join(projectRoot, 'new-service'), '-b', 'side']);
+    const persistProject = vi.fn();
+
+    const result = await addNewRepoToWorkspace({
+      projectKey: 'mind-your-now',
+      projectConfig: projectConfig(projectRoot),
+      featureName: 'min-850',
+      gitUrl: remote,
+      repoName: 'new-service',
+    }, { persistProject });
+
+    expect(result.success).toBe(true);
+    expect(result.errors.join(' ')).not.toContain('ENOTDIR');
+  });
+
   it('infers a repository name from SSH and HTTPS URLs', () => {
     expect(inferRepoNameFromGitUrl('git@github.com:acme/hermes-plugin.git')).toBe('hermes-plugin');
     expect(inferRepoNameFromGitUrl('https://github.com/acme/hermes-plugin/')).toBe('hermes-plugin');

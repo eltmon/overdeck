@@ -64,6 +64,10 @@ vi.mock('../../../../src/lib/project-repos.js', () => ({
   resolveProjectReposForIssue: vi.fn().mockReturnValue(null),
 }));
 
+vi.mock('../../../../src/lib/cloister/reviewed-heads-record.js', () => ({
+  reviewedHeadsForMerge: vi.fn(async () => ({ refusal: 'no review run on record' })),
+}));
+
 import {
   assessMergeCompleteness,
 } from '../../../../src/lib/cloister/merge-completeness.js';

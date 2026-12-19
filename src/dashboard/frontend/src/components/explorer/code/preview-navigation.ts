@@ -17,7 +17,11 @@ export interface PreviewPaneRef {
 }
 
 const otherPaneShowing = (panes: readonly WorkspacePane[], self: PreviewPaneRef, path: string) =>
-  panes.find((p) => p.paneId !== self.paneId && p.paneType === 'code' && p.explorerRootId === self.rootId && p.explorerPath === path)
+  panes.find(
+    (p) =>
+      p.paneId !== self.paneId && p.paneType === 'code' && p.explorerRootId === self.rootId && p.explorerPath === path &&
+      p.explorerRef === undefined,
+  )
 
 /** D4: retarget `self` to `target`. False when a condition fails, so the caller falls back to the deck. */
 export function navigatePreviewInPlace(self: PreviewPaneRef, target: DocLinkTarget): boolean {

@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   invalidateRepoPullRequests: vi.fn(),
   invalidateOpenRepoPullRequests: vi.fn(),
   invalidateOpenPullRequestsSnapshot: vi.fn(),
+  polyrepoMemberPathsForRepo: vi.fn(async (): Promise<string[]> => []),
   scheduleDerivedStateRefreshForIssues: vi.fn(),
 }));
 
@@ -32,6 +33,11 @@ vi.mock('../../../../../src/lib/overdeck/pr-listing.js', async (importOriginal) 
     invalidateOpenRepoPullRequests: mocks.invalidateOpenRepoPullRequests,
   };
 });
+
+vi.mock('../../../../../src/lib/overdeck/github-listing-repos.js', () => ({
+  gitHubRepoForListing: async () => null,
+  polyrepoMemberPathsForRepo: mocks.polyrepoMemberPathsForRepo,
+}));
 
 vi.mock('../../../../../src/lib/pipeline-membership-gather.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../../../src/lib/pipeline-membership-gather.js')>();
@@ -233,6 +239,29 @@ describe('coalescer change kinds (PAN-5261)', () => {
     expect(mocks.invalidateOpenRepoPullRequests).toHaveBeenCalled();
     expect(mocks.invalidateRepoPullRequests).not.toHaveBeenCalled();
     expect(mocks.invalidateOpenPullRequestsSnapshot).not.toHaveBeenCalled();
+  });
+
+  it("a member repo's 'pr-status' event drops only that member's open PR read (PAN-6816)", async () => {
+    mocks.resolveProjectForRepo.mockReturnValue(null);
+    mocks.polyrepoMemberPathsForRepo.mockResolvedValueOnce(['/project/app']);
+
+    notePullRequestWebhook('eltmon/app', ['PAN-7'], 'check_run:created', 'pr-status');
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(mocks.invalidateOpenRepoPullRequests.mock.calls).toEqual([['/project/app']]);
+    expect(mocks.invalidateRepoPullRequests).not.toHaveBeenCalled();
+    expect(mocks.scheduleDerivedStateRefreshForIssues).toHaveBeenCalledWith([{ identifier: 'PAN-7' }]);
+  });
+
+  it('still refreshes the derived state when the member lookup fails (PAN-6816)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mocks.resolveProjectForRepo.mockReturnValue(null);
+    mocks.polyrepoMemberPathsForRepo.mockRejectedValueOnce(new Error('projects.yaml is unreadable'));
+
+    notePullRequestWebhook('eltmon/app', ['PAN-7'], 'pull_request:opened');
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(mocks.scheduleDerivedStateRefreshForIssues).toHaveBeenCalledWith([{ identifier: 'PAN-7' }]);
   });
 
   it("an omitted change acts as 'pr-state' (ac5)", () => {

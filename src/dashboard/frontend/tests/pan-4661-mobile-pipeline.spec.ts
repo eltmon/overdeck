@@ -210,6 +210,9 @@ test('lists active issues by phase', async ({ browser }) => {
       '/api/agent-directory',
       // PAN-6051 D-4: the sheet's Browser row counts the issue's tabs (GET /api/browser/tabs?issue=).
       '/api/browser/tabs',
+      // PAN-6709 D6: the sheet's Timelapse row reads the issue's workspace and the project list.
+      '/api/issues/PAN-90002/workspace',
+      '/api/registered-projects',
     ]);
     const unexpected = [...apiPaths].filter((path) => !baselineApiPaths.has(path) && !allowedExtra.has(path));
     expect(unexpected, `/m/pipeline issued /api/ requests beyond /m's baseline set: ${JSON.stringify([...baselineApiPaths])}`).toEqual([]);

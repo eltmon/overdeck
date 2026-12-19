@@ -1,0 +1,53 @@
+{
+  "version": "1",
+  "issueId": "PAN-6799",
+  "created": "2026-12-19T09:54:58.761Z",
+  "updated": "2026-12-19T10:02:02.145Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "skill-failed-push-branch": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6799",
+      "claimedAt": "2026-12-19T09:54:58.761Z",
+      "doneAt": "2026-12-19T09:59:54.271Z"
+    },
+    "skill-failed-push-branch.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T09:59:54.271Z"
+    },
+    "skill-failed-push-branch.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T09:59:54.271Z"
+    },
+    "skill-failed-push-branch.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T09:59:54.271Z"
+    },
+    "skill-failed-push-branch.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T09:59:54.271Z"
+    },
+    "docs-stop-after-push-attempt": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6799",
+      "claimedAt": "2026-12-19T09:59:58.119Z",
+      "doneAt": "2026-12-19T10:02:02.145Z"
+    },
+    "docs-stop-after-push-attempt.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T10:02:02.145Z"
+    },
+    "docs-stop-after-push-attempt.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T10:02:02.145Z"
+    },
+    "docs-stop-after-push-attempt.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T10:02:02.145Z"
+    }
+  }
+}

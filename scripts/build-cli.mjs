@@ -121,6 +121,8 @@ const copyExtensionBundles = () => {
   const bundles = [
     ['ohmypi-extension/dist/index.js', 'ohmypi.js', 'build:ohmypi-extension'],
     ['pi-extension/dist/index.js', 'pi.js', 'build:pi-extension'],
+    // PAN-6669: the timelapse player IIFE for the HTML export route.
+    ['timelapse/dist/timelapse.global.js', 'timelapse.global.js', 'build:timelapse'],
   ];
   for (const [src, dst, buildScript] of bundles) {
     const srcPath = join(projectRoot, 'packages', src);

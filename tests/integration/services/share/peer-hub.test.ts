@@ -298,7 +298,7 @@ describe('PeerHub through the share service on real workerd (PAN-4474)', () => {
       const hello = await viewer.waitFor((channel) => channel === 'control');
       expect(hello.payload).toEqual({
         kind: 'hello',
-        hello: { v: 1, scopeKinds: ['conversation'], scope: { kind: 'conversation', conversationId: CONVERSATION } },
+        hello: { v: 1, scopeKinds: ['conversation', 'timelapse'], scope: { kind: 'conversation', conversationId: CONVERSATION } },
       });
 
       const history = (await viewer.waitFor((channel) => channel === 'conversation')).payload as ConversationPayload;

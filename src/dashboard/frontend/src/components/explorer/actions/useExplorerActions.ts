@@ -133,7 +133,8 @@ export function createExplorerActions(deps: ExplorerActionsDeps): ExplorerAction
     const panes = usePanesStore.getState()
     for (const [deck, deckPanes] of Object.entries(panes.panesByWorkspace)) {
       for (const pane of deckPanes) {
-        if (pane.paneType !== 'code' || pane.explorerRootId !== rootId || !pane.explorerPath) continue
+        // A commit tab (PAN-6706) stays pinned to the path as it was at its commit; it never follows a rename.
+        if (pane.paneType !== 'code' || pane.explorerRootId !== rootId || !pane.explorerPath || pane.explorerRef) continue
         if (!isAtOrUnder(pane.explorerPath, from)) continue
         const next = rewritePath(pane.explorerPath, from, to)
         panes.updatePane(deck, pane.paneId, { explorerPath: next, label: codePaneLabel(next) })

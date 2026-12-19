@@ -216,12 +216,13 @@ async function ensureStrikeWorktree(plan: StrikePlan): Promise<void> {
 
   if (branchExists) {
     await execAsync(
+      // git-config-write-ok: an existing local branch; git sets no upstream and rejects --no-track
       `git worktree add ${JSON.stringify(plan.workspace)} ${JSON.stringify(plan.branch)}`,
       { cwd: plan.projectRoot },
     );
   } else {
     await execAsync(
-      `git worktree add -b ${JSON.stringify(plan.branch)} ${JSON.stringify(plan.workspace)} ${JSON.stringify(`origin/${plan.baseBranch}`)}`,
+      `git worktree add --no-track -b ${JSON.stringify(plan.branch)} ${JSON.stringify(plan.workspace)} ${JSON.stringify(`origin/${plan.baseBranch}`)}`,
       { cwd: plan.projectRoot },
     );
   }
@@ -298,9 +299,9 @@ function buildStrikePrompt(plan: StrikePlan): string {
     '   ```bash',
     '   npm run typecheck && npm run lint && npm test',
     '   ```',
-    '6. Push ONLY the strike branch:',
+    `6. Push ONLY the strike branch (\`pan task push\` pushes \`${plan.branch}\` from the host, so it works for ssh remotes the agent sandbox cannot reach):`,
     '   ```bash',
-    `   git push origin ${plan.branch}`,
+    `   pan task push ${plan.issueId}`,
     '   ```',
     ...openRequestLines(plan, issueReference),
     `8. Print the ${request} URL as your final message, then stop. The ${request} is the completion handoff; do not send a Flywheel message.`,

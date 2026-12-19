@@ -168,6 +168,7 @@ export async function ensureHerdrConfig(deps: EnsureHerdrConfigDeps): Promise<En
   if (plan.kind === 'refused') {
     if (plan.parseError === undefined) throw new HerdrConfigEditError(path, plan.reason, plan.hint);
     // Overdeck's parser could not read the file: let herdr say whether it is broken.
+    // git-config-write-ok: herdr's own config verb, not git
     const check = await exec(deps.binary, ['config', 'check']).catch(() => null);
     if (check && check.exitCode !== 0) {
       throw new HerdrConfigEditError(
@@ -192,6 +193,7 @@ export async function ensureHerdrConfig(deps: EnsureHerdrConfigDeps): Promise<En
   const mode = previous === null ? null : await (deps.fileMode ?? defaultFileMode)(target);
   await writeAtomically(target, next, mode, deps);
 
+  // git-config-write-ok: herdr's own config verb, not git
   const check = await exec(deps.binary, ['config', 'check']).catch((error: unknown) => ({
     stdout: '',
     stderr: error instanceof Error ? error.message : String(error),

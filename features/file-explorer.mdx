@@ -25,6 +25,10 @@ A conversation that runs on another machine, or in a folder outside every projec
 
 To open a file or folder here from a terminal or from your file manager's right-click menu, use `pan open <path>`. See [Open in Overdeck](/features/open-in-overdeck).
 
+### Read-only targets
+
+A project's registered secondary target (`pan project add-target`) or an active `--target-path` scratch workspace outside the project's own folder opens in the dock under the header "Folder **\<name\>** · read-only" (PAN-6653). There is no **New file**, **New folder**, rename, duplicate, delete, or git Stage/Unstage/Discard — the folder is for reading and searching only, never for edits through Overdeck. A file opened from it loads in the code editor with editing disabled. See [Targeting a directory](https://github.com/eltmon/overdeck/blob/main/docs/WORKSPACES-AND-PROJECTS.md#targeting-a-directory) for how a target is registered.
+
 ## The tree
 
 Folders load when you expand them, so a large repository opens quickly. Each file shows its type, folders show a chevron, and indent guides mark the depth. Git-ignored files are hidden until you turn them on.
@@ -84,9 +88,13 @@ The **Live** tab shows the conversations you popped into the dock, with needs-yo
 
 A file opens in a Monaco code pane. Your edits save automatically one second after you stop typing and when the editor loses focus, and `Ctrl/Cmd+S` saves at once. A single click on a file opens a preview tab, shown in italics, that the next single click replaces; a double click pins the tab.
 
-The header shows where the file lives as a breadcrumb: the project or workspace name, then each folder, then the file name. **File / Changes** switches between the file and the **Changes** view, which compares your file with the last commit. **Reveal in files** (the target icon) opens the dock's Files tab with the file selected. `Alt+Z` toggles word wrap, and a Markdown file has a **Preview** tab; see [Markdown preview](#markdown-preview).
+The header shows where the file lives as a breadcrumb: the project or workspace name, then each folder, then the file name. **File / Changes** switches between the file and the **Changes** view, which compares your file with the last commit. **Copy link** (the link icon) copies the file's [portable link](/features/open-in-overdeck#portable-links), which opens the same file in each reader's own Overdeck; when the plain editor is showing, the link includes the line the cursor is on. **Reveal in files** (the target icon) opens the dock's Files tab with the file selected. `Alt+Z` toggles word wrap, and a Markdown file has a **Preview** tab; see [Markdown preview](#markdown-preview).
 
 When a conversation is open beside the file, a blue bar in the margin marks each line that conversation changed, whether it committed the change or not. Lines another session wrote in the same file get no bar. The marks follow the conversation's changes as it works.
+
+### Commit tabs
+
+[View at `<ref>`](/features/open-in-overdeck#portable-links) opens a commit tab: a read-only view of one file as it was at a full commit id, its header reading `At <short> · read-only` instead of the usual **File / Changes** and **Edit / Preview** switches. It is a separate tab from the file's normal, editable tab — opening both shows the same file twice, one pinned to the commit, the other to the working copy — and it never gets a dirty dot, a Changes view, an editor bar, or a draft: it has nothing to save. If the checkout doesn't have the linked commit, it shows "This checkout doesn't have commit `<short>`."; if the file didn't exist there yet, "`<path>` doesn't exist at `<short>`."
 
 ## Markdown preview
 

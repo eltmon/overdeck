@@ -6,11 +6,19 @@
  * compose project whose service is wakeable. `pin` writes
  * `<workspace>/.overdeck/stack-pin.json`, which holds both the idle stop and
  * the memory reclaim off the workspace; `unpin` removes it.
+ *
+ * PAN-6752 FR-10: when `up` starts nothing because a full bridge pool brought
+ * the stack down (`stack.evicted`), it says so and names `pan workspace rebuild`.
  */
 import chalk from 'chalk';
 import { existsSync } from 'node:fs';
 import ora from 'ora';
 
+import {
+  isHousekeepingEntry,
+  type PipelineJournalEntry,
+  readPipelineJournal,
+} from '../../lib/cloister/pipeline-journal.js';
 import { tryComposeProjectNameForWorkspace } from '../../lib/workspace/stack-health.js';
 import {
   removeStackPin,
@@ -37,6 +45,7 @@ export interface WorkspaceStackCliDeps {
   listContainers: () => Promise<ComposeContainer[] | null>;
   composeProjectFor: (workspacePath: string, issueId: string) => string | null;
   wakeableServices: (issueId: string) => ReadonlySet<string>;
+  readJournal: (workspacePath: string) => PipelineJournalEntry[];
   spinner: (text: string) => Spinner;
   log: (line: string) => void;
   exit: (code: number) => Promise<never>;
@@ -53,6 +62,7 @@ function resolveDeps(deps: Partial<WorkspaceStackCliDeps> = {}): WorkspaceStackC
     listContainers: deps.listContainers ?? (() => listComposeContainers({ all: true })),
     composeProjectFor: deps.composeProjectFor ?? tryComposeProjectNameForWorkspace,
     wakeableServices: deps.wakeableServices ?? wakeableServicesForIssue,
+    readJournal: deps.readJournal ?? ((workspacePath) => readPipelineJournal(workspacePath)),
     spinner: deps.spinner ?? ((text) => ora(text).start()),
     log: deps.log ?? ((line) => console.log(line)),
     exit: deps.exit ?? ((code) => exitCli(code)),
@@ -67,6 +77,14 @@ async function existingWorkspace(d: WorkspaceStackCliDeps, issue: string): Promi
   d.log(chalk.red(workspacePath ? `No workspace for ${issue} at ${workspacePath}` : `No workspace for ${issue}`));
   await d.exit(1);
   return null;
+}
+
+/** FR-10: the eviction notice when the newest `stack.*` entry is `stack.evicted`, else null. */
+function evictedNotice(d: WorkspaceStackCliDeps, issue: string, workspacePath: string): string | null {
+  const newest = d.readJournal(workspacePath).filter(isHousekeepingEntry).at(-1);
+  if (newest?.type !== 'stack.evicted') return null;
+  const forIssue = typeof newest.data?.forIssue === 'string' ? newest.data.forIssue : 'another workspace';
+  return `${issue}'s stack was brought down at ${newest.at} to free a Docker network for ${forIssue}. Run pan workspace rebuild ${issue} to recreate it.`;
 }
 
 export async function workspaceUpCommand(
@@ -97,7 +115,8 @@ export async function workspaceUpCommand(
   const alreadyRunning = result.alreadyRunning.filter((name) => !started.includes(name));
   spinner.stop();
   if (started.length === 0) {
-    d.log(`Nothing to start for ${issue}`);
+    const notice = alreadyRunning.length === 0 ? evictedNotice(d, issue, workspacePath) : null;
+    d.log(notice ? chalk.yellow(notice) : `Nothing to start for ${issue}`);
   } else {
     d.log(chalk.green(`Started: ${started.join(', ')}`));
   }

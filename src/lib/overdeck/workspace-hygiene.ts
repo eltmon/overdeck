@@ -11,6 +11,7 @@ import { HttpServerResponse } from 'effect/unstable/http';
 import { jsonResponse } from '../../dashboard/server/http-helpers.js';
 import { saveAgentStateAndEmitEvent } from '../../dashboard/server/services/agent-projection.js';
 import { getSharedIssueService } from '../../dashboard/server/services/issue-service-singleton.js';
+import { deleteLocalBranch } from '../git/branch-delete.js';
 import { parseIssueId } from '../issue-id.js';
 import { operatorInterventionEvent } from '../operator-interventions.js';
 import { getAgentState } from '../agents.js';
@@ -132,10 +133,12 @@ export async function cleanupWorkspaceForIssue(rawId: string, eventStore: EventS
     }
 
     const branchName = `feature/${issueLower}`;
+    // PAN-6734: deleteLocalBranch, since `git branch -D` replaces the shared config file.
     try {
-      await execAsync(`git branch -D "${branchName}" 2>/dev/null || true`, { cwd: projectRoot, encoding: 'utf-8' });
-      cleanupLog.push(`Deleted local branch: ${branchName}`);
-    } catch { /* Branch might not exist */ }
+      if ((await deleteLocalBranch(projectRoot, branchName, { force: true })) === 'deleted') {
+        cleanupLog.push(`Deleted local branch: ${branchName}`);
+      }
+    } catch { /* Git unavailable */ }
   }
 
   const agentDir = join(homedir(), '.overdeck', 'agents', `agent-${issueLower}`);

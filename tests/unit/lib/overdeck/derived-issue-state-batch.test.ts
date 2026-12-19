@@ -65,6 +65,9 @@ vi.mock('../../../../src/lib/overdeck/pr-cache-policy.js', async (importOriginal
   return { ...actual, shouldListPullRequests: async () => true };
 });
 
+// The repository a listing names is covered in pr-listing-repo.test.ts (PAN-6813).
+vi.mock('../../../../src/lib/overdeck/github-listing-repos.js', () => ({ gitHubRepoForListing: async () => null }));
+
 // PAN-5279: the single-issue loader's default forge read, fed from the same rows
 // a batch test passes to `listPullRequests`.
 const prListing = vi.hoisted(() => ({ rows: [] as unknown[] }));

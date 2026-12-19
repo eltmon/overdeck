@@ -40,6 +40,7 @@ import { removeAgent } from '../../lib/agents/removal.js';
 import { ensureSwarmForeman } from '../../lib/cloister/swarm-foreman.js';
 import { resolveSlotWorkspaceWorktrees, type SlotWorkspaceWorktrees } from '../../lib/project-repos.js';
 import { removeWorkspaceDirectory } from '../../lib/workspace-manager/remove-directory.js';
+import { deleteLocalBranch, type BranchDeleteOutcome } from '../../lib/git/branch-delete.js';
 import { workspaceNeedsSetup } from '../../lib/workspace-manager/setup-marker.js';
 import { isRegisteredWorktree } from '../../lib/cloister/deacon-swarm-gc.js';
 import {
@@ -485,6 +486,8 @@ export interface SwarmResetOptions {
 export interface SwarmResetCommandDeps extends SwarmStopCommandDeps {
   resolveProjectFromIssueSync: (issueId: string) => ResolvedProjectLike | null;
   runGitCommand: (command: string, cwd: string) => Promise<unknown>;
+  /** PAN-6734: force-delete a local branch without replacing the repository's config file. */
+  deleteLocalBranch: (repo: string, branch: string) => Promise<BranchDeleteOutcome>;
   clearAllSlotAssignments: typeof clearAllSlotAssignments;
   clearSupersededSwarmAttempts: typeof clearSupersededSwarmAttempts;
   clearFailedMergeBlock: typeof clearFailedMergeBlock;
@@ -499,6 +502,7 @@ const defaultResetDeps: SwarmResetCommandDeps = {
   ...defaultStopDeps,
   resolveProjectFromIssueSync,
   runGitCommand: (command, cwd) => execAsync(command, { cwd }),
+  deleteLocalBranch: (repo, branch) => deleteLocalBranch(repo, branch, { force: true }),
   clearAllSlotAssignments,
   clearSupersededSwarmAttempts,
   clearFailedMergeBlock,
@@ -666,7 +670,7 @@ export async function swarmResetCommand(
           `Nested worktree ${worktree.dir} is no longer registered in ${worktree.parentRepo} — already removed.`,
         ));
       }
-      await deps.runGitCommand(`git branch -D ${JSON.stringify(branch)}`, worktree.parentRepo).catch(() => undefined);
+      await deps.deleteLocalBranch(worktree.parentRepo, branch).catch(() => undefined);
     }
     // PAN-3717: slot directories can contain root-owned artifacts created by
     // the workspace container (e.g. `.pnpm-store`), so removal goes through
@@ -686,7 +690,9 @@ export async function swarmResetCommand(
     }
   }
   for (const { branch } of branches) {
-    await deps.runGitCommand(`git branch -D ${JSON.stringify(branch)}`, workspacePath);
+    // Like `git branch -D`: a branch still checked out (or already gone) fails the reset.
+    const outcome = await deps.deleteLocalBranch(workspacePath, branch);
+    if (outcome !== 'deleted') throw new Error(`could not delete ${branch}: ${outcome}`);
   }
 
   await deps.clearAllSlotAssignments(workspacePath, issue);

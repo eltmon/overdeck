@@ -1,5 +1,5 @@
 import { isHarnessNativeTarget } from '../context-layers/native-instructions.js';
-import { chmodSync, existsSync, mkdirSync, writeFileSync, readFileSync, readdirSync, symlinkSync, realpathSync, rmSync, unlinkSync } from 'fs';
+import { chmodSync, existsSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, unlinkSync } from 'fs';
 import { join, dirname, basename, resolve } from 'path';
 import { homedir } from 'os';
 import { exec } from 'child_process';
@@ -21,8 +21,9 @@ import {
   PAN_SESSIONS_FILENAME,
 } from '../pan-dir/index.js';
 import { copyOverdeckSettingsToWorkspace, ensurePanGitignore } from './migration.js';
-import { ensurePolyrepoWorkspaceGitignore, commitPolyrepoWorkspaceGitignoreAsync } from './polyrepo-gitignore.js';
+import { ensurePolyrepoWorkspaceGitignore, commitPolyrepoWorkspaceGitignoreAsync, initPolyrepoWorkspaceGitAsync } from './polyrepo-gitignore.js';
 export { ensurePolyrepoWorkspaceGitignore, commitPolyrepoWorkspaceGitignoreAsync } from './polyrepo-gitignore.js';
+import { createPolyrepoMembers } from './polyrepo-members.js';
 import { ensureWorkspaceSyncExclude } from './sync-exclude.js';
 import {
   assignPort,
@@ -44,6 +45,7 @@ import {
   isWorkspaceSetupIncomplete,
   markWorkspaceSetupIncomplete,
 } from './setup-marker.js';
+import { recordWorkspaceSetupFiles } from '../workspaces/overdeck-written-paths.js';
 import { getProjectByPath, getWorkspaceForIssue } from '../workspaces/resolver.js';
 import { createWorkspace as createWorkspaceRow, deleteWorkspace, upsertProjectFromConfig } from '../workspaces/writer.js';
 import { listProjectsSync } from '../projects.js';
@@ -219,14 +221,15 @@ async function createWorkspaceHoldingReservation(
   progress('Creating git worktree', `feature/${featureName}`);
 
   // Handle polyrepo vs monorepo
-  if (resumingSetup) {
-    // The worktree (every polyrepo sub-repo included) was created by the run
-    // that wrote the marker; only the setup below is re-run.
-  } else if (workspaceConfig.type === 'polyrepo' && workspaceConfig.repos) {
+  if (workspaceConfig.type === 'polyrepo' && workspaceConfig.repos) {
     // Polyrepo workspaces need a root container for child repo worktrees and
     // symlinks. Monorepo worktrees must let git create the target directory.
-    mkdirSync(workspacePath, { recursive: true });
-    result.steps.push('Created workspace directory');
+    // On a resumed create the wrapper directory (and some members) already
+    // exist from the earlier run that wrote the marker.
+    if (!resumingSetup) {
+      mkdirSync(workspacePath, { recursive: true });
+      result.steps.push('Created workspace directory');
+    }
     // Review fix (cycle 4): mark preservation as soon as the polyrepo
     // container directory exists, not only after every sub-repo succeeds.
     // If repo A's worktree (or a symlink) is created before repo B fails,
@@ -235,43 +238,26 @@ async function createWorkspaceHoldingReservation(
     // exists on disk at this path regardless of how many repos ultimately
     // succeed, so compensation must never delete the row for it.
     worktreeCreated = true;
+    // PAN-6135: mark the wrapper unfinished before creating any member, so a
+    // retry after a mid-loop failure (even one on the very first member)
+    // resumes member creation instead of a caller reading the unmarked
+    // wrapper as a finished workspace.
+    markWorkspaceSetupIncomplete(workspacePath);
 
-    // Determine which repos to create: in progressive mode, only always_include repos
-    const reposToCreate = workspaceConfig.progressive && workspaceConfig.always_include
-      ? workspaceConfig.repos.filter(r => workspaceConfig.always_include!.includes(r.name))
-      : workspaceConfig.repos;
-
-    // Create worktrees/symlinks for each repo
-    for (const repo of reposToCreate) {
-      const rawRepoPath = join(projectConfig.path, repo.path);
-      const repoPath = existsSync(rawRepoPath) ? realpathSync(rawRepoPath) : rawRepoPath;
-      const targetPath = join(workspacePath, repo.name);
-
-      if (repo.link_type === 'symlink') {
-        // Symlink for meta/docs repos - no git worktree, no feature branch
-        try {
-          symlinkSync(repoPath, targetPath);
-          result.steps.push(`Created symlink for ${repo.name} (readonly, no feature branch)`);
-        } catch (symlinkErr: any) {
-          result.errors.push(`${repo.name}: ${symlinkErr.message}`);
-          result.success = false;
-        }
-      } else {
-        // Worktree for regular repos
-        const branchPrefix = repo.branch_prefix || 'feature/';
-        const branchName = `${branchPrefix}${featureName}`;
-        // Per-repo default_branch overrides workspace-level, falls back to 'main'
-        const defaultBranch = repo.default_branch || workspaceConfig.default_branch || 'main';
-
-        const worktreeResult = await createWorktree(repoPath, targetPath, branchName, defaultBranch);
-        if (worktreeResult.success) {
-          result.steps.push(`Created worktree for ${repo.name}: ${branchName} (from ${defaultBranch})`);
-        } else {
-          result.errors.push(`${repo.name}: ${worktreeResult.message}`);
-          result.success = false; // Fail the entire workspace creation if any worktree fails
-        }
-      }
+    const memberResult = await createPolyrepoMembers({
+      projectPath: projectConfig.path,
+      workspacePath,
+      workspaceConfig,
+      featureName,
+    });
+    result.steps.push(...memberResult.steps);
+    if (memberResult.errors.length > 0) {
+      result.errors.push(...memberResult.errors);
+      result.success = false; // Fail the entire workspace creation if any member fails
     }
+  } else if (resumingSetup) {
+    // Monorepo: the single worktree was created by the run that wrote the
+    // marker; only the setup below is re-run.
   } else {
     // Monorepo: create single worktree
     const branchName = `feature/${featureName}`;
@@ -300,6 +286,18 @@ async function createWorkspaceHoldingReservation(
   markWorkspaceSetupIncomplete(workspacePath);
 
   if (workspaceConfig.type === 'polyrepo' && workspaceConfig.repos) {
+    // PAN-6735: the wrapper is a repository before any launch, so the sandbox write-denies its git
+    // dir. Without it an isolated agent could create the wrapper's .git, which host git then reads,
+    // so a failure is fatal; the setup-incomplete marker stays and a retry resumes (PAN-4171).
+    try {
+      const initMessage = await initPolyrepoWorkspaceGitAsync(workspacePath);
+      if (initMessage) result.steps.push(initMessage);
+    } catch (initErr: any) {
+      result.errors.push(`Could not initialise the polyrepo workspace git repository: ${initErr.message}`);
+      result.success = false;
+      progress('Creating git worktree', 'Polyrepo workspace git init failed', 'error');
+      return result;
+    }
     // PAN-2386: polyrepo scaffold workspaces are separate git repos that check out
     // sub-repos as sibling directories. Without a workspace-level .gitignore, those
     // sub-repo directories show as untracked and block agent auto-start. Write a
@@ -588,6 +586,14 @@ async function createWorkspaceHoldingReservation(
     const envContent = replacePlaceholders(workspaceConfig.env.template, placeholders);
     writeWorkspaceEnvFile(workspacePath, envContent);
     result.steps.push('Created .env file');
+  }
+
+  // PAN-6006: the closed-issue reaper treats what the template and `.env`
+  // steps wrote as regenerable only while each file keeps this hash.
+  try {
+    await recordWorkspaceSetupFiles(workspacePath, projectConfig.path, workspaceConfig);
+  } catch (err) {
+    result.errors.push(`Failed to record the files setup wrote: ${err instanceof Error ? err.message : String(err)}`);
   }
 
   // Render the workspace's `.devcontainer/` from the project's compose

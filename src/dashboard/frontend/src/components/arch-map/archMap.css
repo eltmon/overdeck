@@ -1,0 +1,54 @@
+/* Architecture map tab (PAN-6725). D-7 colours: made = --success, in progress = --info,
+   proposed = dashed neutral outline, untouched = neutral. Scoped to .arch-map-root. */
+.arch-map-root .react-flow { background: transparent; }
+.arch-map-root .react-flow__node-archGroup { pointer-events: none; }
+.arch-map-root .arch-map-handle { opacity: 0; pointer-events: none; }
+.arch-map-root .react-flow__controls-button { background: var(--card) !important; border-color: var(--border) !important; color: var(--foreground) !important; }
+.arch-map-root .react-flow__controls-button svg { fill: var(--foreground) !important; }
+
+.arch-map-root .arch-map-region {
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) + 4px);
+  background: color-mix(in srgb, var(--card) 55%, transparent);
+  /* No position here: this class sits on reactflow's node wrapper, which must stay absolute. */
+}
+.arch-map-root .arch-map-eyebrow {
+  font-family: var(--font-mono); font-size: 11px; font-weight: 500; letter-spacing: 0.12em;
+  text-transform: uppercase; color: var(--muted-foreground);
+}
+.arch-map-root .arch-map-region .arch-map-eyebrow { position: absolute; top: 8px; left: 12px; }
+
+.arch-map-root .arch-map-box {
+  box-sizing: border-box;
+  display: flex; flex-direction: column; justify-content: center; gap: 1px;
+  padding: 8px 12px; text-align: left; cursor: pointer;
+  border-radius: var(--radius);
+  background: var(--background);
+  border: 1px solid var(--border);
+  color: var(--foreground);
+}
+.arch-map-root .arch-map-box:hover { border-color: var(--muted-foreground); }
+.arch-map-root .arch-map-box .arch-map-eyebrow { font-size: 10px; }
+.arch-map-root .arch-map-box-label { font-weight: 500; font-size: 13px; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.arch-map-root .arch-map-box-counts { font-family: var(--font-mono); font-size: 10.5px; line-height: 1.45; color: var(--muted-foreground); }
+
+.arch-map-root [data-state='made'].arch-map-state {
+  background: color-mix(in srgb, var(--success) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--success) 32%, transparent);
+  box-shadow: inset 3px 0 0 var(--success);
+}
+.arch-map-root [data-state='in_progress'].arch-map-state {
+  background: color-mix(in srgb, var(--info) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--info) 32%, transparent);
+  box-shadow: inset 3px 0 0 var(--info);
+}
+.arch-map-root [data-state='proposed'].arch-map-state {
+  background: transparent;
+  border: 1.5px dashed var(--muted-foreground);
+}
+.arch-map-root [data-state='untouched'].arch-map-state { border: 1px solid var(--border); }
+.arch-map-root [data-state='untouched'] .arch-map-box-label { color: var(--muted-foreground); }
+.arch-map-root .arch-map-box[data-selected='true'] { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+.arch-map-root .arch-map-swatch { display: inline-block; width: 14px; height: 10px; border-radius: 2px; vertical-align: -1px; }

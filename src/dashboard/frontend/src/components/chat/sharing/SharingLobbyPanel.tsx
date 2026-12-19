@@ -29,12 +29,16 @@ export interface LobbyRosterProps {
   canAct: boolean;
   disabled: boolean;
   onCommand: (command: ShareCommand) => void;
+  /** False hides Admit as contributor and Grant/Remove contributor (a timelapse share, PAN-6708). Default true. */
+  allowContributors?: boolean;
 }
 
 export interface SharingLobbyPanelProps {
   share: ShareView;
   onCommand: (command: ShareCommand) => void;
   pending?: boolean;
+  /** False hides the contributor actions (a timelapse share takes no prompts, PAN-6708). Default true. */
+  allowContributors?: boolean;
 }
 
 const NEUTRAL_BUTTON =
@@ -72,7 +76,16 @@ function Section({ title, count, children }: { title: string; count: number; chi
   );
 }
 
-export function LobbyRoster({ people, blocked, controllerGithubId, selfGithubId, canAct, disabled, onCommand }: LobbyRosterProps) {
+export function LobbyRoster({
+  people,
+  blocked,
+  controllerGithubId,
+  selfGithubId,
+  canAct,
+  disabled,
+  onCommand,
+  allowContributors = true,
+}: LobbyRosterProps) {
   const action = (label: string, ariaLabel: string, command: ShareCommand, destructive = false) => (
     <button
       type="button"
@@ -105,7 +118,8 @@ export function LobbyRoster({ people, blocked, controllerGithubId, selfGithubId,
             {acts(p) && (
               <>
                 {action('Admit', `Admit @${p.login}`, { type: 'admit', githubId: p.githubId })}
-                {action('Admit as contributor', `Admit @${p.login} as contributor`, { type: 'admit', githubId: p.githubId, contributor: true })}
+                {allowContributors &&
+                  action('Admit as contributor', `Admit @${p.login} as contributor`, { type: 'admit', githubId: p.githubId, contributor: true })}
                 {action('Revoke', `Revoke @${p.login}`, { type: 'revoke', githubId: p.githubId }, true)}
               </>
             )}
@@ -117,7 +131,7 @@ export function LobbyRoster({ people, blocked, controllerGithubId, selfGithubId,
           <Person key={p.githubId} identity={p} markers={admittedMarkers(p)}>
             {acts(p) && (
               <>
-                {p.contributor
+                {!allowContributors ? null : p.contributor
                   ? action('Remove contributor', `Remove contributor from @${p.login}`, { type: 'set-contributor', githubId: p.githubId, contributor: false })
                   : action('Grant contributor', `Grant contributor to @${p.login}`, { type: 'set-contributor', githubId: p.githubId, contributor: true })}
                 {action('Hand control', `Hand control to @${p.login}`, { type: 'set-controller', githubId: p.githubId })}
@@ -141,7 +155,7 @@ export function LobbyRoster({ people, blocked, controllerGithubId, selfGithubId,
   );
 }
 
-export function SharingLobbyPanel({ share, onCommand, pending = false }: SharingLobbyPanelProps) {
+export function SharingLobbyPanel({ share, onCommand, pending = false, allowContributors = true }: SharingLobbyPanelProps) {
   const disabled = share.connection !== 'connected' || pending;
   const snapshot = share.snapshot;
 
@@ -196,6 +210,7 @@ export function SharingLobbyPanel({ share, onCommand, pending = false }: Sharing
           canAct={ownerControls}
           disabled={disabled}
           onCommand={onCommand}
+          allowContributors={allowContributors}
         />
       )}
     </div>

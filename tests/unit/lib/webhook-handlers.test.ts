@@ -72,6 +72,7 @@ vi.mock('../../../src/lib/cloister/merge-agent.js', () => ({
 }));
 
 vi.mock('../../../src/lib/projects.js', () => ({
+  listProjectsAsync: async () => [],
   resolveProjectFromIssueSync: () => ({ projectKey: 'test-project', projectPath: '/tmp/test-project' }),
   listProjectsSync: () => [{
     key: 'test-project',

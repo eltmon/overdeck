@@ -150,7 +150,8 @@ it on GitHub. Three pieces let it merge without a hand-written approval:
 
 1. **Expedited review.** On each 60-second UAT-train tick,
    `runStrikeReviewTick` (`src/dashboard/server/services/strike-review.ts`)
-   lists the open strike PRs of every GitHub project and starts one
+   lists the open strike PRs of every single-repo GitHub project (a polyrepo
+   project is skipped: strikes are single-repo, PAN-5791) and starts one
    quick-mode review (a single reviewer, no convoy) for each PR that is not a
    draft, has green checks, does not conflict with its base and has no review
    at its current head. It starts at most two reviews per tick, oldest PR
@@ -281,6 +282,13 @@ bypasses it.
    `Review not started (dashboard unreachable): run pan review request <id>`
    and `pan done` still exits 0 — the PR and the tracker are already updated,
    so re-running `pan done` is never the fix.
+   When the rebase conflicts only in `.pan/` files, `pan done` resolves them
+   itself: the feature commit's edit or deletion wins, except under
+   `.pan/orders/`, `.pan/notes/`, `.pan/backlog/`, `.pan/flywheel/`,
+   `.pan/skill-overrides/` and `.pan/parked.md`, which are committed on the
+   target branch and keep its copy (PAN-6007). `pan sync-main` differs: it
+   takes the target's copy of `.pan/specs/` and `.pan/continues/`, and a later
+   `pan done` rebase that replays the same commit keeps the feature's copy.
 2. **A PR opened or readied by hand gets the same pipeline.** The GitHub
    webhook handler starts it on `opened` and `ready_for_review` when the PR is
    not a draft, the repository is tracked and the head branch maps to an issue
@@ -323,7 +331,12 @@ bypasses it.
    passing UAT, at that head or a newer one, restores readiness. Verdict
    markers in PR comments (review approval, UAT pass or fail) count only
    from the repository's owners, members and collaborators, or from
-   Overdeck's own posting identity; anyone else's are ignored.
+   Overdeck's own posting identity; anyone else's are ignored. When a read
+   of that identity fails (the comment author's account type, the `gh`
+   user, or the GitHub App's bot login) and a marker the open PR's verdict
+   depends on hinges on it, the PR facts carry an `error` instead of reading
+   the marker as untrusted, so the merge gate and the ready set hold on an
+   unknown verdict rather than read it as "not approved" (PAN-6710).
 4. **Human clicks the dashboard Merge button** (or `gh pr merge`), or the
    auto-merge executor merges a scheduled entry. Both go through
    `triggerMerge`, which re-reads readiness from the merge gate alone and
@@ -682,6 +695,9 @@ the same PR head (`latestAutoMergeAllowsSchedule`):
 - A merge call made while a merge of the same issue is already running is
   `deferred`: the row goes back to `pending` and is retried, because this call
   ran nothing.
+  `triggerMerge` claims the issue before its first await (PAN-5917), so this
+  also holds for calls that overlap before either one takes the project's
+  merge slot: the queue, the Merge button and the executor run one merge.
 
 ### Ending a merge run (PAN-5774)
 
@@ -707,8 +723,9 @@ the merge on:
   that a sync just pushed), the queue re-reads the merge gate, uncached,
   every 10 seconds for up to 15 minutes. The entry holds no merge slot while
   the queue waits, and another advance of the same project only removes its
-  completed entry. A wait that runs out drops the entry with the 15-minute
-  bound in the reason.
+  completed entry. A failed forge read during the wait does not end it
+  (PAN-5915). A wait that runs out drops the entry with the 15-minute
+  bound in the reason, and names the read error if the last read failed.
 - **The auto-merge executor, for an automatic merge.** The run is `queued`
   with the step it reached, never step `queued`. This applies to a retryable
   stop (a missing workspace, an unreadable start check, a verification
@@ -741,7 +758,9 @@ prove approval at the head are read only for a green, mergeable PR.
 Merges are serialized per project. A Merge clicked while another merge holds
 the project's slot is queued, and when a merge finishes the queue advances
 (`advanceMergeQueue` in `routes/workspaces/merge-strike.ts`): it drops every
-entry that cannot start and triggers the first one that can. Every entry
+entry that cannot start and triggers the first one that can. Only one walk
+runs per project: an advance that arrives during a walk only removes its
+completed entry, and the walk goes on with the queue (PAN-5916). Every entry
 passes the same gate as a direct Merge (every condition in Flow step 3) and
 merges its feature PR (#4016). The queue once landed
 an entry's `strike/<issue>` branch instead whenever one existed, without that
@@ -782,6 +801,14 @@ refresher runs only in the primary dashboard process, and it tries each
 issue head at most once per refresh window, so a failing forge read is not
 retried every tick.
 
+For a polyrepo project, a GitHub member PR's answer is read from that PR
+by its own URL (`evaluateMemberPrApprovalAtHead` in `merge-gate.ts`),
+because the one-PR gate (`evaluateIssueMergeGate`) finds an issue's PR only
+through the project's single GitHub repo, never a member repo. Approval
+answers are kept per PR, so one issue's member PRs each keep their own
+(PAN-5794). Derived state starts reading a GitHub member head once
+[#5791](https://github.com/eltmon/overdeck/issues/5791) lands.
+
 **GitLab and polyrepo projects (PAN-3657).** The merge train's ready set
 reads every forge the project uses (`src/lib/overdeck/ready-set.ts`). A GitLab
 MR is ready when its own facts show a named approver, a green pipeline and
@@ -813,6 +840,31 @@ at least one repository has positive merged-artifact evidence — an
 all-change-free result is not proof a merge occurred. There is no inferred
 ancestor-of-main or diff fallback; both were sources of "the oracles
 disagree" bugs (PAN-1024, May 2026).
+
+When a repository's source branch is gone from origin (a forge that deletes
+the branch on merge), `assessRepoMergeCompleteness` in
+`src/lib/cloister/merge-completeness.ts` asks the forge for a merged PR/MR
+(PAN-5964). With a stored PR/MR link it asks for that PR/MR. With no stored
+link it can ask only by branch name, and a reopened issue uses the same branch
+name again, so the answer may be a PR/MR an earlier round merged. On that path
+the repository's reviewed head, from the server's review record
+(`reviewedHeadsForMerge`), must be an ancestor of the merged PR/MR's head
+(`git merge-base --is-ancestor <reviewedHead> <mergedHead>` in the repository,
+PAN-5994). The head need not equal the reviewed head: the merge door merges
+the target into each member and pushes before it merges, so the merged head is
+often the door's merge commit on top of the reviewed head.
+
+- The reviewed head is an ancestor: the repository is `merged`.
+- It is not an ancestor: the PR/MR is an earlier merge and does not count. The
+  repository reads `no-changes`, as it does when the forge finds no merged
+  PR/MR for a missing branch.
+- Git cannot compare the two commits, even after one `git fetch origin
+  <mergedHead>`, or the forge reports no head for the PR/MR: the repository is
+  `unverifiable`, never `merged`.
+- The server recorded no proven reviewed head for the repository (a
+  single-repository issue, an approval made before PAN-5786, a merge made
+  outside the door): there is nothing to compare, and the PR/MR counts as
+  before.
 
 A repeated Merge click re-reads the merge set from the forge before acting.
 Repositories the forge already reports merged or skipped are excluded from
@@ -975,6 +1027,13 @@ For each live work or planning agent whose PR merged after the agent started or
 last resumed, it runs the handoff again. An agent started after the merge (a
 reopened issue) is left alone.
 
+An issue tracked outside GitHub has no webhook to report a hand merge, so the
+dashboard also runs the
+[out-of-band merge sweep](PIPELINE-GATES.md#out-of-band-merge-sweep-pan-5967)
+every 5 minutes (PAN-5967). For each such issue whose journal reached review
+and has no `merge.completed`, it asks the merge oracle and runs the handoff on a
+confirmed merge.
+
 A merged **strike** also cleans up after itself (PAN-3981). When the
 `pull_request` webhook reports a `strike/<issue>` PR merged, it runs
 `finishStrike`
@@ -998,6 +1057,16 @@ Docker cleanup happens at merge time because orphaned networks from merged
 workspaces accumulate and eventually block new workspace creation ("all
 predefined address pools have been fully subnetted" — Docker's default pool
 supports ~31 bridge networks). NEVER remove this cleanup step.
+
+The daemon can refuse below that count: Docker skips pool subnets that overlap
+host routes, so on the dev host it refused at 30 bridges (PAN-6752). A refused
+rebuild records the bridge count in
+`~/.overdeck/cache/docker-bridge-pool-refusal.json`, and the bridge-pool patrol
+and `pan doctor` then use that count as the limit while the record is valid:
+younger than 7 days, taken under the same daemon.json pools, and not
+contradicted by a higher bridge count (the patrol deletes it then). The refused
+rebuild also brings down one stopped workspace stack to free a network; see
+[Freeing a network for a new stack](WORKSPACES-AND-PROJECTS.md#freeing-a-network-for-a-new-stack-pan-6752).
 
 An Overdeck workspace stack creates one bridge network (`_devnet`); before
 PAN-4663 the template's `init-perms` service also created an empty `_default`
@@ -1030,7 +1099,8 @@ directory does not exist, and no agent is active on the issue. Attachment is
 re-checked immediately before each removal.
 
 The durable, verified teardown owner is **close-out**: `pan close <id>` /
-dashboard Close Out stops and removes the remaining workspace Docker stack,
+dashboard Close Out (or, when `close_out.auto` is on, the deacon's automatic
+close-out once the delay has passed; see "Close-out settings") stops and removes the remaining workspace Docker stack,
 verifies the network is gone, completes the xBRIEF, archives planning
 artifacts, and closes the tracker issue per `close_out` config. It then
 archives the issue's Claude Code Flywheel handoff successors whose last turn ended
@@ -1188,11 +1258,27 @@ given and never materializes the rest of the config into the file. Four keys:
   installs.
 - `delete_feature_branch` — deletes the local and remote feature branch.
   Default `false`.
-- `auto` and `auto_delay_minutes` — **inert since PAN-3917.** Automatic
-  close-out was removed with the old `deacon.ts`; nothing in `src/` reads
-  either key. The dashboard renders both controls disabled, and the PUT
-  endpoint rejects writes to them with HTTP 400. The keys stay in
-  `CloseOutConfig` only so existing `cloister.toml` files keep parsing.
+- `auto` — automatic close-out (PAN-4547). Default `true`. The deacon's
+  automatic close-out routine (`src/lib/cloister/auto-close-out-patrol.ts`)
+  closes an open GitHub issue labelled `verifying-on-main` once every
+  Definition-of-Done row passes, with no `--accept-*` override. It skips an
+  issue with the `parked` label or an operator-paused work agent, and reads
+  the pause again just before teardown (PAN-6809). A missed
+  row leaves the issue open and posts one activity entry naming the row.
+  PAN-3917 had removed automatic close-out; this restores it.
+- `auto_delay_minutes` — how long automatic close-out waits, in whole
+  minutes from 0 to 10080 (one week). Default `60`. The wait starts at the
+  first observation of a live build that contains the merge, recorded as a
+  `close-out.deploy-observed` pipeline journal entry so a reload does not
+  restart it. When the deploy check does not apply to the project (the live
+  dashboard serves another repo), the wait starts at the merge, so the
+  close-out can come before that project deploys. A value that is not a
+  number turns automatic close-out off.
+
+The PUT endpoint takes `{ key, value }`: a boolean for the first three keys
+and a whole number for `auto_delay_minutes`; any other value is HTTP 400.
+See routine 16 in [Deacon-lite](PIPELINE-GATES.md#deacon-lite-sixteen-routines)
+for how the routine picks issues and what it posts.
 
 DoD row 9 ("Close-out teardown verified") always reports `pass` — a workspace
 or branch kept on purpose is not a miss — but its `observed` text
@@ -1219,6 +1305,32 @@ re-checks an issue it already reaped only every 6 hours (PAN-5001). The
 disk line and "Clean up now" are the backstop for when the reaper cannot run —
 for example while `deacon.globally_paused` is set (PAN-4210) or during a
 GitHub quota pause, either of which lets closed workspaces accumulate.
+
+Before the reaper removes a folder it runs `checkWorkspaceUncommittedWork`
+(`src/lib/workspaces/uncommitted-work.ts`) and keeps the folder, the branches
+and the volumes on any doubt. Besides `git status` entries, it keeps the
+workspace for what `git status` cannot show (PAN-5990, PAN-6006):
+
+- A commit the merged branch does not hold, or an operation in progress
+  (`unheld-commits.ts`). In a polyrepo wrapper, every commit, merge commit and
+  stash entry may touch only `.gitignore` and pipeline records; a merge commit
+  is judged by its diff against its first parent.
+- A known-precious gitignored file: `.env*`, a database dump, anything under
+  `.tmp/` (`ignored-work.ts`). A gitignored `.devcontainer/` is inspected too.
+- A git checkout inside a gitignored folder (`vendor/x/`,
+  `.claude/worktrees/x/`). The walk skips `node_modules/` and build and cache
+  output and is bounded at 20,000 folders and 16 levels; past a bound the
+  workspace is kept. A checkout found there has its git dir settled (PAN-6772)
+  before any git runs in it. A worktree of the project's repository is judged
+  by its commits; a separate clone is kept outright.
+- A file Overdeck wrote at setup that was edited since
+  (`overdeck-written-paths.ts`). Setup records the hash of the rendered `.env`
+  and the agent template's files in `<workspace>/.overdeck/written-files.json`
+  (`written-files-record.ts`), and the dashboard's `.env` repair refreshes its
+  entry. The record only narrows the paths the project config names; an
+  entry for any other path exempts nothing. A workspace without the record,
+  set up before PAN-6006, keeps the older rule: those paths are exempt
+  whatever they hold.
 
 When the merge-train flag (`merge_train.enabled`, falling back to the legacy
 `flywheel.merge_train_enabled`; off when neither is set; the **Merge train**

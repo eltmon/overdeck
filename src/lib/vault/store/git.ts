@@ -169,6 +169,7 @@ export async function initGitVault(url: string, cloneDir = gitVaultCloneDir()): 
     await git(cloneDir, ['add', '--', VAULT_FORMAT_MARKER_FILE]);
     await git(cloneDir, [...COMMIT_IDENTITY, 'commit', '--quiet', '-m', 'vault: init']);
     try {
+      // git-config-write-ok: the vault's private clone, not a project repository
       await git(cloneDir, ['push', '--quiet', '-u', 'origin', GIT_VAULT_BRANCH]);
     } catch (error) {
       await rm(cloneDir, { recursive: true, force: true });
@@ -309,6 +310,7 @@ export class GitVaultStore implements VaultStore {
       try {
         await git(this.cloneDir, remoteMain
           ? ['push', '--quiet', 'origin', `HEAD:${GIT_VAULT_BRANCH}`]
+          // git-config-write-ok: the vault's private clone, not a project repository
           : ['push', '--quiet', '-u', 'origin', GIT_VAULT_BRANCH]);
         return 'ok';
       } catch (error) {

@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react'
-import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
+import type { ReactElement, ReactNode } from 'react'
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
+import { render as rtlRender, screen, fireEvent, waitFor, act } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { IssueOverview } from './IssueOverview'
 import type { StageApi } from './types'
 
@@ -12,6 +13,21 @@ vi.mock('./cockpit/IssueMissionControl', () => ({
     </>
   ),
 }))
+
+// PAN-6725: the overview resolves the deck's project key through the registered-projects query.
+beforeEach(() => {
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) =>
+    String(input) === '/api/registered-projects'
+      ? Response.json([{ key: 'ovd', name: 'overdeck', path: '/p' }])
+      : new Response('not found', { status: 404 }),
+  ))
+})
+afterEach(() => vi.unstubAllGlobals())
+
+function render(ui: ReactElement) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return rtlRender(ui, { wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> })
+}
 
 function api(overrides: Partial<StageApi> = {}): StageApi {
   return {
@@ -35,6 +51,18 @@ function deferred<T>() {
 }
 
 describe('IssueOverview', () => {
+  it("opens the project's default architecture map with this issue as the input (PAN-6725 FR-9)", async () => {
+    const openPane = vi.fn()
+    render(<IssueOverview issueId="pan-2773" title="Explorer" agentId="agent-pan-2773" api={api({ openPane })} />)
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/registered-projects'))
+    await waitFor(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Architecture map' }))
+      expect(openPane).toHaveBeenCalledWith(
+        expect.objectContaining({ paneType: 'arch-map', archMapProjectKey: 'ovd', archMapName: null, archMapInputs: expect.objectContaining({ issues: ['PAN-2773'] }) }),
+      )
+    })
+  })
+
   it('opens the work dock on Files, which follows the issue tab (PAN-5289)', () => {
     const openPane = vi.fn()
     const openDock = vi.fn()

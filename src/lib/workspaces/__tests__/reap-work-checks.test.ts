@@ -11,7 +11,7 @@
  */
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -26,6 +26,9 @@ vi.mock('../../project-repos.js', () => ({
     ? [{ repoKey: 'pan-1', dir: ws, sourceBranch: 'feature/pan-1', targetBranch: 'main', isPolyrepo: false }]
     : mocks.members.map((key) => ({ repoKey: key, dir: join(ws, key), sourceBranch: 'feature/pan-1', targetBranch: 'main', isPolyrepo: true })))),
 }));
+// PAN-6772's trusted git dir is covered in tests/unit/lib/workspace-git-dir-observers.test.ts;
+// these fixtures' checkouts run plain git, as the reaper did before it.
+vi.mock('../../git/trusted-git-env.js', () => ({ registeredWorktreeGitEnv: async () => ({ ...process.env }) }));
 vi.mock('../../projects.js', () => ({
   resolveProjectFromIssueSync: vi.fn(() => (mocks.project
     ? { projectKey: 'zzq', projectName: 'zzq', projectPath: mocks.project.path }
@@ -33,7 +36,9 @@ vi.mock('../../projects.js', () => ({
   getProjectSync: vi.fn(() => (mocks.project ? { name: 'zzq', path: mocks.project.path, workspace: mocks.project.workspace } : null)),
 }));
 
+import { recordWorkspaceSetupFiles } from '../overdeck-written-paths.js';
 import { checkWorkspaceUncommittedWork } from '../uncommitted-work.js';
+import { refreshRecordedFiles } from '../written-files-record.js';
 import { ensurePolyrepoWorkspaceGitignore } from '../../workspace-manager/polyrepo-gitignore.js';
 
 const ISSUE = 'PAN-1';
@@ -153,6 +158,75 @@ describe('checkWorkspaceUncommittedWork beyond git status (PAN-5990)', () => {
       expect((await verdict(ws)).reason).toContain(`cannot tell which branch holds the commits in ${clone}`);
     });
 
+    describe('a checkout inside a gitignored folder (PAN-6006)', () => {
+      beforeEach(() => {
+        writeFileSync(join(projectPath, '.git', 'info', 'exclude'), 'vendor/\n');
+      });
+
+      it('keeps a separate clone whose own main holds an unpushed commit', async () => {
+        const clone = join(ws, 'vendor', 'x');
+        git(root, ['clone', '-q', join(root, 'origin.git'), clone]);
+        commitFile(clone, 'unpushed.ts', 'unpushed\n', 'unpushed work');
+        expect(git(ws, ['status', '--porcelain', '--untracked-files=all'])).toBe('');
+
+        expect((await verdict(ws)).reason).toContain(`cannot tell which branch holds the commits in ${clone}`);
+      });
+
+      it('keeps a clone the git-dir resolver refuses, before any git runs in it (PAN-6772)', async () => {
+        const clone = join(ws, 'vendor', 'x');
+        git(root, ['clone', '-q', join(root, 'origin.git'), clone]);
+        const resolved: string[] = [];
+
+        const result = await checkWorkspaceUncommittedWork(ws, ISSUE, async (_issueId, dir) => {
+          resolved.push(dir);
+          if (dir === clone) throw new Error('it is no worktree of a registered checkout');
+          return { ...process.env };
+        });
+
+        expect(resolved).toEqual([ws, clone]);
+        expect(result).toEqual({ clean: false, reason: `cannot check ${clone} safely: it is no worktree of a registered checkout` });
+      });
+
+      it('keeps a clone that is itself the ignored folder', async () => {
+        const clone = join(ws, 'vendor');
+        git(root, ['clone', '-q', join(root, 'origin.git'), clone]);
+        commitFile(clone, 'unpushed.ts', 'unpushed\n', 'unpushed work');
+
+        expect((await verdict(ws)).reason).toContain(`cannot tell which branch holds the commits in ${clone}`);
+      });
+
+      it('judges a worktree of the same repository by its commits', async () => {
+        const worktree = join(ws, 'vendor', 'deep', 'wt');
+        git(projectPath, ['worktree', 'add', '-q', '--detach', worktree, BRANCH]);
+        expect(await verdict(ws)).toEqual({ clean: true });
+
+        commitFile(worktree, 'lost.ts', 'lost\n', 'detached work');
+        expect((await verdict(ws)).reason).toContain(`detached HEAD in ${worktree}`);
+      });
+
+      it('finds a worktree under a gitignored .claude/worktrees/', async () => {
+        writeFileSync(join(projectPath, '.git', 'info', 'exclude'), '.claude/worktrees/\n');
+        const worktree = join(ws, '.claude', 'worktrees', 'scratch');
+        git(projectPath, ['worktree', 'add', '-q', '--detach', worktree, BRANCH]);
+        expect(await verdict(ws)).toEqual({ clean: true });
+
+        commitFile(worktree, 'lost.ts', 'lost\n', 'detached work');
+        expect((await verdict(ws)).reason).toContain(`detached HEAD in ${worktree}`);
+      });
+
+      it('does not look inside node_modules or build output', async () => {
+        git(root, ['clone', '-q', join(root, 'origin.git'), join(ws, 'node_modules', 'dep')]);
+        git(root, ['clone', '-q', join(root, 'origin.git'), join(ws, 'vendor', 'dist', 'dep')]);
+        expect(await verdict(ws)).toEqual({ clean: true });
+      });
+
+      it('keeps the workspace when an ignored folder is nested too deeply to search', async () => {
+        mkdirSync(join(ws, 'vendor', ...Array.from({ length: 18 }, (_, depth) => `d${depth}`)), { recursive: true });
+        write(join(ws, 'vendor', 'file.txt'), 'x\n');
+        expect((await verdict(ws)).reason).toContain('nested too deeply to look for git checkouts');
+      });
+    });
+
     describe('a member cloned into the workspace (its refs die with the folder)', () => {
       let member: string;
 
@@ -214,6 +288,11 @@ describe('checkWorkspaceUncommittedWork beyond git status (PAN-5990)', () => {
         expect(await verdict(wrapper)).toEqual({ clean: true });
       });
 
+      it('checks a member the wrapper ignores once, not again as an ignored nested checkout (PAN-6006)', async () => {
+        const result = await checkWorkspaceUncommittedWork(wrapper, ISSUE);
+        expect(result).toEqual({ clean: true, checked: [wrapper, join(wrapper, 'fe')] });
+      });
+
       it('keeps a commit of anything else, such as a PRD draft', async () => {
         commitFile(wrapper, '.pan/drafts/pan-1.md', '# PRD\n', 'draft');
         expect((await verdict(wrapper)).reason).toContain(`the workspace repo ${wrapper} holds 1 local commit(s)`);
@@ -223,6 +302,35 @@ describe('checkWorkspaceUncommittedWork beyond git status (PAN-5990)', () => {
         git(wrapper, ['switch', '-q', '-c', 'notes']);
         commitFile(wrapper, 'notes.md', 'notes\n', 'notes');
         git(wrapper, ['switch', '-q', 'master']);
+        expect((await verdict(wrapper)).reason).toContain('holds 1 local commit(s)');
+      });
+
+      it('keeps a stash entry that touches another path (PAN-6006: a stash entry is a merge commit)', async () => {
+        // What `git stash` records: a merge of HEAD and an index commit whose tree is HEAD's.
+        write(join(wrapper, 'notes.md'), 'notes\n');
+        git(wrapper, ['add', '-f', 'notes.md']);
+        const stashedTree = git(wrapper, ['write-tree']);
+        git(wrapper, ['rm', '-q', '-f', '--cached', 'notes.md']);
+        rmSync(join(wrapper, 'notes.md'));
+        const index = git(wrapper, ['commit-tree', git(wrapper, ['rev-parse', 'HEAD^{tree}']), '-p', 'HEAD', '-m', 'index on master']);
+        const entry = git(wrapper, ['commit-tree', stashedTree, '-p', 'HEAD', '-p', index, '-m', 'WIP on master']);
+        git(wrapper, ['update-ref', '--create-reflog', 'refs/stash', entry]);
+        expect(git(wrapper, ['status', '--porcelain'])).toBe('');
+
+        const result = await verdict(wrapper);
+
+        expect(result.reason).toContain('holds 1 local commit(s)');
+        expect(result.reason).toContain(entry.slice(0, 12));
+      });
+
+      it('keeps a root commit of another path when log.showRoot is off (PAN-6006)', async () => {
+        git(wrapper, ['switch', '-q', '--orphan', 'scratch']);
+        git(wrapper, ['rm', '-q', '-r', '-f', '--cached', '--ignore-unmatch', '.']);
+        commitFile(wrapper, 'notes.md', 'notes\n', 'notes');
+        git(wrapper, ['switch', '-q', 'master']);
+        git(wrapper, ['config', 'log.showRoot', 'false']);
+        expect(git(wrapper, ['status', '--porcelain'])).toBe('');
+
         expect((await verdict(wrapper)).reason).toContain('holds 1 local commit(s)');
       });
     });
@@ -262,10 +370,83 @@ describe('checkWorkspaceUncommittedWork beyond git status (PAN-5990)', () => {
       expect(await verdict(ws)).toEqual({ clean: true });
     });
 
+    it('keeps a precious file inside a gitignored .devcontainer/, not the rendered files (PAN-6006)', async () => {
+      writeFileSync(join(projectPath, '.git', 'info', 'exclude'), '.devcontainer/\n');
+      write(join(ws, '.devcontainer', 'docker-compose.devcontainer.yml'), 'services: {}\n');
+      write(join(ws, '.devcontainer', 'Dockerfile'), 'FROM node:22\n');
+      write(join(ws, '.devcontainer', 'dev'), '#!/bin/sh\n');
+      expect(await verdict(ws)).toEqual({ clean: true });
+
+      write(join(ws, '.devcontainer', 'prod.dump'), 'precious\n');
+
+      const result = await verdict(ws);
+
+      expect(result.reason).toContain('gitignored files the reap would delete');
+      expect(result.reason).toContain('.devcontainer/prod.dump');
+    });
+
     it('does not keep the .env Overdeck rendered from workspace.env.template', async () => {
       mocks.project = { path: projectPath, workspace: { env: { template: 'PORT=1\n' } } };
       write(join(ws, '.env'), 'PORT=1\n');
       expect(await verdict(ws)).toEqual({ clean: true });
+    });
+
+    it('keeps a rendered .env that was edited after setup recorded it (PAN-6006)', async () => {
+      const workspace = { env: { template: 'PORT=1\n' } };
+      mocks.project = { path: projectPath, workspace };
+      write(join(ws, '.env'), 'PORT=1\n');
+      await recordWorkspaceSetupFiles(ws, projectPath, workspace);
+      expect(await verdict(ws)).toEqual({ clean: true });
+
+      writeFileSync(join(ws, '.env'), 'PORT=1\nAPI_KEY=mine\n');
+
+      const result = await verdict(ws);
+
+      expect(result.reason).toContain('gitignored files the reap would delete');
+      expect(result.reason).toContain('.env');
+    });
+
+    it('accepts an .env the dashboard rewrote once its hash is refreshed (PAN-6006)', async () => {
+      const workspace = { env: { template: 'PORT=1\n' } };
+      mocks.project = { path: projectPath, workspace };
+      write(join(ws, '.env'), 'PORT=1\n');
+      await recordWorkspaceSetupFiles(ws, projectPath, workspace);
+      writeFileSync(join(ws, '.env'), 'PORT=2\n');
+      await refreshRecordedFiles(ws, ['.env']);
+
+      expect(await verdict(ws)).toEqual({ clean: true });
+    });
+
+    it('starts no record when a rewrite is refreshed in a workspace without one (PAN-6006)', async () => {
+      await refreshRecordedFiles(ws, ['.env']);
+      expect(existsSync(join(ws, '.overdeck', 'written-files.json'))).toBe(false);
+    });
+
+    it('exempts nothing for a record entry the project config does not name (PAN-6006)', async () => {
+      const workspace = { env: { template: 'PORT=1\n' } };
+      mocks.project = { path: projectPath, workspace };
+      write(join(ws, '.env'), 'PORT=1\n');
+      write(join(ws, 'notes.md'), 'my notes\n');
+      write(join(ws, 'backups', 'prod.dump'), 'precious\n');
+      write(join(ws, '.overdeck', 'written-files.json'), JSON.stringify({
+        version: 1,
+        files: {
+          '.env': sha256(join(ws, '.env')),
+          'notes.md': sha256(join(ws, 'notes.md')),
+          'backups/prod.dump': sha256(join(ws, 'backups', 'prod.dump')),
+        },
+      }));
+
+      expect((await verdict(ws)).reason).toContain('uncommitted changes');
+      rmSync(join(ws, 'notes.md'));
+      expect((await verdict(ws)).reason).toContain('backups/prod.dump');
+      rmSync(join(ws, 'backups'), { recursive: true });
+      expect(await verdict(ws)).toEqual({ clean: true });
+    });
+
+    it('keeps the workspace when the written-files record cannot be read (PAN-6006)', async () => {
+      write(join(ws, '.overdeck', 'written-files.json'), '{ not json');
+      expect((await verdict(ws)).reason).toContain('cannot list the files Overdeck wrote');
     });
   });
 
@@ -351,6 +532,30 @@ describe('checkWorkspaceUncommittedWork beyond git status (PAN-5990)', () => {
 
       write(join(ws, '.claude', 'commands', 'mine.md'), '# mine\n');
       expect((await verdict(ws)).reason).toContain('.claude/commands/mine.md');
+    });
+
+    it('keeps a project agent template file that was edited after setup recorded it (PAN-6006)', async () => {
+      const templateDir = join(projectPath, 'infra', '.agent-template');
+      write(join(templateDir, '.mcp.json.template'), '{"mcpServers":{}}\n');
+      write(join(templateDir, '.claude', 'commands', 'work-issue.md'), '# work\n');
+      const workspace = { agent: { template_dir: 'infra/.agent-template', copy_dirs: ['.claude/commands'] } };
+      mocks.project = { path: projectPath, workspace };
+      write(join(ws, '.mcp.json'), '{"mcpServers":{}}\n');
+      write(join(ws, '.claude', 'commands', 'work-issue.md'), '# work for feature-pan-1\n');
+      await recordWorkspaceSetupFiles(ws, projectPath, workspace);
+      expect(await verdict(ws)).toEqual({ clean: true });
+
+      writeFileSync(join(ws, '.claude', 'commands', 'work-issue.md'), '# work, with my own notes\n');
+      expect((await verdict(ws)).reason).toContain('.claude/commands/work-issue.md');
+
+      writeFileSync(join(ws, '.claude', 'commands', 'work-issue.md'), '# work for feature-pan-1\n');
+      writeFileSync(join(ws, '.mcp.json'), '{"mcpServers":{"mine":{}}}\n');
+      expect((await verdict(ws)).reason).toContain('.mcp.json');
+    });
+
+    it('records nothing for a project whose workspace config writes no files (PAN-6006)', async () => {
+      await recordWorkspaceSetupFiles(ws, projectPath, {});
+      expect(existsSync(join(ws, '.overdeck', 'written-files.json'))).toBe(false);
     });
 
     it('does not keep the pan sync mirror of the checkout\'s own skills/; keeps a diverged copy', async () => {

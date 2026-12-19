@@ -10,14 +10,17 @@
  * applies everywhere else.
  */
 import { fetchPullRequestByNumber } from '../overdeck/pull-requests.js';
-import { emptyPrFacts, forgeApprovalAtHead, gitHubPrFacts, type PrFacts, type PrFactsDeps } from './pr-facts.js';
+import {
+  emptyPrFacts, gitHubPrFacts, readForgeApprovalAtHead,
+  type ForgeApprovalRead, type PrFacts, type PrFactsDeps,
+} from './pr-facts.js';
 
 const GITHUB_PR_URL = /github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)/;
 
 export interface GitHubMemberPrFactsDeps extends PrFactsDeps {
   fetchPr?: typeof fetchPullRequestByNumber;
-  /** A trusted standing review of the head (`forgeApprovalAtHead`); used by the ready-set read only. */
-  standingApproval?: (facts: PrFacts) => Promise<boolean | undefined>;
+  /** A trusted standing review of the head (`readForgeApprovalAtHead`); used by the ready-set read only. */
+  standingApproval?: (facts: PrFacts) => Promise<ForgeApprovalRead>;
 }
 
 /** One GitHub member PR's facts, read from its URL under the marker trust rules. Never throws. */
@@ -37,10 +40,15 @@ export async function readGitHubMemberPrFacts(issueId: string, url: string, deps
 /**
  * The ready set's read: the member PR's facts, with a trusted standing review
  * of the head folded into `approved`. A real review by the GitHub App on an
- * unprotected branch sets no `reviewDecision` and posts no marker.
+ * unprotected branch sets no `reviewDecision` and posts no marker. PAN-6694:
+ * a failed reviews or identity read sets `error`, so the ready set skips the
+ * tick instead of dropping the PR (C3); a head that moved stays unapproved.
  */
 export async function readGitHubMemberReadyFacts(issueId: string, url: string, deps: GitHubMemberPrFactsDeps = {}): Promise<PrFacts> {
   const facts = await readGitHubMemberPrFacts(issueId, url, deps);
   if (facts.error || facts.approved || facts.changesRequested || !facts.open || facts.draft) return facts;
-  return (await (deps.standingApproval ?? forgeApprovalAtHead)(facts)) === true ? { ...facts, approved: true } : facts;
+  const standing = await (deps.standingApproval ?? readForgeApprovalAtHead)(facts);
+  if (standing.kind === 'approved') return { ...facts, approved: true };
+  if (standing.kind === 'unavailable') return { ...facts, error: standing.error };
+  return facts;
 }

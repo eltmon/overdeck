@@ -1,4 +1,4 @@
-import { type Dispatch, type SetStateAction } from 'react';
+import { type Dispatch, type SetStateAction, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -13,7 +13,10 @@ interface CloseOutSectionProps {
   setSaveStatus: Dispatch<SetStateAction<SaveStatus>>;
 }
 
-type WritableCloseOutKey = 'remove_workspace' | 'delete_feature_branch';
+type CloseOutToggleKey = 'remove_workspace' | 'delete_feature_branch' | 'auto';
+type CloseOutWrite =
+  | { key: CloseOutToggleKey; value: boolean }
+  | { key: 'auto_delay_minutes'; value: number };
 
 async function fetchCloseOutSettings(): Promise<CloseOutSettingsView> {
   const res = await fetch('/api/cloister/close-out');
@@ -21,13 +24,13 @@ async function fetchCloseOutSettings(): Promise<CloseOutSettingsView> {
   return res.json();
 }
 
-async function saveCloseOutSetting(key: WritableCloseOutKey, value: boolean): Promise<CloseOutSettingsView> {
+async function saveCloseOutSetting(write: CloseOutWrite): Promise<CloseOutSettingsView> {
   await ensureDashboardSession();
   const res = await fetch('/api/cloister/close-out', {
     method: 'PUT',
     credentials: 'include',
     headers: await dashboardMutationJsonHeaders(),
-    body: JSON.stringify({ key, value }),
+    body: JSON.stringify(write),
   });
   if (!res.ok) {
     const body = await res.json().catch(() => null) as { error?: string } | null;
@@ -179,9 +182,11 @@ export function CloseOutSection({ markSaveError, markSaved, setSaveStatus }: Clo
     queryFn: fetchCloseOutSettings,
   });
 
+  const [delayDraft, setDelayDraft] = useState<string | null>(null);
+
   const save = useMutation({
-    mutationFn: ({ key, value }: { key: WritableCloseOutKey; value: boolean }) => saveCloseOutSetting(key, value),
-    onMutate: async ({ key, value }) => {
+    mutationFn: saveCloseOutSetting,
+    onMutate: async ({ key, value }: CloseOutWrite) => {
       setSaveStatus('saving');
       const previous = queryClient.getQueryData<CloseOutSettingsView>(['close-out-settings']);
       if (previous) {
@@ -207,8 +212,21 @@ export function CloseOutSection({ markSaveError, markSaved, setSaveStatus }: Clo
     },
   });
 
-  const toggle = (key: WritableCloseOutKey, current: boolean) => {
+  const toggle = (key: CloseOutToggleKey, current: boolean) => {
     save.mutate({ key, value: !current });
+  };
+
+  const delayValue = delayDraft ?? String(view?.auto_delay_minutes.value ?? 60);
+  const commitDelay = () => {
+    if (delayDraft === null || !view) return;
+    const minutes = Number(delayDraft);
+    setDelayDraft(null);
+    if (delayDraft.trim() === '' || !Number.isInteger(minutes) || minutes < 0) {
+      toast.error('The close-out delay must be a whole number of minutes, 0 or more.');
+      return;
+    }
+    if (minutes === view.auto_delay_minutes.value) return;
+    save.mutate({ key: 'auto_delay_minutes', value: minutes });
   };
 
   return (
@@ -218,7 +236,7 @@ export function CloseOutSection({ markSaveError, markSaved, setSaveStatus }: Clo
         Close-out
       </h2>
       <p className="text-xs text-muted-foreground mb-4">
-        What <code>pan close</code> and the Close Out button do after an issue&apos;s PR has merged. Saved to{' '}
+        What <code>pan close</code>, the Close Out button and automatic close-out do after an issue&apos;s PR has merged. Saved to{' '}
         <code>~/.overdeck/cloister.toml</code>.
       </p>
       {error ? (
@@ -258,29 +276,36 @@ export function CloseOutSection({ markSaveError, markSaved, setSaveStatus }: Clo
 
           <SettingsRow
             label="Close out merged issues automatically"
-            description="Not in effect. Automatic close-out was removed in PAN-3917; nothing reads this key. Close out with pan close <id> or the Close Out button."
+            description="Closes a verifying-on-main GitHub issue when every Definition-of-Done row passes, with no overrides. A parked or operator-paused issue is never closed. A missed row keeps the issue open and is posted once to the activity feed."
             status={view && <SettingsRowStatus variant="neutral" label={sourceLabel(view.auto.source)} />}
           >
             <ToggleSwitch
               checked={view?.auto.value ?? true}
-              disabled
+              disabled={!view || save.isPending}
               label="Close out merged issues automatically"
               testId="close-out-auto"
-              onClick={() => {}}
+              onClick={() => view && toggle('auto', view.auto.value)}
             />
           </SettingsRow>
 
           <SettingsRow
             label="Automatic close-out delay (minutes)"
-            description="Not in effect. Automatic close-out was removed in PAN-3917; nothing reads this key. Close out with pan close <id> or the Close Out button."
+            description="How long to wait after the deploy that contains the merge. Where the deploy check does not apply to the project, the wait starts at the merge."
             status={view && <SettingsRowStatus variant="neutral" label={sourceLabel(view.auto_delay_minutes.source)} />}
           >
             <input
               type="number"
-              disabled
+              min={0}
+              step={1}
+              aria-label="Automatic close-out delay (minutes)"
+              disabled={!view || save.isPending || !view.auto.value}
               data-testid="close-out-auto-delay"
-              value={view?.auto_delay_minutes.value ?? 60}
-              readOnly
+              value={delayValue}
+              onChange={(event) => setDelayDraft(event.target.value)}
+              onBlur={commitDelay}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') event.currentTarget.blur();
+              }}
               className="w-24 bg-background border border-border rounded-md px-2 py-1.5 text-xs text-foreground disabled:opacity-50"
             />
           </SettingsRow>

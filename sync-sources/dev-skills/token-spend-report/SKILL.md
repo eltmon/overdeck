@@ -187,6 +187,11 @@ It builds the package, reads `origin/main`'s first-parent history, and writes
   pre-rename name as `overdeck-agent[bot]`.
 - It excludes `node_modules/`, `dist/`, `build/`, `coverage/`, `.tmp/`,
   `*.min.js`, `*.map` and its own `docs/token-spend-report/timelapse/` output.
+- After a change to `packages/timelapse/`, rebuild `player.js` at the
+  snapshot's own ref so `data.json` stays byte-identical:
+  `node scripts/token-report/build-timelapse.mjs --ref "$(node -p "require('./docs/token-spend-report/timelapse/data.json').meta.ref")"`.
+- Compare the live view with the video:
+  `node scripts/token-report/compare-timelapse.mjs --out <dir>   # video | live side by side at 10/50/95% and a caption shot; needs ffmpeg`.
 - It exits 1 when the replayed history does not end at the ref's tree, when
   gzipped `data.json` exceeds 3,000,000 bytes or `player.js` exceeds 150,000
   bytes, or when an unmapped author alias or an email-shaped string remains.

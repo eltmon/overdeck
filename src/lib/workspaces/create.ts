@@ -454,8 +454,18 @@ export async function performWorkspaceCreate(
       baseRef = parent.replace(/^origin\//, '');
       console.warn(`[workspace-create] git fetch origin ${baseRef} failed (${message}); cutting ${intent.branchName} from the LOCAL ${baseRef} ref — it may be stale or ahead of origin.`);
     }
-    const worktreeArgs = ['worktree', 'add', '-b', intent.branchName, '--', intent.path, baseRef];
+    // PAN-6734: `--no-track`, because a tracking `worktree add` replaces the repository's shared
+    // config file. The upstream git would have set (origin/<parent>) goes in through the in-place
+    // writer, so ahead/behind still compares against the parent.
+    const worktreeArgs = ['worktree', 'add', '--no-track', '-b', intent.branchName, '--', intent.path, baseRef];
     await execFileAsync('git', worktreeArgs, { cwd: project.config.path });
+    if (baseRef.startsWith('origin/')) {
+      const { editGitConfig } = await import('../git/config-in-place.js');
+      await editGitConfig(project.config.path, [
+        { op: 'set', key: `branch.${intent.branchName}.remote`, value: 'origin' },
+        { op: 'set', key: `branch.${intent.branchName}.merge`, value: `refs/heads/${baseRef.slice('origin/'.length)}` },
+      ]);
+    }
   }
 
   await ensureProjectSeeded(project.key);

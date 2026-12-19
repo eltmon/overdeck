@@ -6,6 +6,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const LOCALE_LESS_LIST_PANES = 'conv-20261102-2889_565_0_\n';
 // PAN-5804: when set, `tmux list-panes` fails with this error instead of answering.
 const listPanesFailure = vi.hoisted(() => ({ error: null as unknown }));
+// PAN-6476: when set, `ps` fails with this error instead of answering.
+const psFailure = vi.hoisted(() => ({ error: null as unknown }));
 vi.mock('child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof import('child_process')>();
   const execFile = vi.fn((cmd: string, args: string[], _opts: unknown, cb: (err: unknown, out: unknown) => void) => {
@@ -17,7 +19,13 @@ vi.mock('child_process', async (importOriginal) => {
       }
       stdout = args.includes('-u') ? 'conv-20261102-2889\t565\t0\t\n' : LOCALE_LESS_LIST_PANES;
     }
-    if (cmd === 'ps') stdout = ' 565 91 0.0 4096 bash bash\n 599 565 1.0 8192 node node\n 629 599 2.0 9000 claude claude\n';
+    if (cmd === 'ps') {
+      if (psFailure.error) {
+        cb(psFailure.error, undefined);
+        return;
+      }
+      stdout = ' 565 91 0.0 4096 bash bash\n 599 565 1.0 8192 node node\n 629 599 2.0 9000 claude claude\n';
+    }
     cb(null, { stdout, stderr: '' });
   });
   return { ...actual, execFile };
@@ -62,6 +70,7 @@ const execFileError = (message: string, fields: Record<string, unknown>): Error 
 
 afterEach(() => {
   listPanesFailure.error = null;
+  psFailure.error = null;
   resetHostToolsForTests();
   (mockedExecFile as unknown as ReturnType<typeof vi.fn>).mockClear();
 });
@@ -202,5 +211,33 @@ describe('runtime census', () => {
     const census = await service.get();
 
     expect(census.tmuxAvailable).toBe(false);
+  });
+
+  it('PAN-6476: the census ps read is killed after 10 s with SIGKILL', async () => {
+    await refreshRuntimeCensus();
+
+    const psCalls = (mockedExecFile as unknown as ReturnType<typeof vi.fn>).mock.calls
+      .filter(([cmd]) => cmd === 'ps');
+    expect(psCalls).toHaveLength(1);
+    expect(psCalls[0]![2]).toMatchObject({ timeout: 10000, killSignal: 'SIGKILL' });
+  });
+
+  it('PAN-6476: a timed-out ps releases the census single-flight', async () => {
+    psFailure.error = execFileError('', { killed: true, signal: 'SIGKILL', code: null, stderr: '' });
+
+    const census1 = await refreshRuntimeCensus();
+    expect(census1.processAvailable).toBe(false);
+    expect(census1.error).toEqual(expect.any(String));
+
+    psFailure.error = null;
+    const psCallsBefore = (mockedExecFile as unknown as ReturnType<typeof vi.fn>).mock.calls
+      .filter(([cmd]) => cmd === 'ps').length;
+
+    const census2 = await refreshRuntimeCensus();
+    expect(census2.processAvailable).toBe(true);
+
+    const psCallsAfter = (mockedExecFile as unknown as ReturnType<typeof vi.fn>).mock.calls
+      .filter(([cmd]) => cmd === 'ps').length;
+    expect(psCallsAfter).toBe(psCallsBefore + 1);
   });
 });

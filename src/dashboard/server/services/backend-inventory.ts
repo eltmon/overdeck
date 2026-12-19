@@ -17,7 +17,8 @@
  *     inventory. It reads what `src/lib/agents/liveness.ts` reads: the managed
  *     tmux server's sessions and their panes. Issue and role come from the
  *     session name; the tmux adapter reports no metadata tokens (FR-3), so
- *     harness and model are `unknown` there.
+ *     harness and model are `unknown` there. Both probe reads are killed
+ *     after 10 s; a killed read rejects the inventory (PAN-6476).
  */
 
 import { Effect } from 'effect';
@@ -34,6 +35,7 @@ import {
   type TerminalBackendConfig,
 } from '../../../lib/terminal-backends/select.js';
 import { paneFromBackendSnapshot } from '../../../lib/overdeck/derived-issue-state.js';
+import { BOUNDED_TMUX_CHILD } from '../../../lib/tmux-managed-server.js';
 
 /** How long a pane may sit without output before the tmux fallback calls it idle. */
 export const TMUX_IDLE_THRESHOLD_MS = 5 * 60_000;
@@ -175,21 +177,27 @@ export function tmuxProbesFromPaneRows(sessionNames: readonly string[], rows: st
   });
 }
 
-/** Today's liveness inventory: every managed tmux session and its first pane. */
+/**
+ * Today's liveness inventory: every managed tmux session and its first pane.
+ * PAN-6476: both reads are killed after 10 s. A killed read rejects, so the inventory
+ * reads as unanswered (PAN-6177 D-3), never as "no sessions" or "every pane dead";
+ * any other failure keeps that meaning.
+ */
 async function probeTmuxPanes(): Promise<readonly TmuxPaneProbe[]> {
   // Imported here, not at module load: the dashboard reads the inventory
   // through the backend adapter, and only the fallback needs tmux.
   const { listSessions, tmuxExecAsync } = await import('../../../lib/tmux.js');
-  const sessions = await Effect.runPromise(listSessions());
+  const sessions = await Effect.runPromise(listSessions({ bounded: true }));
   if (sessions.length === 0) return [];
   let rows = '';
   try {
     const { stdout } = await tmuxExecAsync(
       ['-u', 'list-panes', '-a', '-F', '#{session_name}\t#{pane_dead}\t#{pane_activity}\t#{pane_current_path}'],
-      { encoding: 'utf-8' },
+      { encoding: 'utf-8', ...BOUNDED_TMUX_CHILD },
     );
     rows = String(stdout);
-  } catch {
+  } catch (error) {
+    if ((error as { killed?: unknown } | null)?.killed === true) throw error;
     rows = '';
   }
   return tmuxProbesFromPaneRows(sessions.map((session) => session.name), rows);

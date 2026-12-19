@@ -275,6 +275,7 @@ export async function runSemgrepCiSetup(
     await deps.mkdirp(root);
     await deps.run('git', ['worktree', 'add', '--detach', path, baseSha], { cwd: project.path, timeoutMs: READ_TIMEOUT_MS });
   } catch (err) {
+    // git-config-write-ok: error message text
     return refuse(`git worktree add failed: ${firstStderrLine(err)}`);
   }
 

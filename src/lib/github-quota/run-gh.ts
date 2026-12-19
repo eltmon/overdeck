@@ -60,13 +60,14 @@ export interface RunGhOptions {
   timeout?: number;
   maxBuffer?: number;
   /**
-   * PAN-6698: extra environment for this exec, merged over `process.env`.
-   * Setting `GH_TOKEN` here makes `gh` act as that token, so the call spends
-   * that identity's limit: name it with `pool` (default `app`, the only token
-   * Overdeck hands to `gh` this way).
+   * PAN-6698: environment for this exec, merged over `process.env` (a full
+   * copy of `process.env` plus additions is fine). A `GH_TOKEN` here that
+   * differs from this process's own makes `gh` act as that token, so the call
+   * spends that identity's limit: `pool` names it (default `app`, the only
+   * token Overdeck hands to `gh` this way).
    */
   env?: Record<string, string | undefined>;
-  /** PAN-6698: the pool this exec spends; default `user`, or `app` when `env.GH_TOKEN` is set. */
+  /** PAN-6698: the pool this exec spends; default `user`, or `app` when `env` adds its own `GH_TOKEN`. */
   pool?: GitHubQuotaPool;
   /** PAN-6698: the signal sent when `timeout` passes (default `SIGTERM`); `SIGKILL` for a `gh` that must not outlive it. */
   killSignal?: NodeJS.Signals;
@@ -117,7 +118,9 @@ interface GhExecFailure {
 export async function runGh(args: string[], opts: RunGhOptions = {}): Promise<{ stdout: string }> {
   const caller = opts.caller ?? currentGitHubCaller() ?? opts.fallbackCaller ?? unlabelledGitHubCaller('runGh', 'other');
   const { bucket, estimated } = classifyGhInvocation(args);
-  const pool: GitHubQuotaPool = opts.pool ?? (opts.env?.GH_TOKEN ? 'app' : 'user');
+  // A token the caller adds is an App token; one copied from this process's own environment is not.
+  const addsToken = opts.env?.GH_TOKEN !== undefined && opts.env.GH_TOKEN !== process.env.GH_TOKEN;
+  const pool: GitHubQuotaPool = opts.pool ?? (addsToken ? 'app' : 'user');
   // PAN-6698 FR-1: every line names the endpoint family and the operation.
   const family = familyForGhArgs(args);
   const op = opForGhArgs(args);

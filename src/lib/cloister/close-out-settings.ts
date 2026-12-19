@@ -25,7 +25,6 @@ export type CloseOutSource = 'default' | 'cloister.toml';
 export interface CloseOutSettingView<T> {
   value: T;
   source: CloseOutSource;
-  inert?: true;
 }
 
 export interface CloseOutSettingsView {
@@ -35,11 +34,15 @@ export interface CloseOutSettingsView {
   auto_delay_minutes: CloseOutSettingView<number>;
 }
 
-/** Keys `PUT /api/cloister/close-out` accepts. `auto`/`auto_delay_minutes` are inert since PAN-3917. */
-export const WRITABLE_CLOSE_OUT_KEYS = ['remove_workspace', 'delete_feature_branch'] as const;
+/**
+ * Keys `PUT /api/cloister/close-out` accepts. PAN-4547 made `auto` and
+ * `auto_delay_minutes` live again: the automatic close-out patrol reads them.
+ */
+export const WRITABLE_CLOSE_OUT_KEYS = ['remove_workspace', 'delete_feature_branch', 'auto', 'auto_delay_minutes'] as const;
 
-const ALL_CLOSE_OUT_KEYS: CloseOutKey[] = ['remove_workspace', 'delete_feature_branch', 'auto', 'auto_delay_minutes'];
-const INERT_CLOSE_OUT_KEYS: ReadonlySet<CloseOutKey> = new Set(['auto', 'auto_delay_minutes']);
+const ALL_CLOSE_OUT_KEYS: CloseOutKey[] = [...WRITABLE_CLOSE_OUT_KEYS];
+/** One week. A longer delay is almost certainly a typo for minutes vs hours. */
+export const MAX_AUTO_DELAY_MINUTES = 7 * 24 * 60;
 
 export class CloseOutSettingsError extends Error {
   constructor(
@@ -76,9 +79,6 @@ export async function readCloseOutSettings(configFile = CLOISTER_CONFIG_FILE): P
       value,
       source: hasOwn ? 'cloister.toml' : 'default',
     };
-    if (INERT_CLOSE_OUT_KEYS.has(key)) {
-      setting.inert = true;
-    }
     (view as Record<CloseOutKey, CloseOutSettingView<unknown>>)[key] = setting;
   }
   return view;
@@ -90,13 +90,16 @@ export async function writeCloseOutSetting(
   configFile = CLOISTER_CONFIG_FILE
 ): Promise<CloseOutSettingsView> {
   if (typeof key !== 'string' || !(WRITABLE_CLOSE_OUT_KEYS as readonly string[]).includes(key)) {
-    const message =
-      key === 'auto' || key === 'auto_delay_minutes'
-        ? `${String(key)} is inert since PAN-3917 and cannot be set`
-        : `${String(key)} is not writable from the dashboard`;
-    throw new CloseOutSettingsError(message, 400);
+    throw new CloseOutSettingsError(`${String(key)} is not writable from the dashboard`, 400);
   }
-  if (typeof value !== 'boolean') {
+  if (key === 'auto_delay_minutes') {
+    if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > MAX_AUTO_DELAY_MINUTES) {
+      throw new CloseOutSettingsError(
+        `auto_delay_minutes must be a whole number of minutes from 0 to ${MAX_AUTO_DELAY_MINUTES}`,
+        400,
+      );
+    }
+  } else if (typeof value !== 'boolean') {
     throw new CloseOutSettingsError(`${key} must be a boolean`, 400);
   }
 

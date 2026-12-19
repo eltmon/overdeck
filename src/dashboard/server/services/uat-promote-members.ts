@@ -4,7 +4,11 @@
  *
  * A normal promote asks the merge gate for every member (PAN-3917 FR-9,
  * PAN-5680), and for a polyrepo project also requires the member in the
- * ready set (PAN-5641) at its reviewed heads (PAN-5786).
+ * ready set (PAN-5641) at its reviewed heads (PAN-5786). The gate finds a
+ * polyrepo issue's PR through the project's `github_repo` or its GitLab
+ * members, so a member whose contributions are all in GitHub member repos
+ * reads there as having no PR. For that member alone the gate's checks run
+ * per contribution instead (`uat-promote-github-members.ts`, PAN-5641).
  *
  * PAN-5995: a partially promoted generation (a repo already stamped
  * `promoted_at`) cannot pass that gate. Its landed repos merged the members'
@@ -28,6 +32,7 @@ import { isUatGenerationPartiallyPromoted } from '../../../lib/cloister/uat-prom
 import { memberReposForProject } from '../../../lib/overdeck/ready-set.js';
 import { listReadyIssuesForProject } from './derived-issue-state.js';
 import { memberReviewedHeadsRefusal } from './uat-reviewed-heads.js';
+import { gitHubOnlyContributions, gitHubOnlyMemberRefusal } from './uat-promote-github-members.js';
 import { openReviewFor, sameCommit, type DepartureEvidenceDeps, type DepartureRepo } from './uat-departure-evidence.js';
 
 /**
@@ -100,17 +105,31 @@ export async function readPromoteMemberStates(
     : null;
   // Read once for every member below; a rejection is handled there.
   readyIds?.catch(() => {});
+  let memberRepos: ReturnType<typeof memberReposForProject> | undefined;
+  const gitHubRepos = () => (memberRepos ??= projectConfig ? memberReposForProject(root, projectConfig) : []);
   const memberStates = new Map<string, MemberState>();
   await Promise.all(current.members.map(async (member) => {
     const issueId = member.issueId.toUpperCase();
     try {
       const gate = await withDeadline(evaluateIssueMergeGate(issueId), PROMOTE_MEMBER_READ_DEADLINE_MS);
-      if (!gate.ready) {
-        memberStates.set(issueId, { eligible: false, reason: `is not ready to merge: ${gate.reason ?? 'the merge gate gave no reason'}` });
+      // PAN-5641: the gate reads a polyrepo issue's PR through the project's
+      // `github_repo` or its GitLab members, so a member whose contributions
+      // are all in GitHub member repos reads there as having no PR. Only for
+      // such a member, and only when the gate's read found none without
+      // failing, its contributions are judged one by one with the gate's rules.
+      const gitHubOnly = polyrepo && !gate.ready && gate.facts?.exists === false && !gate.facts.error
+        ? gitHubOnlyContributions(member, gitHubRepos())
+        : null;
+      const refusal = gitHubOnly
+        ? await withDeadline(gitHubOnlyMemberRefusal(issueId, gitHubOnly), PROMOTE_MEMBER_READ_DEADLINE_MS)
+        : gate.ready ? null : gate.reason ?? 'the merge gate gave no reason';
+      if (refusal) {
+        memberStates.set(issueId, { eligible: false, reason: `is not ready to merge: ${refusal}` });
         return;
       }
-      // PAN-5786: and only at the heads its review approved.
-      const moved = polyrepo ? await memberReviewedHeadsRefusal(member) : null;
+      // PAN-5786: and only at the heads its review approved. PAN-5926: the
+      // check runs git (the door's chain check), so it shares the deadline.
+      const moved = polyrepo ? await withDeadline(memberReviewedHeadsRefusal(member), PROMOTE_MEMBER_READ_DEADLINE_MS) : null;
       memberStates.set(issueId, readyIds && !(await readyIds).has(issueId)
         ? { eligible: false, reason: 'is not ready to merge: one of its member-repo PRs or MRs is not ready' }
         : moved ? { eligible: false, reason: moved } : { eligible: true });

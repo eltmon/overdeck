@@ -34,7 +34,7 @@ import { checkFileManagerIntegration } from './doctor-file-manager.js';
 import { checkInotify } from './doctor-inotify.js';
 import { checkAgentTmp } from './doctor-agent-tmp.js';
 import { checkTraefikPortBinding } from './doctor-traefik.js';
-import { checkProjectTrackerConfig } from './doctor-project-config.js';
+import { checkProjectTrackerConfig, checkStaleProjectTargets } from './doctor-project-config.js';
 import { checkJiraCredentials } from './doctor-jira.js';
 import { checkHerdr } from './doctor-herdr.js';
 import { checkPrimeAgent } from './doctor-prime-agent.js';
@@ -63,7 +63,9 @@ import {
   formatBridgePoolBreakdown,
   LIST_BRIDGE_NETWORKS_COMMAND,
   parseBridgeNetworkNames,
+  readBridgePoolRefusal,
   readDockerDaemonPools,
+  resolveBridgePoolLimit,
 } from '../../lib/docker-bridge-pool.js';
 import { isXBriefFilename } from '../../lib/xbrief/lifecycle.js';
 import { buildDoctorJsonReport, printDoctorTextReport, withStdoutReserved } from './doctor-report.js';
@@ -260,14 +262,10 @@ function checkComposeLabelDrift(): ComposeDriftEntry[] {
 }
 
 /**
- * PAN-2510 / PAN-3053: warn when the host's bridge networks are close to
- * exhausting Docker's address pools, or when /etc/docker/daemon.json lacks a
- * wider default-address-pools configuration. Advisory only — we never edit
- * daemon.json.
- *
- * The count is host-wide (PAN-3053). Every bridge network consumes a pool slot
- * whatever its name, so filtering to `overdeck-feature-*_devnet` reported
- * healthy at 100% exhaustion while every workspace rebuild failed.
+ * PAN-2510 / PAN-3053 / PAN-6752: warn when host-wide bridge networks near the
+ * pool limit (every bridge network uses a slot, whatever its name), or when
+ * daemon.json lacks default-address-pools. A recorded pool refusal sets the
+ * limit while valid. Advisory only — we never edit daemon.json.
  */
 const DAEMON_JSON_PATH = DOCKER_DAEMON_JSON_PATH;
 
@@ -282,18 +280,20 @@ export async function checkDockerBridgeNetworkPool(): Promise<CheckResult[]> {
     return [];
   }
 
-  const [networkResult, pools] = await Promise.all([
+  const [networkResult, pools, refusal] = await Promise.all([
     execAsync(LIST_BRIDGE_NETWORKS_COMMAND).catch(() => ({ stdout: '' })),
     readDockerDaemonPools(),
+    readBridgePoolRefusal(),
   ]);
 
   const names = parseBridgeNetworkNames(networkResult.stdout);
-  const pressure = assessBridgePoolPressure(
-    names,
-    bridgePoolLimitFromPools(pools) ?? DEFAULT_DOCKER_BRIDGE_POOL_LIMIT,
-  );
+  const poolLimit = bridgePoolLimitFromPools(pools) ?? DEFAULT_DOCKER_BRIDGE_POOL_LIMIT;
+  const { limit, refusal: learned } = resolveBridgePoolLimit({ poolLimit, refusal, observedTotal: names.length, nowMs: Date.now() });
+  const pressure = assessBridgePoolPressure(names, limit);
   const breakdown = formatBridgePoolBreakdown(pressure.groups);
   const detail = breakdown ? ` (${breakdown})` : '';
+  const approx = learned ? '' : '~'; // a learned limit is measured, not estimated
+  const refused = learned ? ` (Docker refused a new network at ${learned.total} bridges at ${learned.at})` : '';
   const results: CheckResult[] = [];
 
   if (pressure.underPressure) {
@@ -301,8 +301,8 @@ export async function checkDockerBridgeNetworkPool(): Promise<CheckResult[]> {
       name: 'Docker bridge network pool',
       status: pressure.exhausted ? 'error' : 'warn',
       message: pressure.exhausted
-        ? `${pressure.total} bridge networks against a ~${pressure.limit}-network pool — new workspace stacks cannot be created${detail}`
-        : `${pressure.total} of ~${pressure.limit} bridge network slots used, ${pressure.headroom} left${detail}`,
+        ? `${pressure.total} bridge networks against a ${approx}${pressure.limit}-network pool${refused} — new workspace stacks cannot be created${detail}`
+        : `${pressure.total} of ${approx}${pressure.limit} bridge network slots used, ${pressure.headroom} left${refused}${detail}`,
       fix: `Remove orphaned workspace networks, or widen the pool by adding default-address-pools to ${DAEMON_JSON_PATH} and restarting Docker:\n${DEFAULT_ADDRESS_POOLS_SNIPPET}`,
     });
   }
@@ -320,7 +320,7 @@ export async function checkDockerBridgeNetworkPool(): Promise<CheckResult[]> {
     results.push({
       name: 'Docker bridge network pool',
       status: 'ok',
-      message: `${pressure.total} of ~${pressure.limit} bridge network slots used${detail}`,
+      message: `${pressure.total} of ${approx}${pressure.limit} bridge network slots used${refused}${detail}`,
     });
   }
 
@@ -865,7 +865,7 @@ export async function collectDoctorChecks(options: DoctorOptions = {}): Promise<
 
   checks.push(await checkClosedIssueOrphanAgentDirs(getCachedIssueRowsForDoctor()));
   checks.push(checkTrackerRateLimits());
-  checks.push(checkProjectTrackerConfig());
+  checks.push(checkProjectTrackerConfig(), checkStaleProjectTargets());
   checks.push(...(await checkJiraCredentials()));
   checks.push(checkStoppedListClassification({
     dashboardAgents: await getDashboardAgentRowsForDoctor(),

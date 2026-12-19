@@ -28,6 +28,9 @@ import { closeOverdeckDatabase } from '../../overdeck/infra.js';
 import { _resetLegacyReviewImportForTests } from '../review-records-legacy-import.js';
 import { appendReviewRunRecord, markLegacyReviewImportDone } from '../review-run-records.js';
 
+// PAN-6702: these clones are no registered checkout, so sync-main uses the git dir found by discovery.
+vi.mock('../../git/trusted-git-env.js', async () => ({ workspaceRootGitEnv: (await import('../../../../tests/helpers/discovered-git-env.js')).discoveredGitEnv }));
+
 function git(root: string, ...args: string[]): string {
   return execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
 }

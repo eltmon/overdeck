@@ -389,16 +389,35 @@ async function hasTrailerCommit(repoRoot: string, trailer: string): Promise<bool
   }
 }
 
-/** Commits on the current branch that the upstream has not seen yet. */
-async function unpushedCommitCount(repoRoot: string): Promise<number> {
-  let upstream: string;
+/**
+ * The ref the current branch is pushed to: its upstream, or else `origin/<branch>`. PAN-6131:
+ * `pan task push` never sets an upstream (a host write to `config` would detach the sandbox's
+ * read-only mount of it), so the remote-tracking ref its push updates stands in for one.
+ */
+async function pushedRef(repoRoot: string): Promise<string | null> {
   try {
     const { stdout } = await execFileAsync('git', ['rev-parse', '--abbrev-ref', '@{upstream}'], { cwd: repoRoot });
-    upstream = stdout.trim();
+    return stdout.trim();
   } catch {
-    throw new ItemNotVerifiable(`the branch in ${repoRoot} has no upstream — push it before completing the item`);
+    // No upstream configured: fall back to origin/<branch> below.
   }
-  const { stdout } = await execFileAsync('git', ['rev-list', '--count', `${upstream}..HEAD`], { cwd: repoRoot });
+  try {
+    const { stdout } = await execFileAsync('git', ['symbolic-ref', '--quiet', '--short', 'HEAD'], { cwd: repoRoot });
+    const tracking = `refs/remotes/origin/${stdout.trim()}`;
+    await execFileAsync('git', ['rev-parse', '--verify', '--quiet', tracking], { cwd: repoRoot });
+    return tracking;
+  } catch {
+    return null;
+  }
+}
+
+/** Commits on the current branch that origin has not seen yet. */
+async function unpushedCommitCount(repoRoot: string): Promise<number> {
+  const pushed = await pushedRef(repoRoot);
+  if (pushed === null) {
+    throw new ItemNotVerifiable(`the branch in ${repoRoot} has no upstream — push it with \`pan task push <issue>\` before completing the item`);
+  }
+  const { stdout } = await execFileAsync('git', ['rev-list', '--count', `${pushed}..HEAD`], { cwd: repoRoot });
   return Number.parseInt(stdout.trim(), 10) || 0;
 }
 
@@ -461,7 +480,7 @@ export async function markItemsDone(
           failures.push({
             kind: 'unpushed',
             itemIds: rootIds,
-            reason: `the branch in ${root} is ${ahead} commit(s) ahead of its upstream — push before completing ${rootIds.join(', ')}`,
+            reason: `the branch in ${root} is ${ahead} commit(s) ahead of its upstream — push with \`pan task push <issue>\` before completing ${rootIds.join(', ')}`,
           });
         }
       } catch (error) {

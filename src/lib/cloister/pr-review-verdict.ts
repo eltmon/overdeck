@@ -164,7 +164,8 @@ export async function postReviewVerdict(
   deps: PostReviewVerdictDeps = {},
 ): Promise<PostReviewVerdictResult> {
   const facts = input.facts ?? await (deps.getFacts ?? getPrFacts)(input.issueId);
-  if (facts.error) return { posted: false, reason: facts.error };
+  // PAN-6710: an unknown earlier verdict does not stop posting a new one.
+  if (facts.error && !facts.verdictUnknown) return { posted: false, reason: facts.error };
   if (!facts.exists || !facts.url) return { posted: false, reason: 'no pull request to review' };
   if (facts.merged) return { posted: false, reason: 'PR is already merged' };
   if (facts.closed) return { posted: false, reason: 'PR is closed' };

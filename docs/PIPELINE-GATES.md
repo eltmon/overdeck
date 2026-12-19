@@ -36,6 +36,10 @@ runs these steps in order. Each step that fails returns early with the named
      with `failedCheck: sync-target-branch`, and the agent gets the reason.
    - A root on another branch, or whose branch is not on origin yet, is
      skipped.
+   - Every git command runs through the git dir the registered checkout
+     records for the root (`workspaceRootGitEnv`, PAN-6772). A root that is no
+     worktree of it runs no git and fails the run with
+     `failedCheck: sync-target-branch`; so does the merge in step 2.
    Then skip the run if this head already used its `VERIFICATION_MAX_CYCLES`
    (3) attempts (outcome `skipped`, no `failedCheck`).
 1. Snapshot the head for the test-skip waiver.
@@ -79,7 +83,7 @@ runs these steps in order. Each step that fails returns early with the named
    `deferred`; the merge door (`merge-verify`) still gets `failed`, because the
    auto-merge executor requeues a `deferred` merge every minute with no budget.
    deacon-lite's `recoverStalledReviews` re-requests a review-door deferral
-   (see [Deacon-lite](#deacon-lite-fourteen-routines)). The third consecutive
+   (see [Deacon-lite](#deacon-lite-sixteen-routines)). The third consecutive
    review-door deferral at the same PR head stops the retries. The count is
    keyed on the PR head on origin (`readPrHeadIdentity`, every member repo in
    a polyrepo), never on the workspace head: a deferred run's own merge of
@@ -511,37 +515,39 @@ code commit still runs CI once, at the pushed tip. The `no-planning-on-main`
 guard workflow has no path filter and always runs, so every push to `main`
 still gets at least one check.
 
-`ci.yml` also carries a workflow-level `concurrency` group. PR and `uat/**`
-batch pushes share one group per ref/PR
-(`ci-${{ github.event.pull_request.number || github.ref }}`,
-`cancel-in-progress: true`): a newer push's run cancels whatever run was
-still in flight for the same ref, so a burst of PR updates leaves only the
-last push's run to finish. A `main` push instead gets its own group per
-commit (PAN-6630): the group expression falls through to `github.sha` when
-`github.ref` is `refs/heads/main`, so a main run never shares a concurrency
-slot with another main run and can neither cancel one nor be queued behind
-one (`cancel-in-progress` stays `false` for `main`, though it no longer
-matters there — the group is unique per run).
+`ci.yml` also carries a workflow-level `concurrency` group
+(`ci-${{ github.event.pull_request.number || github.ref }}`). PR and `uat/**`
+batch pushes use `cancel-in-progress: true`: a newer push's run cancels
+whatever run was still in flight for the same ref, so a burst of PR updates
+leaves only the last push's run to finish.
 
-The per-commit group exists because the shared-group fix is not enough.
-GitHub's concurrency queue replaces more than the currently *running* run:
-by default ("Control the concurrency of workflows and jobs", docs.github.com)
-a newer run also replaces whatever is *pending* in the same group. Auto-merge
-can land a PR on `main` every 10-15 minutes while a full `CI` run takes about
-35 minutes, so three pushes landing within one run's duration would leave
-the middle one `cancelled` even with `cancel-in-progress: false` and a
-shared group for `main` — only the oldest (already running) and the newest
-(now pending) would survive. Giving `main` a per-commit group removes the
-shared slot entirely, so every `main` push that starts a `CI` run gets its
-own run to completion, whatever the merge cadence.
+`main` pushes share one group, `ci-refs/heads/main`, with
+`cancel-in-progress: false` (PAN-6765). A running main run is never
+cancelled, so main always reaches a verdict however fast PRs merge — the
+problem PAN-6630 fixed, when every main push cancelled the run before it and
+main went hours with no verdict. While a main run is in progress, a newer
+push waits as the group's one *pending* run. GitHub's concurrency queue
+("Control the concurrency of workflows and jobs", docs.github.com) replaces
+a pending run when a newer one joins the group, and marks the replaced run
+`cancelled`. So during a merge burst only the oldest push (already running)
+and the newest push (pending) run in full; each commit between them is
+covered by the newer run, whose commit contains it.
 
-Both changes mean a commit — including the newest one — commonly has no CI
-run at all (the bookkeeping path-filter skip), and that is expected, not a
-signal the forge is unreachable. Because a `main` run no longer shares a
-concurrency slot, a `cancelled` run on `main` now does mean something broke
-it (a runner failure, a manual cancel), not routine churn. Readers of main's
-CI still treat the newest commit without a decisive run as "keep looking,"
-not "unknown," since a push can still produce no run at all:
+PAN-6630 first gave each main push its own group (`github.sha`) so that no
+main run was ever replaced. That made every merge run the full suite (~115
+runner-minutes) even though only the newest result decides anything, and it
+queued about 85 minutes of runs behind a merge burst on GitHub's free-tier
+concurrency (PAN-6765). The shared group keeps PAN-6630's guarantee (the
+running run finishes) and drops only runs that a newer run supersedes.
+
+Both rules mean a commit — including the newest one — commonly has no
+decisive CI run: the bookkeeping path filter starts none, and a superseded
+pending run ends `cancelled`. Neither is a signal the forge is
+unreachable or that the code is broken. The newest main run is never a
+superseded one (the run that replaced it is newer), so a `cancelled` newest
+run still means an operator or a runner failure cancelled it. Readers of
+main's CI treat a commit without a decisive run as "keep looking," not
+"unknown":
 
 - **The default-branch test verdict**
   (`cloister/ci-default-branch-tests.ts`) scans up to 100 commits, skipping a
@@ -570,7 +576,38 @@ not "unknown," since a push can still produce no run at all:
 - **The Flywheel** reads main's CI by the same rule: the red-main verdict is
   the newest run that concluded `success` or `failure` (skipping queued,
   in-progress and `cancelled` runs), and the deploy rule requires the newest
-  run to be `completed`/`success` before `pan reload`.
+  run to be `completed`/`success` before `pan reload`. The Flywheel page's
+  health strip (`flywheel/health.ts`) shows the same verdict: the newest of
+  the last 20 completed main runs that concluded `success` or `failure`, so a
+  superseded `cancelled` run never replaces it (PAN-6765).
+- **DoD row 6 provenance** (`lifecycle/dod-main-provenance.ts`) counts any
+  `push` run of a commit on `main`, whatever its conclusion; it only proves
+  where a candidate was built, and the green check itself is judged
+  separately.
+
+#### CI job layout and runner cost (PAN-6765)
+
+The repo is public, so it gets GitHub's free-tier concurrency of about 20
+jobs at once, which is roughly one full `CI` run. Measured on 2026-12-19
+(run 50429486879 on `main`), one run had 22 jobs and took 113 runner-minutes
+and 32 minutes of wall time, and `test-e2e` alone took 27.6 minutes: the
+frontend vitest subset (11.7 minutes) and the Command Deck Playwright spec
+(11.4 minutes) ran one after the other. They now run as two jobs side by
+side. `test-frontend` runs the frontend subset, the desktop suite and the
+resource-discovery benchmark. `test-e2e` keeps the Anywhere AC-1
+two-machine test and the Playwright spec. The `test` aggregator requires
+both. The split costs about 3 more runner-minutes per run (one more
+checkout, install and build) and cuts the critical path from ~28 to ~15
+minutes, so the run's wall time is set by the test shards and the bare-host
+jobs instead.
+
+Jobs that feed the `lint` or `test` aggregator are never skipped on `main` by
+a path filter or a `needs:` condition: the aggregator requires each one to
+conclude `success`, so a skipped job fails it, and DoD row 6 requires both
+names on main. The workflow-level `paths-ignore` must equal
+`BOOKKEEPING_PATH_GLOBS` in `cloister/bookkeeping-paths.ts`, so docs-only pushes
+are not added to it; contract tests also read docs, so a docs-only change
+can still turn `test` red.
 
 #### Dagger Cloud checks (PAN-4589)
 
@@ -829,7 +866,7 @@ already queued, without killing them:
   never deletes a lock another process now owns. The stack starts again
   (`restoreReclaimedStack`, `workspace/stack-restore.ts`) when the issue next
   needs it, through one of three triggers (`turn`, `spawn`, `verification`):
-  a non-review pane is working or mid-turn (the 5 s restore poll),
+  a `work`, `strike`, `test` or `uat` pane of the issue is working or mid-turn (the 5 s restore poll; a plan, review, worker, conversation or role-less pane never triggers it, PAN-5864),
   an agent is spawned for it (the spawn gate and the dashboard spawn route,
   before their health reads), or its verification starts. A failed
   `docker start` journals nothing, and the turn trigger retries it no sooner
@@ -2050,7 +2087,16 @@ forge that does not show the rejection yet, and a delivery that hit the
 `specialists done` deadline. A repeated verdict is skipped
 before its target is resolved, so it no longer revives a stopped agent; the
 feedback file written for the verdict stays in the workspace as the durable
-record the agent reads on its next start.
+record the agent reads on its next start. The relay's needs-you
+announcements (`surfaceIssueFeedbackNeedsYou`) go through
+`emitActivityEntryOncePortable`, because the CLI process has no activity
+store; with no store the entry is posted to the dashboard's
+`/api/internal/events/append-once` route. The `specialists done` deadline
+branches use the keys `review-feedback-timeout:<issue>:<run id>` and
+`uat-feedback-timeout:<issue>:<UAT anchor>` when those exist, so a
+re-recorded verdict shows one entry; other calls get a fresh key per call. A
+failed settled append falls back to the queued `emitActivityEntry` path with
+the same id (PAN-6687).
 
 **Keyed nudges to Codex app-server agents fall back to unkeyed (PAN-6190).**
 The relays send their nudge with a dedup key, and the keyed delivery cascade
@@ -2157,7 +2203,7 @@ checks these stages in order.
    The relay also holds findings if approval is unknown or the journal
    changes during the lookup. A blocked or failed verdict tries to release
    the findings as rework after sending the rejection. Otherwise
-   [deacon-lite](#deacon-lite-fourteen-routines) releases them after the run.
+   [deacon-lite](#deacon-lite-sixteen-routines) releases them after the run.
 3. **Rework.** Once GitHub confirms the commit is unapproved and no run
    is active, the agent fixes accepted findings and replies on the threads
    it rejects. It finishes before
@@ -2259,7 +2305,8 @@ conflicting) passes through the free checks (policy, Deft hold, latest row)
 and is then skipped with a reason naming the head it judged, for example
 "checks pending in the PR listing at 697a05f8". A journaled `review.verdict`
 APPROVED drops that repo's cached listing (`invalidatePullRequestListingOnApproval`
-in `issue-pr-refresh.ts`), so the next pass reads fresh checks.
+in `issue-pr-refresh.ts`), or every GitHub member repo's for a polyrepo project
+(PAN-6816), so the next pass reads fresh checks.
 Auto-merge eligibility applies the same rule. Nothing is stored; each input is
 read when the question is asked. The PR is merge-ready when, in order:
 
@@ -2279,9 +2326,13 @@ read when the question is asked. The PR is merge-ready when, in order:
    approver in `approved_by` (what `glab mr approve` records); a `mergeable`
    merge status, or GitLab's own `approved` with zero approvals required, is
    not an approval. GitLab ties no approval to a commit, so a push after the
-   approval is caught only by GitLab's own approval-reset setting;
+   approval is caught only by GitLab's own approval-reset setting. If the
+   reviews, or the Overdeck identity a review needs, cannot be read, the
+   approval is unproven, never judged with fewer trusted authors (PAN-6694);
 2. its checks on the head are all green (`none` and `pending` are not green;
-   a GitLab pipeline that `skipped` is green, as the board reads it);
+   a GitLab pipeline that `skipped` is green, as the board reads it). Project
+   registration warns when a GitHub repository has no CI, because its PRs
+   would only ever report `none` (PAN-6689);
 3. **the CI test job passed on the head** when the project runs
    `verification.tests: ci` (resolved from `projects.yaml` or detected, as
    above, and cached per project until `projects.yaml` or a workflow file
@@ -2339,9 +2390,13 @@ until the PR merges, its head moves, or a check goes red. For a polyrepo
 project the refresher's listing reads each writable member repo with its own
 forge and returns every open PR across them, never the (non-git) wrapper
 root (PAN-5789). It asks the gate at most once per issue per tick — a
-polyrepo issue can list more than one candidate row, one per member repo,
-and they all answer the same gate — and at most once per issue head per
-`GATE_ANSWER_REFRESH_AFTER_MS`. A GitLab MR's list row carries no `approved`
+polyrepo issue can list more than one candidate row, one per member repo —
+and at most once per issue head per `GATE_ANSWER_REFRESH_AFTER_MS`. A
+polyrepo GitHub member row is judged at its own PR URL by
+`evaluateMemberPrApprovalAtHead` instead of the one-PR gate, which finds an
+issue's PR only through the project's single GitHub repo; approval answers
+are kept per PR (PAN-5794), so an issue's member PRs do not evict each
+other's answer. A GitLab MR's list row carries no `approved`
 and no `head_pipeline`, so it can never look approved and green (#5792). A
 GitLab MR is a refresh candidate instead when it is open, not a draft, free
 of conflicts, and its own facts (`glab mr view` plus approvals, from the
@@ -2663,6 +2718,31 @@ Needs-you once through `surfaceIssueFeedbackNeedsYou` and journals
 `blocked.woken` with `outcome: 'unreachable'`, so the next tick never retries
 that declaration. There is no escalation for blockers that never merge.
 
+## Out-of-band merge sweep (PAN-5967)
+
+A merge that does not go through Overdeck's merge door reaches the post-merge
+lifecycle through the GitHub `pull_request` webhook. An issue tracked outside
+GitHub (a Linear `MIN-` issue, say) has no such trigger: when its member repos
+are merged by hand on GitLab, no webhook fires, and boot recovery
+(`merged-agent-recovery.ts`) finds no PR to read. The issue then stayed In
+Review with its agent running and no `merge.completed` (MIN-1142).
+
+`startOutOfBandMergePatrol`
+(`dashboard/server/services/out-of-band-merge-patrol.ts`) runs
+`tickOutOfBandMerges` (`cloister/out-of-band-merge-sweep.ts`) every 5 minutes
+in the dashboard process, where `postMergeLifecycle` and its single-flight
+guards live. A tick checks an issue only when it has an issue workspace, its
+tracker is not GitHub, it resolves to a project, and its journal has a
+`review.requested` entry and no `merge.completed`. The `review.requested`
+condition keeps a recreated workspace of a reopened issue from matching the old
+merge. For each candidate, one at a time, it asks `verifyMergedBeforeLifecycle`.
+On a merged verdict it runs `postMergeLifecycle`, which checks again, journals
+`merge.completed`, frees the agents and moves the tracker issue. An issue handed
+to the lifecycle is not checked again in that process. Nothing is stored, and
+an unmerged answer is asked again next tick. The patrol does nothing while the
+Deacon is frozen or on a peer dashboard, skips an overlapping tick, and one
+issue's failure never stops the rest.
+
 ## Review Convergence Gate (PAN-3151)
 
 When a review round comes back with blocking findings, the finding count is
@@ -2750,8 +2830,9 @@ and exit.
 A repository can have `scripts/contract-gates.json` at its root: a table of
 repo-wide contract checks that only fail when a change touches a shared
 surface (the telemetry contract, frontend components, the CLI command
-registry, the HTTP route lists, the message-delivery call sites, the hook
-bundles' own inputs), so nothing catches them before CI. A repository without the file
+registry, the HTTP route lists, the dashboard route guards, the
+message-delivery call sites, the hook bundles' own inputs, the Playwright CI
+spec markers), so nothing catches them before CI. A repository without the file
 has no contract gates. Format:
 
 ```json
@@ -2798,17 +2879,19 @@ The check runs on the tree as committed, before `pan done` rebases onto the
 target branch and pushes; a contract that only breaks after the rebase is
 left to CI.
 
-The overdeck repo's seven current rows:
+The overdeck repo's nine current rows:
 
 | id | trigger paths | command | fix |
 | --- | --- | --- | --- |
 | `telemetry-docs` | `packages/contracts/src/telemetry.ts`, `docs/TELEMETRY.md`, `docs.json`, `configuration/telemetry.mdx`, `reference/posthog-agents.mdx`, `tests/unit/telemetry-docs.test.ts` | `npx vitest run tests/unit/telemetry-docs.test.ts` | Document every event, property and allowed value in `packages/contracts/src/telemetry.ts` in the tables of `docs/TELEMETRY.md`, then commit. |
 | `react-compiler-coverage` | `src/dashboard/frontend/src/**`, `src/dashboard/frontend/reactCompiler.ts`, `src/dashboard/frontend/scripts/reactCompilerCoverage.ts`, `scripts/react-compiler-skip-baseline.txt` | `npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check` | A new or raised skip: change the component so the React Compiler compiles it; the baseline never grows. A stale row: run `npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --update` and commit the baseline file. |
 | `slash-command-manifest` | `src/cli/**`, `scripts/slash-commands-curation.json`, `scripts/generate-slash-commands.mjs`, `packages/contracts/src/composer-commands.generated.ts` | `bash scripts/lint-slash-commands.sh --from-source` | Run `node scripts/generate-slash-commands.mjs --from-source` and commit `packages/contracts/src/composer-commands.generated.ts`. |
-| `http-route-lists` | `src/dashboard/server/routes/*.ts` (top level only, as the no-loss scanner reads), `src/dashboard/server/route-scopes.ts`, `packages/contracts/src/rpc.ts`, `packages/contracts/src/telemetry.ts`, `tests/unit/lib/overdeck/no-loss-matrix.ts`, and the three test files | `npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts` | A new route or `pan.*` RPC method needs a `NO_LOSS_MATRIX` row in `tests/unit/lib/overdeck/no-loss-matrix.ts`. A new `ROUTE_SCOPES` row also needs its path in `TELEMETRY_CLIENT_ROUTES`, and a new `/api/<area>` its area in `TELEMETRY_CLIENT_ROUTE_AREAS` (both in `packages/contracts/src/telemetry.ts`), plus the matching `client_route` / `client_route_area` row of `docs/TELEMETRY.md`. (PAN-6343) |
+| `http-route-lists` | `src/dashboard/server/routes/*.ts` and `routes/<dir>/*.ts` for each of `agents`, `misc`, `resources`, `specialists`, `workspaces` (every route source file the no-loss scanner reads; never `__tests__/`), `src/dashboard/server/route-scopes.ts`, `packages/contracts/src/rpc.ts`, `packages/contracts/src/telemetry.ts`, `tests/unit/lib/overdeck/no-loss-matrix.ts`, and the three test files | `npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts` | A new route in any route source file, nested modules included, or `pan.*` RPC method needs a `NO_LOSS_MATRIX` row in `tests/unit/lib/overdeck/no-loss-matrix.ts`. A new `ROUTE_SCOPES` row also needs its path in `TELEMETRY_CLIENT_ROUTES`, and a new `/api/<area>` its area in `TELEMETRY_CLIENT_ROUTE_AREAS` (both in `packages/contracts/src/telemetry.ts`), plus the matching `client_route` / `client_route_area` row of `docs/TELEMETRY.md`. (PAN-6343, PAN-6344) |
 | `delivery-no-loss-audit` | `src/lib/cloister/**`, `src/cli/**`, `src/dashboard/server/**`, `tests/unit/lib/agents/delivery-no-loss-audit.test.ts` | `npx vitest run tests/unit/lib/agents/delivery-no-loss-audit.test.ts` | A new or changed `messageAgent(` / `deliverAgentMessage(` / `resumeAgent(` call site needs its own line in `KNOWN_CALL_SITES` in `tests/unit/lib/agents/delivery-no-loss-audit.test.ts`, with a comment explaining the delivery or resume path. (PAN-3846 W7) |
 | `hook-bundles` | `sync-sources/hooks/*.ts`, `scripts/check-hook-bundles.mjs`, `package.json`, `bun.lock` | `bun install --frozen-lockfile && node scripts/check-hook-bundles.mjs` (with `$HOME/.bun/bin` prepended to `PATH`) | A hook bundle keeps a package import: bundle or alias it in `sync-sources/hooks/tsdown.config.ts`, then commit. The bundles are build output in `dist/hooks/`; never commit them, and `git rm` any `sync-sources/hooks/*.js` or `*.d.ts` a merge brought back. If the install fails, `package.json` and `bun.lock` disagree: run `bun install` and commit `bun.lock`. (PAN-6419, PAN-6079) |
 | `cli-help-stubs` | `src/cli/**`, `scripts/generate-cli-help-stubs.ts` | `npx tsx scripts/generate-cli-help-stubs.ts --check` | Run `npx tsx scripts/generate-cli-help-stubs.ts` and commit `src/cli/command-group-help-stubs.generated.ts`. Root help (`pan --help`, `pan -h`, `pan help`) renders from that file without importing any command group. (PAN-6443) |
+| `playwright-ci-specs` | `src/dashboard/frontend/tests/**`, `src/dashboard/frontend/scripts/run-playwright-ci.mjs`, `src/dashboard/frontend/package.json`, `tests/unit/scripts/run-playwright-ci.test.ts` | `npx vitest run tests/unit/scripts/run-playwright-ci.test.ts` | Fix the malformed marker the test names. A spec CI must not run gets `// playwright-ci: exclude <reason>` as its first line; a spec CI should run carries no marker. (PAN-6567) |
+| `dashboard-route-guards` | `src/dashboard/server/routes/**` (nested modules too), `src/dashboard/server/server.ts`, `src/dashboard/server/ws-*.ts`, `route-scopes.ts`, `route-auth-policy.ts`, `remote-request-gate.ts`, `public-mcp-funnel.ts`, `linked-conversation-proxy.ts`, `isolated-agent-fence.ts`, `link-fence.ts`, `channel-listener.ts`, `relay-ingress-guard.ts` (all in `src/dashboard/server/`), `src/lib/access-tokens.ts`, and the three test files plus `__tests__/gate-target-variants.ts` | `npx vitest run src/dashboard/server/__tests__/isolated-agent-fence.test.ts src/dashboard/server/__tests__/link-fence.test.ts src/dashboard/server/__tests__/route-auth-policy.test.ts` | A new non-GET `ROUTE_SCOPES` row with scope `operate` or `tell` needs a class in `ISOLATED_ROUTE_CLASS` (`isolated-agent-fence.test.ts`) that `isolatedAgentFence` agrees with; a GET an isolated agent may read must be allowed by the fence and listed in `EXPECT_EXACT`. A new non-GET row a machine token reaches needs a class in `LINK_AGENT_ROUTE_CLASS` (`link-fence.test.ts`) that `linkActorFence` agrees with. A route outside `/api` and `/events` needs an `UNGATED_ROUTE_POLICIES` entry and a new raw listener a `RAW_NODE_HANDLERS` entry (`route-auth-policy.ts`). A renamed or removed route needs its old entry removed from the same lists. (PAN-6341) |
 
 `hook-bundles` matches only the hooks' own inputs (PAN-6079). The bundles are
 build output in `dist/hooks/` (see "Hook bundles are build output" in
@@ -2818,6 +2901,17 @@ the build-and-scan check on every branch. The row first runs
 `bun install --frozen-lockfile`, because the check builds with the installed
 packages, then builds the three hooks into a temp directory and fails on a
 build failure, a package import left in a bundle, or a bundle git still tracks.
+
+`dashboard-route-guards` watches everything under `routes/**`, tests
+included, because `route-auth-policy.test.ts` builds every route
+`makeRoutesLayer` registers. `http-route-lists` watches only the route
+source files the no-loss scanner reads: `routes/*.ts` plus one
+`routes/<dir>/*.ts` pattern per subdirectory, never `__tests__/`. Gate
+globs have no negation, so a new subdirectory of `routes/` needs its own
+pattern; `tests/unit/contract-gates-table.test.ts` fails until it has one
+(PAN-6344). The two fence tests iterate `ROUTE_SCOPES`, so a route with no
+`ROUTE_SCOPES` row needs `admin` and no fence class. `route-scopes.test.ts`
+runs only under `http-route-lists`. (PAN-6341)
 
 To add a contract gate: add a row to `scripts/contract-gates.json`, and add a
 case to `tests/unit/contract-gates-table.test.ts`.
@@ -2853,7 +2947,7 @@ Auto-resume is intentionally suppressible:
 - **Boot no-resume:** `OVERDECK_NO_RESUME=1`, `pan dev --no-resume`, or
   `pan up --no-resume` marks a human-driven boot. For that dashboard boot
   only, the deacon-lite routine `resumeCrashedWorkAgents` (PAN-5354, see
-  "Deacon-lite: fourteen routines") resumes no crashed work agent,
+  "Deacon-lite: fifteen routines") resumes no crashed work agent,
   `watchFlywheelLoop` (PAN-5667) does not resume the Flywheel after a host
   reboot, and no autonomous backlog sequencer pass runs. Nothing else
   auto-resumes a stopped agent: the orphan recovery and stopped-agent auto-resume this flag used to
@@ -3087,11 +3181,17 @@ Auto-resume is intentionally suppressible:
   agent count only (PAN-3977). If a guardrail still refuses it (the agent
   ceiling, leaked specialists, critical RAM, a stale health snapshot), the
   hand-off is journaled as `handoff.deferred` instead of `planning.failed`,
-  and deacon-lite's `retryDeferredHandoffs` re-sends the spawn with **no**
-  acknowledgement at all, so a machine never waives a health warning on a
-  retry. Only a refusal whose response carries a guardrail decision is
+  and deacon-lite's `retryDeferredHandoffs` re-sends the spawn with the same
+  scoped acknowledgement (`AUTOMATIC_SPAWN_GUARDRAIL_ACKNOWLEDGEMENT` in
+  `src/lib/agents/spawn-guardrail-kinds.ts`, PAN-4710). A hand-off deferred at
+  the ceiling therefore goes through once the work-agent count drops back into
+  the "high" warning band; the ceiling, leaked specialists, CPU saturation and
+  critical warnings still refuse every retry. Before PAN-4710 the retry sent no
+  acknowledgement, so a hand-off deferred at 10/10 was refused again at 8/10
+  until it gave up. Only a refusal whose response carries a guardrail decision is
   deferred; the start gate and the dirty-tree guard also answer 409 and stay
-  failures. The retried spawn still runs on the operator's `pan start --model`
+  failures. An `AGENT_START_IN_FLIGHT` 409 is deferred too: another start holds
+  the in-flight claim and may still fail (PAN-5983). The retried spawn still runs on the operator's `pan start --model`
   from planning time (PAN-3022): the model lives in the auto-start consent
   record the retry spends, not on the deferred request itself. A deferral
   recorded while the Deacon is frozen (`deacon.globally_paused`, the dashboard
@@ -3099,7 +3199,7 @@ Auto-resume is intentionally suppressible:
   retried, until the freeze thaws — the warn activity line, `pan plan
   finalize`/`pan plan done`'s output, and `pan show` all say so (PAN-4210).
   See "Deacon-lite" below for the schedule and stop conditions.
-- **Health snapshot after a restart (PAN-6151, PAN-6177):** the health sampler takes
+- **Health snapshot after a restart (PAN-6151, PAN-6177, PAN-6476):** the health sampler takes
   three collections 1 s apart before the spawn gate reads `fresh`; until then
   every agent start is refused as "System health is still measuring". A
   collection never waits for issue-state, git or forge reads: specialist
@@ -3125,9 +3225,11 @@ Auto-resume is intentionally suppressible:
   that falls back logs `[system-health] <phase> phase did not finish within
   10000ms; reporting it as unknown`, and an abandoned specialist read logs
   `[system-health] specialist lifecycle read did not finish within 60000ms; …`.
-  The tmux and `ps` leaf reads get their own timeouts in
-  [#6476](https://github.com/eltmon/overdeck/issues/6476); the inotify scan
-  is bounded at 5 s and single-flight since PAN-6482.
+  Since PAN-6476 the tmux and `ps` reads under the phases are killed after
+  10 s, so a hung tmux or `ps` no longer keeps the inventory or census stuck
+  on its fallback: the next collection asks again. A wedged tmux reads as an
+  unknown work-agent count, never as 0. The inotify scan is bounded at 5 s
+  and single-flight since PAN-6482.
 - **Stack-unhealthy deferral (PAN-4399):** a 422 answer that carries a
   `stackHealth` verdict is deferred exactly like a guardrail refusal, with
   `reason: 'stack-unhealthy'` on the `handoff.deferred`/`.retried` journal
@@ -3137,14 +3239,41 @@ Auto-resume is intentionally suppressible:
   `/api/agents` call runs the same bounded spawn-time stack rebuild every
   spawn already gets (`SPAWN_STACK_REBUILD_MAX_ATTEMPTS = 3`,
   `SPAWN_STACK_REBUILD_COOLDOWN_MS` = 15 minutes, `agents/spawn-prep.ts`), so
-  the rebuild still happens, just from one call path instead of two.
+  the rebuild still happens, just from one call path instead of two. A stack
+  with no containers at all is rebuilt the same way; the 422 only comes back
+  when that rebuild could not bring it up.
+- **Rebuild failure in the refusal, and a full bridge pool (PAN-6748):** the
+  422 `error` (and so `handoff.deferred.error` and every `handoff.retried.error`)
+  ends with why the spawn-time rebuild could not bring the stack up: the
+  failing line of `docker compose` ("Automatic rebuild failed: failed to create
+  network …: all predefined address pools have been fully subnetted"), repeated
+  on a cooldown or attempts-exhausted refusal. Before PAN-6748 the route dropped
+  it and every retry read "No Docker containers found". A rebuild that Docker
+  refused for a full bridge network pool spends no attempt and starts no
+  cooldown (`workspace-stack-spawn-gate.ts`), and its refusal adds the fix: free
+  a network by bringing down an idle workspace stack, or widen
+  `default-address-pools` in `/etc/docker/daemon.json`. Three such failures used
+  to spend the attempt cap until the dashboard restarted; now the first retry
+  after a network frees rebuilds and starts the work agent. The gate reads the
+  daemon's error rather than counting networks: Docker skips subnets that
+  overlap host routes, so it refused at 30 bridges while the PAN-3053 patrol
+  still counted one free slot. The rebuild itself first brings down one stopped
+  workspace stack of another issue to free a network and retries once
+  (PAN-6752); the refusal reaches the spawn gate only when no such stack exists
+  or Docker still refuses. A rebuild failure after a stack was already brought
+  down keeps its attempt and its cooldown, so retries cannot bring down stack
+  after stack.
 - **Host override on auto-start (PAN-5498):** `pan start <id> --plan auto
   --host` sends `host: true` with the confirmation phrase to start-planning,
   which records `hostOverride: true` on the auto-start consent record. A
   consent-bearing `/api/agents` request (the first hand-off and every
   deferred retry) reads it back and skips the stack-health gate and its
   rebuild, exactly like a confirmed `pan start --host`. A new planning cycle
-  without `--host` clears it, and a spent consent no longer reports it.
+  without `--host` clears it, and a spent consent no longer reports it. The
+  route does not pass `--host` to the `pan start` child for this override:
+  the child takes it from the consent generation it claims, under the consent
+  lock, so a new cycle that lands between the route's read and the claim
+  cannot start the agent in host mode (PAN-5529).
 - **Interrupted hand-off (PAN-5498):** complete-planning journals
   `handoff.requested` just before the spawn POST. A refusal, an acceptance or
   a plain failure appends a newer entry (a plain failure appends
@@ -3152,6 +3281,13 @@ Auto-resume is intentionally suppressible:
   the dashboard dies mid-request, `handoff.requested` stays last, and
   deacon-lite resumes the start `HANDOFF_REQUEST_RESUME_DELAY_MS` (10 minutes)
   after the request, with `reason: 'interrupted'`.
+- **Queued container start (PAN-5529):** when the spawn route answers
+  `startingContainers: true`, the hand-off is journaled `handoff.started`
+  with `queued: true`, and the container wait runs only in the dashboard
+  process. deacon-lite treats that entry as pending: when no work agent is
+  live or started since the request 10 minutes later, it re-sends the start
+  with `reason: 'interrupted'`. A queued entry older than the two-hour window
+  is left to the read model's "Work agent not started".
 - **Usage-limit resume (PAN-5856):** when the Claude Code account hits its
   usage limit, each session stops at a menu ("Stop and wait for limit to
   reset" / "Wait here, then continue automatically at …" / "Switch to usage
@@ -3478,7 +3614,7 @@ One piece of stored pipeline state came back, and it is not a status.
 | `review.dispatch-failed` | `cloister/review-dispatch-failure.ts` `recordReviewDispatchFailure`, when the terminal backend rejected a review kickoff outright (`invalid_request`, e.g. a lone surrogate on the wire); the issue needs you (`data.reviewer`, `data.error`) — there was never a reviewer to recover, so no deacon-lite routine re-dispatches it. Also `recordReviewPipelineFailure` (source `request-review`, PAN-5619), when the background review-request pipeline (verify, push, dispatch) throws (`data.error`, `data.head`); deacon-lite re-requests it once, and a second failure with the same error at the same head needs you and is not retried. Also `conflict-gate.ts` (source `conflict-gate`, PAN-5619), when a confirmed conflict has no resolver because the workspace has no xBRIEF; never retried |
 | `merge.attempted` | the MERGE door in `routes/workspaces/merge-ops.ts`, once the merge holds the project's merge slot |
 | `merge.failed` | merge-ops' own `setStatus`, the single funnel every failing exit of `triggerMerge` passes through |
-| `merge.completed` | `cloister/merge-agent.ts` `postMergeLifecycle`, right after the forge answers "merged" |
+| `merge.completed` | `cloister/merge-agent.ts` `postMergeLifecycle`, right after the forge answers "merged" (for a non-GitHub-tracked issue merged by hand, the lifecycle is started by the out-of-band merge sweep, PAN-5967) |
 | `review.stale-approval-rerequested` | `dashboard/server/services/stale-approval-rereview.ts`, when the auto-merge scheduler asked the guarded review door for a head whose approval is stale, once per head, written only when the door answered `started` or `already-running` (`data.head`, `data.outcome`, PAN-4772) |
 | `feedback.held` | `cloister/coderabbit-feedback.ts` holds a review during verification or review (`data.kind` = `coderabbit`, `dedupKey`, `reason`, `repo`, `prNumber`, `reviewId`, `reviewUrl`, `threads`). This is not a pipeline step. `lastPipelineStep` and `lastPipelineEntry` skip it. |
 | `feedback.delivered` / `feedback.skipped` | `cloister/feedback-delivery-record.ts`, from the review and UAT relays (kind `review`, `uat`) and the CodeRabbit relay `cloister/coderabbit-feedback.ts` (kind `coderabbit`, keyed per CodeRabbit review; it writes `feedback.delivered`, carrying `stage`, `repo`, `prNumber`, `reviewId`, `reviewUrl` and `threads`) (`data.kind`, `dedupKey`, `agentId`) |
@@ -3512,8 +3648,13 @@ carries the whole journal.
 issue's `handoff.*` journal, but only when the derived issue state has no PR
 and no live pane — the moment either exists, the terminal backend or the
 forge already tells that story better. `WORK_START_GRACE_MS` (10 minutes) is
-the one tunable: a `handoff.deferred`/`.retried` entry always reads as
-`status: 'retrying'`; a `handoff.abandoned` with `outcome: 'gave-up'` always
+the one tunable: a `handoff.deferred`/`.retried` entry reads as
+`status: 'retrying'`, except a `handoff.retried` with `reason:
+'stack-unhealthy'`, which reads as `status: 'not-started'` (Needs-you, "auto-start
+failed: <error>, retrying at HH:MM") after the first failed retry instead of
+after the two-hour window (PAN-6748), while the retries go on (a retry's own
+`skipReason: 'stack-unhealthy'` counts too, for a hand-off that began
+`interrupted`); a `handoff.abandoned` with `outcome: 'gave-up'` always
 reads as `status: 'not-started'`; and an accepted `handoff.started` reads as
 `not-started` only once it is older than the grace window with still no live
 work agent — inside the window it reads as nothing at all, since the spawn
@@ -3547,6 +3688,84 @@ subline naming the recorded error. The "Start work" card in the Needs-you
 strip's **Ready to start** group (`NeedsYouStrip.tsx`) shows the same "Work
 agent not started" label and error text in place of the generic "Plan ready"
 card, with its existing Start work button (`POST /api/agents`) unchanged.
+
+### Work agent never started: pane up, kickoff lost (PAN-6792)
+
+`spawnAgent` pastes the kickoff into the new pane and presses Enter from the
+`pan start` process. Before PAN-6800 the dashboard started that process as a
+plain `detached` child (`composer-commands/detached.ts`), which left it in the
+dashboard's transient systemd unit (`systemd-run` in
+`cli/commands/restart.ts`, default `KillMode=control-group`). A dashboard
+reload that SIGKILLed the unit therefore killed a spawn in progress. If the
+kill landed between the paste and Enter, the pane stayed up with the kickoff
+unsent in the input box, and `state.json` stayed at `status: starting` with
+`kickoffDelivered: false`. PAN-6476 sat like that for 14 hours while every
+health read called it healthy. The settle routine leaves such an agent alone
+because its pane is live, and the crash routine leaves it alone because it is
+not dead.
+
+**PAN-6800 removes the cause.** When the dashboard runs inside a systemd
+user-manager service on Linux (its own `/proc/self/cgroup` ends in
+`user@<uid>.service/…/<unit>.service`), `launchPanCommandDetached` starts each
+`pan start`, `pan plan` and delegated worker in its own transient scope:
+`systemd-run --user --scope --unit overdeck-spawn-<agent>-<activity>-<nonce>.scope`
+(`panCliInvocation` in `src/lib/pan-cli-invocation.ts`). In scope mode
+systemd-run execs the CLI in place, so the pid, exit code, environment and
+`spawn.log` descriptors stay the CLI's own, and the `spawned` lifecycle entry
+records the scope name. A reload that stops the dashboard unit no longer
+reaches the spawn. If `systemd-run` cannot be started at all, the launcher
+logs `agent.work_spawn_scope_unavailable` and spawns without the scope.
+`OVERDECK_SPAWN_SYSTEMD_SCOPE=0` turns the scope off and `=1` forces it. The
+never-started detection below stays as the backstop for any other launcher
+death.
+
+`src/lib/agents/never-started.ts` names this state. A work or strike agent
+is **never started** when all of these hold:
+
+- `kickoffDelivered` is `false` and the status is `starting` or `running`;
+- `NEVER_STARTED_AFTER_MS` (5 minutes) has passed since the latest of
+  `startedAt`, `launchStartedAt` and `lastResumeAt`. That is longer than the
+  spawn's own two transcript-confirmed kickoff attempts take;
+- no start claim says a launch is still in flight (`isAgentStartInFlight`),
+  so a slow but live launcher is never raced;
+- no session transcript was written since that launch
+  (`hasTranscriptSince`). It resolves the transcript with `resolveJsonlPath`,
+  the same check that logs `transcript resolution: failed` in the agent's
+  `lifecycle.log`. The resolver falls back to an older session's file when
+  the current one is missing, so a file older than the launch does not
+  count. The harness writes the transcript on the first turn.
+
+Three readers use it:
+
+- `pan show <id> --health` (`pingAgent` in `src/lib/health.ts`) reports
+  `NEVER-STARTED` with the reason, before the activity checks. It never
+  increments `consecutiveFailures`, so the health daemon's stop-and-recover
+  path never races the deacon's resubmit.
+- `GET /api/health/agents` (the dashboard Health page) asks for the verdict
+  for each live `starting` work or strike agent, reading `kickoffDelivered`
+  from its `state.json`, and passes it to the classifier
+  (`src/lib/agents/health.ts`, input `neverStarted`). The agent is reported
+  `stalled` with reason `agent.kickoff.never_started`. The classifier stays
+  pure: it never reads the start claim or the transcript itself.
+- Deacon-lite's `recoverNeverStartedWorkAgents` (routine 15) repairs it. It
+  skips an agent whose pane is not in the backend inventory, and one that is
+  paused, troubled or stopped by the operator. Then it reads the pane before
+  it types anything:
+  - A menu or permission prompt is on screen: it presses nothing.
+  - The kickoff is still in the input box (Claude Code shows
+    `[Pasted text #1 +N lines]`): it presses Enter and waits up to 30 s for
+    the transcript, the same ceiling the spawn's own kickoff confirmation
+    uses. If the kickoff is still in the box after that, it presses Enter
+    once more. If the box has cleared, the turn is under way, so it never
+    presses again and waits one more 30 s window for a late transcript. It
+    never pastes a second copy.
+  - The input box is empty: it delivers `initial-prompt.md` again through
+    `deliverInitialPromptWithRetry`, which confirms the turn itself.
+  - It cannot find the input box, or cannot read the pane: it types nothing.
+
+  On success it sets `kickoffDelivered: true` and moves a `starting` row to
+  `running`. On failure it raises one Needs-you item that names the reason
+  and suggests `pan tell <agent>` or the terminal.
 
 ### A PR opened outside a pipeline workspace (PAN-4605)
 
@@ -3761,7 +3980,7 @@ Every surface reads that one rule:
 The journal dies with the workspace, so an issue whose workspace is gone has no
 open decision.
 
-## Deacon-lite: fourteen routines
+## Deacon-lite: sixteen routines
 
 `runDeaconLite()` runs on a 60s tick and holds the routines below. Most only
 observe and nudge; the recovery routines re-dispatch or resume, each behind
@@ -3778,8 +3997,9 @@ or seams built from it, to the routines. The workspace list is read once per
 tick. The agent states and the live inventory are read once, then again after
 each routine that may write agent state or start agents
 (`resumeCrashedWorkAgents`, `settleDeadAgentStates`, `recoverStalledReviews`,
-`recoverUndispatchedReviews`), so no routine acts on a view older than an
-action the patrol itself took. An in-process spawn or kill also drops the
+`recoverUndispatchedReviews`, and `recoverNeverStartedWorkAgents` when it
+acted), so no routine acts on a view older than an action the patrol itself
+took. An in-process spawn or kill also drops the
 shared inventory. Every routine called without a tick (tests, `pan` verbs)
 reads as before.
 
@@ -4043,6 +4263,64 @@ running is skipped and logged, never stacked.
     even after 45 minutes. If the PR merges first, the follow-up filer
     handles the held threads.
 
+15. `recoverNeverStartedWorkAgents` (`cloister/never-started-recovery.ts`,
+    PAN-6792) runs right after `reconcileAgentLiveness` and shares the
+    tick's first agent and inventory reads. It finishes a kickoff that a
+    dead launcher left behind; see "Work agent never started: pane up,
+    kickoff lost" above. Each launch generation gets one attempt, at most
+    one per tick, oldest launch first. A failure raises one Needs-you item
+    and is not retried; a deacon child restart allows one more attempt.
+16. `runAutoCloseOutPass` (`cloister/auto-close-out-patrol.ts`, PAN-4547)
+    closes out a merged issue without an operator. Like the closed-issue
+    reaper, it runs beside the patrol as a single-flight pass that the tick
+    never awaits, because a close-out tears a workspace down. A pass scans
+    at most every 5 minutes:
+    - **Off switch.** It reads `close_out.auto` and
+      `close_out.auto_delay_minutes` from `~/.overdeck/cloister.toml` on
+      every scan, so a Settings change applies without a restart. With
+      `auto = false` it does nothing.
+    - **Candidates.** The open issues labelled `verifying-on-main` on each
+      GitHub repo in `projects.yaml` (`gh issue list`, quota caller
+      `close-out`, which a quota pause skips). Other trackers do not state
+      the phase as a label, so their issues are closed out by hand.
+    - **Holds.** It never touches an issue with the `parked` label, or one
+      whose work agent the operator paused (`getIssuePause` says `paused`,
+      or cannot read the pause). The pause is read again after the merge
+      and deploy reads, just before close-out, and `closeOut` reads it a
+      third time after the gate passes when `ctx.auto` is set
+      (`close-out:operator-hold`, before any archive or teardown step), so
+      a pause during the checks always wins (PAN-6809). The patrol treats
+      that step as a hold too: no activity entry and no back-off.
+    - **Delay.** The wait is measured from the deploy that contains the
+      merge. The first scan that sees the live build contain the merge
+      commit (DoD row 8, `checkDeployRow`) journals
+      `close-out.deploy-observed` with the merge commit, and that entry's
+      time is the anchor, so a later `pan reload` or deacon restart does not
+      restart the clock. When row 8 skips for the project (the live
+      dashboard serves another repo), the merge time is the anchor, so that
+      project's close-out can come before it deploys. Row 8
+      is probed on each scan from the merge on, until it passes. An issue
+      merged at least the delay ago whose merge is still not live gets one
+      activity entry naming row 8. A merged PR's merge time and commit are
+      read once per issue.
+    - **Bad delay.** A `close_out.auto_delay_minutes` that is not a number
+      of minutes 0 or more turns the pass off and logs why, so a typo in
+      `cloister.toml` never closes issues with no wait. The patrol gets the
+      raw TOML value, so `false` or `""` is rejected, not coerced to 0
+      (PAN-6809).
+    - **Close-out.** It runs the lifecycle `closeOut` that `pan close <id>
+      --force` runs, with `ctx.auto` set and no `--accept-*` override, so
+      the Definition-of-Done gate decides. The gate returns before any
+      cleanup, so a missed row leaves the issue untouched. On success the
+      tracker comment says "Closed via automatic close-out ceremony" and the
+      routine sends the membership refresh `pan close` sends. On a miss it
+      posts one activity entry naming the missed rows. The entry id holds
+      the issue and the set of missed rows, so the event store's
+      idempotency key keeps it to one post across scans and deacon
+      restarts, and a different set of misses posts again. A miss or a
+      failure after the gate backs the issue off for 30 minutes, and a scan
+      runs at most 3 close-outs.
+
 While the Deacon is frozen (`deacon.globally_paused`), `runDeaconLite()`
 returns before any of the routines run — none of them fires at all
 until it thaws (PAN-4210).
@@ -4261,7 +4539,8 @@ four lanes on a quick-mode issue; neither `review.stalled` nor
 `review.stall-escalated` is a tail `recoverStalledReviews` acts on.
 
 `retryDeferredHandoffs` acts only when an issue's last `handoff.*` entry is
-`handoff.requested`, `handoff.deferred` or `handoff.retried`. A
+`handoff.requested`, `handoff.deferred`, `handoff.retried`, or a queued
+`handoff.started` whose agent never started (PAN-5529). A
 `handoff.requested` entry is due 10 minutes after the request, because the
 original request can run a stack rebuild for minutes before it claims the
 agent start (PAN-5498). Each of those entries carries the
@@ -4269,8 +4548,10 @@ schedule (`deferredAt`, `attempt`, `nextRetryAt`), so a dashboard or deacon
 restart resumes the backoff where it stood; nothing is held in memory. Retries
 run 2, 4, 8 and 16 minutes apart, then every 20 minutes. Each one POSTs
 `/api/agents` through `spawnWorkAgentThroughAgentsEndpoint` with
-`autoSpawnConsentRequired: true` and no acknowledgement, so a success spends
-the operator's auto-start consent exactly as the first attempt would have.
+`autoSpawnConsentRequired: true` and the first attempt's scoped
+`guardrailAcknowledgedWarnings` (tight RAM, high agent count; PAN-4710), so a
+success spends the operator's auto-start consent exactly as the first attempt
+would have.
 The retried spawn runs on the operator's `pan start --model` from planning
 time (PAN-3022) — the retry carries no model of its own, so it reads the
 consent record's `workModel` and spends it along with the rest of the claim.
@@ -4288,8 +4569,21 @@ stopped after the deferral, planning was restarted (its `startedAt` is later
 than the deferral — the `status` label itself is never read, since PAN-3917
 complete-planning's stop projection appends an event but writes no
 `state.json`, so that label would otherwise read `running` forever), the
-auto-start consent is no longer `granted`, or the retried spawn answers
-`paused`, `troubled`, `closed-issue` or (PAN-4210) `already-running`. Two
+auto-start consent is missing, spent or revoked, or the retried spawn answers
+`paused`, `troubled`, `closed-issue` or (PAN-4210) `already-running`. An
+`AGENT_START_IN_FLIGHT` 409 is not `already-running`: another start holds the
+dashboard's in-flight claim and may still fail (a remote start that times
+out), so the retry journals `handoff.retried` with `skipReason:
+'start-in-flight'` and tries again on the backoff. The next pass stands down
+if that start brought the agent up (PAN-5983).
+
+The consent read (`readAutoSpawnConsentForRetry`) waits instead of standing
+down in two cases (PAN-5529). A consent file that cannot be read or parsed
+holds the retry; if it stays unreadable, the give-up names it. A `claimed`
+generation is a start in flight: the claim records the claiming process
+(`claimPid`), and once that process is dead, and no work agent is live or
+started since the hand-off, the orphaned claim goes back to `granted` and the
+retry goes ahead. A claim with no recorded process waits for the window. Two
 hours after the first refusal, or on an `unauthorized` answer, it gives up: a
 `handoff.abandoned` entry with `outcome: 'gave-up'`, a `planning.failed` event
 with `stage: 'auto-handoff'`, and a warn-level activity line that tells the

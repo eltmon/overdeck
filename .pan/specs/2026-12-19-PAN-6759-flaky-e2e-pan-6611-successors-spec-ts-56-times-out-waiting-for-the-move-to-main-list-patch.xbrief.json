@@ -1,0 +1,266 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-19T07:58:39Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6759: Flaky e2e: pan-6611-successors.spec.ts:56 times out waiting for the 'Move to main list' PATCH",
+    "updated": "2026-12-19T08:01:40.432Z"
+  },
+  "plan": {
+    "id": "pan-6759",
+    "title": "Flaky e2e: pan-6611-successors.spec.ts:56 times out waiting for the 'Move to main list' PATCH",
+    "status": "running",
+    "uid": "d9519617-8677-4df9-bdbc-acf9138d3cf4",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-19T07:58:39Z",
+    "updated": "2026-12-19T08:01:40.432Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6759",
+        "label": "PAN-6759",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-6759.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "test",
+      "e2e",
+      "flaky",
+      "playwright",
+      "conversation-list"
+    ],
+    "narratives": {
+      "Problem": "The first test in src/dashboard/frontend/tests/pan-6611-successors.spec.ts fails in CI a few percent of the time at line 125 (page.waitForResponse for the 'Move to main list' PATCH, 10 s). Root cause by code reading: the spec's read route forces grandchild.forkStatus='summarizing', so conversationListPollMs polls /api/conversations every 2 s; the stale-menu step writes released_to='elsewhere' for child behind an open menu; the read route passes releasedTo through; ConversationRow.tsx line 746 hides 'Move to main list' when conv.releasedTo is set. A poll issued after the write and landing before the click unmounts the item, the click waits for a missing element, and the earlier-registered waitForResponse times out first.",
+      "Proposal": "Spec-only fix. (1) Keep child.releasedTo null in the read route so the client view stays stale, as the step intends, while the server write guard still answers 409; make the race deterministic by waiting for one list request issued after the write before clicking, proven red without the mask and green with it. (2) Add a spec-local openRowMenu helper that hovers the row, waits for conversation-actions opacity 1, opens the menu and asserts it is visible, and use it at the three menu openings after the width/theme loop. (3) Document both rules in docs/TESTING.md.",
+      "NonGoals": "- Changing ConversationRow.tsx, the hide-when-released menu rule, scroll dismissal, or the list poll intervals (no production code changes)\n- Retries, raised timeouts (actionTimeout, test.setTimeout, per-call timeout), .skip/.only/skipIf, or a '// playwright-ci: exclude' marker\n- Touching the six 'detaching … restores focus' tests or the preview test in the same spec file\n- A raw route.fetch() call in the spec (fetchForRoute stays the only proxy path)\n- A changelog.d entry (nothing user-facing changes)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Fix the spec, not the product: keep child.releasedTo null in the read route rather than change ConversationRow's menu",
+        "rationale": "The menu correctly hides 'Move to main list' for released conversations; the step's premise is a stale client view versus a changed server, and the read route already supplies live visuals for child."
+      },
+      {
+        "summary": "Mask releasedTo for child unconditionally instead of behind a scoped flag",
+        "rationale": "child's released_to is non-null only between spec lines 124 and 131 and is NULL after the restart, so an unconditional mask equals a scoped one with no mutable state or reset when installReadRoutes runs again."
+      },
+      {
+        "summary": "Commit a forced list poll (waitForRequest issued after the write, then its response) in the stale-menu step",
+        "rationale": "--repeat-each passed 24/24 while broken, so only a forced poll proves the fix; committing it makes a future regression fail every run instead of a few percent of runs, at a cost of at most one 2 s poll interval."
+      },
+      {
+        "summary": "Harden the three post-loop menu openings with a hover/settle/menu-visible helper as the issue suggested",
+        "rationale": "Scroll dismissal mid-expansion is a real secondary hazard the loop already guards; the helper turns a future dismissal into a clear failure at the opening step."
+      },
+      {
+        "summary": "Plan without a workflow (no 'fix' workflow reproduce stage)",
+        "rationale": "A reproduce stage item would carry no commit of its own; the red-before-green check lives inside the fix item with a stated checkpoint."
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-19-PAN-6759-flaky-e2e-pan-6611-successors-spec-ts-56-times-out-waiting-for-the-move-to-main-list-patch.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "pin-child-release-in-read-route",
+        "title": "Keep child.releasedTo null in the read route and force one list poll in the stale-menu step",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-19T07:58:39Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6759",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6611-successors.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6611-successors.spec.ts -g \"successor actions preserve\" --repeat-each 5",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "Before the mask: the run fails at the 'Move to main list' toBeVisible assertion after the forced poll",
+            "After the mask: 5 passed for 'successor actions preserve content, history, permissions, focus and persisted hierarchy'",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 (.pan/drafts/pan-6759.md). Step 1 (red): after spec line 124 (`UPDATE conversations SET released_to = 'elsewhere' WHERE name = 'child'`) and before the waitForResponse on line 125, add: `const poll = await page.waitForRequest(r => r.method() === 'GET' && new URL(r.url()).pathname === '/api/conversations'); await poll.response(); await expect(page.getByRole('menuitem', { name: 'Move to main list', exact: true })).toBeVisible();` with a one-line PAN-6759 comment. Run `npm run build` then `cd src/dashboard/frontend && npx playwright test tests/pan-6611-successors.spec.ts -g \"successor actions preserve\"`; it must fail at that toBeVisible. CHECKPOINT: if it does not fail, stop, record the run output in continue.json, and `pan ask PAN-6759` — the root cause is wrong. Step 2 (green): in installReadRoutes (lines 79-81) change child's override to `{ ...c, sessionAlive: true, isWorking: true, endedAt: null, releasedTo: null }` with a two-line comment (child keeps releasedTo null: the stale-menu step releases it behind an open menu and grandchild's fork status makes the list poll every 2 s, PAN-6759). Re-run with --repeat-each 5: all pass. Keep the 409, 'this copy is read-only' and parent_conversation_id assertions unchanged. Quote the Step 1 failure line in the commit message body."
+        },
+        "items": [
+          {
+            "id": "pin-child-release-in-read-route.ac1",
+            "title": "Given only the forced poll is added (no mask), when the 'successor actions preserve' test runs, then it fails at the 'Move to main list' toBeVisible assertion, and the item's commit message body quotes that failure",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pin-child-release-in-read-route.ac2",
+            "title": "The read route returns releasedTo: null for child (the spec contains `endedAt: null, releasedTo: null`) and still proxies through fetchForRoute with no `.fetch(` call added",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pin-child-release-in-read-route.ac3",
+            "title": "Given the menu is open and released_to was written, when the step runs, then it waits for a GET /api/conversations request issued after the write and its response, and the open menu still renders 'Move to main list' before the click",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pin-child-release-in-read-route.ac4",
+            "title": "Given npm run build, when the test runs with --repeat-each 5, then it passes 5/5 and the step still asserts PATCH status 409, renders 'this copy is read-only', and child.parent_conversation_id remains 'source'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "settle-row-menus-before-clicks",
+        "title": "Open post-loop row menus through an openRowMenu helper that settles actions and asserts the menu is visible",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T07:58:39Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6759",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6611-successors.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6611-successors.spec.ts -g \"successor actions preserve\" --repeat-each 5",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "5 passed for 'successor actions preserve content, history, permissions, focus and persisted hierarchy'",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. Add after the about() helper: `async function openRowMenu(page: Page, name: string, title: string, via: 'context' | 'kebab')` that hovers row(page, name), expects row(page, name).getByTestId('conversation-actions') toHaveCSS('opacity', '1'), then right-clicks the row (context) or clicks getByRole('button', { name: `More actions for ${title}`, exact: true }) (kebab), then returns page.getByRole('menu', { name: `Actions for ${title}`, exact: true }) after expecting it visible. Replace: child right-click (line 123) with `const staleMenu = await openRowMenu(page, 'child', childTitle, 'context')`; child kebab click (line 132) with `const moveMenu = await openRowMenu(page, 'child', childTitle, 'kebab')`; source right-click (line 147) with `const bulkMenu = await openRowMenu(page, 'source', sourceTitle, 'context')`. Scope the following menu-item clicks (and WI-1's toBeVisible) to staleMenu / moveMenu / bulkMenu. Keep each waitForResponse registered immediately before its menu-item click. Leave the width/theme loop (lines 103-121), about(), and the other tests in the file unchanged."
+        },
+        "items": [
+          {
+            "id": "settle-row-menus-before-clicks.ac1",
+            "title": "The spec defines openRowMenu, which hovers the row, waits for conversation-actions opacity 1, opens the menu and asserts the 'Actions for <title>' menu is visible before returning it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settle-row-menus-before-clicks.ac2",
+            "title": "Given the child right-click, child kebab and source right-click openings after the loop, when each runs, then it calls openRowMenu and the following 'Move to main list' / 'Detach all successors' click is scoped to the returned menu locator, so a dismissed menu fails at the opening with a visible-menu assertion",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settle-row-menus-before-clicks.ac3",
+            "title": "Given npm run build, when the 'successor actions preserve' test runs with --repeat-each 5, then it passes 5/5 and the width/theme loop and the other seven tests in the file are unchanged in the diff",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "document-stale-read-and-menu-settle-rules",
+        "title": "Add the stale-read and row-menu settle rule to docs/TESTING.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T07:58:39Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6759",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/TESTING.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n 'conversationListPollMs' docs/TESTING.md",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "grep prints one line in the Playwright rules list mentioning conversationListPollMs and PAN-6759",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. In docs/TESTING.md, insert the bullet quoted in the PRD directly after the bullet that begins '- A route handler that proxies the real server never calls `route.fetch()` itself' (line 467 today). The bullet says: a spec that changes server state behind UI that is already open keeps that change out of the reads its route serves; the conversation list refetches every 2 s while any row has a non-failed forkStatus, 1 s while a session is spawning, 10 s otherwise (conversationListPollMs in src/dashboard/frontend/src/components/chat/sessionStartSignal.ts); prove the stale view with one list request issued after the change (page.waitForRequest, then .response()); before clicking a row-menu item, hover the row, wait for conversation-actions opacity 1, open the menu and assert it visible, because the open menu closes on scroll (PAN-6759). No changelog.d entry."
+        },
+        "items": [
+          {
+            "id": "document-stale-read-and-menu-settle-rules.ac1",
+            "title": "docs/TESTING.md contains a new bullet directly after the fetchForRoute bullet that names conversationListPollMs and states the 2 s, 1 s and 10 s list refetch intervals",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "document-stale-read-and-menu-settle-rules.ac2",
+            "title": "The same bullet states the hover, opacity-1, open, assert-visible sequence for conversation row menus, explains that the open menu closes on scroll, and cites PAN-6759",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "pin-child-release-in-read-route",
+        "to": "settle-row-menus-before-clicks",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

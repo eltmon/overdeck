@@ -34,6 +34,7 @@ import { emitActivityEntry } from '../../../../lib/activity-logger.js';
 import { extractPrefix, parseIssueId } from '../../../../lib/issue-id.js';
 import { workspaceNeedsSetup } from '../../../../lib/workspace-manager/setup-marker.js';
 import { healPolyrepoWorkspaceGitignoreAsync } from '../../../../lib/workspace-manager/polyrepo-gitignore.js';
+import { readStartGateDiffStat, readStartGateStatus, resolveStartGateGit } from '../../../../lib/workspaces/start-gate-git.js';
 import { ensureWorkspaceSyncExclude } from '../../../../lib/workspace-manager/sync-exclude.js';
 import { PAN_CONTINUE_FILENAME, PAN_DIRNAME } from '../../../../lib/pan-dir/types.js';
 import { loadWorkspaceMetadata as loadWorkspaceMetadataFn } from '../../../../lib/remote/workspace-metadata.js';
@@ -42,7 +43,7 @@ import { ProviderHealthError, validateProviderHealth } from '../../../../lib/pro
 import { getProjectSync, resolveProjectFromIssueSync } from '../../../../lib/projects.js';
 import { isGeneratedGitHookPath, isOverdeckWorkspaceRuntimePath, parsePorcelainStatusEntries } from '../../../../lib/state-plane.js';
 import { isOverdeckWorkspaceSyncPath } from '../../../../lib/workspace-sync-paths.js';
-import { assertWorkspaceStackHealthyForSpawn } from '../../../../lib/agents/spawn-prep.js';
+import { assertWorkspaceStackHealthyForSpawn, stackSpawnRefusalDetail } from '../../../../lib/agents/spawn-prep.js';
 import { resolveIssueStackDiskHold } from '../../../../lib/workspace/disk-cost.js';
 import { getWorkspaceStackHealth } from '../../../../lib/workspace/stack-health.js';
 import { restoreReclaimedStackForSpawn } from '../../../../lib/workspace/stack-restore.js';
@@ -79,7 +80,7 @@ import {
   updateRegistryForAgentStart,
   type AgentStartGateDecision,
 } from './shared.js';
-import { claimAgentStart, handleContainerOrchestration, handleRemoteAgentSpawn, releaseAgentStart } from './spawn-helpers.js';
+import { type AgentStartLease, claimAgentStartLease, handleContainerOrchestration, handleRemoteAgentSpawn } from './spawn-helpers.js';
 import { runSpawnWorkspaceCreate } from './spawn-workspace-create.js';
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -225,8 +226,10 @@ export async function spawnAfterClearingStartGates<T>(input: {
  * `internalRequest` is whether the caller is Overdeck itself (see
  * `isInternalAgentRequest`); the work door passes false.
  */
-export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest: boolean; /** PAN-630 D-9: set by the teammate start route; replaces the body's startedBy. */ startedBy?: string }) =>
-  Effect.gen(function* () {
+export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest: boolean; /** PAN-630 D-9: set by the teammate start route; replaces the body's startedBy. */ startedBy?: string }) => {
+  // PAN-5983: released on every exit, a client disconnect included (see AgentStartLease).
+  let startLease: AgentStartLease | null = null;
+  return Effect.gen(function* () {
     const body = input.body;
     const eventStore = yield* EventStoreService;
     const lifecycle = yield* IssueLifecycle;
@@ -518,6 +521,9 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
       // PAN-5623: start a reclaimed stack before the disk-floor hold can refuse the spawn.
       const restoredContainers = yield* Effect.promise(() => restoreReclaimedStackForSpawn(issueId, workspacePath));
       let stackHealth = yield* getWorkspaceStackHealth(issueId, { projectConfig, workspacePath, ...(restoredContainers ? { containers: restoredContainers } : {}) });
+      // PAN-6748: why the automatic rebuild could not bring the stack up, so
+      // the refusal names it instead of only "No Docker containers found".
+      let stackRefusal: string | undefined;
       if (!stackHealth.healthy && !allowHost) {
         // PAN-4961: a rebuild that would breach the disk floor is held, not attempted.
         const diskHold = yield* Effect.promise(() => resolveIssueStackDiskHold(issueId));
@@ -531,8 +537,11 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
           }, { status: 507 });
         }
         emitStartAgentPhase(issueId, 'stackHealthGate', 'start', 'stack unhealthy — attempting workspace stack rebuild', { workspacePath });
-        yield* Effect.promise(() =>
-          assertWorkspaceStackHealthyForSpawn(issueId, 'work', false, workspacePath).catch(() => undefined));
+        stackRefusal = yield* Effect.promise(() =>
+          assertWorkspaceStackHealthyForSpawn(issueId, 'work', false, workspacePath).then(
+            () => undefined,
+            (err: unknown) => stackSpawnRefusalDetail(err),
+          ));
         stackHealth = yield* getWorkspaceStackHealth(issueId, { projectConfig, workspacePath });
       }
       if (!stackHealth.healthy) {
@@ -551,13 +560,14 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
             level: 'error',
             issueId: issueId.toUpperCase(),
             message: `agent-spawn-blocked-stack-unhealthy: ${issueId.toUpperCase()}`,
-            details: stackHealth.reasons.join('; '),
+            details: [...stackHealth.reasons, ...(stackRefusal ? [stackRefusal] : [])].join('; '),
           });
           return jsonResponse({
             success: false,
             blocked: true,
             skipped: true,
-            error: `Workspace docker stack for ${issueId} is not healthy: ${stackHealth.reasons.join('; ')}`,
+            error: `Workspace docker stack for ${issueId} is not healthy: ${stackHealth.reasons.join('; ')}`
+              + (stackRefusal ? `. ${stackRefusal}` : ''),
             hint: `Run 'pan workspace rebuild ${issueId}' or use the CLI break-glass path: pan start ${issueId} --host.`,
             stackHealth,
           }, { status: 422 });
@@ -699,15 +709,27 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
       console.log(`[start-agent] Killed stale tmux session ${agentSessionName}`);
     }).pipe(Effect.catch(() => Effect.void));
 
+    // PAN-6772: host git at the workspace runs only where Overdeck trusts the git dir
+    // (`resolveStartGateGit`): the registered one for a repository root, plain git at a
+    // polyrepo wrapper whose members all resolve. A refusal skips the heal, the exclude
+    // write and the status gate below, so no git runs through a `.git` the agent may have made.
+    const workspaceGit = existsSync(workspacePath)
+      ? yield* Effect.promise(() => resolveStartGateGit(issueId, workspacePath))
+      : null;
+    if (workspaceGit && !workspaceGit.trusted) {
+      console.warn(`[start-agent] Skipping the workspace git checks for ${issueId}: ${workspaceGit.reason}`);
+      yield* Effect.promise(() => appendAgentLifecycleLog(agentSessionName, 'agent.workspace_git_refused', { issueId, workspacePath, reason: workspaceGit.reason }));
+    }
+
     // PAN-5199: heal a polyrepo wrapper created before its .gitignore carried
     // Overdeck's sync output, so the gate below reads the healed tree.
     const polyrepoWorkspace = projectConfig?.workspace?.type === 'polyrepo' ? projectConfig.workspace.repos : undefined;
-    if (polyrepoWorkspace && existsSync(workspacePath)) {
+    if (polyrepoWorkspace && workspaceGit?.trusted) {
       const heal = yield* Effect.promise(() => healPolyrepoWorkspaceGitignoreAsync(workspacePath, polyrepoWorkspace));
       if (heal.added.length > 0 || heal.warning) {
         yield* Effect.promise(() => appendAgentLifecycleLog(agentSessionName, 'agent.polyrepo_gitignore_heal', { issueId, workspacePath, ...heal }));
       }
-    } else if (!polyrepoWorkspace && existsSync(workspacePath)) {
+    } else if (!polyrepoWorkspace && workspaceGit?.trusted) {
       // PAN-5395: hide single-repo .claude/ sync output (worktree exclude) so workspaces made before the fix start.
       const syncExclude = yield* Effect.promise(() => ensureWorkspaceSyncExclude(workspacePath));
       if (syncExclude.status === 'written' || syncExclude.warning) {
@@ -724,17 +746,12 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
     // the user clicked one of the three modal buttons).
     const acknowledgeDirtyWorkspace = (body as any).acknowledgeDirtyWorkspace === true;
     // PAN-4683: uncommitted changes never reach a remote VM, so the check stays when the local workspace exists.
-    if (!acknowledgeDirtyWorkspace && (!remoteRequested || existsSync(workspacePath))) {
+    if (!acknowledgeDirtyWorkspace && (!remoteRequested || existsSync(workspacePath)) && workspaceGit?.trusted !== false) {
       try {
-        const { stdout: statusOut } = yield* Effect.promise(() => execAsync('git status --porcelain --untracked-files=all', {
-          cwd: workspacePath,
-          encoding: 'utf-8',
-        }));
+        const gateGit = workspaceGit?.trusted ? workspaceGit : { trusted: true as const };
+        const statusOut = yield* Effect.promise(() => readStartGateStatus(workspacePath, gateGit));
         if (statusOut.trim() && !isOnlyOverdeckRuntimeWorkspaceChanges(statusOut, { polyrepoWrapper: Boolean(polyrepoWorkspace) })) {
-          const { stdout: diffOut } = yield* Effect.promise(() => execAsync('git diff HEAD --stat', {
-            cwd: workspacePath,
-            encoding: 'utf-8',
-          }).catch(() => ({ stdout: '' })));
+          const diffOut = yield* Effect.promise(() => readStartGateDiffStat(workspacePath, gateGit));
           yield* Effect.promise(() => appendAgentLifecycleLog(agentSessionName, 'agent.start_refused_dirty_workspace', {
             issueId,
             workspacePath,
@@ -821,7 +838,9 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
     // path below releases it when the spawn settles; the container-wait
     // background job retains it until it spawns or gives up — so concurrent
     // requests 409 here instead of starting duplicate container waits.
-    if (!claimAgentStart(agentSessionName)) {
+    startLease = claimAgentStartLease(agentSessionName);
+    const lease = startLease;
+    if (!lease) {
       yield* Effect.promise(() => appendAgentLifecycleLog(agentSessionName, 'agent.start_in_flight_blocked', {
         issueId,
         role,
@@ -834,8 +853,7 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
     }
 
     // Orchestration takes the request into a background job (claim retained
-    // there). If its Effect fails instead, no background job exists to
-    // release the claim — release here and re-raise the original cause.
+    // there). Any other exit releases the claim through the lease.
     const containerExit = yield* Effect.exit(remoteRequested ? Effect.succeed(null) : handleContainerOrchestration({
       issueId,
       workspacePath,
@@ -853,11 +871,9 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
       spawnPanCommand,
       markWorkStartAccepted,
       updateIssueStatus,
+      onClaimRetained: () => lease.retainInBackground(),
     }));
-    if (Exit.isFailure(containerExit)) {
-      releaseAgentStart(agentSessionName);
-      return yield* Effect.failCause(containerExit.cause);
-    }
+    if (Exit.isFailure(containerExit)) return yield* Effect.failCause(containerExit.cause);
     const containerResponse = containerExit.value;
     if (containerResponse) return containerResponse;
 
@@ -874,18 +890,20 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
     // both run on every outcome.
     const spawnExit = yield* Effect.exit(Effect.gen(function* () {
       emitStartAgentPhase(issueId, 'spawn', 'start', remoteRequested ? 'starting remote work agent via pan start --remote' : 'starting local work agent', { workspacePath });
-      const id = yield* Effect.promise(() => spawnPanCommand(
+      // The child owns the claim from here: an interrupted request leaves it held until `pan start` exits.
+      const id = yield* Effect.promise(() => lease.releaseWhenSettled(spawnPanCommand(
         buildPanStartArgs({
           issueId,
           model: explicitModel,
           harness: effectiveHarness,
           effort: bodyEffort,
-          allowHost,
+          // PAN-5529: a consent override reaches the child through its consent claim, bound to the claimed generation.
+          allowHost: confirmedHostOverride,
           offBook,
           location: remoteRequested ? 'remote' : 'local',
         }),
         remoteRequested && !existsSync(workspacePath) ? projectPath : workspacePath,
-      ));
+      )));
       yield* Effect.promise(markWorkStartAccepted);
       emitStartAgentPhase(issueId, 'spawn', 'success', 'local work agent spawn requested', {
         workspacePath,
@@ -893,7 +911,6 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
       });
       return id;
     }));
-    releaseAgentStart(agentSessionName);
     if (Exit.isFailure(spawnExit)) {
       const error: any = Cause.squash(spawnExit.cause);
       // Nothing to roll back (PAN-3849 W34): no placeholder was written, so a
@@ -909,6 +926,7 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
       const output = String(error?.output ?? error?.message ?? '');
       if (output.includes(`Workspace docker stack for ${issueId}`) && output.includes('is not healthy')) {
         const failedStackHealth = yield* getWorkspaceStackHealth(issueId, { projectConfig, workspacePath });
+        const spawnRefusal = stackSpawnRefusalDetail(error);
         emitStartAgentPhase(issueId, 'stackHealthGate', 'failure', failedStackHealth.reasons.length > 0 ? failedStackHealth.reasons.join('; ') : output.trim(), {
           workspacePath,
           activityId: error?.activityId,
@@ -930,6 +948,7 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
           skipped: true,
           error: failedStackHealth.reasons.length > 0
             ? `Workspace docker stack for ${issueId} is not healthy: ${failedStackHealth.reasons.join('; ')}`
+              + (spawnRefusal ? `. ${spawnRefusal}` : '')
             : output.trim(),
           hint: `Run 'pan workspace rebuild ${issueId}' or use the CLI break-glass path: pan start ${issueId} --host.`,
           stackHealth: failedStackHealth,
@@ -961,4 +980,5 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
       projectPath,
       guardrails: spawnGuardrails,
     });
-  });
+  }).pipe(Effect.onExit(() => Effect.sync(() => startLease?.end())));
+};

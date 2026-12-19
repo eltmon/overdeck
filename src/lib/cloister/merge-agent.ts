@@ -114,14 +114,15 @@ export async function autoCommitWorkspaceChangesBeforeSync(
   issueId?: string,
   signal?: AbortSignal,
   reviewed = false,
+  gitEnv?: NodeJS.ProcessEnv,
 ): Promise<{ success: boolean; committed: boolean; reason?: string }> {
   const run = (command: string, timeout = SYNC_GIT_STATUS_TIMEOUT_MS) =>
-    runSyncGitCommand(command, { cwd: projectPath, timeout, signal });
+    runSyncGitCommand(command, { cwd: projectPath, timeout, signal, env: gitEnv });
   // PAN-5814: listings of every index and tree entry outgrow exec's 1 MiB default in a large repository.
-  const list = (command: string) => runSyncGitCommand(command, { cwd: projectPath, timeout: SYNC_GIT_STATUS_TIMEOUT_MS, signal, maxBuffer: PRE_SYNC_LIST_MAX_BUFFER });
+  const list = (command: string) => runSyncGitCommand(command, { cwd: projectPath, timeout: SYNC_GIT_STATUS_TIMEOUT_MS, signal, maxBuffer: PRE_SYNC_LIST_MAX_BUFFER, env: gitEnv });
   let stagedForReview = false;
   try {
-    const operationHeads = await probeGitOperationHeads(projectPath, SYNC_GIT_STATUS_TIMEOUT_MS, signal);
+    const operationHeads = await probeGitOperationHeads(projectPath, SYNC_GIT_STATUS_TIMEOUT_MS, signal, gitEnv);
     if (!operationHeads.success) return { success: false, committed: false, reason: operationHeads.reason };
     if (operationHeads.present.length > 0) {
       return { success: false, committed: false, reason: `Refusing to pre-sync commit while ${operationHeads.present[0]} exists; finish or abort the in-progress Git operation first` };
@@ -142,7 +143,7 @@ export async function autoCommitWorkspaceChangesBeforeSync(
     const { stdout: statusOut } = await run('git status --porcelain -uall');
     if (!statusOut.trim()) return { success: true, committed: false, reason: 'no uncommitted changes' };
     // PAN-6162: an isolated agent's open sandbox command leaves empty read-only mount points; never commit them.
-    const mountPoints = await sandboxMountPointPaths(statusOut, projectPath);
+    const mountPoints = await sandboxMountPointPaths(statusOut, projectPath, gitEnv);
 
     stagedForReview = reviewed;
     await run('git add -A');
@@ -173,11 +174,11 @@ export async function autoCommitWorkspaceChangesBeforeSync(
     return { success: true, committed: true };
   } catch (error: any) {
     if (error instanceof SyncGitCommandAbortError || error instanceof SyncGitCommandTimeoutError) {
-      await ensureSyncGitQuiescent(projectPath, false);
+      await ensureSyncGitQuiescent(projectPath, false, undefined, gitEnv);
     }
     // PAN-5814: a reviewed repo's refusal leaves nothing staged, and so does a failure after `git add -A`.
     if (stagedForReview) {
-      await runSyncGitCommand('git reset -q', { cwd: projectPath, timeout: SYNC_GIT_STATUS_TIMEOUT_MS }).catch(() => undefined);
+      await runSyncGitCommand('git reset -q', { cwd: projectPath, timeout: SYNC_GIT_STATUS_TIMEOUT_MS, env: gitEnv }).catch(() => undefined);
     }
     const reason = error instanceof SyncGitCommandTimeoutError && error.command.startsWith('git commit ')
       ? `Auto-commit git commit timed out after ${SYNC_GIT_COMMIT_TIMEOUT_MS / 1_000}s`
@@ -666,10 +667,10 @@ function isSyncGitTermination(error: unknown): boolean {
   return error instanceof SyncGitCommandAbortError || error instanceof SyncGitCommandTimeoutError;
 }
 
-async function getConflictFiles(projectPath: string, signal?: AbortSignal): Promise<string[]> {
+async function getConflictFiles(projectPath: string, signal?: AbortSignal, gitEnv?: NodeJS.ProcessEnv): Promise<string[]> {
   try {
     const { stdout: status } = await runSyncGitCommand('git diff --name-only --diff-filter=U', {
-      cwd: projectPath, timeout: SYNC_GIT_STATUS_TIMEOUT_MS, signal,
+      cwd: projectPath, timeout: SYNC_GIT_STATUS_TIMEOUT_MS, signal, env: gitEnv,
     });
     return status.split('\n').map((line) => line.trim()).filter(Boolean);
   } catch (error) {
@@ -683,13 +684,14 @@ async function resolveMainPreferredSyncConflicts(
   projectPath: string,
   conflictFiles: string[],
   targetBranch: string, signal?: AbortSignal,
+  gitEnv?: NodeJS.ProcessEnv,
 ): Promise<{ success: boolean; reason?: string }> {
   if (conflictFiles.length === 0 || !conflictFiles.every(isSyncMainMainPreferredPath)) {
     return { success: false, reason: 'conflicts include non-pipeline-owned files' };
   }
 
   const run = (command: string, timeout = SYNC_GIT_STATUS_TIMEOUT_MS) =>
-    runSyncGitCommand(command, { cwd: projectPath, timeout, signal });
+    runSyncGitCommand(command, { cwd: projectPath, timeout, signal, env: gitEnv });
   try {
     for (const path of SYNC_MAIN_MAIN_PREFERRED_PATHS) {
       await run(`git rm -r --quiet --ignore-unmatch -- ${path}`);
@@ -701,7 +703,7 @@ async function resolveMainPreferredSyncConflicts(
       if ((await run(`git ls-files -- ${path}`)).stdout.trim()) await run(`git add -A -- ${path}`);
     }
 
-    const remainingConflicts = await getConflictFiles(projectPath, signal);
+    const remainingConflicts = await getConflictFiles(projectPath, signal, gitEnv);
     if (remainingConflicts.length > 0) {
       return { success: false, reason: `Unresolved conflicts remain: ${remainingConflicts.join(', ')}` };
     }
@@ -771,9 +773,9 @@ function announceMerge(
 // defaultWorkspaceForIssue) removed. Rebase is now performed in-process via
 // rebaseFeatureBranch() in src/lib/cloister/merge-rebase.ts. See docs/MERGE-WORKFLOW.md.
 
-async function collectSyncMergeStats(projectPath: string, signal?: AbortSignal): Promise<Pick<SyncMainResult, 'commitCount' | 'changedFiles'>> {
+async function collectSyncMergeStats(projectPath: string, signal?: AbortSignal, gitEnv?: NodeJS.ProcessEnv): Promise<Pick<SyncMainResult, 'commitCount' | 'changedFiles'>> {
   const run = (command: string) => runSyncGitCommand(command, {
-    cwd: projectPath, timeout: SYNC_GIT_STATUS_TIMEOUT_MS, signal,
+    cwd: projectPath, timeout: SYNC_GIT_STATUS_TIMEOUT_MS, signal, env: gitEnv,
   });
   let changedFiles: string[] = [];
   let commitCount = 0;
@@ -802,17 +804,18 @@ async function syncMainIntoRepo(
   repoDir: string,
   issueId: string,
   targetBranch: string,
-  signal?: AbortSignal,
-  reviewed = false,
+  signal: AbortSignal | undefined,
+  reviewed: boolean,
+  gitEnv: NodeJS.ProcessEnv,
 ): Promise<Omit<SyncMainRepoResult, 'repoKey' | 'skipped'>> {
   const run = (command: string, timeout = SYNC_GIT_STATUS_TIMEOUT_MS) =>
-    runSyncGitCommand(command, { cwd: repoDir, timeout, signal });
+    runSyncGitCommand(command, { cwd: repoDir, timeout, signal, env: gitEnv });
   let mergeStarted = false;
 
   try {
     console.log(`[sync-main] Checking for uncommitted changes...`);
     logActivity('sync_main_auto_commit', `Auto-committing uncommitted changes before sync`);
-    const autoCommit = await autoCommitWorkspaceChangesBeforeSync(repoDir, issueId, signal, reviewed);
+    const autoCommit = await autoCommitWorkspaceChangesBeforeSync(repoDir, issueId, signal, reviewed, gitEnv);
     if (!autoCommit.success) {
       const message = autoCommit.reason || 'Failed to pre-sync commit uncommitted changes';
       console.error(`[sync-main] ${message}`);
@@ -824,7 +827,7 @@ async function syncMainIntoRepo(
     const { stdout: postCommitStatus } = await run('git status --porcelain');
     if (postCommitStatus.trim()) {
       // PAN-6162: a mount point the pre-sync commit just unstaged is still untracked here; never abort on it.
-      const mountPoints = new Set(await sandboxMountPointPaths(postCommitStatus, repoDir));
+      const mountPoints = new Set(await sandboxMountPointPaths(postCommitStatus, repoDir, gitEnv));
       const remainingNonExcluded = postCommitStatus.trim().split('\n')
         .filter((line) => !isAutoCommitExcludedPath(parseStatusPath(line)))
         .filter((line) => !mountPoints.has(parseStatusPath(line)));
@@ -837,7 +840,7 @@ async function syncMainIntoRepo(
     }
 
     try {
-      const lockCleanup = await cleanupStaleLocks(repoDir, { signal, processProbeTimeoutMs: SYNC_GIT_STATUS_TIMEOUT_MS });
+      const lockCleanup = await cleanupStaleLocks(repoDir, { signal, processProbeTimeoutMs: SYNC_GIT_STATUS_TIMEOUT_MS, ...(gitEnv.GIT_DIR ? { gitDir: gitEnv.GIT_DIR } : {}) });
       if (lockCleanup.found.length > 0) console.log(`[sync-main] Found ${lockCleanup.found.length} lock file(s)`);
       if (lockCleanup.removed.length > 0) {
         console.log(`[sync-main] Cleaned up ${lockCleanup.removed.length} stale lock file(s)`); logActivity('git_lock_cleanup', `Removed ${lockCleanup.removed.length} stale lock file(s)`);
@@ -884,21 +887,21 @@ async function syncMainIntoRepo(
     if (!hasConflicts) {
       console.log(`[sync-main] Clean merge completed`);
       logActivity('sync_main_success', `Clean merge of ${targetBranch} into ${issueId}`);
-      return { success: true, ...await collectSyncMergeStats(repoDir, signal) };
+      return { success: true, ...await collectSyncMergeStats(repoDir, signal, gitEnv) };
     }
 
-    const conflictFiles = await getConflictFiles(repoDir, signal);
-    const mainPreferredResolution = await resolveMainPreferredSyncConflicts(repoDir, conflictFiles, targetBranch, signal);
+    const conflictFiles = await getConflictFiles(repoDir, signal, gitEnv);
+    const mainPreferredResolution = await resolveMainPreferredSyncConflicts(repoDir, conflictFiles, targetBranch, signal, gitEnv);
     if (mainPreferredResolution.success) {
       mergeStarted = false;
       console.log(`[sync-main] Auto-resolved ${conflictFiles.length} pipeline-owned conflict(s) with origin/${targetBranch}`);
       logActivity('sync_main_auto_resolved_conflicts', `Auto-resolved ${conflictFiles.length} pipeline-owned conflict(s) in ${issueId} with origin/${targetBranch}`);
-      return { success: true, ...await collectSyncMergeStats(repoDir, signal) };
+      return { success: true, ...await collectSyncMergeStats(repoDir, signal, gitEnv) };
     }
 
     console.log(`[sync-main] ${conflictFiles.length} conflict(s); aborting merge for manual resolution`);
     logActivity('sync_main_conflicts', `${conflictFiles.length} conflict(s) in ${issueId}: ${conflictFiles.join(', ')}`);
-    await ensureSyncGitQuiescent(repoDir, true);
+    await ensureSyncGitQuiescent(repoDir, true, undefined, gitEnv);
     mergeStarted = false;
     return {
       success: false,
@@ -907,7 +910,7 @@ async function syncMainIntoRepo(
     };
   } catch (error) {
     if (!isSyncGitTermination(error)) throw error;
-    await ensureSyncGitQuiescent(repoDir, mergeStarted);
+    await ensureSyncGitQuiescent(repoDir, mergeStarted, undefined, gitEnv);
     return {
       success: false,
       reason: error instanceof SyncGitCommandTimeoutError ? error.message : 'Sync-main cancelled after reaching its preparation deadline',
@@ -923,5 +926,5 @@ export async function syncMainIntoWorkspace(
   // PAN-5814: a reviewed polyrepo repo takes only review-free bookkeeping into its pre-sync commit.
   const reviewed = await reviewedRepoDirs(issueId, projectPath);
   return syncMainAcrossWorkspaceRepos(projectPath, issueId, signal,
-    (dir, id, target, sig) => syncMainIntoRepo(dir, id, target, sig, reviewed.has(dir)), logActivity);
+    (dir, id, target, sig, gitEnv) => syncMainIntoRepo(dir, id, target, sig, reviewed.has(dir), gitEnv), logActivity);
 }

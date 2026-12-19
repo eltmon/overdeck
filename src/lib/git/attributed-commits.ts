@@ -7,6 +7,8 @@
  * from the conversation shim (`buildConversationShimLines`), both in
  * `src/lib/launcher-git-guard.ts`. `listAttributedCommits` reads those
  * trailers back from the commits reachable from `HEAD` (or the caller's head sha).
+ * A project with `commit_trailers: false` (PAN-6715) gets no trailers, so its
+ * commits are not listed here.
  *
  * Merge commits are excluded: a merge's diff against its first parent shows
  * everything the merge brought in, not what the session wrote.

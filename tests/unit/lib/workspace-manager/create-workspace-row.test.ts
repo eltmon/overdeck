@@ -4,8 +4,9 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setupOverdeckTestDb, teardownOverdeckTestDb, type OverdeckTestDb } from '../../../helpers/overdeck-test-db.js';
 
-const { mockExecAsync, mockCheckDiskFloor, mockReserveDiskFloor, mockEstimateWorkspaceDiskCost } = vi.hoisted(() => ({
+const { mockExecAsync, mockCheckDiskFloor, mockReserveDiskFloor, mockEstimateWorkspaceDiskCost, mockEditGitConfig } = vi.hoisted(() => ({
   mockExecAsync: vi.fn().mockResolvedValue({ stdout: '', stderr: '' }),
+  mockEditGitConfig: vi.fn().mockResolvedValue(true),
   mockCheckDiskFloor: vi.fn(),
   mockReserveDiskFloor: vi.fn(),
   mockEstimateWorkspaceDiskCost: vi.fn(),
@@ -29,6 +30,13 @@ vi.mock('../../../../src/lib/disk-floor.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../src/lib/disk-floor.js')>()),
   checkDiskFloor: mockCheckDiskFloor,
   reserveDiskFloor: mockReserveDiskFloor,
+}));
+
+// PAN-6734: the upstream is set through the in-place config writer, which would otherwise run the
+// faked git above against a worktree that was never created.
+vi.mock('../../../../src/lib/git/config-in-place.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/lib/git/config-in-place.js')>()),
+  editGitConfig: mockEditGitConfig,
 }));
 
 vi.mock('../../../../src/lib/workspace/disk-cost.js', () => ({

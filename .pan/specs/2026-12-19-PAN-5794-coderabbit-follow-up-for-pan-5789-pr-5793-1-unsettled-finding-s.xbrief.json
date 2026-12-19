@@ -1,0 +1,386 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-19T11:53:52Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5794: CodeRabbit follow-up for PAN-5789 (PR #5793): 1 unsettled finding(s)",
+    "updated": "2026-12-19T11:59:11.385Z"
+  },
+  "plan": {
+    "id": "pan-5794",
+    "title": "CodeRabbit follow-up for PAN-5789 (PR #5793): 1 unsettled finding(s)",
+    "status": "running",
+    "uid": "8d9c5696-c1c1-4801-a524-316395593681",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-19T11:53:52Z",
+    "updated": "2026-12-19T11:59:11.385Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5794",
+        "label": "PAN-5794",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/5793#discussion_r4756720772",
+        "label": "CodeRabbit finding",
+        "type": "review"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5794.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "approval-refresher",
+      "merge-gate",
+      "polyrepo",
+      "coderabbit-followup"
+    ],
+    "narratives": {
+      "Problem": "The approval refresher (src/dashboard/server/services/approval-at-head-refresh.ts) lists polyrepo GitHub member PRs but calls evaluateIssueMergeGate(issueId), which finds an issue's PR only through the project's single GitHub repo (resolveGitHubPullRequestRepo) or its GitLab members. A GitHub member PR (MYN's myn-skills/openclaw-plugin/hermes-plugin/grok-bot-plugin, every botland app repo) never gets an approval answer at its head, the refresher still counts the issue as refreshed, and it re-asks the wrong PR every 3 minutes forever. The answer store also keeps one answer per issue, so recording a member answer naively would evict the issue's other member answer.",
+      "Proposal": "Key the approval answer store by issue and PR URL (approval-at-head.ts) so an issue's member PRs keep separate answers; add evaluateMemberPrApprovalAtHead(issueId, url) in merge-gate.ts, which reads the member PR by URL (readGitHubMemberPrFacts), applies withForgeApprovalAtHead and records the answer exactly as the one-PR gate would; route polyrepo GitHub rows in the refresher to it, keeping evaluateGate(key) for monorepo and GitLab rows; update docs, add a changelog entry and reply on the CodeRabbit thread. Full detail: .pan/drafts/PAN-5794.md.",
+      "NonGoals": "- No change to evaluateIssueMergeGate's signature or behavior, to merge-set-gate.ts, or to merge-train-board.ts production code\n- No change to GitLab member MR handling in the refresher (the one-PR gate already reads GitLab members in the same order the derived state reads them)\n- No fix for the other wrapper-root GitHub listings tracked in #5791 (auto-merge scheduler, loadIssueStatesForProject/readPrWithGh, etc.)\n- No change to project-pr-listing.ts beyond its listOpenPullRequestsForProject doc comment\n- No change to what runApprovalAtHeadRefreshTick returns or to when it records lastAttempt\n- approval-at-head.ts must not gain any runtime import\n- No changelog.d entry: nothing user-visible changes until #5791"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Fix the CodeRabbit finding rather than close it with a reason.",
+        "rationale": "Verified valid on current main for GitHub members of MYN and botland: the one-PR gate never answers a member head, and the refresher re-asks the wrong PR every 3 minutes forever. PAN-5789 shipped with this critique unresolved. There is no visible dashboard effect yet: the board already treats these rows as candidates through reviewDecision, and derived state starts reading member heads only once #5791 lands; this fix makes the answer it will read exist."
+      },
+      {
+        "summary": "Add a separate evaluateMemberPrApprovalAtHead function instead of a PR-target option on evaluateIssueMergeGate.",
+        "rationale": "The refresher only needs the recorded approval answer, which the one-PR gate records before any merge policy; a separate function records the identical answer without widening every merge door's authority, and polyrepo merges are owned by merge-set-gate.ts."
+      },
+      {
+        "summary": "Key approval answers by issue and PR URL, not by head.",
+        "rationale": "Per-PR keying stops one issue's member answers from evicting each other while keeping today's rule that a new head replaces the old one for the same PR; per-head keying would keep stale heads alive."
+      },
+      {
+        "summary": "Detect a polyrepo member row as row.repo.repoPath !== the walked project path.",
+        "rationale": "projectListingRepos returns the project path as the only repo for a non-polyrepo project and drops it for a polyrepo project, so the test is exact and needs no listing change."
+      },
+      {
+        "summary": "Keep the refresher's refreshed return value and lastAttempt semantics unchanged.",
+        "rationale": "refreshed is documented as 'issues whose gate it re-ran' and read only by tests; lastAttempt is the attempt rate limit. After routing, a GitHub member row is judged at its own head, so the finding's case no longer arises."
+      }
+    ],
+    "items": [
+      {
+        "id": "answers-per-pr",
+        "title": "Key the approval answer store by issue and PR URL",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-19T11:53:52Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5794",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "refresher-routes-members"
+          ],
+          "files_scope": [
+            "src/lib/cloister/approval-at-head.ts",
+            "src/lib/cloister/__tests__/approval-at-head.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/approval-at-head.test.ts src/lib/cloister/__tests__/merge-gate.test.ts src/dashboard/server/services/__tests__/approval-at-head-refresh.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "approval-at-head.test.ts, merge-gate.test.ts and approval-at-head-refresh.test.ts pass, including the four new PAN-5794 tests in approval-at-head.test.ts",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In src/lib/cloister/approval-at-head.ts: add optional `url?: string | null` to RecordedFacts; change gateAnswers and readProofs (line 60-61) to Map<issue, Map<prKey, Answer>> where prKey = (facts.url ?? '').toLowerCase(); recordApprovalAtHead/recordReadApprovalAtHead read `previous` per (issue, prKey), store the new answer, drop that issue's entries older than their TTL, and keep the existing unchanged()->no-notify rule; cachedApprovalAtHead returns the first unexpired gate answer of the issue whose head sameCommit-matches, else true for a matching unexpired read proof, else undefined; approvalAtHeadNeedsRefresh returns false only when some gate answer of the issue matches the head and is younger than GATE_ANSWER_REFRESH_AFTER_MS (!headSha still returns false); resetApprovalAtHeadCache clears both. Update the module header (answers per issue per PR, PAN-5794) and keep it free of runtime imports. When more than one unexpired answer of the issue matches the head (two PRs sharing a head), the answer with the newest `at` wins, for gate answers and read proofs alike. Add the four tests named in the PRD, using vi.useFakeTimers for the age assertions."
+        },
+        "items": [
+          {
+            "id": "answers-per-pr.ac1",
+            "title": "Given an answer recorded for PR URL_A at HEAD, when an answer for PR URL_B of the same issue is recorded at OTHER, then cachedApprovalAtHead(issue, HEAD) still returns true and cachedApprovalAtHead(issue, OTHER) returns the B answer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answers-per-pr.ac2",
+            "title": "Given an answer recorded for PR URL_A at HEAD, when URL_A is recorded again at OTHER, then cachedApprovalAtHead(issue, HEAD) returns undefined",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answers-per-pr.ac3",
+            "title": "approvalAtHeadNeedsRefresh(issue, head) returns false for each PR's fresh answer at its head and returns true for both once GATE_ANSWER_REFRESH_AFTER_MS has elapsed under fake timers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answers-per-pr.ac5",
+            "title": "Given PR URL_A answered true at HEAD and then PR URL_B answered false at the same HEAD one second later, cachedApprovalAtHead(issue, HEAD) returns false (the newest answer wins)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answers-per-pr.ac4",
+            "title": "Given the new code, approval-at-head.ts contains no runtime import statement, and the pre-existing tests in approval-at-head.test.ts, merge-gate.test.ts and approval-at-head-refresh.test.ts pass with no edits to their assertions",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "member-gate-read",
+        "title": "Add evaluateMemberPrApprovalAtHead to merge-gate.ts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-19T11:53:52Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5794",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/merge-gate.ts",
+            "src/lib/cloister/__tests__/merge-gate-member-approval.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/merge-gate-member-approval.test.ts src/lib/cloister/__tests__/merge-gate.test.ts",
+            "npm run lint:changed",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "merge-gate-member-approval.test.ts and merge-gate.test.ts pass",
+            "lint:changed reports no errors",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In src/lib/cloister/merge-gate.ts, after evaluateIssueMergeGate: import readGitHubMemberPrFacts from './github-member-pr-facts.js' and add emptyPrFacts to the existing './pr-facts.js' import; export interface MemberPrApprovalDeps { readFacts?, readReviews?, overdeckLogins? } and async function evaluateMemberPrApprovalAtHead(issueId, url, deps = {}): Promise<PrFacts> that reads facts by URL, rereads once after MERGEABILITY_REREAD_MS when mergeabilityPending(facts), applies withForgeApprovalAtHead(facts, deps.readReviews, deps.overdeckLogins), calls recordApprovalAtHead on the result and returns it; wrap in try/catch returning emptyPrFacts(issueId, message) so it never throws. Do not change evaluateIssueMergeGate. Write the doc comment from the PRD. Create the new test file with the four cases in the PRD (fake timers for the reread case)."
+        },
+        "items": [
+          {
+            "id": "member-gate-read.ac1",
+            "title": "Given open, green, mergeable member facts and a trusted MEMBER APPROVED review at HEAD, when evaluateMemberPrApprovalAtHead('MIN-5', url) runs, then cachedApprovalAtHead('MIN-5', HEAD) returns true and readReviews receives ('mindyournow/myn-skills', 4)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-gate-read.ac2",
+            "title": "Given the same facts with no review at the head, the function records an answer and cachedApprovalAtHead('MIN-5', HEAD) returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-gate-read.ac3",
+            "title": "Given a first read with mergeable null and a second with mergeable true, when the fake clock advances MERGEABILITY_REREAD_MS, then readFacts is called exactly twice and the recorded answer is true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "member-gate-read.ac4",
+            "title": "Given readFacts returns error facts or throws, the function resolves with error set, never rejects, and records no answer (cachedApprovalAtHead returns undefined)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "refresher-routes-members",
+        "title": "Route polyrepo GitHub rows in the approval refresher to the member read",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-19T11:53:52Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5794",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/approval-at-head-refresh.ts",
+            "src/dashboard/server/services/__tests__/approval-at-head-refresh.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/approval-at-head-refresh.test.ts src/dashboard/server/services/__tests__/approval-at-head-refresh-default-listing.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "both refresher test files pass, including the four new PAN-5794 tests",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In approval-at-head-refresh.ts: add `evaluateMemberGate?: (issueId: string, url: string) => Promise<unknown>` to ApprovalAtHeadRefreshDeps, defaulting lazily to (await import('../../../lib/cloister/merge-gate.js')).evaluateMemberPrApprovalAtHead(issueId, url); in the row loop replace `await evaluateGate(key)` with: memberUrl = !row.glabRow && row.repo && row.repo.repoPath !== projectPath && pr.url ? pr.url : null; if memberUrl await evaluateMemberGate(key, memberUrl) else await evaluateGate(key). Leave askedThisTick, lastAttempt, refreshed and the catch/log unchanged. Update the module header (PAN-5794 paragraph; remove 'they all answer the same gate'). Add the four tests in the PRD (the third asserts approvalAtHeadNeedsRefresh('MIN-5', MEMBER_HEAD) returns false after one tick, not a call count); the member tests inject the real evaluateMemberPrApprovalAtHead with readFacts/readReviews stubbed and assert cachedApprovalAtHead at the member head."
+        },
+        "items": [
+          {
+            "id": "refresher-routes-members.ac1",
+            "title": "Given a candidate row with repo.repoPath '/fake/myn/myn-skills' under project '/fake/myn', when a tick runs, then evaluateGate is not called, readFacts receives ('MIN-5', MEMBER_URL), and cachedApprovalAtHead('MIN-5', MEMBER_HEAD) returns true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refresher-routes-members.ac2",
+            "title": "Given a GitLab answer already recorded for MIN-5 at MR_HEAD, when the tick judges the GitHub member row, then cachedApprovalAtHead returns true for both MR_HEAD and MEMBER_HEAD",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refresher-routes-members.ac3",
+            "title": "Given the member row's tick has run, approvalAtHeadNeedsRefresh('MIN-5', MEMBER_HEAD) returns false and evaluateGate was never called (before the fix it stayed true forever)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refresher-routes-members.ac4",
+            "title": "Given a row whose repo.repoPath equals the walked project path, or a row with no repo, the tick routes it to evaluateGate with the issue ID and never calls evaluateMemberGate; the pre-existing refresher tests pass with no edits to their assertions",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-and-thread",
+        "title": "Document member-PR approval answers, settling the CodeRabbit thread",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T11:53:52Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5794",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/MERGE-WORKFLOW.md",
+            "docs/PIPELINE-GATES.md",
+            "docs/MERGE-TRAIN.md",
+            "src/lib/overdeck/project-pr-listing.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n PAN-5794 docs/MERGE-WORKFLOW.md docs/PIPELINE-GATES.md docs/MERGE-TRAIN.md",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "grep prints at least one PAN-5794 line per doc file",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. docs/MERGE-WORKFLOW.md (approval refresher paragraph near line 775), docs/PIPELINE-GATES.md (PAN-5789 sentence near line 2390, replace 'they all answer the same gate'), docs/MERGE-TRAIN.md (paragraph near line 116): state that a polyrepo GitHub member PR's approval answer is read from that PR by its URL (evaluateMemberPrApprovalAtHead), that answers are kept per PR (PAN-5794), and that derived state reads member heads once #5791 lands. Comment-only edit of the listOpenPullRequestsForProject doc comment in src/lib/overdeck/project-pr-listing.ts (lines 118-125). No changelog.d entry (nothing user-visible until #5791). After refresher-routes-members is pushed, post one reply on the CodeRabbit review comment with `gh api repos/eltmon/overdeck/pulls/5793/comments/4756720772/replies -f body='...'` using the body in the PRD (it says the fix is on branch feature/pan-5794, not merged)."
+        },
+        "items": [
+          {
+            "id": "docs-and-thread.ac1",
+            "title": "grep -c 'they all answer the same gate' on docs/PIPELINE-GATES.md and src/dashboard/server/services/approval-at-head-refresh.ts prints 0 for both files, and grep -n PAN-5794 prints at least one line in each of docs/MERGE-WORKFLOW.md, docs/PIPELINE-GATES.md and docs/MERGE-TRAIN.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-thread.ac2",
+            "title": "Given the three doc edits, each names evaluateMemberPrApprovalAtHead and states that answers are kept per PR, and docs/MERGE-WORKFLOW.md contains a reference to #5791 for the derived-state effect",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-thread.ac3",
+            "title": "The listOpenPullRequestsForProject doc comment in project-pr-listing.ts no longer contains 'the refresher's own gate call limits that', and git diff origin/main on that file shows changes to comment lines only",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-thread.ac4",
+            "title": "gh api repos/eltmon/overdeck/pulls/5793/comments --jq '[.[] | select(.in_reply_to_id == 4756720772)] | length' prints a number of at least 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "answers-per-pr",
+        "to": "refresher-routes-members",
+        "type": "blocks"
+      },
+      {
+        "from": "member-gate-read",
+        "to": "refresher-routes-members",
+        "type": "blocks"
+      },
+      {
+        "from": "refresher-routes-members",
+        "to": "docs-and-thread",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-19-PAN-5794-coderabbit-follow-up-for-pan-5789-pr-5793-1-unsettled-finding-s.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

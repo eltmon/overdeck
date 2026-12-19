@@ -75,6 +75,7 @@ import { cleanupClosedIssueAgentDirectories } from '../../lib/agent-directory-cl
 import { startAutoMergeExecutor, stopAutoMergeExecutor } from './services/auto-merge-executor.js';
 import { startConflictRepairPatrol, stopConflictRepairPatrol } from './services/conflict-repair-patrol.js';
 import { startBlockerWakePatrol, stopBlockerWakePatrol } from './services/blocker-wake-patrol.js';
+import { startOutOfBandMergePatrol, stopOutOfBandMergePatrol } from './services/out-of-band-merge-patrol.js';
 import { startScheduledMessagePatrol, stopScheduledMessagePatrol } from './services/scheduled-message-patrol.js';
 import { warnIfAutonomousMergeBackendUnavailable } from './services/merge-backend-health.js';
 import { warnIfAppCannotMerge } from './services/merge-app-scopes-health.js';
@@ -780,6 +781,7 @@ const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   stopAutoMergeExecutor();
   stopConflictRepairPatrol();
   stopBlockerWakePatrol();
+  stopOutOfBandMergePatrol();
   stopScheduledMessagePatrol();
   stopEventLoopMonitor();
   stopTranscriptPoller();
@@ -939,6 +941,13 @@ if (startBlockerWakePatrol()) {
   console.log('[overdeck] Blocker-wake patrol SKIPPED — peer dashboard spawns nothing');
 } else {
   console.log('[overdeck] Blocker-wake patrol SKIPPED (OVERDECK_DISABLE_BLOCKER_WAKE=1)');
+}
+
+// PAN-5967: runs the post-merge lifecycle for non-GitHub-tracked issues merged outside Overdeck.
+if (startOutOfBandMergePatrol()) {
+  console.log('[overdeck] Out-of-band merge patrol started');
+} else {
+  console.log('[overdeck] Out-of-band merge patrol SKIPPED — peer dashboard spawns nothing');
 }
 
 // PAN-4641: delivers operator messages queued until a usage limit resets.

@@ -43,6 +43,12 @@ const mocks = vi.hoisted(() => ({
   })),
 }));
 
+// PAN-6735: these fakes have no registered checkout to resolve a trusted git dir from; the real
+// resolution is tested in tests/unit/lib/merge-workspace-git-dir.test.ts.
+vi.mock('../../../../../lib/git/trusted-git-env.js', () => ({
+  workspaceRootGitEnv: async () => ({ ...process.env }),
+  workspaceGitEnvFor: () => async () => ({ ...process.env }),
+}));
 vi.mock('../../../../../lib/git-activity.js', () => ({ listGitOperations: vi.fn(() => []) }));
 vi.mock('../../../../../lib/agents.js', () => ({
   getAgentState: vi.fn(),
@@ -409,6 +415,53 @@ describe('triggerMerge clean PR direct merge', () => {
 
     expect(result).toEqual(expect.objectContaining({ success: true, outcome: 'queued' }));
     expect(mocks.enqueueMerge).toHaveBeenCalledWith('pan', 'PAN-3110');
+  });
+
+  // PAN-5917: the queue walk, the Merge button and the auto-merge executor can
+  // overlap on one issue before any of them claims the project's merge slot.
+  describe('two overlapping merges of one issue (PAN-5917)', () => {
+    const attempts = () => mocks.appendPipelineEntry.mock.calls.filter(([, entry]) => (entry as { type: string }).type === 'merge.attempted');
+    const inProgress = { success: false, statusCode: 400, error: 'Merge already in progress', outcome: 'merging', deferred: true };
+
+    it.each([
+      { name: 'manual', request: undefined },
+      { name: 'automatic', request: { kind: 'normal' as const, expectedHeadSha: HEAD_SHA } },
+    ])('runs once, and a second $name call runs nothing', async ({ request }) => {
+      const [first, second] = await Promise.all([triggerMerge('PAN-3110'), triggerMerge('pan-3110', request)]);
+
+      expect(first).toEqual(expect.objectContaining({ success: true, outcome: 'merged' }));
+      expect(second).toEqual(inProgress);
+      expect(attempts()).toHaveLength(1);
+      expect(mocks.mergeReviewArtifact).toHaveBeenCalledOnce();
+      // The refused call must not advance the queue: that deletes the live merge's entry.
+      expect(mocks.advanceMergeQueue).toHaveBeenCalledOnce();
+    });
+
+    it('answers a strike that overlaps as already in progress, like one that finds the slot taken', async () => {
+      const [, second] = await Promise.all([
+        triggerMerge('PAN-3110'),
+        triggerMerge('PAN-3110', { kind: 'strike', markerHead: HEAD_SHA, workspacePath: '/w', branchName: 'strike/pan-3110', recoveryTarget: 'strike-pan-3110' }),
+      ]);
+
+      expect(second).toEqual({ success: true, statusCode: 200, message: 'Strike merge already in progress', outcome: 'merging' });
+      expect(attempts()).toHaveLength(1);
+    });
+
+    it('merges two different issues independently', async () => {
+      const [, other] = await Promise.all([triggerMerge('PAN-3110'), triggerMerge('PAN-3111')]);
+
+      expect(other.error).not.toBe('Merge already in progress');
+    });
+
+    it.each([
+      { name: 'a gate refusal', fail: () => mocks.mergeGate.mockResolvedValueOnce({ ready: false, reason: 'PR is a draft' }) },
+      { name: 'a throw before the merge starts', fail: () => mocks.mergeGate.mockRejectedValueOnce(new Error('gate crashed')) },
+    ])('lets the next call through after $name', async ({ fail }) => {
+      fail();
+      await triggerMerge('PAN-3110').catch(() => undefined);
+
+      await expect(triggerMerge('PAN-3110')).resolves.toEqual(expect.objectContaining({ success: true, outcome: 'merged' }));
+    });
   });
 
   it('uses the rebase flow when GitHub reports the PR behind', async () => {

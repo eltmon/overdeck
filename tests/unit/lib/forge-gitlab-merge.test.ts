@@ -119,6 +119,16 @@ describe('mergeGitLabMrNow (PAN-5826)', () => {
     expect(commands('glab api')).toEqual([]);
   });
 
+  it('runs every glab command with the member\'s trusted git environment (PAN-6735)', async () => {
+    forge({ views: [view(), view({ state: 'merged' })] });
+    const env = { GIT_DIR: '/project/api/.git/worktrees/api', GIT_WORK_TREE: '/ws/api' };
+
+    await mergeGitLabMrNow({ ...MR, env }, { squash: true, pin: HEAD });
+
+    expect(execMock.mock.calls.length).toBeGreaterThan(0);
+    for (const [, options] of execMock.mock.calls) expect(options).toEqual(expect.objectContaining({ cwd: '/ws/api', env }));
+  });
+
   it('merges nothing and arms nothing while the pipeline still runs, then times out', async () => {
     forge({ views: [view({ head_pipeline: { sha: HEAD, status: 'running' }, detailed_merge_status: 'ci_still_running' })] });
 

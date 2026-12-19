@@ -85,7 +85,7 @@ describe('recordTestWaiver', () => {
     mkdirSync(join(workspacePath, '.pan', 'continues'), { recursive: true });
     await execFileAsync('git', ['init', '-b', 'main'], { cwd: workspacePath });
 
-    await recordTestWaiver(workspacePath, 'covered by existing test at abc123');
+    await recordTestWaiver(workspacePath, 'covered by existing test at abc123', []);
 
     const state = readContinueState(workspacePath, 'PAN-1501');
     expect(state?.decisions).toHaveLength(1);

@@ -8,7 +8,13 @@
 // Preview panes (PAN-5187, D-C14): a `preview` open reuses the root's one
 // preview pane (italic tab) instead of adding a tab per file. Opening the
 // same file without `preview` makes that pane permanent.
+//
+// A ref target (PAN-6706) opens a read-only tab on that file as it was at a
+// full commit id, keyed separately from the (root, path) working-copy tab.
+// It is never a preview pane and carries no explorerView (always Monaco,
+// never the Preview toggle).
 
+import { shortCommitId } from '@overdeck/contracts'
 import { usePanesStore, type PaneId, type WorkspacePane } from '../../lib/panesStore'
 
 export interface CodePaneTarget {
@@ -16,12 +22,14 @@ export interface CodePaneTarget {
   path: string
   line?: number
   column?: number
-  /** Open in the root's reusable preview pane (a single click in the tree). */
+  /** Open in the root's reusable preview pane (a single click in the tree). Ignored when `ref` is set. */
   preview?: boolean
-  /** The view to open in; absent keeps the pane's default (PAN-6389). */
+  /** The view to open in; absent keeps the pane's default (PAN-6389). Ignored when `ref` is set. */
   view?: 'edit' | 'preview'
   /** A heading slug the Preview scrolls to (PAN-6389). Ignored when `line` is set. */
   fragment?: string
+  /** Open a read-only tab on this full commit id's version of the file instead of the working copy (PAN-6706). */
+  ref?: string
 }
 
 // Module counter: each reveal gets a strictly larger nonce, so the code pane
@@ -65,14 +73,18 @@ export function codePaneLabel(path: string): string {
  */
 export function openCodePane(deckKey: string, target: CodePaneTarget): PaneId {
   const store = usePanesStore.getState()
-  const preview = target.preview === true
+  // A ref target is never a preview and never carries a view (D3 note below
+  // does not apply: a commit tab has no Preview toggle).
+  const preview = target.preview === true && target.ref === undefined
   const patch = revealPatch(target)
   // D3: a line reveal needs Monaco, so a line with no explicit view forces Edit,
   // even onto a pane whose stored view is Preview (FR-5/FR-8).
-  const view = target.view ?? (target.line !== undefined ? 'edit' : undefined)
+  const view = target.ref !== undefined ? undefined : target.view ?? (target.line !== undefined ? 'edit' : undefined)
   const panes = store.panesByWorkspace[deckKey] ?? []
   const existing = panes.find(
-    (p) => p.paneType === 'code' && p.explorerRootId === target.rootId && p.explorerPath === target.path,
+    (p) =>
+      p.paneType === 'code' && p.explorerRootId === target.rootId && p.explorerPath === target.path &&
+      (p.explorerRef ?? undefined) === target.ref,
   )
   if (existing) {
     const pin: Partial<WorkspacePane> = {
@@ -87,7 +99,7 @@ export function openCodePane(deckKey: string, target: CodePaneTarget): PaneId {
   }
   if (preview) {
     const previewPane = panes.find(
-      (p) => p.paneType === 'code' && p.explorerRootId === target.rootId && p.explorerPreview === true,
+      (p) => p.paneType === 'code' && p.explorerRootId === target.rootId && p.explorerPreview === true && p.explorerRef === undefined,
     )
     if (previewPane) {
       store.updatePane(deckKey, previewPane.paneId, {
@@ -105,11 +117,12 @@ export function openCodePane(deckKey: string, target: CodePaneTarget): PaneId {
   }
   return store.addPane(deckKey, {
     paneType: 'code',
-    label: codePaneLabel(target.path),
+    label: target.ref !== undefined ? `${codePaneLabel(target.path)} @ ${shortCommitId(target.ref)}` : codePaneLabel(target.path),
     explorerRootId: target.rootId,
     explorerPath: target.path,
     explorerPreview: preview,
     explorerView: view,
+    ...(target.ref !== undefined ? { explorerRef: target.ref } : {}),
     ...patch,
   })
 }

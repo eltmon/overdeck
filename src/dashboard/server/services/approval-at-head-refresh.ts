@@ -17,9 +17,16 @@
  * The forge's review decision only picks the candidates; the gate's head-bound
  * rule (#3983) still decides `ready`. Limits (PAN-5789 WI-6): at most one gate
  * call per issue per tick — a polyrepo issue can list more than one candidate
- * row, one per member repo, and they all answer the same gate — and at most
- * one attempt per issue head per refresh window, so a PR whose read fails is
- * not re-asked every tick.
+ * row, one per member repo — and at most one attempt per issue head per
+ * refresh window, so a PR whose read fails is not re-asked every tick.
+ *
+ * PAN-5794: a polyrepo project's GitHub member row (its `repo.repoPath` is a
+ * member repo, not the walked project path) cannot be judged by the one-PR
+ * gate, which finds an issue's PR only through the project's single GitHub
+ * repo. Such a row is instead judged by `evaluateMemberPrApprovalAtHead`, at
+ * its own PR URL. Answers are kept per PR (`approval-at-head.ts`), so an
+ * issue's member PRs do not evict each other's answer; the per-issue-per-tick
+ * limit above still applies, whichever read a row uses.
  *
  * #5792: a GitLab MR's listing row carries no approval and no pipeline, so it
  * can never look approved and green. A GitLab candidate is instead an open,
@@ -52,6 +59,8 @@ export interface ApprovalAtHeadRefreshDeps {
   needsRefresh?: (issueId: string, headSha: string | null | undefined) => boolean;
   /** The one merge gate; it records the answer the board reads. */
   evaluateGate?: (issueId: string) => Promise<unknown>;
+  /** PAN-5794: the gate's approval step for one polyrepo GitHub member PR, by URL. */
+  evaluateMemberGate?: (issueId: string, url: string) => Promise<unknown>;
   now?: () => number;
   log?: (message: string) => void;
 }
@@ -97,6 +106,8 @@ export async function runApprovalAtHeadRefreshTick(deps: ApprovalAtHeadRefreshDe
   const needsRefresh = deps.needsRefresh ?? approvalAtHeadNeedsRefresh;
   const evaluateGate = deps.evaluateGate
     ?? (async (issueId: string) => (await import('../../../lib/cloister/merge-gate.js')).evaluateIssueMergeGate(issueId));
+  const evaluateMemberGate = deps.evaluateMemberGate
+    ?? (async (issueId: string, url: string) => (await import('../../../lib/cloister/merge-gate.js')).evaluateMemberPrApprovalAtHead(issueId, url));
   const now = deps.now ?? Date.now;
   const log = deps.log ?? ((message: string) => console.warn(message));
 
@@ -134,7 +145,11 @@ export async function runApprovalAtHeadRefreshTick(deps: ApprovalAtHeadRefreshDe
       askedThisTick.add(key);
       lastAttempt.set(attemptKey, { at: now() });
       try {
-        await evaluateGate(key);
+        // PAN-5794: the one-PR gate finds an issue's PR through the project's single
+        // GitHub repo, never a member repo, so a polyrepo GitHub row is judged by its own URL.
+        const memberUrl = !row.glabRow && row.repo && row.repo.repoPath !== projectPath && pr.url ? pr.url : null;
+        if (memberUrl) await evaluateMemberGate(key, memberUrl);
+        else await evaluateGate(key);
         refreshed.push(key);
       } catch (err) {
         log(`[approval-refresh] merge gate for ${key} failed: ${err instanceof Error ? err.message : String(err)}`);

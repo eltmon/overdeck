@@ -9,7 +9,9 @@
  *      PAN-5042: the open listing with every field plus the closed listing
  *      without `statusCheckRollup`, each cached separately), and only when
  *      the project has a conversation with a branch to detect or a link due
- *      for refresh. A failed
+ *      for refresh. A polyrepo project's list is the lists of its GitHub
+ *      member repos (`readProjectGitHubRows`, PAN-5791), never its wrapper
+ *      root, and one failed member fails the project's listing. A failed
  *      listing (a rate limit included) counts toward the same 3-strike backoff
  *      as the fallback reads and leaves that project's links for a later sweep.
  *      During a GitHub quota pause of the user GraphQL bucket (PAN-4264) the
@@ -68,6 +70,7 @@ import {
   toReviewState,
   type GhPrRow,
 } from '../../../lib/overdeck/derived-issue-state.js';
+import { readProjectGitHubRows } from '../../../lib/overdeck/project-pr-listing.js';
 import { getRepoTargetBranch } from '../../../lib/project-repos.js';
 import { findProjectByPath, type ProjectConfig } from '../../../lib/projects.js';
 import { activeGitHubPause } from '../../../lib/github-quota/pause-gate.js';
@@ -255,13 +258,20 @@ async function syncProject(
   livePanes: ReadonlySet<string> | null,
 ): Promise<PullRequestSyncResult> {
   const defaultBranch = getRepoTargetBranch(undefined, project);
-  const branches = await withConcurrencyLimit(
+  // PAN-5791: the listing spans every member repo, and a member may declare its
+  // own default branch. None of them is a branch to detect: a conversation on
+  // one member's default branch must not link another member's PR with that head.
+  const memberDefaultBranches = new Set((project.workspace?.repos ?? []).flatMap((repo) => [
+    getRepoTargetBranch(repo, project),
+    ...(repo.default_branch ? [repo.default_branch] : []),
+  ]));
+  const branches = (await withConcurrencyLimit(
     conversations.map((conversation) => () => resolveConversationBranch(
       { ...conversation, live: livePanes ? livePanes.has(conversation.tmuxSession) : null },
       defaultBranch,
     )),
     BRANCH_READ_CONCURRENCY,
-  );
+  )).map((branch) => (branch && memberDefaultBranches.has(branch) ? null : branch));
   const links = listPullRequestLinksForConversations(conversations.map((conversation) => conversation.name));
   const linkList = [...links.values()].flat();
   // Nothing to detect and nothing due: skip the forge read entirely.
@@ -275,7 +285,8 @@ async function syncProject(
     return { inserted: 0, updated: 0 };
   };
   if (repoInBackoff(project.path, ctx.now)) return skipLinks();
-  const rows = await readRepoPullRequests(project.path);
+  // PAN-5791: a polyrepo project's root is not a repo; its listing is its GitHub member repos'.
+  const rows = await readProjectGitHubRows(project.path, readRepoPullRequests);
   if (rows === null) {
     if (!userGraphqlPaused()) recordRepoFailure(project.path, ctx.now);
     return skipLinks();

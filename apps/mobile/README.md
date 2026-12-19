@@ -18,15 +18,15 @@ Design: [PAN-4837 PRD](../../.pan/drafts/PAN-4837.md) (this app) and the epic
 | `src/native/` | The `OverdeckKeys` plugin bridge (`keys.ts`), its `localStorage` stand-in for a desktop browser (`keys-web.ts`), push registration (`push.ts`), the `OverdeckLiveActivity` bridge (`liveActivity.ts`, PAN-4839), the `OverdeckAppearance` bridge (`appearance.ts`, PAN-5041), and the `OverdeckLocalPreview` bridge (`localPreview.ts`, PAN-6051). |
 | `android/` | The Capacitor Android project. App code is in `app/src/main/java/ai/overdeck/app/` (`OverdeckKeysPlugin`, `SecureStore`, `OverdeckAppearancePlugin`, and the push path: `OverdeckMessagingService`, `PushHandler`, `PushNotice`, `PushNotifier`, `SealedBox`, `OverdeckPushPlugin`) and Open on this device (`OverdeckLocalPreviewPlugin`, `LocalPreviewSocksListener`, `LocalPreviewView`; `res/xml/network_security_config.xml` allows plain HTTP to the stand-in host `ovdk.test` only; PAN-6051). |
 | `ios/` | The Capacitor iOS project (Swift Package Manager). App code is in `ios/App/App/` (`OverdeckKeysPlugin.swift`, `OverdeckLiveActivityPlugin.swift`, `OverdeckAppearancePlugin.swift`, `MainViewController.swift`, `App.entitlements`) and Open on this device (`OverdeckLocalPreviewPlugin.swift`, `LocalPreviewSocksListener.swift`, `LocalPreviewViewController.swift`; an App Transport Security exception for `ovdk.test` in `Info.plist`; PAN-6051). |
-| `ios/OverdeckPush/` | A local Swift package used by the app and the extension: it opens the sealed push payload (swift-sodium), rewrites the notification content, and holds the Keychain code (`KeychainStore`, `PushKeys`). Tests: `swift test` on the rig. |
-| `ios/App/NotificationService/` | The Notification Service Extension (`ai.overdeck.app.NotificationService`). It decrypts each needs-you notification before iOS shows it. |
+| `ios/OverdeckPush/` | A local Swift package used by the app and the extension: it opens the sealed push payload (swift-sodium), rewrites the notification content, holds the Keychain code (`KeychainStore`, `PushKeys`), and mirrors and applies the phone's notification preferences (`NotificationPrefsStore`, `NotificationFilter`; PAN-6649). Tests: `swift test` on the rig. |
+| `ios/App/NotificationService/` | The Notification Service Extension (`ai.overdeck.app.NotificationService`). It decrypts each needs-you notification before iOS shows it. When `OverdeckNotificationFiltering` is true (a build with Apple's filtering entitlement), it drops notifications this phone paused or muted; off in current builds (PAN-6649). |
 | `ios/App/Shared/` | `OverdeckActivityAttributes.swift`: the Live Activity's two counts, compiled into both the app and the widget extension (PAN-4839). |
 | `ios/App/OverdeckWidgets/` | The widget extension (`ai.overdeck.app.widgets`) that draws the Live Activity on the lock screen and in the Dynamic Island. `ios/scripts/add-widgets-target.rb` adds it to `App.xcodeproj` (already done; run it again only to repair the target). |
 
 The app imports the dashboard frontend by relative path. `vite.config.ts` dedupes React and
-React Query, maps `@overdeck/contracts` to its source, and gives the channel browser stand-ins for
-`events` and `sodium-native`. The frontend's `public/` folder is shared, so the stylesheet's fonts
-load inside the WebView.
+React Query, maps `@overdeck/contracts` and `@overdeck/timelapse` (its browser core) to their
+source, and gives the channel browser stand-ins for `events` and `sodium-native`. The frontend's
+`public/` folder is shared, so the stylesheet's fonts load inside the WebView.
 
 ## Build
 
@@ -101,13 +101,17 @@ address comes from DHCP). The rig needs no bun or Node.
    those counts, and iOS asks once whether to allow Live Activities from Overdeck. Release builds
    ignore the argument.
 4. Run the Swift package tests with `cd ~/overdeck-mobile/apps/mobile/ios/OverdeckPush && swift test`.
+   This also runs `NotificationFilterTests` against `tests/fixtures/phone-push/filter-cases.json`
+   (PAN-6649).
 5. To deliver a test notification, seal one to the logged key on this host:
-   `node tests/fixtures/phone-push/seal-apns.mjs --key <hex> --title 'Agent asks: deploy now?' --body 'Test' > push.apns`.
+   `node tests/fixtures/phone-push/seal-apns.mjs --key <hex> --title 'Agent asks: deploy now?' --body 'Test' [--tap-keys] > push.apns`.
    Copy it to the rig, then run `xcrun simctl push $U ai.overdeck.app push.apns`. The app asks for
    notification permission only after sign-in. Xcode 26.6 has no `simctl privacy` service for
    notifications. Also, `simctl push` on Xcode 26.6 does not run the Notification Service
    Extension, so the banner shows the placeholder. Decryption is checked by `swift test` and on a
-   device (`ACCEPTANCE.md`, "PAN-4838 iOS notifications").
+   device (`ACCEPTANCE.md`, "PAN-4838 iOS notifications"). To tap a notification from closed
+   against a signed-in phone, see "Test against a local overdeck.ai in the iOS Simulator" below,
+   which needs `--tap-keys`.
 6. To read the app's link diagnostics (failed dials and secure opens, PAN-5018), launch it with its
    output in a file: `SIMCTL_CHILD_NSUnbufferedIO=YES xcrun simctl launch --terminate-running-process
    --stdout=$HOME/app-stdout.log $U ai.overdeck.app`, then `grep '\[overdeck\]' ~/app-stdout.log`.
@@ -123,6 +127,101 @@ address comes from DHCP). The rig needs no bun or Node.
 `ios/scripts/add-widgets-target.rb` needs the `xcodeproj` gem 1.28 or later
 (`gem install --user-install xcodeproj`): older versions cannot read the project's local Swift
 package reference. It is idempotent and prints "already present" when nothing is missing.
+
+## Test against a local overdeck.ai in the iOS Simulator
+
+The Simulator's system browser cannot complete a GitHub sign-in, so a plain `Run in the iOS
+Simulator` build can never sign in or pair. `scripts/anywhere/phone-sim-*` (PAN-5043) replaces
+overdeck.ai with a local stand-in: the real `services/connect` directory Worker, running in
+Miniflare, plus stub account routes that answer the phone's sign-in with a fixed `stub` code. Only
+the `direct` route can link a phone to the test machine — the stand-in sets no STUN or TURN, so a
+relay request always answers "relay credentials are not available".
+
+**One-time:** `bun install`, `npm run build` (the test machine runs this branch's `dist/`), and the
+operator's OK to use the Mac build rig.
+
+**The run**, each step a command on this host unless noted:
+
+1. Start the stand-in stack and the isolated test machine, each in its own terminal:
+
+   ```bash
+   node scripts/anywhere/phone-sim-stack.mjs
+   node scripts/anywhere/phone-sim-machine.mjs [--fresh]
+   ```
+2. Confirm the stand-in answers like overdeck.ai:
+
+   ```bash
+   node scripts/anywhere/phone-sim-check.mjs
+   ```
+3. Open the reverse tunnel, then build and install on the rig:
+
+   ```bash
+   scripts/anywhere/phone-sim-rig.sh tunnel --rig <user@host>
+   scripts/anywhere/phone-sim-rig.sh sim --rig <user@host>
+   scripts/anywhere/phone-sim-rig.sh build --rig <user@host>
+   scripts/anywhere/phone-sim-rig.sh sim --rig <user@host>
+   scripts/anywhere/phone-sim-rig.sh launch --rig <user@host>
+   ```
+4. Sign in: tap **Sign in** (the stub returns the app straight to its callback), then tap
+   **Allow** on the notification prompt:
+
+   ```bash
+   scripts/anywhere/phone-sim-step.sh signin ui tap <x> <y>
+   scripts/anywhere/phone-sim-step.sh allow-notifications ui tap <x> <y>
+   ```
+5. Pair: open `/pair` on the rig, then tap Safari's **Open** and the app's **Pair**:
+
+   ```bash
+   scripts/anywhere/phone-sim-rig.sh pair --rig <user@host>
+   scripts/anywhere/phone-sim-step.sh open-in-app ui tap <x> <y>
+   scripts/anywhere/phone-sim-step.sh confirm-pair ui tap <x> <y>
+   ```
+6. Open the paired machine from the machine list, then background and foreground the app once:
+
+   ```bash
+   scripts/anywhere/phone-sim-step.sh open-machine ui tap <x> <y>
+   scripts/anywhere/phone-sim-step.sh background rig "xcrun simctl launch \$U com.apple.Preferences"
+   scripts/anywhere/phone-sim-step.sh foreground rig "xcrun simctl launch \$U ai.overdeck.app"
+   ```
+7. Tap from closed: seal and copy a push with the extension's keys, then — from the machine list —
+   terminate, push and tap the banner as one SSH round trip, because a second one can miss it:
+
+   ```bash
+   scripts/anywhere/phone-sim-rig.sh push --rig <user@host>
+   scripts/anywhere/phone-sim-step.sh tap-from-closed rig \
+     "xcrun simctl terminate \$U ai.overdeck.app; sleep 1; xcrun simctl push \$U ai.overdeck.app ~/overdeck-phone-sim/push.apns; sleep 1.5; idb ui tap --udid \$U 201 70"
+   ```
+
+   The coordinates above are the ones the PAN-5018/PAN-4841 runs used on an iPhone 17 Pro;
+   `idb ui describe-all --udid $U` on the rig lists the current ones.
+
+**Evidence** lands under `.tmp/phone-sim/`: `steps.md` and `steps/<NN>-<name>.png` (one per step
+above), `machine.log`, `stack.log` and `worker.log` on the host, and the phone's own stdout/stderr
+on the rig (`~/overdeck-phone-sim/app-stdout.log`, `app-stderr.log`). Copy what a run needs into
+`acceptance/PAN-<n>.md` for that issue; do not add sections to `ACCEPTANCE.md`.
+
+**Traps:**
+
+- Use `127.0.0.1`, never `localhost`: the Simulator's `localhost` does not always reach the host
+  through the reverse tunnel.
+- `xcrun simctl openurl` rewrites `ai.overdeck.app:/x` to `ai.overdeck.app:///x`, so a pair link
+  goes through Safari (which asks to open the app) and `GET /pair`, never `openurl` directly.
+- `simctl push` does not run the iOS Notification Service Extension, so a sealed push needs
+  `--tap-keys` to carry `machine` and `url` already at the top level, and the banner it shows is
+  the placeholder text, not the real title.
+- The test machine always runs through the `.tmp/phone-sim/serve.js` symlink, never
+  `dist/dashboard/server.js` directly: the host's orphan reaper kills a `dist/dashboard/server.js`
+  command line that is not the live port owner after 120 s.
+- Never symlink the operator's `~/.config` (or any of their other dotfiles) into the test home —
+  that is how the PAN-5018 run leaked into the operator's own Herdr session.
+- `kill -STOP $(cat .tmp/phone-sim/machine.pid)` freezes the test machine, for checks that need a
+  long-uptime peer without tearing anything down.
+- The stack and the machine each pick any free port by default and record it in
+  `.tmp/phone-sim/ports.json`; `phone-sim-check.mjs` and `phone-sim-rig.sh` read it back, so
+  nothing needs to be told the chosen ports by hand. Pin one with `--directory-port`/
+  `--account-port`/`--port` (or the matching `PHONE_SIM_*_PORT` env var) only when you need a
+  specific port — the historical `8790`/`8791`/`3061` are not special, and a shared host can have
+  any of them held by something unrelated indefinitely.
 
 ## Environment variables
 

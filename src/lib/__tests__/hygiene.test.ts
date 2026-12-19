@@ -3,7 +3,7 @@ import { Schema } from 'effect';
 import { HygieneReport } from '@overdeck/contracts';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
-import { mkdtempSync, mkdirSync, rmSync, utimesSync } from 'fs';
+import { mkdtempSync, mkdirSync, rmSync, statSync, utimesSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
 
@@ -107,8 +107,11 @@ describe('hygiene finding logic', () => {
       },
       agents: () => [], sessions: () => [],
     };
+    // PAN-6734: deleting the branch keeps the shared config file (same inode).
+    const configInode = statSync(join(root, '.git', 'config')).ino;
     const report = await collectHygieneReport({ root, fixSafe: true, since: '0h' }, runner);
     expect(report.fixes.branchesDeleted).toEqual(['feature/pan-1504']);
+    expect(statSync(join(root, '.git', 'config')).ino).toBe(configInode);
     const { stdout } = await execFileAsync('git', ['branch', '--list', 'feature/pan-1504'], { cwd: root });
     expect(stdout.trim()).toBe('');
   });

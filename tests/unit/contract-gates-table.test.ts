@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { QualityGateResult } from '../../src/lib/cloister/validation.js';
@@ -8,7 +8,7 @@ const repoRoot = join(import.meta.dirname, '..', '..');
 const tablePath = join(repoRoot, 'scripts', 'contract-gates.json');
 
 describe('scripts/contract-gates.json', () => {
-  it('parses to ok: true with exactly the eight overdeck rows', () => {
+  it('parses to ok: true with exactly the nine overdeck rows', () => {
     const table = parseContractGateTable(readFileSync(tablePath, 'utf8'), 'scripts/contract-gates.json');
 
     expect(table.ok).toBe(true);
@@ -22,6 +22,7 @@ describe('scripts/contract-gates.json', () => {
       'hook-bundles',
       'cli-help-stubs',
       'playwright-ci-specs',
+      'dashboard-route-guards',
     ]);
   });
 
@@ -64,16 +65,21 @@ describe('scripts/contract-gates.json', () => {
     // alongside http-route-lists. PAN-6343's "nothing broader" guarantee is
     // about gates unrelated to message delivery (react-compiler-coverage,
     // telemetry-docs, slash-command-manifest), not this one.
-    expect(idsFor(['src/dashboard/server/route-scopes.ts'])).toEqual(['http-route-lists', 'delivery-no-loss-audit']);
-    expect(idsFor(['src/dashboard/server/routes/browser-agent.ts'])).toEqual(['http-route-lists', 'delivery-no-loss-audit']);
+    expect(idsFor(['src/dashboard/server/route-scopes.ts'])).toEqual(['http-route-lists', 'delivery-no-loss-audit', 'dashboard-route-guards']);
+    expect(idsFor(['src/dashboard/server/routes/browser-agent.ts'])).toEqual(['http-route-lists', 'delivery-no-loss-audit', 'dashboard-route-guards']);
     expect(idsFor(['packages/contracts/src/rpc.ts'])).toEqual(['http-route-lists']);
     expect(idsFor(['tests/unit/lib/overdeck/no-loss-matrix.ts'])).toEqual(['http-route-lists']);
-    // Both outside http-route-lists' narrow routes/*.ts glob (no no-loss-matrix
-    // row needed for a nested implementation file or a test), but inside
-    // delivery-no-loss-audit's recursive scan of the whole server tree.
-    expect(idsFor(['src/dashboard/server/routes/__tests__/usage.test.ts'])).toEqual(['delivery-no-loss-audit']);
-    expect(idsFor(['src/dashboard/server/routes/agents/index.ts'])).toEqual(['delivery-no-loss-audit']);
-    expect(idsFor(['src/dashboard/server/server.ts'])).toEqual(['delivery-no-loss-audit']);
+    // PAN-6344: http-route-lists now has a routes/<dir>/*.ts pattern per nested
+    // module directory, so a nested implementation file triggers it too; a test
+    // file (inside __tests__/ or *.test.ts) never does, in top-level or nested
+    // directories alike. Both are still inside delivery-no-loss-audit's
+    // recursive scan of the whole server tree. PAN-6341: dashboard-route-guards
+    // also fires, because route-auth-policy.test.ts builds every route
+    // makeRoutesLayer registers, nested modules included.
+    expect(idsFor(['src/dashboard/server/routes/__tests__/usage.test.ts'])).toEqual(['delivery-no-loss-audit', 'dashboard-route-guards']);
+    expect(idsFor(['src/dashboard/server/routes/agents/index.ts'])).toEqual(['http-route-lists', 'delivery-no-loss-audit', 'dashboard-route-guards']);
+    expect(idsFor(['src/dashboard/server/routes/workspaces/__tests__/uat-stack-actions.test.ts'])).toEqual(['delivery-no-loss-audit', 'dashboard-route-guards']);
+    expect(idsFor(['src/dashboard/server/server.ts'])).toEqual(['delivery-no-loss-audit', 'dashboard-route-guards']);
 
     const row = table.rows.find((candidate) => candidate.id === 'http-route-lists');
     for (const listFile of [
@@ -164,5 +170,140 @@ describe('scripts/contract-gates.json', () => {
     expect(text).toContain('Triggered by: sync-sources/hooks/record-cost-event.ts');
     expect(text).toContain('Fix: A hook bundle keeps a package import');
     expect(text).toContain('imports yaml');
+  });
+
+  it('maps dashboard route-guard inputs to dashboard-route-guards (PAN-6341)', () => {
+    const table = parseContractGateTable(readFileSync(tablePath, 'utf8'), 'scripts/contract-gates.json');
+    if (!table.ok) throw new Error('unreachable');
+
+    const idsFor = (changedFiles: string[]): string[] =>
+      matchContractGates(table.rows, changedFiles).map(({ row }) => row.id);
+
+    // Nested route module: http-route-lists' routes/misc/*.ts pattern and the auth policy test both fire (PAN-6344).
+    expect(idsFor(['src/dashboard/server/routes/misc/meta.ts'])).toEqual(['http-route-lists', 'delivery-no-loss-audit', 'dashboard-route-guards']);
+    expect(idsFor(['src/dashboard/server/ws-rpc.ts'])).toEqual(['delivery-no-loss-audit', 'dashboard-route-guards']);
+    for (const file of [
+      'src/dashboard/server/route-auth-policy.ts',
+      'src/dashboard/server/remote-request-gate.ts',
+      'src/dashboard/server/public-mcp-funnel.ts',
+      'src/dashboard/server/linked-conversation-proxy.ts',
+      'src/dashboard/server/isolated-agent-fence.ts',
+      'src/dashboard/server/link-fence.ts',
+      'src/dashboard/server/channel-listener.ts',
+      'src/dashboard/server/relay-ingress-guard.ts',
+      'src/dashboard/server/__tests__/isolated-agent-fence.test.ts',
+      'src/dashboard/server/__tests__/link-fence.test.ts',
+      'src/dashboard/server/__tests__/route-auth-policy.test.ts',
+      'src/dashboard/server/__tests__/gate-target-variants.ts',
+    ]) {
+      expect(idsFor([file]), file).toEqual(['delivery-no-loss-audit', 'dashboard-route-guards']);
+    }
+    // Outside src/dashboard/server, so only the new row.
+    expect(idsFor(['src/lib/access-tokens.ts'])).toEqual(['dashboard-route-guards']);
+    // Server files no route guard reads stay off the row.
+    expect(idsFor(['src/dashboard/server/team-member-fence.ts'])).toEqual(['delivery-no-loss-audit']);
+    expect(idsFor(['src/dashboard/server/services/team-membership.ts'])).toEqual(['delivery-no-loss-audit']);
+    // The route files of the PRs the guards caught only in CI (#6265, #6266, #6269, #6278, #6296).
+    for (const file of [
+      'src/dashboard/server/routes/browser-cookie-import.ts',
+      'src/dashboard/server/routes/browser-design.ts',
+      'src/dashboard/server/routes/browser-agent-observe.ts',
+      'src/dashboard/server/routes/browser-dev-servers.ts',
+      'src/dashboard/server/routes/browser-extensions.ts',
+    ]) {
+      expect(idsFor([file]), file).toContain('dashboard-route-guards');
+    }
+
+    const row = table.rows.find((candidate) => candidate.id === 'dashboard-route-guards');
+    for (const testFile of [
+      'src/dashboard/server/__tests__/isolated-agent-fence.test.ts',
+      'src/dashboard/server/__tests__/link-fence.test.ts',
+      'src/dashboard/server/__tests__/route-auth-policy.test.ts',
+    ]) {
+      expect(row?.command, testFile).toContain(testFile);
+    }
+    // route-scopes.test.ts already runs under http-route-lists; never twice.
+    expect(row?.command).not.toContain('route-scopes.test.ts');
+    for (const name of ['ISOLATED_ROUTE_CLASS', 'EXPECT_EXACT', 'LINK_AGENT_ROUTE_CLASS', 'UNGATED_ROUTE_POLICIES', 'RAW_NODE_HANDLERS']) {
+      expect(row?.hint, name).toContain(name);
+    }
+  });
+
+  it('covers every routes/ subdirectory with http-route-lists and never __tests__ (PAN-6344)', () => {
+    const table = parseContractGateTable(readFileSync(tablePath, 'utf8'), 'scripts/contract-gates.json');
+    if (!table.ok) throw new Error('unreachable');
+    const idsFor = (changedFiles: string[]): string[] =>
+      matchContractGates(table.rows, changedFiles).map(({ row }) => row.id);
+
+    const routesDir = join(repoRoot, 'src', 'dashboard', 'server', 'routes');
+    const subdirs: string[] = [];
+    const walk = (dir: string, rel: string): void => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        if (!entry.isDirectory() || entry.name === '__tests__') continue;
+        const childRel = rel ? `${rel}/${entry.name}` : entry.name;
+        subdirs.push(childRel);
+        walk(join(dir, entry.name), childRel);
+      }
+    };
+    walk(routesDir, '');
+    expect(subdirs.length).toBeGreaterThan(0);
+    for (const sub of subdirs) {
+      expect(idsFor([`src/dashboard/server/routes/${sub}/probe.ts`]), sub).toContain('http-route-lists');
+      expect(idsFor([`src/dashboard/server/routes/${sub}/__tests__/probe.test.ts`]), sub).not.toContain('http-route-lists');
+    }
+    expect(idsFor(['src/dashboard/server/routes/__tests__/usage.test.ts'])).not.toContain('http-route-lists');
+  });
+
+  it('refuses pan done with the dashboard-route-guards hint when a nested route module changes (PAN-6341)', async () => {
+    const runGates = vi.fn(async (gates: Record<string, { command: string }>) => {
+      expect(Object.keys(gates)).toEqual(['http-route-lists', 'delivery-no-loss-audit', 'dashboard-route-guards']);
+      expect(gates['dashboard-route-guards'].command).toContain('route-auth-policy.test.ts');
+      const results: QualityGateResult[] = [
+        {
+          name: 'http-route-lists',
+          passed: true,
+          required: false,
+          output: '',
+          durationMs: 1,
+        },
+        {
+          name: 'delivery-no-loss-audit',
+          passed: true,
+          required: false,
+          output: '',
+          durationMs: 1,
+        },
+        {
+          name: 'dashboard-route-guards',
+          passed: false,
+          required: false,
+          output: "AssertionError: expected [ 'POST /api/widgets' ] to deeply equal []",
+          durationMs: 1,
+        },
+      ];
+      return results;
+    });
+
+    const failures = await runContractGateCheck(
+      [{ repoKey: 'overdeck', dir: repoRoot, targetBranch: 'main' }],
+      'PAN-6341',
+      {
+        changedFiles: async () => ['src/dashboard/server/routes/misc/meta.ts'],
+        runGates: runGates as never,
+        killGateGroups: () => 0,
+        exit: ((code: number) => { throw new Error(`exit ${code}`); }) as never,
+        warn: () => {},
+        log: () => {},
+      },
+    );
+
+    expect(runGates).toHaveBeenCalledTimes(1);
+    const text = failures.join('\n');
+    expect(text).toContain('Contract gate failed: dashboard-route-guards');
+    expect(text).toContain('Triggered by: src/dashboard/server/routes/misc/meta.ts');
+    expect(text).toContain('Fix: A new or changed dashboard route');
+    expect(text).toContain("POST /api/widgets");
+    expect(text).not.toContain('Contract gate failed: delivery-no-loss-audit');
+    expect(text).not.toContain('Contract gate failed: http-route-lists');
   });
 });

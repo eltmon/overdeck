@@ -6,6 +6,10 @@
  * works only through a credential helper that needs none of those: `gh auth git-credential`, or
  * `store` with a readable file. `judgePushCredential` answers for one remote; `pan doctor` warns
  * for each registered project whose agents could not push.
+ *
+ * PAN-6131: an ssh remote is never a warning. Agents push with `pan task push`, which the dashboard
+ * runs on the host with the operator's ssh key, so the key and the agent socket stay out of the
+ * sandbox.
  */
 import { execFile } from 'node:child_process';
 import { homedir } from 'node:os';
@@ -56,9 +60,7 @@ function helperUsable(helper: string, paths: PushCredentialPaths): boolean | nul
 
 /** `helpers` in git's order; an empty value resets the list, as git does. */
 export function judgePushCredential(remoteUrl: string, helpers: readonly string[], paths: PushCredentialPaths): PushCredentialVerdict {
-  if (/^(?:ssh:\/\/|git@|[^/:]+@[^/:]+:)/.test(remoteUrl)) {
-    return { usable: false, reason: 'the remote uses ssh, and the sandbox denies ~/.ssh and the ssh agent socket' };
-  }
+  // An ssh remote (or any non-http one) is pushed by `pan task push` on the host (PAN-6131).
   if (!/^https?:\/\//.test(remoteUrl)) return { usable: true };
   let effective: string[] = [];
   for (const helper of helpers) effective = helper.trim() === '' ? [] : [...effective, helper];

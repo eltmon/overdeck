@@ -3,7 +3,7 @@
  *
  * The host always offers; this side answers. Signals reach it from the viewer server's event
  * stream (`onSignal`) and leave through `deps.sendSignal` (`POST /api/joins/:code/signal`). The
- * peer reads all five channels: `control` (the hello handshake, submit acks, draft-sent),
+ * peer reads all six channels: `control` (the hello handshake, submit acks, draft-sent),
  * `conversation` (history, append, update), `presence` (the roster header and queue status),
  * `drafts` (the other participants' drafts, PAN-4476) and `terminal` (the host's read-only terminal,
  * PAN-4477). Every message is read with `SharedChannelReader`, and one `SeqTracker` per peer reports
@@ -19,6 +19,10 @@
  *
  * Control (PAN-4478): the host's `identity` (this viewer's own id) and `command-ack` come in on
  * `control`; a viewer-controller's `command` and `controller-send` go out on it.
+ *
+ * Timelapse (PAN-6708): `timelapse` payloads are rebuilt field by field (`readTimelapsePayload`) and
+ * reach `onTimelapse`; `onScope` reports the negotiated scope. `deps.scopeKinds` limits the scope
+ * kinds this viewer accepts (the hosted web viewer accepts only conversations).
  *
  * A new offer closes the old peer first (D-11). A peer that fails or closes on its own reports
  * phase `lost`; `close()` stops every callback.
@@ -42,9 +46,12 @@ import {
   type SharedEnvelope,
   type SharedHello,
   type SharedMessage,
+  type ShareScope,
   type SharedSubmitReason,
   type SignalData,
   type TerminalPayload,
+  type TimelapseSharePayload,
+  type TimelapseShareUnavailableReason,
 } from '@overdeck/contracts';
 
 export type ViewerPeerPhase = 'waiting' | 'connecting' | 'connected' | 'lost';
@@ -57,6 +64,8 @@ export interface WebRtcViewerDeps {
   sendSignal(data: SignalData): Promise<void>;
   fetchIceServers(): Promise<readonly IceServer[]>;
   now?(): number;
+  /** The scope kinds this viewer accepts; default every kind this Overdeck knows (PAN-6708 D18). */
+  scopeKinds?: readonly ShareScope['kind'][];
 }
 
 /** A host `submit-ack`, rebuilt from known keys. */
@@ -92,6 +101,10 @@ export interface WebRtcViewerCallbacks {
   /** The host told this viewer its own GitHub id (PAN-4478). */
   onIdentity?(githubId: number): void;
   onCommandAck?(ack: CommandAck): void;
+  /** Once per negotiation, right after the hello reply: the share's scope (PAN-6708). */
+  onScope?(scope: ShareScope): void;
+  /** A `timelapse` payload, rebuilt from known keys (PAN-6708). */
+  onTimelapse?(payload: TimelapseSharePayload): void;
 }
 
 type Candidate = NonNullable<SignalData['candidate']>;
@@ -190,15 +203,50 @@ function readParticipant(value: unknown): PresenceParticipant | null {
 function readStream(value: unknown): PresencePayload['streams'][number] | null {
   if (typeof value !== 'object' || value === null) return null;
   const raw = value as Record<string, unknown>;
-  if (typeof raw.streamId !== 'string' || typeof raw.label !== 'string' || raw.kind !== 'conversation') return null;
-  const stream: { streamId: string; label: string; kind: 'conversation'; agentWorking?: boolean; queued?: number } = {
+  if (typeof raw.streamId !== 'string' || typeof raw.label !== 'string') return null;
+  if (raw.kind !== 'conversation' && raw.kind !== 'timelapse') return null;
+  const stream: { streamId: string; label: string; kind: 'conversation' | 'timelapse'; agentWorking?: boolean; queued?: number } = {
     streamId: raw.streamId,
     label: raw.label,
-    kind: 'conversation',
+    kind: raw.kind,
   };
+  if (raw.kind !== 'conversation') return stream;
   if (typeof raw.agentWorking === 'boolean') stream.agentWorking = raw.agentWorking;
   if (typeof raw.queued === 'number' && Number.isSafeInteger(raw.queued) && raw.queued >= 0) stream.queued = raw.queued;
   return stream;
+}
+
+const TIMELAPSE_UNAVAILABLE_REASONS: ReadonlySet<string> = new Set(['target_not_found', 'not_a_git_repo', 'build_failed', 'too_large']);
+const HEAD_SHA_RE = /^[0-9a-f]{7,64}$/;
+
+/** A `timelapse` payload rebuilt field by field from known keys, or `null` when `value` is not one (PAN-6708). */
+export function readTimelapsePayload(value: unknown): TimelapseSharePayload | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const raw = value as Record<string, unknown>;
+  if (raw.kind === 'building') {
+    return typeof raw.phase === 'string' && raw.phase.length <= 40 ? { kind: 'building', phase: raw.phase } : null;
+  }
+  if (raw.kind === 'data') {
+    if (typeof raw.title !== 'string' || raw.title.length > 200) return null;
+    if (typeof raw.headSha !== 'string' || !HEAD_SHA_RE.test(raw.headSha)) return null;
+    const forkT = raw.forkT === null ? null : typeof raw.forkT === 'number' && Number.isFinite(raw.forkT) ? raw.forkT : undefined;
+    if (forkT === undefined) return null;
+    if (typeof raw.data !== 'object' || raw.data === null) return null;
+    return { kind: 'data', title: raw.title, headSha: raw.headSha, forkT, data: raw.data };
+  }
+  if (raw.kind === 'unavailable') {
+    return typeof raw.reason === 'string' && TIMELAPSE_UNAVAILABLE_REASONS.has(raw.reason)
+      ? { kind: 'unavailable', reason: raw.reason as TimelapseShareUnavailableReason }
+      : null;
+  }
+  return null;
+}
+
+/** The negotiated scope rebuilt from known keys. */
+function scopeOf(scope: ShareScope): ShareScope {
+  return scope.kind === 'conversation'
+    ? { kind: 'conversation', conversationId: scope.conversationId }
+    : { kind: 'timelapse', targetId: scope.targetId };
 }
 
 /** A presence payload rebuilt field by field; malformed participants and streams are dropped. */
@@ -383,7 +431,10 @@ export class WebRtcViewer {
     negotiation.channels.push(channel);
     const label = channel.label;
     negotiation.channelsByLabel.set(label, channel);
-    if (label !== 'control' && label !== 'conversation' && label !== 'presence' && label !== 'drafts' && label !== 'terminal') return;
+    if (
+      label !== 'control' && label !== 'conversation' && label !== 'presence' && label !== 'drafts' && label !== 'terminal' &&
+      label !== 'timelapse'
+    ) return;
     const reader = new SharedChannelReader();
     channel.addEventListener('message', (event: MessageEvent) => {
       if (!this.isCurrent(negotiation) || typeof event.data !== 'string') return;
@@ -399,6 +450,7 @@ export class WebRtcViewer {
       else if (label === 'conversation') this.onConversation(negotiation, envelope);
       else if (label === 'drafts') this.onDraftEnvelope(negotiation, envelope);
       else if (label === 'terminal') this.onTerminalEnvelope(negotiation, envelope);
+      else if (label === 'timelapse') this.onTimelapseEnvelope(negotiation, envelope);
       else this.onPresenceEnvelope(envelope);
     });
   }
@@ -437,13 +489,13 @@ export class WebRtcViewer {
       this.callbacks.onNotice({ kind: 'hello_failed', code: 'invalid_hello' });
       return;
     }
-    // A scope kind this Overdeck does not know (for example `task`) has no `conversationId`, so
-    // `negotiateHello` would call it malformed; report it as unsupported first.
-    if (!(SHARED_SCOPE_KINDS as readonly string[]).includes(scope.kind)) {
+    // A scope kind this viewer does not accept is unsupported, whatever else its hello holds.
+    const scopeKinds = this.deps.scopeKinds ?? SHARED_SCOPE_KINDS;
+    if (!(scopeKinds as readonly string[]).includes(scope.kind)) {
       this.callbacks.onNotice({ kind: 'scope_unsupported' });
       return;
     }
-    const local: SharedHello = { v: SHARED_WIRE_VERSION, scopeKinds: SHARED_SCOPE_KINDS, scope };
+    const local: SharedHello = { v: SHARED_WIRE_VERSION, scopeKinds, scope };
     const result = negotiateHello(local, hello);
     if (!result.ok) {
       this.callbacks.onNotice(result.code === 'scope_kind_unsupported' ? { kind: 'scope_unsupported' } : { kind: 'hello_failed', code: result.code });
@@ -466,8 +518,15 @@ export class WebRtcViewer {
       this.emitPhase(negotiation, 'lost');
       return;
     }
+    this.callbacks.onScope?.(scopeOf(scope));
     if (this.terminalWatch) this.sendOn('control', { kind: 'terminal-watch', watch: true });
     this.callbacks.onReady?.();
+  }
+
+  private onTimelapseEnvelope(negotiation: Negotiation, envelope: SharedEnvelope): void {
+    if (negotiation.streamId === null || envelope.streamId !== negotiation.streamId) return;
+    const payload = readTimelapsePayload(envelope.payload);
+    if (payload) this.callbacks.onTimelapse?.(payload);
   }
 
   private onDraftEnvelope(negotiation: Negotiation, envelope: SharedEnvelope): void {

@@ -10,12 +10,16 @@ import { parse as parseYaml } from 'yaml';
 // handled consistently and the job no longer goes green while a package is
 // still staged.
 // PAN-6593: each publish step only publishes (--mode publish); one final
-// step waits for all four packages together, so npm's automated reviews
+// step waits for every package together, so npm's automated reviews
 // overlap instead of adding up serially.
+async function loadWorkflow(): Promise<Record<string, any>> {
+  const workflow = await readFile(join(process.cwd(), '.github', 'workflows', 'release.yml'), 'utf8');
+  return parseYaml(workflow);
+}
+
 describe('release workflow npm publishes', () => {
   async function loadNpmJob(): Promise<Record<string, any>> {
-    const workflow = await readFile(join(process.cwd(), '.github', 'workflows', 'release.yml'), 'utf8');
-    const parsed = parseYaml(workflow);
+    const parsed = await loadWorkflow();
     return parsed.jobs.npm;
   }
 
@@ -34,6 +38,8 @@ describe('release workflow npm publishes', () => {
       ['Publish desktop to npm', 'apps/desktop'],
       // PAN-6403: skips with a warning until the package's one-time bootstrap.
       ['Publish okf viewer to npm', '--skip-unpublished packages/okf'],
+      // PAN-6672: skips with a warning until the package's one-time bootstrap.
+      ['Publish timelapse to npm', '--skip-unpublished packages/timelapse'],
     ];
 
     for (const [stepName, pkgArg] of expectations) {
@@ -47,19 +53,20 @@ describe('release workflow npm publishes', () => {
     }
   });
 
-  it('waits for all four packages in one final step, after the publish steps', async () => {
+  it('waits for every package in one final step, after the publish steps', async () => {
     const steps = await loadNpmJobSteps();
     const publishStepNames = [
       'Publish CLI to npm',
       'Publish contracts to npm',
       'Publish desktop to npm',
       'Publish okf viewer to npm',
+      'Publish timelapse to npm',
     ];
     const lastStep = steps.at(-1);
 
     expect(lastStep?.name).toBe('Wait for npm to make the packages installable');
     expect(lastStep?.run).toContain(
-      '--mode wait --state-dir "$RUNNER_TEMP/npm-publish-state" "$TGZ" packages/contracts apps/desktop packages/okf',
+      '--mode wait --state-dir "$RUNNER_TEMP/npm-publish-state" "$TGZ" packages/contracts apps/desktop packages/okf packages/timelapse',
     );
     const publishIndexes = publishStepNames.map((name) => steps.findIndex((step) => step.name === name));
     const waitIndex = steps.length - 1;
@@ -67,6 +74,16 @@ describe('release workflow npm publishes', () => {
       expect(index).toBeGreaterThanOrEqual(0);
       expect(index).toBeLessThan(waitIndex);
     }
+  });
+
+  it('checks the timelapse package version in the release guard', async () => {
+    const parsed = await loadWorkflow();
+    const steps: Array<Record<string, any>> = parsed.jobs.classify.steps;
+    const step = steps.find((s) => s.name === 'Verify tag matches pan release stable output');
+
+    expect(step, 'missing step: Verify tag matches pan release stable output').toBeDefined();
+    expect(step!.run).toContain("require('./packages/timelapse/package.json').version");
+    expect(step!.run).toContain('packages/timelapse/package.json version is');
   });
 
   it('sets the npm job timeout to 120 minutes', async () => {

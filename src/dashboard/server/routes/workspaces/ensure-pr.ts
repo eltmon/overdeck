@@ -52,13 +52,14 @@ export async function buildRichPRBody(issueId: string, workspacePath: string): P
 
 export async function ensurePRExists(
   issueId: string,
-  options?: { cwd?: string; branchName?: string; targetBranch?: string; issueTitle?: string }
+  /** `env` (PAN-6735): the workspace's trusted git environment, for `gh`, which runs git in `cwd`. */
+  options?: { cwd?: string; branchName?: string; targetBranch?: string; issueTitle?: string; env?: NodeJS.ProcessEnv }
 ): Promise<{ created: boolean; prUrl?: string; error?: string }> {
   try {
     const issueLower = issueId.toLowerCase();
     const branchName = options?.branchName ?? `feature/${issueLower}`;
     const targetBranch = options?.targetBranch ?? 'main';
-    const execOptions = { caller: 'merge', cwd: options?.cwd, timeout: 0 } as const;
+    const execOptions = { caller: 'merge', cwd: options?.cwd, timeout: 0, env: options?.env } as const;
     const title = formatReviewArtifactTitle(
       issueId,
       options?.issueTitle ?? (options?.cwd ? await readPlanIssueTitle(options.cwd) : null),

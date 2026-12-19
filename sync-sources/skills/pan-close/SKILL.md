@@ -115,7 +115,8 @@ auto_delay_minutes = 60
 
 - `remove_workspace` — delete the worktree/workspace during close-out when true. Default `true` since PAN-4283.
 - `delete_feature_branch` — delete local/remote feature branches during close-out when true. Default `false`.
-- `auto` / `auto_delay_minutes` — inert since PAN-3917 — nothing reads them. Automatic close-out was removed with the old `deacon.ts`; the keys stay in the config type only so existing files still parse.
+- `auto` — automatic close-out (PAN-4547), default `true`. The Deacon closes out an open GitHub issue labelled `verifying-on-main` once every Definition-of-Done row passes, with no `--accept-*` override. It skips `parked` and operator-paused issues. A missed row leaves the issue open and posts one activity entry naming the row; that issue still needs `pan close` (with an operator's `--accept-<row>` where the miss is real but acceptable).
+- `auto_delay_minutes` — minutes automatic close-out waits after the deploy that contains the merge (the merge time when the deploy check does not apply to the project). Default `60`, whole minutes 0 to 10080.
 
 Edit these from the dashboard at Settings → Close-out, which also shows how much disk space closed issues' workspaces are using and can run cleanup for you.
 

@@ -116,6 +116,14 @@ vi.mock('../../../../src/lib/project-repos.js', () => ({
   resolveProjectReposForIssue: vi.fn(() => []),
 }));
 
+// PAN-6772: the trusted git dir is covered in tests/unit/lib/workspace-git-dir-observers.test.ts;
+// this fake workspace runs with the plain environment.
+vi.mock('../../../../src/lib/git/trusted-git-env.js', () => ({
+  workspaceRootGitEnv: vi.fn(async () => ({ ...process.env })),
+  workspacePathGitEnv: vi.fn(async () => undefined),
+  resolveTrustedWorkspaceRepoRoots: vi.fn(async () => []),
+}));
+
 vi.mock('../../../../src/lib/cloister/test-skip-gate.js', () => ({
   runTestSkipGate: mockRunTestSkipGate,
 }));

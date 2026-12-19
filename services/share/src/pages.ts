@@ -145,7 +145,7 @@ function detectScript(shortCode: string): string {
 export function invitePage(shortCode: string, nonce: string, web: HostedWeb | null = null): Response {
   const code = escapeHtml(shortCode);
   const local =
-    '<h1>You were invited to a shared Overdeck conversation</h1>' +
+    '<h1>You were invited to a shared Overdeck session</h1>' +
     '<p id="detect-status">Looking for Overdeck on this computer…</p>' +
     `<p><a id="open-local" href="${LOCAL_DASHBOARD_ORIGINS[0]}/#/shared/${code}">Open it in Overdeck on this computer</a></p>` +
     '<p>Overdeck not opening? Start it with <code>pan up</code>, then reload this page. ' +
@@ -155,13 +155,13 @@ export function invitePage(shortCode: string, nonce: string, web: HostedWeb | nu
     `No Overdeck yet? With Node 22 or newer, run <code>npx @overdeck/core join ${code}</code>.</p>` +
     `<p>New to Overdeck? <a href="${escapeHtml(INSTALL_DOCS_URL)}">Install it first</a>.</p>`;
   const probe = `<script nonce="${escapeHtml(nonce)}">${detectScript(shortCode)}</script>`;
-  if (!web) return page('Shared conversation', local + probe, 200, invitePageCsp(nonce));
+  if (!web) return page('Shared session', local + probe, 200, invitePageCsp(nonce));
   const body =
     `<section id="local-join">${local}</section>` +
     '<section id="web-join" hidden><h2>Join in this browser</h2><p>Loading…</p></section>' +
     probe +
     '<script src="/viewer/viewer.js" defer></script>';
-  return page('Shared conversation', body, 200, invitePageCsp(nonce, web), 'same-origin', ` data-short-code="${code}"`);
+  return page('Shared session', body, 200, invitePageCsp(nonce, web), 'same-origin', ` data-short-code="${code}"`);
 }
 
 /** A plain page with no script (the web sign-in outcomes, PAN-4481). Callers escape every value in `bodyHtml`. */
