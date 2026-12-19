@@ -1501,6 +1501,53 @@ The helpers live in `src/lib/diffs/diff-output.ts` (`DiffOptions`,
 the conversation cwd, and the `/popout/diff` route passes its `repo` param. The
 panel's pop-out button carries `repo` and the compare keys.
 
+**Branch review routes (PAN-6703).** Two more routes in `diff-compare.ts` feed
+the branch review page. They use the same origin check and, for `repo`, the
+same allowed-roots rule as the compare route, so they need no `ROUTE_SCOPES`
+row:
+
+- `GET /api/diffs/review-repos` returns `{ projects: [{ key, name, repos: [{
+  name, path }] }] }`: every registered project with its review repositories,
+  one per `workspace.repos[]` member of a polyrepo, else the project root named
+  `.`. Paths are realpath'd; a path that does not exist is left out
+  (`listReviewRepos` in `src/lib/diffs/review-base.ts`).
+- `GET /api/diffs/branches?repo=` returns `{ repoRoot, defaultBase: { ref, sha }
+  | null, branches, truncated }`. `branches` are the local branches ahead of
+  the default base, newest commit first; each has `name`, `sha`, `subject`,
+  `date`, `ahead` (capped at 1000, `aheadCapped`), `parent`, `base`,
+  `aheadOfBase` and `upstream: { ref, ahead, behind, gone } | null`
+  (`listReviewBranches` in `src/lib/diffs/branch-review.ts`). At most 200
+  branches are read, with at most 8 git processes at once; `truncated` is set
+  when more exist. Failures are the compare route's `INVALID_REPO`,
+  `REPO_NOT_ALLOWED` and `NOT_A_GIT_REPO`.
+
+The **default base** is the first candidate name that exists: the configured
+PR target (`repo.pr_target ?? workspace.pr_target ?? repo.default_branch ??
+workspace.default_branch`, repo-level fields only for a polyrepo member), the
+branch `origin/HEAD` points at, `main`, `master`. For each name
+`origin/<name>` wins over the local `<name>`, because a pull request targets
+the remote branch. The local branch that is the default base itself is never
+listed.
+
+A branch's **stack parent** is the nearest other local branch whose tip is one
+of the branch's own commits (`git rev-list --topo-order --max-count=1001
+<head> ^<default base>`; the lowest index wins, a tie at one sha goes to the
+name that sorts first). A stacked branch's `base` is its parent and
+`aheadOfBase` counts its commits on top of the parent; otherwise `base` is the
+default base and `aheadOfBase` equals `ahead`.
+
+**Branch review page (PAN-6703).** `/review` is a standalone route matched in
+`App()` like `/popout/diff`, with no dashboard chrome
+(`components/review/BranchReviewPage.tsx`). The URL is the only selection
+state: `project`, `repo`, `diffBase`, `diffHead`, `diffMode` and
+`diffFilePath`, built only by `branchReviewPath()` in `@overdeck/contracts`.
+The page lists each review repo's ready-to-PR branches and mounts
+`DiffPanel` with `compareOnly`, which reads the URL as a compare selection
+without `diff`/`diffTurnId`, defaults to three-dot, hides the turn strip and
+the pop-out button, and calls `onCompareChange` after the compare bar applies.
+`pan review-branch` runs the same library functions in-process and opens this
+URL.
+
 ## Supervisor deployment (PAN-5729)
 
 The supervisor (`src/supervisor/server.ts`, `127.0.0.1:<API port + 1>`) is a
