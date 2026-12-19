@@ -188,7 +188,7 @@ afterEach(() => {
 
 describe('commitCompletePlanningWorkspaceGit', () => {
   // PAN-6735: git runs plain at these fixtures; trust resolution is tested in tests/unit/lib/merge-workspace-git-dir.test.ts.
-  const PLAIN_GIT = { gitFor: async () => ({ run: true as const }) };
+  const PLAIN_GIT = { gitFor: async () => ({ run: true as const }), repoDirs: [] as string[] };
 
   it('never git-inits a pre-worktree metadata-only directory', async () => {
     const { workspacePath } = makeProject('PAN-3901');
@@ -276,7 +276,7 @@ describe('commitCompletePlanningWorkspaceGit', () => {
     const specRepo = join(workspacePath, 'infra');
     const { calls, execSpy } = gitSpy(specRepo);
 
-    await commitCompletePlanningWorkspaceGit(workspacePath, 'PAN-1802', null, execSpy as never, specPath, PLAIN_GIT);
+    await commitCompletePlanningWorkspaceGit(workspacePath, 'PAN-1802', null, execSpy as never, specPath, { ...PLAIN_GIT, repoDirs: [specRepo] });
 
     expect(calls.filter((call) => call.args[0] === 'commit')).toEqual([
       { args: ['commit', '-m', 'chore(plan): complete planning for PAN-1802', '--no-verify'], cwd: workspacePath },
