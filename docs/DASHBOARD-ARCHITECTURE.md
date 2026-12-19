@@ -1677,7 +1677,9 @@ The watchdog (`src/supervisor/watchdog.ts`) polls `/api/health` every 10 s
 and tells a dead dashboard from a starved one.
 
 - **Hard failures** (connection refused or reset, a non-OK status) restart
-  after `failThreshold` (3) in a row. Before the first healthy answer, the
+  after `failThreshold` (3) in one failure streak. Timeouts between them do
+  not reset the count (PAN-5987), so a server that alternates refused and
+  timed-out probes restarts at its third refusal. Before the first healthy answer, the
   boot grace (`OVERDECK_SUPERVISOR_BOOT_GRACE_MS`, 5 min) defers them. CPU
   pressure never holds them.
 - **A verified foreign dashboard** (a health answer whose `repoRoot` or `mode`
@@ -1706,10 +1708,16 @@ and tells a dead dashboard from a starved one.
   backoff, because a fresh server can answer once before its boot work starts.
   The backoff holds only timeouts: a refused or non-OK probe still restarts
   as described above.
-- **A spawned restart resets the failure streak**, also when `pan restart`
-  then fails its own health wait, because that path leaves the new server
-  running. A spawn that never started a child keeps the streak and the grace
-  as they were.
+- **A restart that replaced the server resets the failure streak**, also
+  when `pan restart` then fails its own health wait, because that path leaves
+  the new server running. The watchdog lists the PIDs listening on the port
+  (`pidsOnPort`) before the spawn and again after `pan restart` exits
+  (PAN-5987). When the same PIDs still hold the port and no new one does,
+  `pan restart` exited before it replaced the hung server: that server keeps
+  its streak and gets no new grace, so the next timeout retries and the
+  restart cap (`maxRestarts` within `windowMs`) gives up after three tries.
+  An empty or failed lookup proves nothing, so it keeps the grace. A spawn
+  that never started a child keeps the streak and the grace as they were.
 - **A healthy answer** clears the streak, the restart attempts and a previous
   give-up, so a later crash is recovered again.
 

@@ -5,6 +5,7 @@ import { assessCpuPressure, type CpuPressureVerdict } from '../lib/cloister/cpu-
 import { acquireRestartLock, readRestartLockHolder } from '../lib/restart-lock.js';
 import { writeRestartStatus } from '../lib/restart-status.js';
 import { getOverdeckHome } from '../lib/paths.js';
+import { pidsOnPort } from '../lib/platform-lifecycle.js';
 import { evictPortHolders, type PortEvictionResult } from './port-eviction.js';
 
 export interface SupervisorWatchdogConfig {
@@ -73,6 +74,8 @@ interface SupervisorWatchdogDeps {
   clearIntervalFn?: typeof clearInterval;
   evictPortHoldersFn?: (port: number) => Promise<PortEvictionResult>;
   assessCpuPressureFn?: () => Promise<CpuPressureVerdict>;
+  /** PID(s) listening on a TCP port; tells a new dashboard from the old one. */
+  portListenerPidsFn?: (port: number) => Promise<number[]>;
 }
 
 class ForeignDashboardIdentityError extends Error {}
@@ -81,6 +84,9 @@ interface InternalState {
   healthy: boolean;
   lastCheck: string | null;
   consecutiveFailures: number;
+  /** PAN-5987: hard failures (refused, reset, non-OK) in the current failure
+   *  streak. Timeouts between them do not reset it, so a server that flaps
+   *  between refused and timed-out probes still reaches failThreshold. */
   consecutiveHardFailures: number;
   patrolUnhealthySince: number | null;
   hasBecomeHealthy: boolean;
@@ -186,6 +192,7 @@ export class SupervisorWatchdog {
   private readonly clearIntervalFn: typeof clearInterval;
   private readonly evictPortHoldersFn: (port: number) => Promise<PortEvictionResult>;
   private readonly assessCpuPressureFn: () => Promise<CpuPressureVerdict>;
+  private readonly portListenerPidsFn: (port: number) => Promise<number[]>;
   private timer: ReturnType<typeof setInterval> | null = null;
   private runningCheck: Promise<void> | null = null;
   private readonly state: InternalState;
@@ -201,6 +208,7 @@ export class SupervisorWatchdog {
     this.clearIntervalFn = deps.clearIntervalFn ?? clearInterval;
     this.evictPortHoldersFn = deps.evictPortHoldersFn ?? evictPortHolders;
     this.assessCpuPressureFn = deps.assessCpuPressureFn ?? assessCpuPressure;
+    this.portListenerPidsFn = deps.portListenerPidsFn ?? ((port) => pidsOnPort(port));
     const constructedAt = this.now();
     this.state = {
       healthy: true,
@@ -340,7 +348,10 @@ export class SupervisorWatchdog {
       this.state.consecutiveFailures += 1;
       this.state.failureStreakStartedAt ??= startedAt;
       this.state.healthyStreakStartedAt = null;
-      this.state.consecutiveHardFailures = isTimeoutError(error) ? 0 : this.state.consecutiveHardFailures + 1;
+      // PAN-5987: a timeout does not reset the hard count. Before, a server
+      // that alternated refused and timed-out probes never had 3 hard failures
+      // in a row and waited out the whole timeout leash.
+      if (!isTimeoutError(error)) this.state.consecutiveHardFailures += 1;
       this.state.lastError = message;
       foreignDashboard = error instanceof ForeignDashboardIdentityError;
 
@@ -351,7 +362,7 @@ export class SupervisorWatchdog {
       const busyStarved = this.state.consecutiveFailures >= this.config.busyFailThreshold;
       if (!hardDown && !busyStarved) {
         this.state.restartBlockedReason = this.state.consecutiveHardFailures > 0
-          ? `waiting for ${this.config.failThreshold} consecutive hard failures (${this.state.consecutiveHardFailures}/${this.config.failThreshold})`
+          ? `waiting for ${this.config.failThreshold} hard failures in this failure streak (${this.state.consecutiveHardFailures}/${this.config.failThreshold})`
           : `waiting for ${this.config.busyFailThreshold} consecutive timeout failures (${this.state.consecutiveFailures}/${this.config.busyFailThreshold})`;
         if (this.state.consecutiveFailures === this.config.failThreshold) {
           await this.log(
@@ -494,16 +505,22 @@ export class SupervisorWatchdog {
 
     let restartError: string | null = null;
     let successorSpawnedAt: number | null = null;
+    let sameServerPids: number[] | null = null;
     try {
+      const listenersBefore = await this.portListenerPids();
       const result = await this.spawnRestart({ restartLockHeld: true });
       if (result.error) {
         restartError = result.error;
       } else {
         successorSpawnedAt = this.now();
         await this.log(`watchdog spawned pan restart --dashboard${result.pid ? ` (pid ${result.pid})` : ''}`);
-        if (result.done) {
-          await result.done;
+        const doneFailure = result.done
+          ? await result.done.then((): null => null, (error: unknown) => ({ error }))
+          : null;
+        if (doneFailure) {
+          restartError = doneFailure.error instanceof Error ? doneFailure.error.message : String(doneFailure.error);
         }
+        sameServerPids = await this.sameServerOnPort(listenersBefore);
       }
     } catch (error) {
       restartError = error instanceof Error ? error.message : String(error);
@@ -512,13 +529,22 @@ export class SupervisorWatchdog {
       await lock.release();
     }
 
-    // PAN-5974: once a successor was spawned, the predecessor's failure streak
-    // no longer describes the server on the port, and the successor gets a full
-    // grace window before a timeout streak can restart it. This holds even when
-    // `pan restart` then failed its own health wait: it leaves the new server
-    // running. Before this, the streak stayed at 12 and the very next timeout
-    // restarted the successor 20 s later.
-    if (successorSpawnedAt !== null) {
+    // PAN-5974: once a new server holds the port, the predecessor's failure
+    // streak no longer describes it, and it gets a full grace window before a
+    // timeout streak can restart it. Before this, the streak stayed at 12 and
+    // the very next timeout restarted the successor 20 s later. `pan restart`
+    // can fail its own health wait and leave the new server running, so a
+    // failed exit alone does not withhold the grace.
+    // PAN-5987: a started `pan restart` does not prove a new server, though: it
+    // can exit before it replaces the old one (a stage error, a refusal). When
+    // the same process(es) still hold the port, the hung server keeps its
+    // streak and gets no new grace.
+    if (successorSpawnedAt !== null && sameServerPids !== null) {
+      await this.log(
+        `watchdog: pan restart left the same dashboard process(es) on port ${this.config.dashboardApiPort} `
+        + `(pid ${sameServerPids.join(', ')}); keeping the failure streak, no new boot grace`,
+      );
+    } else if (successorSpawnedAt !== null) {
       this.state.consecutiveFailures = 0;
       this.state.consecutiveHardFailures = 0;
       this.state.failureStreakStartedAt = null;
@@ -635,6 +661,28 @@ export class SupervisorWatchdog {
       `${atCap ? 'NEEDS YOU: ' : ''}watchdog: ${restarts} timeout restarts without a sustained healthy answer; `
       + `the next timeout restart waits ${Math.round(graceMs / 60_000)} min${atCap ? ' (backoff cap)' : ''}`,
     );
+  }
+
+  /** Listener PIDs on the dashboard port, or null when the lookup failed. */
+  private async portListenerPids(): Promise<number[] | null> {
+    try {
+      return await this.portListenerPidsFn(this.config.dashboardApiPort);
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * PAN-5987: the PIDs of the pre-restart server when it still holds the port
+   * and no new process does; null when a new server may hold it. Only positive
+   * evidence withholds the successor grace: an empty or failed lookup counts
+   * as a possible successor, because a wrongly withheld grace restarts a
+   * booting successor 10 s later (the PAN-5974 storm).
+   */
+  private async sameServerOnPort(before: number[] | null): Promise<number[] | null> {
+    const after = await this.portListenerPids();
+    if (before === null || after === null || after.length === 0) return null;
+    return after.some((pid) => !before.includes(pid)) ? null : after;
   }
 
   private pruneRestartAttempts(now: number): void {
