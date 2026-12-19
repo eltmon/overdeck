@@ -828,6 +828,94 @@ describe('ConversationList sections (PAN-4639 WI-5)', () => {
   });
 });
 
+describe('origin filter (PAN-6825)', () => {
+  function originConv(id: number, name: string, startedBy: 'operator' | 'agent' | 'pipeline' | 'unknown', extra: Record<string, unknown> = {}) {
+    return {
+      ...mockConversation,
+      id,
+      name,
+      tmuxSession: `conv-${name}`,
+      title: name,
+      startedBy,
+      createdAt: `2026-10-05T00:0${id}:00.000Z`,
+      endedAt: '2026-10-05T09:00:00.000Z',
+      ...extra,
+    };
+  }
+
+  function renderOrigin(rows: unknown[], props?: { scope?: 'active' | 'all'; originFilter?: 'mine' | 'agents' | 'all'; onShowAllOrigins?: () => void; tab?: 'favorites' }) {
+    const client = makeClient();
+    client.setQueryData(['conversations'], rows);
+    render(
+      <DialogProvider>
+        <QueryClientProvider client={client}>
+          <ConversationList
+            selectedConversation={null}
+            onSelectConversation={() => {}}
+            scope={props?.scope}
+            originFilter={props?.originFilter}
+            onShowAllOrigins={props?.onShowAllOrigins}
+          />
+        </QueryClientProvider>
+      </DialogProvider>,
+    );
+    if (props?.tab === 'favorites') fireEvent.click(screen.getByRole('button', { name: /Favorites/ }));
+    return client;
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    // The Favorites-tab test leaves mc-conv-tab set; clear it so later tests start on 'all'.
+    localStorage.removeItem('mc-conv-tab');
+  });
+
+  it('renders an agent-started row when no originFilter prop is given', () => {
+    renderOrigin([originConv(1, 'agent-row', 'agent')]);
+    expect(screen.getByTitle('agent-row')).toBeInTheDocument();
+  });
+
+  it('Mine hides an agent row in the Inbox and shows "1 hidden by Mine · Show all"', () => {
+    renderOrigin([
+      originConv(1, 'operator-row', 'operator'),
+      originConv(2, 'agent-row', 'agent'),
+    ], { originFilter: 'mine', onShowAllOrigins: () => {} });
+
+    expect(screen.getByTitle('operator-row')).toBeInTheDocument();
+    expect(screen.queryByTitle('agent-row')).not.toBeInTheDocument();
+    expect(screen.getByTestId('conversation-origin-hidden')).toHaveTextContent('1 hidden by Mine');
+    expect(screen.getByTestId('conversation-origin-hidden')).toHaveTextContent('Show all');
+  });
+
+  it('a settled agent row stays uncounted under scope active, Mine, and reads "No conversations started by you"', () => {
+    renderOrigin(
+      [originConv(1, 'settled-agent', 'agent', { settledAt: '2026-09-01T00:00:00.000Z' })],
+      { scope: 'active', originFilter: 'mine', onShowAllOrigins: () => {} },
+    );
+
+    expect(screen.getByText('No conversations started by you')).toBeInTheDocument();
+    expect(screen.queryByTestId('conversation-origin-hidden')).not.toBeInTheDocument();
+  });
+
+  it('Favorites with only an agent-started favorite reads "No favorites started by you" under Mine', () => {
+    renderOrigin(
+      [originConv(1, 'fav-agent', 'agent', { isFavorited: true })],
+      { originFilter: 'mine', onShowAllOrigins: () => {}, tab: 'favorites' },
+    );
+
+    expect(screen.getByText('No favorites started by you')).toBeInTheDocument();
+  });
+
+  it('shows both "Inbox clear" and "1 hidden by Mine · Show all" with a settled operator row and an Inbox agent row', () => {
+    renderOrigin([
+      originConv(1, 'settled-operator', 'operator', { settledAt: '2026-09-01T00:00:00.000Z' }),
+      originConv(2, 'inbox-agent', 'agent'),
+    ], { originFilter: 'mine', onShowAllOrigins: () => {} });
+
+    expect(screen.getByText('Inbox clear')).toBeInTheDocument();
+    expect(screen.getByTestId('conversation-origin-hidden')).toHaveTextContent('1 hidden by Mine');
+  });
+});
+
 describe('Cmd/Ctrl+Z undo (PAN-4639 WI-9)', () => {
   beforeEach(() => {
     __resetTriageUndoStackForTests();
