@@ -179,6 +179,13 @@ const OPEN_READ_SMALL_LIMIT = 30;
 const OPEN_READ_FULL_LIMIT = 100;
 const fullOpenReadRepos = new Set<string>();
 
+/** PAN-6698: hears each open listing that arrived. Only the primary dashboard sets one; it must not wait or throw. */
+let openListingObserver: ((listing: { projectPath: string; rows: readonly GhPrRow[]; startedAt: number }) => void) | null = null;
+
+export function setOpenListingObserver(observer: typeof openListingObserver): void {
+  openListingObserver = observer;
+}
+
 /** One `gh pr list` read of the checkout's own repository (PAN-6813). */
 async function listRows(projectPath: string, args: readonly string[]): Promise<GhPrRow[]> {
   const repo = await gitHubRepoForListing(projectPath);
@@ -206,10 +213,12 @@ async function loadOpenPullRequests(projectPath: string): Promise<SettledListing
     // PAN-4264: metered as caller pr-cache; a pause or refusal lands in the
     // catch below, is logged once per distinct reason, and reads as "failed"
     // (null), never as "no PRs".
+    let startedAt = Date.now();
     let rows = await listOpenRows(projectPath, fullOpenReadRepos.has(projectPath) ? OPEN_READ_FULL_LIMIT : OPEN_READ_SMALL_LIMIT);
     if (!fullOpenReadRepos.has(projectPath) && rows.length >= OPEN_READ_SMALL_LIMIT) {
       // Possibly truncated: never settle a short listing.
       fullOpenReadRepos.add(projectPath);
+      startedAt = Date.now();
       rows = await listOpenRows(projectPath, OPEN_READ_FULL_LIMIT);
     } else if (fullOpenReadRepos.has(projectPath) && rows.length < OPEN_READ_SMALL_LIMIT) {
       fullOpenReadRepos.delete(projectPath);
@@ -225,6 +234,11 @@ async function loadOpenPullRequests(projectPath: string): Promise<SettledListing
     }
     lastOpenNumbers.set(projectPath, numbers);
     logPrListingRecovery(projectPath, 'open');
+    try {
+      openListingObserver?.({ projectPath, rows, startedAt });
+    } catch {
+      // The comparison never fails the listing.
+    }
     return { rows, settledAt: Date.now() };
   } catch (error) {
     logPrListingFailure(projectPath, 'open', error);
