@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6709",
   "created": "2026-12-19T05:17:30.859Z",
-  "updated": "2026-12-19T05:44:35.354Z",
+  "updated": "2026-12-19T05:44:41.119Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -144,6 +144,11 @@
     "issue-sheet-entry.ac3": {
       "status": "completed",
       "doneAt": "2026-12-19T05:44:35.354Z"
+    },
+    "e2e-phone": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6709",
+      "claimedAt": "2026-12-19T05:44:41.119Z"
     }
   }
 }
