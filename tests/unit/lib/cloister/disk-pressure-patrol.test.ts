@@ -54,6 +54,19 @@ describe('disk-pressure-patrol', () => {
     expect(pruneBuildCache).not.toHaveBeenCalled();
   });
 
+  it('clears a row left by the last Deacon on the first healthy check, and only then (PAN-6848)', async () => {
+    const emit = vi.fn();
+    const clearStale = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
+    const deps = { readDiskSpace: async () => ({ availableBytes: 24 * GIB, totalBytes: 100 * GIB }), emit, clearStale };
+
+    await patrolDiskPressure(deps);
+    await patrolDiskPressure(deps);
+    await patrolDiskPressure(deps);
+    expect(clearStale).toHaveBeenCalledTimes(2);
+    expect(clearStale).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'disk-alert:buildkit-prune', audience: 'diagnostic' }));
+    expect(emit).not.toHaveBeenCalled();
+  });
+
   it('rate-limits failed prune attempts and retries after the cooldown', async () => {
     const pruneBuildCache = vi.fn().mockRejectedValue(new Error('Docker unavailable'));
     const emit = vi.fn();

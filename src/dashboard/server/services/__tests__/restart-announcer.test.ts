@@ -395,6 +395,29 @@ describe('announceNewRestart on darwin (PAN-5170)', () => {
     expect(t.emitted[1]).toMatchObject({ id: 'supervisor-unreachable', audience: 'timeline' });
   });
 
+  it('clears a down row left by the last dashboard when the supervisor first answers (PAN-6848)', async () => {
+    const t = makeDeps(null);
+    const clearStale = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
+    let answered = false;
+    const pass = () => announceNewRestart({
+      ...t.deps,
+      platform: 'darwin',
+      supervisorUrl: () => 'http://127.0.0.1:3012',
+      probeSupervisor: async () => answered,
+      clearStale,
+    });
+
+    await pass();
+    expect(clearStale).not.toHaveBeenCalled();
+    answered = true;
+    await pass();
+    await pass();
+    await pass();
+    expect(clearStale).toHaveBeenCalledTimes(2);
+    expect(clearStale).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'supervisor-unreachable', audience: 'diagnostic' }));
+    expect(t.emitted).toHaveLength(0);
+  });
+
   it('emits nothing across 10 minutes of passes when the supervisor never answers', async () => {
     const t = makeDeps(null);
     const T = Date.parse(RESTART_TS);

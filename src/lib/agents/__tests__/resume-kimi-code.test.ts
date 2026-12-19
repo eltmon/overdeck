@@ -26,6 +26,12 @@ const mocks = vi.hoisted(() => ({
 }));
 
 // PAN-3960: resume closes panes through the terminal backend, not tmux directly.
+// resumeAgent reports its success through the dashboard's HTTP door when no event store is open (PAN-6848).
+vi.mock('../../activity-logger.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../activity-logger.js')>()),
+  emitActivityEntryPortable: vi.fn(async () => true),
+}));
+
 vi.mock('../../terminal-backends/launch.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../terminal-backends/launch.js')>();
   return {

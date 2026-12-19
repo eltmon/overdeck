@@ -31,6 +31,12 @@ const mocks = vi.hoisted(() => ({
   queryTmuxSession: vi.fn(async () => 'missing' as 'exists' | 'missing' | 'error'),
 }));
 
+// resumeAgent reports its success through the dashboard's HTTP door when no event store is open (PAN-6848).
+vi.mock('../../activity-logger.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../activity-logger.js')>()),
+  emitActivityEntryPortable: vi.fn(async () => true),
+}));
+
 vi.mock('../tmux-session-query.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../tmux-session-query.js')>();
   return { ...actual, queryTmuxSession: mocks.queryTmuxSession };

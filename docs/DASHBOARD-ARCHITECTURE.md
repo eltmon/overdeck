@@ -2505,7 +2505,7 @@ restart stay in `activity.entry`.
 `pipeline.journal`), never from Activity message text.
 `services/activity-feed-projection.ts` folds the stored events (7 days) at boot with
 `createActivityFeedFold`, keeps the last 24 hours of rows (and, for 7 days, issues that
-need the operator), then applies each new event and broadcasts the changed row as
+need the operator and machine conditions that have not cleared), then applies each new event and broadcasts the changed row as
 `activity.feed_row` (`emitOnly`; `row: null` when a row leaves). Nothing it holds is
 stored. The client loads `GET /api/activity/feed` at bootstrap, patches
 `activityFeedByKey` from the events, and calls `composeFeed` to build the sections,
@@ -2517,7 +2517,9 @@ because groups depend on the time and the selected project:
   reopen a merged issue.
 - **Needs you** holds open questions, escalations, `feed` rows with `needsYou: true`, and
   a start that gave up. A same-id row with another audience, or any later stage fact,
-  clears it.
+  clears it. An agent's permission request also leaves at its `agent.stopped`, and a failed
+  resume when the agent's next resume reports under the same id (`agentResumeFailureId`) or a
+  new work agent starts (PAN-6848).
 - **Groups**: three or more issues that enter Planning or Planned within 15 minutes are
   one row. So are issues closed in bulk with no merge behind them.
 - **System rows** take their family from the id prefix (`dashboard-restart:`,
@@ -2526,6 +2528,10 @@ because groups depend on the time and the selected project:
   one id until it clears, and the clear re-emits that id as `timeline`. The memory and CPU
   governor share one row: its newest report replaces or clears the last one, whatever the id,
   because a Deacon restart forgets the episode.
+  The other producers also forget: on the first healthy check after a start they call
+  `clearStaleActivity` with the condition's id and the `diagnostic` audience (disk alert,
+  disk pressure, supervisor), and the runaway patrol reads the feed's rows once and clears
+  each process group that has exited (PAN-6848).
 
 An operation that retries by itself reports only its last failure, through
 `emitFinalFailure` (`src/lib/activity-logger.ts`), which also delivers from a CLI process.
@@ -2541,13 +2547,16 @@ Activity tab read it.
 (`activity.detailed`) and Speech (`activity.tts`). Both are always available. The choice
 persists in `localStorage` key `overdeck.ui.activityStream`; the old values `normal`,
 `detailed` and `tts` open the matching sub-tab. Activity log loads stored rows from
-`GET /api/activity`, which takes `audience`, `issueId`, `q` and `limit` (default 100, at
-most 1000). `ActivityFeedTab` and `RightColumn` render the same feed component
+`GET /api/activity`, which takes `audience` (one, or several separated by commas),
+`issueId`, `q` and `limit` (default 100, at most 1000). A filtered read starts at the newest
+rows and goes further back only while too few match. `ActivityFeedTab` and `RightColumn` render the same feed component
 (`components/activityFeed/`), which lays out by its own container width: 560 px or less is
 the narrow layout, so the 320 px panel and a phone look the same. The feed follows the
 selected project (`isRealProjectKey`); system rows show only under All projects. Its
 Needs you section keeps the inline decision cards (MCP sign-in, held kickoff, agent
-requests). The agent-request card (`components/chat/PendingAgentRequestCard.tsx`) also
+requests). `activityFeed/needsYou.ts` also takes the top bar's list (`useNeedsYouItems()`)
+and adds each item no decision or feed row stands for, such as a Flywheel request, so the
+feed can list more than the top bar counts but never less (PAN-6848). The agent-request card (`components/chat/PendingAgentRequestCard.tsx`) also
 pins to the top of the owner's `ConversationPanel` (PAN-5541 WI-6).
 
 **Issue titles in notifications (PAN-6118).** The event store stamps the
@@ -2569,8 +2578,8 @@ feed; the issue timeline shows them as "Agent status" lines.
 also returns every unarchived, non-superseded conversation whose kickoff is
 held (`conversations.held_kickoff IS NOT NULL`), whether or not its session is
 alive, with `heldKickoff: { since, focus? }`. `useDecisions.ts` maps it to the
-non-blocking `heldKickoff` kind, labeled "Held handoff — kickoff not sent", so
-it sorts into Waiting. A held-only row has one **Open** button that navigates to
+non-blocking `heldKickoff` kind, labeled "Held handoff — kickoff not sent". A
+held-only row has an **Open conversation** button that navigates to
 `/conv/<name>`, where the held handoff view offers Start; it has no Answer
 button, because there is no dialog to reopen.
 
@@ -2580,7 +2589,7 @@ button, because there is no dialog to reopen.
 `GET /api/anywhere/status` reports `viewer.kind` of `root-session` or
 `internal-token` — a paired device or another machine never requests the
 approvals route. Each pending approval becomes a blocking `mcpSignIn`
-decision carrying the `McpSignInApproval` record; `DecisionsPanel` renders it
+decision carrying the `McpSignInApproval` record; `DecisionCard` renders it
 as `McpSignInCard` (approval code, a level select defaulting to the requested
 level, Approve/Deny) instead of the generic Answer button, and
 `MobileNeedsYou` shows "Approve on the desktop" for it.

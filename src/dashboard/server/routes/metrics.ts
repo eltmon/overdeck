@@ -235,20 +235,26 @@ const getMetricsStuckRoute = HttpRouter.add(
 const DEFAULT_ACTIVITY_LIMIT = 100;
 const MAX_ACTIVITY_LIMIT = 1000;
 const MAX_ACTIVITY_QUERY_LENGTH = 200;
+const ACTIVITY_READ_GROWTH = 4;
 
 export interface ActivityQuery {
-  readonly audience: ActivityAudience | null;
+  /** Null: every audience. */
+  readonly audiences: ReadonlySet<ActivityAudience> | null;
   readonly issueId: string | null;
   readonly q: string | null;
   readonly limit: number;
 }
 
+function isActivityAudience(value: string): value is ActivityAudience {
+  return value === 'feed' || value === 'timeline' || value === 'diagnostic';
+}
+
 /** PAN-6732: the filters of GET /api/activity, or the message of a 400. A blank value counts as absent. */
 export function parseActivityQuery(params: URLSearchParams): ActivityQuery | { error: string } {
   const value = (name: string): string | null => params.get(name)?.trim() || null;
-  const audience = value('audience');
-  if (audience !== null && audience !== 'feed' && audience !== 'timeline' && audience !== 'diagnostic') {
-    return { error: 'audience must be feed, timeline or diagnostic' };
+  const audiences = value('audience')?.split(',').map((name) => name.trim()) ?? null;
+  if (audiences !== null && !audiences.every(isActivityAudience)) {
+    return { error: 'audience must be feed, timeline or diagnostic, or several of them separated by commas' };
   }
   const issueId = value('issueId');
   if (issueId !== null && !parseIssueId(issueId)) return { error: 'issueId must be an issue id such as PAN-123' };
@@ -259,7 +265,7 @@ export function parseActivityQuery(params: URLSearchParams): ActivityQuery | { e
   const limit = value('limit');
   if (limit !== null && !/^[1-9]\d*$/.test(limit)) return { error: 'limit must be a positive whole number' };
   return {
-    audience,
+    audiences: audiences && new Set(audiences),
     issueId: issueId?.toUpperCase() ?? null,
     q: q?.toLowerCase() ?? null,
     limit: Math.min(limit === null ? DEFAULT_ACTIVITY_LIMIT : Number(limit), MAX_ACTIVITY_LIMIT),
@@ -267,10 +273,10 @@ export function parseActivityQuery(params: URLSearchParams): ActivityQuery | { e
 }
 
 /** The newest `limit` logical activities that match. Same-id transitions merge before the filters run. */
-function matchingActivities(events: ReadonlyArray<StoredEvent>, { audience, q, limit }: ActivityQuery): unknown[] {
+function matchingActivities(events: ReadonlyArray<StoredEvent>, { audiences, q, limit }: ActivityQuery): unknown[] {
   const entries = activityEntriesFromStoredEvents(events, events.length) as Array<Record<string, unknown>>;
   return entries.filter((entry) => {
-    if (audience !== null && audienceOf(entry) !== audience) return false;
+    if (audiences !== null && !audiences.has(audienceOf(entry))) return false;
     return q === null || [entry['message'], entry['source'], entry['issueId']]
       .some((text) => typeof text === 'string' && text.toLowerCase().includes(q));
   }).slice(0, limit);
@@ -293,15 +299,16 @@ const getActivityRoute = HttpRouter.add(
       });
       return jsonResponse(matchingActivities(events, query));
     }
-    // Query enough transitions to return the latest `limit` logical activities.
-    const transitions = query.limit * 3;
-    const recent = yield* eventStore.queryByType('activity.entry', transitions);
-    const matches = matchingActivities(recent, query);
-    const filtered = query.audience !== null || query.q !== null;
-    if (!filtered || matches.length >= query.limit || recent.length < transitions) return jsonResponse(matches);
-    // Too few matches among the newest rows: search everything the store retains.
-    yield* Effect.promise(yieldToEventLoop);
-    return jsonResponse(matchingActivities(yield* eventStore.queryByType('activity.entry', ALL_ROWS), query));
+    // Query enough transitions to return the latest `limit` logical activities. When too few of them
+    // match, read further back step by step: most reads find theirs long before the 7 days end, and
+    // a read of everything the store retains blocks the server (PAN-6848).
+    const filtered = query.audiences !== null || query.q !== null;
+    for (let transitions = query.limit * 3; ; transitions *= ACTIVITY_READ_GROWTH) {
+      const recent = yield* eventStore.queryByType('activity.entry', transitions);
+      const matches = matchingActivities(recent, query);
+      if (!filtered || matches.length >= query.limit || recent.length < transitions) return jsonResponse(matches);
+      yield* Effect.promise(yieldToEventLoop);
+    }
   })),
 );
 

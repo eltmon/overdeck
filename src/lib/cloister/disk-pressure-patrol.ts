@@ -9,7 +9,7 @@ import { execFile } from 'node:child_process';
 import { statfs } from 'node:fs/promises';
 import { promisify } from 'node:util';
 
-import { emitActivityEntry, type EmitActivityOptions } from '../activity-logger.js';
+import { clearStaleActivity, emitActivityEntry, type EmitActivityOptions } from '../activity-logger.js';
 import { getOverdeckHome } from '../paths.js';
 
 const execFileAsync = promisify(execFile);
@@ -27,13 +27,17 @@ export interface DiskPressurePatrolDeps {
   readDiskSpace: () => Promise<DiskSpaceSnapshot>;
   pruneBuildCache: () => Promise<string>;
   emit: (entry: EmitActivityOptions) => void;
+  clearStale: typeof clearStaleActivity;
   now: () => number;
 }
 
 let pruneInFlight = false;
 let nextPruneAttemptAt = 0;
-/** The last report said the floor is unmet; its row stays in the feed until a same-id row replaces it. */
-let alertOpen = false;
+/**
+ * The last report said the floor is unmet; its row stays in the feed until a same-id row replaces it.
+ * Null after a start, when the Deacon before this one may have left a row (PAN-6848).
+ */
+let alertOpen: boolean | null = null;
 
 /** Not a mount path, so it never collides with disk-alert-service's `disk-alert:<mount>` ids. */
 const DISK_PRESSURE_ACTIVITY_ID = 'disk-alert:buildkit-prune';
@@ -71,11 +75,20 @@ export async function patrolDiskPressure(
     readDiskSpace: deps.readDiskSpace ?? readDiskSpace,
     pruneBuildCache: deps.pruneBuildCache ?? pruneBuildCache,
     emit: deps.emit ?? emitActivityEntry,
+    clearStale: deps.clearStale ?? clearStaleActivity,
     now: deps.now ?? Date.now,
   };
   const before = await d.readDiskSpace();
   if (before.availableBytes >= DISK_PRUNE_TRIGGER_BYTES) {
     nextPruneAttemptAt = 0;
+    if (alertOpen === null && await d.clearStale({
+      id: DISK_PRESSURE_ACTIVITY_ID,
+      level: 'info',
+      audience: 'diagnostic',
+      source: 'cloister',
+      link: '/resources',
+      message: `Disk space is sufficient: ${formatGib(before.availableBytes)} is available; the safety floor is ${formatGib(DISK_PRUNE_TRIGGER_BYTES)}.`,
+    })) alertOpen = false;
     if (alertOpen) {
       alertOpen = false;
       d.emit({
@@ -141,5 +154,5 @@ export async function patrolDiskPressure(
 export function resetDiskPressurePatrolForTests(): void {
   pruneInFlight = false;
   nextPruneAttemptAt = 0;
-  alertOpen = false;
+  alertOpen = null;
 }

@@ -6,7 +6,8 @@
 // `composeFeed`, because groups and sections depend on the time and the selected project.
 //
 // Stages come from stage facts (planning.started, issue.statusChanged, agent.created and the
-// server-only pipeline.journal), never from Activity message text (D-3). Nothing here is stored.
+// server-only pipeline.journal), never from Activity message text (D-3). An agent's stop
+// moves no stage; it only settles the permission requests that agent left open (PAN-6848). Nothing here is stored.
 
 import { PHONE_ISSUE_EVENT_LABELS } from "./phone-notifications"
 
@@ -209,6 +210,8 @@ export const ACTIVITY_FEED_EVENT_TYPES = [
   "planning.started",
   "issue.statusChanged",
   "agent.created",
+  "agent.stopped",
+  "agent.permission_requested",
 ] as const
 
 export const ACTIVITY_FEED_WINDOW_MS = 24 * 60 * 60 * 1000
@@ -320,8 +323,20 @@ interface IssueState {
   alerts: Map<string, Alert>
 }
 
-/** Why a start did not happen. A newer start of the same issue proves each of them is over. */
-const START_ALERT_PREFIXES = ["final-failure:agent-start:", "agent-start-dirty-workspace:", "agent-spawn-held-disk-low:"]
+const RESUME_FAILURE_PREFIX = "agent-resume-failure:"
+
+/**
+ * The Activity id of an agent that could not be resumed, or could not be given its message. The
+ * agent's next resume reports its success under the same id, which clears the row.
+ */
+export function agentResumeFailureId(agentId: string): string {
+  return `${RESUME_FAILURE_PREFIX}${agentId}`
+}
+
+const PERMISSION_REQUEST_PREFIX = "permission-request:"
+
+/** Why an issue's work agent does not run. A newer start of the same issue proves each of them is over. */
+const START_ALERT_PREFIXES = ["final-failure:agent-start:", "agent-start-dirty-workspace:", "agent-spawn-held-disk-low:", RESUME_FAILURE_PREFIX]
 
 /** Stages a newly started work agent moves on from; in any other stage it is a resume, not news. */
 const BEFORE_WORK: ReadonlySet<FeedStage | null> = new Set<FeedStage | null>([
@@ -495,6 +510,9 @@ export function createActivityFeedFold(options: ActivityFeedFoldOptions = {}): A
    */
   const hidden = new Set<string>()
 
+  /** Who asked, by the Activity id of the permission row: the rows themselves do not name the agent. */
+  const permissionAskers = new Map<string, { agentId: string; issueId: string | null }>()
+
   const stateFor = (issueId: string): IssueState => {
     const known = issues.get(issueId)
     if (known) return known
@@ -575,6 +593,7 @@ export function createActivityFeedFold(options: ActivityFeedFoldOptions = {}): A
     const message = str(payload.message)
     if (!id || !message) return null
     const feed = audienceOf(payload) === "feed"
+    if (!feed) permissionAskers.delete(id)
     const issueId = eventIssueId(event)
     const family = feedFamilyOf(id)
 
@@ -621,6 +640,32 @@ export function createActivityFeedFold(options: ActivityFeedFoldOptions = {}): A
     state.alerts.clear()
     Object.assign(state, { stage: null, summary: "", at, trail: [], prNumber: null, planningStartedAt: null, escalation: null })
     return shown
+  }
+
+  /** Take an Activity row out, whether it is an issue's alert or a system row. Returns the row's key. */
+  const clearActivity = (id: string, issueId: string | null): string | null => {
+    if (issueId !== null && issues.get(issueId)?.alerts.delete(id)) return `issue:${issueId}`
+    const key = `entry:${id}`
+    return entries.delete(key) ? key : null
+  }
+
+  /** A stopped agent waits for no answer. The read model drops its requests on the same event (PAN-6848). */
+  const applyPermission = (event: FeedSourceEvent): string | null => {
+    const payload = rec(event.payload)
+    const agentId = str(payload.agentId)
+    if (!agentId) return null
+    if (event.type === "agent.permission_requested") {
+      const requestId = str(payload.requestId)
+      if (requestId) permissionAskers.set(`${PERMISSION_REQUEST_PREFIX}${requestId}`, { agentId, issueId: eventIssueId(event) })
+      return null
+    }
+    let changed: string | null = null
+    for (const [id, asker] of permissionAskers) {
+      if (asker.agentId !== agentId) continue
+      permissionAskers.delete(id)
+      changed = clearActivity(id, asker.issueId) ?? changed
+    }
+    return changed
   }
 
   const applyStage = (event: FeedSourceEvent, issueId: string): boolean => {
@@ -689,6 +734,7 @@ export function createActivityFeedFold(options: ActivityFeedFoldOptions = {}): A
 
   const applyEvent = (event: FeedSourceEvent): string | null => {
     if (event.type === "activity.entry") return applyActivity(event)
+    if (event.type === "agent.stopped" || event.type === "agent.permission_requested") return applyPermission(event)
     const issueId = eventIssueId(event)
     return issueId && applyStage(event, issueId) ? `issue:${issueId}` : null
   }
@@ -722,9 +768,21 @@ export function createActivityFeedFold(options: ActivityFeedFoldOptions = {}): A
   }
 }
 
-/** Issue rows that need the operator do not age out with the day; everything else does. */
+const CONDITION_FAMILIES: ReadonlySet<FeedFamily> = new Set<FeedFamily>(["memory", "cpu", "disk"])
+
+/**
+ * A machine condition is reported once and cleared by its producer when it ends, also when that
+ * process restarted in between (PAN-6848). No report for a day means that it still lasts. A runaway
+ * process is not one: its row clears when the process exits, not when it calms down.
+ */
+function isLastingCondition(row: FeedEntryRow): boolean {
+  return CONDITION_FAMILIES.has(row.family) || row.key === "entry:supervisor-unreachable"
+}
+
+/** Issue rows that need the operator, and machine conditions, do not age out with the day; everything else does. */
 function isCurrent(row: FeedRow, now: number, windowMs: number): boolean {
-  const keepMs = row.kind === "issue" && row.needsYou ? Math.max(windowMs, ACTIVITY_FEED_RETENTION_MS) : windowMs
+  const stays = row.kind === "issue" ? row.needsYou : isLastingCondition(row)
+  const keepMs = stays ? Math.max(windowMs, ACTIVITY_FEED_RETENTION_MS) : windowMs
   return row.at >= new Date(now - keepMs).toISOString()
 }
 

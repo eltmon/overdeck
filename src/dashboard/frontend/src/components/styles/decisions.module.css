@@ -1,50 +1,7 @@
-/* Decisions — see DecisionsPanel.tsx for the color-discipline rationale.
+/* Decision cards (DecisionCard.tsx). Every card here means "a human must act",
+   which is amber by the style guide, so amber stays on the left border and one
+   badge, and red is spent only on an agent that has stopped.
    Tokens only; no hardcoded hex. */
-
-.panel {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  padding: 12px;
-}
-
-.empty {
-  padding: 20px 12px;
-  font-size: 12px;
-  color: var(--muted-foreground);
-}
-
-.group {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.groupHead {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-
-.groupTitle {
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.groupCount {
-  font-family: var(--font-mono), 'SF Mono', 'SFMono-Regular', Consolas, monospace;
-  font-size: 10.5px;
-  color: var(--muted-foreground);
-  font-variant-numeric: tabular-nums;
-}
-
-.groupHint {
-  margin-left: auto;
-  font-size: 10.5px;
-  color: var(--muted-foreground);
-}
 
 /* Neutral by default; the left border carries status, the badge carries kind. */
 .row {
@@ -106,18 +63,6 @@
   font-family: var(--font-mono), 'SF Mono', 'SFMono-Regular', Consolas, monospace;
   font-size: 11px;
   color: var(--muted-foreground);
-}
-
-/* Taxonomy, not signal → neutral. */
-.chip {
-  height: 20px;
-  display: inline-flex;
-  align-items: center;
-  padding: 0 6px;
-  border-radius: var(--radius-sm);
-  font-size: 10.5px;
-  color: var(--muted-foreground);
-  border: 1px solid var(--border);
 }
 
 .prompt {
@@ -230,19 +175,4 @@
   gap: 8px;
   font-size: 11px;
   color: var(--muted-foreground);
-}
-
-.count {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 20px;
-  padding: 0 6px;
-  border-radius: var(--radius-sm);
-  font-family: var(--font-mono), 'SF Mono', 'SFMono-Regular', Consolas, monospace;
-  font-size: 10.5px;
-  font-variant-numeric: tabular-nums;
-  color: var(--warning-foreground);
-  background: color-mix(in srgb, var(--warning) 8%, transparent);
-  border: 1px solid color-mix(in srgb, var(--warning) 32%, transparent);
 }

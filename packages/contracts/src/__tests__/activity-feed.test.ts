@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
+  agentResumeFailureId,
   audienceOf,
   buildIssueTimeline,
   composeFeed,
@@ -270,6 +271,47 @@ describe("feed Activity rows", () => {
     expect(foldActivityFeed([...reviewed, agent("10:20", "PAN-1", "10:19")], { now: NOW }).needsYou).toEqual([])
   })
 
+  describe("an agent that resumes or stops (PAN-6848)", () => {
+    const agentEvent = (time: string, type: string, payload: Record<string, unknown>): FeedSourceEvent =>
+      ({ type, timestamp: at(time), payload: { agentId: "agent-pan-1", issueId: "PAN-1", ...payload } })
+    const resumeFailed = (time: string) =>
+      entry(time, { id: agentResumeFailureId("agent-pan-1"), issueId: "PAN-1", audience: "feed", level: "error", message: "agent-pan-1: resume failed" })
+    const asked = (time: string, requestId: string, issueId: string | undefined = "PAN-1") => [
+      agentEvent(time, "agent.permission_requested", { requestId, issueId }),
+      entry(time, { id: `permission-request:${requestId}`, issueId, audience: "feed", needsYou: true, message: "Permission requested for Bash" }),
+    ]
+
+    it("a later resume of the same agent clears its failure and keeps the stage", () => {
+      const before = [journal("10:00", "PAN-1", "review.requested", { prNumber: 12 }), resumeFailed("10:20")]
+      const resumed = (agentId: string) => entry("10:40", { id: agentResumeFailureId(agentId), issueId: "PAN-1", audience: "diagnostic", message: `${agentId} resumed.` })
+      expect(issueRows([...before, resumed("agent-pan-1-review")])).toMatchObject([{ stage: "failed" }])
+      expect(issueRows([...before, resumed("agent-pan-1")])).toMatchObject([{ stage: "in-review", at: at("10:00") }])
+    })
+
+    it("a fresh start clears it too; the old agent re-announced does not", () => {
+      const before = [journal("10:00", "PAN-1", "review.requested", { prNumber: 12 }), resumeFailed("10:20")]
+      expect(issueRows([...before, agent("10:40", "PAN-1", "09:00")])).toMatchObject([{ stage: "failed" }])
+      expect(issueRows([...before, agent("10:40", "PAN-1", "10:30")])).toMatchObject([{ stage: "in-review" }])
+    })
+
+    it("a stopped agent's permission request leaves Needs you; another agent's stays", () => {
+      const open = [journal("10:00", "PAN-1", "handoff.started"), ...asked("10:10", "r1"), ...asked("10:11", "r2")]
+      const needs = (events: FeedSourceEvent[]) => foldActivityFeed(events, { now: NOW }).needsYou.map((row) => row.key)
+      expect(needs(open)).toEqual(["issue:PAN-1"])
+      expect(needs([...open, agentEvent("10:20", "agent.stopped", { agentId: "agent-pan-1-review" })])).toEqual(["issue:PAN-1"])
+      // The stop names the agent's own issue, which is not always the one it asked about.
+      expect(needs([...open, agentEvent("10:20", "agent.stopped", { issueId: "PAN-2" })])).toEqual([])
+    })
+
+    it("a request that names no issue is a system row, and leaves the same way", () => {
+      const fold = createActivityFeedFold()
+      for (const event of asked("10:10", "r1", "")) fold.apply(event)
+      expect(fold.rows().map((row) => row.key)).toEqual(["entry:permission-request:r1"])
+      expect(fold.apply(agentEvent("10:20", "agent.stopped", {}))).toBe("entry:permission-request:r1")
+      expect(fold.rows()).toEqual([])
+    })
+  })
+
   it("a cost limit is a system row, not a failure of the issue that reached it", () => {
     const model = foldActivityFeed(
       [
@@ -351,6 +393,23 @@ describe("composeFeed", () => {
     expect(composeFeed(fold.rows(), { now: threeDays }).needsYou.map((row) => row.key)).toEqual(["issue:PAN-1"])
     expect(fold.prune(threeDays)).toEqual(["entry:x"])
     expect(fold.prune(threeDays + 5 * 24 * 60 * 60 * 1000)).toEqual(["issue:PAN-1"])
+  })
+
+  it("a machine condition stays while it lasts, however long ago it was reported", () => {
+    const day = 24 * 60 * 60 * 1000
+    const ids = ["memory-governor:e1", "supervisor-unreachable", "disk-alert:/"]
+    const fold = createActivityFeedFold()
+    for (const id of ids) fold.apply(entry("10:00", { id, audience: "feed", needsYou: id === "memory-governor:e1", message: "Still so" }))
+    fold.apply(entry("10:00", { id: "runaway-process:500", audience: "feed", message: "yes has burned 10 CPU-min" }))
+    const threeDays = Date.parse(at("10:00")) + 3 * day
+    expect(fold.prune(threeDays)).toEqual(["entry:runaway-process:500"])
+    const feed = composeFeed(fold.rows(), { now: threeDays })
+    expect(feed.needsYou.map((row) => row.key)).toEqual(["entry:governor"])
+    expect(feed.system).toHaveLength(2)
+
+    const clear = (id: string): FeedSourceEvent => ({ ...entry("10:00", { id, audience: "diagnostic", message: "Over" }), timestamp: new Date(threeDays).toISOString() })
+    for (const id of ids) fold.apply(clear(id))
+    expect(fold.rows()).toEqual([])
   })
 
   it("an issue that comes back after its row aged out reads the same as after a restart", () => {

@@ -1,10 +1,11 @@
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+/** Each decision kind as the Activity feed's Needs you section shows it: its own card, or a feed row. */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { ReactElement } from 'react';
-import { DecisionsPanel, DecisionsCount } from '../DecisionsPanel';
-import * as useDecisionsModule from '../../lib/useDecisions';
+import { needsYouItems } from '../activityFeed/needsYou';
+import { NeedsYouSection } from '../activityFeed/NeedsYouSection';
+import { connectorNoticeDecisions, type Decision } from '../../lib/useDecisions';
 import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
 import { useDashboardStore } from '../../lib/store';
 import { isAwaitingInput } from '../../lib/pendingInput';
@@ -14,19 +15,16 @@ vi.mock('../../lib/wsTransport', () => ({
   dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json', 'x-overdeck-csrf-token': 'test' })),
 }));
 
-function renderWithQuery(ui: ReactElement) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
-}
-
-function renderWithQueryAndDialogs(ui: ReactElement) {
+function renderDecisions(...decisions: Decision[]) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <DialogProvider>{ui}</DialogProvider>
+      <DialogProvider><NeedsYouSection items={needsYouItems(decisions, [])} now={new Date('2026-12-19T12:00:00.000Z')} /></DialogProvider>
     </QueryClientProvider>,
   );
 }
+
+const row = (id: string) => screen.getByTestId(`needs-you-row-${id}`);
 
 const agentDecision = {
   id: 'planning-pan-2760',
@@ -60,54 +58,22 @@ const conversationDecision = {
   blocking: true,
 };
 
-const planDecision = {
-  id: 'agent-pan-2748',
-  source: 'agent' as const,
-  label: 'PAN-2748',
-  kinds: ['exitPlanMode'],
-  since: '2026-07-16T02:10:00.000Z',
-  blocking: false,
-};
-
-describe('DecisionsPanel', () => {
+describe('decisions without a card of their own', () => {
   beforeEach(() => {
-    vi.restoreAllMocks();
     useAskUserQuestionUiStore.setState({ reopenId: null, reopenNonce: 0 });
   });
 
-  /**
-   * The defect this surface exists for: conversations arrive from a different
-   * door than agents, and the old "Needs you" selector read only agentsById — so
-   * a question from a conversation or the flywheel was invisible.
-   */
-  it('lists conversations alongside agents', () => {
-    vi.spyOn(useDecisionsModule, 'useDecisions').mockReturnValue([agentDecision, conversationDecision]);
-    renderWithQuery(<DecisionsPanel />);
-
-    expect(screen.getByText('PAN-2760 — Add issue titles')).toBeTruthy();
-    expect(screen.getByText('Docs domain move')).toBeTruthy();
-    expect(screen.getByText('PAN-3097 — Add question context')).toBeTruthy();
-    expect(screen.getByText('Conversation')).toBeTruthy();
-  });
-
-  it('groups by consequence, not by kind', () => {
-    vi.spyOn(useDecisionsModule, 'useDecisions').mockReturnValue([agentDecision, planDecision]);
-    renderWithQuery(<DecisionsPanel />);
-
-    expect(screen.getByText('Blocking work')).toBeTruthy();
-    expect(screen.getByText('Waiting')).toBeTruthy();
-  });
-
-  it('marks a stopped agent as blocking and a plan review as not', () => {
-    vi.spyOn(useDecisionsModule, 'useDecisions').mockReturnValue([agentDecision, planDecision]);
-    const { container } = renderWithQuery(<DecisionsPanel />);
-
-    expect(container.querySelector('[data-decision-id="planning-pan-2760"][data-blocking="true"]')).not.toBeNull();
-    expect(container.querySelector('[data-decision-id="agent-pan-2748"][data-blocking="true"]')).toBeNull();
+  /** Conversations arrive through another door than agents, and were once missing from Needs you. */
+  it('lists conversations alongside agents, with the question itself', () => {
+    renderDecisions(agentDecision, conversationDecision);
+    expect(row('planning-pan-2760')).toHaveTextContent('Add issue titles');
+    expect(row('planning-pan-2760')).toHaveTextContent('Which approach for crew create?');
+    expect(row('conv-20260716-6155')).toHaveTextContent('Docs domain move');
+    expect(row('conv-20260716-6155')).toHaveTextContent('Conversation · Add question context');
   });
 
   it('shows SLA and dangerous chips for a Deft escalation only (PAN-4849)', () => {
-    const deftDecision = {
+    renderDecisions({
       ...agentDecision,
       id: 'agent-pan-1',
       label: 'PAN-1',
@@ -121,15 +87,11 @@ describe('DecisionsPanel', () => {
           options: [{ label: 'Approve' }],
         }],
       },
-    };
-    vi.spyOn(useDecisionsModule, 'useDecisions').mockReturnValue([deftDecision, conversationDecision]);
-    const { container } = renderWithQuery(<DecisionsPanel />);
-    const deftRow = container.querySelector('[data-decision-id="agent-pan-1"]') as HTMLElement;
-    expect(deftRow.textContent).toContain('SLA 1h');
-    expect(deftRow.textContent).toContain('dangerous');
-    const otherRow = container.querySelector('[data-decision-id="conv-20260716-6155"]') as HTMLElement;
-    expect(otherRow.textContent).not.toContain('SLA');
-    expect(otherRow.textContent).not.toContain('dangerous');
+    }, conversationDecision);
+    expect(row('agent-pan-1')).toHaveTextContent('SLA 1h');
+    expect(row('agent-pan-1')).toHaveTextContent('dangerous');
+    expect(row('conv-20260716-6155')).not.toHaveTextContent('SLA');
+    expect(row('conv-20260716-6155')).not.toHaveTextContent('dangerous');
   });
 
   it('shows an external-only Deft escalation as a quiet note, not a decision or a waiting agent (PAN-4849 review)', () => {
@@ -137,28 +99,19 @@ describe('DecisionsPanel', () => {
     const previous = useDashboardStore.getState().agentsById;
     useDashboardStore.setState({ agentsById: { 'agent-pan-1': agent } } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
     try {
-      vi.spyOn(useDecisionsModule, 'useDecisions').mockReturnValue([]);
-      renderWithQuery(<DecisionsPanel />);
-      expect(screen.getByTestId('decisions-empty')).toBeTruthy();
+      renderDecisions();
+      expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
       expect(screen.getByTestId('deft-external-notes').textContent).toBe('PAN-1 · Deft: waiting on external (1)');
-      const { container } = renderWithQuery(<DecisionsCount />);
-      expect(container.innerHTML).toBe('');
       expect(isAwaitingInput(agent)).toBe(false);
     } finally {
       useDashboardStore.setState({ agentsById: previous } as Parameters<typeof useDashboardStore.setState>[0]);
     }
   });
 
-  it('shows the actual question text, not just the kind', () => {
-    vi.spyOn(useDecisionsModule, 'useDecisions').mockReturnValue([agentDecision]);
-    renderWithQuery(<DecisionsPanel />);
-    expect(screen.getByText('Which approach for crew create?')).toBeTruthy();
-  });
-
-  it('PAN-4946: renders mcp-sign-in-card for an mcpSignIn decision, with no Answer button', () => {
-    const mcpSignInDecision = {
+  it('PAN-4946: an MCP sign-in with an unknown level starts at Read only, with no Answer button', () => {
+    renderDecisions({
       id: 'appr-1',
-      source: 'agent' as const,
+      source: 'agent',
       label: 'Claude Desktop',
       kinds: ['mcpSignIn'],
       since: '2026-11-04T00:00:00.000Z',
@@ -174,29 +127,16 @@ describe('DecisionsPanel', () => {
         createdAt: '2026-11-04T00:00:00.000Z',
         expiresAt: '2026-11-04T00:10:00.000Z',
       },
-    };
-    vi.spyOn(useDecisionsModule, 'useDecisions').mockReturnValue([mcpSignInDecision]);
-    renderWithQuery(<DecisionsPanel />);
-
+    });
     expect(screen.getByTestId('mcp-sign-in-card')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Answer' })).toBeNull();
-    // An unrecognized requestedLevel ('admin') defaults the select to 'Read only'.
     expect(screen.getByRole('combobox', { name: 'Access level' })).toHaveValue('read');
   });
 
   it('Answer re-opens the dialog for that subject', async () => {
-    vi.spyOn(useDecisionsModule, 'useDecisions').mockReturnValue([conversationDecision]);
-    renderWithQuery(<DecisionsPanel />);
-
+    renderDecisions(conversationDecision);
     await userEvent.click(screen.getByRole('button', { name: 'Answer' }));
-
     expect(useAskUserQuestionUiStore.getState().reopenId).toBe('conv-20260716-6155');
-  });
-
-  it('says nothing needs you when the list is empty', () => {
-    vi.spyOn(useDecisionsModule, 'useDecisions').mockReturnValue([]);
-    renderWithQuery(<DecisionsPanel />);
-    expect(screen.getByTestId('decisions-empty')).toBeTruthy();
   });
 
   describe('held handoff (PAN-4596)', () => {
@@ -210,55 +150,14 @@ describe('DecisionsPanel', () => {
       heldKickoffFocus: 'Read the brief',
     };
 
-    beforeEach(() => {
-      window.history.replaceState(null, '', '/');
-    });
-
-    it('lists a held conversation under Waiting with its label and focus, and no Answer button', () => {
-      vi.spyOn(useDecisionsModule, 'useDecisions').mockReturnValue([heldDecision]);
-      const { container } = renderWithQuery(<DecisionsPanel />);
-
-      expect(screen.getByText('Waiting')).toBeTruthy();
-      expect(screen.queryByText('Blocking work')).toBeNull();
-      expect(container.querySelector('[data-decision-id="conv-held"][data-blocking="true"]')).toBeNull();
-      expect(screen.getByText('Held handoff — kickoff not sent')).toBeTruthy();
-      expect(screen.getByText('Read the brief')).toBeTruthy();
-      expect(screen.queryByRole('button', { name: 'Answer' })).toBeNull();
-      expect(screen.getAllByRole('button', { name: 'Open' })).toHaveLength(1);
-    });
-
-    it('Open navigates to the conversation when no onOpenSubject is passed', async () => {
-      vi.spyOn(useDecisionsModule, 'useDecisions').mockReturnValue([heldDecision]);
-      renderWithQuery(<DecisionsPanel />);
-
-      await userEvent.click(screen.getByRole('button', { name: 'Open' }));
-
-      expect(window.location.pathname).toBe('/conv/conv-held');
-    });
-
-    it('Open calls onOpenSubject when one is passed', async () => {
-      vi.spyOn(useDecisionsModule, 'useDecisions').mockReturnValue([heldDecision]);
-      const onOpenSubject = vi.fn();
-      renderWithQuery(<DecisionsPanel onOpenSubject={onOpenSubject} />);
-
-      await userEvent.click(screen.getByRole('button', { name: 'Open' }));
-
-      expect(onOpenSubject).toHaveBeenCalledWith(heldDecision);
-      expect(window.location.pathname).toBe('/');
-    });
-
     it('falls back to a fixed prompt without a focus', () => {
       const { heldKickoffFocus: _omit, ...withoutFocus } = heldDecision;
-      vi.spyOn(useDecisionsModule, 'useDecisions').mockReturnValue([withoutFocus]);
-      renderWithQuery(<DecisionsPanel />);
+      renderDecisions(withoutFocus);
       expect(screen.getByText('Its kickoff was never sent. Open the conversation to start it.')).toBeTruthy();
     });
 
     it('a held row that also has a permission prompt keeps its Answer button', () => {
-      vi.spyOn(useDecisionsModule, 'useDecisions').mockReturnValue([
-        { ...heldDecision, kinds: ['permissionRequest', 'heldKickoff'], blocking: true },
-      ]);
-      renderWithQuery(<DecisionsPanel />);
+      renderDecisions({ ...heldDecision, kinds: ['permissionRequest', 'heldKickoff'], blocking: true });
       expect(screen.getByRole('button', { name: 'Answer' })).toBeTruthy();
     });
   });
@@ -275,21 +174,19 @@ describe('DecisionsPanel', () => {
     };
 
     it('shows the turn-end kind label when a confident assessment is present', () => {
-      vi.spyOn(useDecisionsModule, 'useDecisions').mockReturnValue([turnEndDecision]);
-      renderWithQuery(<DecisionsPanel />);
-      expect(screen.getAllByText('Asked you a question').length).toBeGreaterThan(0);
+      renderDecisions(turnEndDecision);
+      expect(row(turnEndDecision.id)).toHaveTextContent('Asked you a question');
     });
 
     it('falls back to "Answer the agent" without a turn-end assessment', () => {
       const { turnEndAssessment: _omit, ...withoutAssessment } = turnEndDecision;
-      vi.spyOn(useDecisionsModule, 'useDecisions').mockReturnValue([withoutAssessment]);
-      renderWithQuery(<DecisionsPanel />);
-      expect(screen.getAllByText('Answer the agent').length).toBeGreaterThan(0);
+      renderDecisions(withoutAssessment);
+      expect(row(turnEndDecision.id)).toHaveTextContent('Answer the agent');
     });
   });
 });
 
-describe('DecisionsPanel disk alert (PAN-5093)', () => {
+describe('disk alert (PAN-5093)', () => {
   const diskAlertSnapshot = {
     level: 'critical' as const,
     path: '/home/op/.overdeck',
@@ -312,27 +209,15 @@ describe('DecisionsPanel disk alert (PAN-5093)', () => {
     diskAlert: diskAlertSnapshot,
   };
 
-  it('renders disk-alert-card in its own System group, with no Answer button', () => {
-    vi.spyOn(useDecisionsModule, 'useDecisions').mockReturnValue([diskAlertDecision]);
-    renderWithQuery(<DecisionsPanel />);
+  it('renders disk-alert-card, with no Answer button', () => {
+    renderDecisions(diskAlertDecision);
 
     expect(screen.getByTestId('disk-alert-card')).toBeTruthy();
-    expect(screen.getByText('System')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Answer' })).toBeNull();
-  });
-
-  it('keeps a critical disk decision out of "Blocking work"', () => {
-    vi.spyOn(useDecisionsModule, 'useDecisions').mockReturnValue([agentDecision, diskAlertDecision]);
-    renderWithQuery(<DecisionsPanel />);
-
-    const blockingGroup = screen.getByText('Blocking work').closest('section');
-    expect(blockingGroup?.textContent).not.toContain('Disk critical');
-    const systemGroup = screen.getByText('System').closest('section');
-    expect(systemGroup?.textContent).toContain('Disk critical');
   });
 });
 
-describe('DecisionsPanel unreachable machine (PAN-5111)', () => {
+describe('unreachable machine (PAN-5111)', () => {
   const row = {
     environmentId: 'env-air',
     label: 'Edwards-MacBook-Air.local',
@@ -350,26 +235,23 @@ describe('DecisionsPanel unreachable machine (PAN-5111)', () => {
     unreachableMachine: row,
   };
 
-  it('renders unreachable-machine-card in the System group, never in Waiting', () => {
-    vi.spyOn(useDecisionsModule, 'useDecisions').mockReturnValue([planDecision, unreachableDecision]);
-    renderWithQuery(<DecisionsPanel />);
+  it('renders unreachable-machine-card', () => {
+    renderDecisions(unreachableDecision);
 
     const card = screen.getByTestId('unreachable-machine-card');
     expect(card.textContent).toContain("Can't reach Edwards-MacBook-Air.local; it may have items waiting.");
-    expect(screen.getByText('System').closest('section')?.contains(card)).toBe(true);
-    expect(screen.getByText('Waiting').closest('section')?.textContent).not.toContain("Can't reach");
   });
 
   it('opens the Anywhere settings section', async () => {
-    vi.spyOn(useDecisionsModule, 'useDecisions').mockReturnValue([unreachableDecision]);
     const pushState = vi.spyOn(window.history, 'pushState');
-    renderWithQuery(<DecisionsPanel />);
+    renderDecisions(unreachableDecision);
     await userEvent.click(screen.getByRole('button', { name: 'Open Machines' }));
     expect(pushState).toHaveBeenCalledWith({ tab: 'settings' }, '', '/settings');
+    pushState.mockRestore();
   });
 });
 
-describe('DecisionsPanel harness update failure (PAN-5108)', () => {
+describe('harness update failure (PAN-5108)', () => {
   const failure = {
     binary: 'claude',
     label: 'Claude Code',
@@ -387,32 +269,14 @@ describe('DecisionsPanel harness update failure (PAN-5108)', () => {
     harnessUpdate: failure,
   };
 
-  it('renders harness-update-card in the System group, not under Waiting', () => {
-    vi.spyOn(useDecisionsModule, 'useDecisions').mockReturnValue([agentDecision, harnessDecision]);
-    renderWithQuery(<DecisionsPanel />);
+  it('renders harness-update-card', () => {
+    renderDecisions(agentDecision, harnessDecision);
 
-    expect(screen.getByTestId('harness-update-card')).toBeTruthy();
-    const systemGroup = screen.getByText('System').closest('section');
-    expect(systemGroup?.textContent).toContain('Claude Code update failed');
-    expect(screen.getByText('Blocking work').closest('section')?.textContent).not.toContain('Claude Code update failed');
+    expect(screen.getByTestId('harness-update-card')).toHaveTextContent('Claude Code update failed');
   });
 });
 
-describe('DecisionsCount', () => {
-  it('counts agents and conversations together', () => {
-    vi.spyOn(useDecisionsModule, 'useDecisions').mockReturnValue([agentDecision, conversationDecision, planDecision]);
-    renderWithQuery(<DecisionsCount />);
-    expect(screen.getByTestId('decisions-count').textContent).toContain('3');
-  });
-
-  it('renders nothing when there is nothing waiting', () => {
-    vi.spyOn(useDecisionsModule, 'useDecisions').mockReturnValue([]);
-    renderWithQuery(<DecisionsCount />);
-    expect(screen.queryByTestId('decisions-count')).toBeNull();
-  });
-});
-
-describe('DecisionsPanel connector notice (PAN-5070 W-11)', () => {
+describe('connector notice (PAN-5070 W-11)', () => {
   const notice = {
     id: 'notice-1',
     connectorId: 'conn-1',
@@ -451,7 +315,7 @@ describe('DecisionsPanel connector notice (PAN-5070 W-11)', () => {
   });
 
   it('connectorNoticeDecisions returns a non-blocking row with kind connectorConnected', () => {
-    const decisions = useDecisionsModule.connectorNoticeDecisions([notice]);
+    const decisions = connectorNoticeDecisions([notice]);
     expect(decisions).toEqual([{
       id: 'connector-notice:notice-1',
       source: 'agent',
@@ -463,21 +327,16 @@ describe('DecisionsPanel connector notice (PAN-5070 W-11)', () => {
     }]);
   });
 
-  it('renders the card in the System group with "Grok Bot connected with Read + Tell"', () => {
+  it('renders the card with "Grok Bot connected with Read + Tell"', () => {
     mockConnectorRoutes();
-    vi.spyOn(useDecisionsModule, 'useDecisions').mockReturnValue([connectorNoticeDecision]);
-    renderWithQueryAndDialogs(<DecisionsPanel />);
+    renderDecisions(connectorNoticeDecision);
 
-    expect(screen.getByTestId('connector-notice-card')).toBeTruthy();
-    const systemGroup = screen.getByText('System').closest('section');
-    expect(systemGroup?.textContent).toContain('Grok Bot connected with Read + Tell');
-    expect(screen.queryByText('Waiting')).toBeNull();
+    expect(screen.getByTestId('connector-notice-card')).toHaveTextContent('Grok Bot connected with Read + Tell');
   });
 
   it('Dismiss POSTs /api/connectors/requests/notice-1/dismiss', async () => {
     mockConnectorRoutes();
-    vi.spyOn(useDecisionsModule, 'useDecisions').mockReturnValue([connectorNoticeDecision]);
-    renderWithQueryAndDialogs(<DecisionsPanel />);
+    renderDecisions(connectorNoticeDecision);
 
     await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
 
@@ -487,8 +346,7 @@ describe('DecisionsPanel connector notice (PAN-5070 W-11)', () => {
 
   it('Revoke, after confirming, sends DELETE /api/connectors/conn-1', async () => {
     mockConnectorRoutes();
-    vi.spyOn(useDecisionsModule, 'useDecisions').mockReturnValue([connectorNoticeDecision]);
-    renderWithQueryAndDialogs(<DecisionsPanel />);
+    renderDecisions(connectorNoticeDecision);
 
     await userEvent.click(screen.getByRole('button', { name: 'Revoke' }));
     const dialog = await screen.findByRole('alertdialog');
@@ -501,11 +359,10 @@ describe('DecisionsPanel connector notice (PAN-5070 W-11)', () => {
   // PAN-6057 near-limit-needs-you.ac3
   it('renders a near-limit row as a PlanUsageAlertCard', () => {
     const window = { id: 'weekly', kind: 'weekly' as const, label: 'Weekly', shortLabel: 'Wk', usedPercent: 84, resetsAt: null, windowMinutes: 10080, modelScope: null, limitReached: false };
-    vi.spyOn(useDecisionsModule, 'useDecisions').mockReturnValue([{
+    renderDecisions({
       id: 'plan-usage-near:claude:native:weekly:none', source: 'agent', label: 'Claude weekly at 84%', kinds: ['planUsageAlert'],
       since: '2026-12-05T12:00:00.000Z', blocking: false, planUsageAlert: { provider: 'claude', providerName: 'Claude', window },
-    }]);
-    renderWithQuery(<DecisionsPanel />);
+    });
     expect(screen.getByTestId('plan-usage-alert-card')).toHaveTextContent('Claude weekly at 84%');
     expect(screen.getByRole('button', { name: 'Open usage' })).toBeTruthy();
   });

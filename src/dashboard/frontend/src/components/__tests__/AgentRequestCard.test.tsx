@@ -1,8 +1,8 @@
 /**
  * PAN-4941 (W-SEC1 WI-8): the secret request card — a root-session viewer
  * answers from a masked input that is cleared whatever the answer; any other
- * viewer is told where to answer; the Decisions panel shows the card instead
- * of the generic Answer button. PAN-4942 (W-LINK1 WI-6): the machine-link
+ * viewer is told where to answer; DecisionCard shows the card instead of the
+ * generic Answer button. PAN-4942 (W-LINK1 WI-6): the machine-link
  * card opens Link a machine with the request id, or dismisses the request.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -17,7 +17,7 @@ vi.mock('../../lib/wsTransport', async (importOriginal) => ({
 }));
 
 import { agentRequestElsewhereText, AgentRequestAnswer, AgentRequestCard } from '../AgentRequestCard';
-import { DecisionsPanel } from '../DecisionsPanel';
+import { DecisionCard } from '../DecisionCard';
 import { ANYWHERE_STATUS_QUERY_KEY } from '../Settings/anywhere/anywhereApi';
 import { useAnywhereDialogStore } from '../Settings/anywhere/anywhereDialogStore';
 import * as useDecisionsModule from '../../lib/useDecisions';
@@ -143,9 +143,8 @@ describe('AgentRequestCard', () => {
     await waitFor(() => expect(onAnswered).toHaveBeenCalledWith('sent'));
   });
 
-  it('is what the Decisions panel shows for a secret request, with no Answer button', () => {
-    vi.spyOn(useDecisionsModule, 'useDecisions').mockReturnValue([decision]);
-    renderAs('root-session', <DecisionsPanel />);
+  it('is what DecisionCard shows for a secret request, with no Answer button', () => {
+    renderAs('root-session', <DecisionCard decision={decision} renderRow={() => <button type="button">Answer</button>} />);
     expect(screen.getByTestId('agent-request-card')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Answer' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Open' })).toBeNull();

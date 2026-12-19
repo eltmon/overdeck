@@ -37,6 +37,12 @@ const mocks = vi.hoisted(() => ({
   ensureOnCurrentClaudeAccount: vi.fn(async (..._args: unknown[]) => ({ outcome: 'not-stranded' } as { outcome: string; error?: string })),
   projectPathOverride: null as string | null,
   appendContinueSessionEntryForIssue: vi.fn(),
+  emitActivityEntryPortable: vi.fn(async (..._args: unknown[]) => true),
+}));
+
+vi.mock('../../activity-logger.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../activity-logger.js')>()),
+  emitActivityEntryPortable: mocks.emitActivityEntryPortable,
 }));
 
 vi.mock('../../projects.js', async (importOriginal) => {
@@ -446,6 +452,10 @@ describe('resumeAgent revives the agent conversation row (PAN-5804)', () => {
 
     expect(result).toEqual({ success: true, messageDelivered: true });
     expect(mocks.markConversationRunning).toHaveBeenCalledWith(agentId);
+    // PAN-6848: the same id as a failed resume, and not a feed row, so it takes the failure out of the feed.
+    expect(mocks.emitActivityEntryPortable).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      id: `agent-resume-failure:${agentId}`, audience: 'diagnostic', issueId: expect.any(String),
+    }));
   });
 
   it('a relaunch that throws leaves the conversation row alone', async () => {
@@ -458,6 +468,7 @@ describe('resumeAgent revives the agent conversation row (PAN-5804)', () => {
 
     expect(result.success).toBe(false);
     expect(mocks.markConversationRunning).not.toHaveBeenCalled();
+    expect(mocks.emitActivityEntryPortable).not.toHaveBeenCalled();
   });
 });
 

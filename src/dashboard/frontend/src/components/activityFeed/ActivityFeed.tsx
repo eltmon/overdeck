@@ -10,6 +10,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { ACTIVITY_FEED_WINDOW_MS, composeFeed, type ActivityFeedResponse, type FeedGroupRow, type FeedIssueRow } from '@overdeck/contracts';
 import { fetchWithTimeout } from '../../lib/apiFetch';
+import { useNeedsYouItems } from '../../lib/selectors/needsYou';
 import { useDashboardStore } from '../../lib/store';
 import { useDecisions } from '../../lib/useDecisions';
 import { useSharedTick } from '../../lib/useSharedTick';
@@ -68,6 +69,7 @@ export function ActivityFeed({ selectedProjectKey }: { selectedProjectKey: strin
   const rowsByKey = useDashboardStore((state) => state.activityFeedByKey);
   const permissions = useDashboardStore((state) => state.channelPermissionRequestsById);
   const decisions = useDecisions();
+  const counted = useNeedsYouItems();
   const { entries } = useConversationFeed();
   // No project and the All projects deck both show every project (PAN-5343 H-D17).
   const scoped = isRealProjectKey(selectedProjectKey);
@@ -85,7 +87,7 @@ export function ActivityFeed({ selectedProjectKey }: { selectedProjectKey: strin
 
   const feed = composeFeed(rows, { now: now.getTime(), projectKey });
   const pinned = projectKey === null ? feed.needsYou : composeFeed(rows, { now: now.getTime() }).needsYou;
-  const needsYou = needsYouItems(decisions, pinned, permissions);
+  const needsYou = needsYouItems(decisions, pinned, permissions, counted);
 
   const inScope = (entry: ClientRow) => !scoped || (entry.kind === 'conversation'
     ? scope.projectConvIdSet.has(entry.conversationId)
