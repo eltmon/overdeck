@@ -55,6 +55,29 @@ const defaultDeps: ClosingPullRequestDeps = {
   resolveRepos: resolveProjectReposForIssue,
 };
 
+/**
+ * Row 4 for an issue with no PR of its own and no own branch work on the target
+ * (PAN-6837: a landing without a PR outranks an older closing PR). A proven
+ * closing PR passes the row only when the own branch is absent; unmerged own
+ * work keeps its miss.
+ */
+export async function applyClosingPullRequest(
+  ctx: LifecycleContext,
+  merged: { status: string; observed: string; mergedAt?: string; mergeCommit?: string; closing?: ClosingPullRequest },
+  branchAbsent: boolean,
+  read: (ctx: LifecycleContext) => Promise<ClosingPullRequest>,
+): Promise<void> {
+  const closing = await read(ctx);
+  merged.closing = closing;
+  const text = closing.note ?? closing.readError;
+  if (text) merged.observed += `; ${text}`;
+  if (!closing.pr) return;
+  merged.observed += `, merged at ${closing.pr.mergedAt}`;
+  merged.mergedAt = closing.pr.mergedAt;
+  merged.mergeCommit = mergeCommitOidOf(closing.pr.mergeCommit) ?? undefined;
+  if (branchAbsent) merged.status = 'pass';
+}
+
 export async function readClosingPullRequest(
   ctx: LifecycleContext,
   deps: ClosingPullRequestDeps = defaultDeps,

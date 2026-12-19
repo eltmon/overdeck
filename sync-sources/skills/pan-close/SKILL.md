@@ -88,7 +88,7 @@ planning artifacts, applies final cleanup, and closes the tracker issue.
 Close-out also archives the issue's Claude Code Flywheel handoff successors whose last turn ended
 (other harnesses are kept)
 (`close-out:archive-handoff-successor`) and removes each one's handoff worktree when it is
-clean, pushed and holds no ignored files beyond rebuildable folders
+clean, pushed and holds no ignored files beyond rebuildable folders and the handoff brief
 (`close-out:remove-handoff-worktree`). Those lines report what was kept and
 why; they never fail the close-out.
 
