@@ -211,6 +211,11 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
   since closed, so a server close (which fails every request) still
   resubscribes each stream once. EventRouter's domain stream opts out
   (`restartOnSilentReconnect: false`) and keeps its staleness watchdog.
+  Retries log through `lib/wsOutageLog.ts` (PAN-6720): one "connection lost"
+  line per outage per `TransportPool`, then one "reconnected after N s" line
+  when a subscription proves the socket is back, instead of one warning per
+  retry per subscription. A silent reconnect logs one line naming the
+  re-issued count, not one per subscription.
 - Outage handling never blocks the UI: see [Degraded mode (PAN-4279)](#degraded-mode-pan-4279).
 - Store: Zustand with shared reducers from `@overdeck/contracts`
 - The Command Deck project list (`command-deck-projects`), project registry
@@ -219,6 +224,8 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
   backoff (1s, 2s, 4s, 8s, 16s) and, when EventRouter re-bootstraps after a
   `/ws/rpc` reconnect, cancels in-flight fetches and refetches them, so a failed
   or hung fetch during a dashboard restart does not leave the left column empty.
+  The reconnect refetch follows EventRouter's settled re-bootstrap (PAN-6720):
+  it fires once the automatic reconnect has held, not on every flap.
 - The Command Deck's pipeline-membership banner (`ProjectMembershipBoundary`,
   PAN-3527) tells a temporary outage from a settled answer. While a restarted
   server's snapshot warms, `GET /api/pipeline/membership` returns 503 with
@@ -2108,8 +2115,11 @@ Precedence is `restarting` > `unauthorized` > `unreachable` > `delayed` > `live`
   Retry) only when the tab has no snapshot at all (no cache, no bootstrap) and
   the phase is `unreachable` or `restarting`. It is the only full-page outage
   state. With a snapshot, the boundary always renders its children. It keeps
-  one duty: when the phase leaves `unreachable`/`restarting`, it invalidates
-  every React Query so queries that failed during the outage refetch.
+  one duty: when the phase leaves `unreachable`/`restarting`, it requests a
+  coalesced refresh through `lib/fullQueryRefresh.ts` (PAN-6720) — a 1 s
+  trailing window shared with CommandDeck's reconnect refresh, so a flapping
+  recovery refetches every React Query once instead of once per boundary —
+  and cancels a refresh still waiting when a new outage starts.
 - **Bootstrap.** EventRouter races `getSnapshot` against a 20 s timeout
   (`BOOTSTRAP_TIMEOUT_MS`). A timed-out or failed attempt sets the stream
   down, probes health, and schedules a reconnect on a fresh transport with the
@@ -2137,6 +2147,11 @@ Precedence is `restarting` > `unauthorized` > `unreachable` > `delayed` > `live`
   stream sets `restartOnSilentReconnect: false`, so the transport never
   re-issues it: it recovers through the 35 s staleness watchdog, which
   resubscribes it on the live socket and bootstraps once.
+- **Settled reconnect (PAN-6720).** An automatic reconnect re-bootstraps only
+  after it has held for `RECONNECT_SETTLE_MS` (2 s) with no new stream
+  failure, capped by `RECONNECT_SETTLE_MAX_WAIT_MS` (15 s) under endless
+  flapping. Retry, the staleness watchdog and failed-bootstrap reconnects stay
+  immediate.
 - **Retry.** The banner's and first-load screen's Retry calls
   `requestReconnect()`. EventRouter registers that on mount: it abandons any
   in-flight attempt (even one that will never settle), resets the backoff, and
