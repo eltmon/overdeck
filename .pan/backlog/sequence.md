@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-19T10:50:15.831312Z · model: claude-opus-5-5 · open: 809_
+_Last sequenced: 2026-12-19T11:20:27.306091Z · model: claude-opus-5-5 · open: 807_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -8,7 +8,6 @@ _Last sequenced: 2026-12-19T10:50:15.831312Z · model: claude-opus-5-5 · open: 
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
 | 1 | PAN-6663 | S | medium | ok |  |  | PR-link right-click shows only Link to conversation; add Open in new tab and Copy link, rename to Attach/Detach PR. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
-| 10 | PAN-5987 | S | critical | ok |  |  | Watchdog follow-ups from PAN-5974 review: exponential restart backoff, grace only after a real successor, count flapping refusals. |
 | 10 | PAN-6579 | XS | high | ok |  |  | oauth-service eviction test (51 real file-store writes) times out at 5 s on CI. Covered by PAN-6580; take alone only if 6580 stalls. |
 | 10 | PAN-6698 | L | critical | ok |  |  | GitHub secondary rate limit stalled merges and deploys 2026-12-18; PRD for one webhook-fed reader per machine and a pan wait API. |
 | 11 | PAN-5926 | M | critical | ok |  |  | UAT ready set drops a polyrepo feature whose pushed head is its reviewed head plus bookkeeping commits; it never joins a batch. |
@@ -18,7 +17,6 @@ _Last sequenced: 2026-12-19T10:50:15.831312Z · model: claude-opus-5-5 · open: 
 | 14 | PAN-5983 | M | high | ok |  |  | Auto-start retry after a failed remote start is refused as 'already running' with no agent alive, then abandoned for good. |
 | 14 | PAN-5994 | S | high | ok |  |  | Deleted-branch MR lookup can count an older merged MR on the same branch name; require reviewed head as ancestor of merged head. |
 | 14 | PAN-6006 | M | high | ok |  |  | Reaper keep rules: see stash merge commits, hash-check edited Overdeck-written files, inspect .devcontainer, find ignored nested clones. |
-| 14 | PAN-6800 | S | high | ok |  |  | pan reload SIGKILLs in-flight pan start spawns (shared systemd cgroup); stranded PAN-6476 14h. Run each spawn in its own scope. |
 | 15 | PAN-4547 | M | high | ok |  |  | Restore automatic close-out for verifying-on-main issues whose DoD fully passes; close_out.auto inert since PAN-3917 |
 | 15 | PAN-5791 | M | high | ok |  |  | GitHub twin of PAN-5789: auto-merge scheduler and 7 other PR listings run gh at the polyrepo wrapper root; botland never schedules. |
 | 15 | PAN-5794 | XS | high | ok |  |  | CodeRabbit Major on merged PR #5793: approval refresher still cannot refresh polyrepo member PRs, the gap PAN-5789 meant to close. |
@@ -829,10 +827,6 @@ New in-pipeline issue with no prior rank, so it is pinned at rank 1; a contained
 
 Rank held but condition set to needs-refinement and score lowered: PAN-6134 merged as #6191 on 2026-12-06 and implements this issue's first proposed fix (host-side upstream at workspace creation plus pre-launch repair), so the remaining work is to confirm a sandboxed agent can close items and then close this issue.
 
-### PAN-5987 (rank 10)
-
-New substrate issue from the independent review of the merged PAN-5974 fix. A hung server is now retried every 5 minutes forever, a failed pan restart grants a false grace window, and a flapping server is treated as starved for 15 minutes; crash recovery of the dashboard depends on all three. It takes PAN-5974's slot in the critical tier and should absorb the two watchdog.ts findings of PAN-5988.
-
 ### PAN-6579 (rank 10)
 
 New flaky-test issue: a one-test fix (explicit timeout or seeded store) for a CI red that hit PR #6555; PAN-6580 lists the same test in its acceptance, so it ranks just after that root-cause issue to avoid duplicate work.
@@ -868,10 +862,6 @@ New substrate follow-up from the #5991 review (PAN-5964/PAN-5963, merged): a fal
 ### PAN-6006 (rank 14)
 
 Its dependency PAN-5990 merged (PR #6005) and closed, so it is now unblocked and takes rank 14 as the remaining reaper data-loss follow-up.
-
-### PAN-6800 (rank 14)
-
-New since the prior run. A dashboard reload kills every pan start in flight because the spawn shares the dashboard unit's cgroup, and on 2026-12-18 that stranded a work agent for 14 hours. PAN-6792 (merged as #6796) only recovers afterwards, so removing the cause sits in the same tier as the other agent-launch reliability fixes (PAN-6012, PAN-5529). The body names a concrete fix with a precedent in the verification worker launcher, so it is ok to plan.
 
 ### PAN-4547 (rank 15)
 
@@ -1137,6 +1127,14 @@ New auto-filed follow-up to the PAN-6461 cost-archive fix, which merged before i
 
 New CodeRabbit follow-up on the merged PAN-6483 git-storm fix. Most findings concern the new git-dir-fs fast path, where a fingerprint that misses upstream or remote refs can serve stale branch data, so it sits with the other substrate follow-ups such as PAN-6494.
 
+### PAN-6539 (rank 21)
+
+New follow-up to PAN-6514, whose PR #6537 merged with eight unsettled CodeRabbit findings; five are Major correctness gaps in the opt-in acceptance-evidence merge gate (the check is not bound to the artifact that merges, an unreadable newer receipt can restore an older pass, invalid-value formatting can disable enforcement, the policy is not resolved at the reviewed commit). The gate is opt-in so blast radius is limited, but a merge gate that can be silently bypassed undermines the verified-delivery campaign, so it ranks with other Major merge-path follow-ups such as PAN-6494.
+
+### PAN-4675 (rank 22)
+
+New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network timeout becomes a defect that skips pausing agents and stopping the stack, and the merge door then refuses re-runs with Already merged. PAN-4299 is stuck half-closed right now, and pan close refuses on DoD row 5. Substrate bug with clear AC, so it slots into the free rank 19 beside the other merge and close-out fixes; it overlaps PAN-3557 (label retry), and fixing either should consult the other.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1144,10 +1142,10 @@ New CodeRabbit follow-up on the merged PAN-6483 git-storm fix. Most findings con
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-19T10:50:15.831312Z",
+  "generatedAt": "2026-12-19T11:20:27.306091Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 809,
+  "openCount": 807,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -1186,19 +1184,6 @@ New CodeRabbit follow-up on the merged PAN-6483 git-storm fix. Most findings con
       "dependsOn": [],
       "why": "PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close.",
       "rationale": "Rank held but condition set to needs-refinement and score lowered: PAN-6134 merged as #6191 on 2026-12-06 and implements this issue's first proposed fix (host-side upstream at workspace creation plus pre-launch repair), so the remaining work is to confirm a sandboxed agent can close items and then close this issue.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5987",
-      "rank": 10,
-      "size": "S",
-      "importance": "critical",
-      "score": 78,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Watchdog follow-ups from PAN-5974 review: exponential restart backoff, grace only after a real successor, count flapping refusals.",
-      "rationale": "New substrate issue from the independent review of the merged PAN-5974 fix. A hung server is now retried every 5 minutes forever, a failed pan restart grants a false grace window, and a flapping server is treated as starved for 15 minutes; crash recovery of the dashboard depends on all three. It takes PAN-5974's slot in the critical tier and should absorb the two watchdog.ts findings of PAN-5988.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1316,19 +1301,6 @@ New CodeRabbit follow-up on the merged PAN-6483 git-storm fix. Most findings con
       "dependsOn": [],
       "why": "Reaper keep rules: see stash merge commits, hash-check edited Overdeck-written files, inspect .devcontainer, find ignored nested clones.",
       "rationale": "Its dependency PAN-5990 merged (PR #6005) and closed, so it is now unblocked and takes rank 14 as the remaining reaper data-loss follow-up.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6800",
-      "rank": 14,
-      "size": "S",
-      "importance": "high",
-      "score": 74,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "pan reload SIGKILLs in-flight pan start spawns (shared systemd cgroup); stranded PAN-6476 14h. Run each spawn in its own scope.",
-      "rationale": "New since the prior run. A dashboard reload kills every pan start in flight because the spawn shares the dashboard unit's cgroup, and on 2026-12-18 that stranded a work agent for 14 hours. PAN-6792 (merged as #6796) only recovers afterwards, so removing the cause sits in the same tier as the other agent-launch reliability fixes (PAN-6012, PAN-5529). The body names a concrete fix with a precedent in the verification worker launcher, so it is ok to plan.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12300,13 +12272,6 @@ New CodeRabbit follow-up on the merged PAN-6483 git-storm fix. Most findings con
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
-    },
-    {
-      "from": "PAN-5988",
-      "to": "PAN-5987",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
     },
     {
       "from": "PAN-5999",
