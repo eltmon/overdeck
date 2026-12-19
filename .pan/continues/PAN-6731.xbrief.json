@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6731",
   "created": "2026-12-19T00:34:33.473Z",
-  "updated": "2026-12-19T01:35:13.412Z",
+  "updated": "2026-12-19T01:47:03.456Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -62,9 +62,26 @@
       "doneAt": "2026-12-19T01:35:07.740Z"
     },
     "oauth-signin-events": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6731",
-      "claimedAt": "2026-12-19T01:35:13.412Z"
+      "claimedAt": "2026-12-19T01:35:13.412Z",
+      "doneAt": "2026-12-19T01:47:03.456Z"
+    },
+    "oauth-signin-events.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:47:03.456Z"
+    },
+    "oauth-signin-events.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:47:03.456Z"
+    },
+    "oauth-signin-events.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:47:03.456Z"
+    },
+    "oauth-signin-events.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:47:03.456Z"
     }
   }
 }
