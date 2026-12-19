@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-19T21:00:47.000Z · model: claude-opus-5-5 · open: 785_
+_Last sequenced: 2026-12-19T21:31:13.000Z · model: claude-opus-5-5 · open: 785_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -32,6 +32,7 @@ _Last sequenced: 2026-12-19T21:00:47.000Z · model: claude-opus-5-5 · open: 785
 | 16 | PAN-6284 | S | high | ok |  |  | Isolated agent can commit .claude/settings.json into a forwarded --cwd subdir; deny **/.claude writes, no pre-trust of subdirs. |
 | 16 | PAN-6335 | S | high | ok |  |  | Prod sign-in confirm page hands off to the native app by meta-refresh; Android Custom Tabs may block it. Verify on a device now. |
 | 16 | PAN-6543 | M | high | ok |  |  | 15 unsettled CodeRabbit findings on merged PAN-630 ACLs, several Major (stale member streams, unchecked stop result). |
+| 16 | PAN-6858 | S | high | ok |  |  | Agent gh shim refuses gh run watch, pr checks --watch and repeats within 30 s; stops agents draining the shared GitHub quota. |
 | 17 | PAN-5833 | M | high | ok |  |  | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
 | 18 | PAN-5899 | S | high | ok |  |  | Merged-PR guard gaps after #5861: /trigger route still refuses follow-ups, ancestor heads count as follow-ups, journal prefix. |
@@ -85,7 +86,6 @@ _Last sequenced: 2026-12-19T21:00:47.000Z · model: claude-opus-5-5 · open: 785
 | 30 | PAN-6288 | M | high | ok |  |  | Grouped low-severity hardening: side-effecting GET, usage fan-out as operator, guard path normalising, viewer cookie SameSite. |
 | 30 | PAN-6303 | S | high | ok |  |  | Order-book read tools pass ?project=, so an agent can read any project's order books; scope to the caller or document it. |
 | 30 | PAN-6333 | XS | medium | ok |  |  | Pin that the sign-in confirm endpoint rejects a request with no Origin header; behavior is correct today, only the test is missing. |
-| 30 | PAN-6847 | S | high | ok |  |  | Fix merged in #6851 (GIT_NO_LAZY_FETCH in trustedGitEnv), but the issue is still open. Verify on main, then close; no new work. |
 | 30 | PAN-6850 | L | high | ok |  |  | Six gaps left after #6851: swarm merges, git status, late .git, migrate, partial clones, and lane reap deleting a nested repo's history. |
 | 32 | PAN-3050 | S | high | ok |  |  | Reaper's full-stack tier never fires for any project: it JSON-parses Docker's label string, so compose project is always undefined. |
 | 32 | PAN-3566 | XS | critical | ok |  |  | Test-role launcher execs claude with no user prompt, so the role boots an idle REPL — the deterministic producer of zombie test agents. |
@@ -901,6 +901,10 @@ New follow-up from #6314: the confirmation step is already live, and if Android 
 
 New follow-up on the just-merged multi-tenant ACL work; several Major findings touch access enforcement (member streams that outlive membership, connections left open when token persistence fails), so it ranks beside other merged-PR CodeRabbit follow-ups in the high tier. Each finding is either fixed or closed with a reason.
 
+### PAN-6858 (rank 16)
+
+New child of PAN-6698 (phase 3, WI-11 and WI-24): the PRD gives the exact shim changes and tests, and its prerequisite wait verbs merged in #6844. It ranks in the top substrate tier because agent polling spends the same GitHub quota that merges and deploys need.
+
 ### PAN-5833 (rank 17)
 
 New follow-up to PAN-5803, which merged before its CodeRabbit review was settled. Six findings are major correctness bugs in substrate recovery code (a stop during startup can block later Resume all runs, boot recovery can replace a newer Herdr incident, a vanishing pause-state file aborts the boot scan), so it ranks directly after its parent.
@@ -1109,10 +1113,6 @@ New this run. Isolated-token and auth hardening finding from the PAN-6231 second
 
 New PAN-6231 follow-up with a substrate label. The body rates it low risk (sequencing metadata only) and allows documenting it as intended, so it sits with the other minor hardening at 30.
 
-### PAN-6333 (rank 30)
-
-New test-only follow-up from #6314: the behavior already holds, so it is a cheap regression guard ranked below the functional audit fixes.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1120,7 +1120,7 @@ New test-only follow-up from #6314: the behavior already holds, so it is a cheap
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-19T21:00:47.000Z",
+  "generatedAt": "2026-12-19T21:31:13.000Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 785,
@@ -1475,6 +1475,19 @@ New test-only follow-up from #6314: the behavior already holds, so it is a cheap
       "dependsOn": [],
       "why": "15 unsettled CodeRabbit findings on merged PAN-630 ACLs, several Major (stale member streams, unchecked stop result).",
       "rationale": "New follow-up on the just-merged multi-tenant ACL work; several Major findings touch access enforcement (member streams that outlive membership, connections left open when token persistence fails), so it ranks beside other merged-PR CodeRabbit follow-ups in the high tier. Each finding is either fixed or closed with a reason.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6858",
+      "rank": 16,
+      "size": "S",
+      "importance": "high",
+      "score": 74,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Agent gh shim refuses gh run watch, pr checks --watch and repeats within 30 s; stops agents draining the shared GitHub quota.",
+      "rationale": "New child of PAN-6698 (phase 3, WI-11 and WI-24): the PRD gives the exact shim changes and tests, and its prerequisite wait verbs merged in #6844. It ranks in the top substrate tier because agent polling spends the same GitHub quota that merges and deploys need.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2164,19 +2177,6 @@ New test-only follow-up from #6314: the behavior already holds, so it is a cheap
       "dependsOn": [],
       "why": "Pin that the sign-in confirm endpoint rejects a request with no Origin header; behavior is correct today, only the test is missing.",
       "rationale": "New test-only follow-up from #6314: the behavior already holds, so it is a cheap regression guard ranked below the functional audit fixes.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6847",
-      "rank": 30,
-      "size": "S",
-      "importance": "high",
-      "score": 55,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Fix merged in #6851 (GIT_NO_LAZY_FETCH in trustedGitEnv), but the issue is still open. Verify on main, then close; no new work.",
-      "rationale": "PR #6851 merged on 2026-12-19 and names this issue as closed, so its dependency on PAN-6845 is removed; rank held because only verification and closing remain.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12266,18 +12266,11 @@ New test-only follow-up from #6314: the behavior already holds, so it is a cheap
       "confidence": 0.6
     },
     {
-      "from": "PAN-6847",
-      "to": "PAN-6850",
-      "type": "informs",
+      "from": "PAN-6698",
+      "to": "PAN-6858",
+      "type": "contains",
       "source": "github-ref",
-      "confidence": 0.5
-    },
-    {
-      "from": "PAN-6847",
-      "to": "PAN-6855",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.5
+      "confidence": 1
     },
     {
       "from": "PAN-6850",
