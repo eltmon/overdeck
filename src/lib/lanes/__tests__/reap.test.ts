@@ -296,4 +296,28 @@ describe('reapLane and a nested repository (PAN-6845)', () => {
       expect(lane.deps.archiveByName).not.toHaveBeenCalled();
     });
   }
+
+  // PAN-6850: git lists such a repository nowhere, so `git status` is clean while its commits would be deleted.
+  for (const [name, key, park] of [['a clean lane', 'inner-clean', false], ['a lane it would park', 'inner-park', true]] as const) {
+    it(`refuses ${name} that holds a repository made inside a tracked directory`, async () => {
+      const { name: lane, cwd } = builderLane(key);
+      mkdirSync(join(cwd, 'dir'));
+      writeFileSync(join(cwd, 'dir', 'd.txt'), 'd\n');
+      git(cwd, 'add', '-A');
+      git(cwd, 'commit', '-q', '-m', 'dir');
+      git(TEST_HOME, 'init', '-q', '-b', 'main', join(cwd, 'dir'));
+      git(join(cwd, 'dir'), 'add', '-A');
+      git(join(cwd, 'dir'), 'commit', '-q', '-m', 'inner work');
+      if (park) writeFileSync(join(cwd, 'tracked.txt'), 'changed\n');
+      expect(git(cwd, 'status', '--porcelain')).toBe(park ? 'M tracked.txt' : '');
+      const deps = { ...harness().deps, git: undefined as never };
+
+      const error = await rejection(reapLane(lane, { park }, deps));
+
+      expect(error.status).toBe(409);
+      expect(error.message).toMatch(/nested git repository at dir/);
+      expect(git(join(cwd, 'dir'), 'log', '--format=%s')).toBe('inner work');
+      expect(deps.archiveByName).not.toHaveBeenCalled();
+    });
+  }
 });

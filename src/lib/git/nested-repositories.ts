@@ -11,7 +11,7 @@
  * (`nestedRepositoryExcludes`, PAN-6845).
  */
 import { lstat, readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 
 import { parseGitlinks } from '../cloister/bookkeeping-paths.js';
 
@@ -89,6 +89,21 @@ export async function nestedRepositoryPaths(dir: string, git: NestedRepoGit): Pr
     if (path && await lstat(join(dir, path, '.git')).then(() => true, () => false)) replaced.push(path);
   }
   return [...await populatedGitlinks(dir, git), ...untracked, ...replaced];
+}
+
+/**
+ * PAN-6850: the directories under `dir` that hold tracked files and are also repositories of their own.
+ * git lists such a repository nowhere: the directory is not untracked and its files are not replaced.
+ * `git add` stages the files and does not enter it, so only a caller about to delete `dir` needs this.
+ */
+export async function trackedDirectoryRepositories(dir: string, git: NestedRepoGit): Promise<string[]> {
+  const directories = new Set<string>();
+  for (const path of (await git(['ls-files', '-z'])).split('\0')) {
+    for (let parent = posix.dirname(path); parent !== '.' && !directories.has(parent); parent = posix.dirname(parent)) directories.add(parent);
+  }
+  const found: string[] = [];
+  for (const path of directories) if (await lstat(join(dir, path, '.git')).then(() => true, () => false)) found.push(path);
+  return found;
 }
 
 /**
