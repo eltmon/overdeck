@@ -11,7 +11,8 @@
  * So host code never merges in a workspace. It makes a git dir and an empty work tree under
  * `<OVERDECK_HOME>/host-git/private`, outside every folder an isolated agent can write, on a commit id it
  * read once. They share the repository's objects and refs, and no submodule repository can exist there.
- * The git dir is no worktree record, so `git worktree list` does not show it. The result is a commit, and
+ * Git has the settings there that it has in the workspace, folder-conditional ones included
+ * (`withResolvedConfig`). The git dir is no worktree record, so `git worktree list` does not show it. The result is a commit, and
  * the workspace moves to it with `moveWorkspace`.
  *
  * A submodule both sides moved is therefore always a conflict, also where git could have fast-forwarded it.
@@ -21,7 +22,7 @@ import { copyFile, mkdir, mkdtemp, readdir, realpath, rm, stat, writeFile } from
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
-import { hostGitRoot, registeredCommonDir } from './host-git-dir.js';
+import { hostGitRoot, registeredCommonDir, withResolvedConfig } from './host-git-dir.js';
 
 const execFileAsync = promisify(execFile);
 const MAX_BUFFER = 64 * 1024 * 1024;
@@ -68,7 +69,8 @@ export async function withPrivateWorktree<T>(
   const { stdout } = await execFileAsync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir', '--git-path', 'info/sparse-checkout'], {
     cwd: workspace.dir, encoding: 'utf8', ...(workspace.env ? { env: workspace.env } : {}),
   });
-  const [commonDir = '', sparsePatterns = ''] = stdout.split('\n');
+  const [gitCommonDir = '', sparsePatterns = ''] = stdout.split('\n');
+  const commonDir = await realpath(await registeredCommonDir(gitCommonDir));
   const root = join(hostGitRoot(), 'private');
   await mkdir(root, { recursive: true, mode: 0o700 });
   await removeStale(root);
@@ -79,7 +81,7 @@ export async function withPrivateWorktree<T>(
     await Promise.all([mkdir(gitDir), mkdir(dir)]);
     await Promise.all([
       writeFile(join(gitDir, 'HEAD'), `${head}\n`),
-      writeFile(join(gitDir, 'commondir'), `${await registeredCommonDir(commonDir)}\n`),
+      writeFile(join(gitDir, 'commondir'), `${commonDir}\n`),
     ]);
     // A sparse workspace gets a sparse tree: the settings are in its environment, the patterns in this file.
     await mkdir(join(gitDir, 'info'));
@@ -87,7 +89,10 @@ export async function withPrivateWorktree<T>(
     await copyFile(resolve(workspace.dir, sparsePatterns), join(gitDir, 'info', 'sparse-checkout')).catch(() => undefined);
 
     // The switch tells an agent's `git` shim that this is pan's own git (`launcher-git-guard.ts`).
-    const env: NodeJS.ProcessEnv = { ...(workspace.env ?? process.env), GIT_DIR: gitDir, GIT_WORK_TREE: dir, GIT_COMMON_DIR: commonDir, OVERDECK_PAN_GIT_OP: '1' };
+    const env: NodeJS.ProcessEnv = {
+      ...await withResolvedConfig(workspace.dir, workspace.env ?? process.env, commonDir),
+      GIT_DIR: gitDir, GIT_WORK_TREE: dir, OVERDECK_PAN_GIT_OP: '1',
+    };
     delete env.GIT_INDEX_FILE;
     const git = async (args: string[], timeout: number, signal?: AbortSignal): Promise<string> =>
       (await execFileAsync('git', args, { cwd: dir, env, encoding: 'utf8', maxBuffer: MAX_BUFFER, timeout, ...(signal ? { signal } : {}) })).stdout.trim();

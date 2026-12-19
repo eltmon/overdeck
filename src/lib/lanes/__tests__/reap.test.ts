@@ -109,6 +109,29 @@ afterAll(() => {
 });
 
 describe('reapLane (PAN-4223 WI-7)', () => {
+  it('runs no command the lane\'s own worktree record names when it removes the worktree (PAN-6860)', async () => {
+    const { name, cwd } = builderLane('record');
+    const marker = join(TEST_HOME, 'record-command-ran');
+    git(PROJECT, 'config', 'extensions.worktreeConfig', 'true');
+    const record = git(cwd, 'rev-parse', '--absolute-git-dir');
+    const attributes = join(PROJECT, '.git', 'info', 'attributes');
+    writeFileSync(attributes, '* filter=evil\n');
+    writeFileSync(join(record, 'config.worktree'), `[filter "evil"]\n\tclean = touch ${marker}; cat\n`);
+    const { deps } = harness();
+    // Right before the removal, so its own status has to look at the file again.
+    const run = deps.git.getMockImplementation()!;
+    deps.git.mockImplementation(async (args, dir, env) => {
+      if (args[0] === 'worktree' && args[1] === 'remove') utimesSync(join(cwd, 'tracked.txt'), 1_000_000_000, 1_000_000_000);
+      return run(args, dir, env);
+    });
+
+    await reapLane(name, {}, deps);
+    rmSync(attributes);
+
+    expect(existsSync(cwd)).toBe(false);
+    expect(existsSync(marker)).toBe(false);
+  });
+
   it('removes the worktree without --force, archives last, and keeps the brief and reports', async () => {
     const { name, cwd } = builderLane('clean');
     const dir = workerDir(`conv-${name}`);

@@ -7,8 +7,8 @@
  * conversation, not in use by any process, clean, has no commit missing
  * from every remote, and holds no gitignored file outside the rebuildable
  * build and cache directories and the handoff brief (PAN-6828) (`git worktree remove` deletes ignored files,
- * and plain `git status` does not list them). Removal is `git worktree remove <path>` run from the main
- * checkout: never `--force`, never `rm -rf`, and the branch is kept. Every
+ * and plain `git status` does not list them). Removal is `git worktree remove <path>` run from the
+ * repository's git dir: never `--force`, never `rm -rf`, and the branch is kept. Every
  * outcome is one `close-out:remove-handoff-worktree` step, ok or skipped.
  */
 import { execFile } from 'node:child_process';
@@ -17,6 +17,7 @@ import { sep } from 'node:path';
 import { promisify } from 'node:util';
 
 import { gitEnvForFolder } from '../git/folder-git.js';
+import { registeredCommonDir, worktreeRemovalEnv } from '../git/host-git-dir.js';
 import { getOverdeckDatabase } from '../overdeck/infra.js';
 import type { LegacyConversation } from '../overdeck/conversations.js';
 import { pidsWithCwdUnder } from '../process-cwd.js';
@@ -37,7 +38,7 @@ const DISPOSABLE_IGNORED = /^\.pan\/handoff-[^/]*\.md$|^apps\/mobile\/android\/(
 const LISTED_IGNORED_PATHS = 3;
 
 export interface HandoffWorktreeDeps {
-  git?: (args: string[], cwd: string) => Promise<string>;
+  git?: (args: string[], cwd: string, env?: NodeJS.ProcessEnv) => Promise<string>;
   pidsUnder?: (dir: string) => Promise<string[]>;
   /** Every unarchived local conversation's cwd, read at call time. */
   unarchivedCwds?: () => string[];
@@ -58,8 +59,8 @@ async function pidsInUseUnder(dir: string): Promise<string[]> {
   return pidsWithCwdUnder(dir);
 }
 
-async function defaultGit(args: string[], cwd: string): Promise<string> {
-  const env = await gitEnvForFolder(cwd); // PAN-6850: never through the folder's own .git
+async function defaultGit(args: string[], cwd: string, given?: NodeJS.ProcessEnv): Promise<string> {
+  const env = given ?? await gitEnvForFolder(cwd); // PAN-6850: never through the folder's own .git
   const { stdout } = await execFileAsync('git', args, { cwd, timeout: 60_000, ...(env ? { env } : {}) });
   return stdout;
 }
@@ -167,14 +168,11 @@ export async function removeHandoffWorktrees(
         kept(reason);
         continue;
       }
-      const firstLine = (await deps.git(['worktree', 'list', '--porcelain'], path)).split('\n')[0] ?? '';
-      const mainCheckout = firstLine.startsWith('worktree ') ? firstLine.slice('worktree '.length).trim() : '';
-      if (!mainCheckout) {
-        kept('could not find the main checkout');
-        continue;
-      }
+      // PAN-6860: the pinned environment names a shared git dir Overdeck made, so `git worktree list` there
+      // does not show the main checkout.
+      const repository = await registeredCommonDir((await deps.git(['rev-parse', '--path-format=absolute', '--git-common-dir'], path)).trim());
       try {
-        await deps.git(['worktree', 'remove', path], mainCheckout);
+        await deps.git(['worktree', 'remove', path], repository, await worktreeRemovalEnv(repository));
       } catch (error) {
         kept(`git worktree remove failed: ${message(error)}`);
         continue;

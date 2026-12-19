@@ -16,18 +16,18 @@
  * gives them to git as `GIT_CONFIG_*` entries.
  *
  * `git config --local` and `git worktree list` are wrong under this environment: the first reads only
- * the file above, the second shows this folder as the main worktree. Config writers find the registered
- * files through `registeredCommonDir`.
+ * the file above, the second shows this folder as the main worktree, and `git worktree add` would write its path into
+ * the new worktree. Callers that write config, or list or add worktrees, use `registeredCommonDir`.
  *
  * Imports no Effect: the vault modules use this through `folder-git.ts` (NFR-7).
  */
 import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { lstat, mkdir, readFile, readlink, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile, readlink, realpath, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 
-import { applyGitRepoExecGuard, withGitConfigEntries } from '../git-repo-exec-guard.js';
+import { applyGitRepoExecGuard, GIT_REPO_EXEC_GUARD_MARKER, withGitConfigEntries } from '../git-repo-exec-guard.js';
 import { getOverdeckHome } from '../paths.js';
 
 const execFileAsync = promisify(execFile);
@@ -43,7 +43,7 @@ const sharedRoot = (): string => join(hostGitRoot(), 'shared');
 const LOCATION_VARS = ['GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_COMMON_DIR', 'GIT_NAMESPACE', 'GIT_PREFIX'];
 
 /** What git looks for in a shared git dir besides `config`. A link to a missing entry reads as missing. */
-const LINKED_ENTRIES = ['objects', 'refs', 'packed-refs', 'logs', 'info', 'hooks', 'worktrees', 'shallow', 'rr-cache', 'lfs'] as const;
+const LINKED_ENTRIES = ['objects', 'refs', 'packed-refs', 'logs', 'info', 'hooks', 'worktrees', 'shallow', 'reftable', 'rr-cache', 'lfs'] as const;
 
 /** A value in a git config file, quoted so that git reads back exactly `value`. */
 function quoted(value: string): string {
@@ -51,6 +51,7 @@ function quoted(value: string): string {
   return `"${value.replace(/[\\"]/g, '\\$&')}"`;
 }
 
+type SharedDirKind = 'live' | 'format';
 type ConfigEntry = readonly [key: string, value: string];
 
 /** The settings in one git config file whose lowercase key matches `keys`. Runs outside any repository and follows no include. */
@@ -68,8 +69,8 @@ async function readConfigFile(file: string, keys: string): Promise<ConfigEntry[]
   });
 }
 
-/** The `config` of the folder: the format of the repository at `commonDir`, then an include of its own config. */
-async function sharedConfig(commonDir: string): Promise<string> {
+/** The `config` of the folder: the format of the repository at `commonDir`, then (`live`) an include of its own config. */
+async function sharedConfig(commonDir: string, kind: SharedDirKind): Promise<string> {
   let version = '0';
   const extensions: string[] = [];
   for (const [key, value] of await readConfigFile(join(commonDir, 'config'), '^(core\\.repositoryformatversion|extensions\\..*)$')) {
@@ -77,7 +78,7 @@ async function sharedConfig(commonDir: string): Promise<string> {
     else if (key !== 'extensions.worktreeconfig') extensions.push(`\t${key.slice('extensions.'.length)} = ${quoted(value)}\n`);
   }
   return `[core]\n\trepositoryformatversion = ${quoted(version)}\n[extensions]\n${extensions.join('')}`
-    + `[include]\n\tpath = ${quoted(join(commonDir, 'config'))}\n`
+    + (kind === 'live' ? `[include]\n\tpath = ${quoted(join(commonDir, 'config'))}\n` : '')
     // This folder has no HEAD or index of the registered checkout, so an automatic gc could miss what they need.
     + '[gc]\n\tauto = 0\n';
 }
@@ -94,18 +95,29 @@ async function replace(path: string, write: (temporary: string) => Promise<void>
   }
 }
 
-/** The folder to use as `GIT_COMMON_DIR` for a linked worktree of the repository whose shared git dir is `commonDir` (a real path). */
-export async function hostCommonDir(commonDir: string): Promise<string> {
-  const folder = join(sharedRoot(), createHash('sha256').update(commonDir).digest('hex').slice(0, 32));
+/** What each folder was last made from: the registered `config`, which alone decides its content. */
+const madeFrom = new Map<string, string>();
+
+/**
+ * The folder to use as `GIT_COMMON_DIR` for the repository whose shared git dir is `commonDir` (a real
+ * path). `live`: its config includes the registered one. `format`: it holds only the repository's format,
+ * for a caller that tells git every setting.
+ */
+export async function hostCommonDir(commonDir: string, kind: SharedDirKind = 'live'): Promise<string> {
+  const folder = join(sharedRoot(), `${createHash('sha256').update(commonDir).digest('hex').slice(0, 32)}${kind === 'live' ? '' : `-${kind}`}`);
+  const file = join(folder, 'config');
+  const source = await stat(join(commonDir, 'config'), { bigint: true });
+  const stamp = `${source.ino}:${source.size}:${source.mtimeNs}:${source.ctimeNs}`;
+  if (madeFrom.get(folder) === stamp && await lstat(file).then(() => true, () => false)) return folder;
   await mkdir(folder, { recursive: true, mode: 0o700 });
   for (const name of LINKED_ENTRIES) {
     const link = join(folder, name);
     const target = join(commonDir, name);
     if (await readlink(link).catch(() => null) !== target) await replace(link, (temporary) => symlink(target, temporary));
   }
-  const config = await sharedConfig(commonDir);
-  const file = join(folder, 'config');
+  const config = await sharedConfig(commonDir, kind);
   if (await readFile(file, 'utf8').catch(() => null) !== config) await replace(file, (temporary) => writeFile(temporary, config, { mode: 0o600 }));
+  madeFrom.set(folder, stamp);
   return folder;
 }
 
@@ -145,4 +157,39 @@ export async function pinnedGitEnv({ gitDir, commonDir, workTree }: { gitDir: st
   env.GIT_COMMON_DIR = await hostCommonDir(commonDir);
   // `diff.submodule = log` would open a submodule's repository to list its commits.
   return withGitConfigEntries(env, [...await worktreeSettings(gitDir), ['diff.submodule', 'short']]);
+}
+
+/** Settings that say what a repository is, not how git works in it; a private tree has its own. */
+const REPOSITORY_KEYS = /^(?:core\.(?:repositoryformatversion|bare|worktree)|extensions\..*|include\.path|includeif\..*\.path)$/;
+
+/**
+ * `env` for git at another git dir of the same repository, with every setting git resolves in the work
+ * tree `dir`. Git picks `includeIf "gitdir:"` and `"onbranch:"` files by the git dir and branch it runs
+ * on, so there it would otherwise use another SSH key or identity than in the workspace. The settings
+ * become `GIT_CONFIG_*` entries, in git's own order, and git reads no config file but the repository's
+ * format. They are never written to disk: they can hold a token.
+ */
+export async function withResolvedConfig(dir: string, env: NodeJS.ProcessEnv, commonDir: string): Promise<NodeJS.ProcessEnv> {
+  const { stdout } = await execFileAsync('git', ['config', '--list', '--includes', '-z'], { cwd: dir, env, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, timeout: 10_000 });
+  const entries = stdout.split('\0').filter(Boolean).map((entry): ConfigEntry => {
+    const split = entry.indexOf('\n');
+    return split === -1 ? [entry, 'true'] : [entry.slice(0, split), entry.slice(split + 1)];
+  }).filter(([key]) => !REPOSITORY_KEYS.test(key));
+  const base: NodeJS.ProcessEnv = { ...env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_COMMON_DIR: await hostCommonDir(commonDir, 'format') };
+  // The entries `env` already had are in the list, after every file, as git ranks them.
+  for (const name of ['GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG', GIT_REPO_EXEC_GUARD_MARKER]) delete base[name];
+  return withGitConfigEntries(base, [...entries, ['gc.auto', '0']]);
+}
+
+/**
+ * The environment for `git worktree remove <path>`, without `--force`, run in `repository` (a registered
+ * checkout or its git dir). Git checks that the worktree is clean with a `git status` inside it, which
+ * would read the record's `config.worktree` and run a filter it names.
+ */
+export async function worktreeRemovalEnv(repository: string): Promise<NodeJS.ProcessEnv> {
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  for (const name of ['GIT_DIR', 'GIT_WORK_TREE', ...LOCATION_VARS]) delete env[name];
+  applyGitRepoExecGuard(env);
+  const { stdout } = await execFileAsync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: repository, env, encoding: 'utf8', timeout: 10_000 });
+  return { ...env, GIT_COMMON_DIR: await hostCommonDir(await realpath(stdout.trim())) };
 }

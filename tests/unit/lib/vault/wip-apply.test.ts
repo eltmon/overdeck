@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createHash, randomBytes } from 'node:crypto';
-import { chmodSync, existsSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { Fixture, git } from '../../cli/vault/helpers.js';
 import { createVaultKey, deriveSubkeys } from '../../../../src/lib/vault/identity.js';
@@ -197,6 +197,25 @@ describe('applyWipSnapshot', () => {
     expect(wip.branch).toBe('topic');
     const b = clone('b');
     expect(await apply(b, wip)).toMatchObject({ status: 'applied', head: wip.base, branch: 'topic' });
+  }, 30_000);
+
+  it('sees the main checkout from a linked worktree of a registered project (PAN-6860)', async () => {
+    const b = clone('b');
+    makeDirty();
+    const wip = await captureA();
+    mkdirSync(process.env.OVERDECK_HOME!, { recursive: true });
+    writeFileSync(join(process.env.OVERDECK_HOME!, 'projects.yaml'), JSON.stringify({ projects: { b: { name: 'b', path: b } } }));
+    const linked = join(fixture.root, 'b-linked');
+    git(b, 'worktree', 'add', '-q', '--detach', linked);
+
+    // main is checked out in b, which git would not refuse here.
+    const applied = await apply(linked, wip);
+    expect(applied).toMatchObject({ status: 'applied', branch: null, note: expect.stringContaining(`checked out in another worktree (${b})`) });
+
+    const worktreeDir = join(fixture.root, 'b-vault');
+    const added = await applyWipSnapshotInWorktree({ repoCwd: linked, worktreeDir, vaultId: VAULT_ID, wip, store, keys });
+    expect(added).toMatchObject({ status: 'applied', branch: null });
+    expect(readFileSync(join(worktreeDir, '.git'), 'utf8')).toBe(`gitdir: ${join(b, '.git', 'worktrees', 'b-vault')}\n`);
   }, 30_000);
 
   it('applies into a new worktree without touching the dirty checkout', async () => {

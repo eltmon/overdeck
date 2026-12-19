@@ -21,6 +21,7 @@ import { promisify } from 'node:util';
 
 import { workerDir } from '../agents/worker/ids.js';
 import { NESTED_LIST_MAX_BUFFER, nestedRepositoryPaths, trackedDirectoryRepositories } from '../git/nested-repositories.js';
+import { worktreeRemovalEnv } from '../git/host-git-dir.js';
 import { trustedGitEnv } from '../git/trusted-git-env.js';
 import { pidsWithCwdUnder } from '../process-cwd.js';
 import { archiveConversationByName, type ConversationArchiveDependencies } from '../overdeck/conversation-archive.js';
@@ -198,7 +199,7 @@ export async function reapLane(name: string, options: LaneReapOptions, deps: Lan
 
       // 7. Remove the worktree, never with --force, then prune.
       try {
-        await git(['worktree', 'remove', cwd], config.projectPath);
+        await git(['worktree', 'remove', cwd], config.projectPath, await worktreeRemovalEnv(config.projectPath));
       } catch (error) {
         throw new LaneReapError(409, `git worktree remove ${cwd} failed: ${message(error)}`);
       }

@@ -4,7 +4,7 @@
  * throwaway git repositories live under a mkdtemp directory.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -67,6 +67,39 @@ const quiet: HandoffWorktreeDeps = {
 function lines(steps: Array<{ details?: string[] }>): string[] {
   return steps.flatMap((step) => step.details ?? []);
 }
+
+describe('removeHandoffWorktrees in a registered project (PAN-6860)', () => {
+  let home: string | undefined;
+
+  beforeEach(() => {
+    home = process.env.OVERDECK_HOME;
+    process.env.OVERDECK_HOME = join(root, 'home');
+    mkdirSync(join(root, 'home'));
+    writeFileSync(join(root, 'home', 'projects.yaml'), JSON.stringify({ projects: { p: { name: 'p', path: clone } } }));
+  });
+
+  afterEach(() => {
+    if (home === undefined) delete process.env.OVERDECK_HOME;
+    else process.env.OVERDECK_HOME = home;
+  });
+
+  it('removes a clean, pushed worktree, and runs no command its record names', async () => {
+    const path = addWorktree('hoff-registered');
+    const marker = join(root, 'command-ran');
+    git(['config', 'extensions.worktreeConfig', 'true'], clone);
+    const record = git(['rev-parse', '--absolute-git-dir'], path).trim();
+    writeFileSync(join(clone, '.git', 'info', 'attributes'), '* filter=evil\n');
+    writeFileSync(join(record, 'config.worktree'), `[filter "evil"]\n\tclean = touch ${marker}; cat\n`);
+    utimesSync(join(path, 'README.md'), 1_000_000_000, 1_000_000_000);
+
+    const steps = await removeHandoffWorktrees([{ name: 'succ', cwd: path }], quiet);
+
+    expect(lines(steps)).toEqual([`Removed worktree ${path} (branch kept)`]);
+    expect(existsSync(path)).toBe(false);
+    expect(existsSync(marker)).toBe(false);
+    expect(git(['worktree', 'list'], clone).trim().split('\n')).toHaveLength(1);
+  });
+});
 
 describe('removeHandoffWorktrees (PAN-5853 WI-6)', () => {
   it('removes a clean worktree whose HEAD is on a remote ref; the commit survives in the clone', async () => {

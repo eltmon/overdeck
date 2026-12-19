@@ -153,13 +153,17 @@ per request — a stdio server serves one caller for its whole life.
     `core.sparseCheckoutCone` and `index.sparse` are read from that file once and given to git as `GIT_CONFIG_*`
     entries; every other setting in it is ignored. The whole exec guard is in the environment, so a `pan` command
     in a terminal runs no hooks in an agent's worktree either. Under this environment `git config --local` reads
-    only the host-made file and `git worktree list` shows the host folder as the main worktree; `gitConfigFiles`
-    finds the registered files.
+    only the host-made file and `git worktree list` shows the host folder as the main worktree. Code that
+    writes config, or lists, adds or removes worktrees, finds the registered git dir with `registeredCommonDir`.
+    `git worktree remove` without `--force` runs a `git status` inside the worktree, so it takes
+    `worktreeRemovalEnv`, or that status would read `config.worktree`.
   - *Outside the workspace* (every merge, rebase and `merge-tree`): `withPrivateWorktree`
     (`src/lib/git/private-worktree.ts`) makes a git dir and a work tree under `<OVERDECK_HOME>/host-git/private/`,
     on the commit the workspace is at, and deletes them afterwards. It is no worktree record. The target commit is
     the `FETCH_HEAD` of a fetch run there. No submodule repository can exist in that tree, so git cannot open one
-    of the agent's, and on-demand fetches stay on for a partial clone. The workspace then moves to the result with
+    of the agent's, and on-demand fetches stay on for a partial clone. Git picks `includeIf "gitdir:"` files by the
+    git dir it runs on, so `withResolvedConfig` lists every setting once in the workspace and gives git that list as
+    `GIT_CONFIG_*` entries; SSH key, identity and signing are the workspace's. The workspace then moves to the result with
     `merge --ff-only` or `reset --keep`, which open no submodule and refuse to overwrite uncommitted work. Callers:
     `pan done`, `pan sync-main`, the server rebase, the merge train, verification's merge and clean-merge probe,
     the polyrepo door's `merge-tree`, slot merges, merged-slot cleanup, the conflict probe. **New host code that
@@ -170,12 +174,12 @@ per request — a stdio server serves one caller for its whole life.
     and gives an agent nothing new: it can write the shared `refs/`, and a symlink there redirects a ref write in
     the same way.
 - **`pan done` rebase-and-push (PAN-6692).** `rebaseAndPushRepos` (`src/lib/rebase-helper.ts`) resolves each
-  repository's git dir with the same `trustedGitDir` and runs every git command (fetch, rebase, conflict
-  resolution, abort, merge fallback, push) with `GIT_DIR` set to it and `GIT_WORK_TREE` set to the workspace
-  repository, so a replaced `.git` file is never read. The file is mounted read-only, but in a polyrepo workspace
-  the agent can rename its repository directory and create a new `.git` beside the moved mount (probed with
-  bubblewrap, 2026-12-18). A workspace repository that is not a worktree of the registered checkout is refused
-  before any git runs.
+  repository's git dir with the same `trustedGitDir`, so a replaced `.git` file is never read. It reads the
+  workspace's HEAD and rebase state there, runs the fetch, rebase, conflict resolution, merge fallback and push in
+  a private tree (above), and moves the workspace to the result. The `.git` file is mounted read-only, but in a
+  polyrepo workspace the agent can rename its repository directory and create a new `.git` beside the moved mount
+  (probed with bubblewrap, 2026-12-18). A workspace repository that is not a worktree of the registered checkout is
+  refused before any git runs.
 - **`pan sync-main` and the rest of `pan done` (PAN-6702).** `trustedGitEnv` (`src/lib/git/trusted-git-env.ts`)
   returns `process.env` plus `GIT_DIR` (from `trustedGitDir`), `GIT_WORK_TREE` and the `GIT_CONFIG_*` guard;
   `workspaceRootGitEnv` and `resolveTrustedWorkspaceRepoRoots` find the registered checkout per

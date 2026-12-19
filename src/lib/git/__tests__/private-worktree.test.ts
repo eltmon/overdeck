@@ -193,6 +193,61 @@ describe('a merge in a private tree (PAN-6855)', () => {
     expect(fetched).toBe(main);
   });
 
+  describe('with settings chosen by folder or branch (includeIf)', () => {
+    /** A config file holding one setting. */
+    function include(name: string, setting: string): string {
+      const [key, value] = setting.split(' = ') as [string, string];
+      const file = join(root, name);
+      execFileSync('git', ['config', '--file', file, key, value]);
+      return file;
+    }
+
+    beforeEach(() => {
+      const ssh = join(root, 'ssh');
+      // A stand-in for ssh that lets in only the work key, and talks to the local origin.
+      writeFileSync(ssh, `#!/bin/sh\n[ "$1" = -i ] && [ "$2" = work-key ] || { echo 'Permission denied (publickey).' >&2; exit 255; }\nfor last; do :; done\nexec sh -c "$last"\n`, { mode: 0o755 });
+      const global = join(root, 'gitconfig');
+      const gitdir = `gitdir:${checkout}/`;
+      writeFileSync(global, [
+        '[user]', '\temail = personal@x', '\tname = p', '[core]', `\tsshCommand = ${ssh} -i personal-key`,
+        `[includeIf "${gitdir}"]`, `\tpath = ${include('work-mail', 'user.email = work@x')}`,
+        `[includeIf "${gitdir}"]`, `\tpath = ${include('work-ssh', `core.sshCommand = ${ssh} -i work-key`)}`,
+        `[includeIf "onbranch:feature/**"]`, `\tpath = ${include('branch-name', 'user.name = on-branch')}`, '',
+      ].join('\n'));
+      vi.stubEnv('GIT_CONFIG_GLOBAL', global);
+      for (const who of ['AUTHOR', 'COMMITTER']) for (const what of ['NAME', 'EMAIL']) vi.stubEnv(`GIT_${who}_${what}`, undefined);
+      // The same condition in the registered checkout's own config.
+      git(checkout, 'config', `includeIf.${gitdir}.path`, include('in-repo', 'overdeck.test = in-repo'));
+      git(checkout, 'remote', 'set-url', 'origin', `ssh://host${origin}`);
+    });
+
+    it('has every setting the workspace has, once, and no config file of its own', async () => {
+      const env = await trustedGitEnv(workspace, checkout);
+      const list = (cwd: string, gitEnv: NodeJS.ProcessEnv) => execFileSync('git', ['config', '--list', '-z'], { cwd, env: gitEnv, encoding: 'utf8' }).split('\0')
+        .filter((entry) => !/^(?:core\.(?:repositoryformatversion|bare)|extensions\.|include|gc\.auto)/.test(entry));
+      const expected = list(workspace, env);
+      expect(expected).toEqual(expect.arrayContaining(['user.email\nwork@x', 'user.name\non-branch', 'overdeck.test\nin-repo']));
+
+      await withPrivateWorktree({ dir: workspace, env }, await readHead({ dir: workspace, env }), async (tree) => {
+        expect(list(tree.dir, tree.env)).toEqual(expected);
+      });
+    });
+
+    it('fetches and pushes with the key of the folder, and commits with its identity', async () => {
+      commitFile(workspace, 'feature.txt', 'feature\n');
+      git(workspace, 'push', '-q', 'origin', BRANCH);
+      commitFile(seed, 'new.txt', 'new\n');
+      git(seed, 'push', '-q', 'origin', 'main');
+      const env = await trustedGitEnv(workspace, checkout);
+
+      expect(await probeBranchConflictPaths('PAN-1', workspace, 'main', { resolveGitEnv: async () => env })).toMatchObject({ mergeability: 'clean' });
+      const rebased = await Effect.runPromise(rebaseFeatureBranch(workspace, BRANCH, 'main', 'PAN-1', { gitEnvFor: async () => env }));
+
+      expect(git(origin, 'rev-parse', BRANCH)).toBe(rebased.newHead);
+      expect(git(origin, 'log', '-1', '--format=%ae %ce', BRANCH)).toBe('work@x work@x');
+    });
+  });
+
   it('honours merge=union from a .gitattributes in a subfolder, in a merge and in a probe', async () => {
     mkdirSync(join(seed, 'docs'));
     commitFile(seed, 'docs/.gitattributes', 'log.txt merge=union\n');

@@ -24,7 +24,7 @@
  * - `own`: no agent's folder (a project nobody registered, a clone inside a primary checkout). There is no
  *   record to pin to and no sandbox that can write there, so git finds the repository itself.
  *
- * Reads files only; spawns no git. It reads `projects.yaml` itself, because `projects.ts` imports Effect and
+ * Runs no git in the folder: `pinnedGitEnv` asks git only to parse config files. It reads `projects.yaml` itself, because `projects.ts` imports Effect and
  * the vault modules, which use this, must not (NFR-7).
  */
 import { lstat, readdir, readFile, realpath, stat } from 'node:fs/promises';
