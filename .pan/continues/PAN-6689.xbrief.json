@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6689",
   "created": "2026-12-18T23:49:50.192Z",
-  "updated": "2026-12-19T00:03:08.654Z",
+  "updated": "2026-12-19T00:03:15.062Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "project-ci-warning.ac4": {
       "status": "completed",
       "doneAt": "2026-12-19T00:03:08.653Z"
+    },
+    "finish-setup-wiring": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6689",
+      "claimedAt": "2026-12-19T00:03:15.062Z"
     }
   }
 }
