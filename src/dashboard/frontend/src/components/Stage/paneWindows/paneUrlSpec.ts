@@ -8,6 +8,7 @@
  * never restores from a URL, nor does any field that would start work, open a
  * site or name a conversation (NFR-3).
  */
+import { isFullCommitId } from '@overdeck/contracts'
 import type { PaneSpec, PaneType } from '../../../lib/panesStore'
 
 /** Pane types a URL may restore: read-only views of the dashboard's own data (PAN-6404 D9). */
@@ -21,22 +22,24 @@ export const RESTORABLE_PANE_TYPES: ReadonlySet<PaneType> = new Set<PaneType>([
  */
 export const RESTORABLE_FIELDS = [
   'paneType', 'label', 'issueId', 'agentId', 'docFilePath', 'editorFilePath',
-  'explorerRootId', 'explorerPath', 'explorerView', 'explorerRevealSlug',
+  'explorerRootId', 'explorerPath', 'explorerView', 'explorerRevealSlug', 'explorerRef',
   'wikiRootId', 'wikiBasePath', 'wikiKind', 'wikiPath', 'wikiBundle',
 ] as const satisfies readonly (keyof PaneSpec)[]
 
 type RestorableField = (typeof RESTORABLE_FIELDS)[number]
 
 /** What each field must be; a value of another type is dropped. Every field not listed is a string. */
-const FIELD_RULES: Partial<Record<RestorableField, 'boolean' | readonly string[]>> = {
+const FIELD_RULES: Partial<Record<RestorableField, 'boolean' | 'commit' | readonly string[]>> = {
   wikiBundle: 'boolean',
   explorerView: ['edit', 'preview'],
+  explorerRef: 'commit',
   wikiKind: ['karpathy', 'okf'],
 }
 
 function acceptsValue(field: RestorableField, value: unknown): boolean {
   const rule = FIELD_RULES[field]
   if (rule === 'boolean') return typeof value === 'boolean'
+  if (rule === 'commit') return typeof value === 'string' && isFullCommitId(value)
   if (typeof value !== 'string') return false
   return rule === undefined || rule.includes(value)
 }
@@ -63,6 +66,9 @@ export function restorablePaneSpec(raw: unknown): PaneSpec | null {
     if (typeof value === 'string' && value.length > MAX_STRING) return null
     if (acceptsValue(field, value)) spec[field] = value as string | boolean
   }
+  // A ref that failed acceptsValue (e.g. not a full commit id) must refuse the whole
+  // spec, not silently restore the tab as the editable working copy (PAN-6706).
+  if (raw.explorerRef !== undefined && spec.explorerRef === undefined) return null
   if (paneType === 'agent' && !spec.agentId) return null
   if (NEEDS_ISSUE.has(paneType as PaneType) && !spec.issueId) return null
   return spec as unknown as PaneSpec
