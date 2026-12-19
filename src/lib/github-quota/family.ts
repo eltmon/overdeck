@@ -92,15 +92,16 @@ function ghCommandTokens(args: readonly string[]): string[] {
 
 /**
  * The REST method plus the path as a template: the query string is dropped,
- * `repos/<owner>/<repo>` becomes `repos/:o/:r`, an all-digit segment becomes
- * `:n` and a commit sha becomes `:sha`.
+ * `repos/<owner>/<repo>` becomes `repos/:o/:r`, an all-digit segment or an
+ * Octokit route placeholder (`{issue_number}`) becomes `:n`, and a commit sha
+ * becomes `:sha`.
  */
 export function opForRestPath(method: string | undefined, path: string): string {
   const segments = barePath(path).split('/').filter((segment) => segment.length > 0);
   const templated = segments.map((segment, index) => {
     if (segments[0] === 'repos' && index === 1) return ':o';
     if (segments[0] === 'repos' && index === 2) return ':r';
-    if (/^\d+$/.test(segment)) return ':n';
+    if (/^\d+$/.test(segment) || /^\{[^}]+\}$/.test(segment)) return ':n';
     if (/^[0-9a-f]{7,40}$/i.test(segment) && /\d/.test(segment)) return ':sha';
     return segment;
   });

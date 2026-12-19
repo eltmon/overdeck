@@ -45,7 +45,7 @@ describe("github_quota.changed (PAN-4264)", () => {
 
   it("keeps only read-model pollers non-essential", () => {
     expect([...NON_ESSENTIAL_GITHUB_CALLERS].sort()).toEqual(
-      ["ci-repair", "close-out", "issue-poller", "pipeline-membership", "pr-cache", "pr-sync"],
+      ["ci-repair", "close-out", "github-state", "issue-poller", "pipeline-membership", "pr-cache", "pr-sync", "ui"],
     )
   })
 })

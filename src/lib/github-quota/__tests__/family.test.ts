@@ -66,5 +66,7 @@ describe('opForRestPath', () => {
     expect(opForRestPath(undefined, 'https://api.github.com/repos/o/r/issues/5/labels?per_page=100'))
       .toBe('GET repos/:o/:r/issues/:n/labels');
     expect(opForRestPath('put', '/repos/o/r/pulls/7/merge')).toBe('PUT repos/:o/:r/pulls/:n/merge');
+    expect(opForRestPath('POST', '/repos/{owner}/{repo}/issues/{issue_number}/comments'))
+      .toBe('POST repos/:o/:r/issues/:n/comments');
   });
 });

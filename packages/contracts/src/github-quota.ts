@@ -8,9 +8,10 @@ import { Schema } from "effect"
 // "bucket"), so a rate-limit refusal can be explained instead of guessed at.
 
 /**
- * The closed list of logical GitHub callers. A call made outside any
- * `withGitHubCaller` context is recorded as `other` (or `app-rest` when it
- * goes through the GitHub App REST door).
+ * The closed list of logical GitHub callers. Every call names one (PAN-6698
+ * FR-3). `other` and `app-rest` are what a call with no name records in
+ * production; under a test runner such a call throws instead. `pr-sync` stays
+ * so older ledger lines still parse.
  */
 export const GITHUB_QUOTA_CALLERS = [
   "pipeline-membership",
@@ -25,15 +26,26 @@ export const GITHUB_QUOTA_CALLERS = [
   "agent",
   "pr-adoption",
   "other",
+  // PAN-6698 D-11.
+  "github-state",
+  "merge",
+  "review",
+  "ci-feedback",
+  "lifecycle",
+  "pr-facts",
+  "cli",
+  "ui",
+  "plan-usage",
+  "mirror",
 ] as const
 export const GitHubQuotaCaller = Schema.Literals(GITHUB_QUOTA_CALLERS)
 export type GitHubQuotaCaller = typeof GitHubQuotaCaller.Type
 
 /**
- * Read-model pollers whose data can be stale for minutes without harm. Only
- * these callers are skipped while a pause is active; every other caller
- * (merge, verdict recording, tracker writes, agents) is essential and never
- * paused.
+ * Read-model pollers and user-interface reads whose data can be stale for
+ * minutes without harm. Only these callers are skipped while a pause is
+ * active; every other caller (merge, verdict recording, tracker writes,
+ * agents) is essential and never paused.
  */
 export const NON_ESSENTIAL_GITHUB_CALLERS: ReadonlySet<GitHubQuotaCaller> = new Set<GitHubQuotaCaller>([
   "pipeline-membership",
@@ -42,6 +54,8 @@ export const NON_ESSENTIAL_GITHUB_CALLERS: ReadonlySet<GitHubQuotaCaller> = new 
   "ci-repair",
   "issue-poller",
   "close-out",
+  "github-state",
+  "ui",
 ])
 
 /**

@@ -11,7 +11,6 @@
  * - Instant serve from cache (sub-100ms dashboard loads)
  */
 
-import { Octokit } from '@octokit/rest';
 import { Effect } from 'effect';
 import { existsSync } from 'fs';
 import { stat } from 'fs/promises';
@@ -29,6 +28,8 @@ import { findPlan, readWorkspacePlan } from '../../../lib/xbrief/io.js';
 import type { XBriefDocument } from '../../../lib/xbrief/types.js';
 import { loadConfigSync } from '../../../lib/config-yaml.js';
 import { withGitHubCaller } from '../../../lib/github-quota/caller-context.js';
+import type { Octokit } from '@octokit/rest';
+import { createMeteredOctokit } from '../../../lib/github-quota/octokit-meter.js';
 import { patRestPauseDelayMs, recordOctokitFailure, recordOctokitPage } from '../../../lib/github-quota/rest-meter.js';
 import { displayStatusForCanonical, getCanonicalStatus, mapRallyStateToCanonical, shouldRefreshPlanningStateForIssue } from './issue-status-mapping.js';
 export { displayStatusForCanonical, getCanonicalStatus, shouldRefreshPlanningStateForIssue } from './issue-status-mapping.js';
@@ -1064,7 +1065,8 @@ export class IssueDataService {
     }
 
     const allIssues: any[] = [];
-    const octokit = new Octokit({ auth: config.token });
+    // PAN-6698: a null caller registers no request hooks; this poller meters each page itself below.
+    const octokit = createMeteredOctokit({ auth: config.token }, null);
 
     for (const { owner, repo, prefix } of config.repos) {
       try {

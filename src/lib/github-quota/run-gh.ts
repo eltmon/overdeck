@@ -23,7 +23,7 @@
 
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import type { GitHubQuotaBucket, GitHubQuotaCaller } from '@overdeck/contracts';
+import type { GitHubQuotaBucket, GitHubQuotaCaller, GitHubQuotaPool } from '@overdeck/contracts';
 import { currentGitHubCaller } from './caller-context.js';
 import { classifyGitHubRefusal } from './classify.js';
 import { familyForGhArgs, ghApiEndpoint, opForGhArgs } from './family.js';
@@ -40,6 +40,8 @@ export interface GhExecOptions {
   cwd?: string;
   timeout: number;
   maxBuffer: number;
+  /** Extra environment, merged over `process.env` by the default exec. */
+  env?: Record<string, string | undefined>;
 }
 
 /** The injectable exec seam; the default is async `execFile('gh', args)`. */
@@ -48,8 +50,18 @@ export type GhExecFn = (args: string[], options: GhExecOptions) => Promise<{ std
 export interface RunGhOptions {
   caller?: GitHubQuotaCaller;
   cwd?: string;
+  /** Milliseconds before the exec is killed; default 30 s. `0` means no limit. */
   timeout?: number;
   maxBuffer?: number;
+  /**
+   * PAN-6698: extra environment for this exec, merged over `process.env`.
+   * Setting `GH_TOKEN` here makes `gh` act as that token, so the call spends
+   * that identity's limit: name it with `pool` (default `app`, the only token
+   * Overdeck hands to `gh` this way).
+   */
+  env?: Record<string, string | undefined>;
+  /** PAN-6698: the pool this exec spends; default `user`, or `app` when `env.GH_TOKEN` is set. */
+  pool?: GitHubQuotaPool;
   exec?: GhExecFn;
   /** Extra ledger fields read from a successful stdout (e.g. GraphQL `rateLimit`). */
   onSuccess?: (stdout: string) => Partial<LedgerEntry>;
@@ -61,10 +73,11 @@ export interface RunGhOptions {
  * shell is not counted twice.
  */
 function defaultExec(args: string[], options: GhExecOptions): Promise<{ stdout: string }> {
+  const { env, ...rest } = options;
   return execFileAsync('gh', args, {
     encoding: 'utf-8',
-    ...options,
-    env: { ...process.env, OVERDECK_GH_METERED: '1' },
+    ...rest,
+    env: { ...process.env, ...env, OVERDECK_GH_METERED: '1' },
   });
 }
 
@@ -96,13 +109,14 @@ interface GhExecFailure {
 export async function runGh(args: string[], opts: RunGhOptions = {}): Promise<{ stdout: string }> {
   const caller = opts.caller ?? currentGitHubCaller() ?? 'other';
   const { bucket, estimated } = classifyGhInvocation(args);
+  const pool: GitHubQuotaPool = opts.pool ?? (opts.env?.GH_TOKEN ? 'app' : 'user');
   // PAN-6698 FR-1: every line names the endpoint family and the operation.
   const family = familyForGhArgs(args);
   const op = opForGhArgs(args);
-  assertGitHubCallAllowed(caller, 'user', bucket, Date.now(), family);
+  assertGitHubCallAllowed(caller, pool, bucket, Date.now(), family);
 
   const exec = opts.exec ?? defaultExec;
-  const base: LedgerEntryInput = { kind: 'call', caller, pool: 'user', bucket, cost: 1, estimated, outcome: 'ok', family, op };
+  const base: LedgerEntryInput = { kind: 'call', caller, pool, bucket, cost: 1, estimated, outcome: 'ok', family, op };
 
   let result: { stdout: string };
   try {
@@ -110,6 +124,7 @@ export async function runGh(args: string[], opts: RunGhOptions = {}): Promise<{ 
       ...(opts.cwd ? { cwd: opts.cwd } : {}),
       timeout: opts.timeout ?? DEFAULT_TIMEOUT_MS,
       maxBuffer: opts.maxBuffer ?? DEFAULT_MAX_BUFFER,
+      ...(opts.env ? { env: opts.env } : {}),
     });
   } catch (error) {
     // Classify on stderr, not on the exec message: the message repeats the
@@ -122,7 +137,7 @@ export async function runGh(args: string[], opts: RunGhOptions = {}): Promise<{ 
       // `gh` prints the HTTP status in stderr; it is the only response fact an exec exposes.
       const status = typeof stderr === 'string' ? /\bHTTP (\d{3})\b/.exec(stderr)?.[1] : undefined;
       const pause = await recordGitHubRefusal({
-        pool: 'user', bucket, caller, refusal,
+        pool, bucket, caller, refusal,
         ledger: { family, op, ...(status === undefined ? {} : { status: Number(status) }) },
       });
       throw new GitHubRateLimitedError(pause, { cause: error });
@@ -149,6 +164,6 @@ export async function runGh(args: string[], opts: RunGhOptions = {}): Promise<{ 
       // NFR-2: a metering parse failure never fails the call.
     }
   }
-  queueLedgerEntry({ ...base, cost, ...extra, kind: 'call', caller, pool: 'user', bucket, outcome: 'ok' });
+  queueLedgerEntry({ ...base, cost, ...extra, kind: 'call', caller, pool, bucket, outcome: 'ok' });
   return result;
 }

@@ -1,0 +1,84 @@
+/**
+ * PAN-6698: the metered Octokit door (pool `pat`).
+ *
+ * `createMeteredOctokit(options, caller)` builds an `Octokit` whose every
+ * request passes the pause gate first and writes one ledger line after: the
+ * caller, the endpoint family and op from the route, the HTTP status and the
+ * `x-ratelimit-*` headers. A 403/429 rate-limit refusal records a pause
+ * through `recordGitHubRefusal`. The request's own result or error reaches
+ * the caller unchanged.
+ *
+ * A `null` caller registers no hooks: the issue poller meters each page
+ * itself (`recordOctokitPage`), and hooks on its instance would count every
+ * request twice.
+ */
+
+import { Octokit } from '@octokit/rest';
+import type { GitHubQuotaCaller } from '@overdeck/contracts';
+import { familyForRestPath } from './family.js';
+import { assertGitHubCallAllowed } from './pause-gate.js';
+import { recordRestResponse } from './rest-meter.js';
+
+type OctokitOptions = ConstructorParameters<typeof Octokit>[0];
+
+interface RequestShape {
+  method?: unknown;
+  url?: unknown;
+}
+
+function routeOf(request: unknown): { path: string; method: string } {
+  const { method, url } = (request ?? {}) as RequestShape;
+  return {
+    path: typeof url === 'string' ? url : '',
+    method: typeof method === 'string' ? method : 'GET',
+  };
+}
+
+function toHeaders(raw: unknown): Headers {
+  const headers = new Headers();
+  if (raw && typeof raw === 'object') {
+    for (const [name, value] of Object.entries(raw as Record<string, unknown>)) {
+      if (typeof value === 'string' || typeof value === 'number') headers.set(name, String(value));
+    }
+  }
+  return headers;
+}
+
+/** An `Octokit` whose requests are gated and metered as `caller` in the PAT pool. */
+export function createMeteredOctokit(options: OctokitOptions, caller: GitHubQuotaCaller | null): Octokit {
+  const octokit = new Octokit(options);
+  if (caller === null) return octokit;
+
+  octokit.hook.before('request', (request) => {
+    const { path } = routeOf(request);
+    assertGitHubCallAllowed(caller, 'pat', 'rest', Date.now(), familyForRestPath(path));
+  });
+
+  octokit.hook.after('request', async (response, request) => {
+    const { path, method } = routeOf(request);
+    const { status, headers } = response as { status: number; headers?: unknown };
+    await recordRestResponse({
+      caller, pool: 'pat', path, method,
+      response: { ok: true, status, headers: toHeaders(headers) },
+    });
+  });
+
+  octokit.hook.error('request', async (error, request) => {
+    const { path, method } = routeOf(request);
+    const { status, message, response } = (error ?? {}) as {
+      status?: unknown; message?: unknown; response?: { headers?: unknown };
+    };
+    // Octokit reports a failure GitHub never answered (DNS, socket, abort) as
+    // status 500 with no `response`: nothing was spent, so nothing is recorded.
+    if (typeof status === 'number' && response !== undefined) {
+      await recordRestResponse({
+        caller, pool: 'pat', path, method,
+        response: { ok: false, status, headers: toHeaders(response.headers) },
+        errorText: typeof message === 'string' ? message : undefined,
+      });
+    }
+    throw error;
+  });
+
+  return octokit;
+}
