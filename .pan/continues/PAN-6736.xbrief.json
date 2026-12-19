@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6736",
   "created": "2026-12-19T00:40:36.939Z",
-  "updated": "2026-12-19T13:55:41.396Z",
+  "updated": "2026-12-19T14:06:06.521Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -58,5 +58,12 @@
       "timestamp": "2026-12-19T13:55:41Z",
       "markdownBody": "VERIFICATION FAILED for PAN-6736 (attempt 1/3):\n\nFailed check: incomplete-plan-items\n\nChecklist completion check FAILED — 0 incomplete item(s) remain:\n\n  The required xBRIEF checklist is missing or unreadable; return the issue to planning before completion.\n\nGive every listed id its own `Item: <id>` body line on a pushed commit, then close them all in one call: `pan task done PAN-6736 `. Then resubmit the review request."
     }
-  ]
+  ],
+  "items": {
+    "shared-control": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6736",
+      "claimedAt": "2026-12-19T14:06:06.520Z"
+    }
+  }
 }
