@@ -4,17 +4,17 @@
     "created": "2026-12-19T07:58:39Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6759: Flaky e2e: pan-6611-successors.spec.ts:56 times out waiting for the 'Move to main list' PATCH",
-    "updated": "2026-12-19T08:01:19.302Z"
+    "updated": "2026-12-19T08:01:40.432Z"
   },
   "plan": {
     "id": "pan-6759",
     "title": "Flaky e2e: pan-6611-successors.spec.ts:56 times out waiting for the 'Move to main list' PATCH",
-    "status": "proposed",
+    "status": "running",
     "uid": "d9519617-8677-4df9-bdbc-acf9138d3cf4",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-19T07:58:39Z",
-    "updated": "2026-12-19T08:01:19.302Z",
+    "updated": "2026-12-19T08:01:40.432Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6759",
@@ -262,5 +262,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
