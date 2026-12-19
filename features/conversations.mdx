@@ -1415,6 +1415,13 @@ commit, headed by the commit's short SHA and subject, and once more under
 The selection is part of the window's URL, so you can bookmark it to come back
 to the same comparison later.
 
+When the window cannot load the conversation's turn list, it shows the
+server's reason (for example "Conversation not found") and stops retrying; a
+**Compare…** view still renders, because it reads the two refs directly
+rather than the turn list. A URL built inside a conversation may use
+`$OVERDECK_CONVERSATION` (the `conv-<name>` session id) or the name
+`pan conversations current` prints.
+
 The **ignore whitespace** toggle in the window header hides changes that only
 re-indent or re-space lines, so a reformatted block no longer hides the real
 change. It applies to the diff in every view, and the window remembers it in
