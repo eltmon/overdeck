@@ -48,15 +48,55 @@ describe('runGh (PAN-4264)', () => {
     });
   });
 
-  it('takes the caller from context, else records other', async () => {
+  it('takes the caller from the option, else the context, else the fallback (PAN-6698)', async () => {
     const exec = vi.fn().mockResolvedValue({ stdout: '{}' });
     await withGitHubCaller('ci-repair', () => runGh(['api', 'repos/o/r/actions/runs'], { exec }));
-    await runGh(['api', 'user', '--jq', '.login'], { exec });
+    await withGitHubCaller('ci-repair', () => runGh(['api', 'repos/o/r'], { caller: 'merge', exec }));
+    await withGitHubCaller('close-out', () => runGh(['api', 'repos/o/r'], { fallbackCaller: 'lifecycle', exec }));
+    await runGh(['api', 'user', '--jq', '.login'], { fallbackCaller: 'lifecycle', exec });
     await flushLedgerWrites();
     expect(readLedgerWindow(Date.now()).map((e) => [e.caller, e.bucket, e.estimated])).toEqual([
       ['ci-repair', 'rest', false],
-      ['other', 'rest', false],
+      ['merge', 'rest', false],
+      ['close-out', 'rest', false],
+      ['lifecycle', 'rest', false],
     ]);
+  });
+
+  it('throws under a test runner for a call nobody named, and records other in production (PAN-6698 FR-3)', async () => {
+    const exec = vi.fn().mockResolvedValue({ stdout: '{}' });
+    await expect(runGh(['api', 'user'], { exec })).rejects.toThrow('runGh: no GitHub caller');
+    expect(exec).not.toHaveBeenCalled();
+
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('VITEST', '');
+    try {
+      await runGh(['api', 'user'], { exec });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    await flushLedgerWrites();
+    expect(readLedgerWindow(Date.now()).map((e) => e.caller)).toEqual(['other']);
+  });
+
+  it('records the app pool when the caller hands gh an App token, and the user pool otherwise (PAN-6698)', async () => {
+    const exec = vi.fn().mockResolvedValue({ stdout: '{}' });
+    await runGh(['api', 'repos/o/r/pulls/5/reviews'], { caller: 'review', env: { GH_TOKEN: 'ghs_app' }, exec });
+    await runGh(['api', 'repos/o/r/pulls/5/reviews'], { caller: 'review', env: { OVERDECK_PAN_GIT_OP: '1' }, exec });
+    await runGh(['api', 'repos/o/r/pulls/5/reviews'], { caller: 'review', pool: 'app', exec });
+
+    expect(exec.mock.calls[0]![1]).toMatchObject({ env: { GH_TOKEN: 'ghs_app' } });
+    await flushLedgerWrites();
+    expect(readLedgerWindow(Date.now()).map((e) => e.pool)).toEqual(['app', 'user', 'app']);
+  });
+
+  it('passes killSignal to the exec only when the caller sets one', async () => {
+    const exec = vi.fn().mockResolvedValue({ stdout: '{}' });
+    await runGh(['api', 'repos/o/r/issues/5/comments'], { caller: 'review', timeout: 5_000, killSignal: 'SIGKILL', exec });
+    await runGh(['api', 'repos/o/r/issues/5/comments'], { caller: 'review', timeout: 5_000, exec });
+
+    expect(exec.mock.calls[0]![1]).toEqual({ timeout: 5_000, maxBuffer: 8 * 1024 * 1024, killSignal: 'SIGKILL' });
+    expect(exec.mock.calls[1]![1]).toEqual({ timeout: 5_000, maxBuffer: 8 * 1024 * 1024 });
   });
 
   it('prices a gh pr list call by the GraphQL pages it walked (PAN-4291 AC4)', async () => {
@@ -107,7 +147,7 @@ describe('runGh (PAN-4264)', () => {
     expect(exec).not.toHaveBeenCalled();
 
     await expect(runGh(['api', 'repos/o/r'], { caller: 'pr-sync', exec })).resolves.toEqual({ stdout: '{}' });
-    await expect(runGh(['pr', 'view', '12'], { exec })).resolves.toEqual({ stdout: '{}' });
+    await expect(runGh(['pr', 'view', '12'], { caller: 'merge', exec })).resolves.toEqual({ stdout: '{}' });
     expect(exec).toHaveBeenCalledTimes(2);
   });
 

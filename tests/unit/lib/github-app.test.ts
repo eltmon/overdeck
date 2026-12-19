@@ -789,6 +789,15 @@ describe('App REST quota metering (PAN-4264)', () => {
     });
   });
 
+  it('throws under a test runner for an App call nobody named (PAN-6698 FR-3)', async () => {
+    const { githubApi } = await import('../../../src/lib/github-app.js');
+    fetchMock.mockResolvedValueOnce(tokenResponse());
+
+    await expect(githubApi('/repos/eltmon/overdeck/topics')).rejects.toThrow('beginAppRestCall: no GitHub caller');
+    // Only the token mint reached GitHub.
+    expect(fetchMock.mock.calls.every(([url]) => String(url).includes('/access_tokens'))).toBe(true);
+  });
+
   it('records the caller that named itself instead of the door default (PAN-6698)', async () => {
     const { withGitHubCaller } = await import('../../../src/lib/github-quota/caller-context.js');
     fetchMock

@@ -26,6 +26,17 @@ export function withDefaultGitHubCaller<T>(caller: GitHubQuotaCaller, fn: () => 
   return githubCaller.getStore() === undefined ? githubCaller.run(caller, fn) : fn();
 }
 
+/**
+ * PAN-6698 FR-3: what a door records for a call nobody named. Under a test
+ * runner it throws, so an unlabelled call is fixed where it is made. In
+ * production it records `production` (`other`, or `app-rest` at the App
+ * door), and `pan doctor github-quota` shows it.
+ */
+export function unlabelledGitHubCaller<T extends GitHubQuotaCaller>(door: string, production: T): T {
+  if (process.env.NODE_ENV === 'test' || process.env.VITEST) throw new Error(`${door}: no GitHub caller`);
+  return production;
+}
+
 /** The caller set by the nearest enclosing `withGitHubCaller`, if any. */
 export function currentGitHubCaller(): GitHubQuotaCaller | undefined {
   return githubCaller.getStore();

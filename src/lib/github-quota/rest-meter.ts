@@ -10,7 +10,7 @@
  */
 
 import type { GitHubQuotaCaller, GitHubQuotaFamily, GitHubQuotaPool } from '@overdeck/contracts';
-import { currentGitHubCaller } from './caller-context.js';
+import { currentGitHubCaller, unlabelledGitHubCaller } from './caller-context.js';
 import { classifyGitHubRefusal, type GitHubRefusal } from './classify.js';
 import { familyForRestPath, opForRestPath } from './family.js';
 
@@ -129,12 +129,12 @@ export async function recordRestResponse(input: {
 }
 
 /**
- * App door: resolve the caller (context, else `app-rest`) and check the pause
- * gate before the request. A non-essential caller throws
+ * App door: resolve the caller (context; with none it records `app-rest`, or
+ * throws under a test runner) and check the pause gate before the request. A non-essential caller throws
  * `GitHubQuotaPausedError` while `app:rest` is paused.
  */
 export function beginAppRestCall(path: string, method?: string): AppRestCall {
-  const caller = currentGitHubCaller() ?? 'app-rest';
+  const caller = currentGitHubCaller() ?? unlabelledGitHubCaller('beginAppRestCall', 'app-rest');
   assertGitHubCallAllowed(caller, 'app', 'rest', Date.now(), familyForRestPath(path));
   // GitHub does not count `/rate_limit` against the limit it reports.
   return { caller, cost: path.split('?')[0] === '/rate_limit' ? 0 : 1, path, ...(method ? { method } : {}) };

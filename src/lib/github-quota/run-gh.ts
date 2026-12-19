@@ -5,8 +5,8 @@
  * `execFile('gh', …)` directly. One call:
  *
  *   1. resolves the caller (`opts.caller`, else the `withGitHubCaller` context,
- *      else `opts.fallbackCaller`, else `other`) and the bucket the subcommand
- *      spends;
+ *      else `opts.fallbackCaller`; with none it records `other`, or throws
+ *      under a test runner) and the bucket the subcommand spends;
  *   2. checks the pause gate, so a non-essential caller skips GitHub while its
  *      user-pool bucket is paused (throws `GitHubQuotaPausedError`);
  *   3. execs `gh` asynchronously;
@@ -25,7 +25,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { GitHubQuotaBucket, GitHubQuotaCaller, GitHubQuotaPool } from '@overdeck/contracts';
-import { currentGitHubCaller } from './caller-context.js';
+import { currentGitHubCaller, unlabelledGitHubCaller } from './caller-context.js';
 import { classifyGitHubRefusal } from './classify.js';
 import { familyForGhArgs, ghApiEndpoint, opForGhArgs } from './family.js';
 import { priceGhListCall } from './gh-cost.js';
@@ -115,7 +115,7 @@ interface GhExecFailure {
 
 /** Exec `gh` through the quota meter and pause gate. */
 export async function runGh(args: string[], opts: RunGhOptions = {}): Promise<{ stdout: string }> {
-  const caller = opts.caller ?? currentGitHubCaller() ?? opts.fallbackCaller ?? 'other';
+  const caller = opts.caller ?? currentGitHubCaller() ?? opts.fallbackCaller ?? unlabelledGitHubCaller('runGh', 'other');
   const { bucket, estimated } = classifyGhInvocation(args);
   const pool: GitHubQuotaPool = opts.pool ?? (opts.env?.GH_TOKEN ? 'app' : 'user');
   // PAN-6698 FR-1: every line names the endpoint family and the operation.
