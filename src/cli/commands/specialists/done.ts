@@ -619,6 +619,7 @@ export async function doneCommand(
             source: 'specialists-done-timeout',
             ...(options.runId ? { runId: options.runId } : {}),
           },
+          options.runId ? { id: `review-feedback-timeout:${normalizedIssueId}:${options.runId}` } : {},
         );
       }
       recordFeedbackUndelivered(workspacePath, {
@@ -675,6 +676,7 @@ export async function doneCommand(
           normalizedIssueId,
           `UAT failure feedback delivery exceeded the ${err.timeoutMs}ms advisory deadline; the verdict is on ${artifact.url} and the work agent may not have been told.`,
           { specialist: 'uat-agent', retryable: true, source: 'specialists-done-timeout' },
+          uatAnchor ? { id: `uat-feedback-timeout:${normalizedIssueId}:${uatAnchor}` } : {},
         );
       }
       console.warn(chalk.yellow(`Could not deliver UAT failure feedback: ${message}`));

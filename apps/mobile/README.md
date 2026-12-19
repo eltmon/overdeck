@@ -18,8 +18,8 @@ Design: [PAN-4837 PRD](../../.pan/drafts/PAN-4837.md) (this app) and the epic
 | `src/native/` | The `OverdeckKeys` plugin bridge (`keys.ts`), its `localStorage` stand-in for a desktop browser (`keys-web.ts`), push registration (`push.ts`), the `OverdeckLiveActivity` bridge (`liveActivity.ts`, PAN-4839), the `OverdeckAppearance` bridge (`appearance.ts`, PAN-5041), and the `OverdeckLocalPreview` bridge (`localPreview.ts`, PAN-6051). |
 | `android/` | The Capacitor Android project. App code is in `app/src/main/java/ai/overdeck/app/` (`OverdeckKeysPlugin`, `SecureStore`, `OverdeckAppearancePlugin`, and the push path: `OverdeckMessagingService`, `PushHandler`, `PushNotice`, `PushNotifier`, `SealedBox`, `OverdeckPushPlugin`) and Open on this device (`OverdeckLocalPreviewPlugin`, `LocalPreviewSocksListener`, `LocalPreviewView`; `res/xml/network_security_config.xml` allows plain HTTP to the stand-in host `ovdk.test` only; PAN-6051). |
 | `ios/` | The Capacitor iOS project (Swift Package Manager). App code is in `ios/App/App/` (`OverdeckKeysPlugin.swift`, `OverdeckLiveActivityPlugin.swift`, `OverdeckAppearancePlugin.swift`, `MainViewController.swift`, `App.entitlements`) and Open on this device (`OverdeckLocalPreviewPlugin.swift`, `LocalPreviewSocksListener.swift`, `LocalPreviewViewController.swift`; an App Transport Security exception for `ovdk.test` in `Info.plist`; PAN-6051). |
-| `ios/OverdeckPush/` | A local Swift package used by the app and the extension: it opens the sealed push payload (swift-sodium), rewrites the notification content, and holds the Keychain code (`KeychainStore`, `PushKeys`). Tests: `swift test` on the rig. |
-| `ios/App/NotificationService/` | The Notification Service Extension (`ai.overdeck.app.NotificationService`). It decrypts each needs-you notification before iOS shows it. |
+| `ios/OverdeckPush/` | A local Swift package used by the app and the extension: it opens the sealed push payload (swift-sodium), rewrites the notification content, holds the Keychain code (`KeychainStore`, `PushKeys`), and mirrors and applies the phone's notification preferences (`NotificationPrefsStore`, `NotificationFilter`; PAN-6649). Tests: `swift test` on the rig. |
+| `ios/App/NotificationService/` | The Notification Service Extension (`ai.overdeck.app.NotificationService`). It decrypts each needs-you notification before iOS shows it. When `OverdeckNotificationFiltering` is true (a build with Apple's filtering entitlement), it drops notifications this phone paused or muted; off in current builds (PAN-6649). |
 | `ios/App/Shared/` | `OverdeckActivityAttributes.swift`: the Live Activity's two counts, compiled into both the app and the widget extension (PAN-4839). |
 | `ios/App/OverdeckWidgets/` | The widget extension (`ai.overdeck.app.widgets`) that draws the Live Activity on the lock screen and in the Dynamic Island. `ios/scripts/add-widgets-target.rb` adds it to `App.xcodeproj` (already done; run it again only to repair the target). |
 
@@ -101,6 +101,8 @@ address comes from DHCP). The rig needs no bun or Node.
    those counts, and iOS asks once whether to allow Live Activities from Overdeck. Release builds
    ignore the argument.
 4. Run the Swift package tests with `cd ~/overdeck-mobile/apps/mobile/ios/OverdeckPush && swift test`.
+   This also runs `NotificationFilterTests` against `tests/fixtures/phone-push/filter-cases.json`
+   (PAN-6649).
 5. To deliver a test notification, seal one to the logged key on this host:
    `node tests/fixtures/phone-push/seal-apns.mjs --key <hex> --title 'Agent asks: deploy now?' --body 'Test' [--tap-keys] > push.apns`.
    Copy it to the rig, then run `xcrun simctl push $U ai.overdeck.app push.apns`. The app asks for

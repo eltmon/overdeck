@@ -118,6 +118,16 @@ their workspace is (`deleteWorkspace()` cascades workspace-scoped pins and
 nulls `conversations.workspace_id` for that workspace, but never touches
 project-scoped pins for the same project).
 
+**Explorer access (PAN-6653).** A `--target-path` scratch workspace whose
+directory is outside the project's own folder is refused as a writable
+`workspace:` root (D-A4: the project's `workspaces/` dir, not the primary
+checkout, is the only writable scratch location) — and the same applies to a
+project's secondary target (`pan project add-target <key> --path <dir>`,
+backed by `project_targets`). Both still open, read-only, under a
+`target:<projectKey>:<encodeURIComponent(realPath)>` explorer root: `pan open`
+and the `/open` link resolve a path under either one to that root instead of
+answering `outside-projects`. See [Roots and path safety](DASHBOARD-ARCHITECTURE.md#roots-and-path-safety).
+
 ## Creating and managing a workspace from the dashboard (PAN-3330)
 
 PAN-3286 made creation-by-intent a CLI affordance and taught the dashboard to
@@ -318,6 +328,15 @@ If creation stops after registration, the project is registered and the
 repository is on disk. The repair is `pan project finish-setup <key>` or
 `POST /api/projects/:key/finish-setup` — never a second clone, which would
 either duplicate the repository or hit the duplicate guard forever.
+
+**Linked worktrees (PAN-6652).** A project root may be a linked worktree, whose `.git` is a
+`gitdir:` file. `finishProjectSetup` reads the layout with `readGitDirs`
+(`src/lib/git/git-dir-fs.ts`, no child process). It installs no hooks there, because the
+worktree shares the main checkout's hooks dir and the `post-checkout` guard exits early in
+a linked worktree; installing would only change the main checkout. The result carries
+`sharedHooksDir`, which the CLI prints. core.hooksPath is not followed: Overdeck installs
+into `<gitDir>/hooks`, never into a directory a hook manager such as husky owns. The
+`workspaces/` exclude line goes into the common dir's `info/exclude`.
 
 ### Cleanup ownership
 

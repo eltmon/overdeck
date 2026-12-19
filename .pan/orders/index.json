@@ -80,7 +80,13 @@
   {
     "id": "2026-12-16-phone-app-reliability",
     "name": "Phone app reliability",
+    "status": "complete",
+    "updatedAt": "2026-12-19T00:16:23.394Z"
+  },
+  {
+    "id": "2026-12-19-december-intake-dec-17-19",
+    "name": "December intake (Dec 17-19)",
     "status": "ready",
-    "updatedAt": "2026-12-18T14:08:32.562Z"
+    "updatedAt": "2026-12-19T00:25:02.445Z"
   }
 ]

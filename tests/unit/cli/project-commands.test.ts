@@ -224,6 +224,90 @@ describe('pan project add (PAN-3836: resolve-before-create)', () => {
     expect(mockPerformProjectCreate).toHaveBeenCalled();
     expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('✓ Added project'));
   });
+
+  it('prints the shared-hooks notice for a linked worktree (PAN-6652)', async () => {
+    mockResolveProjectCreateIntent.mockResolvedValue({
+      mode: 'existing',
+      key: 'test-proj',
+      name: 'Test Project',
+      path: projectDir,
+      notices: [],
+      findings: [],
+      isGitRepository: true,
+      wouldClone: false,
+      wouldGitInit: false,
+      willCreateMainWorkspace: false,
+      cloneUrl: null,
+      provider: null,
+      repoSlug: null,
+      defaultBranch: null,
+      remoteChecked: false,
+      proposedIssuePrefix: 'TP',
+      parentDir: projectDir,
+      homeDir: '/home/user',
+      gitRoot: null,
+      registeredKeyAtPath: null,
+    });
+
+    mockPerformProjectCreate.mockResolvedValue({
+      key: 'test-proj',
+      name: 'Test Project',
+      path: projectDir,
+      mainWorkspaceId: 'ws-123',
+      seededContextLayer: true,
+      hooksInstalled: 0,
+      sharedHooksDir: '/repo/.git/hooks',
+    });
+
+    await projectAddCommand(projectDir);
+
+    expect(consoleLogSpy).toHaveBeenCalledWith(
+      expect.stringContaining(
+        "Git hooks: not installed. This is a linked worktree; it shares /repo/.git/hooks with its main checkout",
+      ),
+    );
+  });
+
+  it('prints no shared-hooks notice for a main checkout', async () => {
+    mockResolveProjectCreateIntent.mockResolvedValue({
+      mode: 'existing',
+      key: 'test-proj',
+      name: 'Test Project',
+      path: projectDir,
+      notices: [],
+      findings: [],
+      isGitRepository: true,
+      wouldClone: false,
+      wouldGitInit: false,
+      willCreateMainWorkspace: false,
+      cloneUrl: null,
+      provider: null,
+      repoSlug: null,
+      defaultBranch: null,
+      remoteChecked: false,
+      proposedIssuePrefix: 'TP',
+      parentDir: projectDir,
+      homeDir: '/home/user',
+      gitRoot: null,
+      registeredKeyAtPath: null,
+    });
+
+    mockPerformProjectCreate.mockResolvedValue({
+      key: 'test-proj',
+      name: 'Test Project',
+      path: projectDir,
+      mainWorkspaceId: 'ws-123',
+      seededContextLayer: true,
+      hooksInstalled: 1,
+      sharedHooksDir: null,
+    });
+
+    await projectAddCommand(projectDir);
+
+    for (const call of consoleLogSpy.mock.calls) {
+      expect(String(call[0])).not.toContain('Git hooks: not installed');
+    }
+  });
 });
 
 describe('pan project add --tracker jira (PAN-5152)', () => {
@@ -622,6 +706,27 @@ describe('pan project finish-setup (PAN-3836 WI-3)', () => {
     // wrong project.
     expect(mockFinishProjectSetup).toHaveBeenCalledWith(
       expect.objectContaining({ expectedPath: '/somewhere/else' }),
+    );
+  });
+
+  it('prints the shared-hooks notice (PAN-6652)', async () => {
+    mockGetProjectSync.mockReturnValue({ name: 'Widget', path: '/home/user/Projects/widget' });
+    mockFinishProjectSetup.mockResolvedValue({
+      key: 'widget',
+      name: 'Widget',
+      path: '/home/user/Projects/widget',
+      mainWorkspaceId: 'ws-1',
+      seededContextLayer: false,
+      hooksInstalled: 0,
+      sharedHooksDir: '/repo/.git/hooks',
+    });
+
+    await projectFinishSetupCommand('widget');
+
+    expect(consoleLogSpy).toHaveBeenCalledWith(
+      expect.stringContaining(
+        "Git hooks: not installed. This is a linked worktree; it shares /repo/.git/hooks with its main checkout",
+      ),
     );
   });
 });
