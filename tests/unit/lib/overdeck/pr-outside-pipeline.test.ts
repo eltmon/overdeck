@@ -5,6 +5,10 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../../src/lib/pipeline-notifier.js', () => ({ notifyPipeline: vi.fn() }));
+const listIssueConversations = vi.hoisted(() => vi.fn());
+const isAlive = vi.hoisted(() => vi.fn());
+vi.mock('../../../../src/lib/overdeck/conversations.js', () => ({ listIssueConversations }));
+vi.mock('../../../../src/lib/agents/liveness.js', () => ({ isAlive }));
 
 import { appendPipelineEntry } from '../../../../src/lib/cloister/pipeline-journal.js';
 import {
@@ -76,9 +80,20 @@ describe('prOutsidePipelineFix', () => {
   });
 });
 
+describe('prOutsidePipelineFix with a live conversation (PAN-6824)', () => {
+  it('names the conversation and never tells the operator to detach its worktree', () => {
+    const fix = prOutsidePipelineFix({
+      issueId: 'PAN-1', prNumber: 7, projectPath: '/repo', worktreePath: '/home/me/hoff', conversation: '20261219-6193',
+    });
+    expect(fix).toContain('Conversation 20261219-6193 still has PR #7 (feature/pan-1) open in /home/me/hoff');
+    expect(fix).toContain('Do not detach that worktree while the conversation is working');
+    expect(fix).not.toContain('git -C /home/me/hoff');
+  });
+});
+
 describe('readPrOutsidePipeline', () => {
   let projectPath: string;
-  const noRegistry = { registryPath: () => null, remoteMetadata: () => null };
+  const noRegistry = { registryPath: () => null, remoteMetadata: () => null, liveConversation: async () => null };
 
   function makeWorkspace(): string {
     const ws = join(projectPath, 'workspaces', 'feature-pan-1');
@@ -105,6 +120,67 @@ describe('readPrOutsidePipeline', () => {
       worktreePath: '/home/me/hoff',
       fix: prOutsidePipelineFix({ issueId: 'PAN-1', prNumber: 7, projectPath, worktreePath: '/home/me/hoff' }),
     });
+  });
+
+  it('names the live conversation that uses the worktree (PAN-6824)', async () => {
+    const liveConversation = vi.fn(async () => '20261219-6193');
+    const detail = await readPrOutsidePipeline({
+      issueId: 'PAN-1', projectPath, prNumber: 7,
+      listWorktrees: async () => 'worktree /home/me/hoff\nHEAD def\nbranch refs/heads/feature/pan-1\n',
+      deps: { ...noRegistry, liveConversation },
+    });
+    expect(liveConversation).toHaveBeenCalledWith('PAN-1', '/home/me/hoff');
+    expect(detail).toEqual({
+      prNumber: 7,
+      worktreePath: '/home/me/hoff',
+      conversation: '20261219-6193',
+      fix: prOutsidePipelineFix({ issueId: 'PAN-1', prNumber: 7, projectPath, worktreePath: '/home/me/hoff', conversation: '20261219-6193' }),
+    });
+  });
+
+  describe('the default live-conversation lookup (PAN-6824)', () => {
+    const row = (name: string, cwd: string) => ({ name, cwd, tmuxSession: `conv-${name}`, harness: 'claude-code' });
+    const read = () => readPrOutsidePipeline({
+      issueId: 'PAN-1', projectPath, prNumber: 7,
+      listWorktrees: async () => 'worktree /home/me/hoff\nHEAD def\nbranch refs/heads/feature/pan-1\n',
+      deps: { registryPath: () => null, remoteMetadata: () => null },
+    });
+
+    beforeEach(() => {
+      vi.clearAllMocks();
+    });
+
+    it('picks the newest live row in the worktree and ignores rows in other directories', async () => {
+      listIssueConversations.mockReturnValue([
+        row('elsewhere', '/home/me/hoff-2'), row('dead', '/home/me/hoff'), row('live', '/home/me/hoff/src'),
+      ]);
+      isAlive.mockImplementation(async (session: string) => ({ alive: session !== 'conv-dead' }));
+      expect((await read())?.conversation).toBe('live');
+      expect(isAlive).not.toHaveBeenCalledWith('conv-elsewhere', expect.anything());
+    });
+
+    it('keeps the detach fix when no linked conversation is live', async () => {
+      listIssueConversations.mockReturnValue([row('dead', '/home/me/hoff')]);
+      isAlive.mockResolvedValue({ alive: false });
+      const detail = await read();
+      expect(detail?.conversation).toBeUndefined();
+      expect(detail?.fix).toContain('`git -C /home/me/hoff switch --detach`');
+    });
+
+    it('keeps the worktree detail when the conversations read fails', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      listIssueConversations.mockImplementation(() => { throw new Error('db locked'); });
+      expect(await read()).toMatchObject({ prNumber: 7, worktreePath: '/home/me/hoff' });
+      warn.mockRestore();
+    });
+  });
+
+  it('does not look for a conversation when no worktree holds the branch', async () => {
+    const liveConversation = vi.fn(async () => '20261219-6193');
+    await readPrOutsidePipeline({
+      issueId: 'PAN-1', projectPath, prNumber: 7, listWorktrees: async () => '', deps: { ...noRegistry, liveConversation },
+    });
+    expect(liveConversation).not.toHaveBeenCalled();
   });
 
   it('returns the journaled fix when the workspace journal ends with workspace.adoption-failed', async () => {

@@ -15,7 +15,7 @@
  * derived-state loader and the adoption core can both import it.
  */
 import { existsSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 
 import type { DerivedPrOutsidePipeline } from '@overdeck/contracts';
 
@@ -29,6 +29,8 @@ export interface PipelineWorkspaceDeps {
   readonly registryPath?: (issueId: string) => string | null;
   /** Non-null when the issue's workspace is remote. Default: `loadWorkspaceMetadata(ID)` with `location: 'remote'`. */
   readonly remoteMetadata?: (issueId: string) => { vmName?: string } | null;
+  /** The live conversation working in a worktree, or null. Default: `liveWorktreeConversation`. */
+  readonly liveConversation?: (issueId: string, worktreePath: string) => Promise<string | null>;
 }
 
 /** The canonical pipeline branch for an issue. */
@@ -66,9 +68,14 @@ export function prOutsidePipelineFix(input: {
   prNumber: number;
   projectPath: string;
   worktreePath?: string;
+  conversation?: string;
 }): string {
   const id = input.issueId.toUpperCase();
   const branch = pipelineBranchFor(input.issueId);
+  if (input.worktreePath && input.conversation) {
+    // PAN-6824: detaching the worktree under a live session strands its next commits.
+    return `Conversation ${input.conversation} still has PR #${input.prNumber} (${branch}) open in ${input.worktreePath}, so nothing has verified or reviewed it. Do not detach that worktree while the conversation is working. When its work is finished, ask it to push its commits, run \`git switch --detach\` there, then \`pan review request ${id}\`.`;
+  }
   if (input.worktreePath) {
     // PAN-4785: detaching releases the branch and keeps the worktree and its files.
     return `PR #${input.prNumber} (${branch}) is checked out in ${input.worktreePath}, so Overdeck cannot create the pipeline workspace and nothing has verified or reviewed it. Push any unpushed commits on ${branch}, run \`git -C ${input.worktreePath} switch --detach\` (the branch and the worktree stay), then \`pan review request ${id}\`.`;
@@ -112,6 +119,32 @@ export function pipelineWorkspacePath(
 }
 
 /**
+ * PAN-6824: the newest live conversation linked to the issue that runs in
+ * `worktreePath`, or null. A failed read answers null, so the caller keeps the
+ * plain fix. Lazy imports keep this module light (see the header).
+ */
+async function liveWorktreeConversation(issueId: string, worktreePath: string): Promise<string | null> {
+  try {
+    const [{ listIssueConversations }, { isAlive }] = await Promise.all([
+      import('./conversations.js'),
+      import('../agents/liveness.js'),
+    ]);
+    const root = resolve(worktreePath);
+    for (const conversation of listIssueConversations(issueId)) {
+      const cwd = resolve(conversation.cwd);
+      if (cwd !== root && !cwd.startsWith(root + sep)) continue;
+      // A conversation has no agent state, so the probe takes its harness from the row (PAN-3879).
+      const harness = conversation.harness ?? 'claude-code';
+      const session = conversation.tmuxSession || `conv-${conversation.name}`;
+      if ((await isAlive(session, { readHarness: () => harness })).alive) return conversation.name;
+    }
+  } catch (err) {
+    console.warn(`[pr-outside-pipeline] Could not check conversations for ${issueId}: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  return null;
+}
+
+/**
  * The derived detail for one issue, or undefined. `listWorktrees` is called lazily
  * (only when the attention qualifies) and is memoized by the caller per loader run.
  */
@@ -137,11 +170,11 @@ export async function readPrOutsidePipeline(input: {
       pipelineBranchFor(issueId),
       join(projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`),
     );
-    return {
-      prNumber,
-      fix: prOutsidePipelineFix({ issueId, prNumber, projectPath, ...(worktreePath ? { worktreePath } : {}) }),
-      ...(worktreePath ? { worktreePath } : {}),
-    };
+    const conversation = worktreePath
+      ? await (input.deps?.liveConversation ?? liveWorktreeConversation)(issueId, worktreePath)
+      : null;
+    const where = { ...(worktreePath ? { worktreePath } : {}), ...(conversation ? { conversation } : {}) };
+    return { prNumber, fix: prOutsidePipelineFix({ issueId, prNumber, projectPath, ...where }), ...where };
   } catch {
     return { prNumber, fix: prOutsidePipelineFix({ issueId, prNumber, projectPath }) };
   }

@@ -3880,6 +3880,12 @@ Command Deck groups the attention into Needs you with the subline
 whose tooltip is the fix. `pan show <id>` prints the fix on a `fix` line, and
 `--json` carries `prOutsidePipeline`.
 
+When a live conversation linked to the issue runs in the worktree that holds
+the branch, `prOutsidePipeline.conversation` names it (PAN-6824). The fix then
+says to let that conversation finish, push, detach and request the review. It
+does not give the `git -C <worktree> switch --detach` command, because
+detaching a worktree under a live session strands its next commits.
+
 On the Pipeline page, a review-lane row with an outside PR reads `PR OUTSIDE
 PIPELINE`; with no agent, the issue drawer's Conversation tab shows the fix
 (PAN-5934). A draft PR never qualifies for `pr-outside-pipeline`: widening it

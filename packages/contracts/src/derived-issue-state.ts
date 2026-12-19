@@ -95,6 +95,8 @@ export const DerivedPrOutsidePipeline = Schema.Struct({
   fix: Schema.String,
   /** The other worktree that has the branch checked out, when that is the reason. */
   worktreePath: Schema.optional(Schema.String),
+  /** PAN-6824: the live conversation linked to the issue that uses `worktreePath`. */
+  conversation: Schema.optional(Schema.String),
 })
 export type DerivedPrOutsidePipeline = typeof DerivedPrOutsidePipeline.Type
 
