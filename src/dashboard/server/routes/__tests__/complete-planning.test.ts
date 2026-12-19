@@ -626,6 +626,22 @@ describe('completePlanningArtifacts', () => {
     expect(resolveCompletePlanningTerminalStatus(true, result)).toBe('failure');
   });
 
+  // PAN-5983: another start holds the route's in-flight claim. It may still fail
+  // (a remote start that times out), so the hand-off is retried, not failed.
+  it('defers an AGENT_START_IN_FLIGHT refusal so deacon-lite retries it', async () => {
+    const result = await completePlanningAutoSpawn({
+      issueId: 'PAN-5983',
+      autoSpawn: true,
+      dashboardOrigin: 'http://127.0.0.1:3011',
+      fetchImpl: async () => new Response(JSON.stringify({
+        error: 'Agent agent-pan-5983 is already starting or running.',
+        code: 'AGENT_START_IN_FLIGHT',
+      }), { status: 409 }),
+    });
+
+    expect(result).toMatchObject({ workAgentSpawned: false, workAgentSkipReason: 'guardrails', workAgentDeferred: true });
+  });
+
   // PAN-4155: only a response carrying a guardrail decision is deferred. The
   // start gate and the dirty-tree guard also answer 409, and waiting does not
   // fix either, so they stay failures.

@@ -3185,7 +3185,8 @@ Auto-resume is intentionally suppressible:
   acknowledgement, so a hand-off deferred at 10/10 was refused again at 8/10
   until it gave up. Only a refusal whose response carries a guardrail decision is
   deferred; the start gate and the dirty-tree guard also answer 409 and stay
-  failures. The retried spawn still runs on the operator's `pan start --model`
+  failures. An `AGENT_START_IN_FLIGHT` 409 is deferred too: another start holds
+  the in-flight claim and may still fail (PAN-5983). The retried spawn still runs on the operator's `pan start --model`
   from planning time (PAN-3022): the model lives in the auto-start consent
   record the retry spends, not on the deferred request itself. A deferral
   recorded while the Deacon is frozen (`deacon.globally_paused`, the dashboard

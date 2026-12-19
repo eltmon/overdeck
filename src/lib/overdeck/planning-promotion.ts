@@ -394,7 +394,8 @@ export async function completePlanningAutoSpawn(options: {
       workAgentHttpStatus: response.status,
       // PAN-6320: a live pane with no running record can clear by waiting, so
       // deacon-lite retries it after this response is sent, like a guardrail.
-      ...((skipReason === 'guardrails' && (body['guardrails'] || body['diskLow'] === true))
+      // PAN-5983: so can another start that holds the in-flight claim and may still fail.
+      ...((skipReason === 'guardrails' && (body['guardrails'] || body['diskLow'] === true || body['code'] === 'AGENT_START_IN_FLIGHT'))
         || skipReason === 'stack-unhealthy'
         || classifyStartGateRefusal(response.status, body) === 'live-pane' ? { workAgentDeferred: true } : {}),
     };
