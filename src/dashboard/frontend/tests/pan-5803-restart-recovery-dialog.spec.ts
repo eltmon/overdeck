@@ -134,9 +134,6 @@ test.describe('PAN-5803 restart-recovery dialog', () => {
     await page.goto(`${dashboard!.baseUrl}/activity`);
     const dialog = page.getByRole('dialog', { name: 'Resume what was running before the restart?' });
     const activityFeed = page.getByTestId('activity-feed-tab');
-    const needsTab = activityFeed.getByRole('tab', { name: /Needs you/ });
-    await expect(needsTab).toBeVisible({ timeout: 30_000 });
-    await needsTab.click();
     const card = activityFeed.getByTestId('backend-restart-card');
     await expect(card).toBeVisible({ timeout: 30_000 });
     await expect(card).toContainText('Unclean restart');

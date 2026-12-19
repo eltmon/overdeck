@@ -474,18 +474,21 @@ describe('seedRecentActivity', () => {
     expect(ids(useDashboardStore.getState().diagnosticActivity)).toEqual(['old', 'phase'])
   })
 
-  it('seedActivityFeed replaces the rows but keeps one patched after the response was read', () => {
-    const row = (key: string, at: string, summary: string) => ({ kind: 'issue', key, at, summary }) as never
+  it('seedActivityFeed replaces the rows but keeps every change made while the request was in flight', () => {
+    const row = (key: string, summary: string) => ({ kind: 'issue', key, at: '2026-06-11T20:00:00.000Z', summary }) as never
+    const patch = (key: string, value: unknown) =>
+      useDashboardStore.getState().applyEvent(makeEvent('activity.feed_row', 1, { key, row: value }))
     useDashboardStore.setState({
-      activityFeedByKey: {
-        'issue:PAN-1': row('issue:PAN-1', '2026-06-11T20:05:00.000Z', 'live'),
-        'issue:PAN-2': row('issue:PAN-2', '2026-06-11T20:00:00.000Z', 'gone'),
-      },
+      activityFeedByKey: { same: row('same', 'old'), changed: row('changed', 'old'), left: row('left', 'old'), gone: row('gone', 'old') },
     })
-    useDashboardStore.getState().seedActivityFeed([row('issue:PAN-1', '2026-06-11T20:00:00.000Z', 'fetched')])
-    expect(useDashboardStore.getState().activityFeedByKey).toEqual({
-      'issue:PAN-1': expect.objectContaining({ summary: 'live' }),
-    })
+    const before = useDashboardStore.getState().activityFeedByKey
+    patch('changed', row('changed', 'live'))
+    patch('left', null)
+    patch('appeared', row('appeared', 'live'))
+    useDashboardStore.getState().seedActivityFeed([row('same', 'fetched'), row('changed', 'fetched'), row('left', 'fetched')], before)
+    const rows = useDashboardStore.getState().activityFeedByKey as Record<string, { summary: string }>
+    expect(Object.fromEntries(Object.entries(rows).map(([key, value]) => [key, value.summary])))
+      .toEqual({ same: 'fetched', changed: 'live', appeared: 'live' })
   })
 })
 

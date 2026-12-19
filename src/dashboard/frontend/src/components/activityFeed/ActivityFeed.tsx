@@ -40,11 +40,12 @@ type TimedRow = { readonly key: string; readonly at: string } & (
 
 /** EventRouter loads the feed with the snapshot; this covers a page whose live connection is down. */
 async function loadFeed(signal: AbortSignal): Promise<true> {
+  const before = useDashboardStore.getState().activityFeedByKey;
   const res = await fetchWithTimeout('/api/activity/feed', { signal });
   if (!res.ok) throw new Error(`activity feed fetch failed: ${res.status}`);
   const body = (await res.json()) as Partial<ActivityFeedResponse> | null;
   if (!Array.isArray(body?.rows)) throw new Error('activity feed fetch: malformed body');
-  useDashboardStore.getState().seedActivityFeed(body.rows);
+  useDashboardStore.getState().seedActivityFeed(body.rows, before);
   return true;
 }
 

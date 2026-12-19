@@ -140,6 +140,7 @@ src/components/Stage/panes/browser/passwords/__tests__/BrowserPasswordSavePrompt
 src/components/Stage/panes/browser/passwords/__tests__/SystemPasswordDialog.test.tsx
 src/components/__tests__/ActivityFeedTab.test.tsx
 src/components/activityFeed/__tests__/ActivityFeed.test.tsx
+src/components/activityFeed/__tests__/ActivityFeed.unknownShape.test.tsx
 src/components/activityFeed/__tests__/feedText.test.ts
 src/components/activityFeed/__tests__/needsYou.test.ts
 src/components/arch-map/__tests__/ArchMapBoxPanel.test.tsx

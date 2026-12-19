@@ -313,6 +313,8 @@ interface IssueState {
   /** `agent.created` is re-emitted at every dashboard restart with the same startedAt. */
   workAgentStartedAt: string | null
   planningStartedAt: string | null
+  /** The next `issue.statusChanged` is the one finishing the plan reports, not a reset. */
+  planJustFinished: boolean
   questions: Map<string, { question: string; at: string }>
   escalation: { text: string; at: string } | null
   alerts: Map<string, Alert>
@@ -370,6 +372,7 @@ function moveTo(state: IssueState, stage: FeedStage, summary: string, at: string
 
 function applyJournal(state: IssueState, entry: JournalEntry): boolean {
   const { type, at, data } = entry
+  if (type === "planning.finalized") state.planJustFinished = true
   if (isDone(state) && IGNORED_WHEN_DONE.has(type)) return false
 
   const pr = typeof data.prNumber === "number" ? data.prNumber : prNumberIn(str(data.note) ?? str(data.reason))
@@ -504,6 +507,7 @@ export function createActivityFeedFold(options: ActivityFeedFoldOptions = {}): A
       prNumber: null,
       workAgentStartedAt: null,
       planningStartedAt: null,
+      planJustFinished: false,
       questions: new Map(),
       escalation: null,
       alerts: new Map(),
@@ -608,6 +612,17 @@ export function createActivityFeedFold(options: ActivityFeedFoldOptions = {}): A
     return key
   }
 
+  /** The operator started the issue over: nothing about the old attempt is pending or current. */
+  const reset = (issueId: string, at: string): boolean => {
+    const state = issues.get(issueId)
+    if (!state) return false
+    const shown = issueRow(state) !== null
+    state.questions.clear()
+    state.alerts.clear()
+    Object.assign(state, { stage: null, summary: "", at, trail: [], prNumber: null, planningStartedAt: null, escalation: null })
+    return shown
+  }
+
   const applyStage = (event: FeedSourceEvent, issueId: string): boolean => {
     switch (event.type) {
       case "planning.started": {
@@ -616,9 +631,16 @@ export function createActivityFeedFold(options: ActivityFeedFoldOptions = {}): A
         return moveTo(state, "planning", "Planning started.", event.timestamp)
       }
       case "issue.statusChanged": {
-        if (rec(event.payload).canonicalStatus !== "done") return false
+        const { canonicalStatus, status } = rec(event.payload)
+        const known = issues.get(issueId)
+        const finishedPlan = status === "Planned" || known?.planJustFinished === true
+        if (known) known.planJustFinished = false
+        // Finishing a plan also reports `todo`, under the tracker's own name for it; any other is a reset or an abort.
+        if (canonicalStatus === "todo") return !finishedPlan && reset(issueId, event.timestamp)
+        if (canonicalStatus !== "done" && canonicalStatus !== "canceled") return false
         const state = stateFor(issueId)
         state.questions.clear()
+        if (canonicalStatus === "canceled") return moveTo(state, "closed", "Canceled.", event.timestamp)
         const merged = state.trail.some((step) => step.stage === "merged")
         const summary = merged ? `${state.prNumber === null ? "The PR" : prName(state)} merged and the issue is closed.` : "Closed."
         return moveTo(state, "closed", summary, event.timestamp)
@@ -637,7 +659,7 @@ export function createActivityFeedFold(options: ActivityFeedFoldOptions = {}): A
         const cleared = refusals.length > 0
         if (!BEFORE_WORK.has(state.stage)) return cleared
         if (state.planningStartedAt !== null && startedAt < state.planningStartedAt) return cleared
-        if (state.stage === "could-not-start" && startedAt < state.at) return cleared
+        if ((state.stage === "could-not-start" || state.stage === null) && startedAt < state.at) return cleared
         return moveTo(state, "working", "Work agent started.", startedAt)
       }
       case "pipeline.journal": {
@@ -866,8 +888,9 @@ export function buildIssueTimeline(
     const moved = changed && issue !== null && issue.trail !== trail
     if (issue) trail = issue.trail
     const entry = event.type === "pipeline.journal" ? journalEntry(event) : null
+    const wasReset = changed && issue === null && event.type === "issue.statusChanged"
     // A non-journal fact that moved nothing (a resume re-emit, a label change) is not history.
-    if (!moved && !entry) continue
+    if (!moved && !entry && !wasReset) continue
     const at = entry?.at ?? (event.type === "agent.created" ? (workAgentStart(event, id) ?? event.timestamp) : event.timestamp)
     const key = `fact:${index}`
     items.set(key, {
@@ -875,7 +898,7 @@ export function buildIssueTimeline(
       at,
       kind: "stage",
       stage: moved ? (trail[trail.length - 1]?.stage ?? null) : null,
-      text: changed && issue ? issue.summary : journalText(entry?.type ?? event.type),
+      text: wasReset ? "The issue was reset." : changed && issue ? issue.summary : journalText(entry?.type ?? event.type),
       details: entry ? (str(entry.data.error) ?? str(entry.data.reason) ?? str(entry.data.note) ?? str(entry.data.answer) ?? str(entry.data.summary)) : null,
       level: "info",
       source: entry?.source ?? null,

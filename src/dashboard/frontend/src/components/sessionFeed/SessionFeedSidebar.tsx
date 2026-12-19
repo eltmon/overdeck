@@ -1,5 +1,6 @@
 import { History, X } from 'lucide-react';
 import { ActivityFeed } from '../activityFeed/ActivityFeed';
+import { FeedBoundary } from '../activityFeed/FeedBoundary';
 
 /** The right column's activity panel: the /activity Feed (PAN-6732) under its own heading and close button. */
 export function SessionFeedSidebar({ selectedProjectKey, onClose }: { selectedProjectKey: string | null; onClose: () => void }) {
@@ -20,7 +21,7 @@ export function SessionFeedSidebar({ selectedProjectKey, onClose }: { selectedPr
         </button>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-6 pt-3">
-        <ActivityFeed selectedProjectKey={selectedProjectKey} />
+        <FeedBoundary><ActivityFeed selectedProjectKey={selectedProjectKey} /></FeedBoundary>
       </div>
     </div>
   );

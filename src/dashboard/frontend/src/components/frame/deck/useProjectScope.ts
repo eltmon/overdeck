@@ -59,6 +59,8 @@ export interface ProjectScope {
   membership: ProjectMembership;
 }
 
+const NO_CONVERSATIONS: Conversation[] = [];
+
 export function useProjectScope(deckKey: string | null, conversationsOverride?: Conversation[]): ProjectScope {
   const { projectsWithSessions, isFetched: projectsFetched } = useDeckProjects();
   const showPlannedBacklog = usePlannedBacklogVisibility((state) => state.showPlannedBacklog);
@@ -72,7 +74,8 @@ export function useProjectScope(deckKey: string | null, conversationsOverride?: 
     queryFn: fetchConversations,
     refetchInterval: 10000,
   });
-  const conversations = conversationsOverride ?? conversationList;
+  // A catch-all route may answer in another shape; this hook runs beside every page.
+  const conversations = conversationsOverride ?? (Array.isArray(conversationList) ? conversationList : NO_CONVERSATIONS);
 
   // Partition conversations into project-scoped vs unscoped
   const { projectConversations } = useMemo(() => {

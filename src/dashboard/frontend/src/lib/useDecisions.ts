@@ -447,7 +447,8 @@ export function connectorNoticeDecisions(rows: ReadonlyArray<ConnectorNoticeRow>
 
 /** PAN-5093 — the disk alert as one Needs-you item; none at level `ok` or missing. */
 export function diskAlertDecisions(snapshot: DiskAlertSnapshot | null): Decision[] {
-  if (!snapshot || snapshot.level === 'ok') return [];
+  // Only a known level is an alert: `{}` from an older peer or a catch-all route must not crash Needs you.
+  if (snapshot?.level !== 'warning' && snapshot?.level !== 'critical') return [];
   const critical = snapshot.level === 'critical';
   return [{
     id: 'disk-alert',

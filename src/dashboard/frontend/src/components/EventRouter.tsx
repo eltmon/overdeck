@@ -262,10 +262,11 @@ export function EventRouter() {
     // PAN-6732: the feed is folded on the server; live changes arrive as activity.feed_row.
     async function seedActivityFeedFromApi() {
       try {
+        const before = useDashboardStore.getState().activityFeedByKey
         const res = await fetch('/api/activity/feed')
         if (!res.ok) return
         const body = (await res.json()) as Partial<ActivityFeedResponse> | null
-        if (Array.isArray(body?.rows)) seedActivityFeed(body.rows)
+        if (Array.isArray(body?.rows)) seedActivityFeed(body.rows, before)
       } catch {
         // Non-fatal — live events still stream in over the WS.
       }

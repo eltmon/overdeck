@@ -83,8 +83,12 @@ export interface DashboardStore extends DashboardState {
    * in the store win on id collisions.
    */
   seedRecentActivity(entries: unknown[]): void
-  /** PAN-6732: replace the Activity feed rows with `GET /api/activity/feed`. */
-  seedActivityFeed(rows: readonly FeedRow[]): void
+  /**
+   * PAN-6732: replace the Activity feed rows with `GET /api/activity/feed`. `before` is
+   * `activityFeedByKey` as it was when the request started: a row that changed, appeared or left
+   * since then is newer than the response.
+   */
+  seedActivityFeed(rows: readonly FeedRow[], before: Readonly<Record<string, FeedRow>>): void
   openIssue(issueId: string, tab?: string, trackerUrl?: string): void
   openIssueFromRoute(issueId: string, parentPath: string, routePath: string): void
   closeIssue(): void
@@ -251,12 +255,14 @@ export const useDashboardStore = create<DashboardStore>((set, get) => ({
       }
     }),
 
-  seedActivityFeed: (rows) =>
+  seedActivityFeed: (rows, before) =>
     set((state) => {
       const next = Object.fromEntries(rows.map((row) => [row.key, row]))
-      // A row patched while the request was in flight is newer than the response.
-      for (const [key, live] of Object.entries(state.activityFeedByKey)) {
-        if (next[key] && live.at > next[key].at) next[key] = live
+      for (const key of new Set([...Object.keys(before), ...Object.keys(state.activityFeedByKey)])) {
+        const live = state.activityFeedByKey[key]
+        if (live === before[key]) continue
+        if (live) next[key] = live
+        else delete next[key]
       }
       return { activityFeedByKey: next }
     }),

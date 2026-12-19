@@ -134,6 +134,48 @@ describe("issue rows", () => {
   })
 })
 
+describe("an issue the operator settles or starts over", () => {
+  const status = (time: string, canonicalStatus: string, label: string): FeedSourceEvent => ({
+    type: "issue.statusChanged",
+    timestamp: at(time),
+    payload: { issueId: "PAN-1", status: label, canonicalStatus },
+  })
+  const pinned: Record<string, FeedSourceEvent> = {
+    "a start that gave up": journal("10:00", "PAN-1", "handoff.abandoned", { outcome: "gave-up" }),
+    "an open question": journal("10:00", "PAN-1", "operator.decision-requested", { questionId: "q", question: "Which?" }),
+    "an escalation": journal("10:00", "PAN-1", "review.stall-escalated"),
+    "a final failure": entry("10:00", { id: "final-failure:agent-start:PAN-1", audience: "feed", needsYou: true, issueId: "PAN-1", message: "PAN-1 failed" }),
+  }
+
+  it.each(Object.entries(pinned))("canceling clears %s and shows the issue as canceled", (_name, event) => {
+    expect(foldActivityFeed([event], { now: NOW }).needsYou).toHaveLength(1)
+    const model = foldActivityFeed([event, status("10:10", "canceled", "Canceled")], { now: NOW })
+    expect(model.needsYou).toEqual([])
+    expect(model.rows).toEqual([expect.objectContaining({ stage: "closed", summary: "Canceled." })])
+  })
+
+  it.each(Object.entries(pinned))("a reset clears %s and takes the issue off the feed", (_name, event) => {
+    const fold = createActivityFeedFold()
+    fold.apply(event)
+    expect(fold.apply(status("10:10", "todo", "Todo"))).toBe("issue:PAN-1")
+    expect(fold.row("issue:PAN-1")).toBeNull()
+    expect(fold.rows()).toEqual([])
+  })
+
+  it.each(["Planned", "To Do"])("the todo that finishing a plan reports (%s) erases nothing; the next one is a reset", (label) => {
+    const events = [planning("10:00", "PAN-1"), journal("10:10", "PAN-1", "planning.finalized"), status("10:10", "todo", label)]
+    expect(issueRows(events)[0]).toMatchObject({ stage: "planned", trail: [{ stage: "planning" }, { stage: "planned" }] })
+    expect(issueRows([...events, status("10:20", "todo", "Todo")])).toEqual([])
+  })
+
+  it("after a reset an old agent stays gone, and a new attempt starts a new trail", () => {
+    const events = [agent("10:00", "PAN-1", "09:59"), status("10:10", "todo", "Todo"), agent("10:20", "PAN-1", "09:59"), agent("10:21", "PAN-1", "09:30")]
+    expect(issueRows(events)).toEqual([])
+    expect(issueRows([...events, planning("10:30", "PAN-1")])[0]!.trail).toEqual([{ stage: "planning", at: at("10:30") }])
+    expect(buildIssueTimeline("PAN-1", events).items.map((item) => item.text)).toEqual(["The issue was reset.", "Work agent started."])
+  })
+})
+
 describe("feed Activity rows", () => {
   const failure = entry("10:00", {
     id: "final-failure:agent-start:PAN-1",

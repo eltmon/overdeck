@@ -71,6 +71,8 @@ export function mapConversationsToFeedEntries(
   return [...roots.map(mapConversationToFeedEntry), ...groupGauntletRuns(lanes, visible, now)];
 }
 
+const NO_CONVERSATIONS: readonly ConversationFeedRow[] = [];
+
 export function useConversationFeed(): UseConversationFeedResult {
   const query = useQuery({
     queryKey: ['conversations'],
@@ -79,7 +81,8 @@ export function useConversationFeed(): UseConversationFeedResult {
     staleTime: 5_000,
   });
 
-  const conversations = query.data ?? [];
+  // The ['conversations'] cache is shared, and a catch-all route may answer in another shape.
+  const conversations = Array.isArray(query.data) ? query.data : NO_CONVERSATIONS;
   const entries = useMemo(() => mapConversationsToFeedEntries(conversations), [conversations]);
 
   return {
