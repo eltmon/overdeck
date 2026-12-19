@@ -1,5 +1,6 @@
 import { createOpenAI } from '@ai-sdk/openai';
 import { embedMany as aiEmbedMany } from 'ai';
+import type { EmbeddingKeySource } from '@overdeck/contracts';
 
 import { getConversationSearchConfig, loadConfigSync, type NormalizedConversationSearchConfig } from '../config-yaml.js';
 
@@ -24,6 +25,8 @@ export interface ConversationEmbeddingProvider {
   model: string;
   enabled: boolean;
   unavailableReason?: string;
+  /** Where the resolved OpenAI key came from; set only on the enabled provider (PAN-6733). */
+  apiKeySource?: EmbeddingKeySource;
   embed(texts: string[], options?: { signal?: AbortSignal }): Promise<ConversationEmbeddingResult>;
   estimateCost(texts: string[]): ConversationEmbeddingCostEstimate;
 }
@@ -78,6 +81,7 @@ export function createConversationEmbeddingProvider(
     provider,
     model: config.model,
     enabled: true,
+    apiKeySource: apiKey.source,
     estimateCost: (texts) => estimateConversationEmbeddingCost(texts, { provider, model: config.model }),
     embed: async (texts, embedOptions) => {
       if (texts.length === 0) return { embeddings: [], model: config.model, tokenCount: 0 };
@@ -92,22 +96,25 @@ export function createConversationEmbeddingProvider(
   };
 }
 
+const ENV_VAR_NAME_RE = /^[A-Z_][A-Z0-9_]*$/;
+
 function resolveOpenAiApiKey(
   config: NormalizedConversationSearchConfig,
   env: NodeJS.ProcessEnv,
   envWasExplicit: boolean,
-): { value?: string; reason: string } {
+): { value?: string; reason: string; source?: EmbeddingKeySource } {
   // `apiKeyRef` names an environment variable holding the key (default OPENAI_API_KEY).
   // It is a *reference* and is never echoed below: a legacy/mis-saved config can store a
   // literal API key here, and `reason` is surfaced verbatim in the dashboard UI.
   const ref = config.apiKeyRef?.trim() || OPENAI_DEFAULT_API_KEY_ENV;
   const envValue = env[ref];
-  if (envValue) return { value: envValue, reason: '' };
+  // PAN-6733: report the env var name only when it is a real variable name; apiKeyRef can hold a literal key.
+  if (envValue) return { value: envValue, reason: '', source: { kind: 'env', envVar: ENV_VAR_NAME_RE.test(ref) ? ref : 'the configured environment variable' } };
 
   // Fall back to the OpenAI key from the central API Keys config section (the source the
   // dashboard populates). Skipped when env is injected explicitly (tests) to stay hermetic.
   const configValue = envWasExplicit ? undefined : resolveConfiguredOpenAiApiKey();
-  if (configValue) return { value: configValue, reason: '' };
+  if (configValue) return { value: configValue, reason: '', source: { kind: 'settings' } };
 
   return { reason: 'OpenAI API key not found. Add it under Settings → Providers → OpenAI, or set the OPENAI_API_KEY environment variable.' };
 }

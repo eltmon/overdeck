@@ -88,6 +88,25 @@ describe('conversation embedding provider', () => {
     expect(provider.enabled).toBe(true);
     await provider.embed(['x']);
     expect(createOpenAI).toHaveBeenCalledWith({ apiKey: 'sk-central' });
+    expect(provider.apiKeySource).toEqual({ kind: 'settings' });
+  });
+
+  it('reports the env var name as the key source when the env var wins (PAN-6733)', () => {
+    const provider = createConversationEmbeddingProvider({
+      config: config(),
+      env: { OPENAI_API_KEY: 'sk-x' },
+    });
+    expect(provider.apiKeySource).toEqual({ kind: 'env', envVar: 'OPENAI_API_KEY' });
+  });
+
+  it('never surfaces a literal key stashed in apiKeyRef as the env var name (PAN-6733)', () => {
+    const literal = 'sk-proj-literal';
+    const provider = createConversationEmbeddingProvider({
+      config: config({ apiKeyRef: literal }),
+      env: { [literal]: 'v' },
+    });
+    expect(provider.apiKeySource).toEqual({ kind: 'env', envVar: 'the configured environment variable' });
+    expect(JSON.stringify(provider.apiKeySource)).not.toContain(literal);
   });
 
   it('returns an empty embedding batch without calling the provider', async () => {
