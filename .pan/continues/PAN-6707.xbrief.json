@@ -1,0 +1,145 @@
+{
+  "version": "1",
+  "issueId": "PAN-6707",
+  "created": "2026-12-19T04:14:05.112Z",
+  "updated": "2026-12-19T04:46:55.074Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "code-link-entry-helpers": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6707",
+      "claimedAt": "2026-12-19T04:14:05.112Z",
+      "doneAt": "2026-12-19T04:20:14.357Z"
+    },
+    "code-link-entry-helpers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:20:14.357Z"
+    },
+    "code-link-entry-helpers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:20:14.357Z"
+    },
+    "code-link-entry-helpers.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:20:14.357Z"
+    },
+    "code-link-entry-helpers.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:20:14.357Z"
+    },
+    "code-link-entry-helpers.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:20:14.357Z"
+    },
+    "links-worker-package": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6707",
+      "claimedAt": "2026-12-19T04:20:30.494Z",
+      "doneAt": "2026-12-19T04:27:45.308Z"
+    },
+    "links-worker-package.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:27:45.308Z"
+    },
+    "links-worker-package.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:27:45.308Z"
+    },
+    "links-worker-package.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:27:45.308Z"
+    },
+    "links-worker-package.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:27:45.308Z"
+    },
+    "links-worker-routes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6707",
+      "claimedAt": "2026-12-19T04:27:52.271Z",
+      "doneAt": "2026-12-19T04:31:44.301Z"
+    },
+    "links-worker-routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:31:44.301Z"
+    },
+    "links-worker-routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:31:44.301Z"
+    },
+    "links-worker-routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:31:44.301Z"
+    },
+    "links-worker-routes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:31:44.301Z"
+    },
+    "links-open-flow": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6707",
+      "claimedAt": "2026-12-19T04:31:50.507Z",
+      "doneAt": "2026-12-19T04:37:00.739Z"
+    },
+    "links-open-flow.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:37:00.739Z"
+    },
+    "links-open-flow.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:37:00.739Z"
+    },
+    "links-open-flow.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:37:00.739Z"
+    },
+    "links-open-flow.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:37:00.739Z"
+    },
+    "links-open-flow.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:37:00.739Z"
+    },
+    "portable-link-base-flip": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6707",
+      "claimedAt": "2026-12-19T04:37:07.134Z",
+      "doneAt": "2026-12-19T04:43:57.922Z"
+    },
+    "portable-link-base-flip.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:43:57.922Z"
+    },
+    "portable-link-base-flip.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:43:57.922Z"
+    },
+    "portable-link-base-flip.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:43:57.922Z"
+    },
+    "links-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6707",
+      "claimedAt": "2026-12-19T04:44:03.935Z",
+      "doneAt": "2026-12-19T04:46:55.073Z"
+    },
+    "links-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:46:55.073Z"
+    },
+    "links-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:46:55.073Z"
+    },
+    "links-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:46:55.073Z"
+    }
+  }
+}

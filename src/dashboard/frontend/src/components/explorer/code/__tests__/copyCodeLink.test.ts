@@ -11,7 +11,7 @@ vi.mock('sonner', () => ({ toast: { success: toastSuccess, error: toastError } }
 
 import { copyCodeLink } from '../copyCodeLink'
 
-const LINK = 'http://localhost:3011/open?repo=github.com%2Facme%2Fwidget&path=src%2Fa.ts&line=3&ref=abc'
+const LINK = 'https://links.overdeck.ai/open#repo=github.com%2Facme%2Fwidget&path=src%2Fa.ts&line=3&ref=abc'
 let writeText: ReturnType<typeof vi.fn>
 
 beforeEach(() => {

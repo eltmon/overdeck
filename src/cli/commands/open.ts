@@ -7,8 +7,9 @@
  * the `/open?path=…` link in the browser instead.
  *
  * With `--link` it prints the file or folder's portable link
- * (`/open?repo=…&path=…`, PAN-6657) and never contacts the dashboard, so it
- * works anywhere, isolated agents included.
+ * (`https://links.overdeck.ai/open#repo=…&path=…`, PAN-6657/PAN-6707) and
+ * never contacts the dashboard, so it works anywhere, isolated agents
+ * included.
  */
 import { exitCli } from '../exit.js';
 import { homedir } from 'node:os';
