@@ -63,6 +63,8 @@ vi.mock('../provider-env.js', async (importOriginal) => {
 
 import { recoverAgent } from '../recovery.js';
 import { saveAgentStateSync, getAgentDir, getAgentState } from '../agent-state.js';
+import { buildGitGuardLines } from '../../launcher-git-guard.js';
+import { resolveCommitTrailerOptOut } from '../../projects/commit-trailers.js';
 
 let tempHome: string;
 let prevOverdeckHome: string | undefined;
@@ -141,5 +143,48 @@ describe('recoverAgent re-applies the persisted effort (PAN-4253)', () => {
 
     expect(result).not.toBeNull();
     expect(readLauncher(agentId)).toContain('--effort high');
+  });
+});
+
+describe('recoverAgent installs the git and gh shims (PAN-6869)', () => {
+  const guardFor = (agentId: string, role: 'work' | 'ship') =>
+    buildGitGuardLines(agentId, workspace, 'default', role, resolveCommitTrailerOptOut()).join('\n');
+
+  async function recoveredLauncher(agentId: string, role: 'work' | 'ship'): Promise<string> {
+    mkdirSync(getAgentDir(agentId), { recursive: true });
+    saveAgentStateSync({
+      id: agentId,
+      issueId: 'PAN-6869',
+      workspace,
+      harness: 'claude-code',
+      role,
+      model: 'claude-opus-5-5',
+      status: 'stopped',
+      startedAt: new Date().toISOString(),
+      kickoffDelivered: true,
+    });
+    expect(await recoverAgent(agentId, { force: true })).toMatchObject({ action: 'respawned' });
+    return readLauncher(agentId);
+  }
+
+  it('gives a recovered work agent its own shims and identity', async () => {
+    const agentId = 'agent-pan-6869';
+    const launcher = await recoveredLauncher(agentId, 'work');
+
+    expect(launcher).toContain(guardFor(agentId, 'work'));
+    expect(launcher).toContain(`export PATH="${join(getAgentDir(agentId), 'git-guard')}:$PATH"`);
+    expect(launcher).toContain(`export OVERDECK_AGENT_ID='${agentId}'`);
+    expect(launcher).toContain("export OVERDECK_ISSUE_ID='PAN-6869'");
+    expect(launcher).toContain("export OVERDECK_SESSION_TYPE='work'");
+  });
+
+  it('keeps the ship role, which alone is exempt from the destructive gh refusal', async () => {
+    const agentId = 'agent-pan-6869-ship';
+    const launcher = await recoveredLauncher(agentId, 'ship');
+
+    expect(guardFor(agentId, 'ship')).not.toBe(guardFor(agentId, 'work'));
+    expect(launcher).toContain(guardFor(agentId, 'ship'));
+    expect(launcher).not.toContain(guardFor(agentId, 'work'));
+    expect(launcher).toContain("export OVERDECK_SESSION_TYPE='ship'");
   });
 });

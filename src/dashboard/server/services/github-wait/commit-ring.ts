@@ -13,7 +13,7 @@
  * run at all (PAN-4618). A `check_suite` payload names no workflow, so a suite
  * counts as CI only once a runs read has tied its id to the CI workflow file.
  */
-import { MAIN_CI_WORKFLOW_FILE } from '../../../../lib/ci/project-ci-github.js';
+import { isCiWorkflow } from '../../../../lib/ci/checks-rule.js';
 import { emitRepoChange } from './changes.js';
 
 /** Commits kept per branch, counted apart for commits with and without a CI suite: most `main` commits are bookkeeping. */
@@ -96,7 +96,7 @@ function branchRecord(repository: string, branch: string, ring: CommitRing): Bra
 }
 
 export function isCiSuite(suite: Pick<CommitSuite, 'workflowPath'>): boolean {
-  return suite.workflowPath?.endsWith(`/${MAIN_CI_WORKFLOW_FILE}`) === true;
+  return suite.workflowPath !== null && isCiWorkflow(suite.workflowPath);
 }
 
 /** The commit's suites that decide CI: the CI workflow's, or every suite in a repository without that workflow. */

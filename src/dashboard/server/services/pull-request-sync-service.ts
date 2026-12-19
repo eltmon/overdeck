@@ -39,7 +39,8 @@
  *   7. Watches (PAN-4943): every watched PR's snapshot comes from this pass's
  *      listing or fallback rows, else one `gh pr view` under the same backoff;
  *      the notifier compares it with the watch's own baseline. `green` is
- *      confirmed with the head's workflow runs first (PAN-6339).
+ *      confirmed with the head's workflow runs first (PAN-6339), for at most
+ *      `WATCH_CONFIRM_BUDGET_MS` per sweep (PAN-6867).
  *
  * Boot +30 s, then every 60 s. Timers are unref()'d; a sweep never overlaps the
  * previous one. GitHub only; GitLab projects and MR links are skipped.
@@ -85,6 +86,8 @@ export const PR_SYNC_INTERVAL_MS = 60_000;
 export const PR_SYNC_SLOW_INTERVAL_MS = 15 * 60_000;
 /** Consecutive failed reads (a project listing, or `gh pr view` per repository) before it is skipped. */
 export const PR_SYNC_FAILURE_THRESHOLD = 3;
+/** How long a sweep holds its watch notices for checks confirmations; an unfinished one is pending until the next sweep. */
+export const WATCH_CONFIRM_BUDGET_MS = 5_000;
 const BRANCH_READ_CONCURRENCY = 8;
 const LOG_PREFIX = '[pr-sync]';
 
@@ -457,13 +460,28 @@ async function runWatchPass(
     ctx.snapshots.set(id, snapshotFromGhRow(row, ctx.syncedAt));
     ctx.rows.set(id, row);
   }
-  for (const key of keys) {
+  await confirmWatchedChecks(ctx, keys, watches.confirmChecks ?? confirmChecks);
+  await watches.notify(ctx.snapshots);
+}
+
+/**
+ * PAN-6867: confirm every watched PR at once, so a slow read holds back only
+ * its own PR. A read the budget cuts off goes on (the confirmer bounds and
+ * shares its reads), and the next sweep uses its answer.
+ */
+async function confirmWatchedChecks(ctx: SweepContext, keys: readonly PullRequestKey[], confirm: ConfirmChecks): Promise<void> {
+  const confirmed = Promise.all(keys.map(async (key) => {
     const id = keyString(key);
     const snapshot = ctx.snapshots.get(id);
     const row = ctx.rows.get(id);
-    if (snapshot && row) ctx.snapshots.set(id, await (watches.confirmChecks ?? confirmChecks)(key, row, snapshot));
-  }
-  await watches.notify(ctx.snapshots);
+    if (!snapshot || !row) return;
+    // Green from the rows alone is not "checks passed".
+    if (snapshot.state === 'open' && snapshot.checks === 'green') ctx.snapshots.set(id, { ...snapshot, checks: 'pending' });
+    ctx.snapshots.set(id, await confirm(key, row, snapshot));
+  }));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const budget = new Promise<void>((resolve) => { timer = setTimeout(resolve, WATCH_CONFIRM_BUDGET_MS); });
+  await Promise.race([confirmed, budget]).finally(() => clearTimeout(timer));
 }
 
 /** WI-6 uses this for a new watch's creation baseline, with `green` confirmed (PAN-6339). Writes no link. */

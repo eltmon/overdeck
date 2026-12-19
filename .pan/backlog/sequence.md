@@ -1,18 +1,18 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-19T22:36:43.000Z · model: claude-opus-5-5 · open: 787_
+_Last sequenced: 2026-12-19T23:10:30.884Z · model: claude-opus-5-5 · open: 788_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
+| 1 | PAN-6869 | S | high | ok |  |  | Recovered agents and continued planning sessions start without the git and gh shims, so destructive refusals and limits are missing. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
 | 10 | PAN-6698 | L | critical | ok | ✓ |  | GitHub secondary rate limit stalled merges and deploys 2026-12-18; PRD for one webhook-fed reader per machine and a pan wait API. |
 | 14 | PAN-5527 | M | high | needs-refinement |  |  | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
 | 15 | PAN-5824 | L | high | ok |  |  | GitLab free-plan 100/min limit exhausted by MR polling; merge door fails on HTTP 429. Measure, share cache, back off on Retry-After. |
 | 15 | PAN-5868 | S | high | ok |  |  | Follow-up PRs on a branch other than feature/<issue> still cannot be reviewed after #5861; make the convention explicit. |
-| 15 | PAN-6339 | S | high | ok |  |  | PR watch reports checks passed before CI creates its jobs and counts cancelled runs as failed; watchers act at the wrong time. |
-| 16 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
+| 15 | PAN-6868 | L | high | ok |  |  | Phase 4 of PAN-6698: one webhook-fed GitHub state store in shadow mode; phases 5 and 6 wait on 48 h of clean divergence logs. |
 | 16 | PAN-6008 | S | high | ok |  |  | Refused pan tell (open dialog) is never redelivered and its backup is named .delivered; handoff reports to the Flywheel were lost. |
 | 16 | PAN-6012 | M | high | ok |  |  | Remote Fly kickoff pasted but never submitted after echo-confirm 502; machine billed idle 16h. Confirm turn start, read remote liveness. |
 | 16 | PAN-6077 | S | high | ok |  |  | Security follow-up to PAN-5986: agent tokens can list every pending request; conversation delivery dir not bound to its id. |
@@ -32,7 +32,6 @@ _Last sequenced: 2026-12-19T22:36:43.000Z · model: claude-opus-5-5 · open: 787
 | 16 | PAN-6284 | S | high | ok |  |  | Isolated agent can commit .claude/settings.json into a forwarded --cwd subdir; deny **/.claude writes, no pre-trust of subdirs. |
 | 16 | PAN-6335 | S | high | ok |  |  | Prod sign-in confirm page hands off to the native app by meta-refresh; Android Custom Tabs may block it. Verify on a device now. |
 | 16 | PAN-6543 | M | high | ok |  |  | 15 unsettled CodeRabbit findings on merged PAN-630 ACLs, several Major (stale member streams, unchecked stop result). |
-| 16 | PAN-6858 | S | high | ok |  |  | Agent gh shim refuses gh run watch, pr checks --watch and repeats within 30 s; stops agents draining the shared GitHub quota. |
 | 16 | PAN-6861 | S | high | ok |  |  | gh -R o/r before the command skips the shim's grant-label and destructive denies; agents could add released or merge a PR. |
 | 17 | PAN-5833 | M | high | ok |  |  | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
@@ -40,6 +39,7 @@ _Last sequenced: 2026-12-19T22:36:43.000Z · model: claude-opus-5-5 · open: 787
 | 18 | PAN-5913 | S | high | needs-refinement |  |  | Polyrepo merge run that finds no changed repos ends with no merge.completed or merge.failed; journal outcome undecided. |
 | 18 | PAN-6009 | S | high | ok |  |  | UAT promote follow-ups from the #6003 review: abandon/resume race (re-check then 409), two untested guards, no-head batches. |
 | 18 | PAN-6423 | S | high | ok |  |  | pan task done counts Item: trailers on main from other issues, so an item closes with no branch work; count origin/main..HEAD only. |
+| 18 | PAN-6872 | S | high | ok |  | PAN-6869 | A relaunched read-only worker falls back to the default git guard and can commit; pass gitGuardMode on three relaunch paths. |
 | 19 | PAN-4544 | S | high | ok |  |  | /api/costs/stream blocks the event loop ~1.6 s per poll with a sync scan of a 386 MB events.jsonl |
 | 19 | PAN-5969 | S | high | ok |  |  | Hook heartbeats that time out stay buffered until the agent next fires a hook, so runtime state goes stale on a busy dashboard. |
 | 19 | PAN-5971 | S | high | ok |  |  | heartbeat-hook appends a sessions.json line per tool call (files up to 9 MB); dedupe while keeping the restart-recovery signal. |
@@ -66,6 +66,7 @@ _Last sequenced: 2026-12-19T22:36:43.000Z · model: claude-opus-5-5 · open: 787
 | 21 | PAN-6499 | S | high | ok |  |  | 5 CodeRabbit findings on merged PAN-6461 PR #6498: hook records first-write cost keys against an unverified archive replacement. |
 | 21 | PAN-6502 | S | high | ok |  |  | 7 Minor CodeRabbit findings on merged PAN-6483 PR #6501: git-dir-fs fast-path fingerprint misses upstream/remote refs and inherited config. |
 | 21 | PAN-6539 | S | high | ok |  |  | 8 CodeRabbit findings (5 Major) on merged PAN-6514 merge gate: check not bound to merging artifact, bad values disable enforcement. |
+| 21 | PAN-6867 | S | medium | ok |  |  | PR watch follow-ups after PAN-6339: one slow confirmation delays every watch notice, and a push mid-read can return the old green. |
 | 22 | PAN-4675 | S | critical | ok |  |  | One transient gh label timeout aborts post-merge lifecycle; merge door replies Already merged, so the issue can never close. |
 | 23 | PAN-4705 | S | high | ok |  |  | quality-gate-admission test leaks a poller past afterEach rmSync; unhandled ENOENT fails unrelated PR CI shards. |
 | 24 | PAN-6093 | S | high | needs-refinement |  |  | Agent tokens lack read:costs yet get cost fields on /ws/rpc and SSE; policy (allow vs redact) is undecided in the issue |
@@ -88,7 +89,6 @@ _Last sequenced: 2026-12-19T22:36:43.000Z · model: claude-opus-5-5 · open: 787
 | 30 | PAN-6288 | M | high | ok |  |  | Grouped low-severity hardening: side-effecting GET, usage fan-out as operator, guard path normalising, viewer cookie SameSite. |
 | 30 | PAN-6303 | S | high | ok |  |  | Order-book read tools pass ?project=, so an agent can read any project's order books; scope to the caller or document it. |
 | 30 | PAN-6333 | XS | medium | ok |  |  | Pin that the sign-in confirm endpoint rejects a request with no Origin header; behavior is correct today, only the test is missing. |
-| 30 | PAN-6850 | L | high | ok |  |  | Six gaps left after #6851: swarm merges, git status, late .git, migrate, partial clones, and lane reap deleting a nested repo's history. |
 | 30 | PAN-6860 | M | high | ok |  |  | trustedGitEnv accepts a forged record's config.worktree; host refs and terminal hooks are also open. #6856 has landed. |
 | 32 | PAN-3050 | S | high | ok |  |  | Reaper's full-stack tier never fires for any project: it JSON-parses Docker's label string, so compose project is always undefined. |
 | 32 | PAN-3566 | XS | critical | ok |  |  | Test-role launcher execs claude with no user prompt, so the role boots an idle REPL — the deterministic producer of zombie test agents. |
@@ -778,6 +778,7 @@ _Last sequenced: 2026-12-19T22:36:43.000Z · model: claude-opus-5-5 · open: 787
 | 873 | PAN-55 | M | low | stale |  |  | Track specialist costs with time period filtering |
 | 874 | PAN-44 | M | low | stale |  |  | Planning should fetch ALL issue context: comments, attachments, linked issues, discussions |
 | 882 | PAN-5908 | XS | low | needs-refinement |  |  | Auto-filed CodeRabbit follow-up for PR #5901; same finding as PAN-5909 item 1. Close as duplicate of PAN-5909. |
+| 882 | PAN-6866 | XS | low | needs-refinement |  |  | Auto-filed CodeRabbit follow-up for PR #6864; all 5 findings are PAN-6867 items 1, 3, 4, 5 and 6. Close as duplicate. |
 | 884 | PAN-2028 | M | low | needs-refinement |  |  | Subsumed by PAN-4003 (OMP harness removal): per-provider cost grouping keyed on omp |
 | 885 | PAN-2025 | M | low | needs-refinement |  |  | Operator decision drops Oh My Pi harness support (removal tracked in PAN-4003); close this ohmypi follow-up as won't-do. |
 | 889 | PAN-5449 | M | low | ok |  |  | Unblocked: PAN-4590 sast gate merged. A skipped sast scan renders as a green pass; add skipped state + findings list. |
@@ -799,6 +800,10 @@ _Last sequenced: 2026-12-19T22:36:43.000Z · model: claude-opus-5-5 · open: 787
 
 New in-pipeline epic with a live workspace, so it is pinned at rank 1 beside PAN-6469 as the prior run did for in-pipeline work; it is a container scored by its 18 medium-impact P3 children, never picked itself. Its body defers the design and child PRDs to later, so it is needs-refinement until they are linked, and its campaign order book is in drain posture until the stable npm release checkpoint.
 
+### PAN-6869 (rank 1)
+
+New in-pipeline issue with no prior rank, so it is pinned at rank 1: two launch paths omit overdeckEnv.agentId, so those sessions get no refusal of destructive pushes, merges or operator labels; PR #6870 is open.
+
 ### PAN-6133 (rank 8)
 
 Rank held but condition set to needs-refinement and score lowered: PAN-6134 merged as #6191 on 2026-12-06 and implements this issue's first proposed fix (host-side upstream at workspace creation plus pre-launch repair), so the remaining work is to confirm a sandboxed agent can close items and then close this issue.
@@ -819,13 +824,9 @@ New substrate issue: unshared glab polling exhausts the GitLab rate limit and th
 
 Rank unchanged; dependency PAN-5851 merged (#5861), so it is dropped from dependsOn and this issue is now unblocked.
 
-### PAN-6339 (rank 15)
+### PAN-6868 (rank 15)
 
-New: toChecksState reads a partial rollup as green and CANCELLED as red, so Flywheel and agent watchers merge, celebrate or rework on false notices; cause and tests are specified, and the cancellation volume from PAN-6113 makes it frequent.
-
-### PAN-4511 (rank 16)
-
-pan spawn is the foreman's pane-only item worker, so parallel waves cannot run any item through it on either backend. The test suite never asserts argv, so it stayed green. Small fix with a clear expected behavior.
+New child of PAN-6698: phases 1 to 3 are on main and the PRD specifies WI-12 to WI-15, so it can start now; it ranks with the top substrate work because the reader switch that relieves the shared GitHub quota cannot begin until shadow mode has run for 48 hours.
 
 ### PAN-6008 (rank 16)
 
@@ -903,10 +904,6 @@ New follow-up from #6314: the confirmation step is already live, and if Android 
 
 New follow-up on the just-merged multi-tenant ACL work; several Major findings touch access enforcement (member streams that outlive membership, connections left open when token persistence fails), so it ranks beside other merged-PR CodeRabbit follow-ups in the high tier. Each finding is either fixed or closed with a reason.
 
-### PAN-6858 (rank 16)
-
-New child of PAN-6698 (phase 3, WI-11 and WI-24): the PRD gives the exact shim changes and tests, and its prerequisite wait verbs merged in #6844. It ranks in the top substrate tier because agent polling spends the same GitHub quota that merges and deploys need.
-
 ### PAN-6861 (rank 16)
 
 Rank held: its prerequisite PAN-6858 merged in #6863, so the dependency is cleared and it can start now.
@@ -934,6 +931,10 @@ New substrate follow-up to the just-merged PAN-5995; ranked high by the substrat
 ### PAN-6423 (rank 18)
 
 New issue: the xBRIEF completion guard passes silently on reused item ids (seen on PAN-6404), a pipeline-integrity gap with a one-line fix scope, so it joins the high-importance pipeline-fix band at rank 18.
+
+### PAN-6872 (rank 18)
+
+New issue found while fixing PAN-6869: the read-only promise of pan worker run is lost on relaunch; the fix is small and specified, but it touches the same launchers as PR #6870, so it depends on PAN-6869 to avoid a conflict.
 
 ### PAN-4544 (rank 19)
 
@@ -1039,6 +1040,10 @@ New CodeRabbit follow-up on the merged PAN-6483 git-storm fix. Most findings con
 
 New follow-up to PAN-6514, whose PR #6537 merged with eight unsettled CodeRabbit findings; five are Major correctness gaps in the opt-in acceptance-evidence merge gate (the check is not bound to the artifact that merges, an unreadable newer receipt can restore an older pass, invalid-value formatting can disable enforcement, the policy is not resolved at the reviewed commit). The gate is opt-in so blast radius is limited, but a merge gate that can be silently bypassed undermines the verified-delivery campaign, so it ranks with other Major merge-path follow-ups such as PAN-6494.
 
+### PAN-6867 (rank 21)
+
+New follow-up to merged PR #6864 with six checked items and a test for each; it ranks with the other post-merge follow-ups because none was seen in production, and it covers every finding in PAN-6866.
+
 ### PAN-4675 (rank 22)
 
 New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network timeout becomes a defect that skips pausing agents and stopping the stack, and the merge door then refuses re-runs with Already merged. PAN-4299 is stuck half-closed right now, and pan close refuses on DoD row 5. Substrate bug with clear AC, so it slots into the free rank 19 beside the other merge and close-out fixes; it overlaps PAN-3557 (label retry), and fixing either should consult the other.
@@ -1111,10 +1116,6 @@ New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done
 
 New substrate-improvement issue, the second hot-file conflict source after in-pipeline PAN-4697; on 2026-11-01 it forced merge-main cycles and fresh head reviews on three PRs. It takes the free rank 27 beside its sibling so no other node moves, and it stays needs-refinement because the body asks for a decision among three fixes (frontmatter-generated nav, per-group fragments, JSON merge driver) before work starts.
 
-### PAN-6124 (rank 30)
-
-New issue: the findings are low severity while /ws/browser stays admin-only, but item 6 is a precondition for PAN-6042 (agent browser control), so it ranks in the substrate band below the pipeline-blocking fixes.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1122,10 +1123,10 @@ New issue: the findings are low severity while /ws/browser stays admin-only, but
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-19T22:36:43.000Z",
+  "generatedAt": "2026-12-19T23:10:30.884Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 787,
+  "openCount": 788,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -1140,6 +1141,19 @@ New issue: the findings are low severity while /ws/browser stays admin-only, but
       "gate": "auto",
       "planning": "auto",
       "isEpic": true
+    },
+    {
+      "issue": "PAN-6869",
+      "rank": 1,
+      "size": "S",
+      "importance": "high",
+      "score": 74,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Recovered agents and continued planning sessions start without the git and gh shims, so destructive refusals and limits are missing.",
+      "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1: two launch paths omit overdeckEnv.agentId, so those sessions get no refusal of destructive pushes, merges or operator labels; PR #6870 is open.",
+      "gate": "auto",
+      "planning": "auto"
     },
     {
       "issue": "PAN-6133",
@@ -1208,28 +1222,15 @@ New issue: the findings are low severity while /ws/browser stays admin-only, but
       "planning": "auto"
     },
     {
-      "issue": "PAN-6339",
+      "issue": "PAN-6868",
       "rank": 15,
-      "size": "S",
+      "size": "L",
       "importance": "high",
-      "score": 74,
+      "score": 76,
       "condition": "ok",
       "dependsOn": [],
-      "why": "PR watch reports checks passed before CI creates its jobs and counts cancelled runs as failed; watchers act at the wrong time.",
-      "rationale": "New: toChecksState reads a partial rollup as green and CANCELLED as red, so Flywheel and agent watchers merge, celebrate or rework on false notices; cause and tests are specified, and the cancellation volume from PAN-6113 makes it frequent.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-4511",
-      "rank": 16,
-      "size": "S",
-      "importance": "high",
-      "score": 80,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch",
-      "rationale": "pan spawn is the foreman's pane-only item worker, so parallel waves cannot run any item through it on either backend. The test suite never asserts argv, so it stayed green. Small fix with a clear expected behavior.",
+      "why": "Phase 4 of PAN-6698: one webhook-fed GitHub state store in shadow mode; phases 5 and 6 wait on 48 h of clean divergence logs.",
+      "rationale": "New child of PAN-6698: phases 1 to 3 are on main and the PRD specifies WI-12 to WI-15, so it can start now; it ranks with the top substrate work because the reader switch that relieves the shared GitHub quota cannot begin until shadow mode has run for 48 hours.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1481,19 +1482,6 @@ New issue: the findings are low severity while /ws/browser stays admin-only, but
       "planning": "auto"
     },
     {
-      "issue": "PAN-6858",
-      "rank": 16,
-      "size": "S",
-      "importance": "high",
-      "score": 74,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Agent gh shim refuses gh run watch, pr checks --watch and repeats within 30 s; stops agents draining the shared GitHub quota.",
-      "rationale": "New child of PAN-6698 (phase 3, WI-11 and WI-24): the PRD gives the exact shim changes and tests, and its prerequisite wait verbs merged in #6844. It ranks in the top substrate tier because agent polling spends the same GitHub quota that merges and deploys need.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-6861",
       "rank": 16,
       "size": "S",
@@ -1581,6 +1569,21 @@ New issue: the findings are low severity while /ws/browser stays admin-only, but
       "dependsOn": [],
       "why": "pan task done counts Item: trailers on main from other issues, so an item closes with no branch work; count origin/main..HEAD only.",
       "rationale": "New issue: the xBRIEF completion guard passes silently on reused item ids (seen on PAN-6404), a pipeline-integrity gap with a one-line fix scope, so it joins the high-importance pipeline-fix band at rank 18.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6872",
+      "rank": 18,
+      "size": "S",
+      "importance": "high",
+      "score": 68,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6869"
+      ],
+      "why": "A relaunched read-only worker falls back to the default git guard and can commit; pass gitGuardMode on three relaunch paths.",
+      "rationale": "New issue found while fixing PAN-6869: the read-only promise of pan worker run is lost on relaunch; the fix is small and specified, but it touches the same launchers as PR #6870, so it depends on PAN-6869 to avoid a conflict.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1923,6 +1926,19 @@ New issue: the findings are low severity while /ws/browser stays admin-only, but
       "planning": "auto"
     },
     {
+      "issue": "PAN-6867",
+      "rank": 21,
+      "size": "S",
+      "importance": "medium",
+      "score": 60,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "PR watch follow-ups after PAN-6339: one slow confirmation delays every watch notice, and a push mid-read can return the old green.",
+      "rationale": "New follow-up to merged PR #6864 with six checked items and a test for each; it ranks with the other post-merge follow-ups because none was seen in production, and it covers every finding in PAN-6866.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4675",
       "rank": 22,
       "size": "S",
@@ -2205,19 +2221,6 @@ New issue: the findings are low severity while /ws/browser stays admin-only, but
       "dependsOn": [],
       "why": "Pin that the sign-in confirm endpoint rejects a request with no Origin header; behavior is correct today, only the test is missing.",
       "rationale": "New test-only follow-up from #6314: the behavior already holds, so it is a cheap regression guard ranked below the functional audit fixes.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6850",
-      "rank": 30,
-      "size": "L",
-      "importance": "high",
-      "score": 56,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Six gaps left after #6851: swarm merges, git status, late .git, migrate, partial clones, and lane reap deleting a nested repo's history.",
-      "rationale": "Rank held: PR #6851 merged, so the code this builds on is on main, and a new comment adds a sixth gap (pan lane reap can delete a repository made inside a tracked directory), but that gap is non-blocking lost history and isolation is still off by default.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3104,7 +3107,7 @@ New issue: the findings are low severity while /ws/browser stays admin-only, but
       "condition": "ok",
       "dependsOn": [],
       "why": "Partial clones only: the submodule check runs before the merge, so an agent can race it and run its upload-pack command on the host.",
-      "rationale": "New issue split from item 5 of PAN-6850; ranked below it, beside PAN-6490, because only partial-clone checkouts are affected, full clones are safe, and isolation is off by default.",
+      "rationale": "Rank held: PR #6871 (PAN-6860) also closes this issue by running merges in a private tree, so it needs no separate pickup.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10912,6 +10915,19 @@ New issue: the findings are low severity while /ws/browser stays admin-only, but
       "planning": "auto"
     },
     {
+      "issue": "PAN-6866",
+      "rank": 882,
+      "size": "XS",
+      "importance": "low",
+      "score": 15,
+      "condition": "needs-refinement",
+      "dependsOn": [],
+      "why": "Auto-filed CodeRabbit follow-up for PR #6864; all 5 findings are PAN-6867 items 1, 3, 4, 5 and 6. Close as duplicate.",
+      "rationale": "New auto-filed issue whose five findings are all covered by PAN-6867, so it is ranked with the other duplicate follow-ups and needs closing, not work.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-2028",
       "rank": 884,
       "size": "M",
@@ -12288,45 +12304,17 @@ New issue: the findings are low severity while /ws/browser stays admin-only, but
     },
     {
       "from": "PAN-6698",
-      "to": "PAN-6339",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
-    },
-    {
-      "from": "PAN-6698",
-      "to": "PAN-6858",
+      "to": "PAN-6868",
       "type": "contains",
       "source": "github-ref",
       "confidence": 1
     },
     {
-      "from": "PAN-6850",
+      "from": "PAN-6860",
       "to": "PAN-6855",
       "type": "informs",
       "source": "github-ref",
-      "confidence": 0.5
-    },
-    {
-      "from": "PAN-6850",
-      "to": "PAN-6860",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6858",
-      "to": "PAN-6861",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6858",
-      "to": "PAN-6862",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.8
+      "confidence": 0.9
     },
     {
       "from": "PAN-6861",
@@ -12334,6 +12322,20 @@ New issue: the findings are low severity while /ws/browser stays admin-only, but
       "type": "informs",
       "source": "github-ref",
       "confidence": 1
+    },
+    {
+      "from": "PAN-6867",
+      "to": "PAN-6866",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6869",
+      "to": "PAN-6872",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.8
     },
     {
       "from": "PAN-750",

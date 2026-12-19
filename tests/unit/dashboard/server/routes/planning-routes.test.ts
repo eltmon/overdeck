@@ -120,6 +120,8 @@ vi.mock('../../../../../src/lib/tmux.js', async (importOriginal) => {
 });
 
 import { getAgentState, saveAgentStateSync } from '../../../../../src/lib/agents/agent-state.js';
+import { buildGitGuardLines } from '../../../../../src/lib/launcher-git-guard.js';
+import { resolveCommitTrailerOptOut } from '../../../../../src/lib/projects/commit-trailers.js';
 import { planningRouteLayer } from '../../../../../src/dashboard/server/routes/misc/planning.js';
 import { EventStoreService } from '../../../../../src/dashboard/server/services/domain-services.js';
 
@@ -214,6 +216,24 @@ describe('POST /api/planning/:issueId/message (M1)', () => {
     // PAN-5754 WI-8: the continued planner is an isolated role.
     expect((mocks.launcherConfigs[0] as { isolation?: { env: Record<string, string> } }).isolation?.env.OVERDECK_AGENT_TOKEN_FILE)
       .toBe(join(mocks.projectPath, 'home', 'agent-tokens', 'agent', PLANNER, 'mcp-token'));
+  });
+
+  it('gives the continued planner its own git and gh shims (PAN-6869)', async () => {
+    mocks.isAlive.mockResolvedValue({ alive: false, reason: 'pane-dead' });
+
+    await call('POST', `/api/planning/${ISSUE}/message`, { message: 'use option B' });
+
+    // The route's generator is mocked above; build the real script from what the route passed.
+    const { generateLauncherScript } = await vi.importActual<typeof import('../../../../../src/lib/launcher-generator.js')>(
+      '../../../../../src/lib/launcher-generator.js',
+    );
+    const launcher = generateLauncherScript(mocks.launcherConfigs[0] as unknown as Parameters<typeof generateLauncherScript>[0]);
+    const workspace = join(mocks.projectPath, 'workspaces', 'feature-pan-3960');
+    expect(launcher).toContain(buildGitGuardLines(PLANNER, workspace, 'default', 'plan', resolveCommitTrailerOptOut()).join('\n'));
+    expect(launcher).toContain(`export PATH="${join(mocks.projectPath, 'home', 'agents', PLANNER, 'git-guard')}:$PATH"`);
+    expect(launcher).toContain(`export OVERDECK_AGENT_ID='${PLANNER}'`);
+    expect(launcher).toContain(`export OVERDECK_ISSUE_ID='${ISSUE}'`);
+    expect(launcher).toContain("export OVERDECK_SESSION_TYPE='plan'");
   });
 
   it('records the relaunched claude-code harness, so the oracle probes the right process next time', async () => {
