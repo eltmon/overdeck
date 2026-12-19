@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6682",
   "created": "2026-12-18T23:10:02.286Z",
-  "updated": "2026-12-18T23:52:16.726Z",
+  "updated": "2026-12-19T00:09:53.975Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,9 +82,30 @@
       "doneAt": "2026-12-18T23:51:48.478Z"
     },
     "carry-memo": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6682",
-      "claimedAt": "2026-12-18T23:52:16.726Z"
+      "claimedAt": "2026-12-18T23:52:16.726Z",
+      "doneAt": "2026-12-19T00:09:53.974Z"
+    },
+    "carry-memo.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:09:53.974Z"
+    },
+    "carry-memo.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:09:53.974Z"
+    },
+    "carry-memo.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:09:53.974Z"
+    },
+    "carry-memo.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:09:53.974Z"
+    },
+    "carry-memo.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:09:53.974Z"
     }
   }
 }
