@@ -173,8 +173,8 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
       || conversations.some((conversation) => conversation.name === selectedAgentId))) {
       return selectedAgentId;
     }
-    return pickDefaultSessionId(agents, conversations);
-  }, [selectedAgentId, agents, conversations]);
+    return pickDefaultSessionId(agents, conversations, issueId);
+  }, [selectedAgentId, agents, conversations, issueId]);
 
   // C-DETAIL: the phase rail and specialist strip double as the per-agent
   // conversation switcher — click a phase/specialist, talk to it.

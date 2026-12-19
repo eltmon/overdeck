@@ -37,4 +37,13 @@ describe('linkedIssueConversations (PAN-6824)', () => {
       row({ name: 'live-new-idle', isWorking: false, createdAt: '2026-12-19T11:00:00.000Z' }),
     ])).toEqual(['live-new-idle', 'live-old-working', 'ended-newest']);
   });
+
+  it('adds conversations with cost on the issue, after linked ones that are equally live (PAN-6829)', () => {
+    const rows = [
+      row({ name: 'chat', issueId: null, createdAt: '2026-12-19T12:00:00.000Z' }),
+      row({ name: 'linked', createdAt: '2026-12-19T09:00:00.000Z' }),
+      row({ name: 'unrelated', issueId: null }),
+    ];
+    expect(linkedIssueConversations(rows, 'PAN-1', ['conv-chat', 'conv-gone']).map((entry) => entry.name)).toEqual(['linked', 'chat']);
+  });
 });
