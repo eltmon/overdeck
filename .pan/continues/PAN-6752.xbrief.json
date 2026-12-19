@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6752",
   "created": "2026-12-19T02:50:31.748Z",
-  "updated": "2026-12-19T03:12:20.840Z",
+  "updated": "2026-12-19T03:19:28.381Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -94,9 +94,22 @@
       "doneAt": "2026-12-19T03:12:15.885Z"
     },
     "journal-stack-evicted": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6752",
-      "claimedAt": "2026-12-19T03:12:20.839Z"
+      "claimedAt": "2026-12-19T03:12:20.839Z",
+      "doneAt": "2026-12-19T03:19:28.381Z"
+    },
+    "journal-stack-evicted.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T03:19:28.381Z"
+    },
+    "journal-stack-evicted.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T03:19:28.381Z"
+    },
+    "journal-stack-evicted.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T03:19:28.381Z"
     }
   }
 }
