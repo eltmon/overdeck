@@ -46,19 +46,33 @@ export const MAX_CONVERSATION_ID_CHARS = 200;
 /** C0 and C1 control characters, plus DEL. */
 const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/;
 
-/** A new scope object built from known keys only, or null when the request's scope is invalid. */
+/** A timelapse target id names a project or a workspace (PAN-6708); the Worker checks the prefix itself. */
+const TIMELAPSE_TARGET_PREFIXES = ['project:', 'workspace:'];
+
+/** 1 to MAX_CONVERSATION_ID_CHARS characters, none of them a control character. */
+function isScopeId(value: unknown): value is string {
+  return typeof value === 'string' && value.length >= 1 && value.length <= MAX_CONVERSATION_ID_CHARS && !CONTROL_CHARS.test(value);
+}
+
+/**
+ * A new scope object built from known keys only, or null when the request's scope is invalid. The
+ * scope stays opaque to the Worker: a conversation name or a timelapse target id (PAN-6708).
+ */
 function parseScope(body: unknown): ShareScope | null {
   if (typeof body !== 'object' || body === null) return null;
   const scope = (body as { scope?: unknown }).scope;
   if (typeof scope !== 'object' || scope === null) return null;
-  const { kind, conversationId } = scope as { kind?: unknown; conversationId?: unknown };
-  if (kind !== 'conversation' || typeof conversationId !== 'string') return null;
-  if (conversationId.length < 1 || conversationId.length > MAX_CONVERSATION_ID_CHARS) return null;
-  if (CONTROL_CHARS.test(conversationId)) return null;
-  return { kind, conversationId };
+  const { kind, conversationId, targetId } = scope as { kind?: unknown; conversationId?: unknown; targetId?: unknown };
+  if (kind === 'conversation') return isScopeId(conversationId) ? { kind, conversationId } : null;
+  if (kind === 'timelapse') {
+    if (!isScopeId(targetId)) return null;
+    const prefix = TIMELAPSE_TARGET_PREFIXES.find((p) => targetId.startsWith(p));
+    return prefix && targetId.length > prefix.length ? { kind, targetId } : null;
+  }
+  return null;
 }
 
-/** POST /v1/rooms: a device-authenticated host creates a room for one conversation. */
+/** POST /v1/rooms: a device-authenticated host creates a room for one conversation or one timelapse. */
 const createRoom: Handler = async (req, rc) => {
   const verified = await verifyIdentity(rc.env, req.headers.get('Authorization'));
   if (!verified.ok) return json({ error: verified.error }, verified.status);
