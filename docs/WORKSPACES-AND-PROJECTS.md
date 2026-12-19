@@ -709,6 +709,15 @@ for that issue sees the marker, keeps the worktree and whatever it holds, and
 runs the setup steps again instead of refusing with "already exists". It either
 completes the workspace or fails with the same error.
 
+For a polyrepo workspace, `createWorkspace` writes the marker as soon as it
+creates the wrapper directory, before any member worktree or symlink exists
+— not only once the whole member loop finishes (PAN-6135). A retry
+(`createPolyrepoMembers`, `src/lib/workspace-manager/polyrepo-members.ts`)
+creates each member still missing, keeps each member already present, and
+then runs the setup steps below as usual. A worktree member whose directory
+exists but holds no `.git` entry fails the retry with an error naming it,
+rather than silently reusing or deleting it.
+
 Every caller that skips creation for an existing directory asks
 `workspaceNeedsSetup(path)` (or `isWorkspaceSetupIncomplete(path)`) from
 `src/lib/workspace-manager/setup-marker.ts` instead of `existsSync`, so no
@@ -1028,6 +1037,15 @@ A workspace created before PAN-6735 got its wrapper `git init` only at planning
 completion, so its wrapper `.git` may be one an agent made, and planning
 completion still commits there when the members resolve
 (`docs/AGENT-ISOLATION.md`).
+Planning completion (`commitCompletePlanningWorkspaceGit`,
+`src/lib/overdeck/planning-workspace-git.ts`) writes a missing wrapper
+`.gitignore` from the project's `workspace.repos[].name` before it stages
+anything, and never writes through an existing or dangling `.gitignore`
+symlink (`lstat`, never followed). It also never runs `git init` at a root
+whose `.gitignore` is still missing or is a symlink; it skips that commit
+with a warning instead of leaving a repository with zero commits and every
+member untracked, which blocked the work agent's start and `pan done` with
+"uncommitted changes" (PAN-6135).
 The wrapper tracks its `.gitignore` and any planning
 artifacts the planning commit stages there, while all code lives in the
 sub-repos. The wrapper's HEAD moves only for planning commits and the

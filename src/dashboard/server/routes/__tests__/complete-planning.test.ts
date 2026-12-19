@@ -234,6 +234,25 @@ describe('commitCompletePlanningWorkspaceGit', () => {
     expect(calls.some((args) => args[0] === 'push')).toBe(false);
   });
 
+  it('never git-inits a populated root that has no .gitignore (PAN-6135)', async () => {
+    const { workspacePath } = makeProject('PAN-6135');
+    mkdirSync(join(workspacePath, 'fe'), { recursive: true });
+    writeFileSync(join(workspacePath, 'fe', 'index.ts'), 'export {};\n');
+
+    const calls: string[][] = [];
+    const execSpy = vi.fn(async (_cmd: string, args: string[]) => {
+      calls.push(args);
+      return { stdout: '', stderr: '' };
+    });
+
+    const result = await commitCompletePlanningWorkspaceGit(workspacePath, 'PAN-6135', null, execSpy as never, undefined, PLAIN_GIT);
+
+    expect(result).toEqual({ taskWarning: null });
+    expect(calls.some((args) => args.length === 1 && args[0] === 'init')).toBe(false);
+    expect(calls.some((args) => args[0] === 'commit')).toBe(false);
+    expect(existsSync(join(workspacePath, '.git'))).toBe(false);
+  });
+
   // PAN-1728: the finalize commit carries the Plan-Finalized trailer in the repo that holds the spec.
   function makeGitWorkspace(issueId: string, specDir: string): { workspacePath: string; specPath: string; hash: string } {
     const { workspacePath } = makeProject(issueId);
