@@ -153,7 +153,7 @@ export async function findIgnoredNestedCheckouts(dir: string, env?: NodeJS.Proce
   for (const entry of await listIgnored(dir, ['--directory', '--no-empty-directory'], env)) {
     if (!entry.endsWith('/') || isPreciousIgnoredPath(entry)) continue;
     if (segments(entry).some((part) => part === 'node_modules' || NOT_LISTED_FOLDERS.has(part))) continue;
-    await walk(join(dir, entry), 0);
+    await walk(join(dir, ...segments(entry)), 0);
   }
   return found;
 }

@@ -172,6 +172,14 @@ describe('checkWorkspaceUncommittedWork beyond git status (PAN-5990)', () => {
         expect((await verdict(ws)).reason).toContain(`cannot tell which branch holds the commits in ${clone}`);
       });
 
+      it('keeps a clone that is itself the ignored folder', async () => {
+        const clone = join(ws, 'vendor');
+        git(root, ['clone', '-q', join(root, 'origin.git'), clone]);
+        commitFile(clone, 'unpushed.ts', 'unpushed\n', 'unpushed work');
+
+        expect((await verdict(ws)).reason).toContain(`cannot tell which branch holds the commits in ${clone}`);
+      });
+
       it('judges a worktree of the same repository by its commits', async () => {
         const worktree = join(ws, 'vendor', 'deep', 'wt');
         git(projectPath, ['worktree', 'add', '-q', '--detach', worktree, BRANCH]);
@@ -253,6 +261,11 @@ describe('checkWorkspaceUncommittedWork beyond git status (PAN-5990)', () => {
       it('accepts commits of its .gitignore and pipeline records', async () => {
         commitFile(wrapper, '.pan/continues/PAN-1.xbrief.json', '{}\n', 'record status');
         expect(await verdict(wrapper)).toEqual({ clean: true });
+      });
+
+      it('checks a member the wrapper ignores once, not again as an ignored nested checkout (PAN-6006)', async () => {
+        const result = await checkWorkspaceUncommittedWork(wrapper, ISSUE);
+        expect(result).toEqual({ clean: true, checked: [wrapper, join(wrapper, 'fe')] });
       });
 
       it('keeps a commit of anything else, such as a PRD draft', async () => {
