@@ -27,9 +27,9 @@ Representative exports:
   `getProjectByKey`, `getProjectByPath`, `listProjects`, `listProjectTargets`,
   `listPinnedDocs`, `resolveWorkspaceForCwd`.
 - **Writes** (`writer.ts`): `upsertProjectFromConfig`, `addProjectTarget`,
-  `createWorkspace`, `touchWorkspaceAccessed`, `updateWorkspaceLayout`,
-  `setWorkspaceFavorite`, `archiveWorkspace`, `unarchiveWorkspace`,
-  `deleteWorkspace`, `pinDoc`, `unpinDoc`.
+  `removeProjectTarget`, `createWorkspace`, `touchWorkspaceAccessed`,
+  `updateWorkspaceLayout`, `setWorkspaceFavorite`, `archiveWorkspace`,
+  `unarchiveWorkspace`, `deleteWorkspace`, `pinDoc`, `unpinDoc`.
 
 ## Tables
 
@@ -37,7 +37,7 @@ Representative exports:
 |---|---|---|
 | `projects` | `ProjectRow` (`id`, `name`, `primaryPath`, `createdAt`, `lastAccessedAt`, `isSystem`) | One row per registered `projects.yaml` entry, keyed by its YAML key. |
 | `workspaces` | `WorkspaceRow` (`id`, `projectId`, `kind`, `name`, `path`, `branchName`, `parentBranch`, `parentBranchGuessed`, `isGitRepository`, `issueId`, `layoutConfig`, `isFavorite`, `isArchived`, `title`, `createdAt`, `lastAccessedAt`) | One row per git worktree Overdeck knows about. |
-| `project_targets` | `ProjectTargetRow` (`projectId`, `path`, `isPrimary`, `createdAt`, `lastUsedAt`) | Secondary target paths for a project (e.g. a mirror or secondary checkout) — exactly one `isPrimary` at a time. |
+| `project_targets` | `ProjectTargetRow` (`projectId`, `path`, `isPrimary`, `createdAt`, `lastUsedAt`) | Secondary target paths for a project (e.g. a mirror or secondary checkout) — at most one `isPrimary` at a time; `pan project remove-target` deletes a row (PAN-6697). |
 | `pinned_docs` | `PinnedDocRow` (`id`, `scope`, `scopeId`, `docPath`, `createdAt`) | Docs injected under the knowledge budget at prompt time, pinned at `project` or `workspace` scope. |
 
 ## Kinds and cardinalities
@@ -368,9 +368,29 @@ of their own, so they use `resolveThenCreateProject`, which posts to the same tw
 routes: `POST /api/projects/resolve`, then `POST /api/projects`. There is still
 one create core.
 
+**No-CI warning (PAN-6689).** `finishProjectSetup` checks each GitHub repo of
+the project — the project root for a single-repo project, each eligible
+`workspace.repos[]` member for a polyrepo project — against the forge:
+`detectGitHubRepoCi` (`src/lib/projects/ci-presence.ts`) reads the repo's
+workflow list, falling back to the default branch's check runs and commit
+statuses, and `collectProjectCiWarnings` (`src/lib/projects/ci-warning.ts`)
+turns an `'absent'` result into a warning. A repo with no repo-defined active
+workflow under `.github/workflows` and no check run or status on its default
+branch produces: "Project \<name\> (\<owner/repo\>) has no CI: GitHub lists no
+workflow under .github/workflows and its default branch reports no checks.
+PRs in this project report no checks, so the merge gate will not merge them
+automatically until a CI workflow runs on pull requests." `pan project add`,
+`pan project clone` and `pan project finish-setup` print each warning as a
+yellow `⚠ <warning>` line, and the activity feed shows it once per project and
+repo (source `dashboard`, no frontend change). A polyrepo member declaring
+`ci: 'none'`, a non-GitHub repo, and a repo with no `origin` remote are
+skipped. A project registered before this change gets the same check when the
+operator runs `pan project finish-setup <key>` (or the dashboard repair),
+because that door runs `finishProjectSetup` too.
+
 ### Maintainers' tests
 
-`tests/unit/lib/projects/{repo-url,create-intent,create-perform,create-recovery,create-errors}.test.ts`,
+`tests/unit/lib/projects/{repo-url,create-intent,create-perform,create-recovery,create-errors,ci-presence,ci-warning}.test.ts`,
 `tests/unit/dashboard/routes/{project-create-jobs,project-create-routes}.test.ts`,
 `tests/unit/lib/projects/create-scan.test.ts`,
 `tests/unit/cli/project-commands.test.ts`, and the frontend page/hook suites

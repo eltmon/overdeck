@@ -295,6 +295,16 @@ Overdeck types into a Claude Code session, not when the message arrives.
 The effort button next to it reads `Thinking: <level>`, for example
 `Thinking: high`. Hover it to see where the level came from.
 
+When the composer is narrow, its controls collapse in this order so every
+value stays readable instead of being cut off: the usage readout drops its
+`5h N% wk M%` text and keeps only its gauge icon (hover it, or click it, for
+the numbers); the model button shows the short model name (for example
+`Opus 5.5`) instead of the full label; the Thinking and Send buttons show an
+icon with just the value (for example a brain icon and `high`); and in a very
+narrow composer, Thinking and Send leave the row for a **…** button that opens
+them in a small panel. Every control's tooltip always names its full label and
+current value, however narrow the composer gets.
+
 On a conversation that has started, the model button cannot change the model.
 Click it to see why: the model is fixed once a conversation starts, so hand
 off to a new conversation (⋯ → **Hand off to new conversation**) to use
@@ -1415,6 +1425,13 @@ commit, headed by the commit's short SHA and subject, and once more under
 The selection is part of the window's URL, so you can bookmark it to come back
 to the same comparison later.
 
+When the window cannot load the conversation's turn list, it shows the
+server's reason (for example "Conversation not found") and stops retrying; a
+**Compare…** view still renders, because it reads the two refs directly
+rather than the turn list. A URL built inside a conversation may use
+`$OVERDECK_CONVERSATION` (the `conv-<name>` session id) or the name
+`pan conversations current` prints.
+
 The **ignore whitespace** toggle in the window header hides changes that only
 re-indent or re-space lines, so a reformatted block no longer hides the real
 change. It applies to the diff in every view, and the window remembers it in
@@ -1852,6 +1869,16 @@ For keys: OpenAI uses the key saved in Settings → Providers → OpenAI, or the
 environment variable. Voyage has no Providers row; set `VOYAGE_API_KEY` in the environment instead.
 Ollama needs no key. `pan` loads `~/.overdeck.env` before anything else, so a key stored there works
 for every `pan conv` command too.
+
+When a `--semantic` search's provider fails, `pan conv search` prints one line and exits 1
+instead of a stack trace — for an expired OpenAI key, exactly:
+
+```
+Semantic search failed: the OpenAI API key has expired. Replace it in Settings → Providers → OpenAI, or search without --semantic.
+```
+
+The fix is to replace the key in Settings → Providers → OpenAI: a key saved there takes
+precedence over `OPENAI_API_KEY`, so that is where a renewed key actually takes effect.
 
 ## See also
 

@@ -22,7 +22,7 @@ import { attachLabels } from './labels.js';
 import { Layout } from './layout.js';
 import { monthIndex, monthLabel } from './months.js';
 import { attachOverlays } from './overlays.js';
-import { isPacked, unpack, type PackedTimelapseData } from './packed.js';
+import { isPacked, packedEnvelopeErrors, unpack, type PackedTimelapseData } from './packed.js';
 import { advance } from './playback.js';
 import { attachRail } from './rail.js';
 import { createRenderer } from './renderer.js';
@@ -41,6 +41,8 @@ const MAX_FRAME_MS = 250;
 export function normalizeData(input: TimelapseData | PackedTimelapseData): TimelapseData {
   let data: unknown = input;
   if (isPacked(input)) {
+    const envelope = packedEnvelopeErrors(input);
+    if (envelope.length > 0) throw new TimelapseDataError(envelope);
     try {
       data = unpack(input);
     } catch (error) {
@@ -169,6 +171,14 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
     }
   };
 
+  /** Drops a focus whose directory no longer exists; the camera leaves focus mode. */
+  const reconcileFocus = (): void => {
+    if (state.focusPath !== null && layout.directoryIndexOf(state.focusPath) === -1) {
+      state.focusPath = null;
+      if (camera.mode === 'focus') camera.mode = 'auto';
+    }
+  };
+
   /** Applies history up to `t` incrementally (forward playback). */
   const stepTo = (t: number): void => {
     const changes = timeline.applyUntil(t);
@@ -187,10 +197,7 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
       scene.touch(path, playClockMs);
     }
     if (changes.added.length + changes.removed.length + changes.touched.length > 0) layoutAwake = true;
-    if (state.focusPath !== null && layout.directoryIndexOf(state.focusPath) === -1) {
-      state.focusPath = null;
-      if (camera.mode === 'focus') camera.mode = 'auto';
-    }
+    reconcileFocus();
     updateMonth(true);
   };
 
@@ -208,10 +215,7 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
     layoutAwake = layout.maxSpeed > 0;
     scene.recolorAll(state.colorBy);
     scene.resetRecent(t, secondsPerDay, playClockMs);
-    if (state.focusPath !== null && layout.directoryIndexOf(state.focusPath) === -1) {
-      state.focusPath = null;
-      if (camera.mode === 'focus') camera.mode = 'auto';
-    }
+    reconcileFocus();
     if (camera.mode !== 'user') camera.snap(targetBounds());
     updateMonth(false);
     resetStats();
@@ -225,14 +229,17 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
     rafId = 0;
     if (destroyed) return;
     currentNow = now;
-    const dt = lastNow === 0 ? 1000 / 60 : Math.min(now - lastNow, MAX_FRAME_MS);
+    /** Wall time since the last frame; the first frame after idle counts as one 60 Hz frame. */
+    const wallMs = lastNow === 0 ? 1000 / 60 : now - lastNow;
+    /** History advances by at most MAX_FRAME_MS per frame; the stats keep the real interval. */
+    const dt = Math.min(wallMs, MAX_FRAME_MS);
     lastNow = now;
     if (state.playing) {
       playClockMs += dt * state.speed;
       const next = advance(state, dt, timeline.nextEventT, { secondsPerDay, endT: timeline.endT });
       stepTo(next);
-      frameTimes.push(dt);
-      playElapsed += dt;
+      frameTimes.push(wallMs);
+      playElapsed += wallMs;
       if (state.t >= timeline.endT) {
         state.playing = false;
         endedByPlay = true;
@@ -258,7 +265,8 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
 
   const controller: TimelapseController = {
     play() {
-      if (destroyed) return;
+      // No renderer (no WebGL2) or a lost context: nothing can draw, so stay paused.
+      if (destroyed || !renderer || renderer.lost) return;
       if (state.t >= timeline.endT) seekInternal(timeline.firstT);
       state.playing = true;
       endedByPlay = false;
@@ -275,6 +283,12 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
       if (destroyed) return;
       endedByPlay = false;
       seekInternal(t);
+      // D24: only playback that runs into endT counts as ending by play. A seek that lands
+      // there stops playback now, so the next frame does not record a natural stop.
+      if (state.playing && state.t >= timeline.endT) {
+        state.playing = false;
+        emit('state');
+      }
       options.onSeek?.(state.t);
     },
     setSpeed(x) {
@@ -317,6 +331,8 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
         layoutAwake = layout.maxSpeed > 0;
         scene.recolorAll(state.colorBy);
         scene.resetRecent(state.t, secondsPerDay, playClockMs);
+        reconcileFocus();
+        syncAttributes();
       }
       if (timeline.endT > oldEnd && endedByPlay) {
         state.playing = true;

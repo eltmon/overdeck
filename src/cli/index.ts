@@ -495,6 +495,7 @@ await groups.register('install');
 // Register caveman commands (pan caveman-compress)
 await groups.register('caveman');
 await groups.register('scope');
+await groups.register('map');
 await groups.register('spawn');
 await groups.register('worker');
 await groups.register('lane');

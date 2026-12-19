@@ -201,6 +201,8 @@ export interface ProjectCreateResult {
    * is the main checkout's hooks dir the worktree shares (PAN-6652). Null otherwise.
    */
   sharedHooksDir: string | null;
+  /** PAN-6689: one line per GitHub repo with no CI; absent when there are none. */
+  ciWarnings?: string[];
 }
 
 

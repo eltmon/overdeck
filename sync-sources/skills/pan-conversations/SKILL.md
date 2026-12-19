@@ -68,7 +68,10 @@ pan conversations enrich [ids...] [--tier <n>] [--deep] [--full] [--upgrade] [--
   dashboard; any filter flag, `--summaries`, `--semantic <query>` or `--similar <id>` searches
   the discovered-sessions catalog instead (`--semantic`/`--similar` need embeddings generated
   first via `embed`). `--format ids` is useful for piping session IDs into another command. An
-  empty result always says why (index off, unavailable, empty, or no summary/embedding yet).
+  empty result always says why (index off, unavailable, empty, or no summary/embedding yet). A
+  `--semantic` run that prints a single `Semantic search failed: …` line and exits 1 is a
+  provider or key problem, not an Overdeck bug — tell the operator the fix the line names, or
+  retry without `--semantic`.
 - **`list`** is `search` without the free-text query — structured filters only.
 - **`show <id>`** resolves `<id>` as a full conversation name first (for
   example `20261208-3568`), then — when it is all digits — a **conversation**

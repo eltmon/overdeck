@@ -15,7 +15,7 @@ import { autoCompactThresholdTokens, formatContextWindowTokens, type ContextWind
 import { openSettingsSection } from '../../lib/settingsSection';
 import { selectPlanUsage, useDashboardStore } from '../../lib/store';
 import { ProviderLimitRows } from './ProviderLimitRows';
-import { activeAccount, shownPercent } from './usageFormat';
+import { activeAccount, shownPercent, unitWord } from './usageFormat';
 import { useNow } from './useNow';
 import { usePlanUsagePrefs } from './usePlanUsagePrefs';
 
@@ -75,25 +75,39 @@ export function LimitsReadout({ model, harness, contextUsage }: LimitsReadoutPro
   const session = account?.windows.find((window) => window.kind === 'session');
   const weekly = account?.windows.find((window) => window.kind === 'weekly');
 
+  // PAN-6714 FR-6: the title (and aria-label, for when the text is hidden
+  // below 720px of toolbar container width) names the provider and every
+  // shown window's value, so the value is never lost to an ellipsis or a
+  // hidden span.
+  const readoutTitle = notConfigured
+    ? `${provider.name} plan limits: not set up`
+    : `${provider.name} plan limits: ${[
+        session && `5h ${shownPercent(session.usedPercent, prefs.unit)}% ${unitWord(prefs.unit)}`,
+        weekly && `wk ${shownPercent(weekly.usedPercent, prefs.unit)}% ${unitWord(prefs.unit)}`,
+      ].filter(Boolean).join(' · ')}`;
+
   return (
     <span ref={wrapperRef} className="relative inline-flex">
       <button
         type="button"
         className="list-row inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[12px]"
-        title={`${provider.name} plan limits for this conversation`}
+        title={readoutTitle}
+        aria-label={readoutTitle}
         aria-expanded={open}
         data-testid="limits-readout"
         onClick={() => setOpen((value) => !value)}
       >
         <CircleGauge size={12} className="text-muted-foreground" aria-hidden />
-        {notConfigured ? (
-          <span className="text-muted-foreground">Limits</span>
-        ) : (
-          <>
-            {session && <><span className="text-muted-foreground">5h</span><span className="font-mono-ui tabular-nums">{shownPercent(session.usedPercent, prefs.unit)}%</span></>}
-            {weekly && <><span className="text-muted-foreground">wk</span><span className="font-mono-ui tabular-nums">{shownPercent(weekly.usedPercent, prefs.unit)}%</span></>}
-          </>
-        )}
+        <span className="inline-flex items-center gap-1" data-limits-readout-text>
+          {notConfigured ? (
+            <span className="text-muted-foreground">Limits</span>
+          ) : (
+            <>
+              {session && <><span className="text-muted-foreground">5h</span><span className="font-mono-ui tabular-nums">{shownPercent(session.usedPercent, prefs.unit)}%</span></>}
+              {weekly && <><span className="text-muted-foreground">wk</span><span className="font-mono-ui tabular-nums">{shownPercent(weekly.usedPercent, prefs.unit)}%</span></>}
+            </>
+          )}
+        </span>
       </button>
       {open && (
         <div

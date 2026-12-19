@@ -82,6 +82,11 @@ match, whichever path ran.
 | `--limit <n>` | Maximum results (default 20) |
 | `--offset <n>` | Pagination offset (default 0) |
 
+When the embedding provider for `--semantic` fails — an expired, rejected or missing API
+key, no credits, a rate limit, or an unreachable provider — the command prints exactly one
+`Semantic search failed: …` line naming the problem and the fix, prints nothing else, and
+exits 1.
+
 ### pan conv list
 
 | Option | What it does |

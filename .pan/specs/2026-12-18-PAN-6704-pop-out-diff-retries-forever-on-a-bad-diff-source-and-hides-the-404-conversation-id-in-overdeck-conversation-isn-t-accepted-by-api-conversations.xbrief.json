@@ -1,0 +1,357 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T23:20:15Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6704: Pop-out diff: retries forever on a bad diff source and hides the 404; conversation id in OVERDECK_CONVERSATION isn't accepted by /api/conversations",
+    "updated": "2026-12-19T00:37:27.392Z"
+  },
+  "plan": {
+    "id": "pan-6704",
+    "title": "Pop-out diff: retries forever on a bad diff source and hides the 404; conversation id in OVERDECK_CONVERSATION isn't accepted by /api/conversations",
+    "status": "running",
+    "uid": "60e74c53-378c-466b-907b-111ede45e376",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-18T23:20:15Z",
+    "updated": "2026-12-19T00:37:27.392Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6704",
+        "label": "PAN-6704",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-6704.md",
+        "label": "PRD draft (.pan/drafts/pan-6704.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "diff-window",
+      "frontend",
+      "conversations-api",
+      "bugfix"
+    ],
+    "narratives": {
+      "Problem": "The /popout/diff window fetches its `prefix` for turn summaries and, on a 404 such as {\"error\":\"Conversation not found\"}, shows only 'Failed to load this diff — retrying…' and polls every 5 s forever; in compare mode it never renders the base...head comparison even though that comparison does not need the summaries. Separately, managed sessions export OVERDECK_CONVERSATION as the session id `conv-<name>`, but /api/conversations/conv-<name>/diffs returns 404 because lookupConversation only matches the exact name or a numeric row id.",
+      "Proposal": "Frontend (StandaloneRoutes.tsx): throw a typed DiffSourceHttpError carrying status and the server's `error` text; make refetchInterval stop on 4xx while 5xx/network errors keep the 5 s self-heal poll; show 'Couldn't load this diff: <error> (HTTP <status>)' on 4xx. In compare mode (diffTurnId=compare) mount DiffPanel at once with summaries ?? [] and prefix || undefined, plus a one-line role=status 'Turn list unavailable…' notice when the summaries source failed or is missing. Backend (conversation-diffs.ts): lookupConversation tries the exact name, then a numeric row id, then for `conv-<name>` ids the stripped name, the same two spellings the isolated-agent fence authorizes, so a live session's id resolves to the row `pan conversations current` prints; the six diffs/changes routes inherit it. Docs: DASHBOARD-ARCHITECTURE.md, features/conversations.mdx, changelog.d/pan-6704.md.",
+      "NonGoals": "- Auditing or changing how /api/conversations/:name/* routes other than the six diffs/changes routes resolve :name (messages, bookmarks, schedules, stop, archive, ...)\n- Calling getConversationByTmuxSession from lookupConversation (it filters archived rows and falls back to tmux_session, so it could diverge from the row the isolated-agent fence authorized)\n- Changing src/dashboard/server/isolated-agent-fence.ts\n- Changing getConversationByName or any name-taken / existence check (spawn.ts:389, owner-launch.ts:147/253, launch.ts:635, conversation-lifecycle.ts:413)\n- Editing src/lib/overdeck/conversations.ts or src/lib/overdeck/conversation-runtime.ts\n- Exporting a new environment variable such as OVERDECK_CONVERSATION_NAME\n- Making the All turns / vs main / per-turn chips fetch-safe when the summaries source failed (the notice explains the empty view)\n- A first-class branch review view (#6703)\n- Changing DiffPanel.tsx, the /api/diffs/compare route, or the app-wide query defaults in queryClientOptions.ts\n- Turning off refetch-on-window-focus for the popout"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Part 2 is fixed server-side: lookupConversation accepts the conv-<name> session id; no OVERDECK_CONVERSATION_NAME env var is added.",
+        "rationale": "The issue offers either option. Every agent already has OVERDECK_CONVERSATION, a live session's id then resolves to the row `pan conversations current` prints, and no launcher change is needed."
+      },
+      {
+        "summary": "Session-id acceptance is scoped to the six diffs/changes routes that share lookupConversation.",
+        "rationale": "The other ~20 /api/conversations/:name route files resolve the param in several different ways (getConversationByName, resolveConversationKey, attachment resolvers) with no shared resolver, and getConversationByName itself must keep exact-miss semantics for name-taken checks. The diffs routes are the ones hand-built diff URLs use."
+      },
+      {
+        "summary": "A 4xx from the summaries source stops the 5 s poll; 5xx and network errors keep it; refetch-on-window-focus stays on.",
+        "rationale": "The existing comment relies on the poll to self-heal after a dashboard restart (network error/5xx). A 4xx cannot change by waiting. A focus refetch is a single user-driven retry, not a loop."
+      },
+      {
+        "summary": "Compare mode mounts DiffPanel immediately without waiting for or requiring prefix, and shows a one-line 'Turn list unavailable' notice when the summaries source is missing or failed.",
+        "rationale": "In compare mode DiffPanel never selects a turn (selectedTurn is undefined when isCompare), so the PAN-4501 loading gate is unnecessary; the comparison comes from /api/diffs/compare. The notice also explains empty All turns / vs main views without changing DiffPanel."
+      }
+    ],
+    "items": [
+      {
+        "id": "lookup-conv-session-id",
+        "title": "lookupConversation resolves the conv-<name> session id",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T23:20:15Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6704",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-diffs.ts",
+            "src/lib/overdeck/__tests__/conversation-diffs.test.ts",
+            "tests/unit/lib/overdeck/conversation-diffs.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-diffs.test.ts tests/unit/lib/overdeck/conversation-diffs.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "both conversation-diffs.test.ts files pass, including the new PAN-6704 cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In src/lib/overdeck/conversation-diffs.ts replace lookupConversation with: exact getConversationByName(name) → if /^\\d+$/ return getConversationById(parseInt(name,10)) → if name startsWith 'conv-' return getConversationByName(name.slice('conv-'.length)) → null. Keep the existing import list; do not import getConversationByTmuxSession (it could resolve a different row than the isolated-agent fence authorized). Add the PRD's doc comment. Do not touch callers, conversations.ts, conversation-runtime.ts or isolated-agent-fence.ts. Tests: in src/lib/overdeck/__tests__/conversation-diffs.test.ts import lookupConversation and add describe('lookupConversation (PAN-6704)') with the four mocked cases in the PRD (exact wins with one call; numeric id; conv-abc calls getConversationByName with 'conv-abc' then 'abc'; unknown → null). In tests/unit/lib/overdeck/conversation-diffs.test.ts (real SQLite, temp OVERDECK_HOME) createConversation({ name: 'pan6704', tmuxSession: 'conv-pan6704', cwd }) and assert getConversationDiffs('conv-pan6704', deps) equals getConversationDiffs('pan6704', deps) with no 404, and getConversationDiffs('conv-does-not-exist', deps) returns status 404 body { error: 'Conversation not found' }."
+        },
+        "items": [
+          {
+            "id": "lookup-conv-session-id.ac1",
+            "title": "Given a row named pan6704 on session conv-pan6704, when getConversationDiffs('conv-pan6704') runs, then it returns the same body as getConversationDiffs('pan6704') and no 404 status",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lookup-conv-session-id.ac2",
+            "title": "Given getConversationByName('conv-flywheel') returns a row, when lookupConversation('conv-flywheel') runs, then it returns that row after exactly one getConversationByName call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lookup-conv-session-id.ac3",
+            "title": "Given no row named 'conv-abc', when lookupConversation('conv-abc') runs, then it calls getConversationByName with 'conv-abc' then 'abc' and returns the 'abc' row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lookup-conv-session-id.ac4",
+            "title": "Given no matching conversation, when getConversationDiffs('conv-does-not-exist') runs, then it returns status 404 with body { error: 'Conversation not found' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lookup-conv-session-id.ac5",
+            "title": "git diff origin/main -- src/lib/overdeck/conversations.ts src/lib/overdeck/conversation-runtime.ts src/dashboard/server/isolated-agent-fence.ts produces no output",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "popout-4xx-stop",
+        "title": "Diff window shows the 4xx reason and stops polling",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T23:20:15Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6704",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/StandaloneRoutes.tsx",
+            "src/dashboard/frontend/src/App/__tests__/StandaloneDiffPopoutRoute.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/App/__tests__/StandaloneDiffPopoutRoute.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "StandaloneDiffPopoutRoute.test.tsx passes, including the 'bad diff source (PAN-6704)' describe",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In src/dashboard/frontend/src/App/StandaloneRoutes.tsx add the DiffSourceHttpError class (readonly status, message = body.error string or 'Request failed') and isDiffSourceClientError (status 400-499). In the summaries queryFn parse the JSON body on !res.ok and throw DiffSourceHttpError. Replace refetchInterval: 5000 with (query) => (isDiffSourceClientError(query.state.error) ? false : 5000) and extend its comment. Read `error` from useQuery; outside compare mode render `Couldn't load this diff: ${error.message} (HTTP ${error.status})` for a client error, else the existing 'Failed to load this diff — retrying…'. Keep 'Missing diff source.' for an empty prefix. Tests: new describe('StandaloneDiffPopoutRoute bad diff source (PAN-6704)') using vi.useFakeTimers({ shouldAdvanceTime: true }) / vi.useRealTimers() and vi.advanceTimersByTimeAsync; a 404 case and a 500 case as written in the PRD, counting prefix fetches from the fetch mock's calls. Follow the PRD's implementation checkpoint if findBy* hangs under fake timers. Never wait on a real 5 s timer."
+        },
+        "items": [
+          {
+            "id": "popout-4xx-stop.ac1",
+            "title": "Given the prefix answers 404 { error: 'Conversation not found' } outside compare mode, when the route renders, then it shows `Couldn't load this diff: Conversation not found (HTTP 404)` and no 'retrying' text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "popout-4xx-stop.ac2",
+            "title": "Given that 404, when 15 000 ms of fake time advance, then the prefix URL has been fetched exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "popout-4xx-stop.ac3",
+            "title": "Given the prefix answers 500, when the route renders and 5 100 ms of fake time advance, then 'Failed to load this diff — retrying…' renders and the prefix has been fetched at least twice",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "popout-4xx-stop.ac4",
+            "title": "Given a prefix answering 200 with turn summaries outside compare mode, when the route renders, then it shows the DiffPanel with the Preview tab for docs/a.md (the existing PAN-5338 case), so the PAN-4501 loading gate path is preserved",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "popout-compare-without-summaries",
+        "title": "Diff window renders compare mode without the turn summaries",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T23:20:15Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6704",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/StandaloneRoutes.tsx",
+            "src/dashboard/frontend/src/App/__tests__/StandaloneDiffPopoutRoute.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/App/__tests__/StandaloneDiffPopoutRoute.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "StandaloneDiffPopoutRoute.test.tsx passes, including the 'compare mode (PAN-6704)' describe",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 (builds on WI-2's DiffSourceHttpError in the same file). In StandaloneDiffPopoutRoute read isCompare = search.get('diffTurnId') === 'compare'. When isCompare, skip the missing/error/loading branches and render a flex-col wrapper: an optional role=\"status\" notice row, then a min-h-0 flex-1 div holding DiffWorkerPoolProvider > DiffPanel with turnDiffSummaries={data?.summaries ?? []} and diffUrlPrefix={prefix || undefined}. Notice text: empty prefix → 'Turn list unavailable: no conversation diff source.'; client error → `Turn list unavailable: ${error.message} (HTTP ${error.status})`; isError && data === undefined → 'Turn list unavailable — retrying…'; else none. Non-compare rendering stays as WI-2 left it. Add one sentence to the route doc comment. Tests: new describe('StandaloneDiffPopoutRoute compare mode (PAN-6704)') with the PRD's URL (diffTurnId=compare&diffBase=main&diffHead=feature&repo=%2Frepo), prefix answering 404 and /api/diffs/compare answering { files: [...] }; plus the same URL without prefix. Do not edit DiffPanel.tsx."
+        },
+        "items": [
+          {
+            "id": "popout-compare-without-summaries.ac1",
+            "title": "Given compare-mode URL params and a prefix answering 404 { error: 'Conversation not found' }, when the route renders, then a role=status notice reads `Turn list unavailable: Conversation not found (HTTP 404)`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "popout-compare-without-summaries.ac2",
+            "title": "Given that same failing prefix, when the route renders, then it requests a URL whose pathname is /api/diffs/compare with base=main and head=feature in its query",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "popout-compare-without-summaries.ac3",
+            "title": "Given compare-mode URL params and no prefix param, when the route renders, then it shows 'Turn list unavailable: no conversation diff source.', does not show 'Missing diff source.', and requests /api/diffs/compare",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-diff-window-and-conv-id",
+        "title": "Document the diff window's bad-source behavior and the accepted conversation ids",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T23:20:15Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6704",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/conversations.mdx",
+            "changelog.d/pan-6704.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'PAN-6704' docs/DASHBOARD-ARCHITECTURE.md",
+            "grep -n 'OVERDECK_CONVERSATION' features/conversations.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "DASHBOARD-ARCHITECTURE.md has the PAN-6704 sentences in the diffs bullet list and the URL state paragraph",
+            "features/conversations.mdx mentions $OVERDECK_CONVERSATION in the diff window section"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. (1) docs/DASHBOARD-ARCHITECTURE.md: in the conversation diffs bullet list (anchor '- `/diffs` polls only while the conversation's session is alive') add the bullet that the diffs and changes routes' :name accepts the name, the numeric row id, or the session id conv-<name> ($OVERDECK_CONVERSATION), with the resolution order (exact name, then the name without conv-), saying nothing about other routes (PAN-6704); in the '**URL state.**' paragraph under '## Diff compare and ignore-whitespace (PAN-4503)' add that /popout/diff renders compare mode at once without needing prefix, shows the 'Turn list unavailable' notice, and outside compare mode a 4xx shows the server's error and stops the 5 s poll while 5xx/network errors keep polling. (2) features/conversations.mdx, section '## Reviewing changes in the diff window', after the paragraph starting 'The selection is part of the window's URL': add the paragraph from the PRD (server reason shown, retrying stops, Compare still renders, URLs may use $OVERDECK_CONVERSATION or the name from `pan conversations current`). (3) Create changelog.d/pan-6704.md with the exact '#### Fixed' block in the PRD. Leave docs/DASHBOARD-AUTH.md, docs/WORKSPACES-AND-PROJECTS.md, reference/workers.mdx and reference/lanes.mdx unchanged."
+        },
+        "items": [
+          {
+            "id": "docs-diff-window-and-conv-id.ac1",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md states that the diffs and changes routes accept the conv-<name> session id from $OVERDECK_CONVERSATION and that an exact name match wins over it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-diff-window-and-conv-id.ac2",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md's URL state paragraph states that a 4xx from prefix shows the server error and stops the 5 s poll, and that compare mode renders without prefix",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-diff-window-and-conv-id.ac3",
+            "title": "features/conversations.mdx's diff window section tells the reader the window shows the server's reason (e.g. 'Conversation not found') and that a URL may use $OVERDECK_CONVERSATION",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-diff-window-and-conv-id.ac4",
+            "title": "changelog.d/pan-6704.md exists with one '#### Fixed' heading and two bullets linking #6704, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "popout-4xx-stop",
+        "to": "popout-compare-without-summaries",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-18-PAN-6704-pop-out-diff-retries-forever-on-a-bad-diff-source-and-hides-the-404-conversation-id-in-overdeck-conversation-isn-t-accepted-by-api-conversations.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

@@ -1,0 +1,163 @@
+{
+  "version": "1",
+  "issueId": "PAN-6694",
+  "created": "2026-12-18T23:23:00.728Z",
+  "updated": "2026-12-19T00:56:12.332Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "extract-forge-approval-module": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6694",
+      "claimedAt": "2026-12-18T23:23:00.728Z",
+      "doneAt": "2026-12-18T23:38:45.120Z"
+    },
+    "extract-forge-approval-module.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:38:45.120Z"
+    },
+    "extract-forge-approval-module.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:38:45.120Z"
+    },
+    "extract-forge-approval-module.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:38:45.120Z"
+    },
+    "extract-forge-approval-module.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:38:45.120Z"
+    },
+    "logins-require-complete": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6694",
+      "claimedAt": "2026-12-18T23:39:33.067Z",
+      "doneAt": "2026-12-18T23:48:17.957Z"
+    },
+    "logins-require-complete.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:48:17.957Z"
+    },
+    "logins-require-complete.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:48:17.957Z"
+    },
+    "logins-require-complete.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:48:17.957Z"
+    },
+    "logins-require-complete.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:48:17.957Z"
+    },
+    "author-kinds-strict": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6694",
+      "claimedAt": "2026-12-18T23:48:38.390Z",
+      "doneAt": "2026-12-18T23:57:49.031Z"
+    },
+    "author-kinds-strict.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:57:49.031Z"
+    },
+    "author-kinds-strict.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:57:49.031Z"
+    },
+    "author-kinds-strict.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:57:49.031Z"
+    },
+    "read-forge-approval-at-head": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6694",
+      "claimedAt": "2026-12-18T23:58:08.279Z",
+      "doneAt": "2026-12-19T00:09:47.137Z"
+    },
+    "read-forge-approval-at-head.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:09:47.137Z"
+    },
+    "read-forge-approval-at-head.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:09:47.137Z"
+    },
+    "read-forge-approval-at-head.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:09:47.137Z"
+    },
+    "read-forge-approval-at-head.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:09:47.137Z"
+    },
+    "read-forge-approval-at-head.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:09:47.137Z"
+    },
+    "ready-facts-surface-unavailable": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6694",
+      "claimedAt": "2026-12-19T00:10:02.045Z",
+      "doneAt": "2026-12-19T00:35:04.112Z"
+    },
+    "ready-facts-surface-unavailable.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:35:04.112Z"
+    },
+    "ready-facts-surface-unavailable.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:35:04.112Z"
+    },
+    "ready-facts-surface-unavailable.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:35:04.112Z"
+    },
+    "ready-facts-surface-unavailable.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:35:04.112Z"
+    },
+    "ready-set-regression": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6694",
+      "claimedAt": "2026-12-19T00:35:22.023Z",
+      "doneAt": "2026-12-19T00:51:14.850Z"
+    },
+    "ready-set-regression.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:51:14.850Z"
+    },
+    "ready-set-regression.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:51:14.850Z"
+    },
+    "ready-set-regression.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:51:14.850Z"
+    },
+    "docs-changelog-thread": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6694",
+      "claimedAt": "2026-12-19T00:51:22.813Z",
+      "doneAt": "2026-12-19T00:56:12.332Z"
+    },
+    "docs-changelog-thread.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:56:12.332Z"
+    },
+    "docs-changelog-thread.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:56:12.332Z"
+    },
+    "docs-changelog-thread.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:56:12.332Z"
+    },
+    "docs-changelog-thread.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:56:12.332Z"
+    }
+  }
+}

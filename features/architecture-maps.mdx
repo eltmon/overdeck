@@ -1,0 +1,107 @@
+---
+title: "Architecture maps"
+description: "Describe a project as boxes in .pan/maps/, then use pan map impact to see which boxes a plan, an issue's workspace and pull requests, or recent commits touch."
+---
+
+# Architecture maps
+
+An architecture map describes a project as boxes: services, packages, modules and external systems. Each box lists the files it covers as globs, per repo. With a map in place, `pan map impact` shows which boxes a piece of work touches and how far along each change is: proposed by a plan, in progress in a workspace or open pull request, or already made on the target branch.
+
+The dashboard view of a map, with the overlay and click-through to files, is planned in [PAN-6711](https://github.com/eltmon/overdeck/issues/6711). Generating a map from packages and imports is planned in [PAN-6712](https://github.com/eltmon/overdeck/issues/6712). Until then you, or an agent, write the map by hand.
+
+## Where maps live
+
+A map is a JSON file at `.pan/maps/<name>.map.json` in the project's plan home: the project repo, or the configured plan-home repo of a polyrepo project. Commit it like any other `.pan/` file. Paths under `.pan/` are bookkeeping, so a commit that only adds or edits a map does not run CI.
+
+A project can hold several maps. When a command names no map, Overdeck uses `architecture.map.json` if it exists, otherwise the only map; with several maps and none named `architecture`, it stops and lists them.
+
+Inside an issue's workspace, `pan map` reads the maps on that workspace's branch, so a map edited on a feature branch is visible there before it merges.
+
+## The map format
+
+```json
+{
+  "version": 1,
+  "name": "architecture",
+  "title": "Mind Your Now: services",
+  "groups": [{ "id": "backend", "label": "Backend" }],
+  "boxes": [
+    {
+      "id": "notifications",
+      "label": "Notifications",
+      "group": "backend",
+      "kind": "service",
+      "paths": [
+        { "repo": "api", "globs": ["src/main/java/com/myn/services/Notification*.java"] }
+      ]
+    },
+    {
+      "id": "web-app",
+      "label": "Web app",
+      "kind": "service",
+      "paths": [{ "repo": "fe", "globs": ["src/**"] }]
+    }
+  ],
+  "edges": [{ "from": "web-app", "to": "notifications", "label": "REST" }]
+}
+```
+
+`pan map validate <file>` checks a map against these rules and prints one error per problem, each with its location (for example `boxes[3].paths[0].repo`):
+
+| Rule | What it checks |
+| --- | --- |
+| V1 | The file holds a JSON object whose `version` is `1`. |
+| V2 | `name` matches `^[a-z0-9][a-z0-9-]{0,63}$`; `title` is a non-empty string of at most 200 characters; `description`, if set, is a string. |
+| V3 | `boxes` has 1 to 500 entries. Each box `id` matches `^[a-z0-9][a-z0-9._-]{0,63}$` and is unique; `label` is a non-empty string of at most 120 characters. |
+| V4 | `groups`, if set, is an array of groups with unique ids (same pattern as box ids) and non-empty labels. A box's `group`, if set, names one of them. |
+| V5 | A box's `kind`, if set, is one of `service`, `package`, `module`, `library`, `external`, `other`. |
+| V6 | `paths` holds 0 to 20 path sets. Each has `globs`: 1 to 200 strings of 1 to 256 characters, relative to the repo (no leading `/`), with no `..` segment and no `\`. A box with no paths, such as an external system, never highlights. |
+| V7 | Repo keys: in a project with several repos, each path set names its `repo`, and the name must be one of the project's repos. In a single-repo project `repo` may be left out. |
+| V8 | `edges`, if set, holds at most 2000 edges whose `from` and `to` name boxes; `label`, if set, is a string of at most 120 characters. |
+| V9 | The file is at most 1 MiB and is valid JSON. |
+
+Keys the rules do not mention are ignored, so a later format version can add fields.
+
+### Globs
+
+Globs support `**`, `*`, `?` and `{a,b}`. `*` and `?` stay inside one path segment. A leading `**/` also matches files at the repo root, so `**/*.proto` matches `a.proto` and `x/y/a.proto`. A trailing `/**` also matches the directory itself. A file counts in every box whose globs match it, so nested boxes are allowed.
+
+### Repo keys
+
+A path set names its repo by the key Overdeck already uses for it. In a polyrepo project that is the repo's `name` under `workspace.repos` in `~/.overdeck/projects.yaml` (for example `fe` or `api`). In a single-repo project it is the project key, and you can leave `repo` out.
+
+## The three states
+
+`pan map impact` gives every change one of three states. The precedence is `made` > `in_progress` > `proposed`: when the same file of the same issue or plan shows up in several states, the highest one wins.
+
+| State | Comes from |
+| --- | --- |
+| `made` | A merged pull request's merge commit, or commits in a range or since a date on the target branch. |
+| `in_progress` | An issue's workspace: files committed on its branch and uncommitted edits, or an open pull request's files. |
+| `proposed` | `files_scope` of the items in a plan (xBRIEF). Every item that is not cancelled counts, finished ones included. |
+
+Each touched box reports its highest state, a count of distinct files per state, and the changes behind them. A changed file that no box covers is listed under `unmapped`. Problems that do not stop the computation, such as a forge lookup that failed, are listed under `warnings`. Bookkeeping files (`.pan/` and `.overdeck/`) never count.
+
+## What each input reads
+
+`pan map impact` takes any mix of these targets:
+
+- **An issue id** (`PAN-123`): the issue's plan, its workspace diff and its pull requests, per repo. An open pull request makes the branch's files `in_progress`. A merged one makes its merge commit's files `made`. Uncommitted workspace edits are always `in_progress`. The issue must belong to the project.
+- **A plan file** (`./plan.xbrief.json`): the `files_scope` of its items, as `proposed`. Workspace-relative paths in a polyrepo plan start with the repo key or path (`api/src/A.java`).
+- **A commit range** (`main..HEAD`): one `made` change per commit and file. With `--repo <key>` the range is read only in that repo; otherwise in every repo where both ends exist.
+- **`--since <when>`** (`7d`, `12h` or a date, at most 90 days back): first-parent commits on each repo's target branch since then, as `made`.
+
+`pan map` never fetches. It reads the refs your clones already have, so a merge that your clone has not fetched yet still shows as `in_progress`, and a range or `--since` reads only fetched commits. Run `git fetch` first when you need `made` to be current. A pull-request lookup that fails, for example inside an agent sandbox, adds a warning and the result falls back to local evidence.
+
+## Commands
+
+```bash
+pan map list                              # the project's maps, as JSON
+pan map show                              # the default map, validated, as JSON
+pan map validate .pan/maps/architecture.map.json
+pan map impact PAN-123                    # plan, workspace and PRs of one issue
+pan map impact main..HEAD --repo api      # commits in a range, in one repo
+pan map impact --since 7d --summary       # one line per touched box
+```
+
+See [pan map](/cli/pipeline-commands#pan-map) for every flag.
