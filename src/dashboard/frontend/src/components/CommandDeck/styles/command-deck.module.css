@@ -4780,6 +4780,15 @@
   .composerReadoutSlot [data-limits-readout-text] { display: none; }
 }
 
+/* PAN-6714 FR-3: below 600px of toolbar container width the Thinking and
+   Send buttons swap their full label for an icon-plus-value compact one. */
+@container conversation-composer (max-width: 599px) {
+  .composerEffortSlot .pickerLabelFull,
+  .composerSendSlot .pickerLabelFull { display: none; }
+  .composerEffortSlot .pickerLabelCompact,
+  .composerSendSlot .pickerLabelCompact { display: inline-flex; }
+}
+
 /* Provider icon inside picker trigger button */
 .pickerProviderIcon {
   width: 14px;

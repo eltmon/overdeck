@@ -141,12 +141,12 @@ export function ComposerToolbar({
           </span>
         )}
         <div className={`${styles.composerToolbarSlot} ${styles.composerEffortSlot}`} data-testid="composer-effort-slot">
-          <EffortPicker chip={effort.chip} pending={effort.pending} title={effort.title} value={effort.effort} onChange={effort.onChange} disabled={effort.pending || !effort.liveChangeEnabled} availableLevels={pickerEffortLevels(model) ?? MODEL_EFFORT_SUPPORT[model as keyof typeof MODEL_EFFORT_SUPPORT]} />
+          <EffortPicker chip={effort.chip} pending={effort.pending} title={effort.title} value={effort.effort} onChange={effort.onChange} disabled={effort.pending || !effort.liveChangeEnabled} availableLevels={pickerEffortLevels(model) ?? MODEL_EFFORT_SUPPORT[model as keyof typeof MODEL_EFFORT_SUPPORT]} collapsible />
         </div>
 
         {showDeliverySelector && (
           <div className={`${styles.composerToolbarSlot} ${styles.composerSendSlot}`} data-testid="composer-send-slot">
-            <SendModeMenu value={deliverAs} onChange={setDeliverAs} steerKind={steerKind} sessionAlive={conversation.sessionAlive} scheduleAvailable={scheduleSupported && !agentId} />
+            <SendModeMenu value={deliverAs} onChange={setDeliverAs} steerKind={steerKind} sessionAlive={conversation.sessionAlive} scheduleAvailable={scheduleSupported && !agentId} collapsible />
           </div>
         )}
         {piConversation && !agentId && (
