@@ -130,8 +130,8 @@ export function pipelineWorkspacePath(
 }
 
 /**
- * PAN-6824: the live conversation linked to the issue that runs in
- * `worktreePath`: a working one, else the newest idle one, else null. An open
+ * PAN-6824: the live conversation that runs in `worktreePath`, linked to the
+ * issue or with cost recorded on it (PAN-6829): a working one, else the newest idle one, else null. An open
  * session is not proof of work, so `working` needs the terminal backend's
  * `working` state or a recent transcript write. Both are readable from a CLI
  * process (`pan show`), unlike `idleAgeMs`, whose mirror lives in the dashboard.
@@ -141,23 +141,31 @@ export function pipelineWorkspacePath(
 async function liveWorktreeConversation(issueId: string, worktreePath: string): Promise<WorktreeConversation | null> {
   let idle: WorktreeConversation | null = null;
   try {
-    const [{ listIssueConversations }, { resolveJsonlPath }, { isAlive }] = await Promise.all([
+    const [{ getConversationByTmuxSession, listIssueConversations }, { listIssueCostConversations }, { resolveJsonlPath }, { isAlive, isConfirmedDead }] = await Promise.all([
       import('./conversations.js'),
+      import('../costs/issue-conversations.js'),
       import('../agents/transcript-resolver.js'),
       import('../agents/liveness.js'),
     ]);
     const root = resolve(worktreePath);
-    for (const conversation of listIssueConversations(issueId)) {
+    const linked = listIssueConversations(issueId);
+    const names = new Set(linked.map((conversation) => conversation.name));
+    const unlinked = listIssueCostConversations(issueId).flatMap((session) => {
+      const conversation = getConversationByTmuxSession(session);
+      return conversation && !names.has(conversation.name) ? [conversation] : [];
+    });
+    for (const conversation of [...linked, ...unlinked]) {
       const cwd = resolve(conversation.cwd);
       if (cwd !== root && !cwd.startsWith(root + sep)) continue;
       // A conversation has no agent state, so the probe takes its harness from the row (PAN-3879).
       const harness = conversation.harness ?? 'claude-code';
       const session = conversation.tmuxSession || `conv-${conversation.name}`;
       const verdict = await isAlive(session, { readHarness: () => harness });
-      if (!verdict.alive) continue;
+      // An inconclusive probe is not death: name the conversation rather than hide it.
+      if (isConfirmedDead(verdict)) continue;
       const transcript = await resolveJsonlPath(session, conversation.cwd);
       const writtenAt = transcript ? await stat(transcript).then((file) => file.mtimeMs, () => 0) : 0;
-      if (verdict.backendState === 'working' || Date.now() - writtenAt < CONVERSATION_IDLE_MS) {
+      if ((verdict.alive && verdict.backendState === 'working') || Date.now() - writtenAt < CONVERSATION_IDLE_MS) {
         return { name: conversation.name, working: true };
       }
       idle ??= { name: conversation.name, working: false };

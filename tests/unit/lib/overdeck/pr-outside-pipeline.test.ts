@@ -6,10 +6,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../../src/lib/pipeline-notifier.js', () => ({ notifyPipeline: vi.fn() }));
 const listIssueConversations = vi.hoisted(() => vi.fn());
+const getConversationByTmuxSession = vi.hoisted(() => vi.fn());
+const listIssueCostConversations = vi.hoisted(() => vi.fn());
 const isAlive = vi.hoisted(() => vi.fn());
 const resolveJsonlPath = vi.hoisted(() => vi.fn());
-vi.mock('../../../../src/lib/overdeck/conversations.js', () => ({ listIssueConversations }));
-vi.mock('../../../../src/lib/agents/liveness.js', () => ({ isAlive }));
+vi.mock('../../../../src/lib/overdeck/conversations.js', () => ({ getConversationByTmuxSession, listIssueConversations }));
+vi.mock('../../../../src/lib/costs/issue-conversations.js', () => ({ listIssueCostConversations }));
+vi.mock('../../../../src/lib/agents/liveness.js', () => ({
+  isAlive,
+  isConfirmedDead: (verdict: { alive: boolean; reason?: string }) => !verdict.alive && verdict.reason !== 'runtime-indeterminate',
+}));
 vi.mock('../../../../src/lib/agents/transcript-resolver.js', () => ({ resolveJsonlPath }));
 
 import { appendPipelineEntry } from '../../../../src/lib/cloister/pipeline-journal.js';
@@ -167,6 +173,7 @@ describe('readPrOutsidePipeline', () => {
     beforeEach(() => {
       vi.clearAllMocks();
       vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
+      listIssueCostConversations.mockReturnValue([]);
       resolveJsonlPath.mockImplementation(async (session: string) => transcript(session, 1));
     });
 
@@ -201,6 +208,23 @@ describe('readPrOutsidePipeline', () => {
         expect(detail?.fix).toContain('Conversation idle-new is open there but idle');
         expect(detail?.fix).toContain('`git -C /home/me/hoff switch --detach`');
       }
+    });
+
+    it('finds an unlinked chat that works in the worktree through its cost record (PAN-6829)', async () => {
+      listIssueConversations.mockReturnValue([]);
+      listIssueCostConversations.mockReturnValue(['conv-chat', 'conv-archived']);
+      getConversationByTmuxSession.mockImplementation((session: string) => (session === 'conv-chat' ? row('chat', '/home/me/hoff') : null));
+      isAlive.mockResolvedValue({ alive: true });
+      const detail = await read();
+      expect(detail?.workingConversation).toBe('chat');
+      expect(detail?.fix).not.toContain('git -C /home/me/hoff');
+    });
+
+    it('names a conversation whose liveness probe is inconclusive (PAN-6829)', async () => {
+      listIssueConversations.mockReturnValue([row('unsure', '/home/me/hoff')]);
+      isAlive.mockResolvedValue({ alive: false, reason: 'runtime-indeterminate' });
+      resolveJsonlPath.mockResolvedValue(transcript('unsure', 45));
+      expect((await read())?.fix).toContain('Conversation unsure is open there but idle');
     });
 
     it('trusts the terminal backend when a long command keeps the transcript quiet', async () => {

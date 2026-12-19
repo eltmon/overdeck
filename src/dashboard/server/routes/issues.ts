@@ -26,6 +26,7 @@ import { httpHandler } from './http-handler.js';
 import { exec, execFile, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { listIssueCostConversations } from '../../../lib/costs/issue-conversations.js';
 import { spawnPlanningSession, type PlanningIssue } from '../../../lib/planning/spawn-planning-session.js';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -789,6 +790,7 @@ const getIssueCostsRoute = HttpRouter.add(
     }
 
     const issueData = getCostForIssueAggregate(id);
+    const conversations = listIssueCostConversations(id);
     const agents = yield* Effect.promise(() => getCachedRunningAgents());
     // PAN-6057 (D-13): today's spend against cost_limits.per_issue_usd, or null when unset.
     const dailyLimit = yield* Effect.promise(() => resolveIssueDailyLimit(id));
@@ -814,6 +816,7 @@ const getIssueCostsRoute = HttpRouter.add(
         providers: {},
         byModel: {},
         sessions: [],
+        conversations,
         byStage: {},
         budget: undefined,
         budgetWarning: false,
@@ -841,6 +844,7 @@ const getIssueCostsRoute = HttpRouter.add(
         ])
       ),
       sessions: (issueData as unknown as { sessions?: unknown[] }).sessions ?? [],
+      conversations,
       byStage: Object.fromEntries(
         Object.entries(issueData.stages || {}).map(([stage, stats]: [string, any]) => [
           stage,

@@ -706,6 +706,7 @@ src/components/issue-detail/IssueDetail.test.tsx
 src/components/issue-detail/IssueDetailSections.test.tsx
 src/components/issue-detail/IssueDetailTabBodies.test.tsx
 src/components/issue-detail/IssueDrawerDetails.test.tsx
+src/components/issue-detail/useIssueConversations.test.ts
 src/components/issue-detail/SpecialistStrip.test.tsx
 src/components/issue-detail/issue-session-tabs.no-loss.test.tsx
 src/components/issue-detail/issueTabs.test.ts

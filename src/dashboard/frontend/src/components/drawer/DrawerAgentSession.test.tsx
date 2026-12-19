@@ -119,18 +119,29 @@ describe('pickDefaultSessionId (PAN-6824)', () => {
   const ended = linkedConversation({ name: '20261218-3353', sessionAlive: false });
 
   it('keeps a live work agent first', () => {
-    expect(pickDefaultSessionId([agent({ id: 'agent-work', role: 'work' })], [live])).toBe('agent-work');
+    expect(pickDefaultSessionId([agent({ id: 'agent-work', role: 'work' })], [live], 'PAN-1')).toBe('agent-work');
   });
 
   it('prefers a live conversation over a review agent and an ended work agent', () => {
-    expect(pickDefaultSessionId([agent({ id: 'agent-review', role: 'review' })], [live])).toBe('20261219-6193');
-    expect(pickDefaultSessionId([agent({ id: 'agent-work', role: 'work', status: 'stopped' })], [live])).toBe('20261219-6193');
+    expect(pickDefaultSessionId([agent({ id: 'agent-review', role: 'review' })], [live], 'PAN-1')).toBe('20261219-6193');
+    expect(pickDefaultSessionId([agent({ id: 'agent-work', role: 'work', status: 'stopped' })], [live], 'PAN-1')).toBe('20261219-6193');
+  });
+
+  it('never lets an unlinked chat displace an agent, and uses it when there is none (PAN-6829)', () => {
+    const chat = linkedConversation({ name: '20261219-9034', issueId: null });
+    expect(pickDefaultSessionId([agent({ id: 'agent-work', role: 'work', status: 'stopped' })], [chat], 'PAN-1')).toBe('agent-work');
+    expect(pickDefaultSessionId([], [chat], 'PAN-1')).toBe('20261219-9034');
+  });
+
+  it('treats a conversation linked to another issue as a visitor (PAN-6829)', () => {
+    const other = linkedConversation({ name: '20261219-aaaa', issueId: 'PAN-2' });
+    expect(pickDefaultSessionId([agent({ id: 'agent-work', role: 'work', status: 'stopped' })], [other], 'PAN-1')).toBe('agent-work');
   });
 
   it('prefers any agent over an ended conversation, and an ended conversation over nothing', () => {
-    expect(pickDefaultSessionId([agent({ id: 'agent-work', role: 'work', status: 'stopped' })], [ended])).toBe('agent-work');
-    expect(pickDefaultSessionId([], [ended])).toBe('20261218-3353');
-    expect(pickDefaultSessionId([], [])).toBeNull();
+    expect(pickDefaultSessionId([agent({ id: 'agent-work', role: 'work', status: 'stopped' })], [ended], 'PAN-1')).toBe('agent-work');
+    expect(pickDefaultSessionId([], [ended], 'PAN-1')).toBe('20261218-3353');
+    expect(pickDefaultSessionId([], [], 'PAN-1')).toBeNull();
   });
 });
 
@@ -150,6 +161,54 @@ describe('DrawerAgentSession with a linked conversation (PAN-6824)', () => {
     expect(screen.getByTestId('drawer-agent-status')).toHaveTextContent('working');
     expect(screen.getByTestId('drawer-agent-meta')).toHaveTextContent('feature/pan-1');
     expect(screen.queryByTestId('drawer-start-surface')).not.toBeInTheDocument();
+  });
+
+  it('shows the pick-up fix above an idle conversation, and not while one is working (PAN-6829)', () => {
+    const pr = { url: 'https://github.com/o/r/pull/7', number: 7, reviewState: 'review-requested', checks: 'green', mergeable: true } as const;
+    const seed = (prOutsidePipeline: NonNullable<DerivedIssueState['prOutsidePipeline']>) => useDashboardStore.setState({
+      derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'in-review', pr, prOutsidePipeline } },
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+    const tab = (
+      <DrawerAgentSession view="conversation" agents={[]} conversations={[older]} agentId={older.name}
+        onSelectAgent={vi.fn()} issueId="PAN-1" layout="conversation-header" />
+    );
+
+    seed({ prNumber: 7, fix: 'Run `pan review request PAN-1`.' });
+    const { unmount } = render(tab);
+    expect(screen.getByTestId('drawer-no-agent-pr-notice')).toHaveTextContent('pan review request PAN-1');
+    expect(screen.getByTestId('conversation-panel')).toHaveAttribute('data-conversation', older.name);
+    unmount();
+
+    seed({ prNumber: 7, fix: 'Let it finish.', workingConversation: older.name });
+    render(tab);
+    expect(screen.queryByTestId('drawer-no-agent-pr-notice')).not.toBeInTheDocument();
+    useDashboardStore.setState({ derivedIssueStateByIssueId: {} } as Parameters<typeof useDashboardStore.setState>[0]);
+  });
+
+  it('never shows the fix above an unlinked chat that is working, and keeps the start controls once it stops (PAN-6829)', () => {
+    useDashboardStore.setState({
+      derivedIssueStateByIssueId: {
+        'PAN-1': {
+          issueId: 'PAN-1', state: 'in-review',
+          pr: { url: 'https://github.com/o/r/pull/7', number: 7, reviewState: 'review-requested', checks: 'green', mergeable: true },
+          prOutsidePipeline: { prNumber: 7, fix: 'Run `git -C /hoff switch --detach`.', worktreePath: '/hoff' },
+        },
+      },
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+    const chat = linkedConversation({ name: '20261219-9034', issueId: null, isWorking: true });
+    const tab = (conversation: Conversation) => (
+      <DrawerAgentSession view="conversation" agents={[]} conversations={[conversation]} agentId={conversation.name}
+        onSelectAgent={vi.fn()} issueId="PAN-1" layout="conversation-header" />
+    );
+    const { rerender } = render(tab(chat));
+    expect(screen.getByTestId('drawer-agent-status')).toHaveTextContent('working');
+    expect(screen.queryByTestId('drawer-no-agent-pr-notice')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Start agent' })).not.toBeInTheDocument();
+
+    rerender(tab({ ...chat, isWorking: false }));
+    expect(screen.getByTestId('drawer-no-agent-pr-notice')).toHaveTextContent('switch --detach');
+    expect(screen.getByRole('button', { name: 'Start agent' })).toBeInTheDocument();
+    useDashboardStore.setState({ derivedIssueStateByIssueId: {} } as Parameters<typeof useDashboardStore.setState>[0]);
   });
 
   it('opens the terminal of a live conversation and disables it for an ended one', () => {
