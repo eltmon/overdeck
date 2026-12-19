@@ -2281,7 +2281,9 @@ read when the question is asked. The PR is merge-ready when, in order:
    not an approval. GitLab ties no approval to a commit, so a push after the
    approval is caught only by GitLab's own approval-reset setting;
 2. its checks on the head are all green (`none` and `pending` are not green;
-   a GitLab pipeline that `skipped` is green, as the board reads it);
+   a GitLab pipeline that `skipped` is green, as the board reads it). Project
+   registration warns when a GitHub repository has no CI, because its PRs
+   would only ever report `none` (PAN-6689);
 3. **the CI test job passed on the head** when the project runs
    `verification.tests: ci` (resolved from `projects.yaml` or detected, as
    above, and cached per project until `projects.yaml` or a workflow file

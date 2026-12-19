@@ -144,6 +144,8 @@ running it on an already-complete project simply reports the result. `--path` is
 a consistency check, not a relocation: a mismatch refuses rather than repairing
 the wrong project.
 
+**No-CI warning (PAN-6689).** Registering a GitHub repository with no CI workflow and no check or status on its default branch prints a warning: "PRs in this project report no checks, so the merge gate will not merge them automatically until a CI workflow runs on pull requests." Adding a workflow that runs on `pull_request` clears it; re-run `pan project finish-setup <key>` to re-check a project registered earlier.
+
 ### Dashboard
 
 The project switcher's **Add a project**, the Home composer's project chip, the
