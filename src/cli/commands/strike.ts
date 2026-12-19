@@ -216,12 +216,13 @@ async function ensureStrikeWorktree(plan: StrikePlan): Promise<void> {
 
   if (branchExists) {
     await execAsync(
+      // git-config-write-ok: an existing local branch; git sets no upstream and rejects --no-track
       `git worktree add ${JSON.stringify(plan.workspace)} ${JSON.stringify(plan.branch)}`,
       { cwd: plan.projectRoot },
     );
   } else {
     await execAsync(
-      `git worktree add -b ${JSON.stringify(plan.branch)} ${JSON.stringify(plan.workspace)} ${JSON.stringify(`origin/${plan.baseBranch}`)}`,
+      `git worktree add --no-track -b ${JSON.stringify(plan.branch)} ${JSON.stringify(plan.workspace)} ${JSON.stringify(`origin/${plan.baseBranch}`)}`,
       { cwd: plan.projectRoot },
     );
   }

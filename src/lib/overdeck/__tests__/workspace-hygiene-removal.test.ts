@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   exec: vi.fn(),
+  deleteLocalBranch: vi.fn(async (..._args: unknown[]) => 'deleted' as const),
   projectRoot: { current: '' },
   removeWorkspaceDirectory: vi.fn(async (_path: string) => {}),
   teardownWorkspaceDockerByName: vi.fn(async () => ({ networkRemoved: true, steps: ['Stopped Docker stack'] })),
@@ -24,6 +25,8 @@ vi.mock('node:child_process', async (importOriginal) => ({
   ...(await importOriginal<typeof import('node:child_process')>()),
   exec: mocks.exec,
 }));
+// PAN-6734: the local branch goes through deleteLocalBranch, never `git branch -D`.
+vi.mock('../../git/branch-delete.js', () => ({ deleteLocalBranch: mocks.deleteLocalBranch }));
 vi.mock('../../workspace-manager/remove-directory.js', () => ({
   removeWorkspaceDirectory: mocks.removeWorkspaceDirectory,
 }));
@@ -118,8 +121,9 @@ describe('cleanupWorkspaceForIssue workspace removal (PAN-5959)', () => {
     // The stale worktree entry is pruned before the branch delete, which git
     // would otherwise refuse ("used by worktree").
     const commands = execCommands();
-    expect(commands.indexOf('git worktree prune')).toBeGreaterThan(-1);
-    expect(commands.indexOf('git worktree prune')).toBeLessThan(commands.findIndex((command) => command.startsWith('git branch -D')));
+    const prune = commands.indexOf('git worktree prune');
+    expect(prune).toBeGreaterThan(-1);
+    expect(mocks.exec.mock.invocationCallOrder[prune]).toBeLessThan(mocks.deleteLocalBranch.mock.invocationCallOrder[0]!);
   });
 
   it('stops with a 500 when the removal fails, before the branch or the deleted event', async () => {
@@ -131,7 +135,7 @@ describe('cleanupWorkspaceForIssue workspace removal (PAN-5959)', () => {
     expect(result.status).toBe(500);
     expect(String(result.body.error)).toContain('Docker fallback also failed');
     expect(result.body.cleanupLog).toContain(`Failed to remove directory: ${workspacePath}`);
-    expect(execCommands().some((command) => command.startsWith('git branch -D'))).toBe(false);
+    expect(mocks.deleteLocalBranch).not.toHaveBeenCalled();
     expect(appended).toEqual([]);
     expect(mocks.archiveWorkspace).not.toHaveBeenCalled();
   });

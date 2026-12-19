@@ -27,6 +27,8 @@ export interface PolyrepoMember {
   artifactUrl?: string;
   artifactId?: string;
   cwd: string;
+  /** PAN-6735: the member's trusted git environment, for `gh`/`glab`, which run git in `cwd`. */
+  env?: NodeJS.ProcessEnv;
   /** The head the door will merge, pinned. */
   head?: string;
   /** PAN-6070: an automatic merge needs a pipeline that ran (`manual` / `skipped` read as pending). */
@@ -50,6 +52,7 @@ async function readReadiness(member: PolyrepoMember, adapterFor: PolyrepoAdapter
       url: member.artifactUrl,
       id: member.artifactId,
       cwd: member.cwd,
+      ...(member.env ? { env: member.env } : {}),
       matchHeadCommit: member.head,
       ...(member.requirePipelineRun ? { requirePipelineRun: true } : {}),
     });
@@ -135,6 +138,7 @@ export async function disarmPolyrepoMembersOutcome(
         url: member.artifactUrl,
         id: member.artifactId,
         cwd: member.cwd,
+        ...(member.env ? { env: member.env } : {}),
       });
     } catch (err) {
       unknown.push(`${member.repoKey} (${errorText(err)})`);

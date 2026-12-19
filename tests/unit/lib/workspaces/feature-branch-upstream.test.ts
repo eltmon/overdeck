@@ -1,12 +1,14 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { linkSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { execFileAsyncMock, repoRoots } = vi.hoisted(() => ({
+const { execFileAsyncMock, editGitConfigMock, realEditGitConfig, repoRoots } = vi.hoisted(() => ({
   execFileAsyncMock: vi.fn(),
+  editGitConfigMock: vi.fn(),
+  realEditGitConfig: { value: undefined as unknown as (...args: unknown[]) => Promise<boolean> },
   repoRoots: { value: [] as Array<{
     repoKey: string;
     dir: string;
@@ -22,6 +24,12 @@ vi.mock('node:child_process', async (importOriginal) => ({
   execFile: vi.fn(),
 }));
 vi.mock('node:util', () => ({ promisify: () => execFileAsyncMock }));
+// PAN-6734: writes go through the in-place config writer; unit cases fake it, the real-Git cases use it.
+vi.mock('../../../../src/lib/git/config-in-place.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../src/lib/git/config-in-place.js')>();
+  realEditGitConfig.value = actual.editGitConfig as never;
+  return { ...actual, editGitConfig: editGitConfigMock };
+});
 vi.mock('../../../../src/lib/project-repos.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../src/lib/project-repos.js')>()),
   resolveWorkspaceRepoRoots: () => repoRoots.value,
@@ -42,17 +50,12 @@ function result(stdout = ''): { stdout: string; stderr: string } {
   return { stdout, stderr: '' };
 }
 
-function lockError(): Error & { code: number; stderr: string } {
-  return Object.assign(new Error('Command failed: git config'), {
-    code: 255,
-    stderr: 'error: could not lock config file /repo/.git/config: File exists',
-  });
-}
-
 describe('configureFeatureBranchUpstream', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     execFileAsyncMock.mockReset();
+    editGitConfigMock.mockReset();
+    editGitConfigMock.mockResolvedValue(true);
     repoRoots.value = [];
   });
 
@@ -70,11 +73,7 @@ describe('configureFeatureBranchUpstream', () => {
     await configureFeatureBranchUpstream(repoRoot, branch);
 
     expect(execFileAsyncMock).toHaveBeenCalledTimes(2);
-    expect(execFileAsyncMock).not.toHaveBeenCalledWith(
-      'git',
-      expect.arrayContaining(['--replace-all']),
-      expect.anything(),
-    );
+    expect(editGitConfigMock).not.toHaveBeenCalled();
   });
 
   it('normalizes multiple values with --replace-all', async () => {
@@ -86,11 +85,8 @@ describe('configureFeatureBranchUpstream', () => {
 
     await configureFeatureBranchUpstream(repoRoot, branch);
 
-    expect(execFileAsyncMock).toHaveBeenCalledWith(
-      'git',
-      ['config', '--replace-all', remoteKey, 'origin'],
-      { cwd: repoRoot, encoding: 'utf-8' },
-    );
+    expect(editGitConfigMock).toHaveBeenCalledWith(repoRoot, [{ op: 'set', key: remoteKey, value: 'origin' }]);
+    expect(editGitConfigMock).toHaveBeenCalledTimes(1);
   });
 
   it('normalizes an expected value followed by an empty config value', async () => {
@@ -102,99 +98,34 @@ describe('configureFeatureBranchUpstream', () => {
 
     await configureFeatureBranchUpstream(repoRoot, branch);
 
-    expect(execFileAsyncMock).toHaveBeenCalledWith(
-      'git',
-      ['config', '--replace-all', remoteKey, 'origin'],
-      { cwd: repoRoot, encoding: 'utf-8' },
-    );
+    expect(editGitConfigMock).toHaveBeenCalledWith(repoRoot, [{ op: 'set', key: remoteKey, value: 'origin' }]);
+    expect(editGitConfigMock).toHaveBeenCalledTimes(1);
   });
 
-  it('retries transient config lock contention after a fake-timer delay', async () => {
-    let remoteReads = 0;
-    let remoteWrites = 0;
-    execFileAsyncMock.mockImplementation(async (_command: string, args: string[]) => {
-      if (args[1] === '--get-all' && args[2] === remoteKey) {
-        remoteReads += 1;
-        return result('wrong\n');
-      }
-      if (args[1] === '--replace-all' && args[2] === remoteKey) {
-        remoteWrites += 1;
-        if (remoteWrites === 1) throw lockError();
-        return result();
-      }
-      if (args[1] === '--get-all' && args[2] === mergeKey) return result(`${expectedMerge}\n`);
-      throw new Error(`Unexpected args: ${args.join(' ')}`);
-    });
-
-    const configuring = configureFeatureBranchUpstream(repoRoot, branch);
-    await vi.advanceTimersByTimeAsync(25);
-    await configuring;
-
-    expect(remoteReads).toBe(2);
-    expect(remoteWrites).toBe(2);
-  });
-
-  it('accepts a correct value found on the re-read after lock contention', async () => {
-    let remoteReads = 0;
-    let remoteWrites = 0;
-    execFileAsyncMock.mockImplementation(async (_command: string, args: string[]) => {
-      if (args[1] === '--get-all' && args[2] === remoteKey) {
-        remoteReads += 1;
-        return result(remoteReads === 1 ? 'wrong\n' : 'origin\n');
-      }
-      if (args[1] === '--replace-all' && args[2] === remoteKey) {
-        remoteWrites += 1;
-        throw lockError();
-      }
-      if (args[1] === '--get-all' && args[2] === mergeKey) return result(`${expectedMerge}\n`);
-      throw new Error(`Unexpected args: ${args.join(' ')}`);
-    });
-
-    const configuring = configureFeatureBranchUpstream(repoRoot, branch);
-    await vi.advanceTimersByTimeAsync(25);
-    await configuring;
-
-    expect(remoteReads).toBe(2);
-    expect(remoteWrites).toBe(1);
-  });
-
-  it('returns a clear error after exhausting bounded lock retries', async () => {
-    let remoteWrites = 0;
+  it('fails when the config file stays locked, naming it', async () => {
+    const { GitConfigLockedError } = await import('../../../../src/lib/git/config-in-place.js');
     execFileAsyncMock.mockImplementation(async (_command: string, args: string[]) => {
       if (args[1] === '--get-all' && args[2] === remoteKey) return result('wrong\n');
       if (args[1] === '--get-all' && args[2] === mergeKey) return result(`${expectedMerge}\n`);
-      if (args[1] === '--replace-all' && args[2] === remoteKey) {
-        remoteWrites += 1;
-        throw lockError();
-      }
       throw new Error(`Unexpected args: ${args.join(' ')}`);
     });
+    editGitConfigMock.mockRejectedValue(new GitConfigLockedError('/repo/.git/config'));
 
-    const configuring = configureFeatureBranchUpstream(repoRoot, branch);
-    const rejection = expect(configuring).rejects.toThrow(
-      `Failed to configure ${remoteKey} in ${repoRoot} after 3 attempts`,
-    );
-    await vi.advanceTimersByTimeAsync(50);
-    await rejection;
-
-    expect(remoteWrites).toBe(3);
+    await expect(configureFeatureBranchUpstream(repoRoot, branch)).rejects.toThrow('could not lock config file /repo/.git/config');
+    expect(editGitConfigMock).toHaveBeenCalledTimes(1);
   });
 
-  it('fails non-lock write errors without retrying', async () => {
+  it('fails write errors without retrying', async () => {
     const writeError = new Error('permission denied');
-    let remoteWrites = 0;
     execFileAsyncMock.mockImplementation(async (_command: string, args: string[]) => {
       if (args[1] === '--get-all' && args[2] === remoteKey) return result('wrong\n');
       if (args[1] === '--get-all' && args[2] === mergeKey) return result(`${expectedMerge}\n`);
-      if (args[1] === '--replace-all' && args[2] === remoteKey) {
-        remoteWrites += 1;
-        throw writeError;
-      }
       throw new Error(`Unexpected args: ${args.join(' ')}`);
     });
+    editGitConfigMock.mockRejectedValue(writeError);
 
     await expect(configureFeatureBranchUpstream(repoRoot, branch)).rejects.toBe(writeError);
-    expect(remoteWrites).toBe(1);
+    expect(editGitConfigMock).toHaveBeenCalledTimes(1);
     expect(vi.getTimerCount()).toBe(0);
   });
 
@@ -209,8 +140,9 @@ describe('configureFeatureBranchUpstream', () => {
     execFileAsyncMock.mockImplementation(async (_command: string, args: string[]) => {
       if (args[0] === 'branch') return result('feature/min-1\n');
       if (args[1] === '--get-all') return result('wrong\n');
-      throw new Error('permission denied');
+      throw new Error(`Unexpected args: ${args.join(' ')}`);
     });
+    editGitConfigMock.mockRejectedValue(new Error('permission denied'));
 
     await expect(repairWorkspaceFeatureBranchUpstreams('MIN-1', '/workspace')).rejects.toThrow(
       'Failed to repair feature upstream for api (/workspace/api): permission denied',
@@ -247,6 +179,7 @@ describe('configureFeatureBranchUpstream', () => {
 
     beforeEach(() => {
       vi.useRealTimers();
+      editGitConfigMock.mockImplementation(realEditGitConfig.value);
       scratch = mkdtempSync(join(tmpdir(), 'pan-6134-upstream-repair-'));
       previousGlobalConfig = process.env.GIT_CONFIG_GLOBAL;
       previousNoSystemConfig = process.env.GIT_CONFIG_NOSYSTEM;
@@ -280,8 +213,13 @@ describe('configureFeatureBranchUpstream', () => {
         isPolyrepo: false,
       }];
 
+      // PAN-6734: the repair keeps the config file (a hard link pins its inode).
+      const config = join(dir, '.git', 'config');
+      linkSync(config, join(scratch, 'config-pin'));
+
       await repairWorkspaceFeatureBranchUpstreams('PAN-1', dir);
 
+      expect(statSync(config).ino).toBe(statSync(join(scratch, 'config-pin')).ino);
       expect(git(dir, 'config', '--get-all', 'branch.feature/pan-1.remote')).toBe('origin');
       expect(git(dir, 'config', '--get-all', 'branch.feature/pan-1.merge')).toBe('refs/heads/feature/pan-1');
     });

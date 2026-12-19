@@ -1,14 +1,20 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  CODE_LINK_ENTRY_ORIGIN,
   codeLinkCloneUrl,
   codeLinkHostLabel,
+  codeLinkQuery,
   codeLinkUrl,
   codeLinkWebUrl,
+  dashboardOpenUrl,
   isSafeLinkRef,
   isSafeRepoKey,
   isSafeRepoRelativePath,
+  normalizeDashboardOrigin,
   normalizeRepoKey,
+  parseCodeLinkQuery,
+  parseCodeLinkUrl,
   PORTABLE_LINK_BASE,
   repoKeyFromRemoteUrl,
   repoKeysEqual,
@@ -112,18 +118,129 @@ describe("isSafeLinkRef", () => {
 describe("codeLinkUrl", () => {
   it("builds the exact link with parameters in order", () => {
     expect(codeLinkUrl({ repo: "github.com/o/r", path: "src/a.ts", line: 42, ref: "abc" })).toBe(
-      "http://localhost:3011/open?repo=github.com%2Fo%2Fr&path=src%2Fa.ts&line=42&ref=abc",
+      "https://links.overdeck.ai/open#repo=github.com%2Fo%2Fr&path=src%2Fa.ts&line=42&ref=abc",
     )
   })
 
   it("omits the path parameter for the repo root", () => {
-    expect(codeLinkUrl({ repo: "github.com/o/r", path: "" })).toBe(`${PORTABLE_LINK_BASE}/open?repo=github.com%2Fo%2Fr`)
+    expect(codeLinkUrl({ repo: "github.com/o/r", path: "" })).toBe(`${PORTABLE_LINK_BASE}/open#repo=github.com%2Fo%2Fr`)
   })
 
   it("includes the column and accepts another base", () => {
     expect(codeLinkUrl({ repo: "github.com/o/r", path: "a", line: 1, column: 5 }, "https://x.test/")).toBe(
-      "https://x.test/open?repo=github.com%2Fo%2Fr&path=a&line=1&column=5",
+      "https://x.test/open#repo=github.com%2Fo%2Fr&path=a&line=1&column=5",
     )
+  })
+
+  it("uses the entry point as the base", () => {
+    expect(PORTABLE_LINK_BASE).toBe(CODE_LINK_ENTRY_ORIGIN)
+  })
+
+  it("round-trips through parseCodeLinkUrl", () => {
+    const p = { repo: "github.com/o/r", path: "src/a.ts", line: 42, ref: "abc" }
+    expect(parseCodeLinkUrl(codeLinkUrl(p))).toEqual(p)
+  })
+})
+
+describe("codeLinkQuery", () => {
+  it("builds the query string with parameters in order", () => {
+    expect(codeLinkQuery({ repo: "github.com/o/r", path: "src/a.ts", line: 42, ref: "abc" })).toBe(
+      "repo=github.com%2Fo%2Fr&path=src%2Fa.ts&line=42&ref=abc",
+    )
+  })
+
+  it("omits the path key for the repo root", () => {
+    expect(codeLinkQuery({ repo: "github.com/o/r", path: "" })).toBe("repo=github.com%2Fo%2Fr")
+  })
+})
+
+describe("dashboardOpenUrl", () => {
+  it("builds the dashboard's /open?… form for the given origin", () => {
+    expect(
+      dashboardOpenUrl({ repo: "github.com/o/r", path: "src/a.ts", line: 42, ref: "abc" }, "https://overdeck.localhost/"),
+    ).toBe("https://overdeck.localhost/open?repo=github.com%2Fo%2Fr&path=src%2Fa.ts&line=42&ref=abc")
+  })
+})
+
+describe("parseCodeLinkQuery", () => {
+  const p = { repo: "github.com/o/r", path: "src/a.ts", line: 42, ref: "abc" }
+
+  it("round-trips codeLinkQuery output with a leading #, a leading ?, or neither", () => {
+    expect(parseCodeLinkQuery(`#${codeLinkQuery(p)}`)).toEqual(p)
+    expect(parseCodeLinkQuery(`?${codeLinkQuery(p)}`)).toEqual(p)
+    expect(parseCodeLinkQuery(codeLinkQuery(p))).toEqual(p)
+  })
+
+  it("returns null for a missing or invalid repo", () => {
+    expect(parseCodeLinkQuery("path=a")).toBeNull()
+    expect(parseCodeLinkQuery("repo=not a repo")).toBeNull()
+  })
+
+  it("returns null for an unsafe path", () => {
+    expect(parseCodeLinkQuery("repo=github.com%2Fo%2Fr&path=..%2Fx")).toBeNull()
+    expect(parseCodeLinkQuery("repo=github.com%2Fo%2Fr&path=%2Fabs")).toBeNull()
+  })
+
+  it("returns null for an invalid line or column", () => {
+    expect(parseCodeLinkQuery("repo=github.com%2Fo%2Fr&line=0")).toBeNull()
+    expect(parseCodeLinkQuery("repo=github.com%2Fo%2Fr&line=-3")).toBeNull()
+    expect(parseCodeLinkQuery("repo=github.com%2Fo%2Fr&line=1.5")).toBeNull()
+    expect(parseCodeLinkQuery("repo=github.com%2Fo%2Fr&line=abc")).toBeNull()
+    expect(parseCodeLinkQuery("repo=github.com%2Fo%2Fr&column=0")).toBeNull()
+  })
+
+  it("returns null for an invalid ref", () => {
+    expect(parseCodeLinkQuery("repo=github.com%2Fo%2Fr&ref=-x")).toBeNull()
+    expect(parseCodeLinkQuery("repo=github.com%2Fo%2Fr&ref=a..b")).toBeNull()
+  })
+
+  it("drops unknown keys and normalizes the repo", () => {
+    expect(parseCodeLinkQuery("repo=GitHub.com%2Facme%2Fwidget.git&dashboard=https%3A%2F%2Fevil.test&x=1")).toEqual({
+      repo: "github.com/acme/widget",
+      path: "",
+    })
+  })
+})
+
+describe("parseCodeLinkUrl", () => {
+  it("reads the fragment when present", () => {
+    expect(parseCodeLinkUrl("https://links.overdeck.ai/open#repo=github.com%2Fo%2Fr&line=3")).toEqual({
+      repo: "github.com/o/r",
+      path: "",
+      line: 3,
+    })
+  })
+
+  it("falls back to the query when there is no fragment", () => {
+    expect(parseCodeLinkUrl("http://localhost:3011/open?repo=github.com%2Fo%2Fr")).toEqual({
+      repo: "github.com/o/r",
+      path: "",
+    })
+  })
+
+  it("returns null for an unparseable URL", () => {
+    expect(parseCodeLinkUrl("not a url")).toBeNull()
+  })
+})
+
+describe("normalizeDashboardOrigin", () => {
+  it("trims and reduces a pasted address to its origin", () => {
+    expect(normalizeDashboardOrigin(" http://localhost:4000 ")).toBe("http://localhost:4000")
+    expect(normalizeDashboardOrigin("https://overdeck.localhost/command-deck/overdeck?x=1#y")).toBe(
+      "https://overdeck.localhost",
+    )
+    expect(normalizeDashboardOrigin("HTTP://LocalHost:3011")).toBe("http://localhost:3011")
+  })
+
+  it("rejects scheme-less, non-http(s), and credentialed input, and blank input", () => {
+    expect(normalizeDashboardOrigin("localhost:3011")).toBeNull()
+    expect(normalizeDashboardOrigin("javascript:alert(1)")).toBeNull()
+    expect(normalizeDashboardOrigin("data:text/html,x")).toBeNull()
+    expect(normalizeDashboardOrigin("file:///etc/passwd")).toBeNull()
+    expect(normalizeDashboardOrigin("ftp://h")).toBeNull()
+    expect(normalizeDashboardOrigin("https://user:pw@h.test")).toBeNull()
+    expect(normalizeDashboardOrigin("")).toBeNull()
+    expect(normalizeDashboardOrigin("   ")).toBeNull()
   })
 })
 

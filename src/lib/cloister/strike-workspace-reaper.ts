@@ -24,6 +24,7 @@
 import { exec, execFile } from 'child_process';
 import { promisify } from 'util';
 import { emitActivityEntry } from '../activity-logger.js';
+import { deleteLocalBranch } from '../git/branch-delete.js';
 import { isAlive, isConfirmedDead, type LivenessVerdict } from '../agents/liveness.js';
 import { isStrikeBranchMerged, parseWorktreePorcelain } from './strike-completion.js';
 
@@ -76,7 +77,8 @@ export async function reapMergedStrikeWorkspaces(projectRoot: string = process.c
     try {
       await execFileAsync('git', ['worktree', 'remove', '--force', '--', path], { cwd: projectRoot });
       // Branch content is on origin/main (verified above) — safe to delete.
-      await execFileAsync('git', ['branch', '-D', branch], { cwd: projectRoot }).catch(() => {});
+      // PAN-6734: deleteLocalBranch, since `git branch -D` replaces the shared config file.
+      await deleteLocalBranch(projectRoot, branch, { force: true }).catch(() => {});
       const action = `Reaped merged strike workspace ${path} (branch ${branch}; ${merged.reason}) — `
         + 'strike completion (finishStrike) should have cleaned this up when the PR merged';
       actions.push(action);

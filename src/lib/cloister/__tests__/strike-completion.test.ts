@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -100,9 +100,12 @@ describe('strike completion (PAN-3981)', () => {
       squashMergeStrike();
       const stopAgent = vi.fn(async () => undefined);
       const journal = vi.fn();
+      // PAN-6734: deleting the branch keeps the shared config file (same inode).
+      const configInode = statSync(join(project, '.git', 'config')).ino;
 
       const result = await finishStrike('PAN-1', project, { source: 'webhook' }, { stopAgent, journal });
 
+      expect(statSync(join(project, '.git', 'config')).ino).toBe(configInode);
       expect(stopAgent).toHaveBeenCalledWith('strike-pan-1');
       expect(result).toMatchObject({ agentStopped: true, worktreeRemoved: true, branchDeleted: true });
       expect(existsSync(strikeWorktree)).toBe(false);

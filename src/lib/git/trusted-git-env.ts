@@ -67,6 +67,18 @@ export async function workspaceRootGitEnv(
   }
 }
 
+/** PAN-6735: the trusted git environment of a worktree `dir` of one workspace repository. */
+export type GitEnvFor = (dir: string) => Promise<NodeJS.ProcessEnv>;
+
+/**
+ * PAN-6735: resolves the trusted git environment of any worktree of `issueId`'s repository `repoKey`
+ * (the project's first repository when no key matches): the workspace root, or a worktree the server
+ * adds beside it (the merge rebase's temporary one). Throws like `workspaceRootGitEnv`.
+ */
+export function workspaceGitEnvFor(issueId: string, repoKey = ''): GitEnvFor {
+  return (dir) => workspaceRootGitEnv(issueId, { repoKey, dir });
+}
+
 /** The repository roots of `issueId`'s workspace at `workspacePath`, each with its trusted git environment. */
 export async function resolveTrustedWorkspaceRepoRoots(
   issueId: string,

@@ -32,6 +32,12 @@ const mocks = vi.hoisted(() => ({
 
 // PAN-3917: config-yaml's defaults import lib/agents/tier-table, which still
 // reaches the record plane W3 is deleting. Stub the one constant it needs.
+// PAN-6735: these fakes have no registered checkout to resolve a trusted git dir from; the real
+// resolution is tested in tests/unit/lib/merge-workspace-git-dir.test.ts.
+vi.mock('../../../../../lib/git/trusted-git-env.js', () => ({
+  workspaceRootGitEnv: async () => ({ ...process.env }),
+  workspaceGitEnvFor: () => async () => ({ ...process.env }),
+}));
 vi.mock('../../../../../lib/git-activity.js', () => ({ listGitOperations: vi.fn(() => []) }));
 vi.mock('../../../../../lib/agents/tier-table.js', () => ({
   DEFAULT_TIERED_EXECUTION_CONFIG: { enabled: false, tiers: [], subscription: 'all' },
@@ -288,7 +294,7 @@ describe('triggerMerge server rebase escalation', () => {
       const result = await triggerMerge('PAN-3110');
       expect(result).toEqual(expect.objectContaining({ success: true, outcome: 'merged' }));
       // PAN-5776: the server rebases the reviewed PR head in its own worktree.
-      expect(mocks.rebaseFeatureBranch).toHaveBeenCalledWith('/workspace/feature-pan-3110', 'feature/pan-3110', 'main', 'PAN-3110', { expectedHead: HEAD_SHA });
+      expect(mocks.rebaseFeatureBranch).toHaveBeenCalledWith('/workspace/feature-pan-3110', 'feature/pan-3110', 'main', 'PAN-3110', { expectedHead: HEAD_SHA, gitEnvFor: expect.any(Function) });
       expect(mocks.messageAgent).not.toHaveBeenCalled();
       expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Could not determine whether feature/pan-3110 contains origin/main'));
     } finally {
@@ -365,7 +371,7 @@ describe('triggerMerge server rebase escalation', () => {
     const result = await resultPromise;
 
     // PAN-5776: the server rebase is pinned to the reviewed head; a conflict still goes to the agent.
-    expect(mocks.rebaseFeatureBranch).toHaveBeenCalledWith(expect.any(String), 'feature/pan-3110', 'main', 'PAN-3110', { expectedHead: HEAD_SHA });
+    expect(mocks.rebaseFeatureBranch).toHaveBeenCalledWith(expect.any(String), 'feature/pan-3110', 'main', 'PAN-3110', { expectedHead: HEAD_SHA, gitEnvFor: expect.any(Function) });
     expect(mocks.messageAgent).toHaveBeenCalledWith('agent-pan-3110', expect.stringContaining('MERGE REQUESTED'));
     // PAN-6383: the agent git guard refuses `git rebase` and force pushes, so the request names `pan sync-main` and a plain push.
     const request = String(mocks.messageAgent.mock.calls.find(([agentId]) => agentId === 'agent-pan-3110')?.[1]);
@@ -429,7 +435,7 @@ describe('triggerMerge server rebase escalation', () => {
         const result = await triggerMerge('PAN-3110');
 
         expect(result).toEqual(expect.objectContaining({ success: true, outcome: 'merged' }));
-        expect(mocks.rebaseFeatureBranch).toHaveBeenCalledWith('/workspace/feature-pan-3110', 'feature/pan-3110', 'main', 'PAN-3110', { expectedHead: HEAD_SHA });
+        expect(mocks.rebaseFeatureBranch).toHaveBeenCalledWith('/workspace/feature-pan-3110', 'feature/pan-3110', 'main', 'PAN-3110', { expectedHead: HEAD_SHA, gitEnvFor: expect.any(Function) });
         expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: HEAD_SHA }));
       } finally {
         warnSpy.mockRestore();
@@ -499,7 +505,7 @@ describe('triggerMerge server rebase escalation', () => {
 
       expect(result).toEqual(expect.objectContaining({ success: true, outcome: 'merged' }));
       expect(mocks.rebaseFeatureBranch).toHaveBeenCalledWith(
-        expect.any(String), 'feature/pan-3110', 'main', 'PAN-3110', { expectedHead: HEAD_SHA },
+        expect.any(String), 'feature/pan-3110', 'main', 'PAN-3110', { expectedHead: HEAD_SHA, gitEnvFor: expect.any(Function) },
       );
       expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: REBASED }));
       // PAN-5773 review: CI is read on the rebase, never the approved pre-rebase head.
@@ -551,7 +557,7 @@ describe('triggerMerge server rebase escalation', () => {
       expect(mocks.mergeReviewArtifact).not.toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: PUSHED }));
       expect(mocks.reportCommitStatus).not.toHaveBeenCalledWith(expect.anything(), expect.anything(), PUSHED, expect.anything(), expect.anything(), expect.anything());
       expect(mocks.rebaseFeatureBranch).toHaveBeenCalledWith(
-        expect.any(String), 'feature/pan-3110', 'main', 'PAN-3110', { expectedHead: HEAD_SHA },
+        expect.any(String), 'feature/pan-3110', 'main', 'PAN-3110', { expectedHead: HEAD_SHA, gitEnvFor: expect.any(Function) },
       );
       expect(result).toEqual(expect.objectContaining({ success: true, outcome: 'merged' }));
       expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: HEAD_SHA }));

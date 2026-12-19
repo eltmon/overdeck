@@ -269,6 +269,7 @@ export async function fetchPackSource(id: string, url: string): Promise<void> {
   assertOperand('url', url);
   const repo = packRepoDir(id);
   if (await exists(repo)) {
+    // git-config-write-ok: the skill-pack mirror, not a project repository
     await git(['--git-dir', repo, 'remote', 'set-url', 'origin', url]);
     await git(['--git-dir', repo, 'fetch', '--force', '--tags', 'origin', '+refs/heads/*:refs/heads/*']);
     return;

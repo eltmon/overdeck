@@ -38,6 +38,7 @@ import { stopAgent, setAgentPaused } from '../../lib/agents.js';
 import { sessionExists } from '../../lib/tmux.js';
 import type { RemoteWorkspaceMetadata } from '../../lib/remote/interface.js';
 import type { RemoteProvider } from '../../lib/remote/interface.js';
+import { editGitConfig } from '../../lib/git/config-in-place.js';
 
 const execAsync = promisify(exec);
 
@@ -369,7 +370,13 @@ export async function migrateLocalToRemote(
       );
       result.steps.push('Committed WIP checkpoint (tree was dirty)');
     }
-    await execAsync(`git push -u origin ${branchName}`, { cwd: localPath });
+    // No `push -u`: it replaces the repository's shared config file (PAN-6734).
+    // The upstream goes in through the in-place writer instead.
+    await execAsync(`git push origin ${branchName}`, { cwd: localPath });
+    await editGitConfig(localPath, [
+      { op: 'set', key: `branch.${branchName}.remote`, value: 'origin' },
+      { op: 'set', key: `branch.${branchName}.merge`, value: `refs/heads/${branchName}` },
+    ]);
     result.steps.push(`Pushed ${branchName} to origin`);
 
     // 7. If --force and a remote workspace already exists, tear it down first

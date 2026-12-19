@@ -19,6 +19,8 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
+import { deleteLocalBranch } from '../git/branch-delete.js';
+
 const execFileAsync = promisify(execFile);
 
 export type RunGit = (args: string[], cwd: string) => Promise<string>;
@@ -133,7 +135,8 @@ export async function reapWorkerWorktrees(
       actions.push(`kept worker branch ${branch}: ${count} unmerged commit(s)`);
       continue;
     }
-    if (await succeeds(run, ['branch', '-D', branch], projectPath)) {
+    // PAN-6734: deleteLocalBranch, since `git branch -D` replaces the shared config file.
+    if ((await deleteLocalBranch(projectPath, branch, { force: true }).catch(() => null)) === 'deleted') {
       actions.push(`deleted worker branch ${branch}`);
     } else {
       actions.push(`failed to delete worker branch ${branch}`);

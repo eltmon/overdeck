@@ -32,6 +32,7 @@ afterEach(() => {
 describe('PAN-2372 WI-4 supersession clears the durable slot-completion marker (FR-6, AC4)', () => {
   it('removes slotCompletions[slotIndex] when a slot is archived/superseded, preserving siblings', async () => {
     makeWorkspace('pan-2372-swarm-requeue-', 'pan-2372');
+    const renameLocalBranch = vi.fn(async () => undefined);
     const { writeSwarmSlotCompletion } = await import('../../../../src/lib/cloister/deacon-swarm-record.js');
     // Seed a durable marker for the slot about to be superseded, plus a sibling
     // marker that must survive (only the requeued slot's marker is cleared).
@@ -44,7 +45,13 @@ describe('PAN-2372 WI-4 supersession clears the durable slot-completion marker (
 
     await archiveFailedSwarmSlot('PAN-2372', workspace, {
       itemId: 'wi-8', slotIndex: 2, status: 'in_flight', branch: 'feature/pan-2372-slot-2', agentId: 'agent-pan-2372-slot-2', reason: 'auth-death',
-    }, { runGitCommand: vi.fn(async () => undefined), clearSlotAssignment: vi.fn() }, new Date('2026-07-10T01:02:03.000Z'));
+    }, {
+      runGitCommand: vi.fn(async () => undefined),
+      renameLocalBranch,
+      clearSlotAssignment: vi.fn(),
+    }, new Date('2026-07-10T01:02:03.000Z'));
+
+    expect(renameLocalBranch).toHaveBeenCalledWith(workspace, 'feature/pan-2372-slot-2', 'feature/pan-2372-slot-2-failed-20260710010203000');
 
     const state = readSwarmSlotState(workspace, 'PAN-2372');
     expect(state?.slotCompletions?.['2']).toBeUndefined();   // requeued slot cleared

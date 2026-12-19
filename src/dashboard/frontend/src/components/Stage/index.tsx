@@ -99,6 +99,7 @@ const PANE_LABELS: Record<PaneType, string> = {
   editor: 'Editor',
   code: 'File',
   wiki: 'Wiki',
+  timelapse: 'Timelapse',
   'arch-map': 'Architecture map',
 }
 

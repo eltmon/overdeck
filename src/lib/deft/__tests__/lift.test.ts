@@ -119,6 +119,10 @@ describe('withDeftInstallLifted', () => {
   });
 
   it('unsets the worktree hooks path during the operation and restores it after', async () => {
+    // PAN-6734: both writes keep config.worktree's inode (a hard link pins it).
+    const configWorktree = join(git(wt, 'rev-parse', '--absolute-git-dir').trim(), 'config.worktree');
+    const pin = join(main, '..', 'pinned-config-worktree');
+    linkSync(configWorktree, pin);
     let during = -1;
     await withDeftInstallLifted(wt, 'main', async () => {
       during = gitCode(wt, 'config', '--worktree', '--get', 'core.hooksPath');
@@ -126,6 +130,7 @@ describe('withDeftInstallLifted', () => {
 
     expect(during).toBe(1);
     expect(git(wt, 'config', '--worktree', '--get', 'core.hooksPath').trim()).toBe('.githooks');
+    expect(statSync(configWorktree).ino).toBe(statSync(pin).ino);
   });
 
   it('with a trusted git env, overrides the hooks path through the env and writes no config (PAN-6702)', async () => {

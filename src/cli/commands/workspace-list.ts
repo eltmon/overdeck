@@ -22,6 +22,7 @@ import { getWorkspaceForIssue, listWorkspaces } from '../../lib/workspaces/resol
 import type { WorkspaceKind } from '../../lib/workspaces/types.js';
 import { resolveIssueWorkspaceDirs, type IssueWorkspaceDir, type IssueWorkspaceShape } from '../../lib/workspaces/shapes.js';
 import { deleteWorkspace } from '../../lib/workspaces/writer.js';
+import { deleteLocalBranch } from '../../lib/git/branch-delete.js';
 
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
@@ -331,11 +332,13 @@ interface DestroyOptions {
 
 const VALID_DESTROY_SHAPES: readonly string[] = ['base', 'strike', 'slot', 'all'];
 
-/** Best-effort `git branch -D` of a shape's canonical branch — returns the step text or null. */
+/**
+ * Best-effort force delete of a shape's canonical branch — returns the step text or null.
+ * PAN-6734: through deleteLocalBranch, since `git branch -D` replaces the shared config file.
+ */
 async function deleteBranchBestEffort(repoPath: string, branch: string): Promise<string | null> {
   try {
-    await execFileAsync('git', ['branch', '-D', branch], { cwd: repoPath });
-    return `Deleted branch ${branch}`;
+    return (await deleteLocalBranch(repoPath, branch, { force: true })) === 'deleted' ? `Deleted branch ${branch}` : null;
   } catch {
     return null;
   }

@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { access, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { access, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -70,7 +70,10 @@ describe('removeEditWorkspace', () => {
   it('removes the worktree and the local branch, then deletes the row', async () => {
     const { repo, worktree } = await setup();
     const deleteWorkspace = vi.fn(async () => {});
+    // PAN-6734: the branch delete keeps the shared config file (same inode).
+    const configInode = (await stat(join(repo.dir, '.git', 'config'))).ino;
     await removeEditWorkspace({ row: row(worktree), primaryPath: repo.dir }, { force: false, deleteRemoteBranch: false }, { deleteWorkspace });
+    expect((await stat(join(repo.dir, '.git', 'config'))).ino).toBe(configInode);
     expect(await exists(worktree)).toBe(false);
     expect((await repo.git('branch', '--list', 'scratch/edit-1')).trim()).toBe('');
     expect(deleteWorkspace).toHaveBeenCalledWith('w1');

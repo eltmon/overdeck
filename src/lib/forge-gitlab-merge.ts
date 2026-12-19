@@ -43,6 +43,8 @@ export interface GitLabMrTarget {
   target: string;
   cwd?: string;
   repository?: string;
+  /** PAN-6735: the environment `glab` runs with: a workspace repository's trusted git environment (`trustedGitEnv`). */
+  env?: NodeJS.ProcessEnv;
 }
 
 /** The fields of `glab mr view --output json` this module reads. */
@@ -129,7 +131,7 @@ function repositoryFlag(repository?: string): string {
 export async function viewGitLabMr(mr: GitLabMrTarget): Promise<GitLabMrView> {
   const { stdout } = await execAsync(
     `glab mr view ${mr.target}${repositoryFlag(mr.repository)} --output json`,
-    { cwd: mr.cwd, encoding: 'utf-8', timeout: GITLAB_VIEW_TIMEOUT_MS },
+    { cwd: mr.cwd, encoding: 'utf-8', timeout: GITLAB_VIEW_TIMEOUT_MS, ...(mr.env ? { env: mr.env } : {}) },
   );
   return JSON.parse(stdout.trim()) as GitLabMrView;
 }
@@ -159,7 +161,7 @@ async function disarmGitLabMr(mr: GitLabMrTarget, view: GitLabMrView): Promise<A
   try {
     await execAsync(
       `glab api --method POST projects/${view.project_id}/merge_requests/${view.iid}/cancel_merge_when_pipeline_succeeds${hostnameFlag(view.web_url)}`,
-      { cwd: mr.cwd, encoding: 'utf-8', timeout: GITLAB_VIEW_TIMEOUT_MS },
+      { cwd: mr.cwd, encoding: 'utf-8', timeout: GITLAB_VIEW_TIMEOUT_MS, ...(mr.env ? { env: mr.env } : {}) },
     );
     return 'cancelled';
   } catch (err) {
@@ -216,7 +218,7 @@ export async function mergeGitLabMrNow(
   try {
     await execAsync(
       `glab mr merge ${mr.target}${repositoryFlag(mr.repository)}${options.squash ? ' --squash' : ''}${pin ? ` --sha ${pin}` : ''} --auto-merge=false --yes`,
-      { cwd: mr.cwd, encoding: 'utf-8' },
+      { cwd: mr.cwd, encoding: 'utf-8', ...(mr.env ? { env: mr.env } : {}) },
     );
   } catch (err) {
     mergeError = err;

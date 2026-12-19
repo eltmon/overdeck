@@ -1,6 +1,6 @@
 import { Fragment, memo, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Home, CircleDot, Bot, Terminal, FileCode, GitCommit, ListTodo, FileText, Globe, Pencil, Plus, X, ChevronDown, BookOpen, Network, type LucideIcon } from 'lucide-react'
+import { Home, CircleDot, Bot, Terminal, FileCode, GitCommit, ListTodo, FileText, Globe, Pencil, Plus, X, ChevronDown, BookOpen, Network, History, type LucideIcon } from 'lucide-react'
 import type { PaneType, WorkspacePane, PaneId } from '../../lib/panesStore'
 import { CodeTabDirtyDot } from '../explorer/code/CodeTabDirtyDot'
 import styles from './stage.module.css'
@@ -31,6 +31,7 @@ const PANE_ICONS: Record<PaneType, typeof Home> = {
   editor: Pencil,
   code: FileCode,
   wiki: BookOpen,
+  timelapse: History,
   'arch-map': Network,
 }
 

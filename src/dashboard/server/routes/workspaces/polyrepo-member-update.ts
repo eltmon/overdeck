@@ -30,7 +30,12 @@
  * This module imports nothing from `merge-target.ts`, which imports it.
  */
 
+import { exec } from 'node:child_process';
+import { promisify } from 'node:util';
+
 import { changedGitlinks, parseGitlinks, parseRawDiffZ, pathsNeedingReview } from '../../../../lib/cloister/bookkeeping-paths.js';
+
+const execAsync = promisify(exec);
 
 /**
  * Runs `git <args>` in one repo's workspace; rejects on a nonzero exit, with
@@ -68,6 +73,21 @@ export const MAX_BOOKKEEPING_COMMITS = 32;
  * would fail a push that is only slow.
  */
 export const DOOR_PUSH_TIMEOUT_MS = 6 * 60 * 1000;
+
+/**
+ * The door's git in one member's workspace `dir`. PAN-6735: `gitEnv` is the member's trusted git
+ * environment (`workspaceRootGitEnv`), so git runs through the git dir the registered checkout
+ * records for the member, never the member's `.git` file; {@link DOOR_GIT_ENV} goes on top.
+ */
+export function doorMemberGit(dir: string, gitEnv: NodeJS.ProcessEnv): MemberGitRun {
+  return (args) => execAsync(`git ${args}`, {
+    cwd: dir,
+    encoding: 'utf-8',
+    timeout: args.startsWith('push ') ? DOOR_PUSH_TIMEOUT_MS : 30000,
+    env: { ...gitEnv, ...DOOR_GIT_ENV },
+    maxBuffer: DOOR_GIT_MAX_BUFFER,
+  });
+}
 
 function short(sha: string | null | undefined): string {
   return sha?.trim() ? sha.trim().slice(0, 12) : 'unknown';
