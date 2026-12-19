@@ -2481,33 +2481,71 @@ is replaced. The transcript link is appended with the async `appendSessionIdToHi
 
 ## Activity feed
 
-The feed renders in the desktop frame's right activity panel and on the **Feed** tab of `/activity`. The top bar's History button and the `]` shortcut outside editing toggle the frame panel on every desktop route, including Command Deck, backlog and God View. `DesktopApp` persists open state under `overdeck.ui.sessionFeedSidebarOpen` (a saved `true` or `false` wins at every width; with no saved value, or an unrecognized one, `readSessionFeedSidebarOpen()` in `RightColumn.tsx` starts it closed below 900 px and open at 900 px and wider, PAN-6648; the default is read once at load and never written). `RightColumn` (`components/frame/RightColumn.tsx`) persists width under `overdeck.ui.sessionFeedSidebarWidth`, starting at 320 px and clamping left-edge drag to 240–640 px. Below 900 px it renders a right overlay drawer within the viewport; its overlay or feed close button dismisses it. Feed entry navigation leaves it open. The `/activity` page remains available, and both feed hosts may be open together.
+The feed renders in the desktop frame's right activity panel and on the **Feed** half of `/activity`. The top bar's History button and the `]` shortcut outside editing toggle the frame panel on every desktop route, including Command Deck, backlog and God View. `DesktopApp` persists open state under `overdeck.ui.sessionFeedSidebarOpen` (a saved `true` or `false` wins at every width; with no saved value, or an unrecognized one, `readSessionFeedSidebarOpen()` in `RightColumn.tsx` starts it closed below 900 px and open at 900 px and wider, PAN-6648; the default is read once at load and never written). `RightColumn` (`components/frame/RightColumn.tsx`) persists width under `overdeck.ui.sessionFeedSidebarWidth`, starting at 320 px and clamping left-edge drag to 240–640 px. Below 900 px it renders a right overlay drawer within the viewport; its overlay or feed close button dismisses it. Feed entry navigation leaves it open. The `/activity` page remains available, and both feed hosts may be open together.
 
-`ActivityPanel`
-(`components/ActivityPanel.tsx`) shows Feed first and selects it by default; the
-last stream choice persists in `localStorage` key `overdeck.ui.activityStream`.
-Feed is the only stream unless experimental features are on. Then the Activity
-Log, Detailed and TTS streams appear too. With Feed as the only stream there is
-no stream tab bar. The page header reads "Activity" on the Feed and "Activity
-Log" on the other streams. `/activity` is not an experimental tab
-(`lib/experimentalFeatures.ts`).
+**Audience (PAN-6732).** Every `activity.entry` row carries `audience`, set where it
+is emitted (`EmitActivityOptions.audience` is required, so the typechecker refuses a
+producer that does not choose):
 
-The Feed tab is `ActivityFeedTab` (`components/ActivityFeedTab.tsx`). It renders
-`SessionFeedSidebar` (`src/dashboard/frontend/src/components/sessionFeed/`)
-embedded, with the scope switcher, inside a `max-w-5xl` column. It passes
-`hideHeader` (PAN-5335) — the tab's own header already names the view, so
-`SessionFeedSidebar` renders no inner `<header>` here. The feed has up to
-three scopes, Needs you, Project and Global; with no project selected,
-`projectScopeAvailable={false}` hides the Project chip (the scope grid becomes
-two columns) and a stored `project` preference reads as Global without ever
-rewriting `overdeck.ui.awarenessScope` — Project comes back once a project is
-selected again. Needs you is the `DecisionsPanel`, so its inline cards (MCP
-sign-in, held kickoff, agent requests) have a production mount here. The
-same agent-request card (`components/chat/PendingAgentRequestCard.tsx`)
-pins to the top of the owner's `ConversationPanel` (PAN-5541 WI-6). Project
-and Global show one merged feed with three tabs: All, Chats and Activity. The
-Git, Files and Comments tabs are gone because no source ever wrote rows for
-them; a stored hidden tab falls back to All. `RightColumn` embeds the same `SessionFeedSidebar` with its own header and close button. Both hosts use `isRealProjectKey` and `useProjectScope` to pass the selected project's issue and conversation sets. Null, No project and All projects hide Project; selecting a feed entry uses the existing navigation path without closing the panel.
+| Audience | What it is | Where it shows |
+|---|---|---|
+| `feed` | The operator must know: needs them, failed for good, a deploy or restart, a lasting resource condition, an access or security change, a tool update | Feed |
+| `timeline` | One issue's history; pass `issueId` | The issue's timeline |
+| `diagnostic` | Debugging only: phase timings, request logs, retries, housekeeping | Diagnostics |
+
+Diagnostics lists every audience. A row stored without the field reads as `diagnostic`
+(`audienceOf`, `packages/contracts/src/activity-feed.ts`). The reducer keeps `feed` and
+`timeline` rows in `recentActivity` (50) and `diagnostic` rows in `diagnosticActivity`
+(300), so telemetry never evicts news. `activity.entry` is stored for 7 days;
+`activity.detailed` is in memory only (PAN-6439), so diagnostics that must survive a
+restart stay in `activity.entry`.
+
+**The feed is a projection of stored events.** Stages come from stage facts
+(`planning.started`, `issue.statusChanged`, `agent.created` and the server-only
+`pipeline.journal`), never from Activity message text.
+`services/activity-feed-projection.ts` folds the last 24 hours at boot with
+`createActivityFeedFold`, then applies each new event and broadcasts the changed row as
+`activity.feed_row` (`emitOnly`; `row: null` when a row leaves). Nothing it holds is
+stored. The client loads `GET /api/activity/feed` at bootstrap, patches
+`activityFeedByKey` from the events, and calls `composeFeed` to build the sections,
+because groups depend on the time and the selected project:
+
+- **One row per issue**, with the newest stage, one sentence and its time. A repeated
+  fact is not news: `agent.created` is re-emitted at every dashboard restart with the same
+  `startedAt`, so it neither moves nor re-dates a row. Late checks and verdicts do not
+  reopen a merged issue.
+- **Needs you** holds open questions, escalations, `feed` rows with `needsYou: true`, and
+  a start that gave up. A same-id row with another audience, or any later stage fact,
+  clears it.
+- **Groups**: three or more issues that enter Planning or Planned within 15 minutes are
+  one row. So are issues closed in bulk with no merge behind them.
+- **System rows** take their family from the id prefix (`dashboard-restart:`,
+  `harness-update:`, `memory-governor:`, `cpu-governor:`, `runaway-process:`,
+  `disk-alert:`). Restarts and tool updates are one row per day. A lasting condition keeps
+  one id until it clears, and the clear re-emits that id as `timeline`.
+
+An operation that retries by itself reports only its last failure, through
+`emitFinalFailure` (`src/lib/activity-logger.ts`), which also delivers from a CLI process.
+`emitActivityEntry` from a CLI process has no event store and drops the row.
+
+**Issue timeline.** `GET /api/issues/:id/activity` returns the issue's stage trail and its
+stage facts plus `feed` and `timeline` rows from the event store
+(`buildIssueTimeline`), up to 7 days back. An expanded feed row and the issue drawer's
+Activity tab read it.
+
+**The page.** `ActivityPanel` (`components/ActivityPanel.tsx`) has two halves, **Feed**
+(the default) and **Diagnostics**, with sub-tabs Activity log, Domain events
+(`activity.detailed`) and Speech (`activity.tts`). Both are always available. The choice
+persists in `localStorage` key `overdeck.ui.activityStream`; the old values `normal`,
+`detailed` and `tts` open the matching sub-tab. Activity log loads stored rows from
+`GET /api/activity`, which takes `audience`, `issueId`, `q` and `limit` (default 100, at
+most 1000). `ActivityFeedTab` and `RightColumn` render the same feed component
+(`components/activityFeed/`), which lays out by its own container width: 560 px or less is
+the narrow layout, so the 320 px panel and a phone look the same. The feed follows the
+selected project (`isRealProjectKey`); system rows show only under All projects. Its
+Needs you section keeps the inline decision cards (MCP sign-in, held kickoff, agent
+requests). The agent-request card (`components/chat/PendingAgentRequestCard.tsx`) also
+pins to the top of the owner's `ConversationPanel` (PAN-5541 WI-6).
 
 **Issue titles in notifications (PAN-6118).** The event store stamps the
 issue title into `activity.entry` `message` and `activity.tts` `utterance` at
@@ -2518,12 +2556,10 @@ only, in all four append paths (`append`, `appendAsync`, `emitOnly`,
 Entries stored before PAN-6118 keep their bare ids; the stamp only applies
 going forward.
 
-Sources, merged in `useMergedFeed.ts`:
-
-- `GET /api/conversations`, polled every 30 s (`useConversationFeed.ts`).
-- `recentActivity`, the `activity.entry` events in the dashboard store, capped
-  at 50 (`useActivityEntryFeed.ts`).
-- Memory observations (`useObservationFeed.ts`).
+Two row kinds are derived in the client and placed in the feed by time: conversation
+lifecycle rows from `GET /api/conversations`, polled every 30 s
+(`useConversationFeed.ts`), and gauntlet run cards. Memory observations are not in the
+feed; the issue timeline shows them as "Agent status" lines.
 
 **Needs you lists held handoffs (PAN-4596).** The pending-input feed
 (`getConversationsPendingInputFeed`, `src/lib/overdeck/conversation-reads.ts`)
@@ -2546,60 +2582,38 @@ as `McpSignInCard` (approval code, a level select defaulting to the requested
 level, Approve/Deny) instead of the generic Answer button, and
 `MobileNeedsYou` shows "Approve on the desktop" for it.
 
-**All shows transitions.** A conversation card is dated by a lifecycle fact:
+**Conversations show transitions.** A conversation row is dated by a lifecycle fact:
 `endedAt` when the conversation ended, otherwise `createdAt`, labelled `ended` or
-`started`. It is never dated by transcript activity (`lastActivityAt`), which
-moves on every turn and used to pull every busy conversation back to "Just Now"
-on each poll. All keeps a conversation only when that lifecycle timestamp is
-inside a 24 h window (`FEED_WINDOW_MS`).
-
-**Chats is a recency index.** It keeps root conversations that are alive or were
-active in the last 24 h, re-dated to the recency timestamp
-(`lastActivityAt ?? lastAttachedAt ?? createdAt`, labelled `active`), newest
-first. `lastActivityAt` is the timestamp of the last `user` or `assistant`
-record in the transcript, read by the pending-input scan (`scanPendingInputs`)
-for live rows. It is not the transcript's modified time: Claude Code touches
-every running session's transcript at startup and then hourly without writing
-a record, which used to move idle conversations to the top of Chats as "active
-just now" (PAN-4515). The modified time is only the fallback, for rows that are
-not live, non-Claude harnesses, and transcripts with no turn record in the last
-512 KB.
+`started`. It is never dated by transcript activity (`lastActivityAt`), which moves on
+every turn and used to pull every busy conversation back to "Just Now" on each poll. The
+feed keeps a conversation only when that timestamp is inside a 24 h window
+(`FEED_WINDOW_MS`).
 
 **Gauntlet runs are one card.** Lane conversations never render as their own
 cards. `groupGauntletRuns` (`gauntletRunEntries.ts`) folds them into one run card
 per `(projectKey, gauntletRun)` with a counts line (`6 builders · 6 working`), a
 state dot and the latest event. The card's time is the newest lane report,
-failed start, end or launch, never transcript activity. A run card shows in All
-and Chats while any lane is alive or its latest event is inside the window. The
+failed start, end or launch, never transcript activity. A run card shows while any
+lane is alive or its latest event is inside the window. The
 card opens the launching conversation; its expand control lists the lanes and
 fetches `GET /api/lanes?run=<run>` only on expand, once, with no polling, for git
 facts and archived lanes.
 
 **Other rules.**
 
-- Activity entries that name an issue collapse to one card per issue: the newest
-  entry's headline, plus `N steps` for the entries folded into it.
 - Singleton runners (`flywheel-orchestrator`, `sequencer-runner`,
   `SINGLETON_AGENT_IDS` in `@overdeck/contracts`) never render.
 - The conversation card's status dot is derived from the row: waiting when the
   session is alive with pending input, active when it is alive and working,
   idle otherwise.
-- **Project scope** keeps an entry when it is system-wide activity, its issue is
-  one of the project's issues, it is a conversation in the selected project's
-  resolved conversation set, or it is a run card with a lane in that set.
-  `ActivityFeedTab` takes the issue ids and the conversation set
-  (`projectIssueIds`, `projectConvIdSet`, built with `resolveEffectiveProjectKey`)
-  from `useProjectScope(selectedProjectKey)`. Both are `undefined` when no
-  project or No project is selected.
+- With a project selected, the feed keeps that project's issue rows, the conversations in
+  its resolved conversation set, and run cards with a lane in that set
+  (`useProjectScope(selectedProjectKey)`).
 
-Everything above is a selector over existing rows and events; nothing is stored.
-`activity.entry` is meant for news (something shipped, failed, finished or needs
-the operator); progress telemetry belongs in `activity.detailed`. Its `details`
-is a string or an object: resource annotations (the spike sampler and the
-runaway-process patrol) store `{ category: 'resources', targetKind, ... }`,
-which `routes/resources/history.ts` queries as `$.details.category`, and
-`ActivityPanel` shows an object as indented JSON (PAN-6483). Moving the
-remaining telemetry emit sites is tracked in PAN-4306.
+The `details` of an `activity.entry` is a string or an object: resource annotations (the
+spike sampler and the runaway-process patrol) store
+`{ category: 'resources', targetKind, ... }`, which `routes/resources/history.ts` queries
+as `$.details.category`, and Diagnostics shows an object as indented JSON (PAN-6483).
 
 ## Needs-you push (PAN-2354)
 

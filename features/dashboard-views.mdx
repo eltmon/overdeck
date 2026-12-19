@@ -40,7 +40,7 @@ once [Experimental features](#experimental-features) is turned on.
 | Agents | `/agents` | Experimental. Running agents, what needs you, and the pipeline queue. |
 | AutoPreso | `/autopreso` | Experimental. A voice-driven drawing canvas with a live transcript. |
 | Resources | `/resources` | Experimental. Paid Fly machines, host vitals, what each issue holds, conversations, finished sessions, terminal panes, Docker stacks, core services and host processes. |
-| Activity | `/activity` | A live feed of agent and system activity. |
+| Activity | `/activity` | **Feed**: what needs you and one row per issue that moved. **Diagnostics**: every stored activity row. |
 | Sessions | `/sessions` | Experimental. A searchable index of past harness sessions. |
 | [Usage](/features/usage) | `/usage` | Plan limits, cost and tokens. `/costs` redirects here. |
 | Health | `/health` | Experimental. Host health and agent health. |
@@ -701,10 +701,18 @@ with a breadcrumb and a **Tracker** link. See [Command Deck](/features/mission-c
 
 ## Activity
 
-Activity (`/activity`) opens on the **Feed** tab, with scope chips **Needs you**, **Project** (only
-with a project selected) and **Global**, narrowed further by **All**, **Chats** and **Activity**
-tabs. With [Experimental features](#experimental-features) on, three more streams appear: **Activity
-Log**, **Detailed** and **TTS**.
+Activity (`/activity`) has two halves.
+
+**Feed** shows what a person acts on. **Needs you** is pinned at the top: questions, plans,
+permissions, starts that gave up and critical machine conditions. Below it, each issue that moved in
+the last 24 hours has one row with its title, one stage (such as **Working**, **In review** or
+**Merged**) and one sentence. Click a row to read the issue's timeline. Issues that start planning
+together, restarts on one day and tool updates each share one row. The feed follows the selected
+project; system rows show under **All projects**.
+
+**Diagnostics** shows every activity row of the last 7 days, including phase timings, request logs
+and housekeeping. Filter it by text, or click a counter to see one kind of row. Its tabs are
+**Activity log**, **Domain events** and **Speech**.
 
 ## Knowledge
 
@@ -767,12 +775,11 @@ Turning it on reveals six views in the More menu and the Analytics tab of [Work]
 | Health | `/health` | Host health and agent health. |
 | God View | `/god-view` | A live activity river across agents; see [God View](/reference/god-view). |
 
-With the switch off, Activity keeps its Feed but loses the Activity Log, Detailed and TTS streams.
 With the switch off, a direct URL to one of the six More views above, a matching command palette
 entry, or its `G` shortcut lands on Home instead of the view. A direct URL to Analytics stays on Work
 and shows an unavailable panel with **Open Settings**.
 
-Flywheel, Order books, Usage, Backlog, Work (Board, List and Loop), Awaiting Merge, Activity (Feed), Deacon, Knowledge,
+Flywheel, Order books, Usage, Backlog, Work (Board, List and Loop), Awaiting Merge, Activity, Deacon, Knowledge,
 Skills, Context and Settings stay available regardless of the switch. In particular, **Activity and
 Skills are not experimental and stay available with the switch off**, even though the toggle's own
 description in Settings currently names them.

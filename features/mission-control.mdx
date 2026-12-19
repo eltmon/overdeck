@@ -122,7 +122,7 @@ Backlog, queued and merged issues are not listed; **Open the board** shows them.
 ## Decisions
 
 Agents stop and wait for you: a question, a plan to approve, a permission
-request, a rate-limit dialog, or simply a finished turn. **Decisions**, the **Needs you** scope of the Activity page (`/activity`), is the one
+request, a rate-limit dialog, or simply a finished turn. **Needs you**, at the top of the Activity page (`/activity`), is the one
 place that lists all of them, whether they come from a pipeline agent, a
 conversation, or the flywheel.
 
@@ -164,13 +164,13 @@ itself is never capped.
 
 Use the top bar's History icon (**Activity Feed**) or press `]` outside a text field, editor or terminal to keep the feed beside the current view. Drag its left edge to resize it from the 320 px default within 240–640 px. The panel remembers whether it is open (`overdeck.ui.sessionFeedSidebarOpen`) and its width (`overdeck.ui.sessionFeedSidebarWidth`). Until you open or close it, it starts open on screens 900 px and wider and closed on narrower screens such as phones. Below 900 px it overlays the page from the right; click outside it or use **Close activity feed** to close it. Selecting an entry leaves the panel open.
 
-The **Activity** page (`/activity`) remains available and opens on the **Feed** tab. Both the panel and page have these scopes:
+The **Activity** page (`/activity`) shows the same feed at full width:
 
-- **Needs you**: everything waiting on you, with the same cards as Decisions.
-- **Project**: activity for the selected project's issues and conversations. This scope hides when no project, **No project** or **All projects** is selected.
-- **Global**: activity across every project.
+- **Needs you**: everything waiting on you, pinned at the top with its action.
+- **Issues**: one row per issue that moved in the last 24 hours, with its stage and one sentence. Click a row to read the issue's timeline.
+- **System**: restarts, tool updates, machine conditions and access changes. These show under **All projects**.
 
-Within a scope, **All**, **Chats** and **Activity** narrow the feed. The page remembers the tab you last picked. The log streams (Activity Log, Detailed and TTS) appear as more tabs only when experimental features are on.
+The feed follows the selected project. **Diagnostics**, the other half of the page, keeps every activity row for 7 days. See [Activity](/features/dashboard-views#activity).
 
 ## Issue documents
 

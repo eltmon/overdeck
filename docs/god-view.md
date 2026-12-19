@@ -60,7 +60,8 @@ God View now consumes the shared dashboard read model instead of a God-View-spec
 
 - **Agent output** comes from `agent.output_received` domain events stored in `DashboardStore.agentOutputById`
 - **Agent status** comes from `agent.status_changed` domain events stored in `DashboardStore.agentsById`
-- **Activity feed** comes from `activity.entry` / `activity.updated` events stored in `DashboardStore.recentActivity`
+- **Activity feed** comes from `activity.entry` / `activity.updated` events stored in `DashboardStore.recentActivity` (audience `feed` and `timeline`; diagnostic rows are kept apart, PAN-6732)
+- **Merges today** counts the merged issues in `DashboardStore.activityFeedByKey`
 - **Activity bootstrap** also reads `GET /api/activity` on load so historical activity appears immediately before the next live event arrives
 - **System health** still comes from `/api/godview/system-health`
 
