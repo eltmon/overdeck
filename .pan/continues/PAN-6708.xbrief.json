@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6708",
   "created": "2026-12-19T05:16:20.334Z",
-  "updated": "2026-12-19T05:32:21.095Z",
+  "updated": "2026-12-19T05:32:26.172Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -92,6 +92,11 @@
     "player-split.ac4": {
       "status": "completed",
       "doneAt": "2026-12-19T05:32:21.094Z"
+    },
+    "clip-export-ui": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6708",
+      "claimedAt": "2026-12-19T05:32:26.171Z"
     }
   }
 }
