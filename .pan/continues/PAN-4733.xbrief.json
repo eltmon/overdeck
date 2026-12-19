@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-4733",
   "created": "2026-12-18T19:49:24.296Z",
-  "updated": "2026-12-18T22:16:44.066Z",
+  "updated": "2026-12-19T01:21:07.977Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-18T22:57Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-18T22:57:17.360Z"
+    }
+  ],
   "items": {
     "move-vite-harness-specs": {
       "status": "completed",
@@ -151,19 +157,28 @@
       "status": "completed",
       "claimedBy": "agent-pan-4733",
       "claimedAt": "2026-12-18T20:18:19.045Z",
-      "doneAt": "2026-12-18T22:16:44.065Z"
+      "doneAt": "2026-12-19T01:21:07.976Z"
     },
     "ten-run-proof.ac1": {
       "status": "completed",
-      "doneAt": "2026-12-18T22:16:44.065Z"
+      "doneAt": "2026-12-19T01:21:07.976Z"
     },
     "ten-run-proof.ac2": {
       "status": "completed",
-      "doneAt": "2026-12-18T22:16:44.065Z"
+      "doneAt": "2026-12-19T01:21:07.976Z"
     },
     "ten-run-proof.ac3": {
       "status": "completed",
-      "doneAt": "2026-12-18T22:16:44.065Z"
+      "doneAt": "2026-12-19T01:21:07.976Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-18T22:57:17Z",
+      "markdownBody": "# CI Failure Feedback for PAN-4733\n\nPull request: https://github.com/eltmon/overdeck/pull/6695 (head `091a81ef`)\n\nSource: check_run:test-e2e\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/155506682172/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/50401954538/job/155506682172  \n```\nerver)\nTerminate orphan process: pid (49373) (tmux: server)\nTerminate orphan process: pid (50687) (tmux: server)\nTerminate orphan process: pid (57945) (tmux: server)\nTerminate orphan process: pid (58286) (tmux: server)\nTerminate orphan process: pid (58676) (tmux: server)\nTerminate orphan process: pid (59576) (tmux: server)\nTerminate orphan process: pid (59918) (tmux: server)\nTerminate orphan process: pid (65981) (tmux: server)\nTerminate orphan process: pid (67610) (tmux: server)\nTerminate orphan process: pid (68334) (tmux: server)\nTerminate orphan process: pid (71321) (tmux: server)\nTerminate orphan process: pid (73634) (tmux: server)\nTerminate orphan process: pid (73891) (tmux: server)\nTerminate orphan process: pid (86367) (tmux: server)\nTerminate orphan process: pid (88723) (tmux: server)\nTerminate orphan process: pid (102629) (tmux: server)\nTerminate orphan process: pid (102757) (tmux: server)\nTerminate orphan process: pid (122492) (tmux: server)\nTerminate orphan process: pid (137624) (tmux: server)\nTerminate orphan process: pid (213136) (tmux: server)\nTerminate orphan process: pid (225506) (tmux: server)\nTerminate orphan process: pid (235555) (tmux: server)\nTerminate orphan process: pid (243921) (tmux: server)\nTerminate orphan process: pid (244750) (tmux: server)\nTerminate orphan process: pid (253036) (tmux: server)\nTerminate orphan process: pid (253176) (tmux: server)\nTerminate orphan process: pid (261747) (tmux: server)\nTerminate orphan process: pid (269948) (tmux: server)\nTerminate orphan process: pid (279230) (tmux: server)\nTerminate orphan process: pid (288596) (tmux: server)\nTerminate orphan process: pid (295277) (tmux: server)\nTerminate orphan process: pid (297139) (tmux: server)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
 }
