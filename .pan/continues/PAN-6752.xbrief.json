@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6752",
   "created": "2026-12-19T02:50:31.748Z",
-  "updated": "2026-12-19T03:03:31.691Z",
+  "updated": "2026-12-19T03:03:54.797Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -70,6 +70,11 @@
     "doctor-learned-limit.ac3": {
       "status": "completed",
       "doneAt": "2026-12-19T03:03:31.691Z"
+    },
+    "eviction-docker-primitives": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6752",
+      "claimedAt": "2026-12-19T03:03:54.797Z"
     }
   }
 }
