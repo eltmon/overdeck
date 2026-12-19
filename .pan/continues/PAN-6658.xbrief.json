@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6658",
   "created": "2026-12-19T00:05:23.316Z",
-  "updated": "2026-12-19T00:34:23.936Z",
+  "updated": "2026-12-19T00:34:26.337Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -81,6 +81,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6658",
       "claimedAt": "2026-12-19T00:34:23.936Z"
+    },
+    "source-plan": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6658",
+      "claimedAt": "2026-12-19T00:34:26.336Z"
     }
   }
 }
