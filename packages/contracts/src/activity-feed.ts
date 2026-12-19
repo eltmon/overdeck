@@ -6,8 +6,8 @@
 // `composeFeed`, because groups and sections depend on the time and the selected project.
 //
 // Stages come from stage facts (planning.started, issue.statusChanged, agent.created and the
-// server-only pipeline.journal), never from Activity message text (D-3). An agent's start and stop
-// move no stage; they settle its failed resume and its open permission requests (PAN-6848). Nothing here is stored.
+// server-only pipeline.journal), never from Activity message text (D-3). An agent's stop
+// moves no stage; it only settles the permission requests that agent left open (PAN-6848). Nothing here is stored.
 
 import { PHONE_ISSUE_EVENT_LABELS } from "./phone-notifications"
 
@@ -210,7 +210,6 @@ export const ACTIVITY_FEED_EVENT_TYPES = [
   "planning.started",
   "issue.statusChanged",
   "agent.created",
-  "agent.started",
   "agent.stopped",
   "agent.permission_requested",
 ] as const
@@ -324,18 +323,20 @@ interface IssueState {
   alerts: Map<string, Alert>
 }
 
-/** Why a start did not happen. A newer start of the same issue proves each of them is over. */
-const START_ALERT_PREFIXES = ["final-failure:agent-start:", "agent-start-dirty-workspace:", "agent-spawn-held-disk-low:"]
+const RESUME_FAILURE_PREFIX = "agent-resume-failure:"
 
 /**
- * The Activity id of an agent that could not be resumed, or could not be given its message. Its next
- * `agent.started` clears the row: that event is written when the harness runs, whoever started it.
+ * The Activity id of an agent that could not be resumed, or could not be given its message. The
+ * agent's next resume reports its success under the same id, which clears the row.
  */
 export function agentResumeFailureId(agentId: string): string {
-  return `agent-resume-failure:${agentId}`
+  return `${RESUME_FAILURE_PREFIX}${agentId}`
 }
 
 const PERMISSION_REQUEST_PREFIX = "permission-request:"
+
+/** Why an issue's work agent does not run. A newer start of the same issue proves each of them is over. */
+const START_ALERT_PREFIXES = ["final-failure:agent-start:", "agent-start-dirty-workspace:", "agent-spawn-held-disk-low:", RESUME_FAILURE_PREFIX]
 
 /** Stages a newly started work agent moves on from; in any other stage it is a resume, not news. */
 const BEFORE_WORK: ReadonlySet<FeedStage | null> = new Set<FeedStage | null>([
@@ -509,8 +510,8 @@ export function createActivityFeedFold(options: ActivityFeedFoldOptions = {}): A
    */
   const hidden = new Set<string>()
 
-  /** Permission rows by Activity id, with the agent that asked: the rows themselves do not name it. */
-  const permissionAskers = new Map<string, string>()
+  /** Who asked, by the Activity id of the permission row: the rows themselves do not name the agent. */
+  const permissionAskers = new Map<string, { agentId: string; issueId: string | null }>()
 
   const stateFor = (issueId: string): IssueState => {
     const known = issues.get(issueId)
@@ -648,29 +649,21 @@ export function createActivityFeedFold(options: ActivityFeedFoldOptions = {}): A
     return entries.delete(key) ? key : null
   }
 
-  /** What an agent's own start or stop settles (PAN-6848). */
-  const applyAgent = (event: FeedSourceEvent): string | null => {
+  /** A stopped agent waits for no answer. The read model drops its requests on the same event (PAN-6848). */
+  const applyPermission = (event: FeedSourceEvent): string | null => {
     const payload = rec(event.payload)
     const agentId = str(payload.agentId)
     if (!agentId) return null
-    const issueId = eventIssueId(event)
     if (event.type === "agent.permission_requested") {
       const requestId = str(payload.requestId)
-      if (requestId) permissionAskers.set(`${PERMISSION_REQUEST_PREFIX}${requestId}`, agentId)
+      if (requestId) permissionAskers.set(`${PERMISSION_REQUEST_PREFIX}${requestId}`, { agentId, issueId: eventIssueId(event) })
       return null
     }
-    if (event.type === "agent.started") {
-      const id = agentResumeFailureId(agentId)
-      const failedAt = issueId ? issues.get(issueId)?.alerts.get(id)?.at : undefined
-      // The failed attempt started the harness too, and its event can arrive late.
-      return failedAt !== undefined && event.timestamp > failedAt ? clearActivity(id, issueId) : null
-    }
-    // Stopped: nobody waits for the answer any more, and the read model drops the requests as well.
     let changed: string | null = null
     for (const [id, asker] of permissionAskers) {
-      if (asker !== agentId) continue
+      if (asker.agentId !== agentId) continue
       permissionAskers.delete(id)
-      changed = clearActivity(id, issueId) ?? changed
+      changed = clearActivity(id, asker.issueId) ?? changed
     }
     return changed
   }
@@ -741,9 +734,7 @@ export function createActivityFeedFold(options: ActivityFeedFoldOptions = {}): A
 
   const applyEvent = (event: FeedSourceEvent): string | null => {
     if (event.type === "activity.entry") return applyActivity(event)
-    if (event.type === "agent.started" || event.type === "agent.stopped" || event.type === "agent.permission_requested") {
-      return applyAgent(event)
-    }
+    if (event.type === "agent.stopped" || event.type === "agent.permission_requested") return applyPermission(event)
     const issueId = eventIssueId(event)
     return issueId && applyStage(event, issueId) ? `issue:${issueId}` : null
   }
@@ -777,11 +768,12 @@ export function createActivityFeedFold(options: ActivityFeedFoldOptions = {}): A
   }
 }
 
-const CONDITION_FAMILIES: ReadonlySet<FeedFamily> = new Set<FeedFamily>(["memory", "cpu", "process", "disk"])
+const CONDITION_FAMILIES: ReadonlySet<FeedFamily> = new Set<FeedFamily>(["memory", "cpu", "disk"])
 
 /**
  * A machine condition is reported once and cleared by its producer when it ends, also when that
- * process restarted in between (PAN-6848). No report for a day means that it still lasts.
+ * process restarted in between (PAN-6848). No report for a day means that it still lasts. A runaway
+ * process is not one: its row clears when the process exits, not when it calms down.
  */
 function isLastingCondition(row: FeedEntryRow): boolean {
   return CONDITION_FAMILIES.has(row.family) || row.key === "entry:supervisor-unreachable"

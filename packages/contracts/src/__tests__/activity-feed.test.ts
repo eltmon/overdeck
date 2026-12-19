@@ -271,7 +271,7 @@ describe("feed Activity rows", () => {
     expect(foldActivityFeed([...reviewed, agent("10:20", "PAN-1", "10:19")], { now: NOW }).needsYou).toEqual([])
   })
 
-  describe("an agent that starts or stops (PAN-6848)", () => {
+  describe("an agent that resumes or stops (PAN-6848)", () => {
     const agentEvent = (time: string, type: string, payload: Record<string, unknown>): FeedSourceEvent =>
       ({ type, timestamp: at(time), payload: { agentId: "agent-pan-1", issueId: "PAN-1", ...payload } })
     const resumeFailed = (time: string) =>
@@ -281,13 +281,17 @@ describe("feed Activity rows", () => {
       entry(time, { id: `permission-request:${requestId}`, issueId, audience: "feed", needsYou: true, message: "Permission requested for Bash" }),
     ]
 
-    it("a later start of the same agent clears its failed resume, and nothing else does", () => {
-      const before = [journal("10:00", "PAN-1", "review.requested", { prNumber: 12 }), agentEvent("10:10", "agent.started", {}), resumeFailed("10:20")]
-      expect(issueRows(before)).toMatchObject([{ stage: "failed" }])
-      // The start of the attempt that failed, delivered late, and another agent of the issue.
-      const unrelated = [agentEvent("10:15", "agent.started", {}), agentEvent("10:30", "agent.started", { agentId: "agent-pan-1-review" })]
-      expect(issueRows([...before, ...unrelated])).toMatchObject([{ stage: "failed" }])
-      expect(issueRows([...before, ...unrelated, agentEvent("10:40", "agent.started", {})])).toMatchObject([{ stage: "in-review", at: at("10:00") }])
+    it("a later resume of the same agent clears its failure and keeps the stage", () => {
+      const before = [journal("10:00", "PAN-1", "review.requested", { prNumber: 12 }), resumeFailed("10:20")]
+      const resumed = (agentId: string) => entry("10:40", { id: agentResumeFailureId(agentId), issueId: "PAN-1", audience: "diagnostic", message: `${agentId} resumed.` })
+      expect(issueRows([...before, resumed("agent-pan-1-review")])).toMatchObject([{ stage: "failed" }])
+      expect(issueRows([...before, resumed("agent-pan-1")])).toMatchObject([{ stage: "in-review", at: at("10:00") }])
+    })
+
+    it("a fresh start clears it too; the old agent re-announced does not", () => {
+      const before = [journal("10:00", "PAN-1", "review.requested", { prNumber: 12 }), resumeFailed("10:20")]
+      expect(issueRows([...before, agent("10:40", "PAN-1", "09:00")])).toMatchObject([{ stage: "failed" }])
+      expect(issueRows([...before, agent("10:40", "PAN-1", "10:30")])).toMatchObject([{ stage: "in-review" }])
     })
 
     it("a stopped agent's permission request leaves Needs you; another agent's stays", () => {
@@ -295,7 +299,8 @@ describe("feed Activity rows", () => {
       const needs = (events: FeedSourceEvent[]) => foldActivityFeed(events, { now: NOW }).needsYou.map((row) => row.key)
       expect(needs(open)).toEqual(["issue:PAN-1"])
       expect(needs([...open, agentEvent("10:20", "agent.stopped", { agentId: "agent-pan-1-review" })])).toEqual(["issue:PAN-1"])
-      expect(needs([...open, agentEvent("10:20", "agent.stopped", {})])).toEqual([])
+      // The stop names the agent's own issue, which is not always the one it asked about.
+      expect(needs([...open, agentEvent("10:20", "agent.stopped", { issueId: "PAN-2" })])).toEqual([])
     })
 
     it("a request that names no issue is a system row, and leaves the same way", () => {
@@ -392,15 +397,15 @@ describe("composeFeed", () => {
 
   it("a machine condition stays while it lasts, however long ago it was reported", () => {
     const day = 24 * 60 * 60 * 1000
-    const ids = ["memory-governor:e1", "supervisor-unreachable", "disk-alert:/", "runaway-process:500"]
+    const ids = ["memory-governor:e1", "supervisor-unreachable", "disk-alert:/"]
     const fold = createActivityFeedFold()
     for (const id of ids) fold.apply(entry("10:00", { id, audience: "feed", needsYou: id === "memory-governor:e1", message: "Still so" }))
-    fold.apply(entry("10:00", { id: "harness-update:pi", audience: "feed", message: "pi was updated" }))
+    fold.apply(entry("10:00", { id: "runaway-process:500", audience: "feed", message: "yes has burned 10 CPU-min" }))
     const threeDays = Date.parse(at("10:00")) + 3 * day
-    expect(fold.prune(threeDays)).toEqual(["entry:harness-update:pi"])
+    expect(fold.prune(threeDays)).toEqual(["entry:runaway-process:500"])
     const feed = composeFeed(fold.rows(), { now: threeDays })
     expect(feed.needsYou.map((row) => row.key)).toEqual(["entry:governor"])
-    expect(feed.system).toHaveLength(3)
+    expect(feed.system).toHaveLength(2)
 
     const clear = (id: string): FeedSourceEvent => ({ ...entry("10:00", { id, audience: "diagnostic", message: "Over" }), timestamp: new Date(threeDays).toISOString() })
     for (const id of ids) fold.apply(clear(id))

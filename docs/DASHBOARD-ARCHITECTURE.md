@@ -2518,7 +2518,8 @@ because groups depend on the time and the selected project:
 - **Needs you** holds open questions, escalations, `feed` rows with `needsYou: true`, and
   a start that gave up. A same-id row with another audience, or any later stage fact,
   clears it. An agent's permission request also leaves at its `agent.stopped`, and a failed
-  resume (`agentResumeFailureId`) at its next `agent.started` (PAN-6848).
+  resume when the agent's next resume reports under the same id (`agentResumeFailureId`) or a
+  new work agent starts (PAN-6848).
 - **Groups**: three or more issues that enter Planning or Planned within 15 minutes are
   one row. So are issues closed in bulk with no merge behind them.
 - **System rows** take their family from the id prefix (`dashboard-restart:`,

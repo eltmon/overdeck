@@ -10,7 +10,7 @@ import { FeedTooltip, type FeedTooltipAnchor } from './confluence/FeedTooltip';
 
 /** News only (PAN-6732): an unfiltered read is mostly diagnostic rows, which recentActivity leaves out too. */
 async function fetchActivityREST(): Promise<GodViewActivityEvent[]> {
-  const res = await fetch('/api/activity?audience=feed,timeline');
+  const res = await fetch('/api/activity?audience=feed,timeline&limit=200');
   if (!res.ok) throw new Error('Failed to fetch activity');
   return res.json() as Promise<GodViewActivityEvent[]>;
 }

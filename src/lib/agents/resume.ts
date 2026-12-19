@@ -2,7 +2,7 @@ import { existsSync, unlinkSync } from 'fs';
 import { randomUUID } from 'crypto';
 import { join } from 'path';
 import { agentResumeFailureId } from '@overdeck/contracts';
-import { emitActivityEntry } from '../activity-logger.js';
+import { emitActivityEntry, emitActivityEntryPortable } from '../activity-logger.js';
 import { BLANKED_PROVIDER_ENV } from '../child-env.js';
 import { buildCompactRecoverySeedMessage } from '../context-overflow.js';
 import { resolveHarness } from '../harness-resolve.js';
@@ -726,6 +726,12 @@ async function resumeAgentWithinLifecycle(normalizedId: string, message?: string
     // `review_status` row. The table is dropped and nothing writes the flag any
     // more — a resumed agent is simply running again, which every surface reads
     // from its liveness.
+
+    // PAN-6848: clears a failed resume from the feed. Portable, because `pan resume` runs this in the CLI.
+    await emitActivityEntryPortable({
+      id: agentResumeFailureId(normalizedId), source: 'work-agent', level: 'success', audience: 'diagnostic',
+      message: `${normalizedId} resumed.`, issueId: agentState.issueId,
+    });
 
     return { success: true, messageDelivered };
   } catch (error: unknown) {
