@@ -9,7 +9,7 @@
  * This file is DOM-free and Node-free: both type-check lanes include it.
  */
 
-import type { Attributes, Milestone, TimelapseAction, TimelapseData, TimelapseEvent, TimelapseMeta, Track } from './schema.js';
+import type { Attributes, Milestone, TimelapseAction, TimelapseData, TimelapseEvent, TimelapseMeta, Track, ValidationError } from './schema.js';
 import { SCHEMA_VERSION } from './schema.js';
 
 export const PACKED_FORMAT = 'overdeck-timelapse-packed' as const;
@@ -127,4 +127,15 @@ export function unpack(packed: PackedTimelapseData): TimelapseData {
 /** True when `value` carries the packed form's format marker. */
 export function isPacked(value: unknown): value is PackedTimelapseData {
   return typeof value === 'object' && value !== null && (value as { format?: unknown }).format === PACKED_FORMAT;
+}
+
+/** Top-level checks the decoder relies on: the schema version and the three table arrays. Empty arrays are valid. */
+export function packedEnvelopeErrors(packed: PackedTimelapseData): ValidationError[] {
+  const errors: ValidationError[] = [];
+  const value = packed as unknown as Record<string, unknown>;
+  if (value.schemaVersion !== SCHEMA_VERSION) errors.push({ path: 'schemaVersion', message: `must be ${SCHEMA_VERSION}` });
+  for (const key of ['paths', 'authors', 'commits'] as const) {
+    if (!Array.isArray(value[key])) errors.push({ path: key, message: 'must be an array' });
+  }
+  return errors;
 }

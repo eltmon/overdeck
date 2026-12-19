@@ -1,12 +1,13 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-19T01:22:54.751814Z · model: claude-opus-5-5 · open: 844_
+_Last sequenced: 2026-12-19T02:15:41.567659Z · model: claude-opus-5-5 · open: 846_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
 | 1 | PAN-6663 | S | medium | ok |  |  | PR-link right-click shows only Link to conversation; add Open in new tab and Copy link, rename to Attach/Detach PR. |
+| 1 | PAN-6748 | M | critical | ok |  |  | Auto hand-off defers forever when a planned issue's Docker stack is down; start the stack instead. In pipeline, pinned. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
 | 9 | PAN-6476 | M | critical | ok |  |  | Hung tmux/ps/inotify leaf reads pin health single-flights; after PAN-6177's 120s fallback ages out, starts get 503. Add leaf timeouts. |
 | 10 | PAN-3522 | S | critical | ok |  |  | Supervisor watchdog restart-churns under CPU storm; recurred 2026-12-05 and delayed post-planning starts by up to 17.5 h. |
@@ -111,6 +112,7 @@ _Last sequenced: 2026-12-19T01:22:54.751814Z · model: claude-opus-5-5 · open: 
 | 27 | PAN-6734 | M | high | ok |  | PAN-6702 | Host git that rewrites a repo's shared config (git config, branch -D, push -u) detaches the sandbox's read-only mount; write only on change. |
 | 27 | PAN-6735 | L | high | ok |  | PAN-6702 | Review, merge and verification routes run git and gh in polyrepo members via an agent-replaceable .git; pass the trusted git env. |
 | 28 | PAN-4217 | S | critical | ok |  |  | vbrief-ac gate reads AC statuses nothing writes; plans with nested ACs fail verification and pan done with no verb to clear it |
+| 28 | PAN-6747 | S | high | ok |  | PAN-6702 | Nested repo committed as a gitlink still runs agent-written git filters on host git status/add; follow-up gap to #6702. |
 | 30 | PAN-4708 | M | high | needs-refinement |  |  | docs.json nav is a hot file: concurrent docs PRs conflict, each costing a merge-main and re-review. Pick a fix option first. |
 | 30 | PAN-6124 | M | high | ok |  |  | Low-severity browser-stream follow-ups after PAN-6038: prompt focus, unbounded input, viewer caps. Item 6 must land before P6 agent access. |
 | 30 | PAN-6288 | M | high | ok |  |  | Grouped low-severity hardening: side-effecting GET, usage fan-out as operator, guard path normalising, viewer cookie SameSite. |
@@ -197,6 +199,7 @@ _Last sequenced: 2026-12-19T01:22:54.751814Z · model: claude-opus-5-5 · open: 
 | 95 | PAN-2932 | S | high | ok |  | PAN-2337 | intermittent dashboard boot wedge between Cloister start and ReadModel bootstrap leaves :3011 unbound (Bad Gateway) after pan reload |
 | 95 | PAN-5810 | M | high | needs-refinement |  |  | Containerized dashboards still trust every peer on attached networks; needs a decision among 3 options before work. |
 | 95 | PAN-6572 | S | high | ok |  |  | Pipeline membership rejects projects with only issue_prefixes (Missing issue_prefix), so Linear-routed projects never join the pipeline. |
+| 96 | PAN-6752 | M | high | needs-refinement |  |  | Idle-stopped stacks keep their bridge networks, so Docker refuses new stacks at ~30; eviction is a product call, patrol limit is wrong. |
 | 97 | PAN-2337 | XS | critical | ok |  |  | Reload/build atomicity: an in-place `npm run build` under a live dashboard breaks new PTY-supervisor spawns until restart |
 | 97 | PAN-6026 | S | medium | ok |  |  | Create summary fork and Hand off stay on the original conversation, so follow-ups typed during a slow fork land in the wrong one. |
 | 97 | PAN-6158 | S | medium | ok |  |  | Project home Needs-you rows for Flywheel items repeat the bare issue id as title; show needs-you text. Same family as PAN-6118/6130. |
@@ -239,7 +242,6 @@ _Last sequenced: 2026-12-19T01:22:54.751814Z · model: claude-opus-5-5 · open: 
 | 140 | PAN-3555 | S | high | ok |  |  | pan start without --fresh silently abandoned an intact 7.5MB warm session, violating the warm-by-default contract. |
 | 140 | PAN-6027 | S | medium | ok |  |  | Handoff document records the installed package dir as the source cwd instead of the conversation's project directory. |
 | 140 | PAN-6072 | M | medium | needs-refinement |  |  | deriveState calls a live planner or planning-only commits 'working', filling Work lane and in-flight slots; contract decision needed. |
-| 140 | PAN-6652 | S | medium | ok |  |  | pan project add on a git worktree fails at mkdir .git/hooks (.git is a file), leaving setup half done; use git rev-parse --git-path. |
 | 140 | PAN-6689 | S | medium | ok |  |  | Split from PAN-5625: say once, at registration or first pan done, that a project with no CI workflow never auto-merges. |
 | 141 | PAN-3498 | S | high | ok |  |  | write-sequence pins in-pipeline ranks without renumbering, so the persisted sequence carries duplicate ranks and gaps. |
 | 142 | PAN-3496 | XS | high | ok |  |  | A review convoy member blocked on an operator AskUserQuestion about review depth; review agents must decide and record, not ask. |
@@ -860,6 +862,10 @@ New in-pipeline epic with a live workspace, so it is pinned at rank 1 beside PAN
 
 New in-pipeline issue with no prior rank, so it is pinned at rank 1; a contained TranscriptPullRequestLink menu fix with the cause and fix named.
 
+### PAN-6748 (rank 1)
+
+New in-pipeline substrate bug: after PAN-5864 a planned issue's stack is usually down at hand-off, so the auto hand-off defers until its window expires and work never starts (seen on PAN-3771 and PAN-6730); pinned at rank 1 as in-pipeline.
+
 ### PAN-6133 (rank 8)
 
 Rank held but condition set to needs-refinement and score lowered: PAN-6134 merged as #6191 on 2026-12-06 and implements this issue's first proposed fix (host-side upstream at workspace creation plus pre-launch repair), so the remaining work is to confirm a sandboxed agent can close items and then close this issue.
@@ -1168,10 +1174,6 @@ New this run. Isolated-token and auth hardening finding from the PAN-6231 second
 
 New this run. Isolated-token and auth hardening finding from the PAN-6231 second security pass; substrate label sets a high floor, so it ranks with the earlier audit follow-ups (PAN-6255..6258).
 
-### PAN-6332 (rank 20)
-
-New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the sign-in or OAuth flow could act for the operator, so it ranks beside the other isolation fence fixes from PAN-6231.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1179,10 +1181,10 @@ New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-19T01:22:54.751814Z",
+  "generatedAt": "2026-12-19T02:15:41.567659Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 844,
+  "openCount": 846,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -1208,6 +1210,19 @@ New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the
       "dependsOn": [],
       "why": "PR-link right-click shows only Link to conversation; add Open in new tab and Copy link, rename to Attach/Detach PR.",
       "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; a contained TranscriptPullRequestLink menu fix with the cause and fix named.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6748",
+      "rank": 1,
+      "size": "M",
+      "importance": "critical",
+      "score": 80,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Auto hand-off defers forever when a planned issue's Docker stack is down; start the stack instead. In pipeline, pinned.",
+      "rationale": "New in-pipeline substrate bug: after PAN-5864 a planned issue's stack is usually down at hand-off, so the auto hand-off defers until its window expires and work never starts (seen on PAN-3771 and PAN-6730); pinned at rank 1 as in-pipeline.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2568,6 +2583,21 @@ New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the
       "planning": "auto"
     },
     {
+      "issue": "PAN-6747",
+      "rank": 28,
+      "size": "S",
+      "importance": "high",
+      "score": 58,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6702"
+      ],
+      "why": "Nested repo committed as a gitlink still runs agent-written git filters on host git status/add; follow-up gap to #6702.",
+      "rationale": "New isolation hole found while fixing PAN-6702: host git enters a submodule with its own config, so an isolated agent's filter runs in sync-main, pan done and review routes; ranked beside PAN-6702/PAN-6735 because it closes the same host-git escape and needs that fix's GIT_DIR pinning first.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4708",
       "rank": 30,
       "size": "M",
@@ -3694,6 +3724,19 @@ New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the
       "planning": "auto"
     },
     {
+      "issue": "PAN-6752",
+      "rank": 96,
+      "size": "M",
+      "importance": "high",
+      "score": 64,
+      "condition": "needs-refinement",
+      "dependsOn": [],
+      "why": "Idle-stopped stacks keep their bridge networks, so Docker refuses new stacks at ~30; eviction is a product call, patrol limit is wrong.",
+      "rationale": "New follow-up to in-pipeline PAN-6748: on this host Docker hit its bridge-pool limit, so new workspace stacks fail to start, and the PAN-3053 patrol count does not see it. It ranks beside the other high-importance spawn-path bugs, but stays needs-refinement because evicting an idle issue's stack network is an open product decision; the patrol-accuracy half is ready to build.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-2337",
       "rank": 97,
       "size": "XS",
@@ -4237,19 +4280,6 @@ New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the
       "dependsOn": [],
       "why": "deriveState calls a live planner or planning-only commits 'working', filling Work lane and in-flight slots; contract decision needed.",
       "rationale": "New issue split from PAN-6067. It changes the derived-state contract and in-flight slot counting, and the body leaves the rule open, so it needs a decision before work.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6652",
-      "rank": 140,
-      "size": "S",
-      "importance": "medium",
-      "score": 56,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "pan project add on a git worktree fails at mkdir .git/hooks (.git is a file), leaving setup half done; use git rev-parse --git-path.",
-      "rationale": "New bug: a worktree has a .git file, so setup stops at the hooks step; the fix and its shared-hooks caveat are stated, with medium impact on worktree users.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -13205,13 +13235,6 @@ New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the
       "confidence": 0.5
     },
     {
-      "from": "PAN-6652",
-      "to": "PAN-6697",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.8
-    },
-    {
       "from": "PAN-6657",
       "to": "PAN-6706",
       "type": "unblocks",
@@ -13296,6 +13319,13 @@ New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the
       "confidence": 0.7
     },
     {
+      "from": "PAN-6702",
+      "to": "PAN-6747",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.8
+    },
+    {
       "from": "PAN-6703",
       "to": "PAN-6704",
       "type": "informs",
@@ -13343,6 +13373,34 @@ New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
+    },
+    {
+      "from": "PAN-6747",
+      "to": "PAN-6735",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.7
+    },
+    {
+      "from": "PAN-6748",
+      "to": "PAN-3771",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.6
+    },
+    {
+      "from": "PAN-6748",
+      "to": "PAN-6730",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.6
+    },
+    {
+      "from": "PAN-6748",
+      "to": "PAN-6752",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.6
     },
     {
       "from": "PAN-750",

@@ -49,6 +49,7 @@ jobs:
           desktop_v=$(node -p "require('./apps/desktop/package.json').version")
           contracts_v=$(node -p "require('./packages/contracts/package.json').version")
           okf_v=$(node -p "require('./packages/okf/package.json').version")
+          timelapse_v=$(node -p "require('./packages/timelapse/package.json').version")
           notes_path=".release/${tag}.md"
 
           fail=0
@@ -68,6 +69,10 @@ jobs:
             echo "::error::packages/okf/package.json version is $okf_v, expected $expected."
             fail=1
           fi
+          if [ "$timelapse_v" != "$expected" ]; then
+            echo "::error::packages/timelapse/package.json version is $timelapse_v, expected $expected."
+            fail=1
+          fi
           if [ ! -f "$notes_path" ]; then
             echo "::error::Release notes $notes_path missing. Only 'pan release stable' produces this file."
             fail=1
@@ -76,7 +81,7 @@ jobs:
             echo "::error::Release guard failed. Tags must be produced by 'pan release stable' so version bumps and release notes are committed atomically."
             exit 1
           fi
-          echo "Release guard passed: $tag matches all three package.json files and $notes_path is committed."
+          echo "Release guard passed: $tag matches every released package.json file and $notes_path is committed."
 
   # PAN-5176: build, test and pack @overdeck/core once. The tarball this job
   # uploads is exactly what bare-host-macos smokes and what npm publishes.
@@ -409,13 +414,20 @@ jobs:
           NPM_TAG: ${{ needs.classify.outputs.npm_tag }}
         run: bash scripts/npm-publish-retry-safe.sh --mode publish --state-dir "$RUNNER_TEMP/npm-publish-state" --tag "$NPM_TAG" --skip-unpublished packages/okf
 
-      # PAN-6593: one wait for all four packages, after every publish, so npm's
+      # PAN-6672: @overdeck/timelapse publishes after okf. Until its one-time
+      # bootstrap (docs/RELEASING.md) --skip-unpublished warns and skips.
+      - name: Publish timelapse to npm
+        env:
+          NPM_TAG: ${{ needs.classify.outputs.npm_tag }}
+        run: bash scripts/npm-publish-retry-safe.sh --mode publish --state-dir "$RUNNER_TEMP/npm-publish-state" --tag "$NPM_TAG" --skip-unpublished packages/timelapse
+
+      # PAN-6593: one wait for every package, after every publish, so npm's
       # automated reviews (about 55 minutes for v0.96.4) overlap instead of
       # adding up. Packages the publish steps skipped as unpublished are skipped.
       - name: Wait for npm to make the packages installable
         run: |
           TGZ=$(ls "$RUNNER_TEMP"/release/*.tgz)
-          bash scripts/npm-publish-retry-safe.sh --mode wait --state-dir "$RUNNER_TEMP/npm-publish-state" "$TGZ" packages/contracts apps/desktop packages/okf
+          bash scripts/npm-publish-retry-safe.sh --mode wait --state-dir "$RUNNER_TEMP/npm-publish-state" "$TGZ" packages/contracts apps/desktop packages/okf packages/timelapse
 
       # The deprecate step is dropped intentionally: it required a long-lived
       # NPM_TOKEN and OIDC trusted publishing only covers publish, not metadata

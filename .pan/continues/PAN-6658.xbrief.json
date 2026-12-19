@@ -1,0 +1,241 @@
+{
+  "version": "1",
+  "issueId": "PAN-6658",
+  "created": "2026-12-19T00:05:23.316Z",
+  "updated": "2026-12-19T00:58:40.336Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "contracts": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6658",
+      "claimedAt": "2026-12-19T00:05:23.316Z",
+      "doneAt": "2026-12-19T00:12:19.631Z"
+    },
+    "contracts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:12:19.631Z"
+    },
+    "contracts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:12:19.631Z"
+    },
+    "validate": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6658",
+      "claimedAt": "2026-12-19T00:12:49.778Z",
+      "doneAt": "2026-12-19T00:32:14.791Z"
+    },
+    "match": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6658",
+      "claimedAt": "2026-12-19T00:28:33.509Z",
+      "doneAt": "2026-12-19T00:33:18.623Z"
+    },
+    "git-reads": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6658",
+      "claimedAt": "2026-12-19T00:28:35.943Z",
+      "doneAt": "2026-12-19T00:34:14.994Z"
+    },
+    "validate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:32:14.791Z"
+    },
+    "validate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:32:14.791Z"
+    },
+    "validate.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:32:14.791Z"
+    },
+    "match.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:33:18.623Z"
+    },
+    "match.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:33:18.623Z"
+    },
+    "match.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:33:18.623Z"
+    },
+    "git-reads.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:34:14.994Z"
+    },
+    "git-reads.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:34:14.994Z"
+    },
+    "git-reads.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:34:14.994Z"
+    },
+    "store": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6658",
+      "claimedAt": "2026-12-19T00:34:23.936Z",
+      "doneAt": "2026-12-19T00:39:45.055Z"
+    },
+    "source-plan": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6658",
+      "claimedAt": "2026-12-19T00:34:26.336Z",
+      "doneAt": "2026-12-19T00:40:32.508Z"
+    },
+    "store.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:39:45.055Z"
+    },
+    "store.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:39:45.055Z"
+    },
+    "store.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:39:45.055Z"
+    },
+    "source-plan.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:40:32.508Z"
+    },
+    "source-plan.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:40:32.508Z"
+    },
+    "source-plan.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:40:32.508Z"
+    },
+    "source-plan.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:40:32.508Z"
+    },
+    "source-issue": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6658",
+      "claimedAt": "2026-12-19T00:41:21.338Z",
+      "doneAt": "2026-12-19T00:49:27.203Z"
+    },
+    "source-history": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6658",
+      "claimedAt": "2026-12-19T00:41:23.286Z",
+      "doneAt": "2026-12-19T00:50:09.138Z"
+    },
+    "impact": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6658",
+      "claimedAt": "2026-12-19T00:41:24.882Z",
+      "doneAt": "2026-12-19T00:50:51.966Z"
+    },
+    "cli-maps": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6658",
+      "claimedAt": "2026-12-19T00:43:56.245Z",
+      "doneAt": "2026-12-19T00:52:25.910Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6658",
+      "claimedAt": "2026-12-19T00:44:51.381Z",
+      "doneAt": "2026-12-19T00:46:04.025Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:46:04.025Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:46:04.025Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:46:04.025Z"
+    },
+    "source-issue.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:49:27.203Z"
+    },
+    "source-issue.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:49:27.203Z"
+    },
+    "source-issue.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:49:27.203Z"
+    },
+    "source-history.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:50:09.138Z"
+    },
+    "source-history.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:50:09.138Z"
+    },
+    "source-history.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:50:09.138Z"
+    },
+    "impact.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:50:51.966Z"
+    },
+    "impact.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:50:51.966Z"
+    },
+    "impact.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:50:51.966Z"
+    },
+    "impact.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:50:51.966Z"
+    },
+    "impact.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:50:51.966Z"
+    },
+    "cli-maps.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:52:25.910Z"
+    },
+    "cli-maps.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:52:25.910Z"
+    },
+    "cli-maps.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:52:25.910Z"
+    },
+    "cli-maps.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:52:25.910Z"
+    },
+    "cli-impact": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6658",
+      "claimedAt": "2026-12-19T00:53:42.572Z",
+      "doneAt": "2026-12-19T00:58:40.335Z"
+    },
+    "cli-impact.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:58:40.335Z"
+    },
+    "cli-impact.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:58:40.335Z"
+    },
+    "cli-impact.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:58:40.335Z"
+    }
+  }
+}

@@ -40,6 +40,34 @@ async function frames(page: Page, count: number): Promise<void> {
   }, count);
 }
 
+/**
+ * Init script replacing requestAnimationFrame/cancelAnimationFrame with a
+ * queue the test drives at exact timestamps via window.__runRaf(ts), so a
+ * frame's wall-clock interval is deterministic without a real wait.
+ */
+function stubRaf(): void {
+  const queue = new Map<number, FrameRequestCallback>();
+  let nextId = 0;
+  window.requestAnimationFrame = (cb: FrameRequestCallback): number => {
+    const id = ++nextId;
+    queue.set(id, cb);
+    return id;
+  };
+  window.cancelAnimationFrame = (id: number): void => {
+    queue.delete(id);
+  };
+  (window as unknown as Record<string, unknown>).__runRaf = (ts: number): void => {
+    const callbacks = [...queue.values()];
+    queue.clear();
+    for (const cb of callbacks) cb(ts);
+  };
+}
+
+/** Runs the queued rAF callbacks at the given timestamp (page context; requires stubRaf as the init script). */
+function runRaf(page: Page, ts: number): Promise<void> {
+  return page.evaluate((t) => (window as any).__runRaf(t), ts);
+}
+
 describe('timelapse mount (PAN-6668 WI-8)', { timeout: 60_000 }, () => {
   it('draws more at 100% than at 25%, and seek(t) draws the same frame whatever came before', async () => {
     const page = await open();
@@ -120,6 +148,31 @@ describe('timelapse mount (PAN-6668 WI-8)', { timeout: 60_000 }, () => {
     await expect(page.locator('.tl-message').textContent()).resolves.toBe('No WebGL2 here.');
     expect(await page.locator('.tl-message').isVisible()).toBe(true);
     expect(await page.evaluate(() => (window as any).controller.getStats().frames)).toBe(0);
+    expect(await page.evaluate(() => (window as any).controller.getStats().playing)).toBe(false);
+    await expect(page.locator('button.tl-play').getAttribute('aria-label')).resolves.toBe('Play');
+    await page.evaluate(() => (window as any).controller.play());
+    expect(await page.evaluate(() => (window as any).controller.getStats().playing)).toBe(false);
+    await expect(page.locator('button.tl-play').getAttribute('aria-label')).resolves.toBe('Play');
+    await page.context().close();
+  });
+
+  it('stays paused while the WebGL context is lost and plays after restore (PAN-6686 play-needs-renderer)', async () => {
+    const page = await open();
+    await page.evaluate(() => {
+      const w = window as unknown as Record<string, any>;
+      w.controller = w.OverdeckTimelapse.mount(document.getElementById('app'), w.fixture, { autoplay: false, debug: true });
+      const canvas = document.querySelector('canvas.tl-canvas') as HTMLCanvasElement;
+      const gl = canvas.getContext('webgl2') as WebGL2RenderingContext;
+      w.loseContextExt = gl.getExtension('WEBGL_lose_context');
+      w.loseContextExt.loseContext();
+    });
+    await page.waitForFunction(() => !document.querySelector('.tl-message')?.hasAttribute('hidden'));
+    await page.evaluate(() => (window as any).controller.play());
+    expect(await page.evaluate(() => (window as any).controller.getStats().playing)).toBe(false);
+    await page.evaluate(() => (window as any).loseContextExt.restoreContext());
+    await page.waitForFunction(() => document.querySelector('.tl-message')?.hasAttribute('hidden'));
+    await page.evaluate(() => (window as any).controller.play());
+    expect(await page.evaluate(() => (window as any).controller.getStats().playing)).toBe(true);
     await page.context().close();
   });
 
@@ -206,6 +259,105 @@ describe('timelapse mount (PAN-6668 WI-8)', { timeout: 60_000 }, () => {
       return w.__tlDebug.frameCounts();
     });
     expect(counts.glow).toBeGreaterThan(0);
+    await page.context().close();
+  });
+
+  it('counts a long frame at its wall-clock length in getStats (PAN-6686 wall-clock-stats)', async () => {
+    const page = await open({}, stubRaf);
+    await page.evaluate(() => {
+      const w = window as unknown as Record<string, any>;
+      w.controller = w.OverdeckTimelapse.mount(document.getElementById('app'), w.fixture, { autoplay: false, debug: true });
+      w.controller.play();
+    });
+    for (const ts of [1000, 1016, 2016, 2032]) await runRaf(page, ts);
+    const stats = await page.evaluate(() => (window as any).controller.getStats());
+    expect(stats.elapsedMs).toBeGreaterThanOrEqual(1000);
+    expect(stats.p95FrameMs).toBe(1000);
+    await page.context().close();
+  });
+
+  it('does not resume on append after a seek to the end while playing (PAN-6686 seek-end-stop)', async () => {
+    const page = await open({}, stubRaf);
+    const result = await page.evaluate(() => {
+      const w = window as unknown as Record<string, any>;
+      const controller = w.OverdeckTimelapse.mount(document.getElementById('app'), w.fixture, { autoplay: false, debug: true });
+      const endT = controller.getStats().endT;
+      controller.play();
+      controller.seek(endT);
+      const stoppedBySeek = controller.getStats().playing;
+      controller.appendEvents([{ t: endT + 86_400, path: 'zz/new.ts', action: 'A' }]);
+      const afterAppendAfterSeekStop = controller.getStats().playing;
+      return { stoppedBySeek, afterAppendAfterSeekStop };
+    });
+    expect(result.stoppedBySeek).toBe(false);
+    expect(result.afterAppendAfterSeekStop).toBe(false);
+    await page.context().close();
+  });
+
+  it('resumes on append after playback runs into the end on its own (PAN-6686 seek-end-stop control)', async () => {
+    const page = await open({}, stubRaf);
+    await page.evaluate(() => {
+      const w = window as unknown as Record<string, any>;
+      const controller = w.OverdeckTimelapse.mount(document.getElementById('app'), w.fixture, { autoplay: false, debug: true });
+      w.controller = controller;
+      controller.seek(controller.getStats().endT - 1);
+      controller.play();
+    });
+    let ts = 1000;
+    await runRaf(page, ts);
+    for (let i = 0; i < 50 && (await page.evaluate(() => (window as any).controller.getStats().playing)); i++) {
+      ts += 16;
+      await runRaf(page, ts);
+    }
+    expect(await page.evaluate(() => (window as any).controller.getStats().playing)).toBe(false);
+    const endT = await page.evaluate(() => (window as any).controller.getStats().endT);
+    await page.evaluate(
+      (t) => (window as any).controller.appendEvents([{ t: t + 86_400, path: 'zz/new.ts', action: 'A' }]),
+      endT,
+    );
+    expect(await page.evaluate(() => (window as any).controller.getStats().playing)).toBe(true);
+    await page.context().close();
+  });
+
+  it('clears focus when appendEvents removes the focused directory and keeps it otherwise (PAN-6686 append-focus)', async () => {
+    const page = await open();
+    const result = await page.evaluate(() => {
+      const w = window as unknown as Record<string, any>;
+      const controller = w.OverdeckTimelapse.mount(document.getElementById('app'), w.fixture, { autoplay: false, debug: true });
+      const endT = controller.getStats().endT;
+      controller.seek(endT);
+
+      const alive = new Set<string>();
+      for (const e of w.fixture.events as Array<{ t: number; path: string; action: string }>) {
+        if (e.t > endT) break;
+        if (e.action === 'A') alive.add(e.path);
+        else if (e.action === 'D') alive.delete(e.path);
+      }
+      const workflowFiles = [...alive].filter((p) => p.startsWith('.github/workflows/'));
+
+      controller.focus('.github/workflows');
+      const focusedBefore = document.querySelector('.tl-player')?.getAttribute('data-camera-mode');
+      controller.appendEvents(workflowFiles.map((path) => ({ t: endT, path, action: 'D' })));
+      const modeAfterDeletingFocusedDir = document.querySelector('.tl-player')?.getAttribute('data-camera-mode');
+      controller.focus('.github/workflows');
+      const modeAfterRefocusAttempt = document.querySelector('.tl-player')?.getAttribute('data-camera-mode');
+
+      // Second case: focusing src and deleting a file outside it leaves focus mode alone.
+      controller.focus('src');
+      const srcFocusedBefore = document.querySelector('.tl-player')?.getAttribute('data-camera-mode');
+      const outsideSrc = [...alive].find((p) => !p.startsWith('src/') && !workflowFiles.includes(p));
+      if (outsideSrc) controller.appendEvents([{ t: endT, path: outsideSrc, action: 'D' }]);
+      const modeAfterUnrelatedDelete = document.querySelector('.tl-player')?.getAttribute('data-camera-mode');
+
+      return { workflowFiles, focusedBefore, modeAfterDeletingFocusedDir, modeAfterRefocusAttempt, srcFocusedBefore, modeAfterUnrelatedDelete, outsideSrc };
+    });
+    expect(result.workflowFiles.length).toBeGreaterThan(0);
+    expect(result.focusedBefore).toBe('focus');
+    expect(result.modeAfterDeletingFocusedDir).toBe('auto');
+    expect(result.modeAfterRefocusAttempt).toBe('auto');
+    expect(result.srcFocusedBefore).toBe('focus');
+    expect(result.outsideSrc).toBeTruthy();
+    expect(result.modeAfterUnrelatedDelete).toBe('focus');
     await page.context().close();
   });
 });
