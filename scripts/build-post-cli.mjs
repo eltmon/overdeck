@@ -87,6 +87,9 @@ try {
   // PAN-6403: bundle @overdeck/okf, check that it has no undeclared imports and
   // that its tarball is within budget, on every build and not first at release.
   await runTask('build:okf-package');
+  // PAN-6672: check @overdeck/timelapse the same way. The root build already
+  // ran build:timelapse, so --skip-build only runs the checks.
+  await runTask('build:timelapse-package');
 } catch (error) {
   stopChildren();
   console.error(error instanceof Error ? error.message : String(error));
