@@ -368,7 +368,20 @@ export async function listRepoPullRequestsStaleOk(
   projectPath: string,
   maxStaleMs: number = PR_LISTING_MAX_STALE_MS,
 ): Promise<readonly GhPrRow[]> {
-  const fresh = listRepoPullRequests(projectPath);
+  return (await readRepoPullRequestsStaleOk(projectPath, maxStaleMs)) ?? [];
+}
+
+/**
+ * `listRepoPullRequestsStaleOk` that keeps a failed read apart from "no PRs"
+ * (PAN-5791): null when the forge read failed and no last good listing is
+ * young enough to answer. A polyrepo issue's member reads need the
+ * difference, since an unread member may hold the issue's open PR.
+ */
+export async function readRepoPullRequestsStaleOk(
+  projectPath: string,
+  maxStaleMs: number = PR_LISTING_MAX_STALE_MS,
+): Promise<readonly GhPrRow[] | null> {
+  const fresh = readRepoPullRequests(projectPath);
   const last = lastRepoPullRequests.get(projectPath);
   if (!last || Date.now() - last.settledAt > maxStaleMs) return fresh;
   return last.rows;

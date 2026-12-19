@@ -288,11 +288,15 @@ export interface DispatchStrikeReviewsDeps extends StrikeReviewDeps {
 
 /** GitLab projects already reported this process, so the skip logs once. */
 const gitlabSkipsLogged = new Set<string>();
+/** Polyrepo projects already reported this process, so the skip logs once. */
+const polyrepoSkipsLogged = new Set<string>();
 
 /**
  * One pass: every open, non-draft, green strike PR in a GitHub project,
  * oldest first, until {@link STRIKE_REVIEWS_PER_TICK} reviews started. One
- * issue's failure is logged and never stops the rest.
+ * issue's failure is logged and never stops the rest. PAN-5791: a polyrepo
+ * project is skipped. Strikes are single-repo (PAN-6070 D7), and its root is
+ * a wrapper directory where `gh` cannot list anything.
  */
 export async function dispatchStrikeReviews(deps: DispatchStrikeReviewsDeps = {}): Promise<Array<{ issueId: string; outcome: StrikeReviewOutcome }>> {
   if ((deps.env ?? process.env).OVERDECK_DISABLE_AUTO_MERGE === '1') return [];
@@ -312,6 +316,13 @@ export async function dispatchStrikeReviews(deps: DispatchStrikeReviewsDeps = {}
     const projectPath = resolve(config.path);
     let rows: readonly GhPrRow[] | null;
     try {
+      if (config.workspace?.type === 'polyrepo') {
+        if (!polyrepoSkipsLogged.has(key)) {
+          polyrepoSkipsLogged.add(key);
+          log(`[strike-review] ${key} is a polyrepo project; strikes are single-repo, so it has no strike PRs to review`);
+        }
+        continue;
+      }
       if (forgeOf(projectPath) === 'gitlab') {
         if (!gitlabSkipsLogged.has(key)) {
           gitlabSkipsLogged.add(key);

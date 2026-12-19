@@ -13,6 +13,8 @@ process.env.OVERDECK_HOME = TEST_HOME;
 process.env.HOME = TEST_HOME;
 
 const REPO_PATH = join(TEST_HOME, 'projects', 'overdeck');
+/** PAN-5791: a polyrepo project; its root is a wrapper directory, its repos are `web` and `infra`. */
+const POLY_PATH = join(TEST_HOME, 'projects', 'botland');
 
 const emitOnlyMock = vi.fn();
 vi.mock('../../event-store.js', () => ({
@@ -119,7 +121,14 @@ beforeAll(() => {
   mkdirSync(REPO_PATH, { recursive: true });
   writeFileSync(
     join(TEST_HOME, 'projects.yaml'),
-    ['projects:', '  overdeck:', '    name: Overdeck', `    path: ${REPO_PATH}`, ''].join('\n'),
+    [
+      'projects:', '  overdeck:', '    name: Overdeck', `    path: ${REPO_PATH}`,
+      '  botland:', '    name: botland', `    path: ${POLY_PATH}`, '    github_repo: eltmon/bot-land',
+      '    workspace:', '      type: polyrepo', '      default_branch: master', '      repos:',
+      '        - name: web', '          path: web',
+      '        - name: infra', '          path: infra', '          default_branch: main', '          pr_target: develop',
+      '',
+    ].join('\n'),
     'utf-8',
   );
 });
@@ -281,6 +290,69 @@ describe('runPullRequestSyncOnce — branch detection', () => {
     const afterWorkspaceRemoved = listConversationPullRequests('fr6-merged');
     expect(afterWorkspaceRemoved).toHaveLength(1);
     expect(afterWorkspaceRemoved[0]?.snapshot?.state).toBe('merged');
+  });
+});
+
+describe('runPullRequestSyncOnce — polyrepo project (PAN-5791)', () => {
+  function polyrepoConversation(branch: string, member = 'web'): string {
+    seq += 1;
+    const name = `pr-sync-poly-${seq}`;
+    const cwd = join(POLY_PATH, 'workspaces', `feature-bot-${seq}`, member);
+    branchByCwd.set(cwd, branch);
+    createConversation({ name, tmuxSession: `conv-${name}`, cwd, title: name });
+    return name;
+  }
+
+  afterEach(() => {
+    listRepoPullRequestsMock.mockImplementation(async () => prRows);
+  });
+
+  it('reads each GitHub member repo, never the wrapper root, and links the member PR', async () => {
+    const name = polyrepoConversation('feature/bot-7');
+    listRepoPullRequestsMock.mockImplementation(async (repoPath: string) => (
+      repoPath === join(POLY_PATH, 'infra') ? [pr(7, 'feature/bot-7')] : []
+    ));
+
+    const result = await runPullRequestSyncOnce();
+
+    expect(listRepoPullRequestsMock.mock.calls.map(([repoPath]) => repoPath).sort())
+      .toEqual([join(POLY_PATH, 'infra'), join(POLY_PATH, 'web')]);
+    expect(result.inserted).toBe(1);
+    expect(listConversationPullRequests(name)).toEqual([expect.objectContaining({ number: 7, source: 'branch' })]);
+  });
+
+  it('never links a conversation on a member\'s own default branch to another member\'s PR with that head', async () => {
+    const onInfraDefault = polyrepoConversation('main', 'infra');
+    const onInfraTarget = polyrepoConversation('develop', 'infra');
+    const onProjectDefault = polyrepoConversation('master');
+    listRepoPullRequestsMock.mockImplementation(async (repoPath: string) => (
+      repoPath === join(POLY_PATH, 'web') ? [pr(70, 'main'), pr(71, 'master'), pr(72, 'develop')] : []
+    ));
+
+    const result = await runPullRequestSyncOnce();
+
+    expect(result.inserted).toBe(0);
+    expect(listConversationPullRequests(onInfraDefault)).toEqual([]);
+    expect(listConversationPullRequests(onInfraTarget)).toEqual([]);
+    expect(listConversationPullRequests(onProjectDefault)).toEqual([]);
+  });
+
+  it('one failed member read fails the project listing: nothing is linked and no gh pr view runs', async () => {
+    const T0 = Date.parse('2026-09-24T00:00:00Z');
+    const name = polyrepoConversation('feature/bot-8');
+    linkConversationPullRequest(name, {
+      host: 'github.com', repository: 'eltmon/bot-land', number: 908, url: 'https://github.com/eltmon/bot-land/pull/908',
+    }, 'manual', T0);
+    listRepoPullRequestsMock.mockImplementation(async (repoPath: string) => (
+      repoPath === join(POLY_PATH, 'infra') ? null : [pr(8, 'feature/bot-8')]
+    ));
+    const read = vi.fn(async () => pr(908, 'feature/bot-8') as never);
+
+    const result = await runPullRequestSyncOnce(T0, read);
+
+    expect(result.inserted).toBe(0);
+    expect(read).not.toHaveBeenCalled();
+    expect(listConversationPullRequests(name).map((link) => link.number)).toEqual([908]);
   });
 });
 

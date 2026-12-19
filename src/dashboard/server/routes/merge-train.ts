@@ -80,6 +80,7 @@ import {
   loadIssueStatesForProject,
   type ReadyIssue,
 } from '../services/derived-issue-state.js';
+import { readProjectGitHubRows } from '../../../lib/overdeck/project-pr-listing.js';
 import type { MergeReadiness, PrFacts } from '../../../lib/cloister/pr-facts.js';
 import { automaticMergeEligibility, automaticMergeGate } from '../services/merge-set-gate.js';
 import { orderPolyrepoQueue } from '../services/polyrepo-queue.js';
@@ -807,9 +808,13 @@ export async function getAutoMergePolicyPayload(): Promise<{
   return { issues };
 }
 
-/** Issue ids with an open PR in the project — the only ones the train can route. */
+/**
+ * Issue ids with a GitHub PR in the project — the only ones the train can
+ * route. PAN-5791: a polyrepo project's rows come from its GitHub member
+ * repos, never from its wrapper root, where `gh` always fails.
+ */
 async function listCandidateIssueIds(projectPath: string): Promise<string[]> {
-  const rows = await listRepoPullRequestsStaleOk(projectPath);
+  const rows = (await readProjectGitHubRows(projectPath, (repoPath) => listRepoPullRequestsStaleOk(repoPath))) ?? [];
   return rows.flatMap((row) => {
     const issueId = issueIdFromBranch(row.headRefName);
     return issueId ? [issueId] : [];
