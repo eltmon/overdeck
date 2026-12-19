@@ -29,7 +29,9 @@
  * The same guard directory also holds a `gh` shim (PAN-4264) that records each
  * agent `gh` call in the GitHub quota ledger and, first, refuses writes of the
  * operator grant labels `released`, `auto-merge`, `hold-for-uat` and `vetoed`
- * (PAN-4343, PAN-5325). An absolute `/usr/bin/gh` bypasses it too.
+ * (PAN-4343, PAN-5325). An absolute `/usr/bin/gh` bypasses it too. In agent
+ * panes and conversations alike it also refuses `gh` watch modes and the same
+ * read within 30 s (PAN-6698, `launcher-gh-shim-limits.ts`).
  *
  * Default mode also refuses `commit`, `push`, `merge` and `cherry-pick` in a
  * drifted worktree (PAN-4337): when the target's toplevel is a linked worktree
@@ -67,6 +69,7 @@ import { getOverdeckHome } from './paths.js';
 import { getGitHubQuotaDir } from './github-quota/ledger.js';
 import type { Role } from './agents/role.js';
 import { ghApiMethodShimLines, ghDestructiveDenyShimLines, pushGuardShimLines } from './launcher-git-guard-destructive.js';
+import { ghLedgerFieldsShimLines, ghRepeatLimitShimLines, ghSubcommandShimLines, ghWatchDenyShimLines } from './launcher-gh-shim-limits.js';
 
 function shellQuote(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`;
@@ -730,16 +733,19 @@ function heredocShellQuote(value: string): string {
 }
 
 /**
- * PAN-4264: a count-only `gh` shim beside the git guard. Each agent `gh` call
- * appends one line to the GitHub quota ledger (caller `agent`, estimated cost
- * 1, outcome `unknown` because the shim `exec`s the real gh and never sees
- * its exit status), then execs the real gh with the same arguments, so stdout,
- * stderr and the exit code pass through untouched.
+ * PAN-4264: the `gh` shim beside the git guard. Each agent `gh` call appends
+ * one line to the GitHub quota ledger (caller `agent`, its op and endpoint
+ * family, estimated cost 1, outcome `unknown` because the shim `exec`s the real
+ * gh and never sees its exit status), then execs the real gh with the same
+ * arguments, so stdout, stderr and the exit code pass through untouched.
  *
  * With `denyGrantLabels` (every agent pane and the Flywheel conversation,
  * PAN-4343) the shim first refuses grant-label writes (`GRANT_LABEL_DENY_SH`)
  * and exits 1 before counting; `OVERDECK_GH_METERED` does not skip that
  * check. It is a PATH shim: an absolute `/usr/bin/gh` bypasses it.
+ *
+ * Every shim, an operator conversation's included, then refuses watch modes and
+ * the same read within 30 s (PAN-6698, `launcher-gh-shim-limits.ts`).
  *
  * The ledger directory is resolved here, at launch, and baked in as a literal:
  * the shim never reads `$OVERDECK_HOME` at call time, so a polluted temp home
@@ -750,23 +756,28 @@ function buildGhShimLines(agentId: string, guardDir: string, denyGrantLabels: bo
   const ghPath = join(guardDir, 'gh');
   const ledgerDir = heredocShellQuote(getGitHubQuotaDir());
   const agentArg = heredocShellQuote(agentId.replace(/["\\]/g, ''));
+  const stampDir = join(guardDir, 'gh-stamps');
+  const stampDirs = [stampDir, join(getOverdeckHome(), 'tmp', 'gh-stamps', agentId)];
   return [
     '_OVERDECK_REAL_GH="$(command -v gh 2>/dev/null || true)"',
     'if [ -n "$_OVERDECK_REAL_GH" ]; then',
+    `mkdir -p ${shellQuote(stampDir)}`,
     `cat > ${shellQuote(ghPath)} <<EOF`,
     '#!/bin/sh',
     '_OVERDECK_REAL_GH="$_OVERDECK_REAL_GH"',
+    ...ghSubcommandShimLines(),
     // Refuse before counting: a refused call never reached GitHub.
-    ...(denyGrantLabels || denyDestructive ? ghApiMethodShimLines() : []),
+    ...ghApiMethodShimLines(),
     ...(denyGrantLabels ? grantLabelDenyShimLines() : []),
     ...(denyDestructive ? ghDestructiveDenyShimLines() : []),
-    '_overdeck_gh_bucket=graphql',
-    'if [ "\\$1" = "run" ] || { [ "\\$1" = "api" ] && [ "\\$2" != "graphql" ]; }; then _overdeck_gh_bucket=rest; fi',
+    ...ghWatchDenyShimLines(),
+    ...ghRepeatLimitShimLines(stampDirs.map(heredocShellQuote)),
+    ...ghLedgerFieldsShimLines(),
     // runGh sets OVERDECK_GH_METERED=1 on its own exec: that call is already
     // in the ledger under its real caller, so the shim must not count it again.
     'if [ "\\$OVERDECK_GH_METERED" != "1" ]; then',
     `mkdir -p ${ledgerDir} 2>/dev/null`,
-    `printf '{"ts":"%s","pid":%s,"kind":"call","caller":"agent","agent":"%s","pool":"user","bucket":"%s","cost":1,"estimated":true,"outcome":"unknown"}\\n' "\\$(date -u +%Y-%m-%dT%H:%M:%SZ)" "\\$\\$" ${agentArg} "\\$_overdeck_gh_bucket" >> ${ledgerDir}/ledger-"\\$(date -u +%Y%m%d%H)".jsonl 2>/dev/null || true`,
+    `printf '{"ts":"%s","pid":%s,"kind":"call","caller":"agent","agent":"%s","pool":"user","bucket":"%s","cost":1,"estimated":true,"outcome":"unknown","op":"%s","family":"%s"}\\n' "\\$(date -u +%Y-%m-%dT%H:%M:%SZ)" "\\$\\$" ${agentArg} "\\$_overdeck_gh_bucket" "\\$_overdeck_gh_op" "\\$_overdeck_gh_family" >> ${ledgerDir}/ledger-"\\$(date -u +%Y%m%d%H)".jsonl 2>/dev/null || true`,
     'fi',
     'exec "\\$_OVERDECK_REAL_GH" "\\$@"',
     'EOF',

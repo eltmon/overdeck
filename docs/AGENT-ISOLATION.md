@@ -395,6 +395,33 @@ per request — a stdio server serves one caller for its whole life.
   `git add`-ignored (H-2; ends when the workspace is deleted after merge); an isolated agent that deliberately
   creates an empty, read-only dotfile would also be hidden and left unstaged (H-6).
 
+## The `gh` shim's polling limits (PAN-6698)
+
+Every managed session, isolated or not, runs `gh` through a shim in its guard directory
+(`buildGhShimLines` in `src/lib/launcher-git-guard.ts`; the rules are in `src/lib/launcher-gh-shim-limits.ts`).
+After the grant-label and destructive refusals, and before the ledger line, it refuses two kinds of polling with
+exit 1. A refused call never reaches GitHub and is not counted.
+
+| Refused | Message |
+| --- | --- |
+| `gh run watch`, `gh pr checks --watch` | `Overdeck: gh run watch polls GitHub every few seconds and is refused. Use: pan pr wait <pr> --until checks   (or: pan ci wait <branch> --commit <sha>). It waits on webhooks without polling.` |
+| The same read-only call within 30 seconds | `Overdeck: the same gh read ran less than 30 s ago. To wait for a PR, run: pan pr wait <pr> --until checks\|review\|merged\|mergeable. For CI: pan ci wait <branch> --commit <sha>.` |
+
+- **Which reads.** `gh pr view`, `pr checks`, `pr list`, `pr status`, `run list`, `run view` without `--log` or
+  `--log-failed`, a `gh api` call whose effective method is GET, and `gh api graphql` with an inline query that
+  does not contain `mutation`. Anything else is never limited, and neither is a query read from a file or
+  `--input`, because the shim cannot tell it from a write. `gh -R owner/repo …` is classified the same way.
+- **What counts as the same.** The `cksum` of the working directory and every argument, per agent. The directory
+  is part of it because `gh pr view` with no argument names a different PR in another checkout.
+- **Calls `pan` makes** set `OVERDECK_GH_METERED=1` and are not limited.
+- **Stamps.** Each read writes the time to `<guard dir>/gh-stamps/<cksum>`. The sandbox of an isolated Claude Code
+  agent cannot write there, so the shim falls back to `<home>/tmp/gh-stamps/<agent id>/`, which it can. It tries
+  the guard directory first on purpose: an unsandboxed shim always succeeds there, so it never writes to a path
+  that a sandboxed agent could have replaced with a symlink. When neither takes the stamp, the call runs.
+
+A running session keeps the shim it launched with; a new launch gets the new one. Like the other shims this is not
+a boundary: an absolute `/usr/bin/gh` bypasses it.
+
 ## Adding a forwarded verb
 
 1. Add a row to the family file in `src/dashboard/server/services/self-cli-verbs/` (`core`, `messaging`,

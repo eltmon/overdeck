@@ -3487,8 +3487,9 @@ names the operation without its ids: the `gh` subcommand pair (`pr view`) or
 the REST method plus a path template (`GET repos/:o/:r/actions/runs`). A REST
 door also records the HTTP `status`, `notModified` for a 304, and the
 `x-ratelimit-resource` header as `resource`; a refusal records `retryAfterSec`
-(PAN-6698). A line from an older process or agent shim has no `family`, and
-readers count it as `unknown`. Within one process,
+(PAN-6698). The agent `gh` shim records the same `family`, and as `op` the
+subcommand pair or, for any `gh api` call, just `api`. A line from an older
+process or agent shim has no `family`, and readers count it as `unknown`. Within one process,
 appends land in call order: each write starts after the previous one
 settles, and an entry's `ts` and file are fixed when the call is metered.
 Lines from different processes interleave in arrival order. The pool is
@@ -3502,7 +3503,10 @@ counts every call and, for agent panes and the Flywheel conversation, refuses
 grant-label writes (PAN-4343), all write it. In agent panes of every role
 except `ship`, the shim also refuses `gh pr merge`, `gh release`,
 `gh repo delete` and `gh api` DELETE calls before counting them (PAN-5698; see
-"Agent git and gh refusals" in WORKSPACES-AND-PROJECTS.md).
+"Agent git and gh refusals" in WORKSPACES-AND-PROJECTS.md). In every pane and
+conversation it refuses, also before counting, `gh run watch`, `gh pr checks
+--watch` and the same read within 30 seconds (PAN-6698; see "The `gh` shim's
+polling limits" in AGENT-ISOLATION.md).
 `src/lib/github-quota/` owns it: `runGh` (metered `gh` exec),
 `withGitHubCaller` (the caller context), the App/PAT metering in
 `rest-meter.ts`, `createMeteredOctokit` (`octokit-meter.ts`), and the pause gate.

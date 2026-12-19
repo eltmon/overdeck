@@ -938,6 +938,11 @@ release role), the `gh` shim refuses `gh pr merge` (also as
 the check. Conversations are operator sessions, so their `gh` shim refuses
 none of these.
 
+In agent panes and conversations alike, the `gh` shim also refuses watch modes
+(`gh run watch`, `gh pr checks --watch`) and the same read-only call within 30
+seconds (PAN-6698). See "The `gh` shim's polling limits" in
+[AGENT-ISOLATION.md](AGENT-ISOLATION.md#the-gh-shims-polling-limits-pan-6698).
+
 Overdeck's own merge and rebase pushes run in the dashboard server, outside
 any agent shim. Like the rest of the guard, these are PATH shims, not a
 sandbox: an absolute `/usr/bin/git` or `/usr/bin/gh`, `OVERDECK_PAN_GIT_OP=1`,
