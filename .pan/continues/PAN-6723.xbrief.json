@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6723",
   "created": "2026-12-19T04:15:12.622Z",
-  "updated": "2026-12-19T05:35:21.950Z",
+  "updated": "2026-12-19T05:40:23.670Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -28,9 +28,10 @@
       "doneAt": "2026-12-19T05:35:20.806Z"
     },
     "desktop-link-registration": {
-      "status": "pending",
+      "status": "completed",
       "claimedBy": "agent-pan-6723",
-      "claimedAt": "2026-12-19T05:35:21.950Z"
+      "claimedAt": "2026-12-19T05:35:21.950Z",
+      "doneAt": "2026-12-19T05:40:23.670Z"
     },
     "desktop-link-registration-launch": {
       "status": "pending"
@@ -95,6 +96,26 @@
     "desktop-code-link-wiring.ac5": {
       "status": "completed",
       "doneAt": "2026-12-19T05:35:20.806Z"
+    },
+    "desktop-link-registration.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:40:23.670Z"
+    },
+    "desktop-link-registration.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:40:23.670Z"
+    },
+    "desktop-link-registration.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:40:23.670Z"
+    },
+    "desktop-link-registration.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:40:23.670Z"
+    },
+    "desktop-link-registration.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:40:23.670Z"
     }
   }
 }
