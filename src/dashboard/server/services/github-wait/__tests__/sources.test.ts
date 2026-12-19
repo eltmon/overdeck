@@ -8,6 +8,8 @@ vi.mock('../../../../../lib/projects.js', async (importOriginal) => ({
   resolveProjectFromIssueSync: (id: string) => (id.toUpperCase().startsWith('PAN-') ? { projectKey: 'overdeck', projectName: 'Overdeck', projectPath: '/repo' } : null),
 }));
 
+import { BEFORE_CI } from '../../../../../lib/ci/__tests__/check-rows.fixture.js';
+import { createChecksConfirmer } from '../../pr-checks-confirm.js';
 import { existingDataSource, GitHubStateUnavailable } from '../sources.js';
 
 const KEY = { host: 'github.com', repository: 'Eltmon/Overdeck', number: 42 };
@@ -65,6 +67,23 @@ describe('existingDataSource().readPr (PAN-6698 WI-6)', () => {
     await from.readPr(KEY);
     rows = null;
     expect((await from.readPr(KEY))?.headSha).toBe('sha-1');
+  });
+});
+
+describe('existingDataSource().readPr, checks confirmed (PAN-6339)', () => {
+  it.each([['listed', [row({ statusCheckRollup: [...BEFORE_CI] })]], ['unlisted', []]] as const)('a %s PR with green rows waits for its CI run', async (_name, listing) => {
+    let runs: unknown[] = [];
+    const ghApi = vi.fn(async (path: string) => (path.includes('/actions/runs')
+      ? { workflow_runs: runs } : { workflows: [{ path: '.github/workflows/ci.yml', state: 'active' }] }));
+    const from = existingDataSource({
+      readListing: async () => listing, readUnlisted: async () => row({ statusCheckRollup: [...BEFORE_CI] }), listingPath: async () => '/repo',
+      confirmChecks: createChecksConfirmer(() => ghApi),
+    });
+    vi.setSystemTime(new Date('2026-12-19T21:45:43Z'));
+    expect((await from.readPr(KEY))?.snapshot.checks).toBe('pending');
+    runs = [{ id: 1, path: '.github/workflows/ci.yml', status: 'completed', conclusion: 'success' }];
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect((await from.readPr(KEY))?.snapshot.checks).toBe('green');
   });
 });
 

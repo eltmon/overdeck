@@ -6,6 +6,7 @@
 import type { Command } from 'commander';
 
 import { isPrWaitCondition, PR_WAIT_CONDITIONS, prWaitOutcome } from '../../dashboard/server/services/github-wait/predicates.js';
+import type { CheckRow } from '../../lib/ci/checks-rule.js';
 import {
   DEFAULT_WAIT_TIMEOUT, dashboardGet, defaultGitHubWaitCliDeps, exitWith, originRepository, parseWaitTimeout, runWaitLoop, WaitUsageError,
   type GitHubWaitCliDeps,
@@ -63,16 +64,26 @@ export async function prWaitCommand(text: string, options: { until?: string; tim
     },
     fallback: async () => {
       const selector = target ? [String(target.number), '--repo', `${target.host}/${target.repository}`] : [`feature/${text.toLowerCase()}`];
-      const row = JSON.parse(await deps.gh(['pr', 'view', ...selector, '--json', 'state,headRefOid,mergeable,reviewDecision,statusCheckRollup'])) as {
-        state: string; headRefOid: string | null; mergeable: string; reviewDecision: string | null;
-        statusCheckRollup: Array<{ status?: string; conclusion?: string | null; state?: string }>;
+      const row = JSON.parse(await deps.gh(['pr', 'view', ...selector, '--json', 'url,state,headRefOid,mergeable,reviewDecision,statusCheckRollup'])) as {
+        url: string; state: string; headRefOid: string | null; mergeable: string; reviewDecision: string | null;
+        statusCheckRollup: CheckRow[];
       };
       const { toChecksState, toReviewState } = await import('../../lib/overdeck/derived-issue-state.js');
+      const { confirmedChecksState } = await import('../../lib/ci/head-checks.js');
+      const state = row.state.toLowerCase() as PrFacts['state'];
+      const mergeable = row.mergeable === 'MERGEABLE' ? true : row.mergeable === 'CONFLICTING' ? false : null;
+      // PAN-6339: only a `checks` wait acts on green, so only it confirms green. A failed read decides nothing.
+      const confirm = until === 'checks' && state === 'open';
+      const [, prHost = 'github.com', repository = ''] = PR_URL.exec(row.url) ?? [];
       const facts: PrFacts = {
-        state: row.state.toLowerCase() as PrFacts['state'],
-        checks: toChecksState(row.statusCheckRollup),
+        state,
+        checks: confirm
+          ? await confirmedChecksState(row.statusCheckRollup, { repository, sha: row.headRefOid, mergeable }, async (path) => (
+            JSON.parse(await deps.gh(['api', path, ...(prHost.toLowerCase() === 'github.com' ? [] : ['--hostname', prHost])])) as unknown
+          ))
+          : toChecksState(row.statusCheckRollup),
         reviewState: toReviewState(row.reviewDecision, false),
-        mergeable: row.mergeable === 'MERGEABLE' ? true : row.mergeable === 'CONFLICTING' ? false : null,
+        mergeable,
       };
       const outcome = prWaitOutcome(until, facts);
       return outcome ? { outcome, line: describePr(facts, row.headRefOid) } : null;

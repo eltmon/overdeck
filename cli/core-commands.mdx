@@ -340,6 +340,8 @@ pan pr wait https://github.com/o/r/pull/42 --until merged --timeout 2h --json
 
 Flags: `--timeout <duration>` (`45s`, `30m`, `2h`; default `30m`, at most `6h`), `--json` (the final answer as one JSON line). A `checks` wait goes on when the PR gets a new head.
 
+Checks are green only when the head's workflow runs have finished too, because GitHub creates some jobs minutes after a push. A cancelled check is no result: the wait goes on until a re-run or a new push gives one. If `ci.yml` has not started 10 minutes after the head's first check and the PR has no conflict, the other checks decide.
+
 ## pan ci wait
 
 Blocks until CI finishes on one commit of a branch.
@@ -350,7 +352,7 @@ pan ci wait main --commit 1a2b3c4 --timeout 30m
 pan ci wait --repo owner/repo --json
 ```
 
-CI means the `ci.yml` workflow. Other workflows on the same commit, such as a quick guard, do not decide the result. In a repository without `ci.yml`, every GitHub Actions workflow on the commit must pass. A commit that starts no CI run (only `.pan/**` or `.overdeck/memory/**` changed) has no result to wait for.
+CI means the `ci.yml` workflow. Other workflows on the same commit, such as a quick guard, do not decide the result. In a repository without `ci.yml`, every GitHub Actions workflow on the commit must pass. A commit that starts no CI run (only `.pan/**` or `.overdeck/memory/**` changed) has no result to wait for. A cancelled run is not a failure: the wait ends with exit 5 when a newer commit replaced it, and otherwise goes on until a re-run finishes or `--timeout` passes.
 
 Both commands share these exit codes:
 

@@ -10,7 +10,7 @@ const MIN = 60_000;
 const ci = (overrides: Partial<CiJudgement> = {}): CiJudgement => ({
   sha: 'a', ciSuites: [], firstSeenAt: NOW - 30 * MIN, head: null, confirmed: true, hasCiWorkflow: true, ...overrides,
 });
-const suite = (status: string, conclusion: string | null = null) => ({ status, conclusion });
+const suite = (status: string, conclusion: string | null = null, id = 1) => ({ id, workflow: '.github/workflows/ci.yml', status, conclusion });
 
 describe('prWaitOutcome (PAN-6698 D-9)', () => {
   it.each([
@@ -67,10 +67,15 @@ describe('ciWaitOutcome (PAN-6698 D-9)', () => {
     expect(ciWaitOutcome(ci({ ciSuites: [suite('completed', 'failure')], head }), NOW)?.outcome).toBe('failure');
   });
 
-  it('a cancelled head is a failure only after GitHub was read again', () => {
-    const judged = ci({ ciSuites: [suite('completed', 'cancelled')], head: { sha: 'a', firstSeenAt: NOW - 30 * MIN } });
-    expect(ciWaitOutcome({ ...judged, confirmed: false }, NOW)).toBeNull();
-    expect(ciWaitOutcome(judged, NOW)).toEqual({ outcome: 'failure', reason: 'ci-failure' });
+  it.each(['cancelled', 'stale'])('a %s head is no verdict: the wait goes on until a re-run gives one (PAN-6339)', (conclusion) => {
+    const head = { sha: 'a', firstSeenAt: NOW - 30 * MIN };
+    const judge = (...ciSuites: ReturnType<typeof suite>[]) => ciWaitOutcome(ci({ ciSuites, head }), NOW);
+    expect(judge(suite('completed', conclusion))).toBeNull();
+    expect(judge(suite('completed', conclusion), suite('in_progress', null, 2))).toBeNull();
+    expect(judge(suite('completed', conclusion), suite('completed', 'success', 2))?.outcome).toBe('success');
+    expect(judge(suite('completed', conclusion), suite('completed', 'failure', 2))?.outcome).toBe('failure');
+    // The newest run is the cancelled one, so the older success does not stand for it.
+    expect(judge(suite('completed', 'success'), suite('completed', conclusion, 2))).toBeNull();
   });
 
   it('a commit whose CI never started is superseded ten minutes after a newer head started', () => {

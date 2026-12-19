@@ -1,0 +1,101 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import { ciWaitOutcome, prWaitOutcome } from '../../../dashboard/server/services/github-wait/predicates.js';
+import { toChecksState } from '../../overdeck/derived-issue-state.js';
+import { CI_NEVER_STARTED_MS, type CheckRow, type HeadRun, type HeadRuns } from '../checks-rule.js';
+import { confirmedChecksState } from '../head-checks.js';
+import { BEFORE_AGGREGATES, BEFORE_CI, CANCELLED_CI, CI_QUEUED, FINISHED_CI } from './check-rows.fixture.js';
+
+const CI = '.github/workflows/ci.yml';
+const PUSHED = Date.parse('2026-12-19T21:45:42Z');
+const ciRun = (status: string, conclusion: string | null = null, id = 1): HeadRun => ({ id, workflow: CI, status, conclusion });
+const head = (runs: HeadRun[], overrides: Partial<HeadRuns> = {}): HeadRuns => ({ runs, expects: 'ci', mergeable: true, nowMs: PUSHED + 1_000, ...overrides });
+
+describe('toChecksState by the shared rule (PAN-6339)', () => {
+  it.each([
+    ['before GitHub created the CI run', BEFORE_CI, []],
+    ['with one finished job and the CI run still queued', BEFORE_CI, [ciRun('queued')]],
+    ['with the main jobs queued', CI_QUEUED, [ciRun('queued')]],
+    ['between the last job and the aggregate that needs it', BEFORE_AGGREGATES, [ciRun('in_progress')]],
+    ['after the run was cancelled', CANCELLED_CI, [ciRun('completed', 'cancelled')]],
+  ])('is pending %s', (_when, rows, runs) => {
+    expect(toChecksState(rows, head(runs))).toBe('pending');
+  });
+
+  it('is green once the CI run has finished', () => {
+    expect(toChecksState(FINISHED_CI, head([ciRun('completed', 'success')]))).toBe('green');
+  });
+
+  it('a cancelled job with the rest green is pending, not red and not green', () => {
+    const rows = FINISHED_CI.map((row) => (row.name === 'test-e2e' ? { ...row, conclusion: 'CANCELLED' } : row));
+    expect(toChecksState(rows)).toBe('pending');
+    expect(toChecksState(rows, head([ciRun('completed', 'success')]))).toBe('pending');
+  });
+
+  it('a job that really failed is red, also in a run that was cancelled afterwards', () => {
+    const rows = CANCELLED_CI.map((row) => (row.name === 'test-shard (2/4)' ? { ...row, conclusion: 'FAILURE' } : row));
+    expect(toChecksState(rows)).toBe('red');
+    expect(toChecksState(rows, head([ciRun('completed', 'cancelled')]))).toBe('red');
+  });
+
+  it('a later run of the same commit replaces the cancelled one', () => {
+    const rows = [...CANCELLED_CI, ...FINISHED_CI, { name: 'bare-host-linux-spawner-canary', startedAt: '2026-12-19T21:53:32Z', status: 'COMPLETED', conclusion: 'SKIPPED' }];
+    expect(toChecksState(rows, head([ciRun('completed', 'cancelled', 1), ciRun('completed', 'success', 2)]))).toBe('green');
+    expect(toChecksState(rows, head([ciRun('completed', 'success', 1), ciRun('completed', 'cancelled', 2)]))).toBe('pending');
+  });
+
+  it('gives up on a CI run that never starts after ten minutes, unless the PR conflicts', () => {
+    const at = (age: number, overrides: Partial<HeadRuns> = {}) => toChecksState(BEFORE_CI, head([], { nowMs: PUSHED + age, ...overrides }));
+    expect(at(CI_NEVER_STARTED_MS - 1)).toBe('pending');
+    expect(at(CI_NEVER_STARTED_MS)).toBe('green');
+    expect(at(CI_NEVER_STARTED_MS, { mergeable: false })).toBe('pending');
+    expect(at(0, { expects: 'none' })).toBe('green');
+    expect(at(0, { expects: 'any' })).toBe('pending');
+  });
+
+  it('never turns a state the merge path read as red or pending into green', () => {
+    // Without the head's runs, as the scheduler, strike review and boards call it.
+    for (const rows of [CANCELLED_CI, CI_QUEUED, [...CANCELLED_CI, ...FINISHED_CI]]) expect(toChecksState(rows)).not.toBe('green');
+  });
+});
+
+describe('the PR wait and the CI wait agree on one head (PAN-6339)', () => {
+  it.each<[string, readonly CheckRow[], HeadRun[], string | undefined]>([
+    ['queued', BEFORE_CI, [ciRun('queued')], undefined],
+    ['running', BEFORE_AGGREGATES, [ciRun('in_progress')], undefined],
+    ['cancelled', CANCELLED_CI, [ciRun('completed', 'cancelled')], undefined],
+    ['passed', FINISHED_CI, [ciRun('completed', 'success')], 'success'],
+    ['failed', FINISHED_CI.map((row) => (row.name === 'test' ? { ...row, conclusion: 'FAILURE' } : row)), [ciRun('completed', 'failure')], 'failure'],
+  ])('%s', (_name, rows, runs, outcome) => {
+    const checks = toChecksState(rows, head(runs));
+    expect(prWaitOutcome('checks', { state: 'open', checks, reviewState: 'none', mergeable: true })?.outcome).toBe(outcome);
+    const sha = 'a';
+    expect(ciWaitOutcome({ sha, ciSuites: runs, firstSeenAt: PUSHED, head: { sha, firstSeenAt: PUSHED }, confirmed: true, hasCiWorkflow: true }, PUSHED)?.outcome).toBe(outcome);
+  });
+});
+
+describe('confirmedChecksState (PAN-6339)', () => {
+  const HEAD = { repository: 'eltmon/overdeck', sha: 'f2130dd978', mergeable: true };
+  const api = (runs: unknown[], workflows: unknown[]) => vi.fn(async (path: string) => (path.includes('/actions/runs?') ? { workflow_runs: runs } : { workflows }));
+
+  it('reads GitHub only when the rows alone would pass', async () => {
+    const ghApi = api([], []);
+    expect(await confirmedChecksState(CI_QUEUED, HEAD, ghApi, PUSHED)).toBe('pending');
+    expect(await confirmedChecksState(CANCELLED_CI, HEAD, ghApi, PUSHED)).toBe('pending');
+    expect(await confirmedChecksState([{ status: 'COMPLETED', conclusion: 'FAILURE' }], HEAD, ghApi, PUSHED)).toBe('red');
+    expect(ghApi).not.toHaveBeenCalled();
+  });
+
+  it('tells a CI run that is not there yet from a repository that has none', async () => {
+    const guard = { id: 1, path: '.github/workflows/guard.yml', status: 'completed', conclusion: 'success' };
+    const workflow = (path: string, state = 'active') => ({ path, state });
+    expect(await confirmedChecksState(BEFORE_CI, HEAD, api([guard], [workflow(CI), workflow(guard.path)]), PUSHED)).toBe('pending');
+    expect(await confirmedChecksState(BEFORE_CI, HEAD, api([guard], [workflow(guard.path)]), PUSHED)).toBe('green');
+    expect(await confirmedChecksState(BEFORE_CI, HEAD, api([], [workflow('dynamic/pages/pages-build-deployment'), workflow(CI, 'disabled_manually')]), PUSHED)).toBe('green');
+  });
+
+  it('never answers green without a head or a readable GitHub', async () => {
+    expect(await confirmedChecksState(FINISHED_CI, { ...HEAD, sha: null }, api([], []), PUSHED)).toBe('pending');
+    await expect(confirmedChecksState(FINISHED_CI, HEAD, async () => { throw new Error('HTTP 502'); }, PUSHED)).rejects.toThrow('502');
+  });
+});

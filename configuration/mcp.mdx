@@ -255,6 +255,16 @@ instead of a new watch. A watch works whether or not its pull request is
 linked to any conversation, and a stopped agent's watches are removed when
 its token is revoked.
 
+"Checks passed" means CI has finished on the pull request's newest commit, not
+only that no check is failing yet. GitHub creates some checks minutes after a
+push, so Overdeck also asks whether the commit's workflow runs are over, and
+reports nothing while it cannot tell. If the repository has a `ci.yml` workflow
+that has not started 10 minutes after the commit's first check, and the pull
+request has no merge conflict, the other checks decide. A cancelled check is
+neither passed nor failed: it counts as pending until a re-run or a new push
+gives a result. `wait_pull_request` with `until: checks` and `wait_ci` follow
+the same rule.
+
 ### Bot task tools
 
 A connected bot (an MCP client signed in with OAuth) sees these three tools,

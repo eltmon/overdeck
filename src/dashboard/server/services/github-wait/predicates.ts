@@ -5,6 +5,10 @@
  */
 import type { PullRequestSnapshot } from '@overdeck/contracts';
 
+import { CI_NEVER_STARTED_MS, workflowRunsState, type HeadRun } from '../../../../lib/ci/checks-rule.js';
+
+export { CI_NEVER_STARTED_MS };
+
 export const PR_WAIT_CONDITIONS = ['checks', 'review', 'merged', 'mergeable'] as const;
 export type PrWaitCondition = (typeof PR_WAIT_CONDITIONS)[number];
 
@@ -55,27 +59,25 @@ export interface CiJudgement {
   /** The commit waited on. */
   sha: string;
   /** Its suites that decide CI; empty while CI has not started for it. */
-  ciSuites: ReadonlyArray<{ status: string; conclusion: string | null }>;
+  ciSuites: readonly HeadRun[];
   /** When the commit was first seen (ms). */
   firstSeenAt: number;
   /** The branch's CI head, when known, and when it was first seen (ms). */
   head: { sha: string; firstSeenAt: number } | null;
   /**
-   * True when GitHub was read after the last change to these suites. A cancelled
-   * run counts as replaced or as failed only after that, and so does success
-   * where no workflow identifies CI: both need the full, current list.
+   * True when GitHub was read after the last change to these suites. Success
+   * where no workflow identifies CI needs that full, current list.
    */
   confirmed: boolean;
   /** False when the repository has no CI workflow file, so every Actions suite decides. */
   hasCiWorkflow: boolean;
 }
 
-/** A commit whose CI has not started this long after a newer head's first suite never gets one (D-9). */
-export const CI_NEVER_STARTED_MS = 10 * 60_000;
-
-const PASSING = new Set(['success', 'neutral', 'skipped']);
-
-/** The outcome of a CI wait on one commit, or null while it must go on. */
+/**
+ * The outcome of a CI wait on one commit, or null while it must go on. PAN-6339:
+ * a cancelled run is never a failure. It is superseded once a newer head is
+ * known, and until then the commit waits for that head or a re-run.
+ */
 export function ciWaitOutcome(judgement: CiJudgement, nowMs: number): WaitOutcome | null {
   const { sha, ciSuites, head } = judgement;
   const newerHead = head && head.sha !== sha && head.firstSeenAt > judgement.firstSeenAt ? head : null;
@@ -84,12 +86,10 @@ export function ciWaitOutcome(judgement: CiJudgement, nowMs: number): WaitOutcom
   if (ciSuites.length === 0) {
     return newerHead && nowMs - newerHead.firstSeenAt >= CI_NEVER_STARTED_MS ? superseded() : null;
   }
-  const conclusions = ciSuites.filter((suite) => suite.status === 'completed').map((suite) => suite.conclusion?.toLowerCase() ?? '');
-  if (conclusions.some((conclusion) => conclusion !== '' && conclusion !== 'cancelled' && !PASSING.has(conclusion))) return failed('ci-failure');
-  if (conclusions.includes('cancelled')) {
-    if (newerHead) return superseded();
-    return judgement.confirmed ? failed('ci-failure') : null;
+  switch (workflowRunsState(ciSuites)) {
+    case 'red': return failed('ci-failure');
+    case 'cancelled': return newerHead ? superseded() : null;
+    case 'pending': return null;
+    case 'green': return judgement.hasCiWorkflow || judgement.confirmed ? met('ci-success') : null;
   }
-  if (conclusions.length < ciSuites.length || conclusions.includes('')) return null;
-  return judgement.hasCiWorkflow || judgement.confirmed ? met('ci-success') : null;
 }

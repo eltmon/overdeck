@@ -72,12 +72,15 @@ describe('pan ci wait (PAN-6698 WI-8)', () => {
 
   it('with no dashboard, one direct read of the commit decides; a green guard run alone does not', async () => {
     const { deps } = makeDeps([() => json({ error: 'reader-unavailable' }, 503)]);
-    const guard = { name: 'guard', path: '.github/workflows/no-planning-on-main.yml', status: 'completed', conclusion: 'success' };
+    const guard = { id: 1, name: 'guard', path: '.github/workflows/no-planning-on-main.yml', status: 'completed', conclusion: 'success' };
     deps.gh.mockResolvedValue(JSON.stringify({ workflow_runs: [guard] }));
     expect(await run('main', { commit: A }, deps)).toBe(3);
-    deps.gh.mockResolvedValue(JSON.stringify({ workflow_runs: [guard, { name: 'CI', path: '.github/workflows/ci.yml', status: 'completed', conclusion: 'success' }] }));
+    deps.gh.mockResolvedValue(JSON.stringify({ workflow_runs: [guard, { id: 2, name: 'CI', path: '.github/workflows/ci.yml', status: 'completed', conclusion: 'success' }] }));
     expect(await run('main', { commit: A }, deps)).toBe(0);
-    expect(deps.gh).toHaveBeenCalledTimes(2);
+    // PAN-6339: a cancelled run is no failure.
+    deps.gh.mockResolvedValue(JSON.stringify({ workflow_runs: [{ id: 2, name: 'CI', path: '.github/workflows/ci.yml', status: 'completed', conclusion: 'cancelled' }] }));
+    expect(await run('main', { commit: A }, deps)).toBe(3);
+    expect(deps.gh).toHaveBeenCalledTimes(3);
   });
 
   it('exits 4 on a bad --repo or an unknown --commit', async () => {

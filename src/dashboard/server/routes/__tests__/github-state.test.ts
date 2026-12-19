@@ -12,7 +12,7 @@ const prView = (snapshot: Partial<PrStateView['snapshot']> = {}): PrStateView =>
   snapshot: { state: 'open', checks: 'pending', reviewState: 'none', mergeable: null, ...snapshot } as PrStateView['snapshot'],
 });
 const ciView = (overrides: Partial<CiStateView> = {}): CiStateView => ({
-  repository: 'eltmon/overdeck', branch: 'main', headSha: A, sha: A, suites: [{ name: 'CI', status: 'in_progress', conclusion: null, isCi: true }],
+  repository: 'eltmon/overdeck', branch: 'main', headSha: A, sha: A, suites: [{ id: '1', workflowPath: '.github/workflows/ci.yml', name: 'CI', status: 'in_progress', conclusion: null, isCi: true }],
   hasCiWorkflow: true, verdict: null, firstSeenAt: '2026-12-19T16:00:00.000Z', headFirstSeenAt: '2026-12-19T16:00:00.000Z', confirmed: true,
   version: 1, observedAt: '2026-12-19T17:00:00.000Z', ...overrides,
 });
@@ -104,7 +104,7 @@ describe('PR and CI state routes (PAN-6698 WI-7)', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(fake.source.holdInterest).toHaveBeenCalledWith(`ci:eltmon/overdeck@main#${A}`);
     fake.source.readCi.mockImplementation(async (_repo, _branch, sha) => ciView({
-      sha: sha!, headSha: B, headFirstSeenAt: '2026-12-19T16:30:00.000Z', suites: [{ name: 'CI', status: 'completed', conclusion: 'cancelled', isCi: true }],
+      sha: sha!, headSha: B, headFirstSeenAt: '2026-12-19T16:30:00.000Z', suites: [{ id: '1', workflowPath: '.github/workflows/ci.yml', name: 'CI', status: 'completed', conclusion: 'cancelled', isCi: true }],
     }));
     fake.change();
     await expect(waiting).resolves.toMatchObject({ status: 200, body: { status: 'done', outcome: 'superseded', supersededBy: B, ci: { sha: A } } });
