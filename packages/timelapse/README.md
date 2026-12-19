@@ -10,7 +10,7 @@ It is written from scratch for Overdeck and released under the [MIT license](LIC
 
 ## Install
 
-The package is not on npm yet; publishing is tracked in [#6672](https://github.com/eltmon/overdeck/issues/6672). Until then, run it from an Overdeck checkout after `npm run build:timelapse` (the root `npm run build` runs it too):
+Run it with `npx @overdeck/timelapse build <repo> --out <dir>` (or `npm i -g @overdeck/timelapse`, then `overdeck-timelapse build ...`). The package publishes with each Overdeck release. Inside an Overdeck checkout you can still run it after `npm run build:timelapse` (the root `npm run build` runs it too):
 
 ```bash
 node packages/timelapse/bin/overdeck-timelapse.mjs build <repo> --out <dir>
