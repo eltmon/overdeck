@@ -124,7 +124,12 @@ export function TimelapseView({ target, actions, label, clipDeps }: TimelapseVie
   })
 
   const onController = (controller: TimelapseController | null) => {
-    if (!controller) recordingRef.current?.cancel()
+    if (!controller) {
+      // The player is going away (new data, a theme switch or an unmount): cancel a recording, and close the
+      // clip dialog so it reopens with the next player's history bounds. A recording holds theme remounts.
+      recordingRef.current?.cancel()
+      setClipFromT(null)
+    }
     controllerRef.current = controller
     setController(controller)
     if (!controller || !shown) return
@@ -148,7 +153,7 @@ export function TimelapseView({ target, actions, label, clipDeps }: TimelapseVie
     setExportOpen(false)
     const current = controllerRef.current
     if (!current) return
-    setClipFromT(shown?.forkT ?? current.getStats().startT)
+    setClipFromT(shown?.forkT ?? current.getPlayback().startT)
   }
 
   const status = statusText(result, query.isError)
@@ -302,7 +307,11 @@ export function TimelapseView({ target, actions, label, clipDeps }: TimelapseVie
           label={label ?? 'Timelapse'}
           defaultFromT={clipFromT}
           onRecording={setRecording}
-          onClose={() => setClipFromT(null)}
+          onClose={() => {
+            setClipFromT(null)
+            // The menu item that opened the dialog is gone, so focus returns to Export.
+            exportButtonRef.current?.focus()
+          }}
           deps={clipDeps}
         />
       )}

@@ -63,6 +63,15 @@ export interface PlayerStats {
   speed: number;
 }
 
+/** The playback position only, without frame statistics: cheap enough to read every frame (PAN-6708). */
+export interface PlaybackState {
+  t: number;
+  startT: number;
+  endT: number;
+  playing: boolean;
+  speed: number;
+}
+
 /** startCapture options (PAN-6708). */
 export interface CaptureOptions {
   /** Frame rate of the capture stream; default 30. */
@@ -91,6 +100,8 @@ export interface TimelapseController {
   appendEvents(events: TimelapseEvent[], attributes?: Attributes): void;
   destroy(): void;
   getStats(): PlayerStats;
+  /** The playback position without frame statistics; cheap to read every frame (PAN-6708). */
+  getPlayback(): PlaybackState;
   getLegend(): LegendEntry[];
   /** Records the player: a 2D compositor redrawn on every frame and seek (PAN-6708). Throws without WebGL2. */
   startCapture(options?: CaptureOptions): TimelapseCapture;

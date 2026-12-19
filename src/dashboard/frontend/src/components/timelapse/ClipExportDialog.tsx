@@ -52,8 +52,10 @@ function speedLabel(speed: number): string {
 }
 
 export function ClipExportDialog({ controller, label, defaultFromT, onClose, onRecording, deps }: ClipExportDialogProps) {
-  const [stats] = useState(() => controller.getStats())
-  const startT = Math.min(stats.startT ?? defaultFromT, defaultFromT)
+  const [stats] = useState(() => controller.getPlayback())
+  const startT = Math.min(stats.startT, defaultFromT)
+  const firstDay = utcDay(startT)
+  const lastDay = utcDay(stats.endT)
   const [from, setFrom] = useState(() => utcDay(defaultFromT))
   const [to, setTo] = useState(() => utcDay(stats.endT))
   const [speed, setSpeed] = useState(() => (SPEEDS.includes(stats.speed as (typeof SPEEDS)[number]) ? stats.speed : 1))
@@ -62,7 +64,10 @@ export function ClipExportDialog({ controller, label, defaultFromT, onClose, onR
 
   const fromT = dayStart(from)
   const toT = Math.min(stats.endT, dayStart(to) + DAY - 1)
-  const invalid = !Number.isFinite(fromT) || !Number.isFinite(toT) || fromT > toT
+  // Record is a plain button, so the inputs' min/max are not enforced by the browser: check the days here
+  // (inclusive, so the first and last days of history stay selectable). ISO days compare as strings.
+  const outOfRange = from < firstDay || from > lastDay || to < firstDay || to > lastDay
+  const invalid = !Number.isFinite(fromT) || !Number.isFinite(toT) || fromT >= toT || outOfRange
 
   useEffect(() => {
     if (!recording) return
@@ -131,8 +136,8 @@ export function ClipExportDialog({ controller, label, defaultFromT, onClose, onR
             type="date"
             className={formStyles.input}
             value={from}
-            min={utcDay(startT)}
-            max={utcDay(stats.endT)}
+            min={firstDay}
+            max={lastDay}
             disabled={recording !== null}
             onChange={(event) => setFrom(event.target.value)}
           />
@@ -143,8 +148,8 @@ export function ClipExportDialog({ controller, label, defaultFromT, onClose, onR
             type="date"
             className={formStyles.input}
             value={to}
-            min={utcDay(startT)}
-            max={utcDay(stats.endT)}
+            min={firstDay}
+            max={lastDay}
             disabled={recording !== null}
             onChange={(event) => setTo(event.target.value)}
           />

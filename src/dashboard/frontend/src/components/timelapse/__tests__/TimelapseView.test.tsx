@@ -22,6 +22,7 @@ const player = vi.hoisted(() => {
     appendEvents: vi.fn(),
     destroy: vi.fn(),
     getStats: vi.fn(() => ({ frames: 0, elapsedMs: 0, p95FrameMs: 0, playing: false, t: 0, endT: 0, startT: 0, speed: 1 })),
+    getPlayback: vi.fn(() => ({ playing: false, t: 100, endT: 100 + 5 * 86_400, startT: 100, speed: 1 })),
     getLegend: vi.fn(() => []),
     startCapture: vi.fn(),
   }
@@ -216,5 +217,29 @@ describe('TimelapseView', () => {
     renderView()
     expect(await screen.findByText('Timelapse needs a git repository.')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Share' })).toBeNull()
+  })
+
+  it('closes an idle clip dialog when the player remounts, and returns focus to Export on close', async () => {
+    vi.stubGlobal('MediaRecorder', SupportedRecorder)
+    respond(200, { status: 'ready', headSha: 'h1', forkT: null, data: DATA })
+    renderView()
+    await waitFor(() => expect(player.mount).toHaveBeenCalledTimes(1))
+    const exportButton = screen.getByRole('button', { name: 'Export' })
+    fireEvent.click(exportButton)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Video clip…' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('dialog', { name: 'Save a video clip' })).toBeNull()
+    expect(document.activeElement).toBe(exportButton)
+
+    fireEvent.click(exportButton)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Video clip…' }))
+    expect(screen.getByRole('dialog', { name: 'Save a video clip' })).toBeTruthy()
+    document.documentElement.className = 'light'
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(player.mount).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('dialog', { name: 'Save a video clip' })).toBeNull()
+    document.documentElement.className = ''
   })
 })

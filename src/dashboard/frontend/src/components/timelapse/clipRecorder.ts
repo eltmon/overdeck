@@ -6,7 +6,8 @@
  *   MP4 (H.264) where supported, otherwise WebM.
  * - A clip ends when playback reaches `toT`, when history ends, when stop()
  *   is called (the file is kept) or after CLIP_MAX_WALL_MS of wall time
- *   (kept, `truncated: true`). cancel() discards it.
+ *   (kept, `truncated: true`; a timer enforces it even without animation
+ *   frames). cancel() discards it. An empty range is refused.
  * - The player's time, speed and play state are restored afterwards.
  * - Frames are checked on animation frames, so a hidden tab stalls the clip
  *   until it is visible again.
@@ -55,7 +56,8 @@ export interface ClipController {
   pause(): void
   seek(t: number): void
   setSpeed(x: number): void
-  getStats(): { t: number; endT: number; playing: boolean; speed: number; startT?: number }
+  /** The playback position only; read every frame, so it must not compute frame statistics. */
+  getPlayback(): { t: number; startT: number; endT: number; playing: boolean; speed: number }
   startCapture(options?: { fps?: number; maxWidth?: number }): { stream: MediaStream; width: number; height: number; stop(): void }
 }
 
@@ -100,19 +102,23 @@ type EndReason = 'kept' | 'truncated' | 'cancelled'
 
 export function recordClip(controller: ClipController, request: ClipRequest, overrides: Partial<ClipDeps> = {}): ClipRecording {
   const deps: ClipDeps = { ...defaultDeps(), ...overrides }
-  const previous = controller.getStats()
   let resolveDone!: (result: ClipResult | null) => void
   let rejectDone!: (error: unknown) => void
   const done = new Promise<ClipResult | null>((resolve, reject) => {
     resolveDone = resolve
     rejectDone = reject
   })
-
-  const mimeType = pickClipMimeType(deps.MediaRecorder?.isTypeSupported?.bind(deps.MediaRecorder) ?? null)
-  if (!mimeType) {
-    rejectDone(new Error('This browser cannot record video'))
+  const refused = (error: Error): ClipRecording => {
+    rejectDone(error)
     return { done, stop() {}, cancel() {} }
   }
+
+  const mimeType = pickClipMimeType(deps.MediaRecorder?.isTypeSupported?.bind(deps.MediaRecorder) ?? null)
+  if (!mimeType) return refused(new Error('This browser cannot record video'))
+  const previous = controller.getPlayback()
+  // An empty range (for example one that starts at the end of history) has nothing to play; play()
+  // there would rewind to the start of history.
+  if (!(request.toT > request.fromT) || request.fromT >= previous.endT) return refused(new Error('The chosen range has no history to record'))
 
   const restore = (): void => {
     controller.pause()
@@ -124,7 +130,7 @@ export function recordClip(controller: ClipController, request: ClipRequest, ove
   controller.pause()
   controller.seek(request.fromT)
   controller.setSpeed(request.speed)
-  let capture: ReturnType<ClipController['startCapture']>
+  let capture: ReturnType<ClipController['startCapture']> | null = null
   let recorder: MediaRecorder
   try {
     capture = controller.startCapture({ fps: CLIP_FPS })
@@ -132,15 +138,18 @@ export function recordClip(controller: ClipController, request: ClipRequest, ove
       mimeType,
       videoBitsPerSecond: clipBitsPerSecond(capture.width, capture.height, CLIP_FPS),
     })
+    recorder.start(TIMESLICE_MS)
   } catch (error) {
+    capture?.stop()
     restore()
-    rejectDone(error)
-    return { done, stop() {}, cancel() {} }
+    return refused(error instanceof Error ? error : new Error(String(error)))
   }
+  const activeCapture = capture
 
   const chunks: Blob[] = []
   let ended = false
   let rafId = 0
+  let deadline: ReturnType<typeof setTimeout> | null = null
   recorder.addEventListener('dataavailable', (event) => {
     const data = (event as BlobEvent).data
     if (data && data.size > 0) chunks.push(data)
@@ -151,9 +160,11 @@ export function recordClip(controller: ClipController, request: ClipRequest, ove
     ended = true
     if (rafId !== 0) deps.cancelAnimationFrame(rafId)
     rafId = 0
+    if (deadline !== null) clearTimeout(deadline)
+    deadline = null
     controller.pause()
     const settle = (): void => {
-      capture.stop()
+      activeCapture.stop()
       restore()
       if (error !== undefined) rejectDone(error)
       else if (reason === 'cancelled') resolveDone(null)
@@ -173,22 +184,24 @@ export function recordClip(controller: ClipController, request: ClipRequest, ove
   })
 
   const startedAt = deps.now()
+  // The deadline runs on a timer too, so a hidden tab (no animation frames) still stops at 5 minutes.
+  deadline = setTimeout(() => finish('truncated'), CLIP_MAX_WALL_MS)
   const tick = (): void => {
     rafId = 0
     if (ended) return
-    const stats = controller.getStats()
-    if (stats.t >= request.toT || (!stats.playing && stats.t >= stats.endT)) {
-      finish('kept')
-      return
-    }
+    // The deadline first: a frame delayed past it is a truncated clip even if the range also ended.
     if (deps.now() - startedAt >= CLIP_MAX_WALL_MS) {
       finish('truncated')
+      return
+    }
+    const playback = controller.getPlayback()
+    if (playback.t >= request.toT || (!playback.playing && playback.t >= playback.endT)) {
+      finish('kept')
       return
     }
     rafId = deps.requestAnimationFrame(tick)
   }
 
-  recorder.start(TIMESLICE_MS)
   controller.play()
   rafId = deps.requestAnimationFrame(tick)
 

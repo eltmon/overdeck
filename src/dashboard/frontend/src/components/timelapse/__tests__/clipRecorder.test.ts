@@ -47,14 +47,14 @@ class FakeRecorder extends EventTarget {
 
 interface FakeController extends ClipController {
   calls: string[]
-  stats: { t: number; endT: number; playing: boolean; speed: number }
+  stats: { t: number; startT: number; endT: number; playing: boolean; speed: number }
   captureStops: number
 }
 
 function fakeController(): FakeController {
   const controller: FakeController = {
     calls: [],
-    stats: { t: JAN_5 + 3 * DAY, endT: FEB_1 + DAY, playing: true, speed: 2 },
+    stats: { t: JAN_5 + 3 * DAY, startT: JAN_5 - DAY, endT: FEB_1 + DAY, playing: true, speed: 2 },
     captureStops: 0,
     play() {
       controller.calls.push('play')
@@ -72,7 +72,7 @@ function fakeController(): FakeController {
       controller.calls.push(`setSpeed(${x})`)
       controller.stats.speed = x
     },
-    getStats() {
+    getPlayback() {
       return { ...controller.stats }
     },
     startCapture() {
@@ -237,6 +237,54 @@ describe('recordClip', () => {
     const recording = recordClip(controller, { fromT: JAN_5, toT: FEB_1, speed: 1 }, frameQueue().deps)
     await expect(recording.done).rejects.toThrow('This browser cannot record video')
     expect(controller.calls).toEqual([])
+  })
+})
+
+describe('recordClip startup and limits (PAN-6708 review)', () => {
+  it('stops the capture and restores playback when the recorder cannot be built', async () => {
+    const controller = fakeController()
+    const frames = frameQueue()
+    class BrokenRecorder extends FakeRecorder {
+      constructor(stream: unknown, options: MediaRecorderOptions) {
+        super(stream, options)
+        throw new Error('no encoder')
+      }
+    }
+    const recording = recordClip(controller, { fromT: JAN_5, toT: FEB_1, speed: 4 }, { ...frames.deps, MediaRecorder: BrokenRecorder as unknown as typeof MediaRecorder })
+    await expect(recording.done).rejects.toThrow('no encoder')
+    expect(controller.captureStops).toBe(1)
+    expect(controller.calls.slice(-3)).toEqual([`seek(${JAN_5 + 3 * DAY})`, 'setSpeed(2)', 'play'])
+  })
+
+  it('stops the capture and restores playback when the recorder cannot start', async () => {
+    const controller = fakeController()
+    const frames = frameQueue()
+    class NoStartRecorder extends FakeRecorder {
+      override start(): void {
+        throw new Error('start refused')
+      }
+    }
+    const recording = recordClip(controller, { fromT: JAN_5, toT: FEB_1, speed: 4 }, { ...frames.deps, MediaRecorder: NoStartRecorder as unknown as typeof MediaRecorder })
+    await expect(recording.done).rejects.toThrow('start refused')
+    expect(controller.captureStops).toBe(1)
+    expect(controller.calls.slice(-3)).toEqual([`seek(${JAN_5 + 3 * DAY})`, 'setSpeed(2)', 'play'])
+  })
+
+  it('refuses an empty range without touching playback', async () => {
+    const controller = fakeController()
+    const endT = controller.stats.endT
+    const recording = recordClip(controller, { fromT: endT, toT: endT, speed: 1 }, frameQueue().deps)
+    await expect(recording.done).rejects.toThrow('The chosen range has no history to record')
+    expect(controller.calls).toEqual([])
+  })
+
+  it('truncates at the deadline even when no animation frame runs', async () => {
+    vi.useFakeTimers()
+    const controller = fakeController()
+    const frames = frameQueue()
+    const recording = recordClip(controller, { fromT: JAN_5, toT: FEB_1, speed: 0.5 }, frames.deps)
+    await vi.advanceTimersByTimeAsync(CLIP_MAX_WALL_MS)
+    expect((await recording.done)?.truncated).toBe(true)
   })
 })
 

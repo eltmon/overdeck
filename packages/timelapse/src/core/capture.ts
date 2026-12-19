@@ -92,13 +92,14 @@ export function startPlayerCapture(ctx: PlayerContext, labels: HTMLCanvasElement
     }
   };
 
+  // Create the stream first: if it throws (for example an invalid fps), no listener is left behind.
+  const stream = canvas.captureStream(fps);
   const offFrame = ctx.on('frame', () => composite(false));
   const offSeek = ctx.on('seek', () => composite(true));
   composite(true);
   // The GL buffer is only readable in the task that drew it: wake the loop so the next frame composites it.
   ctx.requestFrame();
 
-  const stream = canvas.captureStream(fps);
   let stopped = false;
   return {
     stream,

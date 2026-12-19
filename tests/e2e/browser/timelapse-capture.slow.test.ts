@@ -95,4 +95,32 @@ describe('timelapse startCapture (PAN-6708 WI-1)', { timeout: 60_000 }, () => {
     expect(message).toBe('Recording needs WebGL2');
     await context.close();
   });
+
+  it('leaves no listener behind when the stream cannot start, and reports playback cheaply (PAN-6708 review)', async () => {
+    const context = await browser.newContext({ viewport: { width: 800, height: 600 } });
+    const page = await context.newPage();
+    await page.goto(harness.url);
+    const result = await page.evaluate(async () => {
+      const w = window as unknown as Record<string, any>;
+      const controller = w.OverdeckTimelapse.mount(document.getElementById('app'), w.fixture, { autoplay: false });
+      let error = '';
+      try {
+        controller.startCapture({ fps: -1 });
+      } catch (e) {
+        error = (e as Error).name;
+      }
+      const capture = controller.startCapture({ maxWidth: 320 });
+      controller.play();
+      for (let i = 0; i < 5; i++) await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      const playback = controller.getPlayback();
+      const stats = controller.getStats();
+      capture.stop();
+      return { error, playback, stats };
+    });
+    expect(result.error).not.toBe('');
+    expect(Object.keys(result.playback).sort()).toEqual(['endT', 'playing', 'speed', 'startT', 't']);
+    expect(result.playback.endT).toBe(result.stats.endT);
+    expect(result.playback.startT).toBe(result.stats.startT);
+    await context.close();
+  });
 });

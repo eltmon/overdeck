@@ -6,7 +6,7 @@
  * - New `data` (by identity) remounts at `forkT` and plays, or plays from the
  *   start.
  * - A theme switch (Broadsheet/Ledger, light/dark) remounts on the same data
- *   and keeps the player's time and play state. While `holdRemount` is true
+ *   and keeps the player's time, speed and play state. While `holdRemount` is true
  *   (a clip is recording) the switch waits and applies when it turns false.
  * - `colorBy` changes call setColorBy; they never remount.
  * - `onController` gets each new controller right after mount (before the
@@ -74,7 +74,7 @@ export function TimelapsePlayer({ data, forkT = null, colorBy, holdRemount = fal
     const sameData = previous?.data === data
     if (previous && sameData && (previous.themeVersion === themeVersion || holdRemount)) return
 
-    const resume = previous && sameData ? previous.controller.getStats() : null
+    const resume = previous && sameData ? previous.controller.getPlayback() : null
     if (previous) {
       latest.current.onController?.(null)
       previous.controller.destroy()
@@ -96,6 +96,7 @@ export function TimelapsePlayer({ data, forkT = null, colorBy, holdRemount = fal
 
     if (resume) {
       controller.seek(resume.t)
+      controller.setSpeed(resume.speed)
       if (resume.playing) controller.play()
     } else if (latest.current.forkT !== null) {
       controller.seek(latest.current.forkT)

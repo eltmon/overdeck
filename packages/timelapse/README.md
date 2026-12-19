@@ -97,6 +97,7 @@ From a bundler, import it instead: `import { mount } from '@overdeck/timelapse';
 | `appendEvents(events, attributes?)` | Add events (live history) and, optionally, the attribute values of their commits. If the player stopped at the end by playing, it resumes into the new events. A seek that lands on the end stops playback, and later appends do not resume it. |
 | `destroy()` | Stop and remove the player from the element. |
 | `getStats()` | `{ frames, elapsedMs, p95FrameMs, playing, t, endT, startT, speed }`; `startT` is the first event's time and `speed` the current speed; frames and time count only while playing, since the last seek. `elapsedMs` and `p95FrameMs` are wall-clock frame intervals; a long frame counts at its real length even though history advances at most 250 ms per frame. |
+| `getPlayback()` | `{ t, startT, endT, playing, speed }`: the playback position without frame statistics, cheap enough to read every frame. |
 | `getLegend()` | `[{ label, color, count }]` for the current `colorBy`: the top 12 plus "Other". |
 | `startCapture(options?)` | Starts recording the player. Returns `{ stream, canvas, width, height, stop() }`. `options.fps` (default 30) is the stream's frame rate; `options.maxWidth` (default 1920) caps the width, and the player is never scaled up. Width and height are even. Throws `Recording needs WebGL2` when WebGL2 is unavailable. |
 

@@ -21,6 +21,7 @@ export { DEFAULT_NO_WEBGL, DEFAULT_SPEEDS, mount, normalizeData } from './mount.
 export type {
   CaptureOptions,
   MountOptions,
+  PlaybackState,
   PlayerContext,
   PlayerEvent,
   PlayerState,

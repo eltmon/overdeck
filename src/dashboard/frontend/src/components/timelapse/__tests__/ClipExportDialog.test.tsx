@@ -19,7 +19,7 @@ function controller(): ClipController {
     pause: vi.fn(),
     seek: vi.fn(),
     setSpeed: vi.fn(),
-    getStats: () => ({ t: JAN_5, endT: END, playing: true, speed: 1, startT: JAN_5 - 3 * DAY }),
+    getPlayback: () => ({ t: JAN_5, endT: END, playing: true, speed: 1, startT: JAN_5 - 3 * DAY }),
     startCapture: vi.fn(),
   }
 }
@@ -89,6 +89,18 @@ describe('ClipExportDialog', () => {
     setDate('From', '2026-01-09')
     setDate('To', '2026-01-08')
     expect((screen.getByRole('button', { name: 'Record' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('disables Record for a day outside the history, and allows its first and last days', () => {
+    renderDialog(vi.fn())
+    const record = () => (screen.getByRole('button', { name: 'Record' }) as HTMLButtonElement).disabled
+    setDate('From', '2026-01-01')
+    expect(record()).toBe(true)
+    setDate('From', '2026-01-02')
+    setDate('To', '2026-02-01')
+    expect(record()).toBe(false)
+    setDate('To', '2026-02-02')
+    expect(record()).toBe(true)
   })
 
   it('Discard cancels and saves nothing', async () => {

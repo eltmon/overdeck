@@ -35,6 +35,7 @@ import { Timeline } from './timeline.js';
 export type {
   CaptureOptions,
   MountOptions,
+  PlaybackState,
   PlayerContext,
   PlayerEvent,
   PlayerState,
@@ -391,6 +392,9 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
         startT: timeline.firstT,
         speed: state.speed,
       };
+    },
+    getPlayback() {
+      return { t: state.t, startT: timeline.firstT, endT: timeline.endT, playing: state.playing, speed: state.speed };
     },
     getLegend(): LegendEntry[] {
       const files = [...timeline.alive].map(([path, s]) => ({ path, lastAuthor: s.lastAuthor, lastCommit: s.lastCommit }));

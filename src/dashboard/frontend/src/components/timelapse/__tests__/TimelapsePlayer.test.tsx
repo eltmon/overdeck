@@ -19,7 +19,8 @@ const player = vi.hoisted(() => {
     setColorBy: vi.fn(),
     appendEvents: vi.fn(),
     destroy: vi.fn(),
-    getStats: vi.fn(() => ({ frames: 0, elapsedMs: 0, p95FrameMs: 0, playing: true, t: 42, endT: 100, startT: 0, speed: 1 })),
+    getStats: vi.fn(() => ({ frames: 0, elapsedMs: 0, p95FrameMs: 0, playing: true, t: 42, endT: 100, startT: 0, speed: 2 })),
+    getPlayback: vi.fn(() => ({ playing: true, t: 42, endT: 100, startT: 0, speed: 2 })),
     getLegend: vi.fn(() => []),
     startCapture: vi.fn(),
   })
@@ -88,6 +89,7 @@ describe('TimelapsePlayer', () => {
     expect(player.controllers[0].destroy).toHaveBeenCalledTimes(1)
     expect(reports).toEqual([1, null, 2])
     expect(player.controllers[1].seek).toHaveBeenCalledWith(42)
+    expect(player.controllers[1].setSpeed).toHaveBeenCalledWith(2)
     expect(player.controllers[1].play).toHaveBeenCalled()
   })
 
