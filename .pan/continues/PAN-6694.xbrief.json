@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6694",
   "created": "2026-12-18T23:23:00.728Z",
-  "updated": "2026-12-19T00:35:04.113Z",
+  "updated": "2026-12-19T00:35:22.023Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -118,6 +118,11 @@
     "ready-facts-surface-unavailable.ac4": {
       "status": "completed",
       "doneAt": "2026-12-19T00:35:04.112Z"
+    },
+    "ready-set-regression": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6694",
+      "claimedAt": "2026-12-19T00:35:22.023Z"
     }
   }
 }
