@@ -33,6 +33,7 @@ const config: SupervisorWatchdogConfig = {
   windowMs: 5 * 60_000,
   requestTimeoutMs: 2_000,
   bootGraceMs: 0,
+  backoffCapMs: 60 * 60_000,
 };
 
 function makeWatchdog(overrides: Partial<{
@@ -1119,5 +1120,137 @@ describe('SupervisorWatchdog under CPU starvation (PAN-5974)', () => {
 
     await poll(watchdog);
     expect(spawns.count).toBe(1);
+  });
+
+  describe('timeout restart backoff (PAN-3522)', () => {
+    type Probe = 'ok' | 'timeout' | 'refused';
+    const TIMEOUT = () => new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+
+    /** A watchdog whose health probe answers what `probe` says; the deacon
+     *  is reported stopped so a healthy probe is a fully healthy answer. */
+    function makeBackoffWatchdog(probe: () => Probe, logs: string[], spawnTimes: number[]): SupervisorWatchdog {
+      return makeWatchdog({
+        logs,
+        now: () => Date.now(),
+        config: starvationConfig,
+        spawnRestart: () => {
+          spawnTimes.push(Date.now());
+          return { pid: 4_000_000 + spawnTimes.length, error: null };
+        },
+        fetchFn: async (input) => {
+          if (input.endsWith('/api/deacon/status')) {
+            return { ok: true, status: 200, statusText: 'OK', json: async () => ({ isRunning: false }) };
+          }
+          const answer = probe();
+          if (answer === 'timeout') throw TIMEOUT();
+          if (answer === 'refused') return { ok: false, status: 503, statusText: 'Service Unavailable' };
+          return { ok: true, status: 200, statusText: 'OK' };
+        },
+      });
+    }
+
+    async function pollUntilSpawns(watchdog: SupervisorWatchdog, spawnTimes: number[], count: number): Promise<void> {
+      // 200 polls per spawn is far beyond the 60 min cap; a runaway loop fails.
+      for (let i = 0; i < count * 400 && spawnTimes.length < count; i += 1) {
+        await poll(watchdog);
+      }
+      expect(spawnTimes).toHaveLength(count);
+    }
+
+    function gaps(spawnTimes: number[]): number[] {
+      return spawnTimes.slice(1).map((at, i) => at - spawnTimes[i]!);
+    }
+
+    it('doubles the grace for a dashboard that never answers, up to the 60 min cap', async () => {
+      const logs: string[] = [];
+      const spawnTimes: number[] = [];
+      const watchdog = makeBackoffWatchdog(() => 'timeout', logs, spawnTimes);
+
+      vi.setSystemTime(START + 300_000);
+      await pollUntilSpawns(watchdog, spawnTimes, 5);
+      // Before PAN-3522 every gap was the 5 min grace, forever.
+      expect(gaps(spawnTimes)).toEqual([300_000, 600_000, 1_200_000, 2_400_000]);
+      expect(logs.some((msg) => msg.includes('the next timeout restart waits 10 min'))).toBe(true);
+      expect(logs.filter((msg) => msg.startsWith('NEEDS YOU'))).toEqual([
+        'NEEDS YOU: watchdog: 5 timeout restarts without a sustained healthy answer; '
+          + 'the next timeout restart waits 60 min (backoff cap)',
+      ]);
+
+      await pollUntilSpawns(watchdog, spawnTimes, 7);
+      expect(gaps(spawnTimes).slice(4)).toEqual([3_600_000, 3_600_000]);
+      expect(watchdog.status().gaveUp).toBe(false);
+    });
+
+    it('keeps backing off when each successor answers once and then times out', async () => {
+      const logs: string[] = [];
+      const spawnTimes: number[] = [];
+      let answeredSinceSpawn = spawnTimes.length;
+      const watchdog = makeBackoffWatchdog(() => {
+        if (spawnTimes.length > 0 && answeredSinceSpawn !== spawnTimes.length) {
+          answeredSinceSpawn = spawnTimes.length;
+          return 'ok';
+        }
+        return 'timeout';
+      }, logs, spawnTimes);
+
+      vi.setSystemTime(START + 300_000);
+      await pollUntilSpawns(watchdog, spawnTimes, 4);
+      expect(gaps(spawnTimes)).toEqual([300_000, 600_000, 1_200_000]);
+    });
+
+    it('resets the backoff after the dashboard stays healthy for the boot grace', async () => {
+      const spawnTimes: number[] = [];
+      let answer: Probe = 'timeout';
+      const watchdog = makeBackoffWatchdog(() => answer, [], spawnTimes);
+
+      vi.setSystemTime(START + 300_000);
+      await pollUntilSpawns(watchdog, spawnTimes, 2);
+      expect(gaps(spawnTimes)).toEqual([300_000]);
+
+      // Healthy for 5 min (31 answers, 300 s apart first to last), then hung.
+      answer = 'ok';
+      await poll(watchdog, 31);
+      answer = 'timeout';
+      await pollUntilSpawns(watchdog, spawnTimes, 4);
+
+      // The third restart came after 12 timeouts; its successor got 5 min, not 20.
+      expect(gaps(spawnTimes)[2]).toBe(300_000);
+    });
+
+    it('does not reset the backoff on health shorter than the boot grace', async () => {
+      const spawnTimes: number[] = [];
+      let answer: Probe = 'timeout';
+      const watchdog = makeBackoffWatchdog(() => answer, [], spawnTimes);
+
+      vi.setSystemTime(START + 300_000);
+      await pollUntilSpawns(watchdog, spawnTimes, 2);
+
+      // Healthy for 4 min 50 s, then hung again inside the 10 min grace.
+      answer = 'ok';
+      await poll(watchdog, 30);
+      answer = 'timeout';
+      await pollUntilSpawns(watchdog, spawnTimes, 3);
+      expect(gaps(spawnTimes)).toEqual([300_000, 600_000]);
+    });
+
+    it('restarts at once on hard failures inside a doubled grace', async () => {
+      const spawnTimes: number[] = [];
+      let answer: Probe = 'timeout';
+      const watchdog = makeBackoffWatchdog(() => answer, [], spawnTimes);
+
+      vi.setSystemTime(START + 300_000);
+      await pollUntilSpawns(watchdog, spawnTimes, 2);
+
+      // 370 s into the 10 min timeout grace, past the 5 min hard-failure boot
+      // grace: a refused probe on the 37-timeout streak restarts at once
+      // instead of waiting out the backoff.
+      await poll(watchdog, 37);
+      expect(spawnTimes).toHaveLength(2);
+      expect(watchdog.status().restartBlockedReason).toBe('boot grace active for the restarted dashboard: sustained timeouts');
+      answer = 'refused';
+      await poll(watchdog);
+      expect(spawnTimes).toHaveLength(3);
+      expect(spawnTimes[2]! - spawnTimes[1]!).toBe(380_000);
+    });
   });
 });

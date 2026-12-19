@@ -30,6 +30,10 @@ export interface SupervisorWatchdogConfig {
   windowMs: number;
   requestTimeoutMs: number;
   bootGraceMs: number;
+  /** PAN-3522: the longest grace a restarted successor gets before a timeout
+   *  streak may restart it again. Each timeout restart without sustained
+   *  health in between doubles the grace, from bootGraceMs up to this cap. */
+  backoffCapMs: number;
 }
 
 export interface SupervisorWatchdogStatus {
@@ -88,6 +92,11 @@ interface InternalState {
   successorGraceStartedAt: number;
   /** When the current health-failure streak began; null while healthy. */
   failureStreakStartedAt: number | null;
+  /** PAN-3522: timeout restarts since the dashboard last stayed healthy for
+   *  bootGraceMs. Sets the successor's grace length; see successorGraceMs(). */
+  timeoutRestartsWithoutHealth: number;
+  /** When the current run of healthy answers began; null while failing. */
+  healthyStreakStartedAt: number | null;
   /** Which timeout hold was last logged, so a hold logs once, not per poll. */
   loggedTimeoutHold: 'grace' | 'cpu' | null;
   restartAttempts: number[];
@@ -156,6 +165,7 @@ export function readWatchdogConfig(
     windowMs: parsePositiveIntEnv(env.OVERDECK_SUPERVISOR_WINDOW_MS, 5 * 60_000),
     requestTimeoutMs: parsePositiveIntEnv(env.OVERDECK_SUPERVISOR_TIMEOUT_MS, 10_000),
     bootGraceMs: parsePositiveIntEnv(env.OVERDECK_SUPERVISOR_BOOT_GRACE_MS, 5 * 60_000),
+    backoffCapMs: parsePositiveIntEnv(env.OVERDECK_SUPERVISOR_BACKOFF_CAP_MS, 60 * 60_000),
   };
 }
 
@@ -202,6 +212,8 @@ export class SupervisorWatchdog {
       bootGraceStartedAt: constructedAt,
       successorGraceStartedAt: constructedAt,
       failureStreakStartedAt: null,
+      timeoutRestartsWithoutHealth: 0,
+      healthyStreakStartedAt: null,
       loggedTimeoutHold: null,
       restartAttempts: persistedState.restartAttempts,
       gaveUp: persistedState.gaveUp,
@@ -258,6 +270,7 @@ export class SupervisorWatchdog {
     let restartReason: string | null = null;
     let restartLogReason: string | null = null;
     let restartEligibleForBootGrace = false;
+    let timeoutRestart = false;
     let foreignDashboard = false;
     if (!this.state.gaveUp) {
       this.state.restartBlockedReason = null;
@@ -279,6 +292,7 @@ export class SupervisorWatchdog {
         this.state.lastCheck = checkedAt;
         this.state.consecutiveFailures += 1;
         this.state.consecutiveHardFailures = 0;
+        this.state.healthyStreakStartedAt = null;
         this.state.lastError = patrolFailure.message;
         if (!patrolFailure.restartReady) {
           this.state.restartBlockedReason = `waiting for the deacon patrol grace period: ${patrolFailure.message}`;
@@ -308,6 +322,7 @@ export class SupervisorWatchdog {
         this.state.consecutiveHardFailures = 0;
         this.state.failureStreakStartedAt = null;
         this.state.loggedTimeoutHold = null;
+        this.noteHealthyAnswer(startedAt);
         this.state.restartAttempts = [];
         this.state.gaveUp = false;
         this.state.lastError = null;
@@ -324,6 +339,7 @@ export class SupervisorWatchdog {
       this.state.lastCheck = checkedAt;
       this.state.consecutiveFailures += 1;
       this.state.failureStreakStartedAt ??= startedAt;
+      this.state.healthyStreakStartedAt = null;
       this.state.consecutiveHardFailures = isTimeoutError(error) ? 0 : this.state.consecutiveHardFailures + 1;
       this.state.lastError = message;
       foreignDashboard = error instanceof ForeignDashboardIdentityError;
@@ -358,6 +374,7 @@ export class SupervisorWatchdog {
         : `sustained health-probe timeouts: ${this.state.lastError ?? 'health check timed out'}`;
       restartLogReason = hardDown ? 'dashboard unreachable' : 'sustained timeouts — dashboard starved';
       restartEligibleForBootGrace = hardDown;
+      timeoutRestart = !hardDown;
     }
 
     if (this.state.gaveUp) {
@@ -509,6 +526,13 @@ export class SupervisorWatchdog {
       // From the spawn, not from when `pan restart` returned: its own health
       // wait (up to 120 s) must not lengthen the grace.
       this.state.successorGraceStartedAt = successorSpawnedAt;
+      // PAN-3522: a successor that never answers was restarted every grace
+      // window forever (`windowMs` equals the grace, so maxRestarts never
+      // trips on this path). Each timeout restart doubles the next grace.
+      if (timeoutRestart) {
+        this.state.timeoutRestartsWithoutHealth += 1;
+        await this.logTimeoutBackoff();
+      }
     }
 
     // PAN-2219: a successful restart gives the new server a fresh patrol-grace
@@ -543,7 +567,7 @@ export class SupervisorWatchdog {
    * than starvedMaxMs. Hard failures (refused, reset, non-OK) never come here.
    */
   private async holdTimeoutRestart(startedAt: number): Promise<boolean> {
-    const graceEndsAt = this.state.successorGraceStartedAt + this.config.bootGraceMs;
+    const graceEndsAt = this.state.successorGraceStartedAt + this.successorGraceMs();
     if (startedAt < graceEndsAt) {
       this.state.restartBlockedReason = 'boot grace active for the restarted dashboard: sustained timeouts';
       this.state.restartBlockedUntil = graceEndsAt;
@@ -574,6 +598,43 @@ export class SupervisorWatchdog {
       );
     }
     return true;
+  }
+
+  /**
+   * PAN-3522: the successor's timeout grace. The supervisor's own start and the
+   * first timeout restart get bootGraceMs; each further timeout restart without
+   * sustained health doubles it, up to backoffCapMs.
+   */
+  private successorGraceMs(): number {
+    const doublings = Math.max(0, this.state.timeoutRestartsWithoutHealth - 1);
+    const cap = Math.max(this.config.backoffCapMs, this.config.bootGraceMs);
+    // 2 ** doublings overflows to Infinity long before it matters; min() caps it.
+    return Math.min(this.config.bootGraceMs * 2 ** doublings, cap);
+  }
+
+  /**
+   * PAN-3522: reset the timeout backoff once the dashboard has answered
+   * healthy for bootGraceMs in a row. One healthy answer is not enough: a
+   * fresh server answers once before its boot work starts (see
+   * successorGraceStartedAt), and resetting there would undo the backoff on
+   * every cycle.
+   */
+  private noteHealthyAnswer(startedAt: number): void {
+    this.state.healthyStreakStartedAt ??= startedAt;
+    if (startedAt - this.state.healthyStreakStartedAt >= this.config.bootGraceMs) {
+      this.state.timeoutRestartsWithoutHealth = 0;
+    }
+  }
+
+  private async logTimeoutBackoff(): Promise<void> {
+    const restarts = this.state.timeoutRestartsWithoutHealth;
+    if (restarts < 2) return;
+    const graceMs = this.successorGraceMs();
+    const atCap = graceMs >= this.config.backoffCapMs;
+    await this.log(
+      `${atCap ? 'NEEDS YOU: ' : ''}watchdog: ${restarts} timeout restarts without a sustained healthy answer; `
+      + `the next timeout restart waits ${Math.round(graceMs / 60_000)} min${atCap ? ' (backoff cap)' : ''}`,
+    );
   }
 
   private pruneRestartAttempts(now: number): void {
