@@ -213,6 +213,37 @@ describe('createRunawayPatrol (PAN-4311 AC-4, AC-5)', () => {
     expect(emitted[2]!.details.targetId).toBe('overdeck-herdr.service'); // no agent environ: the cgroup unit owns it
   });
 
+  it('clears a row left by the last run when its group is gone, and takes over one that still runs (PAN-6848)', async () => {
+    const { procs, deps, emitted } = host(Date.now());
+    // 600 exited while the dashboard was down, and its number now belongs to a newer process.
+    const reportedAt = new Date(Date.now() - 10 * MIN).toISOString();
+    procs.set(600, { pid: 600, ppid: 200, pgid: 600, comm: 'vim', cmdline: 'vim', startedAtMs: Date.now() - MIN, cores: 0 });
+    const feedRows = vi.fn()
+      .mockRejectedValueOnce(new Error('the feed is not folded yet'))
+      .mockResolvedValue([
+        { key: 'entry:runaway-process:500', at: reportedAt },
+        { key: 'entry:runaway-process:600', at: reportedAt },
+        { key: 'entry:runaway-process:700', at: reportedAt },
+        { key: 'issue:PAN-1', at: reportedAt },
+      ]);
+    const patrol = createRunawayPatrol({ ...deps, feedRows });
+
+    await patrol.tick();
+    expect(emitted).toEqual([]);
+    await step(patrol);
+    expect(emitted.map(({ id, audience }) => [id, audience])).toEqual([
+      ['runaway-process:600', 'timeline'],
+      ['runaway-process:700', 'timeline'],
+    ]);
+
+    // 500 exits before this run could report it again.
+    procs.delete(500);
+    await step(patrol);
+    await step(patrol);
+    expect(emitted.slice(2).map(({ id, audience }) => [id, audience])).toEqual([['runaway-process:500', 'timeline']]);
+    expect(feedRows).toHaveBeenCalledTimes(2);
+  });
+
   it('publishes a snapshot with harness roots, core services and attributed records', async () => {
     const { deps } = host(Date.now());
     const patrol = createRunawayPatrol(deps);

@@ -8,7 +8,7 @@
 
 import { statfs } from 'node:fs/promises';
 import type { DiskAlertHolders, DiskAlertLevel, DiskAlertSnapshot } from '@overdeck/contracts';
-import { emitActivityEntry, type EmitActivityOptions } from '../../../lib/activity-logger.js';
+import { clearStaleActivity, emitActivityEntry, type EmitActivityOptions } from '../../../lib/activity-logger.js';
 import { loadGlobalConfigNoMigration } from '../../../lib/config-yaml/load.js';
 import { collectDiskHolders } from '../../../lib/disk-alert-holders.js';
 import {
@@ -36,6 +36,7 @@ export interface DiskAlertServiceDeps {
   collectHolders: () => Promise<DiskAlertHolders>;
   push: (n: EdgeNotification) => void;
   emit: (entry: EmitActivityOptions) => void;
+  clearStale: typeof clearStaleActivity;
   now: () => number;
 }
 
@@ -62,6 +63,7 @@ function resolveDeps(deps: Partial<DiskAlertServiceDeps>): DiskAlertServiceDeps 
     collectHolders: deps.collectHolders ?? defaultCollectHolders,
     push: deps.push ?? pushNeedsYouEdge,
     emit: deps.emit ?? emitActivityEntry,
+    clearStale: deps.clearStale ?? clearStaleActivity,
     now: deps.now ?? Date.now,
   };
 }
@@ -80,6 +82,8 @@ interface ServiceState {
   /** Bumped on every recovery to `ok`, so a scan that started before it can tell it is stale. */
   alertGeneration: number;
   scanInFlight: boolean;
+  /** PAN-6848: no row sent yet, so the dashboard before this one may have left an alert in the feed. */
+  staleRowPossible: boolean;
 }
 
 let state: ServiceState | null = null;
@@ -136,7 +140,20 @@ async function pollOnce(s: ServiceState): Promise<void> {
 
     const previous = s.level;
     const next = nextDiskAlertLevel(previous, space.availableBytes, s.thresholds);
-    if (next === previous) return;
+    if (next === previous) {
+      if (next === 'ok' && s.staleRowPossible) {
+        s.staleRowPossible = !(await s.deps.clearStale({
+          id: diskAlertActivityId(s.deps.path),
+          source: 'dashboard',
+          level: 'info',
+          audience: 'diagnostic',
+          link: '/resources',
+          message: `Disk space is sufficient: ${formatGib(space.availableBytes)} GiB free on the filesystem holding ${s.deps.path}.`,
+        }));
+      }
+      return;
+    }
+    s.staleRowPossible = false; // Every crossing below writes this row itself.
 
     if (isDiskAlertCrossing(previous, next)) {
       const since = new Date(s.deps.now()).toISOString();
@@ -200,6 +217,7 @@ export function startDiskAlertService(deps: Partial<DiskAlertServiceDeps> = {}):
     holders: null,
     alertGeneration: 0,
     scanInFlight: false,
+    staleRowPossible: true,
   };
   tick();
   timer = setInterval(tick, DISK_ALERT_POLL_MS);

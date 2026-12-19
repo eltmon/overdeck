@@ -71,7 +71,7 @@ export interface RunawayFeedDetails {
   count: number;
 }
 
-export type RunawayFeedEntry = Omit<EmitActivityOptions, 'details'> & { details: RunawayFeedDetails };
+export type RunawayFeedEntry = Omit<EmitActivityOptions, 'details'> & { details?: RunawayFeedDetails };
 
 export interface RunawayPatrolDeps {
   listCgroupProcs(): Promise<Array<{ cgroup: string; pids: number[] }>>;
@@ -84,6 +84,8 @@ export interface RunawayPatrolDeps {
   isAgentIdle(agentId: string): boolean | Promise<boolean>;
   readHostCpu(): { cpuPercent: number; load1: number; cores: number };
   emit(entry: RunawayFeedEntry): void;
+  /** PAN-6848: the feed's current rows. Read once, for warnings the last run left open. */
+  feedRows(): Promise<ReadonlyArray<{ readonly key: string; readonly at: string }>>;
   /** PAN-4311 FR-12: fed once per tick with host CPU, load and the attributed process groups. */
   spikeSampler: ResourceSpikeSampler;
   now(): number;
@@ -249,6 +251,7 @@ function defaultDeps(): RunawayPatrolDeps {
     isAgentIdle: async (agentId) => (await import('../agents/liveness.js')).isIdle(agentId),
     readHostCpu,
     emit: (entry) => emitActivityEntry(entry as unknown as EmitActivityOptions),
+    feedRows: async () => [],
     spikeSampler: createResourceSpikeSampler(),
     now: Date.now,
     platform: process.platform,
@@ -262,10 +265,12 @@ function ageMinutes(ageMs: number): number {
   return Math.round(ageMs / 60_000);
 }
 
+const FEED_ID_PREFIX = 'runaway-process:';
+
 /** One id per process group, so a reminder replaces the warning and the exit row clears it from the feed. */
 function feedEntry(group: RunawayGroup, level: 'warn' | 'info', message: string): RunawayFeedEntry {
   return {
-    id: `runaway-process:${group.pgid}`,
+    id: `${FEED_ID_PREFIX}${group.pgid}`,
     level,
     audience: level === 'warn' ? 'feed' : 'timeline',
     source: 'cloister',
@@ -315,6 +320,8 @@ export function createRunawayPatrol(overrides: Partial<RunawayPatrolDeps> = {}):
   const rings = new Map<string, Array<{ atMs: number; cpuTicks: number }>>();
   const meta = new Map<string, IdentityMeta>();
   const warned = new Map<string, WarnedGroup>();
+  /** PAN-6848: groups an earlier run reported, by pgid, with the time of the report. Null until read. */
+  let inherited: Map<number, number> | null = null;
   let latest: RunawaySnapshot | null = null;
 
   async function metaFor(pid: number, identity: string): Promise<IdentityMeta | null> {
@@ -446,6 +453,34 @@ export function createRunawayPatrol(overrides: Partial<RunawayPatrolDeps> = {}):
     }
   }
 
+  /**
+   * A restart forgets `warned`, so a group that ends before this run warns about it again would
+   * keep its row. A process that started after the report is another one that reuses the number.
+   */
+  async function clearInherited(facts: RunawayProcessFact[], nowMs: number): Promise<void> {
+    if (inherited === null) {
+      const rows = await deps.feedRows().catch(() => null);
+      if (rows === null) return; // asked again at the next tick
+      inherited = new Map(rows
+        .filter((row) => row.key.startsWith(`entry:${FEED_ID_PREFIX}`))
+        .map((row) => [Number(row.key.slice(`entry:${FEED_ID_PREFIX}`.length)), Date.parse(row.at)]));
+    }
+    for (const { group } of warned.values()) inherited.delete(group.pgid);
+    for (const [pgid, reportedAtMs] of inherited) {
+      if (facts.some((fact) => fact.pgid === pgid && nowMs - fact.ageMs <= reportedAtMs)) continue;
+      inherited.delete(pgid);
+      deps.emit({
+        id: `${FEED_ID_PREFIX}${pgid}`,
+        level: 'info',
+        audience: 'timeline',
+        source: 'cloister',
+        link: '/resources',
+        message: `The process group reported earlier has exited. pgid ${pgid}.`,
+        desktop: false,
+      });
+    }
+  }
+
   return {
     async tick() {
       if (deps.platform !== 'linux') return;
@@ -453,6 +488,7 @@ export function createRunawayPatrol(overrides: Partial<RunawayPatrolDeps> = {}):
       const facts = await readFacts(nowMs);
       const classification = await classify(facts);
       report(classification.runaways, facts, nowMs);
+      await clearInherited(facts, nowMs);
       const host = deps.readHostCpu();
       latest = {
         sampledAt: new Date(nowMs).toISOString(),
@@ -484,6 +520,7 @@ export function createRunawayPatrol(overrides: Partial<RunawayPatrolDeps> = {}):
       rings.clear();
       meta.clear();
       warned.clear();
+      inherited = null;
       latest = null;
     },
   };
@@ -508,9 +545,9 @@ async function runDefaultTick(): Promise<void> {
 }
 
 /** Start the dashboard's runaway patrol (main process only). A no-op off Linux. */
-export function startRunawayPatrol(): void {
+export function startRunawayPatrol(deps: Partial<Pick<RunawayPatrolDeps, 'feedRows'>> = {}): void {
   if (process.platform !== 'linux' || patrolTimer) return;
-  defaultPatrol = createRunawayPatrol();
+  defaultPatrol = createRunawayPatrol(deps);
   void runDefaultTick();
   patrolTimer = setInterval(() => { void runDefaultTick(); }, RUNAWAY_PATROL_INTERVAL_MS);
   patrolTimer.unref?.();

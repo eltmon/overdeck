@@ -20,6 +20,7 @@
  * for 60 s.
  */
 import {
+  clearStaleActivity,
   emitActivityEntry,
   type EmitActivityOptions,
 } from '../../../lib/activity-logger.js';
@@ -44,8 +45,11 @@ const SUPERVISOR_PROBE_TIMEOUT_MS = 2_000;
 const SUPERVISOR_DOWN_ACTIVITY_ID = 'supervisor-unreachable';
 let supervisorUnitFailureEpisodeActive = false;
 let supervisorReachability: SupervisorReachabilityTracker = createSupervisorReachabilityTracker();
-/** A supervisor-down row is in the feed; the next answered probe clears it. */
-let supervisorDownAnnounced = false;
+/**
+ * A supervisor-down row is in the feed; the next answered probe clears it. Null after a start, when
+ * the dashboard before this one may have left a row (PAN-6848).
+ */
+let supervisorDownAnnounced: boolean | null = null;
 let cachedSupervisorUrl: string | null = null;
 
 /** Minimal conversation shape the announcer needs from the initiator's tmux session. */
@@ -156,6 +160,7 @@ export interface RestartAnnouncerDeps {
   writeStatus?: (status: RestartStatus) => Promise<void>;
   readSupervisorUnitFailed?: () => Promise<boolean>;
   emit?: (options: EmitActivityOptions) => void;
+  clearStale?: typeof clearStaleActivity;
   getLastAnnounced?: () => string | null;
   setLastAnnounced?: (ts: string) => void;
   now?: () => number;
@@ -192,12 +197,20 @@ async function probeSupervisorHealth(url: string): Promise<boolean> {
 /** PAN-5170: the darwin replacement for syncSupervisorUnitFailureStatus. */
 async function checkSupervisorReachable(deps: {
   emit: (options: EmitActivityOptions) => void;
+  clearStale: typeof clearStaleActivity;
   now: () => number;
   probe: () => Promise<boolean>;
   url: () => string;
 }): Promise<void> {
   const answered = await deps.probe().catch(() => false);
   const report = supervisorReachability.observe(answered, deps.now());
+  if (answered && supervisorDownAnnounced === null && await deps.clearStale({
+    id: SUPERVISOR_DOWN_ACTIVITY_ID,
+    source: 'supervisor',
+    level: 'info',
+    audience: 'diagnostic',
+    message: `The supervisor at ${deps.url()} answers.`,
+  })) supervisorDownAnnounced = false;
   if (answered && supervisorDownAnnounced) {
     supervisorDownAnnounced = false;
     deps.emit({
@@ -285,7 +298,7 @@ export async function announceNewRestart(deps: RestartAnnouncerDeps = {}): Promi
   } else {
     const url = deps.supervisorUrl ?? defaultSupervisorUrl;
     const probe = deps.probeSupervisor ?? (() => probeSupervisorHealth(url()));
-    await checkSupervisorReachable({ emit, now, probe, url });
+    await checkSupervisorReachable({ emit, clearStale: deps.clearStale ?? clearStaleActivity, now, probe, url });
   }
 
   const status = await readStatus();
@@ -354,5 +367,5 @@ export function stopRestartAnnouncer(): void {
   if (timer) clearTimeout(timer);
   timer = null;
   supervisorReachability = createSupervisorReachabilityTracker();
-  supervisorDownAnnounced = false;
+  supervisorDownAnnounced = null;
 }

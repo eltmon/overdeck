@@ -143,6 +143,16 @@ export async function emitActivityEntryDurable(options: EmitActivityOptions): Pr
 }
 
 /**
+ * PAN-6848: report a lasting condition as over when this process never saw it start, so a row left
+ * by the process before it leaves the feed. Call it on the first healthy check after a start, with
+ * the condition's id and the `diagnostic` audience: nothing may have been wrong. False when no
+ * event store took the row (it opens after the first checks); try again at the next check.
+ */
+export async function clearStaleActivity(options: EmitActivityOptions & { id: string }): Promise<boolean> {
+  return emitActivityEntryDurable(options).then(() => true, () => false);
+}
+
+/**
  * Append an arbitrary domain event through the process-local event store.
  *
  * The provider is shared with activity emission (it is set by

@@ -131,6 +131,36 @@ describe('disk alert service (PAN-5093)', () => {
     expect(fold.rows()).toHaveLength(1);
   });
 
+  it('clears a row left by the last run on the first healthy poll, once the store takes it (PAN-6848)', async () => {
+    const fold = createActivityFeedFold();
+    const apply = (payload: unknown) => fold.apply({ type: 'activity.entry', timestamp: new Date().toISOString(), payload });
+    apply({ id: `disk-alert:${PATH}`, source: 'dashboard', level: 'error', audience: 'feed', message: 'Disk critical' });
+    // The event store opens after the first poll, so the first try is refused.
+    const clearStale = vi.fn(async (payload: unknown) => { if (clearStale.mock.calls.length === 1) return false; apply(payload); return true; });
+
+    startDiskAlertService(makeDeps({ clearStale }));
+    await flush();
+    expect(fold.rows()).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(DISK_ALERT_POLL_MS);
+    expect(fold.rows()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(DISK_ALERT_POLL_MS);
+    expect(clearStale).toHaveBeenCalledTimes(2);
+    // Nothing recovered in this run, so no one is told that it did.
+    expect(clearStale).toHaveBeenLastCalledWith(expect.objectContaining({ audience: 'diagnostic' }));
+    expect(emit).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it('keeps the row when the disk is still low after the restart (PAN-6848)', async () => {
+    availableBytes = 1.5 * GIB;
+    const clearStale = vi.fn(async () => true);
+    startDiskAlertService(makeDeps({ clearStale }));
+    await flush();
+    await vi.advanceTimersByTimeAsync(DISK_ALERT_POLL_MS);
+    expect(clearStale).not.toHaveBeenCalled();
+    expect(emit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ audience: 'feed', level: 'error' }));
+  });
+
   it('pushes again with a different tag after a recovery and a new crossing', async () => {
     availableBytes = 4 * GIB;
     startDiskAlertService(makeDeps());

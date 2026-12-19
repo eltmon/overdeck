@@ -2526,6 +2526,10 @@ because groups depend on the time and the selected project:
   one id until it clears, and the clear re-emits that id as `timeline`. The memory and CPU
   governor share one row: its newest report replaces or clears the last one, whatever the id,
   because a Deacon restart forgets the episode.
+  The other producers also forget: on the first healthy check after a start they call
+  `clearStaleActivity` with the condition's id and the `diagnostic` audience (disk alert,
+  disk pressure, supervisor), and the runaway patrol reads the feed's rows once and clears
+  each process group that has exited (PAN-6848).
 
 An operation that retries by itself reports only its last failure, through
 `emitFinalFailure` (`src/lib/activity-logger.ts`), which also delivers from a CLI process.
