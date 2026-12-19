@@ -7,12 +7,19 @@
  * `document.referrer`, `location.search` or `window.name`, and adds no `message` listener.
  * D-8: `location.replace`, never `location.assign`, so Back from the dashboard does not land
  * on this page again to forward a second time.
+ *
+ * PAN-6723: the desktop choice hands `overdeck://open?…` to the browser, which passes it to the
+ * OS. The page stays on screen, so it shows a manual link and a way back to a dashboard address.
+ * Only a click on `#choose-desktop` or `#use-desktop` sets the choice.
  */
 import {
+  chooseDesktop,
+  DESKTOP_SAVED_TEXT,
   FORGOTTEN_TEXT,
   forgetOrigin,
   homeStatus,
   planOpen,
+  readDesktopChoice,
   readSavedOrigin,
   SAVED_TEXT,
   saveOrigin,
@@ -50,12 +57,27 @@ function wireOrigin(form: HTMLFormElement, input: HTMLInputElement, error: HTMLE
   })
 }
 
+/** Shows the desktop hand-off state and hands the `overdeck://` link to the browser. */
+function handToDesktop(status: HTMLElement, statusText: string, url: string): void {
+  const desktopSection = byId<HTMLElement>("desktop")
+  const desktopLink = byId<HTMLAnchorElement>("desktop-link")
+  status.textContent = statusText
+  desktopLink.href = url
+  desktopSection.hidden = false
+  location.replace(url)
+}
+
 function wireOpenPage(): void {
   const status = byId<HTMLElement>("status")
-  const plan = planOpen(location.hash, readSavedOrigin(store()))
+  const plan = planOpen(location.hash, readSavedOrigin(store()), readDesktopChoice(store()))
   status.textContent = plan.status
 
   if (plan.kind === "invalid") return
+
+  if (plan.kind === "desktop") {
+    handToDesktop(status, plan.status, plan.url)
+    return
+  }
 
   if (plan.kind === "forward") {
     const forwardSection = byId<HTMLElement>("forward")
@@ -81,6 +103,12 @@ function wireOpenPage(): void {
     saveOrigin(store(), origin)
     location.replace(dashboardOpenUrl(plan.params, origin))
   })
+
+  byId<HTMLButtonElement>("choose-desktop").addEventListener("click", () => {
+    chooseDesktop(store())
+    choose.hidden = true
+    handToDesktop(status, planOpen(location.hash, null, true).status, plan.desktopUrl)
+  })
 }
 
 function wireHomePage(): void {
@@ -92,15 +120,28 @@ function wireHomePage(): void {
   const saved = byId<HTMLElement>("saved")
 
   const existing = readSavedOrigin(store())
-  current.textContent = homeStatus(existing)
+  const desktop = readDesktopChoice(store())
+  current.textContent = homeStatus(existing, desktop)
   input.value = existing ?? DEFAULT_DASHBOARD_ORIGIN
-  forget.hidden = existing === null
+  forget.hidden = existing === null && !desktop
 
   wireOrigin(form, input, error, (origin) => {
     if (saveOrigin(store(), origin)) {
       saved.textContent = SAVED_TEXT(origin)
       saved.hidden = false
       current.textContent = homeStatus(origin)
+      forget.hidden = false
+    } else {
+      saved.textContent = STORAGE_BLOCKED_TEXT
+      saved.hidden = false
+    }
+  })
+
+  byId<HTMLButtonElement>("use-desktop").addEventListener("click", () => {
+    if (chooseDesktop(store())) {
+      saved.textContent = DESKTOP_SAVED_TEXT
+      saved.hidden = false
+      current.textContent = homeStatus(null, true)
       forget.hidden = false
     } else {
       saved.textContent = STORAGE_BLOCKED_TEXT
