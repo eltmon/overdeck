@@ -145,12 +145,14 @@ function candidateText(el: HTMLElement): string {
 /**
  * The rendered block inside `row` that is the item's own passage (PAN-6356
  * FR-8). Candidates are `p, li, h1–h6, blockquote, tr` elements, matching the
- * server's block grammar. The tick marker line still renders inside the
- * markdown (FR-10), so it is stripped from each candidate's text before
- * scoring — otherwise it would always win, since it repeats the item text
- * verbatim. On an exact score tie a descendant wins over its ancestor (an
- * `li` wins over a `p` it contains and vice versa only through overlap, so
- * only the first ancestor/descendant pair tie is resolved this way).
+ * server's block grammar. The conversation timeline hides marker lines in
+ * assistant messages since PAN-6814 (`stripFlywheelTickLines`); the
+ * `flywheel-tick:` strip in `candidateText` stays as a guard for a marker
+ * quoted elsewhere in a message, which would otherwise always win, since it
+ * repeats the item text verbatim. On an exact score tie a descendant wins
+ * over its ancestor (an `li` wins over a `p` it contains and vice versa only
+ * through overlap, so only the first ancestor/descendant pair tie is
+ * resolved this way).
  */
 export function findNeedsYouPassageElement(row: HTMLElement, itemText: string): HTMLElement | null {
   const candidates = Array.from(row.querySelectorAll<HTMLElement>(PASSAGE_CANDIDATE_SELECTOR));
