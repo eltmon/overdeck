@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6658",
   "created": "2026-12-19T00:05:23.316Z",
-  "updated": "2026-12-19T00:53:08.460Z",
+  "updated": "2026-12-19T00:53:42.572Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -222,7 +222,7 @@
     "cli-impact": {
       "status": "in_progress",
       "claimedBy": "agent-pan-6658",
-      "claimedAt": "2026-12-19T00:53:08.460Z"
+      "claimedAt": "2026-12-19T00:53:42.572Z"
     }
   }
 }
