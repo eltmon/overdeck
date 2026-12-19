@@ -9,7 +9,10 @@ const listIssueConversations = vi.hoisted(() => vi.fn());
 const isAlive = vi.hoisted(() => vi.fn());
 const resolveJsonlPath = vi.hoisted(() => vi.fn());
 vi.mock('../../../../src/lib/overdeck/conversations.js', () => ({ listIssueConversations }));
-vi.mock('../../../../src/lib/agents/liveness.js', () => ({ isAlive }));
+vi.mock('../../../../src/lib/agents/liveness.js', () => ({
+  isAlive,
+  isConfirmedDead: (verdict: { alive: boolean; reason?: string }) => !verdict.alive && verdict.reason !== 'runtime-indeterminate',
+}));
 vi.mock('../../../../src/lib/agents/transcript-resolver.js', () => ({ resolveJsonlPath }));
 
 import { appendPipelineEntry } from '../../../../src/lib/cloister/pipeline-journal.js';
@@ -201,6 +204,13 @@ describe('readPrOutsidePipeline', () => {
         expect(detail?.fix).toContain('Conversation idle-new is open there but idle');
         expect(detail?.fix).toContain('`git -C /home/me/hoff switch --detach`');
       }
+    });
+
+    it('names a conversation whose liveness probe is inconclusive (PAN-6829)', async () => {
+      listIssueConversations.mockReturnValue([row('unsure', '/home/me/hoff')]);
+      isAlive.mockResolvedValue({ alive: false, reason: 'runtime-indeterminate' });
+      resolveJsonlPath.mockResolvedValue(transcript('unsure', 45));
+      expect((await read())?.fix).toContain('Conversation unsure is open there but idle');
     });
 
     it('trusts the terminal backend when a long command keeps the transcript quiet', async () => {

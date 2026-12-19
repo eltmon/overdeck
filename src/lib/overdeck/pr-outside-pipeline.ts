@@ -141,7 +141,7 @@ export function pipelineWorkspacePath(
 async function liveWorktreeConversation(issueId: string, worktreePath: string): Promise<WorktreeConversation | null> {
   let idle: WorktreeConversation | null = null;
   try {
-    const [{ listIssueConversations }, { resolveJsonlPath }, { isAlive }] = await Promise.all([
+    const [{ listIssueConversations }, { resolveJsonlPath }, { isAlive, isConfirmedDead }] = await Promise.all([
       import('./conversations.js'),
       import('../agents/transcript-resolver.js'),
       import('../agents/liveness.js'),
@@ -154,10 +154,11 @@ async function liveWorktreeConversation(issueId: string, worktreePath: string): 
       const harness = conversation.harness ?? 'claude-code';
       const session = conversation.tmuxSession || `conv-${conversation.name}`;
       const verdict = await isAlive(session, { readHarness: () => harness });
-      if (!verdict.alive) continue;
+      // An inconclusive probe is not death: name the conversation rather than hide it.
+      if (isConfirmedDead(verdict)) continue;
       const transcript = await resolveJsonlPath(session, conversation.cwd);
       const writtenAt = transcript ? await stat(transcript).then((file) => file.mtimeMs, () => 0) : 0;
-      if (verdict.backendState === 'working' || Date.now() - writtenAt < CONVERSATION_IDLE_MS) {
+      if ((verdict.alive && verdict.backendState === 'working') || Date.now() - writtenAt < CONVERSATION_IDLE_MS) {
         return { name: conversation.name, working: true };
       }
       idle ??= { name: conversation.name, working: false };

@@ -3889,8 +3889,9 @@ conversation". A conversation that is open but idle keeps the attention and
 the commands, and the fix says to check that conversation first.
 
 On the Pipeline page, a review-lane row with an outside PR reads `PR OUTSIDE
-PIPELINE`; with no agent, the issue drawer's Conversation tab shows the fix
-(PAN-5934). A draft PR never qualifies for `pr-outside-pipeline`: widening it
+PIPELINE`; with no agent, the issue drawer's Conversation tab shows the fix,
+above the transcript when a linked conversation is idle or ended (PAN-5934,
+PAN-6829). A draft PR never qualifies for `pr-outside-pipeline`: widening it
 to drafts would push every draft into Needs you, and the fix text
 (`pan review request`) fails on a draft anyway. Instead a draft's row reads
 `DRAFT PR`, and the drawer tells the operator to mark it ready for review

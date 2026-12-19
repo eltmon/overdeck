@@ -231,13 +231,15 @@ interface LinkedConversationSessionProps {
   onToggleHideToolCalls: () => void;
   hideComposer: boolean;
   onChangeView?: ((view: 'conversation' | 'terminal') => void) | undefined;
+  /** The pick-up fix, when the PR waits for a review nobody requested (PAN-6829). */
+  notice: ReactNode;
 }
 
 /**
  * PAN-6824: a conversation linked to the issue. It renders the listed row, not
  * a synthesized one: its terminal session and transcript are not its name.
  */
-function LinkedConversationSession({ conversation, view, layout, viewToggle, toolsButton, picker, hideToolCalls, onToggleHideToolCalls, hideComposer, onChangeView }: LinkedConversationSessionProps) {
+function LinkedConversationSession({ conversation, view, layout, viewToggle, toolsButton, picker, hideToolCalls, onToggleHideToolCalls, hideComposer, onChangeView, notice }: LinkedConversationSessionProps) {
   const status = conversationStatus(conversation);
   const started = new Date(conversation.createdAt);
   const panel = (
@@ -256,6 +258,7 @@ function LinkedConversationSession({ conversation, view, layout, viewToggle, too
     return (
       <div data-testid={`drawer-tab-panel-${view}`} className="flex min-h-0 flex-1 flex-col gap-[10px]">
         <div className="flex shrink-0 items-center gap-[8px]">{viewToggle}{picker}{toolsButton}</div>
+        {notice}
         <div className="min-h-0 flex-1 overflow-hidden rounded-[var(--radius)] border border-border">{panel}</div>
       </div>
     );
@@ -290,6 +293,7 @@ function LinkedConversationSession({ conversation, view, layout, viewToggle, too
           </Fragment>
         ))}
       </div>
+      {notice && <div className="shrink-0 border-b border-border px-[20px] py-[10px]">{notice}</div>}
       <div data-section="SessionPanel" className="contents">
         <div className="min-h-0 flex-1 overflow-hidden">{panel}</div>
       </div>
@@ -400,6 +404,9 @@ export function DrawerAgentSession({ view, agents, conversations = NO_CONVERSATI
         onToggleHideToolCalls={toggleHideToolCalls}
         hideComposer={hideComposer}
         onChangeView={onChangeView}
+        notice={prNotice && derived?.prOutsidePipeline && !derived.prOutsidePipeline.workingConversation
+          ? <NoAgentPrNotice notice={prNotice} density="card" />
+          : null}
       />
     );
   }

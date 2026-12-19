@@ -152,6 +152,28 @@ describe('DrawerAgentSession with a linked conversation (PAN-6824)', () => {
     expect(screen.queryByTestId('drawer-start-surface')).not.toBeInTheDocument();
   });
 
+  it('shows the pick-up fix above an idle conversation, and not while one is working (PAN-6829)', () => {
+    const pr = { url: 'https://github.com/o/r/pull/7', number: 7, reviewState: 'review-requested', checks: 'green', mergeable: true } as const;
+    const seed = (prOutsidePipeline: NonNullable<DerivedIssueState['prOutsidePipeline']>) => useDashboardStore.setState({
+      derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'in-review', pr, prOutsidePipeline } },
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+    const tab = (
+      <DrawerAgentSession view="conversation" agents={[]} conversations={[older]} agentId={older.name}
+        onSelectAgent={vi.fn()} issueId="PAN-1" layout="conversation-header" />
+    );
+
+    seed({ prNumber: 7, fix: 'Run `pan review request PAN-1`.' });
+    const { unmount } = render(tab);
+    expect(screen.getByTestId('drawer-no-agent-pr-notice')).toHaveTextContent('pan review request PAN-1');
+    expect(screen.getByTestId('conversation-panel')).toHaveAttribute('data-conversation', older.name);
+    unmount();
+
+    seed({ prNumber: 7, fix: 'Let it finish.', workingConversation: older.name });
+    render(tab);
+    expect(screen.queryByTestId('drawer-no-agent-pr-notice')).not.toBeInTheDocument();
+    useDashboardStore.setState({ derivedIssueStateByIssueId: {} } as Parameters<typeof useDashboardStore.setState>[0]);
+  });
+
   it('opens the terminal of a live conversation and disables it for an ended one', () => {
     const props = { agents: [], onSelectAgent: vi.fn(), onChangeView: vi.fn(), layout: 'conversation-header' as const };
     const { rerender } = render(<DrawerAgentSession {...props} view="terminal" conversations={[working]} agentId={working.name} />);
