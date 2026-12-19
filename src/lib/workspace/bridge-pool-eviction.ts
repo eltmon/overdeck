@@ -25,10 +25,14 @@
  *   container states and live panes there. Once `down` has run for any
  *   candidate, no other candidate is tried.
  * - FR-12: `OVERDECK_DISABLE_STACK_EVICTION=1` turns it off host-wide.
+ * - FR-7: `composeUpRecoveringBridgePool` wraps the rebuild's `up`: on a pool
+ *   refusal it records the refusal, evicts one stack and retries `up` once.
  *
  * Never throws (NFR-2): every failure is a result value.
  */
 import { existsSync } from 'node:fs';
+
+import { Effect } from 'effect';
 
 import { emitActivityEntry } from '../activity-logger.js';
 import {
@@ -36,6 +40,11 @@ import {
   type PipelineJournalEntry,
   tryReadPipelineJournal,
 } from '../cloister/pipeline-journal.js';
+import {
+  EVICTION_SPENT_PHRASE,
+  isBridgePoolExhaustedError,
+  recordBridgePoolRefusal,
+} from '../docker-bridge-pool.js';
 import { listLiveAgentIds } from '../terminal-backends/inventory.js';
 import { type ComposeProjectNetworkRemoval, removeComposeProjectNetworks } from '../workspace-manager/docker.js';
 import { type DockerNetworkRow, listDockerNetworkRows } from './orphan-networks.js';
@@ -361,3 +370,48 @@ export async function evictIdleStackForBridgeNetwork(
   }
   return { kind: 'none', reason: 'all-skipped', detail: skipped.join('; ') };
 }
+
+/**
+ * PAN-6752 FR-7: run `up`; on a pool refusal record it, evict one stopped
+ * stack and run `up` once more. Other failures pass through unchanged. A
+ * failure after a stack was brought down carries `EVICTION_SPENT_PHRASE`, so
+ * the spawn gate counts it as a spent attempt.
+ */
+export const composeUpRecoveringBridgePool = (
+  input: {
+    up: Effect.Effect<void, Error>;
+    issueId: string;
+    composeProject: string;
+    onProgress: (message: string) => void;
+  },
+  deps: { record?: () => Promise<unknown>; evict?: typeof evictIdleStackForBridgeNetwork } = {},
+): Effect.Effect<void, Error> =>
+  input.up.pipe(Effect.catch((error: Error) => {
+    if (!isBridgePoolExhaustedError(error.message)) return Effect.fail(error);
+    return Effect.gen(function* () {
+      const record = deps.record ?? recordBridgePoolRefusal;
+      const evict = deps.evict ?? evictIdleStackForBridgeNetwork;
+      yield* Effect.promise(() => record().catch(() => null));
+      input.onProgress("Docker's bridge network pool is full; looking for a stopped workspace stack to bring down...");
+      const evicted = yield* Effect.promise(() => evict({
+        requesterIssueId: input.issueId.toUpperCase(),
+        requesterProject: input.composeProject,
+      }));
+      if (evicted.kind !== 'evicted') {
+        const why = `${evicted.reason}${evicted.detail ? `: ${evicted.detail}` : ''}`;
+        return yield* Effect.fail(new Error(
+          `${error.message}\nNo stopped workspace stack could be brought down to free a network (${why}).`,
+        ));
+      }
+      if (!evicted.networksFreed) {
+        const remaining = evicted.networksRemaining.join(', ') || 'unknown';
+        return yield* Effect.fail(new Error(
+          `${error.message}\n${EVICTION_SPENT_PHRASE} ${evicted.victim.issueId}, but its network ${remaining} remains.`,
+        ));
+      }
+      input.onProgress(`Brought down the stopped stack of ${evicted.victim.issueId} (volumes kept) to free a network; starting again...`);
+      return yield* input.up.pipe(Effect.mapError((retryError: Error) => new Error(
+        `${retryError.message}\n${EVICTION_SPENT_PHRASE} ${evicted.victim.issueId}, but Docker still refused the network.`,
+      )));
+    });
+  }));
