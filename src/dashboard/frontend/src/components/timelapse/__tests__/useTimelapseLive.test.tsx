@@ -5,10 +5,15 @@ import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const transport = vi.hoisted(() => {
-  const state = { listener: null as ((value: unknown) => void) | null, unsubscribe: vi.fn() }
+  const state = {
+    listener: null as ((value: unknown) => void) | null,
+    connect: null as ((client: unknown) => unknown) | null,
+    unsubscribe: vi.fn(),
+  }
   return {
     state,
-    subscribe: vi.fn((_connect: unknown, listener: (value: unknown) => void) => {
+    subscribe: vi.fn((connect: (client: unknown) => unknown, listener: (value: unknown) => void) => {
+      state.connect = connect
       state.listener = listener
       return state.unsubscribe
     }),
@@ -51,6 +56,17 @@ describe('useTimelapseLive', () => {
     transport.state.listener?.({ kind: 'append', headSha: 'h2', events, attributes })
     expect(controller.appendEvents).toHaveBeenCalledWith(events, attributes)
     expect(remember).toHaveBeenCalledWith({ events, attributes })
+  })
+
+  it('resubscribes after a reconnect from the last applied head', () => {
+    setup(WORKSPACE)
+    const subscribeLive = vi.fn(() => 'stream')
+    const client = { 'pan.subscribeTimelapseLive': subscribeLive }
+    transport.state.connect?.(client)
+    expect(subscribeLive).toHaveBeenLastCalledWith({ workspaceId: 'ws-1', fromSha: 'h1' })
+    transport.state.listener?.({ kind: 'append', headSha: 'h2', events: [], attributes: {} })
+    transport.state.connect?.(client)
+    expect(subscribeLive).toHaveBeenLastCalledWith({ workspaceId: 'ws-1', fromSha: 'h2' })
   })
 
   it('invalidates the timelapse query on a reset batch', () => {

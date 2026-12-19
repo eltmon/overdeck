@@ -4,7 +4,9 @@
  * data's head. An `append` batch goes straight into the mounted player and
  * is remembered so a remount (theme switch) re-applies it; a `reset` batch
  * invalidates the timelapse query, and the view remounts on the new data.
- * Project targets never subscribe. The client never polls for commits.
+ * The cursor follows each append's head, so a resubscribe after a socket
+ * reconnect starts after the commits already applied. Project targets never
+ * subscribe. The client never polls for commits.
  */
 import { WS_METHODS, type TimelapseLiveBatch } from '@overdeck/contracts'
 import type { Attributes, TimelapseController, TimelapseEvent } from '@overdeck/timelapse'
@@ -43,9 +45,11 @@ export function useTimelapseLive({ target, headSha, getController, remember }: T
   useEffect(() => {
     if (workspaceId === null || headSha === null) return
     const liveTarget: TimelapseTarget = { kind: 'workspace', workspaceId }
+    // The last head applied to the player; the transport re-runs connect on a reconnect.
+    let cursor = headSha
     return getTransport().subscribe(
       (client) =>
-        (client as PanRpcProtocolClient)[WS_METHODS.subscribeTimelapseLive]({ workspaceId, fromSha: headSha }) as unknown as Stream.Stream<
+        (client as PanRpcProtocolClient)[WS_METHODS.subscribeTimelapseLive]({ workspaceId, fromSha: cursor }) as unknown as Stream.Stream<
           TimelapseLiveBatch,
           Error
         >,
@@ -54,6 +58,7 @@ export function useTimelapseLive({ target, headSha, getController, remember }: T
           void queryClient.invalidateQueries({ queryKey: timelapseQueryKey(liveTarget) })
           return
         }
+        cursor = batch.headSha
         const append: LiveAppend = { events: [...batch.events] as TimelapseEvent[], attributes: batch.attributes as Attributes }
         handlers.current.getController()?.appendEvents(append.events, append.attributes)
         handlers.current.remember(append)
