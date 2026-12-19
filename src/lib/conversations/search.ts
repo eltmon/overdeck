@@ -34,9 +34,14 @@ import { getConversationsConfig } from '../config-yaml.js';
 import type { RuntimeConversationsConfig } from '../config-yaml.js';
 import { Effect } from 'effect';
 
-/** PAN-3771: each word of q as a quoted FTS5 term (implicit AND), so ids like PAN-3771 and stray punctuation never raise FTS5 syntax errors; '' when q has no words. */
+/**
+ * PAN-3771: each word of q as a quoted FTS5 term (implicit AND), so ids like PAN-3771 and stray
+ * punctuation never raise FTS5 syntax errors; '' when q has no words. PAN-6774: normalize to NFC
+ * and keep combining marks (\p{M}) so a query decomposed into base letter + accent (NFD) still
+ * matches a word stored precomposed, instead of splitting into separate unmatched terms.
+ */
 export function toSessionFtsQuery(q: string): string {
-  const terms = q.match(/[\p{L}\p{N}_-]+/gu) ?? [];
+  const terms = q.normalize('NFC').match(/[\p{L}\p{M}\p{N}_-]+/gu) ?? [];
   return terms.map((term) => `"${term.replaceAll('"', '""')}"`).join(' ');
 }
 
