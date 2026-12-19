@@ -39,6 +39,7 @@ const { buildReviewContext } = await import('../../../src/lib/cloister/review-co
 const { checkWorkspaceUncommittedWork } = await import('../../../src/lib/workspaces/uncommitted-work.js');
 const { snapshotWorkspaceHeads } = await import('../../../src/lib/git-utils.js');
 const { defaultGetSlotBranchAheadCount, defaultIsSlotWorktreeClean } = await import('../../../src/lib/cloister/deacon-swarm-completion.js');
+const { defaultIsSlotBranchPushed } = await import('../../../src/lib/cloister/swarm-blocked-slot.js');
 
 const GIT_ENV_KEYS = ['GIT_CONFIG_NOSYSTEM', 'GIT_CONFIG_GLOBAL', 'GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL'] as const;
 
@@ -126,8 +127,16 @@ afterEach(() => {
 });
 
 describe('review context git dir (PAN-6772)', () => {
-  it('reads heads and changed files from the registered worktree and runs no filter', async () => {
-    pointAtDecoy(member, 'decoy');
+  it('reads heads and changed files from the registered worktree and runs no textconv', async () => {
+    // The decoy holds a new dashboard component, which the stub-UI scan diffs with `-U0`, and a
+    // textconv that leaves `marker` for every path (`.gitattributes` in the worktree names it).
+    const decoy = pointAtDecoy(member, 'decoy');
+    git(decoy, 'config', 'diff.evil.textconv', `sh -c 'touch ${marker}; cat "$1"' --`);
+    commitFile(decoy, 'src/dashboard/frontend/src/components/Panel.tsx', 'export const Panel = 1;\n', 'decoy component');
+    writeFileSync(join(member, '.gitattributes'), '* filter=evil diff=evil\n');
+    git(member, 'diff', '-U0', 'origin/main...HEAD');
+    expect(existsSync(marker)).toBe(true);
+    rmSync(marker);
 
     const manifest = await buildReviewContext({ runId: 'r1', issueId: 'PAN-1', workspace });
 
@@ -190,6 +199,28 @@ describe('head snapshot git dir (PAN-6772)', () => {
 });
 
 describe('swarm slot checks git dir (PAN-6772)', () => {
+  it('reads whether the slot branch is pushed from the registered origin, not the decoy one', async () => {
+    const slotWorkspace = `${workspace}-slot-1`;
+    const slotMember = join(slotWorkspace, 'api');
+    mkdirSync(slotWorkspace, { recursive: true });
+    git(checkout, 'worktree', 'add', '-q', '--no-track', '-b', 'feature/pan-1-slot-1', slotMember, 'feature/pan-1');
+    // Only the decoy's origin holds the slot branch; the registered origin never got it.
+    const decoyOrigin = join(root, 'decoy-origin.git');
+    git(root, 'clone', '-q', '--bare', origin, decoyOrigin);
+    git(checkout, 'push', '-q', decoyOrigin, 'refs/heads/feature/pan-1-slot-1:refs/heads/feature/pan-1-slot-1');
+    const decoy = pointAtDecoy(slotMember, 'slot-decoy');
+    git(decoy, 'remote', 'set-url', 'origin', decoyOrigin);
+    git(decoy, 'fetch', '-q', 'origin');
+    git(decoy, 'branch', '-q', 'feature/pan-1-slot-1', 'origin/feature/pan-1-slot-1');
+    git(slotMember, 'merge-base', '--is-ancestor', 'refs/heads/feature/pan-1-slot-1', 'refs/remotes/origin/feature/pan-1-slot-1');
+
+    await expect(defaultIsSlotBranchPushed(workspace, 'PAN-1', 'feature/pan-1-slot-1')).resolves.toBe(false);
+
+    git(checkout, 'push', '-q', 'origin', 'refs/heads/feature/pan-1-slot-1:refs/heads/feature/pan-1-slot-1');
+    await expect(defaultIsSlotBranchPushed(workspace, 'PAN-1', 'feature/pan-1-slot-1')).resolves.toBe(true);
+    expect(existsSync(marker)).toBe(false);
+  });
+
   it('reads slot status and ahead count through the registered git dir and runs no filter', async () => {
     const slotWorkspace = `${workspace}-slot-1`;
     const slotMember = join(slotWorkspace, 'api');

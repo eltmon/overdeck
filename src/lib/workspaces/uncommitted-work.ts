@@ -36,8 +36,10 @@
  * the project's registered checkout records for it (`registeredWorktreeGitEnv`),
  * never through its own `.git` file, which an isolated agent can point at a
  * repository whose config runs a clean filter during `git status`. A checkout
- * that is no worktree of a registered checkout keeps the folder. The wrapper,
- * which the host initialises, runs plain git as `pan done` and planning do.
+ * that is no worktree of a registered checkout keeps the folder. A polyrepo
+ * wrapper still runs plain git: failing closed there would keep every polyrepo
+ * workspace. Its `.git` is trusted only once the host initialises the wrapper
+ * before any launch (PAN-6735); until then a planning agent could have made it.
  */
 import { execFile } from 'node:child_process';
 import type { Dirent } from 'node:fs';

@@ -176,14 +176,17 @@ per request — a stdio server serves one caller for its whole life.
   `checkWorkspaceUncommittedWork` settles every checkout's env with `registeredWorktreeGitEnv` (a worktree of any
   repository the project registers, which covers `.swarm` worktrees) before any git runs, passes it to `git
   status`, `findUnheldCommitWork` and the ignored-file listings, and answers `clean: false` for a checkout that
-  is none, so the reaper keeps the folder. A polyrepo wrapper there still runs plain git, as in planning
-  (PAN-6735). The swarm slot checks (`defaultIsSlotWorktreeClean`, `defaultGetSlotBranchAheadCount`,
+  is none, so the reaper keeps the folder. The swarm slot checks (`defaultIsSlotWorktreeClean`, `defaultGetSlotBranchAheadCount`,
   `defaultIsSlotBranchPushed`) and `archiveBlockedSwarmSlot` (fetch, push, `worktree repair`, branch, switch) use
   `workspaceRootGitEnv` per root; the moved root's env is resolved after `worktree repair`, and a slot path that
   is no `<workspace>-slot-<n>` reads not clean. `DiscoverArtifactInput.env` carries the env to `gh`/`glab` in
-  `discoverArtifact` and `findMergedArtifact`; the sast gate's PR lookup passes it. Residual: the UAT context
-  diff (`workspace-data.ts`) still runs git at the workspace path, and the sast gate's own git runs in the
-  verification gate, which already runs agent-edited files on the host (epic
+  `discoverArtifact` and `findMergedArtifact`; the sast gate's PR lookup passes it. Residual: the reaper still
+  runs plain git at a polyrepo wrapper (failing closed there would keep every polyrepo workspace), whose `.git` a
+  planning agent can create before the wrapper's `git init` at planning completion, until
+  [#6735](https://github.com/eltmon/overdeck/issues/6735) initialises the wrapper at workspace creation. The
+  review context's CodeRabbit lookup (`gh repo view`) and the UAT context diff (`workspace-data.ts`) still run
+  at the workspace path, which is the wrapper in a polyrepo. The sast gate's own git runs in the verification
+  gate, which already runs agent-edited files on the host (epic
   [#6004](https://github.com/eltmon/overdeck/issues/6004)).
 - **Host git never replaces a repository's config (PAN-6734).** Git writes `config` and `config.worktree` by
   renaming `config.lock` over them, and the shared `config` is one file for every worktree, so a host write from
