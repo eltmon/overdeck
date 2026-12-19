@@ -1,0 +1,407 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-19T13:58:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6814: Conversation view shows the raw flywheel-tick marker line in every Flywheel message",
+    "updated": "2026-12-19T14:01:56.142Z"
+  },
+  "plan": {
+    "id": "pan-6814",
+    "title": "Conversation view shows the raw flywheel-tick marker line in every Flywheel message",
+    "status": "proposed",
+    "uid": "74b787b2-8b86-4b8c-b1c2-1a832f17ceda",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-19T13:58:00Z",
+    "updated": "2026-12-19T14:01:56.142Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6814",
+        "label": "PAN-6814",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "conversation",
+      "flywheel"
+    ],
+    "narratives": {
+      "Problem": "Every Flywheel message ends with a machine-readable flywheel-tick: line that the conversation timeline renders as text, so the operator sees the same needs-you list as a run-on line about every 10 minutes.",
+      "Proposal": "Remove marker lines from an assistant message's text in AssistantMessageRow, before Markdown runs, through a small frontend helper. The desktop and the phone share that row. A message with no other text shows a muted tick note. The transcript and the server-side parser stay unchanged.",
+      "NonGoals": "- No change to the marker format, the pan-flywheel skill, the transcript or the server parser.\n- No change to user messages that contain a marker line, or to other ChatMarkdown callers.\n- No change to the Shared Sessions web viewer, the terminal view, bookmark excerpts or notifications.\n- No handling for a partly streamed prefix such as 'flywheel-ti'.\n- No chip or link in messages that have other text."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Hide the marker line and show no chip in normal messages.",
+        "rationale": "The issue says 'nothing, or at most a small muted chip'; nothing is the smaller option and removes the repeated noise the operator reported."
+      },
+      {
+        "summary": "Show a muted, unlinked 'tick 49 · watch' only when a message has no other text.",
+        "rationale": "153 of 5,483 real marker messages contain only the marker and would render as an empty row. The phone has no /flywheel page, so a link would not work there."
+      },
+      {
+        "summary": "Hide every line that starts with the marker prefix, not only the last line, and leave mid-line, backtick-quoted and fenced mentions visible.",
+        "rationale": "One real message had prose after the marker, and about 80 sampled mentions were ordinary prose that must stay readable."
+      },
+      {
+        "summary": "Also remove the marker from find-in-conversation text.",
+        "rationale": "Otherwise a search stops on a row that shows no match."
+      }
+    ],
+    "items": [
+      {
+        "id": "tick-line-helper",
+        "title": "Add a helper that removes flywheel-tick marker lines from message text",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T13:58:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6814",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/flywheelTickLine.ts",
+            "src/dashboard/frontend/src/lib/__tests__/flywheelTickLine.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/lib/__tests__/flywheelTickLine.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "flywheelTickLine.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Create src/dashboard/frontend/src/lib/flywheelTickLine.ts exporting stripFlywheelTickLines(text) and flywheelTickNote(text), both over one private line walker that matches /^\\s*flywheel-tick:/ outside fenced code blocks. Return the input string itself when it has no marker line; otherwise join the remaining lines and trimEnd(). Read tick and phase for the note only from the part before needs-you=. Add the test file to scripts/frontend-test-subset.txt in sorted position."
+        },
+        "items": [
+          {
+            "id": "tick-line-helper.ac1",
+            "title": "Given text whose last line starts with 'flywheel-tick:', with or without a blank line before it, stripFlywheelTickLines returns the preceding prose without that line.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tick-line-helper.ac2",
+            "title": "Given a marker line with prose after it, stripFlywheelTickLines returns the prose before and after the line.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tick-line-helper.ac3",
+            "title": "Given a mid-line mention, a marker line inside a fenced code block, or a line that starts with a backtick, stripFlywheelTickLines returns the text unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tick-line-helper.ac4",
+            "title": "flywheelTickNote returns 'tick 49 · watch' for a full marker line, 'tick 49' without a phase, 'Flywheel tick' without a number, and null for text with no marker line.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "assistant-row-hides-marker",
+        "title": "Hide marker lines in the assistant message row",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T13:58:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6814",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/messageRows.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/messageRows.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/chat/messagesTimeline/messageRows.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "messageRows.test.tsx passes with the new PAN-6814 cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In AssistantMessageRow compute visibleText = stripFlywheelTickLines(message.text) and pass it to TurnBody and to the assistant CitableText. When visibleText is blank, render the flywheelTickNote text in a muted span with data-testid flywheel-tick-note instead of TurnBody. Do not add useMemo. Do not mutate message."
+        },
+        "items": [
+          {
+            "id": "assistant-row-hides-marker.ac1",
+            "title": "Given a completed assistant message that ends in a marker line, AssistantMessageRow renders the prose and renders no 'flywheel-tick:' text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "assistant-row-hides-marker.ac2",
+            "title": "Given the same message while isStreaming is true and completedAt is unset, AssistantMessageRow renders no 'flywheel-tick:' text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "assistant-row-hides-marker.ac3",
+            "title": "Given a message that contains only the marker line for tick 49 in phase watch, AssistantMessageRow renders the muted text 'tick 49 · watch' and no link.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "assistant-row-hides-marker.ac4",
+            "title": "Given a verdict message that ends in a marker line, the verdict card still renders and the remaining text contains no 'flywheel-tick:'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "assistant-row-hides-marker.ac5",
+            "title": "Given a user message that contains a marker line, UserMessageRow still renders that line.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "search-skips-marker",
+        "title": "Exclude hidden marker lines from find-in-conversation",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T13:58:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6814",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/helpers.ts",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/__tests__/rowSearchText.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/chat/messagesTimeline/__tests__/rowSearchText.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "rowSearchText.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In getRowSearchText, return stripFlywheelTickLines(row.message.text) for assistant message rows and the raw text for every other message role. Add the new test file to scripts/frontend-test-subset.txt in sorted position."
+        },
+        "items": [
+          {
+            "id": "search-skips-marker.ac1",
+            "title": "Given an assistant message row that ends in a marker line, getRowSearchText returns the prose without the marker's needs-you text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "search-skips-marker.ac2",
+            "title": "Given a user message row that contains a marker line, getRowSearchText returns its text unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "real-markdown-row-test",
+        "title": "Prove the hidden marker and the needs-you jump with real Markdown",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T13:58:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6814",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/__tests__/flywheelTickRow.test.tsx",
+            "src/dashboard/frontend/src/lib/needsYouPassage.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/chat/messagesTimeline/__tests__/flywheelTickRow.test.tsx src/lib/__tests__/needsYouPassage.test.ts",
+            "npx vitest run tests/unit/lib/flywheel/tick-marker.test.ts",
+            "git diff --name-only origin/main...HEAD -- src/lib/flywheel src/dashboard/server packages/contracts tests/unit/lib/flywheel"
+          ],
+          "expected_outputs": [
+            "flywheelTickRow.test.tsx and needsYouPassage.test.ts pass",
+            "tick-marker.test.ts passes",
+            "the git diff command prints nothing"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-6",
+            "FR-7",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Add a test file that renders AssistantMessageRow with the real ChatMarkdown (copy the wsTransport mock and QueryClientProvider wrapper from ChatMarkdown.issue-links.test.tsx) and the PAN-3290 message from ChatMarkdown.test.tsx. Correct the comment above findNeedsYouPassageElement that says the marker still renders; change no code in needsYouPassage.ts. Add the new test file to scripts/frontend-test-subset.txt in sorted position. Do not mount ChatMarkdownSettingsProvider, so the row uses the synchronous ReactMarkdown path; PRD WI-4 gives the fallback."
+        },
+        "items": [
+          {
+            "id": "real-markdown-row-test.ac1",
+            "title": "Given the PAN-3290 message, whose marker sits directly under a paragraph, the rendered row's textContent contains the bookmarks paragraph and no 'flywheel-tick:'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "real-markdown-row-test.ac2",
+            "title": "Given that rendered row, findNeedsYouPassageElement returns the LI that starts with 'PAN-3290 has an empty leftover workspace'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "real-markdown-row-test.ac3",
+            "title": "The branch produces no diff under src/lib/flywheel, src/dashboard/server, packages/contracts or tests/unit/lib/flywheel, so the Flywheel page still renders the tick and its Needs-you rows from the same parser.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-marker-hidden",
+        "title": "Document that the conversation view hides the marker line",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T13:58:00Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6814",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/FLYWHEEL.md",
+            "features/flywheel.mdx",
+            "changelog.d/pan-6814.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Add the paragraph to the Tick marker contract section of docs/FLYWHEEL.md, one or two sentences after the marker example in features/flywheel.mdx, and a Fixed entry in changelog.d/pan-6814.md that follows changelog.d/README.md."
+        },
+        "items": [
+          {
+            "id": "docs-marker-hidden.ac1",
+            "title": "The 'Tick marker contract' section of docs/FLYWHEEL.md names stripFlywheelTickLines, says that a marker-only message renders 'tick <n> · <phase>', and says that the transcript preserves the line.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-marker-hidden.ac2",
+            "title": "features/flywheel.mdx says that the conversation view hides the marker line and that the Flywheel page renders the tick and its needs-you items.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-marker-hidden.ac3",
+            "title": "changelog.d/pan-6814.md contains one bullet under '#### Fixed' that links issue 6814, and npm run lint:docs exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "tick-line-helper",
+        "to": "assistant-row-hides-marker",
+        "type": "blocks"
+      },
+      {
+        "from": "tick-line-helper",
+        "to": "search-skips-marker",
+        "type": "blocks"
+      },
+      {
+        "from": "assistant-row-hides-marker",
+        "to": "real-markdown-row-test",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-19-PAN-6814-conversation-view-shows-the-raw-flywheel-tick-marker-line-in-every-flywheel-message.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
