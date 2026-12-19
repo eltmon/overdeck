@@ -36,7 +36,8 @@ vi.mock('../../../src/lib/merge-set.js', async (importOriginal) => {
 });
 
 // PAN-6850: no registered checkout here; the resolver has its own real-git tests.
-vi.mock('../../../src/lib/git/trusted-git-env.js', () => ({ workspaceRootGitEnv: async () => process.env }));
+const gitEnvMock = vi.hoisted(() => vi.fn(async (_issueId: string, _root: { repoKey: string }) => process.env));
+vi.mock('../../../src/lib/git/trusted-git-env.js', () => ({ workspaceRootGitEnv: gitEnvMock }));
 vi.mock('../../../src/lib/forge.js', () => ({
   getForgeAdapter: vi.fn(() => ({
     createReviewArtifact: createReviewArtifactMock,
@@ -144,6 +145,26 @@ describe('review-artifacts', () => {
       repos: expect.arrayContaining([
         expect.objectContaining({ repoKey: 'fe', artifactUrl: 'https://gitlab.example.com/merge_requests/7', artifactId: '7' }),
         expect.objectContaining({ repoKey: 'api', repoMerge: 'skipped', repoReview: 'skipped' }),
+      ]),
+    }));
+  });
+
+  it('stores the artifacts of the other repositories before it reports a refused one (PAN-6850)', async () => {
+    gitEnvMock.mockImplementation(async (_issueId, root) => {
+      if (root.repoKey === 'api') throw new Error('Refused to run git in api');
+      return process.env;
+    });
+    execMock
+      .mockResolvedValueOnce({ stdout: '', stderr: '' })
+      .mockRejectedValueOnce(Object.assign(new Error('diff'), { code: 1 }));
+    createReviewArtifactMock.mockResolvedValue({ forge: 'gitlab', created: true, url: 'https://gitlab.example.com/merge_requests/7', id: '7' });
+
+    await expect(createReviewArtifactsForIssue('MIN-632', workspacePath)).rejects.toThrow('Refused to run git in api');
+
+    expect(upsertMergeSetMock).toHaveBeenCalledWith(expect.objectContaining({
+      repos: expect.arrayContaining([
+        expect.objectContaining({ repoKey: 'fe', artifactUrl: 'https://gitlab.example.com/merge_requests/7' }),
+        expect.objectContaining({ repoKey: 'api', repoMerge: 'pending' }),
       ]),
     }));
   });

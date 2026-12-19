@@ -40,7 +40,7 @@ import type { RemoteWorkspaceMetadata } from '../../lib/remote/interface.js';
 import type { RemoteProvider } from '../../lib/remote/interface.js';
 import { applyGitRepoExecGuard } from '../../lib/git-repo-exec-guard.js';
 import { editGitConfig } from '../../lib/git/config-in-place.js';
-import { NESTED_LIST_MAX_BUFFER, nestedRepositoryExcludes } from '../../lib/git/nested-repositories.js';
+import { NESTED_LIST_MAX_BUFFER, nestedRepositoryExcludes, trackedDirectoryRepositories } from '../../lib/git/nested-repositories.js';
 import { workspaceRootGitEnv } from '../../lib/git/trusted-git-env.js';
 
 const execFileAsync = promisify(execFile);
@@ -281,7 +281,8 @@ export async function migrationGitEnv(issueId: string, localPath: string): Promi
 
 /**
  * Commit everything uncommitted at `localPath` except nested repositories, which `git add` would enter
- * (PAN-6845). `leftOut` counts those: the remote workspace does not get them.
+ * (PAN-6845). `leftOut` counts those, and the ones made inside a tracked folder, whose files are committed
+ * but whose history is not: the remote workspace does not get them.
  */
 export async function commitWipCheckpoint(
   localPath: string,
@@ -292,9 +293,10 @@ export async function commitWipCheckpoint(
     (await execFileAsync('git', args, { cwd: localPath, env, maxBuffer: NESTED_LIST_MAX_BUFFER })).stdout;
   const excludes = await nestedRepositoryExcludes(localPath, (args) => git(...args));
   await git('--no-literal-pathspecs', 'add', '-A', '--', '.', ...excludes);
-  if (!(await git('diff', '--cached', '--name-only')).trim()) return { committed: false, leftOut: excludes.length };
+  const leftOut = excludes.length + (await trackedDirectoryRepositories(localPath, (args) => git(...args))).length;
+  if ((await git('diff', '--cached', '--name-only', '-z')) === '') return { committed: false, leftOut };
   await git('commit', '-m', `chore: wip checkpoint before remote migration (${issueId.toLowerCase()})`);
-  return { committed: true, leftOut: excludes.length };
+  return { committed: true, leftOut };
 }
 
 /**

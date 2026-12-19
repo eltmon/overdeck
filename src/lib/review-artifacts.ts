@@ -113,13 +113,21 @@ export async function createReviewArtifactsForIssue(
   const body = await buildRichReviewArtifactBody(issueId, workspacePath);
   const title = formatReviewArtifactTitle(issueId, await readPlanIssueTitle(workspacePath));
   const artifacts: ReviewArtifactCreationResult['artifacts'] = [];
+  const refusals: unknown[] = [];
 
   for (const repo of mergeSet.repos) {
     const repoWorkspacePath = getRepoWorkspacePath(workspacePath, mergeSet, repo);
-    // PAN-6850: git and the forge CLI run through the registered git dir; a checkout that has none throws.
-    const env = existsSync(join(repoWorkspacePath, '.git'))
-      ? await workspaceRootGitEnv(issueId, { repoKey: repo.repoKey, dir: repoWorkspacePath })
-      : undefined;
+    // PAN-6850: git and the forge CLI run through the registered git dir. A checkout that has none
+    // fails the call, after the other repositories' artifacts are made and stored.
+    let env: NodeJS.ProcessEnv | undefined;
+    if (existsSync(join(repoWorkspacePath, '.git'))) {
+      try {
+        env = await workspaceRootGitEnv(issueId, { repoKey: repo.repoKey, dir: repoWorkspacePath });
+      } catch (error) {
+        refusals.push(error);
+        continue;
+      }
+    }
     const hasChanges = env !== undefined && await repoHasChanges(repoWorkspacePath, repo.targetBranch, env);
 
     if (!hasChanges) {
@@ -182,6 +190,7 @@ export async function createReviewArtifactsForIssue(
     updatedAt: new Date().toISOString(),
   };
   upsertMergeSet(mergeSet);
+  if (refusals.length > 0) throw refusals[0];
 
   return { mergeSet, artifacts };
 }
