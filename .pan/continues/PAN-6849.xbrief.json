@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6849",
   "created": "2026-12-19T19:56:49.317Z",
-  "updated": "2026-12-19T19:59:40.087Z",
+  "updated": "2026-12-19T20:02:22.716Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,22 @@
       "doneAt": "2026-12-19T19:59:31.863Z"
     },
     "hidden-chunk-cli-test": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6849",
-      "claimedAt": "2026-12-19T19:59:40.087Z"
+      "claimedAt": "2026-12-19T19:59:40.087Z",
+      "doneAt": "2026-12-19T20:02:22.715Z"
+    },
+    "hidden-chunk-cli-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T20:02:22.715Z"
+    },
+    "hidden-chunk-cli-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T20:02:22.715Z"
+    },
+    "hidden-chunk-cli-test.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T20:02:22.715Z"
     }
   }
 }
