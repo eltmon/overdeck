@@ -321,6 +321,48 @@ pan browser extension list                                 # --tab <tabId>, --js
 pan browser extension reload <id>                          # restarts it from its installed folder
 ```
 
+## pan pr wait
+
+Blocks until a pull request meets a condition. The dashboard does the waiting on GitHub webhooks, so the command never polls GitHub. It prints a line when the pull request changes and one final line.
+
+```bash
+pan pr wait 42 --until checks                 # a number: the repository of this checkout
+pan pr wait PAN-123 --until review            # an issue id: the PR of its feature branch
+pan pr wait https://github.com/o/r/pull/42 --until merged --timeout 2h --json
+```
+
+| `--until` | Exit 0 | Exit 1 |
+|---|---|---|
+| `checks` | all checks on the current head are green | a check failed, or the PR closed or merged before they were green |
+| `review` | approved | changes requested, or the PR closed |
+| `mergeable` | no conflict with the base | a conflict, or the PR closed |
+| `merged` | merged | closed without a merge |
+
+Flags: `--timeout <duration>` (`45s`, `30m`, `2h`; default `30m`, at most `6h`), `--json` (the final answer as one JSON line). A `checks` wait goes on when the PR gets a new head.
+
+## pan ci wait
+
+Blocks until CI finishes on one commit of a branch.
+
+```bash
+pan ci wait                                   # the default branch's newest CI commit
+pan ci wait main --commit 1a2b3c4 --timeout 30m
+pan ci wait --repo owner/repo --json
+```
+
+CI means the `ci.yml` workflow. Other workflows on the same commit, such as a quick guard, do not decide the result. In a repository without `ci.yml`, every GitHub Actions workflow on the commit must pass. A commit that starts no CI run (only `.pan/**` or `.overdeck/memory/**` changed) has no result to wait for.
+
+Both commands share these exit codes:
+
+| Exit | Meaning |
+|---|---|
+| 0 | The condition is met, or CI passed. |
+| 1 | It cannot be met without new work, or CI failed. |
+| 2 | `--timeout` passed. |
+| 3 | The dashboard is not running (or refused the request), and one direct read of GitHub decided nothing. |
+| 4 | A bad argument, or an unknown PR. |
+| 5 | `pan ci wait` only: a newer commit superseded this one before its CI finished. The output names the newer commit; wait on that one. |
+
 ## pan diagnose
 
 Collect a redacted diagnostic bundle and, with your consent, start Claude

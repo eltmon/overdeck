@@ -83,6 +83,9 @@ describe('isolatedAgentFence (PAN-5754)', () => {
       '/api/browser/agent/status', '/api/browser/agent/tabs', '/api/browser/agent/notes/t1', // its own browser
       '/api/self/workers', '/api/self/jobs/j1/wait', '/api/self/secret-requests/s1/wait', // its own namespace
       '/api/skills/packs/available',        // the skill-pack catalog (list_skill_packs)
+      // PAN-6698: PR and CI state, and the waits on it.
+      '/api/github/pull-requests/by-issue/PAN-1', '/api/github/pull-requests/eltmon/overdeck/42', '/api/github/pull-requests/eltmon/overdeck/42/wait',
+      '/api/github/ci/eltmon/overdeck', '/api/github/ci/eltmon/overdeck/wait',
       '/api/orders', '/api/orders/o1', '/api/orders/backlog-candidates', '/api/orders/o1/preview-brief', // order-book reads
     ]) {
       expect(isolatedAgentFence(work, 'GET', path, deps()), path).toBeNull();
@@ -122,7 +125,10 @@ describe('isolatedAgentFence (PAN-5754)', () => {
     const EXPECT_ALLOWED = (path: string): boolean =>
       EXPECT_EXACT.includes(path) || path.startsWith('/api/self/') || path.startsWith('/api/browser/agent/')
       // The four order-book reads, spelled out — not a blanket /api/orders/ prefix (PAN-6231).
-      || /^\/api\/orders(\/[^/]+(\/preview-brief)?)?$/.test(path);
+      || /^\/api\/orders(\/[^/]+(\/preview-brief)?)?$/.test(path)
+      // PAN-6698: PR by issue, and CI state and its wait. The PR-by-number routes take digits only, so
+      // the foreign id below is refused; the reverse test above covers them.
+      || ['/api/github/pull-requests/by-issue/foreign-1', '/api/github/ci/foreign-1/foreign-1', '/api/github/ci/foreign-1/foreign-1/wait'].includes(path);
     // A lane read is target-checked, so under a foreign id it is refused (not allowlisted): covered
     // by the else branch. The own-lane allow case is in the reverse test above.
     for (const row of ROUTE_SCOPES) {

@@ -1,0 +1,122 @@
+/** PAN-6698 WI-7: the PR and CI state routes over a fake source. */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { CiStateView, GitHubStateSource, PrStateView } from '../../services/github-wait/sources.js';
+import { GitHubStateUnavailable } from '../../services/github-wait/sources.js';
+import { handleCiState, handleCiWait, handlePrByIssue, handlePrState, handlePrWait, type GitHubStateRouteDeps } from '../github-state.js';
+
+const A = 'a'.repeat(40);
+const B = 'b'.repeat(40);
+const prView = (snapshot: Partial<PrStateView['snapshot']> = {}): PrStateView => ({
+  key: { host: 'github.com', repository: 'eltmon/overdeck', number: 42 }, headSha: A, version: 1, observedAt: '2026-12-19T17:00:00.000Z',
+  snapshot: { state: 'open', checks: 'pending', reviewState: 'none', mergeable: null, ...snapshot } as PrStateView['snapshot'],
+});
+const ciView = (overrides: Partial<CiStateView> = {}): CiStateView => ({
+  repository: 'eltmon/overdeck', branch: 'main', headSha: A, sha: A, suites: [{ name: 'CI', status: 'in_progress', conclusion: null, isCi: true }],
+  hasCiWorkflow: true, verdict: null, firstSeenAt: '2026-12-19T16:00:00.000Z', headFirstSeenAt: '2026-12-19T16:00:00.000Z', confirmed: true,
+  version: 1, observedAt: '2026-12-19T17:00:00.000Z', ...overrides,
+});
+
+function fakeSource() {
+  const listeners = new Set<() => void>();
+  const release = vi.fn();
+  const source = {
+    readPr: vi.fn<GitHubStateSource['readPr']>(async () => prView()),
+    readCi: vi.fn<GitHubStateSource['readCi']>(async () => ciView()),
+    findIssuePr: vi.fn<GitHubStateSource['findIssuePr']>(async () => prView().key),
+    holdInterest: vi.fn<GitHubStateSource['holdInterest']>(() => release),
+    onChange: (_key: string, listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
+  } satisfies GitHubStateSource;
+  return { source, release, listeners, change: () => listeners.forEach((listener) => listener()) };
+}
+
+let fake: ReturnType<typeof fakeSource>;
+let deps: GitHubStateRouteDeps;
+const PR = { owner: 'eltmon', repo: 'overdeck', number: '42' };
+const CI = { owner: 'eltmon', repo: 'overdeck' };
+const request = (params: Record<string, string>, query = '') => ({ params, query: new URLSearchParams(query) });
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  fake = fakeSource();
+  deps = { source: fake.source, isPeer: () => false, isIsolated: () => false, isRegistered: async () => false, defaultBranch: () => 'main' };
+});
+afterEach(() => { vi.useRealTimers(); });
+
+describe('PR and CI state routes (PAN-6698 WI-7)', () => {
+  it('a peer dashboard answers 503 on every route and reads nothing', async () => {
+    const peer = { ...deps, isPeer: () => true };
+    for (const handle of [handlePrState, handlePrWait, handleCiState, handleCiWait, handlePrByIssue]) {
+      await expect(handle(request(PR), peer)).resolves.toEqual({ status: 503, body: { error: 'reader-unavailable' } });
+    }
+    expect(fake.source.readPr).not.toHaveBeenCalled();
+    expect(fake.source.readCi).not.toHaveBeenCalled();
+  });
+
+  it('answers the state, 404 for what does not exist, and 503 when GitHub could not be read', async () => {
+    expect(await handlePrState(request(PR), deps)).toEqual({ status: 200, body: prView() });
+    expect(await handlePrByIssue(request({ issueId: 'PAN-7' }), deps)).toEqual({ status: 200, body: prView() });
+    expect(await handleCiState(request(CI, `sha=${A}`), deps)).toEqual({ status: 200, body: ciView() });
+    expect(fake.source.readCi).toHaveBeenLastCalledWith('eltmon/overdeck', 'main', A);
+
+    fake.source.readPr.mockResolvedValue(null);
+    fake.source.readCi.mockResolvedValue(null);
+    fake.source.findIssuePr.mockResolvedValue(null);
+    expect(await handlePrState(request(PR), deps)).toEqual({ status: 404, body: { error: 'unknown-pr' } });
+    expect(await handlePrWait(request(PR, 'until=checks'), deps)).toEqual({ status: 404, body: { error: 'unknown-pr' } });
+    expect(await handlePrByIssue(request({ issueId: 'PAN-7' }), deps)).toEqual({ status: 404, body: { error: 'no-pr' } });
+    expect((await handleCiState(request(CI), deps)).status).toBe(404);
+
+    fake.source.readPr.mockRejectedValue(new GitHubStateUnavailable('paused'));
+    expect((await handlePrState(request(PR), deps)).status).toBe(503);
+  });
+
+  it.each([
+    ['an unknown until', () => handlePrWait(request(PR, 'until=deployed'), deps)],
+    ['a missing until', () => handlePrWait(request(PR), deps)],
+    ['a timeout above one chunk', () => handlePrWait(request(PR, 'until=checks&timeoutMs=50001'), deps)],
+    ['a zero CI timeout', () => handleCiWait(request(CI, 'timeoutMs=0'), deps)],
+    ['a short sha', () => handleCiWait(request(CI, 'sha=abc123'), deps)],
+    ['a PR number that is not one', () => handlePrState(request({ ...PR, number: 'x' }), deps)],
+    ['a bad issue id', () => handlePrByIssue(request({ issueId: '../x' }), deps)],
+  ])('refuses %s with 400', async (_name, handle) => {
+    expect((await handle()).status).toBe(400);
+  });
+
+  it('a PR wait met mid-chunk answers done at once', async () => {
+    const waiting = handlePrWait(request(PR, 'until=checks'), deps);
+    await vi.advanceTimersByTimeAsync(10_000);
+    fake.source.readPr.mockResolvedValue(prView({ checks: 'green' }));
+    fake.change();
+    await expect(waiting).resolves.toEqual({ status: 200, body: { status: 'done', outcome: 'success', reason: 'checks-green', pr: prView({ checks: 'green' }) } });
+    expect(fake.listeners.size).toBe(0);
+  });
+
+  it('a wait answers pending at its timeout, and keeps waiting through a failed first read', async () => {
+    fake.source.readPr.mockRejectedValueOnce(new GitHubStateUnavailable('paused'));
+    const waiting = handlePrWait(request(PR, 'until=checks&timeoutMs=40000'), deps);
+    await vi.advanceTimersByTimeAsync(40_000);
+    await expect(waiting).resolves.toEqual({ status: 200, body: { status: 'pending', pr: prView() } });
+  });
+
+  it('a CI wait with no sha settles on the first head, holds its interest, and reports a newer head', async () => {
+    const waiting = handleCiWait(request(CI), deps);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fake.source.holdInterest).toHaveBeenCalledWith(`ci:eltmon/overdeck@main#${A}`);
+    fake.source.readCi.mockImplementation(async (_repo, _branch, sha) => ciView({
+      sha: sha!, headSha: B, headFirstSeenAt: '2026-12-19T16:30:00.000Z', suites: [{ name: 'CI', status: 'completed', conclusion: 'cancelled', isCi: true }],
+    }));
+    fake.change();
+    await expect(waiting).resolves.toMatchObject({ status: 200, body: { status: 'done', outcome: 'superseded', supersededBy: B, ci: { sha: A } } });
+    expect(fake.release).toHaveBeenCalledTimes(1);
+  });
+
+  it('an isolated agent is answered only for a registered project repository', async () => {
+    const isolated = { ...deps, isIsolated: () => true };
+    expect((await handlePrState(request(PR), isolated)).status).toBe(404);
+    expect((await handleCiState(request(CI), isolated)).status).toBe(404);
+    expect(fake.source.readPr).not.toHaveBeenCalled();
+    expect((await handlePrState(request(PR), { ...isolated, isRegistered: async () => true })).status).toBe(200);
+    expect((await handlePrState(request(PR, 'host=ghe.example.com'), { ...isolated, isRegistered: async () => true })).status).toBe(404);
+  });
+});

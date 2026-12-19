@@ -73,7 +73,8 @@ async function uncommittedLines(dir: string, gitEnv?: NodeJS.ProcessEnv): Promis
   // -uall: list untracked files individually instead of collapsing dirs, so
   // state-plane paths (.pan/review/ etc.) inside an untracked .pan/ dir are
   // still matched and filtered — a collapsed `?? .pan/` line is not.
-  const { stdout } = await execAsync('git status --porcelain -uall', { cwd: dir, ...(gitEnv ? { env: gitEnv } : {}) });
+  // PAN-6747: never enter a submodule, whose config the agent writes; a moved pointer still shows.
+  const { stdout } = await execAsync('git status --porcelain -uall --ignore-submodules=dirty', { cwd: dir, ...(gitEnv ? { env: gitEnv } : {}) });
   return dropSandboxMountPointLines(filterUncommittedPorcelainLines(stdout), dir, gitEnv);
 }
 

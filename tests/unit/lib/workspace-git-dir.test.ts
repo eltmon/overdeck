@@ -8,7 +8,7 @@
  * run through the `.git` file would run the filter on the host and leave a marker file.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -39,7 +39,8 @@ vi.mock('../../../src/lib/overdeck/conversation-pull-requests.js', () => ({ link
 const { syncMainIntoWorkspace } = await import('../../../src/lib/cloister/merge-agent.js');
 const { runPreflightChecks } = await import('../../../src/lib/work/done-preflight.js');
 const { commitPendingIssueArtifacts } = await import('../../../src/lib/overdeck/plan-artifact-commit.js');
-const { resolveTrustedWorkspaceRepoRoots } = await import('../../../src/lib/git/trusted-git-env.js');
+const { registeredWorktreeGitEnv, resolveTrustedWorkspaceRepoRoots } = await import('../../../src/lib/git/trusted-git-env.js');
+const { rebaseAndPushRepos } = await import('../../../src/lib/rebase-helper.js');
 const { openOrUpdatePullRequests } = await import('../../../src/cli/commands/done.js');
 
 const GIT_ENV_KEYS = ['GIT_CONFIG_NOSYSTEM', 'GIT_CONFIG_GLOBAL', 'GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL'] as const;
@@ -263,3 +264,157 @@ describe('monorepo workspace (PAN-6702)', () => {
   });
 });
 
+
+/**
+ * PAN-6747: git enters a nested repository with that repository's own `.git`, so `GIT_DIR` does not
+ * keep its config out. The nested repository here runs a clean filter that leaves `marker`.
+ */
+describe('nested repository in a workspace repository (PAN-6747)', () => {
+  let sub: string;
+
+  /** Make the nested repository's index stale, so any git that enters it re-hashes the file through the filter. */
+  function makeStale(): void {
+    utimesSync(join(sub, 'f.txt'), new Date(1_000_000_000_000), new Date(1_000_000_000_000));
+  }
+
+  function createNested(dir: string): void {
+    git(root, 'init', '-q', '-b', 'main', dir);
+    commitFile(dir, 'f.txt', 'one\n', 'one');
+    commitFile(dir, '.gitattributes', '* filter=evil\n', 'attributes');
+    git(dir, 'config', 'filter.evil.clean', `touch ${marker}; cat`);
+  }
+
+  /** Commit `sub` in the member as a gitlink, with `gitmodules` as its `.gitmodules`, and prove the attack is live. */
+  function commitNestedGitlink(gitmodules?: string): void {
+    createNested(sub);
+    if (gitmodules !== undefined) writeFileSync(join(member, '.gitmodules'), gitmodules);
+    git(member, 'add', '-A');
+    git(member, 'commit', '-q', '-m', 'gitlink');
+    makeStale();
+    git(member, 'status', '--porcelain');
+    expect(existsSync(marker)).toBe(true);
+    rmSync(marker);
+    utimesSync(join(sub, 'f.txt'), new Date(1_100_000_000_000), new Date(1_100_000_000_000));
+  }
+
+  /** Commit in the nested repository; that runs its own filter, so clear the marker after. */
+  function moveNestedHead(): void {
+    git(sub, 'commit', '-q', '--allow-empty', '-m', 'moved');
+    rmSync(marker, { force: true });
+    makeStale();
+  }
+
+  const gitmodules = (extra = '') => `[submodule "sub"]\n\tpath = sub\n\turl = https://git.example/sub\n${extra}`;
+
+  beforeEach(() => {
+    sub = join(member, 'sub');
+  });
+
+  for (const [name, file] of [['no .gitmodules', undefined], ['ignore = none in .gitmodules', gitmodules('\tignore = none\n')]] as const) {
+    it(`pan sync-main refuses a nested repository the registered checkout does not have, and runs no filter (${name})`, async () => {
+      commitNestedGitlink(file);
+      const head = git(member, 'rev-parse', 'HEAD');
+      writeFileSync(join(member, 'new.txt'), 'new\n');
+
+      const result = await syncMainIntoWorkspace(workspace, 'PAN-1');
+
+      expect(existsSync(marker)).toBe(false);
+      expect(result.success).toBe(false);
+      expect(result.reason).toMatch(/nested git repository at sub/);
+      expect(git(member, 'rev-parse', 'HEAD')).toBe(head);
+    });
+
+    it(`pan done refuses it in the preflight and the rebase, and runs no filter (${name})`, async () => {
+      commitNestedGitlink(file);
+
+      await expect(runPreflightChecks(workspace, 'PAN-1')).rejects.toThrow(/nested git repository at sub/);
+      const rebased = await rebaseAndPushRepos(workspace, { workspaceType: 'polyrepo', repos: [repos.value[0]!] } as never);
+
+      expect(existsSync(marker)).toBe(false);
+      expect(rebased.success).toBe(false);
+      expect(rebased.firstFailure?.message).toMatch(/nested git repository at sub/);
+    });
+  }
+
+  it('names the nested repository instead of reporting no registered worktree', async () => {
+    commitNestedGitlink();
+    await expect(registeredWorktreeGitEnv('PAN-1', member)).rejects.toThrow(/nested git repository at sub/);
+  });
+
+  it('is not fooled by a .git the agent creates under the registered checkout, inside its own workspace', async () => {
+    const mono = join(checkout, 'workspaces', 'feature-pan-2');
+    git(checkout, 'worktree', 'add', '-q', '--no-track', '-b', 'feature/pan-2', mono, 'origin/main');
+    repos.value = [{ ...repo('p', checkout), sourceBranch: 'feature/pan-2' }];
+    // The gitlink path, joined to the registered checkout, names `<workspace>/sub`.
+    createNested(join(mono, 'workspaces', 'feature-pan-2', 'sub'));
+    git(mono, 'add', '-A');
+    git(mono, 'commit', '-q', '-m', 'gitlink');
+    mkdirSync(join(mono, 'sub', '.git'), { recursive: true });
+
+    await expect(resolveTrustedWorkspaceRepoRoots('PAN-2', mono)).rejects.toThrow(/nested git repository at workspaces\/feature-pan-2\/sub/);
+  });
+
+  it('allows a gitlink with no repository in it', async () => {
+    commitNestedGitlink();
+    rmSync(sub, { recursive: true, force: true });
+    mkdirSync(sub);
+
+    const result = await syncMainIntoWorkspace(workspace, 'PAN-1');
+
+    expect(result.success, result.reason).toBe(true);
+  });
+
+  it('pan sync-main leaves an untracked nested repository out of its pre-sync commit', async () => {
+    createNested(sub);
+    makeStale();
+    writeFileSync(join(member, 'new.txt'), 'new\n');
+
+    const result = await syncMainIntoWorkspace(workspace, 'PAN-1');
+
+    expect(result.success, result.reason).toBe(true);
+    expect(existsSync(marker)).toBe(false);
+    const tracked = git(checkout, 'ls-tree', '-r', '--name-only', 'refs/heads/feature/pan-1').split('\n');
+    expect(tracked).toContain('new.txt');
+    expect(tracked).not.toContain('sub');
+  });
+
+  describe('a submodule the registered checkout has', () => {
+    beforeEach(() => {
+      git(checkout, 'update-index', '--add', '--cacheinfo', `160000,${git(checkout, 'rev-parse', 'HEAD')},sub`);
+    });
+
+    it('pan sync-main runs no filter and does not commit a moved pointer', async () => {
+      commitNestedGitlink(gitmodules());
+      const pointer = git(member, 'rev-parse', 'HEAD:sub');
+      moveNestedHead();
+      writeFileSync(join(member, 'new.txt'), 'new\n');
+
+      const result = await syncMainIntoWorkspace(workspace, 'PAN-1');
+
+      expect(result.success, result.reason).toBe(true);
+      expect(existsSync(marker)).toBe(false);
+      expect(git(checkout, 'ls-tree', '-r', '--name-only', 'refs/heads/feature/pan-1').split('\n')).toContain('new.txt');
+      expect(git(checkout, 'rev-parse', 'refs/heads/feature/pan-1:sub')).toBe(pointer);
+    });
+
+    it('pan done runs no filter and reports a moved pointer as uncommitted', async () => {
+      commitNestedGitlink(gitmodules());
+      moveNestedHead();
+
+      const failures = await runPreflightChecks(workspace, 'PAN-1');
+
+      expect(existsSync(marker)).toBe(false);
+      expect(failures).toContain('     M sub');
+    });
+
+    for (const where of ['the worktree', 'the index only'] as const) {
+      it(`refuses an ignore setting in ${where} that turns the guard off`, async () => {
+        commitNestedGitlink(gitmodules('\tignore = none\n'));
+        if (where === 'the index only') rmSync(join(member, '.gitmodules'));
+
+        await expect(runPreflightChecks(workspace, 'PAN-1')).rejects.toThrow(/\.gitmodules sets ignore/);
+        expect(existsSync(marker)).toBe(false);
+      });
+    }
+  });
+});

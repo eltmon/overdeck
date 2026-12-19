@@ -78,12 +78,16 @@ section is how they reach the loop. They bind every tick.
   state file and the report.
 - **Keep `main` green.** A red or unknown `main` is P0: every PR inherits the
   failing check.
-  > Main's CI verdict is the newest `CI` run on `main` that concluded `success` or
-  > `failure`: `gh run list --branch main --workflow CI --limit 20 --json headSha,status,conclusion --jq '[.[] | select(.conclusion == "success" or .conclusion == "failure")][0]'`.
-  > Queued, in-progress and `cancelled` runs are no verdict (a newer push cancels a
-  > superseded run), and bookkeeping commits (only `.pan/**` or
-  > `.overdeck/memory/**`) run no CI (PAN-4618), so the verdict's `headSha` is
-  > usually older than `origin/main` HEAD. That is expected, not "unknown".
+  > Main's CI verdict is `.github.mainCi` in `pan flywheel status --json`: the newest
+  > `CI` run on `main` that concluded `success` or `failure`. Queued, in-progress and
+  > `cancelled` runs are no verdict (a newer push cancels a superseded run), and
+  > bookkeeping commits (only `.pan/**` or `.overdeck/memory/**`) run no CI
+  > (PAN-4618), so the verdict's `headSha` is usually older than `origin/main` HEAD.
+  > That is expected, not "unknown". `main` is unknown only when `mainCi` is null or
+  > its `conclusion` is null.
+- **Never loop over `gh`.** GitHub state comes from `pan flywheel status --json`; to
+  block on a PR or on CI use `pan pr wait`, `pan ci wait`, `wait_pull_request` or
+  `wait_ci`.
 - **Fix at the root.** Read the code to the exact `file:line` before you file a
   substrate bug. An issue that restates an error message is a symptom log, not
   a diagnosis.
@@ -126,8 +130,8 @@ section is how they reach the loop. They bind every tick.
    loop is running binds that book. On every later tick, read it with
    `pan orders show <book-id> --project <key>` and work its lane items. Use the
    unqualified `pan orders list` and `pan orders show` only when no book is bound.
-4. List in-flight work: `gh pr list --search "is:open"` for this repo,
-   `pan status` for live sessions, and every issue with a workspace, branch,
+4. List in-flight work: `.inFlight` from `pan flywheel status --json` (each row
+   carries its `pr`), `pan status` for live sessions, and every issue with a workspace, branch,
    agent or PR (`GET /api/issues/resource-allocated` on the dashboard, the
    `pipeline-list` skill's view). This is the set Phase 1b drains.
 
@@ -140,11 +144,11 @@ Every tick, before picking anything new, walk every in-flight issue and ask
 | --- | --- | --- |
 | Planned but never started | planning finished, no work agent; `agent.start_blocked` in the agent's `lifecycle.log` | read the block reason; it is usually a substrate bug |
 | Agent dead or idle | `pan show <id> --health` says the session is not running, or no activity for a long time with work left (`no work agent record — …` is not a death: the issue is still planning, or was never started) | read the pane and transcript tail, then `pan resume` or `pan tell` |
-| PR conflicts with `main` | `gh pr view <pr> --json mergeable` is `CONFLICTING` | tell the work agent to merge `main`; `pan sync-main` stops at conflicts and does not resolve them |
+| PR conflicts with `main` | the row's `pr.mergeable` is `false` in `pan flywheel status --json` | tell the work agent to merge `main`; `pan sync-main` stops at conflicts and does not resolve them |
 | Review never reports | review requested, no verdict, no reviewer activity | `pan review restart <id>` |
 | Checks red | the PR's checks fail | if `main` is green, the PR broke it: tell the agent |
 | Merged, not closed out | PR merged, issue still open, issue NOT labeled `epic` | With `close_out.auto` on (the default), the Deacon closes a GitHub issue out on its own `close_out.auto_delay_minutes` after its deploy once every DoD row passes (after its merge for a project the dashboard does not serve, so that project may not be deployed yet); act only on one it left open (an activity entry names the missed row) or on a non-GitHub issue. Then `pan close <id>`; a close-out refused on the deploy row needs `pan reload` first. Never `pan close` an `epic` issue because a PR merged: an epic lands in slices, a merged PR is one slice, and the close-out gate refuses it until the operator accepts `--accept-merged`. Close-out archives the issue's Claude Code handoff conversations (the successors you created with `pan handoff`) once their turns ended (other harnesses are kept), and removes their clean, pushed worktrees. Archive one by hand with `pan conversations archive <name>`, for example a successor whose issue was closed out earlier; for a GitHub issue already labelled `closed-out`, re-running `pan close <id> --force` also cleans it |
-| Merged, not deployed (Overdeck) | the deployed build lacks the merge | `pan reload` once the newest CI run on `main` succeeded (deploy rule); it waits for the operator's restart approval, so say so in `needs-you` |
+| Merged, not deployed (Overdeck) | the deployed build lacks the merge | `pan reload` once CI passed on the merge commit (deploy rule); it waits for the operator's restart approval, so say so in `needs-you` |
 
 For every stall: form the root-cause hypothesis first (Doctrine), act once,
 and if the cause is in Overdeck itself, file it with the `substrate-improvement`
@@ -223,16 +227,23 @@ starts succeed again.
 
 ## Phase 4 — Watch to landing
 
-Poll the issue's derived state, not a stored one:
+Read the issue's derived state each tick, not a stored one. Its row in
+`.inFlight` of `pan flywheel status --json` carries `pr` (`number`, `url`,
+`reviewState`, `checks`, `mergeable`):
 
 | Signal | Source |
 |---|---|
 | Is work still running? | `pan status` / `pan show <id>` |
-| Is a PR open? | `gh pr view` for the feature branch |
+| Is a PR open? | the row has a `pr` |
 | Is it in review? | PR review requested, or a reviewer pane live |
-| Changes requested? | Latest PR review state is `CHANGES_REQUESTED` |
-| Ready to merge? | PR approved, checks green, `mergeable` true, and `pan rollout holds` lists no hold for the project |
-| Merged? | PR merged |
+| Changes requested? | `pr.reviewState` is `changes-requested` |
+| Ready to merge? | `pr.reviewState` is `approved`, `pr.checks` is `green`, `pr.mergeable` is true, and `pan rollout holds` lists no hold for the project |
+| Merged? | the row's `state` is `merged`, or the issue left `.inFlight` |
+
+To block on one PR instead of reading it again, run
+`pan pr wait <pr> --until checks|review|mergeable|merged`. Exit 0 means it got
+there, exit 1 means it cannot without new work (red checks, changes requested,
+a conflict, a closed PR), exit 2 means `--timeout` passed.
 
 A project with a release hold (a failed deployed release, PAN-6518): the loop
 merges none of its PRs; the operator clears the hold with
@@ -245,12 +256,13 @@ nudges this case; give it a chance before you do.
 
 Once a PR onto Overdeck's own `main` merges, apply the deploy rule, then run:
 
-> Deploy with `pan reload` only when the newest `CI` run on `main` succeeded:
-> `gh run list --branch main --workflow CI --limit 1 --json status,conclusion,headSha`
-> must show `status: completed` and `conclusion: success`. Queued or in progress:
-> wait for it. Cancelled: only an operator cancels the newest run, so ask; do not
-> deploy. Bookkeeping commits run no CI (PAN-4618), so this run's `headSha` may be
-> older than HEAD; the build is the same code.
+> Deploy with `pan reload` only when CI passed on the merge commit: run
+> `pan ci wait main --commit <merge sha> --timeout 30m` (or call `wait_ci`). Exit 0
+> means CI passed on that commit. Exit 1 means it failed: do not deploy. Exit 5
+> means a newer commit superseded it: wait on the newer head the command prints.
+> Exit 2 means CI is still running: wait again on a later tick. Exit 3 means the
+> dashboard could not be asked, so the result is unknown: do not deploy on it.
+> A bookkeeping commit runs no CI (PAN-4618), so pass the merge commit, not HEAD.
 
 ```bash
 pan reload

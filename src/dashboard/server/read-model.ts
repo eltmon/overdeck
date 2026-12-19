@@ -12,6 +12,7 @@
 import { Effect, Layer, Context } from 'effect';
 import type { DashboardSnapshot, DomainEvent, TurnDiffSummary } from '@overdeck/contracts';
 import {
+  type ProjectCiSnapshot,
   type ReadModelState,
   INITIAL_READ_MODEL_STATE,
   applyEvent as applyEventReducer,
@@ -250,6 +251,8 @@ export interface ReadModelServiceShape {
   readonly getBriefingSnapshot: Effect.Effect<BriefingSnapshot>;
   /** PAN-6439: detailed activity, newest-first, at most 200. */
   readonly getDetailedActivity: Effect.Effect<unknown[]>;
+  /** PAN-6698: one project's default-branch CI record from memory, or null. */
+  readonly getProjectCi: (projectKey: string) => ProjectCiSnapshot | null;
   /** Apply a domain event to the read model (called by event store on append). */
   readonly applyEvent: (event: DomainEvent) => void;
   /** Bootstrap the read model from existing lib module state. */
@@ -832,6 +835,7 @@ export const ReadModelServiceLive = Layer.effect(
       getAgentIssueLookup,
       getBriefingSnapshot,
       getDetailedActivity,
+      getProjectCi: (projectKey) => state.ciByProjectKey[projectKey] ?? null,
       applyEvent,
       bootstrap: Effect.void,
     };

@@ -17,9 +17,26 @@
  * swallowed, so its done marker is the only evidence), counts as reviewed. Single-repo issues record no reviewed heads (their
  * verdicts are on the PR), so their pre-sync commit is unchanged.
  */
+import { nestedRepositoryExcludes } from '../git/nested-repositories.js';
 import { resolveWorkspaceRepoRoots } from '../project-repos.js';
 import { ensureLegacyReviewImport } from './review-records-legacy-import.js';
 import { legacyReviewImportDone, listReviewRunRecords, newestDispatch, newestVerdictFor } from './review-run-records.js';
+import { runSyncGitCommand } from './sync-main-git.js';
+
+const LIST_TIMEOUT_MS = 30_000;
+const LIST_MAX_BUFFER = 256 * 1024 * 1024;
+
+/**
+ * PAN-6747: the shell-quoted pathspec of what the pre-sync commit may take: everything but nested
+ * repositories. `git add -A` enters one whatever the submodule settings say, and runs its filters.
+ * So a moved submodule pointer is never picked up, nor an untracked nested repository.
+ */
+export async function preSyncPathspec(repoDir: string, signal?: AbortSignal, gitEnv?: NodeJS.ProcessEnv): Promise<string> {
+  const excludes = await nestedRepositoryExcludes(repoDir, async (args) => (await runSyncGitCommand(`git ${args.join(' ')}`, {
+    cwd: repoDir, timeout: LIST_TIMEOUT_MS, maxBuffer: LIST_MAX_BUFFER, signal, env: gitEnv,
+  })).stdout);
+  return ['.', ...excludes].map((spec) => `'${spec.replace(/'/g, `'"'"'`)}'`).join(' ');
+}
 
 /** The workspace's polyrepo member repo directories whose pre-sync commit may take only review-free bookkeeping. */
 export async function reviewedRepoDirs(issueId: string, workspacePath: string): Promise<Set<string>> {

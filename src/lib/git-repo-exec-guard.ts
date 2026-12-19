@@ -8,13 +8,27 @@
  * every config file: `core.hooksPath=/dev/null` and `core.fsmonitor=false`. The dashboard applies
  * it to its own environment at boot, so every git child it starts inherits it.
  *
+ * PAN-6747: git also enters a repository nested in the workspace (a gitlink), whose config the agent
+ * writes. `SUBMODULE_GUARD_ENTRIES` keep `git status`, `git diff` and `git fetch` out of it. The
+ * value is `dirty`, not `all`: `all` would also hide a committed pointer change from every diff and
+ * log. An `ignore` setting in `.gitmodules` outranks the entry and `git add -A` does not read it, so
+ * `trustedGitEnv` also refuses such a repository (`git/nested-repositories.ts`).
+ *
  * Terminal panes must keep the repository's hooks (an agent's own commits run them in its
  * sandbox), so `withoutGitRepoExecGuard` removes exactly the entries the guard added;
  * `buildChildEnv` calls it for every pane environment.
  */
-export const GIT_REPO_EXEC_GUARD_ENTRIES: ReadonlyArray<readonly [key: string, value: string]> = [
+type GitConfigEntries = ReadonlyArray<readonly [key: string, value: string]>;
+
+export const SUBMODULE_GUARD_ENTRIES: GitConfigEntries = [
+  ['diff.ignoreSubmodules', 'dirty'],
+  ['submodule.recurse', 'false'],
+];
+
+export const GIT_REPO_EXEC_GUARD_ENTRIES: GitConfigEntries = [
   ['core.hooksPath', '/dev/null'],
   ['core.fsmonitor', 'false'],
+  ...SUBMODULE_GUARD_ENTRIES,
 ];
 
 /** Set while the guard is applied: the `GIT_CONFIG_COUNT` the environment had before it. */
@@ -25,15 +39,31 @@ function baseCount(env: NodeJS.ProcessEnv): number {
   return Number.isInteger(count) && count > 0 ? count : 0;
 }
 
-/** Add the guard's entries to `env` in place (once). */
-export function applyGitRepoExecGuard(env: NodeJS.ProcessEnv = process.env): void {
-  if (env[GIT_REPO_EXEC_GUARD_MARKER] !== undefined) return;
-  const base = baseCount(env);
-  GIT_REPO_EXEC_GUARD_ENTRIES.forEach(([key, value], offset) => {
+/** Write `entries` to `env` in place, after its first `base` config entries. */
+function setEntries(env: NodeJS.ProcessEnv, base: number, entries: GitConfigEntries): void {
+  entries.forEach(([key, value], offset) => {
     env[`GIT_CONFIG_KEY_${base + offset}`] = key;
     env[`GIT_CONFIG_VALUE_${base + offset}`] = value;
   });
-  env.GIT_CONFIG_COUNT = String(base + GIT_REPO_EXEC_GUARD_ENTRIES.length);
+  env.GIT_CONFIG_COUNT = String(base + entries.length);
+}
+
+/** A copy of `env` with `SUBMODULE_GUARD_ENTRIES` added, for a process the whole guard is not applied to. */
+export function withSubmoduleGuard(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const guarded = { ...env };
+  setEntries(guarded, baseCount(env), SUBMODULE_GUARD_ENTRIES);
+  return guarded;
+}
+
+/**
+ * Add the guard's entries to `env` in place (once). An environment inherited from an older Overdeck
+ * (a restart started by the running dashboard) can hold the marker with fewer entries; they are completed.
+ */
+export function applyGitRepoExecGuard(env: NodeJS.ProcessEnv = process.env): void {
+  const marker = env[GIT_REPO_EXEC_GUARD_MARKER];
+  const base = marker === undefined ? baseCount(env) : Number(marker);
+  if (marker !== undefined && baseCount(env) >= base + GIT_REPO_EXEC_GUARD_ENTRIES.length) return;
+  setEntries(env, base, GIT_REPO_EXEC_GUARD_ENTRIES);
   env[GIT_REPO_EXEC_GUARD_MARKER] = String(base);
 }
 

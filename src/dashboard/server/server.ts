@@ -78,6 +78,7 @@ import { selfWorkflowRouteLayer } from './routes/self-workflow.js'
 import { selfRequestsRouteLayer } from './routes/self-requests.js'
 import { botTasksRouteLayer } from './routes/bot-tasks.js'
 import { selfPullRequestsRouteLayer } from './routes/self-pull-requests.js'
+import { githubStateRouteLayer } from './routes/github-state.js'
 import { selfMemoryRouteLayer } from './routes/self-memory.js'
 import { agentRequestsRouteLayer } from './routes/agent-requests.js'
 import { lanesRouteLayer } from './routes/lanes.js'
@@ -515,6 +516,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   selfRequestsRouteLayer,
   botTasksRouteLayer,
   selfPullRequestsRouteLayer,
+  githubStateRouteLayer, // PAN-6698
   selfMemoryRouteLayer,
   agentRequestsRouteLayer,
   lanesRouteLayer,

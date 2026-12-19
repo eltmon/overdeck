@@ -10,6 +10,7 @@
 import { Schema } from "effect"
 
 import { DerivedPrState, IssueAttention, IssueState } from "./derived-issue-state"
+import { GitHubQuotaPause } from "./github-quota"
 
 /** The loop's phases, as the skill reports them in its tick marker. */
 export const TickMarkerPhase = Schema.Literals([
@@ -343,6 +344,28 @@ export const FlywheelHealth = Schema.Struct({
 })
 export type FlywheelHealth = typeof FlywheelHealth.Type
 
+/** PAN-6698 FR-22: what the loop needs to know about GitHub, so it never asks GitHub itself. */
+export const FlywheelGitHubStatus = Schema.Struct({
+  /** Active rate-limit pauses. */
+  pauses: Schema.Array(GitHubQuotaPause),
+  /** Callers held at their hourly share; empty until shares are enforced (PAN-6698 phase 5). */
+  throttles: Schema.Array(Schema.Unknown),
+  /**
+   * The default branch's newest CI result that concluded `success` or
+   * `failure`. With none yet, the CI head with a null `conclusion`; null when
+   * nothing is known (no GitHub repository, or no dashboard to ask).
+   */
+  mainCi: Schema.NullOr(
+    Schema.Struct({
+      headSha: Schema.String,
+      status: Schema.String,
+      conclusion: Schema.NullOr(Schema.String),
+      observedAt: Schema.String,
+    }),
+  ),
+})
+export type FlywheelGitHubStatus = typeof FlywheelGitHubStatus.Type
+
 export const FlywheelDerivedStatus = Schema.Struct({
   run: FlywheelRunState,
   conversation: Schema.NullOr(FlywheelConversationSummary),
@@ -360,6 +383,8 @@ export const FlywheelDerivedStatus = Schema.Struct({
    */
   inFlightSource: Schema.Literals(["tick", "census"]),
   orderBook: Schema.NullOr(FlywheelOrderBookSummary),
+  /** Absent from payloads older than PAN-6698. */
+  github: Schema.optional(FlywheelGitHubStatus),
   projectRoot: Schema.String,
   generatedAt: Schema.String,
   /** Added by the status route, never by `pan flywheel status` (PAN-5283 D7). */

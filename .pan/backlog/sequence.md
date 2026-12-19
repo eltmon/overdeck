@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-19T17:21:19.227338Z · model: claude-opus-5-5 · open: 792_
+_Last sequenced: 2026-12-19T17:51:03.560191Z · model: claude-opus-5-5 · open: 793_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -85,6 +85,7 @@ _Last sequenced: 2026-12-19T17:21:19.227338Z · model: claude-opus-5-5 · open: 
 | 27 | PAN-6623 | S | medium | ok |  |  | PAN-6621 excluded the left-column divider spec from CI; fix its geometry/pointer flakes over 40 runs and remove the exclusion marker. |
 | 28 | PAN-4217 | S | critical | ok |  |  | vbrief-ac gate reads AC statuses nothing writes; plans with nested ACs fail verification and pan done with no verb to clear it |
 | 28 | PAN-6747 | S | high | ok |  |  | Nested repo committed as a gitlink still runs agent-written git filters on host git status/add; follow-up gap to #6702. |
+| 29 | PAN-6845 | M | high | ok |  | PAN-6747 | Snapshots, vault WIP capture and lane parking run git add -A into a nested repo, so agent-written git filters still run on the host. |
 | 30 | PAN-4708 | M | high | needs-refinement |  |  | docs.json nav is a hot file: concurrent docs PRs conflict, each costing a merge-main and re-review. Pick a fix option first. |
 | 30 | PAN-6124 | M | high | ok |  |  | Low-severity browser-stream follow-ups after PAN-6038: prompt focus, unbounded input, viewer caps. Item 6 must land before P6 agent access. |
 | 30 | PAN-6288 | M | high | ok |  |  | Grouped low-severity hardening: side-effecting GET, usage fan-out as operator, guard path normalising, viewer cookie SameSite. |
@@ -1127,10 +1128,10 @@ PAN-6702 closed (merged #6749), so this isolation follow-up is no longer blocked
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-19T17:21:19.227338Z",
+  "generatedAt": "2026-12-19T17:51:03.560191Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 792,
+  "openCount": 793,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -2171,6 +2172,21 @@ PAN-6702 closed (merged #6749), so this isolation follow-up is no longer blocked
       "dependsOn": [],
       "why": "Nested repo committed as a gitlink still runs agent-written git filters on host git status/add; follow-up gap to #6702.",
       "rationale": "PAN-6702 closed (merged #6749), so this isolation follow-up is no longer blocked; rank held beside its sibling splits.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6845",
+      "rank": 29,
+      "size": "M",
+      "importance": "high",
+      "score": 57,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6747"
+      ],
+      "why": "Snapshots, vault WIP capture and lane parking run git add -A into a nested repo, so agent-written git filters still run on the host.",
+      "rationale": "New isolation follow-up split from PAN-6747, ranked directly after it: the same agent-written filter still runs on the host through the conversation snapshot, vault and lane callers. Its fix reuses the nestedRepositoryExcludes helper that PR #6846 adds, so it waits for that merge.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12367,6 +12383,13 @@ PAN-6702 closed (merged #6749), so this isolation follow-up is no longer blocked
       "from": "PAN-6698",
       "to": "PAN-6839",
       "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6747",
+      "to": "PAN-6845",
+      "type": "unblocks",
       "source": "github-ref",
       "confidence": 1
     },
