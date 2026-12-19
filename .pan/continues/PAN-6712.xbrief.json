@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6712",
   "created": "2026-12-19T00:11:41.668Z",
-  "updated": "2026-12-19T02:32:18.669Z",
+  "updated": "2026-12-19T02:32:49.593Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -70,7 +70,9 @@
       "doneAt": "2026-12-19T02:32:18.668Z"
     },
     "docs": {
-      "status": "pending"
+      "status": "pending",
+      "claimedBy": "agent-pan-6712",
+      "claimedAt": "2026-12-19T02:32:49.593Z"
     },
     "gen-foundation.ac1": {
       "status": "completed",
