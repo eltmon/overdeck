@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6799",
   "created": "2026-12-19T09:54:58.761Z",
-  "updated": "2026-12-19T09:59:54.271Z",
+  "updated": "2026-12-19T09:59:58.119Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "skill-failed-push-branch.ac4": {
       "status": "completed",
       "doneAt": "2026-12-19T09:59:54.271Z"
+    },
+    "docs-stop-after-push-attempt": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6799",
+      "claimedAt": "2026-12-19T09:59:58.119Z"
     }
   }
 }
