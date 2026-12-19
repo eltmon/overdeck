@@ -13,10 +13,10 @@
  *     committed on the target branch: auto-resolved to the target's copy.
  *   - Any other conflicts: abort rebase, surface error, agent resolves manually.
  *
- * PAN-5754: `pan done` runs outside the agent's sandbox, and the workspace's rebase state is
- * agent-writable. It therefore refuses to start while any rebase is in progress, and it runs
- * `rebase --continue` only on the rebase this same call started: the state must name the onto and
- * original head it began with, and its todo may hold nothing but `pick` lines.
+ * PAN-5754, PAN-6855: `pan done` runs outside the agent's sandbox, and the workspace is
+ * agent-writable. So the rebase, its conflict resolution and the merge fallback run on commit ids in
+ * a private tree (`private-worktree.ts`) no agent can write, and the workspace then moves to the
+ * result. It refuses to start while a rebase is in progress in the workspace: HEAD sits mid-rebase.
  *
  * PAN-6692: the workspace's `.git` file is agent-writable too: in a polyrepo workspace the agent
  * can rename its repository directory and leave a new `.git` there naming a git dir of its own,
@@ -29,10 +29,11 @@
 
 import { exec, execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { readFile, stat } from 'node:fs/promises';
+import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { MergeSet } from './merge-set.js';
+import { mergeInPrivateWorktree, moveWorkspace, readHead, withPrivateWorktree, type PrivateWorktree } from './git/private-worktree.js';
 import { trustedGitEnv } from './git/trusted-git-env.js';
 
 const execAsync = promisify(exec);
@@ -109,168 +110,94 @@ async function rebaseOneRepo(
   targetBranch: string,
   repoKey: string
 ): Promise<RebaseResult> {
-  // PAN-5754: never act on rebase state this call did not create (HEAD sits mid-rebase too).
+  const workspace = { dir: repoPath, env: gitEnv };
+  let head: string;
   try {
-    if ((await rebaseStateDirs(repoPath, gitEnv)).length > 0) return { repoKey, outcome: 'error', message: REBASE_IN_PROGRESS };
+    // PAN-5754: never act on rebase state this call did not create (HEAD sits mid-rebase too).
+    if (await rebaseInProgress(repoPath, gitEnv)) return { repoKey, outcome: 'error', message: REBASE_IN_PROGRESS };
+    head = await readHead(workspace);
   } catch (err: any) {
     return { repoKey, outcome: 'error', message: `Failed to read rebase state: ${err.message?.trim() || err.message}` };
   }
   try {
-    await execAsync(`git fetch origin ${targetBranch}`, {
-      cwd: repoPath,
-      encoding: 'utf-8',
-      timeout: 60000,
-      env: gitEnv,
+    return await withPrivateWorktree(workspace, head, async (tree) => {
+      const git = (args: string[], timeout = 10000) => execFileAsync('git', args, { cwd: tree.dir, encoding: 'utf-8', timeout, env: tree.env });
+      let target: string;
+      try {
+        target = await tree.fetch(targetBranch);
+      } catch (err: any) {
+        return { repoKey, outcome: 'error', message: `Failed to fetch origin/${targetBranch}: ${err.message?.trim() || err.message}` };
+      }
+
+      if (await isAncestor(git, target, head)) {
+        // A new branch has no remote ref yet; the plain push below creates it.
+        const remoteHead = await tree.fetch(sourceBranch).catch(() => '');
+        if (head === remoteHead) return { repoKey, outcome: 'already-current' };
+        const lease: string[] = [];
+        if (remoteHead) {
+          try {
+            if (!await isAncestor(git, remoteHead, head)) lease.push(`--force-with-lease=refs/heads/${sourceBranch}:${remoteHead}`);
+          } catch (err) {
+            return { repoKey, outcome: 'error', message: `Failed to compare feature history: ${err instanceof Error ? err.message : String(err)}` };
+          }
+        }
+        try {
+          await git(['push', ...lease, 'origin', `${head}:refs/heads/${sourceBranch}`], 60000);
+          return { repoKey, outcome: 'already-current' };
+        } catch (err: any) {
+          return { repoKey, outcome: 'error', message: `Push failed: ${err.message?.trim() || err.message}` };
+        }
+      }
+
+      await tree.checkout();
+      const failure = await rebaseTree(tree, target, sourceBranch, targetBranch);
+      if (failure) return { repoKey, ...failure };
+      const rebased = await readHead(tree);
+      await moveWorkspace(workspace, head, rebased);
+      try {
+        await git(['push', '--force-with-lease', 'origin', `${rebased}:refs/heads/${sourceBranch}`], 60000);
+      } catch (err: any) {
+        return { repoKey, outcome: 'error', message: `Push failed: ${err.message?.trim() || err.message}` };
+      }
+      return { repoKey, outcome: 'rebased' };
     });
   } catch (err: any) {
-    return { repoKey, outcome: 'error', message: `Failed to fetch origin/${targetBranch}: ${err.message?.trim() || err.message}` };
+    return { repoKey, outcome: 'error', message: `Rebase failed: ${err.message?.trim() || err.message}` };
   }
+}
 
-  // Is the branch already rebased onto target?
-  let alreadyRebased = false;
+/** Whether `ancestor` is an ancestor of (or is) `of`; throws when git cannot tell. */
+async function isAncestor(git: (args: string[]) => Promise<unknown>, ancestor: string, of: string): Promise<boolean> {
   try {
-    const { stdout: mergeBase } = await execAsync(
-      `git merge-base HEAD origin/${targetBranch}`,
-      { cwd: repoPath, encoding: 'utf-8', timeout: 10000, env: gitEnv }
-    );
-    const { stdout: targetHead } = await execAsync(
-      `git rev-parse origin/${targetBranch}`,
-      { cwd: repoPath, encoding: 'utf-8', timeout: 10000, env: gitEnv }
-    );
-    alreadyRebased = mergeBase.trim() === targetHead.trim();
-  } catch {
-    // If the check fails we just run the rebase.
+    await git(['merge-base', '--is-ancestor', ancestor, of]);
+    return true;
+  } catch (err) {
+    if ((err as { code?: number | string }).code === 1) return false;
+    throw err;
   }
+}
 
-  if (alreadyRebased) {
-    let remoteHead = '';
-    try {
-      await execAsync(`git fetch origin ${sourceBranch}`, {
-        cwd: repoPath,
-        encoding: 'utf-8',
-        timeout: 60000,
-        env: gitEnv,
-      });
-      const { stdout } = await execAsync(
-        `git rev-parse origin/${sourceBranch}`,
-        { cwd: repoPath, encoding: 'utf-8', timeout: 10000, env: gitEnv },
-      );
-      remoteHead = stdout;
-    } catch {
-      // A new branch has no remote ref yet; the plain push below creates it.
-    }
-
-    const { stdout: localHead } = await execAsync(
-      'git rev-parse HEAD',
-      { cwd: repoPath, encoding: 'utf-8', timeout: 10000, env: gitEnv },
-    );
-    if (localHead.trim() === remoteHead.trim()) {
-      return { repoKey, outcome: 'already-current' };
-    }
-
-    let pushMode = '';
-    if (remoteHead.trim()) {
-      try {
-        await execAsync(
-          `git merge-base --is-ancestor ${remoteHead.trim()} ${localHead.trim()}`,
-          { cwd: repoPath, encoding: 'utf-8', timeout: 10000, env: gitEnv },
-        );
-      } catch (err) {
-        const code = (err as { code?: number | string }).code;
-        if (code !== 1 && code !== '1') {
-          const message = err instanceof Error ? err.message : String(err);
-          return { repoKey, outcome: 'error', message: `Failed to compare feature history: ${message}` };
-        }
-        pushMode = ` --force-with-lease=refs/heads/${sourceBranch}:${remoteHead.trim()}`;
-      }
-    }
-
-    try {
-      await execAsync(
-        `git push${pushMode} origin HEAD:refs/heads/${sourceBranch}`,
-        { cwd: repoPath, encoding: 'utf-8', timeout: 60000, env: gitEnv },
-      );
-      return { repoKey, outcome: 'already-current' };
-    } catch (err: any) {
-      return { repoKey, outcome: 'error', message: `Push failed: ${err.message?.trim() || err.message}` };
-    }
-  }
-
-  if (!alreadyRebased) {
-    let started: StartedRebase;
-    try {
-      started = {
-        onto: (await execFileAsync('git', ['rev-parse', `origin/${targetBranch}`], { cwd: repoPath, encoding: 'utf-8', timeout: 10000, env: gitEnv })).stdout.trim(),
-        origHead: (await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: repoPath, encoding: 'utf-8', timeout: 10000, env: gitEnv })).stdout.trim(),
-      };
-    } catch (err: any) {
-      return { repoKey, outcome: 'error', message: `Failed to read rebase state: ${err.message?.trim() || err.message}` };
-    }
-    try {
-      await execAsync(`git rebase origin/${targetBranch}`, {
-        cwd: repoPath,
-        encoding: 'utf-8',
-        timeout: 120000,
-        env: { ...gitEnv, GIT_EDITOR: 'true', OVERDECK_PAN_GIT_OP: '1' },
-      });
-    } catch (rebaseErr: any) {
-      const resolution = await tryResolvePlanningConflicts(repoPath, gitEnv, started);
-      if (resolution.refused) {
-        await execAsync('git rebase --abort', { cwd: repoPath, env: { ...gitEnv, OVERDECK_PAN_GIT_OP: '1' } }).catch(() => {});
-        return { repoKey, outcome: 'error', message: resolution.refused };
-      }
-
-      if (!resolution.resolved) {
-        await execAsync('git rebase --abort', {
-          cwd: repoPath,
-          env: { ...gitEnv, OVERDECK_PAN_GIT_OP: '1' },
-        }).catch(() => {});
-
-        // Fallback: try merge instead of rebase for non-planning conflicts.
-        // Rebasing large branches (many commits) across file conflicts is painful;
-        // a single merge commit is acceptable and far safer.
-        if (resolution.remainingConflicts.length > 0) {
-          try {
-            await execAsync(`git merge origin/${targetBranch}`, {
-              cwd: repoPath,
-              encoding: 'utf-8',
-              timeout: 120000,
-              env: { ...gitEnv, OVERDECK_PAN_GIT_OP: '1' },
-            });
-            // Merge succeeded — continue to push below.
-            alreadyRebased = false; // mark as needing push
-          } catch (mergeErr: any) {
-            await execAsync('git merge --abort', { cwd: repoPath, env: gitEnv }).catch(() => {});
-            return {
-              repoKey,
-              outcome: 'conflict',
-              message: `Merge conflicts: ${resolution.remainingConflicts.join(', ')}`,
-              conflictFiles: resolution.remainingConflicts,
-            };
-          }
-        } else {
-          return {
-            repoKey,
-            outcome: 'error',
-            message: `Rebase failed: ${rebaseErr.message?.trim() || rebaseErr.message}`,
-          };
-        }
-      }
-    }
-  }
-
-  // Push — always, even if already rebased. The agent may have new local commits
-  // that were never pushed.
+/** Rebase the private tree's HEAD onto `target`, or merge `target` when a rebase conflicts. Null when done. */
+async function rebaseTree(tree: PrivateWorktree, target: string, sourceBranch: string, targetBranch: string): Promise<Pick<RebaseResult, 'outcome' | 'message' | 'conflictFiles'> | null> {
+  const options = { cwd: tree.dir, encoding: 'utf-8' as const, timeout: 120000, env: { ...tree.env, GIT_EDITOR: 'true' } };
   try {
-    await execAsync(
-      `git push --force-with-lease origin HEAD:refs/heads/${sourceBranch}`,
-      { cwd: repoPath, encoding: 'utf-8', timeout: 60000, env: gitEnv }
-    );
-  } catch (err: any) {
-    return { repoKey, outcome: 'error', message: `Push failed: ${err.message?.trim() || err.message}` };
+    await execFileAsync('git', ['rebase', target], options);
+    return null;
+  } catch (rebaseErr: any) {
+    const resolution = await tryResolvePlanningConflicts(tree.dir, tree.env);
+    if (resolution.resolved) return null;
+    await execFileAsync('git', ['rebase', '--abort'], options).catch(() => {});
+    if (resolution.remainingConflicts.length === 0) {
+      return { outcome: 'error', message: `Rebase failed: ${rebaseErr.message?.trim() || rebaseErr.message}` };
+    }
   }
-
-  return { repoKey, outcome: alreadyRebased ? 'already-current' : 'rebased' };
+  // Fallback: try merge instead of rebase for non-planning conflicts.
+  // Rebasing large branches (many commits) across file conflicts is painful;
+  // a single merge commit is acceptable and far safer.
+  const merge = await mergeInPrivateWorktree(tree, target, { message: `Merge remote-tracking branch 'origin/${targetBranch}' into ${sourceBranch}` });
+  if (merge.kind !== 'failed') return null;
+  if (merge.files.length === 0) return { outcome: 'error', message: `Merge failed: ${merge.stderr.trim()}` };
+  return { outcome: 'conflict', message: `Merge conflicts: ${merge.files.join(', ')}`, conflictFiles: merge.files };
 }
 
 /** Plan artifacts committed directly on the target branch (docs/XBRIEF.md, "Canonical plan state"). */
@@ -287,8 +214,7 @@ const TARGET_OWNED_PAN_PATHS = ['.pan/orders/', '.pan/notes/', '.pan/backlog/', 
 async function tryResolvePlanningConflicts(
   repoPath: string,
   gitEnv: NodeJS.ProcessEnv,
-  started: StartedRebase,
-): Promise<{ resolved: boolean; remainingConflicts: string[]; refused?: string }> {
+): Promise<{ resolved: boolean; remainingConflicts: string[] }> {
   try {
     const { stdout } = await execAsync('git status --porcelain', {
       cwd: repoPath,
@@ -314,9 +240,6 @@ async function tryResolvePlanningConflicts(
       return { resolved: false, remainingConflicts: nonPlanningConflicts };
     }
 
-    const notOurs = await rebaseStateMismatch(repoPath, gitEnv, started);
-    if (notOurs) return { resolved: false, remainingConflicts: [], refused: notOurs };
-
     for (const { status, file } of conflicts) {
       const keepTarget = TARGET_OWNED_PAN_PATHS.some((path) => file.startsWith(path));
       // DU: the target deleted the file; UD: the feature commit did. A deleted side has no copy to check out.
@@ -332,7 +255,7 @@ async function tryResolvePlanningConflicts(
       cwd: repoPath,
       encoding: 'utf-8',
       timeout: 60000,
-      env: { ...gitEnv, GIT_EDITOR: 'true', OVERDECK_PAN_GIT_OP: '1' },
+      env: { ...gitEnv, GIT_EDITOR: 'true' },
     });
 
     return { resolved: true, remainingConflicts: [] };
@@ -341,36 +264,15 @@ async function tryResolvePlanningConflicts(
   }
 }
 
-interface StartedRebase {
-  /** `origin/<target>` when this call started its rebase. */
-  onto: string;
-  /** HEAD when this call started its rebase. */
-  origHead: string;
-}
-
 const REBASE_IN_PROGRESS =
-  'A rebase is already in progress in this workspace. pan done continues only a rebase it starts itself: finish it or run git rebase --abort, then run pan done again.';
+  'A rebase is already in progress in this workspace. pan done does not continue it: finish it or run git rebase --abort, then run pan done again.';
 
-/** The rebase state directories that exist in the repo's git dir (`rebase-merge`, `rebase-apply`). */
-async function rebaseStateDirs(repoPath: string, gitEnv: NodeJS.ProcessEnv): Promise<string[]> {
-  const found: string[] = [];
+/** Whether the repo's git dir holds rebase state (`rebase-merge`, `rebase-apply`). */
+async function rebaseInProgress(repoPath: string, gitEnv: NodeJS.ProcessEnv): Promise<boolean> {
   for (const name of ['rebase-merge', 'rebase-apply']) {
     const { stdout } = await execFileAsync('git', ['rev-parse', '--path-format=absolute', '--git-path', name], { cwd: repoPath, encoding: 'utf-8', timeout: 10000, env: gitEnv });
     const dir = stdout.trim();
-    if (dir && await stat(dir).then(() => true, () => false)) found.push(dir);
+    if (dir && await stat(dir).then(() => true, () => false)) return true;
   }
-  return found;
-}
-
-/** Why the current rebase state is not the one `started` began, or null when it is. */
-async function rebaseStateMismatch(repoPath: string, gitEnv: NodeJS.ProcessEnv, started: StartedRebase): Promise<string | null> {
-  const notOurs = 'Refused to continue a rebase that pan done did not start in this call; the rebase was aborted.';
-  const dirs = await rebaseStateDirs(repoPath, gitEnv);
-  const dir = dirs.length === 1 && dirs[0]!.endsWith('rebase-merge') ? dirs[0]! : null;
-  if (dir === null) return notOurs;
-  const read = (file: string) => readFile(join(dir, file), 'utf-8').then((text) => text.trim(), () => null);
-  const [onto, origHead, todo] = await Promise.all([read('onto'), read('orig-head'), read('git-rebase-todo')]);
-  if (onto !== started.onto || origHead !== started.origHead || todo === null) return notOurs;
-  const steps = todo.split('\n').map((line) => line.trim()).filter((line) => line !== '' && !line.startsWith('#'));
-  return steps.every((line) => /^(?:pick|p) [0-9a-f]{7,64}(?: |$)/.test(line)) ? null : notOurs;
+  return false;
 }

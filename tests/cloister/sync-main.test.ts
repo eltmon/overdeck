@@ -15,6 +15,8 @@ const spawnRunMock = vi.hoisted(() => vi.fn());
 // PAN-6702: git runs with the registered git dir's environment; exec is mocked, so any env serves.
 vi.mock('../../src/lib/git/trusted-git-env.js', () => ({ workspaceRootGitEnv: async () => ({ ...process.env }) }));
 
+vi.mock('../../src/lib/git/private-worktree.js', async () => (await import('../helpers/fake-private-worktree.js')).fakePrivateWorktree());
+
 const activityRows = vi.hoisted(() => [] as Array<{ level: string; audience: string; issueId?: string; message: string }>);
 vi.mock('../../src/lib/activity-logger.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/lib/activity-logger.js')>()),
@@ -150,6 +152,15 @@ import {
   syncMainIntoWorkspace,
 } from '../../src/lib/cloister/merge-agent.js';
 import { cleanupStaleLocks } from '../../src/lib/git-utils.js';
+import { HEAD_SHA, MERGED_SHA, PRIVATE_TREE, TARGET_SHA } from '../helpers/fake-private-worktree.js';
+
+/** What git answers in the private tree for an origin/main the workspace lacks (PAN-6855). */
+function privateTreeAnswer(cmd: string): { stdout: string; stderr: string } | null {
+  if (cmd === 'git rev-parse --verify FETCH_HEAD') return { stdout: `${TARGET_SHA}\n`, stderr: '' };
+  if (cmd === 'git rev-parse --verify HEAD') return { stdout: `${MERGED_SHA}\n`, stderr: '' };
+  if (cmd === `git rev-list --count ${HEAD_SHA}..${TARGET_SHA}`) return { stdout: '1\n', stderr: '' };
+  return null;
+}
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -228,7 +239,7 @@ describe('syncMainIntoWorkspace', () => {
       mockExecSequence({
         'git status --porcelain': { stdout: '' },
         'git fetch origin main': { stdout: '' },
-        'git merge origin/main': { stdout: 'Already up to date.' },
+        'git rev-list --count': { stdout: '0\n' },
       });
 
       const result = await syncMainIntoWorkspace(PROJECT_PATH, ISSUE_ID);
@@ -239,11 +250,11 @@ describe('syncMainIntoWorkspace', () => {
   });
 
   describe('already up to date', () => {
-    it('returns alreadyUpToDate: true when git merge says "Already up to date"', async () => {
+    it('returns alreadyUpToDate: true, and merges nothing, when the branch has the target', async () => {
       mockExecSequence({
         'git status --porcelain': { stdout: '' },
         'git fetch origin main': { stdout: '' },
-        'git merge origin/main': { stdout: 'Already up to date.\n' },
+        'git rev-list --count': { stdout: '0\n' },
       });
 
       const result = await syncMainIntoWorkspace(PROJECT_PATH, ISSUE_ID);
@@ -251,30 +262,20 @@ describe('syncMainIntoWorkspace', () => {
       expect(result.success).toBe(true);
       expect(result.alreadyUpToDate).toBe(true);
       expect(result.commitCount).toBeUndefined();
-    });
-
-    it('also handles "Already up-to-date" (hyphenated variant)', async () => {
-      mockExecSequence({
-        'git status --porcelain': { stdout: '' },
-        'git fetch origin main': { stdout: '' },
-        'git merge origin/main': { stdout: 'Already up-to-date.\n' },
-      });
-
-      const result = await syncMainIntoWorkspace(PROJECT_PATH, ISSUE_ID);
-
-      expect(result.success).toBe(true);
-      expect(result.alreadyUpToDate).toBe(true);
+      expect(execMock.mock.calls.some(([cmd]) => cmd.startsWith('git merge'))).toBe(false);
     });
   });
 
   describe('clean merge (no conflicts)', () => {
     it('returns success with commit count and changed files', async () => {
       execMock.mockImplementation(async (cmd: string) => {
+        const answer = privateTreeAnswer(cmd);
+        if (answer) return answer;
         if (cmd.includes('git status --porcelain')) return { stdout: '', stderr: '' };
         if (cmd.includes('git fetch origin main')) return { stdout: '', stderr: '' };
-        if (cmd.includes('git merge origin/main')) return { stdout: 'Updating abc..def\nFast-forward\n src/api.ts | 5 +++++\n', stderr: '' };
-        if (cmd.includes('git diff --name-only ORIG_HEAD HEAD')) return { stdout: 'src/api.ts\nsrc/config.ts\n', stderr: '' };
-        if (cmd.includes('git log ORIG_HEAD..HEAD --oneline')) return { stdout: 'abc1234 fix: patch auth\ndef5678 fix: update deps\n', stderr: '' };
+        if (cmd.startsWith('git merge -m')) return { stdout: 'Updating abc..def\nFast-forward\n src/api.ts | 5 +++++\n', stderr: '' };
+        if (cmd.includes(`git diff --name-only ${HEAD_SHA} ${MERGED_SHA}`)) return { stdout: 'src/api.ts\nsrc/config.ts\n', stderr: '' };
+        if (cmd.includes(`git log ${HEAD_SHA}..${MERGED_SHA} --oneline`)) return { stdout: 'abc1234 fix: patch auth\ndef5678 fix: update deps\n', stderr: '' };
         return { stdout: '', stderr: '' };
       });
 
@@ -288,12 +289,14 @@ describe('syncMainIntoWorkspace', () => {
 
     it('returns success with zero stats when diff commands fail (non-fatal)', async () => {
       execMock.mockImplementation(async (cmd: string) => {
+        const answer = privateTreeAnswer(cmd);
+        if (answer) return answer;
         if (cmd.includes('git status --porcelain')) return { stdout: '', stderr: '' };
         if (cmd.includes('git fetch origin main')) return { stdout: '', stderr: '' };
-        if (cmd.includes('git merge origin/main')) return { stdout: 'Updating abc..def\nFast-forward\n', stderr: '' };
+        if (cmd.startsWith('git merge -m')) return { stdout: 'Updating abc..def\nFast-forward\n', stderr: '' };
         // Simulate diff/log commands failing
-        if (cmd.includes('ORIG_HEAD')) {
-          const err: any = new Error('ORIG_HEAD not found');
+        if (cmd.startsWith('git diff --name-only a') || cmd.startsWith('git log')) {
+          const err: any = new Error('bad object');
           throw err;
         }
         return { stdout: '', stderr: '' };
@@ -330,9 +333,11 @@ describe('syncMainIntoWorkspace', () => {
     it('auto-resolves pipeline-owned conflicts with origin/main', async () => {
       let conflictScanCount = 0;
       execMock.mockImplementation(async (cmd: string) => {
+        const answer = privateTreeAnswer(cmd);
+        if (answer) return answer;
         if (cmd.includes('git status --porcelain')) return { stdout: '', stderr: '' };
         if (cmd.includes('git fetch origin main')) return { stdout: '', stderr: '' };
-        if (cmd.includes('git merge origin/main')) {
+        if (cmd.startsWith('git merge -m')) {
           const err: any = new Error('CONFLICT (content): Merge conflict in .pan/continues/PAN-1.vbrief.json');
           err.stdout = [
             'Auto-merging .pan/continues/PAN-1.vbrief.json',
@@ -353,13 +358,13 @@ describe('syncMainIntoWorkspace', () => {
         }
         if (cmd.includes('git rm -r --quiet --ignore-unmatch -- .pan/continues')) return { stdout: '', stderr: '' };
         if (cmd.includes('git rm -r --quiet --ignore-unmatch -- .pan/specs')) return { stdout: '', stderr: '' };
-        if (cmd.includes('git checkout origin/main -- .pan/continues')) return { stdout: '', stderr: '' };
-        if (cmd.includes('git checkout origin/main -- .pan/specs')) return { stdout: '', stderr: '' };
+        if (cmd.includes(`git checkout ${TARGET_SHA} -- .pan/continues`)) return { stdout: '', stderr: '' };
+        if (cmd.includes(`git checkout ${TARGET_SHA} -- .pan/specs`)) return { stdout: '', stderr: '' };
         if (cmd.includes('git add -A -- .pan/continues')) return { stdout: '', stderr: '' };
         if (cmd.includes('git add -A -- .pan/specs')) return { stdout: '', stderr: '' };
         if (cmd.includes('git commit --no-edit')) return { stdout: '[feature abc123] Merge remote-tracking branch origin/main\n', stderr: '' };
-        if (cmd.includes('git diff --name-only ORIG_HEAD HEAD')) return { stdout: '.pan/continues/PAN-1.vbrief.json\n', stderr: '' };
-        if (cmd.includes('git log ORIG_HEAD..HEAD --oneline')) return { stdout: 'abc1234 Merge remote-tracking branch origin/main\n', stderr: '' };
+        if (cmd.includes(`git diff --name-only ${HEAD_SHA} ${MERGED_SHA}`)) return { stdout: '.pan/continues/PAN-1.vbrief.json\n', stderr: '' };
+        if (cmd.includes(`git log ${HEAD_SHA}..${MERGED_SHA} --oneline`)) return { stdout: 'abc1234 Merge remote-tracking branch origin/main\n', stderr: '' };
         return { stdout: '', stderr: '' };
       });
 
@@ -376,12 +381,12 @@ describe('syncMainIntoWorkspace', () => {
     });
 
     it('returns failure with conflict files when git merge has conflicts', async () => {
-      let mergeAbortCalled = false;
       execMock.mockImplementation(async (cmd: string) => {
+        const answer = privateTreeAnswer(cmd);
+        if (answer) return answer;
         if (cmd.includes('git status --porcelain')) return { stdout: '', stderr: '' };
         if (cmd.includes('git fetch origin main')) return { stdout: '', stderr: '' };
-        if (cmd.includes('git merge origin/main')) {
-          operationHeads.add('MERGE_HEAD');
+        if (cmd.startsWith('git merge -m')) {
           const err: any = new Error('CONFLICT (content): Merge conflict in src/foo.ts');
           err.stdout = 'Auto-merging src/foo.ts\nCONFLICT (content): Merge conflict in src/foo.ts\n';
           err.stderr = '';
@@ -389,22 +394,19 @@ describe('syncMainIntoWorkspace', () => {
         }
         if (cmd.includes('git diff --name-only --diff-filter=U')) return { stdout: 'src/foo.ts\n', stderr: '' };
         if (cmd.includes('git branch --show-current')) return { stdout: 'feature/pan-242\n', stderr: '' };
-        if (cmd.includes('git merge --abort')) {
-          operationHeads.delete('MERGE_HEAD');
-          mergeAbortCalled = true;
-          return { stdout: '', stderr: '' };
-        }
         return { stdout: '', stderr: '' };
       });
 
       const result = await syncMainIntoWorkspace(PROJECT_PATH, ISSUE_ID);
 
-      // Ship role no longer involved — merge aborted, conflict surfaced to operator.
+      // Ship role no longer involved: the conflict is surfaced to the operator.
       expect(spawnRunMock).not.toHaveBeenCalledWith(ISSUE_ID, 'ship', expect.anything());
       expect(result.success).toBe(false);
       expect(result.conflictFiles).toContain('src/foo.ts');
       expect(result.reason).toMatch(/conflict/i);
-      expect(mergeAbortCalled).toBe(true);
+      // The merge ran in the private tree, so there is nothing to abort in the workspace.
+      const merge = execMock.mock.calls.find(([cmd]) => cmd.startsWith('git merge'));
+      expect(merge?.[1]).toMatchObject({ cwd: PRIVATE_TREE });
       // PAN-6732: a sync that stopped is a warning on the issue's timeline, not a success row without an issue.
       expect(activityRows.at(-1)).toMatchObject({
         level: 'warn', audience: 'timeline', issueId: ISSUE_ID, message: '1 conflict(s) in PAN-242: src/foo.ts',

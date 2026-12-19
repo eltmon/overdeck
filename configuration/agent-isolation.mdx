@@ -46,7 +46,8 @@ agent cannot reach" below for the full list.
 | Conversation snapshots, vault captures, lane parking and edit workspaces ran a nested repository's filter commands on the host | [#6845](https://github.com/eltmon/overdeck/issues/6845) | fixed: they leave nested repositories out, and `pan lane reap --park` refuses a lane that holds one |
 | When both sides of a merge moved a submodule, `pan sync-main` and the `pan done` rebase could run a fetch command named in the submodule's own config | [#6847](https://github.com/eltmon/overdeck/issues/6847) | fixed for git 2.39.4, 2.43.4, 2.44.1, 2.45.0 and later (and distribution versions that backport `GIT_NO_LAZY_FETCH`); older git is still exposed |
 | Swarm slot merges, the conflict probe, some status reads and snapshots of a folder that had no `.git` at launch could run an agent's git config | [#6850](https://github.com/eltmon/overdeck/issues/6850) | fixed |
-| In a project whose registered checkout is a partial clone, a merge can still fetch through a submodule's own config if the agent changes the submodule while the merge starts | [#6855](https://github.com/eltmon/overdeck/issues/6855) | open; a full clone is not affected |
+| In a project whose registered checkout is a partial clone, a merge could fetch through a submodule's own config if the agent changed the submodule while the merge started | [#6855](https://github.com/eltmon/overdeck/issues/6855) | fixed: Overdeck merges and rebases in a private folder no isolated agent can write, then moves the workspace to the result |
+| Host git read per-worktree settings (`config.worktree`) that a Codex agent can write, and a `pan` command in a terminal ran the workspace's hooks | [#6860](https://github.com/eltmon/overdeck/issues/6860) | fixed: git never opens that file, and runs no hooks in an agent's workspace |
 | A host write to a repository's git `config` (workspace setup, branch deletion, `push -u`) can undo the sandbox's read-only mount of it | [#6734](https://github.com/eltmon/overdeck/issues/6734) | fixed: Overdeck writes git config in place (same file), deletes branches without `git branch -D`, and never sets an upstream by push or tracking; `npm run lint:git-config-writes` blocks the old forms |
 | Recording a review, test or UAT verdict found the single-repo PR or MR with `gh`/`glab` reading the workspace's `.git` file | [#6782](https://github.com/eltmon/overdeck/issues/6782) | fixed: the lookup, the verdict comment and the forge's remote read use the git dir the registered checkout records for the workspace |
 | A setting change reaches new launches only; running agents keep their launch policy until restarted | by design | — |
@@ -322,11 +323,12 @@ the agent's folder. If an agent makes a git repository in a subfolder of its wor
 that folder gets no snapshots, and its diffs and status are not shown. The same goes for the top folder of a polyrepo
 workspace, which is no worktree of a registered checkout; each repository inside it works as usual.
 
-When the branch and the target both moved a submodule, `pan sync-main` and `pan done` do not fetch the submodule's
-missing commits. They report a conflict on the submodule, and the agent fetches inside it and resolves the conflict.
-If your registered checkout is itself a partial clone (`git clone --filter`), git still fetches its missing files on
-demand, except when the workspace has an initialized submodule or the branch changed one. If a merge then fails with
-`could not fetch … from promisor remote`, have the agent merge the target branch itself in its workspace.
+Overdeck never merges or rebases inside an agent's workspace. It does so in a private folder under
+`~/.overdeck/host-git`, which no isolated agent can write, and then moves the workspace to the result. On a conflict the
+workspace stays as it was. When the branch and the target both moved a submodule, the merge reports a conflict on the
+submodule, and the agent resolves it in its workspace.
+
+Of the settings in a worktree's own `config.worktree`, Overdeck's git uses only sparse checkout and the excludes file.
 
 A plain `git push` inside the sandbox still works only over https through a git credential helper. The sandbox
 denies `~/.ssh` and every socket, so the ssh agent, `libsecret` (D-Bus) and `git credential-cache` do not work

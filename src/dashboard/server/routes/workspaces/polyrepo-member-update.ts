@@ -33,6 +33,7 @@
 import { exec } from 'node:child_process';
 import { promisify } from 'node:util';
 
+import { mergeTreeEnv, readHead, withPrivateWorktree } from '../../../../lib/git/private-worktree.js';
 import { changedGitlinks, parseGitlinks, parseRawDiffZ, pathsNeedingReview } from '../../../../lib/cloister/bookkeeping-paths.js';
 
 const execAsync = promisify(exec);
@@ -78,15 +79,22 @@ export const DOOR_PUSH_TIMEOUT_MS = 6 * 60 * 1000;
  * The door's git in one member's workspace `dir`. PAN-6735: `gitEnv` is the member's trusted git
  * environment (`workspaceRootGitEnv`), so git runs through the git dir the registered checkout
  * records for the member, never the member's `.git` file; {@link DOOR_GIT_ENV} goes on top.
+ * PAN-6855: `merge-tree` runs in a private tree (`private-worktree.ts`), because it can run a command
+ * a submodule's config in the workspace names.
  */
 export function doorMemberGit(dir: string, gitEnv: NodeJS.ProcessEnv): MemberGitRun {
-  return (args) => execAsync(`git ${args}`, {
-    cwd: dir,
+  const run = (args: string, cwd: string, env: NodeJS.ProcessEnv) => execAsync(`git ${args}`, {
+    cwd,
     encoding: 'utf-8',
     timeout: args.startsWith('push ') ? DOOR_PUSH_TIMEOUT_MS : 30000,
-    env: { ...gitEnv, ...DOOR_GIT_ENV },
+    env: { ...env, ...DOOR_GIT_ENV },
     maxBuffer: DOOR_GIT_MAX_BUFFER,
   });
+  return async (args) => {
+    if (!args.startsWith('merge-tree ')) return run(args, dir, gitEnv);
+    const workspace = { dir, env: gitEnv };
+    return withPrivateWorktree(workspace, await readHead(workspace), (tree) => run(args, tree.dir, mergeTreeEnv(tree)));
+  };
 }
 
 function short(sha: string | null | undefined): string {

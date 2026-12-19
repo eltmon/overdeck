@@ -41,7 +41,15 @@ describe('verifyAndMergeSlot', () => {
       { issueId: 'PAN-1', featureWorkspace: '/ws/feature-pan-1' },
       2,
       makeItem(),
-      { deps: { run, gitEnvFor: async () => ({}), resolveRepoRoots: monorepoRoots } },
+      { deps: {
+        run,
+        gitEnvFor: async () => ({}),
+        mergeBranch: async ({ dir }, branch) => {
+          calls.push({ command: `merge ${branch}`, cwd: dir });
+          return { stdout: 'ok', stderr: '' };
+        },
+        resolveRepoRoots: monorepoRoots,
+      } },
     );
 
     expect(result.verified).toBe(true);
@@ -50,7 +58,7 @@ describe('verifyAndMergeSlot', () => {
     expect(calls).toEqual([
       { command: 'npm run typecheck', cwd: '/ws/feature-pan-1-slot-2' },
       { command: 'git rev-list --count "feature/pan-1".."feature/pan-1-slot-2"', cwd: '/ws/feature-pan-1-slot-2' },
-      { command: 'git merge --no-ff "feature/pan-1-slot-2"', cwd: '/ws/feature-pan-1' },
+      { command: 'merge feature/pan-1-slot-2', cwd: '/ws/feature-pan-1' },
     ]);
   });
 
@@ -75,14 +83,11 @@ describe('verifyAndMergeSlot', () => {
     expect(commands.some(c => c.startsWith('git merge'))).toBe(false);
   });
 
-  it('reports conflicts and aborts when the merge does not apply cleanly', async () => {
+  it('reports conflicts when the merge does not apply cleanly', async () => {
     const commands: string[] = [];
     const run = async (command: string) => {
       commands.push(command);
       if (command.startsWith('git rev-list --count')) return { stdout: '1', stderr: '' };
-      if (command.startsWith('git merge --no-ff')) {
-        throw Object.assign(new Error('conflict'), { stdout: '', stderr: 'CONFLICT (content)' });
-      }
       return { stdout: 'ok', stderr: '' };
     };
 
@@ -90,14 +95,14 @@ describe('verifyAndMergeSlot', () => {
       { issueId: 'PAN-1', featureWorkspace: '/ws/feature-pan-1' },
       1,
       makeItem(),
-      { deps: { run, gitEnvFor: async () => ({}), resolveRepoRoots: monorepoRoots } },
+      { deps: { run, gitEnvFor: async () => ({}), mergeBranch: async () => { throw Object.assign(new Error('conflict'), { stdout: '', stderr: 'CONFLICT (content)' }); }, resolveRepoRoots: monorepoRoots } },
     );
 
     expect(result.verified).toBe(true);
     expect(result.merged).toBe(false);
     expect(result.conflicts).toBe(true);
     expect(result.failure).toContain('did not merge cleanly');
-    expect(commands).toContain('git merge --abort');
+    expect(commands.some(c => c.startsWith('git merge'))).toBe(false);
   });
 
   it('refuses to report merged when the slot branch has no unmerged current-item changes', async () => {

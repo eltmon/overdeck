@@ -141,6 +141,34 @@ per request — a stdio server serves one caller for its whole life.
   holds for any host git that writes `config` while an isolated agent runs). `markItemsDone` falls back to
   `refs/remotes/origin/<branch>` when the branch has no upstream. The dashboard's
   `GIT_CONFIG_*` guard keeps workspace hooks from running.
+- **Two ways host git runs in an agent's workspace (PAN-6860, PAN-6855).** Neither checks a file the agent can
+  write and then trusts it. Do not add such a check: five of them were outrun or parsed differently from git.
+  - *In the workspace* (status, diff, add, commit, fetch, push, moving to a commit): `trustedGitEnv`, or
+    `gitEnvForFolder` for a caller that knows only a folder. Both use `pinnedGitEnv` (`src/lib/git/host-git-dir.ts`).
+    `GIT_DIR` is the registered checkout's record of the worktree. `GIT_COMMON_DIR` is a folder Overdeck makes,
+    `<OVERDECK_HOME>/host-git/shared/<hash>/`: links to the registered git dir's entries, and a `config` that
+    restates the repository's format without `extensions.worktreeConfig` and then includes the registered `config`.
+    Git reads `extensions.*` from that one file and not through the include, so it never opens the record's
+    `config.worktree`, whenever an agent writes it. `core.excludesFile`, `core.sparseCheckout`,
+    `core.sparseCheckoutCone` and `index.sparse` are read from that file once and given to git as `GIT_CONFIG_*`
+    entries; every other setting in it is ignored. The whole exec guard is in the environment, so a `pan` command
+    in a terminal runs no hooks in an agent's worktree either. Under this environment `git config --local` reads
+    only the host-made file and `git worktree list` shows the host folder as the main worktree; `gitConfigFiles`
+    finds the registered files.
+  - *Outside the workspace* (every merge, rebase and `merge-tree`): `withPrivateWorktree`
+    (`src/lib/git/private-worktree.ts`) makes a git dir and a work tree under `<OVERDECK_HOME>/host-git/private/`,
+    on the commit the workspace is at, and deletes them afterwards. It is no worktree record. The target commit is
+    the `FETCH_HEAD` of a fetch run there. No submodule repository can exist in that tree, so git cannot open one
+    of the agent's, and on-demand fetches stay on for a partial clone. The workspace then moves to the result with
+    `merge --ff-only` or `reset --keep`, which open no submodule and refuse to overwrite uncommitted work. Callers:
+    `pan done`, `pan sync-main`, the server rebase, the merge train, verification's merge and clean-merge probe,
+    the polyrepo door's `merge-tree`, slot merges, merged-slot cleanup, the conflict probe. **New host code that
+    merges an agent's branch must use it.**
+  - A submodule that both sides moved is always a conflict there, also where git could have fast-forwarded it in an
+    initialized submodule.
+  - Refs still follow the record's `commondir` in git 2.43.0, and Codex can write that file. This runs no command
+    and gives an agent nothing new: it can write the shared `refs/`, and a symlink there redirects a ref write in
+    the same way.
 - **`pan done` rebase-and-push (PAN-6692).** `rebaseAndPushRepos` (`src/lib/rebase-helper.ts`) resolves each
   repository's git dir with the same `trustedGitDir` and runs every git command (fetch, rebase, conflict
   resolution, abort, merge fallback, push) with `GIT_DIR` set to it and `GIT_WORK_TREE` set to the workspace
@@ -149,8 +177,8 @@ per request — a stdio server serves one caller for its whole life.
   bubblewrap, 2026-12-18). A workspace repository that is not a worktree of the registered checkout is refused
   before any git runs.
 - **`pan sync-main` and the rest of `pan done` (PAN-6702).** `trustedGitEnv` (`src/lib/git/trusted-git-env.ts`)
-  returns `process.env` plus `GIT_DIR` (from `trustedGitDir`) and `GIT_WORK_TREE`, so the `GIT_CONFIG_*` guard
-  still applies; `workspaceRootGitEnv` and `resolveTrustedWorkspaceRepoRoots` find the registered checkout per
+  returns `process.env` plus `GIT_DIR` (from `trustedGitDir`), `GIT_WORK_TREE` and the `GIT_CONFIG_*` guard;
+  `workspaceRootGitEnv` and `resolveTrustedWorkspaceRepoRoots` find the registered checkout per
   repository root and throw, naming the root, when the project is not registered or the root is not a worktree
   of it (no fallback to discovery). `syncMainAcrossWorkspaceRepos` resolves it per root and every git process
   on the sync path takes it: `runSyncGitCommand`'s `env`, `probeGitOperationHeads`, `ensureSyncGitQuiescent`,
@@ -201,20 +229,14 @@ per request — a stdio server serves one caller for its whole life.
   - Which of these callers find the git dir from the registered checkout: only the lane reap, which knows it
     (`LaneConfig.projectPath`). The other three know a folder, not a project, and use the folder's own `.git`.
     The sandbox write-denies that `.git` when it exists at launch (`findRepoRoots`).
-  - Promisor fetches (PAN-6847). A merge, rebase, cherry-pick or `merge-tree` in which both sides moved a
-    submodule pointer opens the submodule's repository, and when its config marks it as a partial clone, git
-    fetches the missing commits with the `remote.<x>.uploadpack` command named there. `trustedGitEnv` sets
-    `GIT_NO_LAZY_FETCH=1`, so such a merge or rebase ends in a conflict on the submodule, which the agent resolves.
-    The variable would also stop git from fetching the missing files of a registered checkout that is itself a
-    partial clone (`isPartialClone`, read from the checkout's own config), and its merges would fail. Such a
-    checkout keeps its fetches unless a merge or rebase could open a submodule: a gitlink path holds a `.git`,
-    `<git dir>/modules` exists (git opens `modules/<name>` when the path has no `.git`), or a commit the registered
-    checkout's HEAD lacks changes a gitlink (a rebase replays the move of a submodule the branch has since deleted;
-    `couldOpenSubmodule`). Then a merge that needs a missing file fails, and the agent merges the target branch in
-    its own sandbox, where fetches work. In a partial clone the race below applies to these checks too: a gitlink
-    commit made, or a base ref moved, behind the host's back is not seen. The dashboard's own git guard does not set the
-    variable, because every project's git inherits that guard. Git supports it from 2.39.4, 2.43.4, 2.44.1 and
-    2.45.0, and distributions backport it (Ubuntu's 2.43.0 has it); older git ignores it and stays exposed.
+  - Promisor fetches (PAN-6847, PAN-6855). A merge, rebase, cherry-pick or `merge-tree` in which both sides moved a
+    submodule pointer opens the submodule's repository (at its path, else `<git dir>/modules/<name>`), and when its
+    config marks it as a partial clone, git fetches the missing commits with the `remote.<x>.uploadpack` command
+    named there. None of them runs in a workspace any more (above), so the submodule is a conflict, which the agent
+    resolves. `trustedGitEnv` also sets `GIT_NO_LAZY_FETCH=1`, except when the registered checkout is itself a
+    partial clone (`isPartialClone`, read from the checkout's own config): there an ordinary diff needs the fetches.
+    The dashboard's own git guard does not set the variable, because every project's git inherits that guard. Git
+    supports it from 2.39.4, 2.43.4, 2.44.1 and 2.45.0, and distributions backport it (Ubuntu's 2.43.0 has it).
   - Reads and merges that had only the guard entries (PAN-6850). `ignore = none` in the agent's `.gitmodules`
     outranks `diff.ignoreSubmodules`, and with it `git status`, `git diff` against the work tree, `git diff-index`,
     and the change summary `git switch` and `git checkout` print all run the nested filter (probed with git 2.43.0).
@@ -232,13 +254,10 @@ per request — a stdio server serves one caller for its whole life.
     conversation changes and diffs, the compare view, workspace status, an agent's file list, the handoff context,
     lane facts, the review dirty check, strike, handoff and closed-issue cleanup, and the impact engine take their
     environment from `gitEnvForFolder` (`src/lib/git/folder-git.ts`). It never reads the folder's `.git`:
-    it finds the worktree in the records of the registered checkouts (`<git dir>/worktrees/<name>/gitdir`) and sets
-    `GIT_DIR` and `GIT_WORK_TREE` to that record, and `GIT_COMMON_DIR` to the registered shared git dir, so git
-    takes the shared `config` and `info/attributes` from there whatever the record's `commondir` says
-    (`trustedGitEnv` sets it too). Refs still follow the `commondir` file in git 2.43.0; they run no command. A
-    record is refused when its `config.worktree` holds anything but the settings Overdeck and `git sparse-checkout`
-    write, or when a second record names the folder, because a sandbox may let an agent add a record (Claude Code
-    protects `worktrees/`, P29; Codex leaves its own record writable). **Do not replace this with a check of the
+    it finds the worktree in the records of the registered checkouts (`<git dir>/worktrees/<name>/gitdir`) and pins
+    git to that record (`pinnedGitEnv`, above). A folder that a second record names is refused, because a sandbox may
+    let an agent add a record (Claude Code protects `worktrees/`, P29; Codex leaves its own record writable).
+    **Do not replace this with a check of the
     pointer file.** Such checks read some `.git` differently from git: a trailing space, a bare repository in the
     folder itself, `link/..`, a byte that is not UTF-8.
     - A folder inside a workspace or a linked worktree that no record covers is refused: a repository nested in the
@@ -253,8 +272,7 @@ per request — a stdio server serves one caller for its whole life.
   - Residual: the checks run before the git command they protect. An agent that commits a gitlink with an
     `ignore = none` setting after the environment is resolved can still reach a later `git status` that passes no
     explicit `--ignore-submodules`, one created after an exclude list is made can still be entered by the `git add`
-    that uses it, and a `config.worktree` written after its check is still read; `trustedGitEnv` does not
-    check that file at all ([#6860](https://github.com/eltmon/overdeck/issues/6860)). In a partial clone a merge can still fetch through a submodule's config that way ([#6855](https://github.com/eltmon/overdeck/issues/6855)).
+    that uses it.
 - **Merge door, approve route, server rebase and merge train (PAN-6735).** The polyrepo merge door resolves each
   member's `workspaceRootGitEnv` before it runs any git in that member, refuses the merge when one cannot be
   resolved, and runs the member's git (with `DOOR_GIT_ENV` on top) and its `gh`/`glab` readiness, merge and
@@ -262,8 +280,7 @@ per request — a stdio server serves one caller for its whole life.
   monorepo path resolves the workspace's environment once (`workspaceGitEnvFor`) and passes it to the PR lookup
   (`ensurePRExists`), the start checks, `isBranchAlreadyRebased`, `rebaseWithAgentFallback`, the `.planning/`
   strip, and the forge merge and comments. `rebaseFeatureBranch` takes `gitEnvFor`: it resolves the workspace's
-  environment before the Deft lift, and the approved-head rebase's temporary worktree gets its own git dir from
-  the registered checkout (the workspace's `GIT_DIR` would make the rebase act on the agent's worktree). The
+  environment before the Deft lift, and the rebase runs in a private tree (PAN-6855). The
   approve route and the merge train (`TrainIo.gitEnvFor`) resolve it the same way, so a polyrepo wrapper, which
   is no worktree of the registered checkout, is refused there. The forge-merge route runs `gh`/`glab` in the
   registered checkout. A polyrepo wrapper is git-initialised when the workspace is created

@@ -34,17 +34,21 @@
  * root's own `.git` file, whose config could run a clean filter during the
  * status, merge or reset. A root that is no worktree of its registered
  * checkout is refused: no git runs there and the refusal fails the sync check.
+ *
+ * PAN-6855: the merge of `origin/<target>` and the clean-merge probe run in a
+ * private tree (`private-worktree.ts`), never in the workspace, where a
+ * submodule's config could name a command git runs.
  */
-import { exec, execFile } from 'child_process';
+import { execFile } from 'child_process';
 import { basename } from 'path';
 import { promisify } from 'util';
 
+import { mergeInPrivateWorktree, mergeTreeEnv, moveWorkspace, readHead, withPrivateWorktree } from '../git/private-worktree.js';
 import { workspaceRootGitEnv } from '../git/trusted-git-env.js';
 import { resolveWorkspaceRepoRoots, type WorkspaceRepoRoot } from '../project-repos.js';
 import { hasChangesBeyondContinueFile } from './bookkeeping-paths.js';
 import { appendPipelineEntry } from './pipeline-journal.js';
 
-const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
 
 export interface SyncResult {
@@ -65,36 +69,34 @@ export interface SyncResult {
 /** `env`: the root's trusted git environment (`workspaceRootGitEnv`, PAN-6772). */
 export async function syncSingleRepo(gitDir: string, targetBranch: string, env?: NodeJS.ProcessEnv): Promise<SyncResult> {
   const repoName = basename(gitDir);
-  const withEnv = env ? { env } : {};
+  const result = { repoDir: gitDir, repoName, targetBranch };
+  const failed = (output: string): SyncResult => {
+    const errorOutput = output.length > 3000 ? output.slice(0, 3000) + '\n...(truncated)' : output || '(no output)';
+    return { ...result, success: false, errorOutput };
+  };
+  const workspace = { dir: gitDir, env };
   try {
-    await execAsync(`git fetch origin ${targetBranch}`, { cwd: gitDir, encoding: 'utf-8', timeout: 30000, ...withEnv });
-    const mergeResult = await execAsync(`git merge origin/${targetBranch} --no-edit`, {
-      cwd: gitDir,
-      encoding: 'utf-8',
-      timeout: 60000,
-      ...withEnv,
-    });
-    const mergeOut = (mergeResult.stdout || '') + (mergeResult.stderr || '');
-    const alreadyUpToDate = mergeOut.includes('Already up to date') || mergeOut.includes('Already up-to-date');
-    return { repoDir: gitDir, repoName, targetBranch, success: true, alreadyUpToDate };
-  } catch (caught) {
-    const mergeErr = caught as { stdout?: string; stderr?: string; message?: string };
-    const mergeOut = (mergeErr.stdout || '') + (mergeErr.stderr || '');
-    const hasConflicts = mergeOut.includes('CONFLICT') || mergeOut.includes('Merge conflict');
-
-    if (hasConflicts) {
-      try { await execAsync('git merge --abort', { cwd: gitDir, encoding: 'utf-8', ...withEnv }); } catch {}
-      const conflictLines = mergeOut
+    const head = await readHead(workspace);
+    return await withPrivateWorktree(workspace, head, async (tree): Promise<SyncResult> => {
+      const target = await tree.fetch(targetBranch, { timeoutMs: 30_000 });
+      const merge = await mergeInPrivateWorktree(tree, target, { message: `Merge remote-tracking branch 'origin/${targetBranch}'` });
+      if (merge.kind === 'up-to-date') return { ...result, success: true, alreadyUpToDate: true };
+      if (merge.kind === 'merged') {
+        await moveWorkspace(workspace, head, merge.head);
+        return { ...result, success: true, alreadyUpToDate: false };
+      }
+      const output = merge.stdout + merge.stderr;
+      if (!output.includes('CONFLICT')) return failed(output);
+      const conflictLines = output
         .split('\n')
-        .filter((line: string) => line.startsWith('CONFLICT'))
-        .map((line: string) => line.replace(/^CONFLICT \([^)]+\): /, '').replace(/Merge conflict in /, ''))
+        .filter((line) => line.startsWith('CONFLICT'))
+        .map((line) => line.replace(/^CONFLICT \([^)]+\): /, '').replace(/Merge conflict in /, ''))
         .join('\n  - ');
-      return { repoDir: gitDir, repoName, targetBranch, success: false, hasConflicts: true, conflictLines };
-    }
-
-    const rawOutput = mergeOut || mergeErr.message || '(no output)';
-    const errorOutput = rawOutput.length > 3000 ? rawOutput.slice(0, 3000) + '\n...(truncated)' : rawOutput;
-    return { repoDir: gitDir, repoName, targetBranch, success: false, errorOutput };
+      return { ...result, success: false, hasConflicts: true, conflictLines };
+    });
+  } catch (caught) {
+    const error = caught as { stderr?: string; message?: string };
+    return failed(error.stderr || error.message || '');
   }
 }
 
@@ -114,16 +116,18 @@ export async function skipCleanTargetMerge(
   maxBehind: number,
   env?: NodeJS.ProcessEnv,
 ): Promise<SyncResult | null> {
-  const git = env ? prHeadGitWithEnv(env) : defaultGit;
-  const target = `origin/${targetBranch}`;
   const result = { repoDir: gitDir, repoName: basename(gitDir), targetBranch, success: true };
   try {
-    await git(gitDir, ['fetch', 'origin', targetBranch]);
-    const commitsBehind = Number(await git(gitDir, ['rev-list', '--count', `HEAD..${target}`]));
-    if (commitsBehind === 0) return { ...result, alreadyUpToDate: true };
-    if (!(commitsBehind <= maxBehind)) return null;
-    await git(gitDir, ['merge-tree', '--write-tree', 'HEAD', target]);
-    return { ...result, commitsBehind, mergeBase: await git(gitDir, ['merge-base', 'HEAD', target]) };
+    const workspace = { dir: gitDir, env };
+    return await withPrivateWorktree(workspace, await readHead(workspace), async (tree) => {
+      const git = prHeadGitWithEnv(mergeTreeEnv(tree));
+      const target = await tree.fetch(targetBranch);
+      const commitsBehind = Number(await git(tree.dir, ['rev-list', '--count', `${tree.head}..${target}`]));
+      if (commitsBehind === 0) return { ...result, alreadyUpToDate: true };
+      if (!(commitsBehind <= maxBehind)) return null;
+      await git(tree.dir, ['merge-tree', '--write-tree', tree.head, target]);
+      return { ...result, commitsBehind, mergeBase: await git(tree.dir, ['merge-base', tree.head, target]) };
+    });
   } catch {
     return null;
   }

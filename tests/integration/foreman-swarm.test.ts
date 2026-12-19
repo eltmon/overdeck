@@ -130,8 +130,6 @@ describe('foreman swarm dogfood', () => {
       // PAN-3691: the zero-current-item-work guard counts base..slot commits
       // before merging — model one ahead commit per slot branch.
       if (command.startsWith('git rev-list --count')) return { stdout: '1', stderr: '' };
-      const mergeBranch = /^git merge --no-ff "([^"]+)"$/.exec(command)?.[1];
-      if (mergeBranch) mergedBranches.add(mergeBranch);
       return { stdout: `ok: ${command}`, stderr: '' };
     };
 
@@ -145,6 +143,11 @@ describe('foreman swarm dogfood', () => {
           deps: {
             run,
             gitEnvFor: async () => ({}),
+            mergeBranch: async ({ dir }, branch) => {
+              commandCalls.push({ command: `merge ${branch}`, cwd: dir });
+              mergedBranches.add(branch);
+              return { stdout: 'ok', stderr: '' };
+            },
             // Deterministic single-repo roots seam — one root at the slot
             // workspace on the issue's feature branch.
             resolveRepoRoots: (_id, ws) => [{
@@ -167,10 +170,10 @@ describe('foreman swarm dogfood', () => {
     expect(commandCalls).toEqual([
       { command: 'npm run test:tier-table', cwd: '/repo/workspaces/feature-pan-1762-slot-1' },
       { command: 'git rev-list --count "feature/pan-1762".."feature/pan-1762-slot-1"', cwd: '/repo/workspaces/feature-pan-1762-slot-1' },
-      { command: 'git merge --no-ff "feature/pan-1762-slot-1"', cwd: FEATURE_WORKSPACE },
+      { command: 'merge feature/pan-1762-slot-1', cwd: FEATURE_WORKSPACE },
       { command: 'npm run test:relevance-map', cwd: '/repo/workspaces/feature-pan-1762-slot-2' },
       { command: 'git rev-list --count "feature/pan-1762".."feature/pan-1762-slot-2"', cwd: '/repo/workspaces/feature-pan-1762-slot-2' },
-      { command: 'git merge --no-ff "feature/pan-1762-slot-2"', cwd: FEATURE_WORKSPACE },
+      { command: 'merge feature/pan-1762-slot-2', cwd: FEATURE_WORKSPACE },
     ]);
     expect(new Set(slotSpawns.map(slot => slot!.slotItemId))).toEqual(new Set(doc.plan.items.map(planItem => planItem.id)));
   });

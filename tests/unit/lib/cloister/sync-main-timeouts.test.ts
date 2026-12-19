@@ -13,6 +13,8 @@ const operationHeadFromCommand = (command: string) =>
 // PAN-6702: git runs with the registered git dir's environment; exec is mocked, so any env serves.
 vi.mock('../../../../src/lib/git/trusted-git-env.js', () => ({ workspaceRootGitEnv: async () => ({ ...process.env }) }));
 
+vi.mock('../../../../src/lib/git/private-worktree.js', async () => (await import('../../../helpers/fake-private-worktree.js')).fakePrivateWorktree());
+
 vi.mock('child_process', () => {
   const kCustom = Symbol.for('nodejs.util.promisify.custom');
 
@@ -77,6 +79,7 @@ vi.mock('fs', async (importOriginal) => {
   return { ...actual, appendFileSync: vi.fn() };
 });
 
+import { PRIVATE_TREE, TARGET_SHA } from '../../../helpers/fake-private-worktree.js';
 import {
   autoCommitWorkspaceChangesBeforeSync,
   syncMainIntoWorkspace,
@@ -136,34 +139,20 @@ describe('sync-main git timeouts', () => {
     );
   });
 
-  it('aborts and returns a named 120s failure when git merge times out', async () => {
+  it('returns a named 120s failure when git merge times out, with nothing to abort in the workspace', async () => {
+    const merge = `git merge -m "Merge remote-tracking branch 'origin/main' into ${ISSUE_ID}" ${TARGET_SHA}`;
     execMock.mockImplementation(async (command) => {
-      if (command.startsWith('git grep ')) throw noConflictMarkers();
-      if (command === 'git merge origin/main') {
-        operationHeads.add('MERGE_HEAD');
-        throw timeoutError();
-      }
-      if (command === 'git merge --abort') operationHeads.delete('MERGE_HEAD');
+      if (command === 'git rev-parse --verify FETCH_HEAD') return { stdout: `${TARGET_SHA}\n`, stderr: '' };
+      if (command.startsWith('git rev-list --count')) return { stdout: '1\n', stderr: '' };
+      if (command === merge) throw timeoutError();
       return { stdout: '', stderr: '' };
     });
 
     const result = await syncMainIntoWorkspace(PROJECT_PATH, ISSUE_ID);
 
-    expect(result).toEqual({
-      success: false,
-      reason: 'git merge origin/main timed out after 120s',
-      repos: [{
-        repoKey: 'pan-1897',
-        success: false,
-        reason: 'git merge origin/main timed out after 120s',
-      }],
-    });
-    const mergeAbortOptions = execMock.mock.calls
-      .find(([command]) => command === 'git merge --abort')?.[1];
-    expect(mergeAbortOptions).toEqual(expect.objectContaining({ timeout: expect.any(Number) }));
-    const mergeAbortTimeout = mergeAbortOptions?.timeout as number;
-    expect(mergeAbortTimeout).toBeGreaterThan(0);
-    expect(mergeAbortTimeout).toBeLessThanOrEqual(30_000);
+    expect(result).toMatchObject({ success: false, reason: `${merge} timed out after 120s` });
+    expect(execMock).toHaveBeenCalledWith(merge, expect.objectContaining({ cwd: PRIVATE_TREE, timeout: 120_000 }));
+    expect(execMock).not.toHaveBeenCalledWith('git merge --abort', expect.anything());
   });
 
   it('stops sync with a named failure when the auto-commit hook times out', async () => {
@@ -207,7 +196,8 @@ describe('sync-main git timeouts', () => {
     vi.clearAllMocks();
     execMock.mockImplementation(async (command) => {
       if (command.startsWith('git grep ')) throw noConflictMarkers();
-      if (command === 'git merge origin/main') return { stdout: 'Already up to date.\n', stderr: '' };
+      if (command === 'git rev-parse --verify FETCH_HEAD') return { stdout: `${TARGET_SHA}\n`, stderr: '' };
+      if (command.startsWith('git rev-list --count')) return { stdout: '1\n', stderr: '' };
       return { stdout: '', stderr: '' };
     });
 
@@ -251,7 +241,7 @@ describe('sync-main git timeouts', () => {
       reason: 'MERGE_HEAD probe failed: rev-parse failed',
     });
     expect(execMock).not.toHaveBeenCalledWith('git fetch origin main', expect.anything());
-    expect(execMock).not.toHaveBeenCalledWith('git merge origin/main', expect.anything());
+    expect(execMock.mock.calls.some(([command]) => command.startsWith('git merge'))).toBe(false);
   });
 
   it('kills an aborted command tree and waits for its callback before rejecting', async () => {

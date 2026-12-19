@@ -5,6 +5,10 @@ import type { XBriefItem } from '../../../../src/lib/xbrief/types.js';
 
 const GIT_ENV: NodeJS.ProcessEnv = { GIT_DIR: '/trusted' };
 const gitEnvFor = async () => GIT_ENV;
+const merges = () => vi.fn(async () => ({ stdout: 'ok', stderr: '' }));
+const conflicts = () => vi.fn(async (): Promise<{ stdout: string; stderr: string }> => {
+  throw Object.assign(new Error('conflict'), { stdout: 'CONFLICT', stderr: '' });
+});
 
 function item(overrides: Partial<XBriefItem['metadata']> = {}): XBriefItem {
   return {
@@ -75,6 +79,7 @@ describe('verifyAndMergeSlot', () => {
   });
 
   it('merges the slot branch into the feature workspace after green verify_commands', async () => {
+    const mergeBranch = merges();
     const run = vi.fn(async (command: string) => ({
       stdout: command.startsWith('git rev-list --count') ? '1' : 'ok',
       stderr: '',
@@ -84,7 +89,7 @@ describe('verifyAndMergeSlot', () => {
       { issueId: 'PAN-1762', featureWorkspace: '/repo/workspaces/feature-pan-1762' },
       2,
       item(),
-      { deps: { run, gitEnvFor, resolveRepoRoots: (_id, ws) => monorepoRoot(ws) } },
+      { deps: { run, gitEnvFor, mergeBranch, resolveRepoRoots: (_id, ws) => monorepoRoot(ws) } },
     );
 
     expect(result).toMatchObject({ verified: true, merged: true, conflicts: false });
@@ -95,20 +100,14 @@ describe('verifyAndMergeSlot', () => {
       '/repo/workspaces/feature-pan-1762-slot-2',
       GIT_ENV,
     );
-    expect(run).toHaveBeenNthCalledWith(
-      3,
-      'git merge --no-ff "feature/pan-1762-slot-2"',
-      '/repo/workspaces/feature-pan-1762',
-      GIT_ENV,
-    );
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(mergeBranch.mock.calls).toEqual([[{ dir: '/repo/workspaces/feature-pan-1762', env: GIT_ENV }, 'feature/pan-1762-slot-2']]);
     expect(result.evidence.commandOutputs).toEqual([{ command: 'npm test', stdout: 'ok', stderr: '' }]);
   });
 
-  it('aborts the parent workspace merge before reporting slot branch conflicts', async () => {
+  it('reports a slot branch that does not merge, and runs no git of its own for it', async () => {
+    const mergeBranch = conflicts();
     const run = vi.fn(async (command: string) => {
-      if (command.startsWith('git merge --no-ff')) {
-        throw Object.assign(new Error('conflict'), { stdout: 'CONFLICT', stderr: '' });
-      }
       return { stdout: command.startsWith('git rev-list --count') ? '1' : 'ok', stderr: '' };
     });
 
@@ -116,17 +115,13 @@ describe('verifyAndMergeSlot', () => {
       { issueId: 'PAN-1762', featureWorkspace: '/repo/workspaces/feature-pan-1762' },
       3,
       item(),
-      { deps: { run, gitEnvFor, resolveRepoRoots: (_id, ws) => monorepoRoot(ws) } },
+      { deps: { run, gitEnvFor, mergeBranch, resolveRepoRoots: (_id, ws) => monorepoRoot(ws) } },
     );
 
     expect(result).toMatchObject({ verified: true, merged: false, conflicts: true });
     expect(result.failure).toContain('did not merge cleanly');
-    expect(run).toHaveBeenNthCalledWith(
-      4,
-      'git merge --abort',
-      '/repo/workspaces/feature-pan-1762',
-      GIT_ENV,
-    );
+    expect(result.evidence.mergeOutput).toEqual({ stdout: 'CONFLICT', stderr: '' });
+    expect(run).toHaveBeenCalledTimes(2);
   });
 
   it('refuses to verify when the item is missing expected_outputs', async () => {
@@ -147,6 +142,7 @@ describe('verifyAndMergeSlot', () => {
   // PAN-3691: sequential reuse of one slot branch — the earlier item already
   // merged, so base..slot is zero. The merge must NOT be reported as merged.
   it('refuses to report merged when a reused slot branch has no unmerged changes', async () => {
+    const mergeBranch = merges();
     const run = vi.fn(async (command: string) => ({
       stdout: command.startsWith('git rev-list --count') ? '0' : 'ok',
       stderr: '',
@@ -156,12 +152,12 @@ describe('verifyAndMergeSlot', () => {
       { issueId: 'PAN-1762', featureWorkspace: '/repo/workspaces/feature-pan-1762' },
       2,
       item(),
-      { deps: { run, gitEnvFor, resolveRepoRoots: (_id, ws) => monorepoRoot(ws) } },
+      { deps: { run, gitEnvFor, mergeBranch, resolveRepoRoots: (_id, ws) => monorepoRoot(ws) } },
     );
 
     expect(result).toMatchObject({ verified: true, merged: false, conflicts: false });
     expect(result.failure).toContain('no unmerged current-item changes');
-    expect(run).not.toHaveBeenCalledWith(expect.stringContaining('git merge --no-ff'), expect.anything(), GIT_ENV);
+    expect(mergeBranch).not.toHaveBeenCalled();
   });
 
   // PAN-3691 live repro (MIN-888 slot 2): the outer wrapper branch is ahead
@@ -169,6 +165,7 @@ describe('verifyAndMergeSlot', () => {
   // The wrapper is not among the resolved roots, so nothing can satisfy the
   // gate and the slot must not report merged.
   it('refuses to report merged for a fresh polyrepo slot whose nested repos have zero current-item commits', async () => {
+    const mergeBranch = merges();
     const slotWorkspace = '/repo/workspaces/feature-min-888-slot-2';
     const run = vi.fn(async (command: string) => ({
       stdout: command.startsWith('git rev-list --count') ? '0' : 'ok',
@@ -179,15 +176,16 @@ describe('verifyAndMergeSlot', () => {
       { issueId: 'MIN-888', featureWorkspace: '/repo/workspaces/feature-min-888' },
       2,
       item(),
-      { deps: { run, gitEnvFor, resolveRepoRoots: () => [polyrepoRoot('api', slotWorkspace), polyrepoRoot('fe', slotWorkspace)] } },
+      { deps: { run, gitEnvFor, mergeBranch, resolveRepoRoots: () => [polyrepoRoot('api', slotWorkspace), polyrepoRoot('fe', slotWorkspace)] } },
     );
 
     expect(result).toMatchObject({ verified: true, merged: false, conflicts: false });
     expect(result.failure).toContain('no unmerged current-item changes');
-    expect(run).not.toHaveBeenCalledWith(expect.stringContaining('git merge --no-ff'), expect.anything(), GIT_ENV);
+    expect(mergeBranch).not.toHaveBeenCalled();
   });
 
   it('merges each nested polyrepo slot branch with work into its base feature checkout', async () => {
+    const mergeBranch = merges();
     const featureWorkspace = '/repo/workspaces/feature-min-888';
     const slotWorkspace = `${featureWorkspace}-slot-4`;
     const run = vi.fn(async (command: string, cwd: string) => ({
@@ -203,31 +201,20 @@ describe('verifyAndMergeSlot', () => {
       { issueId: 'MIN-888', featureWorkspace },
       4,
       item(),
-      { deps: { run, gitEnvFor, resolveRepoRoots } },
+      { deps: { run, gitEnvFor, mergeBranch, resolveRepoRoots } },
     );
 
     expect(result).toMatchObject({ verified: true, merged: true, conflicts: false });
-    expect(run).toHaveBeenCalledWith(
-      'git merge --no-ff "feature/min-888-slot-4"',
-      `${featureWorkspace}/api`,
-      GIT_ENV,
-    );
-    // The fe repo had no slot work — nothing to integrate there.
-    expect(run).not.toHaveBeenCalledWith(
-      'git merge --no-ff "feature/min-888-slot-4"',
-      `${featureWorkspace}/fe`,
-      GIT_ENV,
-    );
+    // The fe repo had no slot work: nothing to integrate there.
+    expect(mergeBranch.mock.calls).toEqual([[{ dir: `${featureWorkspace}/api`, env: GIT_ENV }, 'feature/min-888-slot-4']]);
     expect(result.evidence.repoMergeOutputs).toEqual([{ repoKey: 'api', stdout: 'ok', stderr: '' }]);
   });
 
-  it('aborts a conflicting nested polyrepo merge inside the owning base checkout', async () => {
+  it('names the nested polyrepo repository whose slot branch does not merge', async () => {
+    const mergeBranch = conflicts();
     const featureWorkspace = '/repo/workspaces/feature-min-888';
     const slotWorkspace = `${featureWorkspace}-slot-4`;
     const run = vi.fn(async (command: string, cwd: string) => {
-      if (command.startsWith('git merge --no-ff')) {
-        throw Object.assign(new Error('conflict'), { stdout: 'CONFLICT', stderr: '' });
-      }
       return {
         stdout: command.startsWith('git rev-list --count')
           ? (cwd.endsWith('/api') ? '2' : '0')
@@ -242,11 +229,11 @@ describe('verifyAndMergeSlot', () => {
       { issueId: 'MIN-888', featureWorkspace },
       4,
       item(),
-      { deps: { run, gitEnvFor, resolveRepoRoots } },
+      { deps: { run, gitEnvFor, mergeBranch, resolveRepoRoots } },
     );
 
     expect(result).toMatchObject({ verified: true, merged: false, conflicts: true });
     expect(result.failure).toContain('did not merge cleanly into api');
-    expect(run).toHaveBeenCalledWith('git merge --abort', `${featureWorkspace}/api`, GIT_ENV);
+    expect(mergeBranch).toHaveBeenCalledTimes(1);
   });
 });

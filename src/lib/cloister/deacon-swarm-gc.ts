@@ -6,6 +6,7 @@ import type { ReconciledSlotItem } from './swarm-slot-reconcile.js';
 import { getAgentState } from '../agents/agent-state.js';
 import { stopAgent } from '../agents/termination.js';
 import { deleteLocalBranch } from '../git/branch-delete.js';
+import { mergeBranchIntoWorkspace } from '../git/private-worktree.js';
 import { workspaceRootGitEnv } from '../git/trusted-git-env.js';
 import {
   resolveSlotWorkspaceWorktrees,
@@ -70,7 +71,7 @@ export async function gcMergedSlotsWithStatus(
   issueId: string,
   workspacePath: string,
   slots: ReconciledSlotItem[],
-  deps: Pick<CoordinateSwarmSlotsDeps, 'runGitCommand' | 'gitEnvFor' | 'deleteLocalBranch' | 'clearSlotAssignment' | 'listSessionNames' | 'teardownSlotDocker'> & {
+  deps: Pick<CoordinateSwarmSlotsDeps, 'runGitCommand' | 'gitEnvFor' | 'mergeBranch' | 'deleteLocalBranch' | 'clearSlotAssignment' | 'listSessionNames' | 'teardownSlotDocker'> & {
     slotWorktreeExists?: (path: string) => boolean;
     getAgentLastActivity?: (agentId: string) => string | undefined;
     stopSlotAgent?: (agentId: string) => Promise<void>;
@@ -185,7 +186,7 @@ export async function forceDeleteSlotBranch(
   if (outcome !== 'deleted') throw new Error(`branch ${branch} not deleted: ${outcome}`);
 }
 
-export type SlotRemovalDeps = Pick<CoordinateSwarmSlotsDeps, 'runGitCommand' | 'gitEnvFor' | 'deleteLocalBranch' | 'teardownSlotDocker'> & {
+export type SlotRemovalDeps = Pick<CoordinateSwarmSlotsDeps, 'runGitCommand' | 'gitEnvFor' | 'mergeBranch' | 'deleteLocalBranch' | 'teardownSlotDocker'> & {
   listSlotWorkspaceWorktrees?: (issueId: string, slotWorkspace: string) => SlotWorkspaceWorktrees;
   listFeatureWorkspaceRepoRoots?: (issueId: string, workspacePath: string) => WorkspaceRepoRoot[];
   removeDirectory?: (path: string) => Promise<void>;
@@ -464,9 +465,9 @@ async function mergeNestedSlotBranches(
         continue;
       }
       try {
-        await deps.runGitCommand(`git merge --no-ff ${JSON.stringify(slotBranch)}`, baseRoot.dir, env);
+        if (deps.mergeBranch) await deps.mergeBranch({ dir: baseRoot.dir, env }, slotBranch);
+        else await mergeBranchIntoWorkspace({ dir: baseRoot.dir, env }, slotBranch);
       } catch (error) {
-        await deps.runGitCommand('git merge --abort', baseRoot.dir, env).catch(() => {});
         failures.push(`${worktree.repoKey}: ${slotBranch} did not merge cleanly into ${worktree.featureBranch}: ${error instanceof Error ? error.message : String(error)}`);
         continue;
       }

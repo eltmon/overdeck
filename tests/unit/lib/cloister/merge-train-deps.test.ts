@@ -28,7 +28,7 @@ const FORK_POINT = 'f'.repeat(40);
 function gitDouble(answers: Record<string, string | Error> = {}) {
   const calls: string[] = [];
   let rebased = false;
-  const git = vi.fn(async (_cwd: string, args: string[]) => {
+  const git = vi.fn(async (cwd: string, args: string[]) => {
     const line = args.join(' ');
     calls.push(line);
     for (const [prefix, answer] of Object.entries(answers)) {
@@ -39,12 +39,11 @@ function gitDouble(answers: Record<string, string | Error> = {}) {
     }
     if (line === 'branch --show-current') return 'feature/pan-2\n';
     if (line.startsWith('status')) return '';
-    if (line === 'rev-parse HEAD') return `${rebased ? NEW_HEAD : PR_HEAD}\n`;
-    if (line === 'rev-parse origin/main') return `${MAIN}\n`;
+    if (line === 'rev-parse HEAD') return `${rebased && cwd === TREE ? NEW_HEAD : PR_HEAD}\n`;
     if (line.startsWith('rev-parse')) return `${PR_HEAD}\n`;
     if (line.startsWith('merge-base')) return `${FORK_POINT}\n`;
     if (line.startsWith('rev-list')) return '3\n';
-    if (line === 'rebase origin/main') rebased = true;
+    if (line === `rebase ${MAIN}`) rebased = true;
     return '';
   });
   return { git, calls };
@@ -58,10 +57,17 @@ function patchIds(before: string, after: string) {
 /** PAN-6735: the sibling workspace's trusted git environment, as `gitEnvFor` resolves it. */
 const TRUSTED_ENV = { GIT_DIR: '/project/.git/worktrees/feature-pan-2', GIT_WORK_TREE: WS };
 
+/** PAN-6855: the private tree the rebase runs in; origin's main is at MAIN. */
+const TREE = '/private/tree';
+const TREE_ENV = { GIT_DIR: '/private/git', GIT_WORK_TREE: TREE };
+const withPrivateWorktree: TrainIo['withPrivateWorktree'] = (_workspace, head, fn) =>
+  fn({ head, dir: TREE, env: TREE_ENV, fetch: async () => MAIN, checkout: async () => undefined });
+
 function io(overrides: Partial<TrainIo> = {}): Partial<TrainIo> {
   return {
     workspacePathFor: () => WS,
     gitEnvFor: async () => TRUSTED_ENV,
+    withPrivateWorktree,
     patchId: patchIds('p1', 'p2'),
     log: () => undefined,
     waitsForBatch: async () => false,
@@ -134,19 +140,21 @@ describe('merge-train real deps: rebaseSibling (PAN-4801)', () => {
     expect(calls).toEqual([
       'branch --show-current',
       'status --porcelain --untracked-files=no',
-      'fetch origin main feature/pan-2',
+      'fetch origin feature/pan-2',
       'rev-parse HEAD',
       'rev-parse refs/remotes/origin/feature/pan-2',
-      'rev-list --count HEAD..origin/main',
-      'rev-parse origin/main',
-      'merge-base HEAD origin/main',
-      'rebase origin/main',
+      `rev-list --count ${PR_HEAD}..${MAIN}`,
+      `merge-base ${PR_HEAD} ${MAIN}`,
+      `rebase ${MAIN}`,
       'rev-parse HEAD',
+      'rev-parse HEAD',
+      `reset --keep ${NEW_HEAD}`,
       `push --force-with-lease=refs/heads/feature/pan-2:${PR_HEAD} origin ${NEW_HEAD}:refs/heads/feature/pan-2`,
     ]);
-    expect(git.mock.calls.every(([cwd]) => cwd === WS)).toBe(true);
-    // PAN-6735: every git command runs through the trusted git dir, never the workspace's .git file.
-    expect(git.mock.calls.every((call) => (call as unknown[])[2] === TRUSTED_ENV)).toBe(true);
+    // PAN-6735, PAN-6855: every git command runs through the trusted git dir, never the workspace's .git file,
+    // and the rebase and the push run in the private tree.
+    expect(git.mock.calls.every((call) => (call as unknown[])[2] === (call[0] === WS ? TRUSTED_ENV : TREE_ENV))).toBe(true);
+    expect(git.mock.calls.filter(([cwd]) => cwd === TREE).map(([, args]) => args[0])).toEqual(['rev-list', 'merge-base', 'rebase', 'rev-parse', 'push']);
   });
 
   it('runs no git when the workspace has no trusted git dir (PAN-6735)', async () => {
@@ -169,8 +177,8 @@ describe('merge-train real deps: rebaseSibling (PAN-4801)', () => {
       status: 'clean',
       carry: { from: PR_HEAD, to: NEW_HEAD, patchId: 'same' },
     });
-    expect(patchId).toHaveBeenCalledWith(WS, FORK_POINT, PR_HEAD, TRUSTED_ENV);
-    expect(patchId).toHaveBeenCalledWith(WS, MAIN, NEW_HEAD, TRUSTED_ENV);
+    expect(patchId).toHaveBeenCalledWith(TREE, FORK_POINT, PR_HEAD, TREE_ENV);
+    expect(patchId).toHaveBeenCalledWith(TREE, MAIN, NEW_HEAD, TREE_ENV);
   });
 
   it('offers no carry when either patch-id is empty', async () => {
@@ -185,16 +193,15 @@ describe('merge-train real deps: rebaseSibling (PAN-4801)', () => {
     const deps = buildRealReconcileDeps(io({ git }));
 
     expect(await deps.rebaseSibling('PAN-2')).toEqual({ status: 'up-to-date' });
-    expect(calls).not.toContain('rebase origin/main');
+    expect(calls.some((line) => line.startsWith('rebase'))).toBe(false);
   });
 
-  it('aborts a conflicting rebase and pushes nothing', async () => {
-    const { git, calls } = gitDouble({ 'rebase origin/main': new Error('CONFLICT (content)') });
+  it('reports a conflicting rebase, and neither moves the workspace nor pushes', async () => {
+    const { git, calls } = gitDouble({ rebase: new Error('CONFLICT (content)') });
     const deps = buildRealReconcileDeps(io({ git }));
 
     expect(await deps.rebaseSibling('PAN-2')).toEqual({ status: 'conflict' });
-    expect(calls).toContain('rebase --abort');
-    expect(calls.some((line) => line.startsWith('push'))).toBe(false);
+    expect(calls.some((line) => line.startsWith('push') || line.startsWith('reset'))).toBe(false);
   });
 
   it('restores the PR head and throws when the push fails, never calling it a conflict', async () => {
@@ -202,7 +209,7 @@ describe('merge-train real deps: rebaseSibling (PAN-4801)', () => {
     const deps = buildRealReconcileDeps(io({ git }));
 
     await expect(deps.rebaseSibling('PAN-2')).rejects.toThrow(/push of the rebased feature\/pan-2 failed: stale info/);
-    expect(calls).toContain(`reset --hard ${PR_HEAD}`);
+    expect(calls).toContain(`reset --keep ${PR_HEAD}`);
   });
 
   it('throws without touching the branch when the workspace is on another branch', async () => {
@@ -229,7 +236,7 @@ describe('merge-train real deps: rebaseSibling (PAN-4801)', () => {
     await expect(deps.rebaseSibling('PAN-2')).rejects.toThrow(
       `workspace HEAD ${local.slice(0, 12)} is not the PR head ${PR_HEAD.slice(0, 12)}`,
     );
-    expect(calls).not.toContain('rebase origin/main');
+    expect(calls.some((line) => line.startsWith('rebase'))).toBe(false);
   });
 
   it('throws when the sibling has no workspace', async () => {

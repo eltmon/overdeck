@@ -1,6 +1,7 @@
 import { exec } from 'node:child_process';
 import { promisify } from 'node:util';
 import { defaultRunWorkspace } from './spawn-prep.js';
+import { mergeBranchIntoWorkspace, type WorkspaceRepository } from '../git/private-worktree.js';
 import { workspaceRootGitEnv } from '../git/trusted-git-env.js';
 import { resolveWorkspaceRepoRoots, type WorkspaceRepoRoot } from '../project-repos.js';
 import type { XBriefItem } from '../xbrief/types.js';
@@ -36,11 +37,14 @@ export interface SlotMergeDeps {
   run: (command: string, cwd: string, env?: NodeJS.ProcessEnv) => Promise<{ stdout: string; stderr: string }>;
   /** Polyrepo-aware repo roots for a workspace path. Defaults to the canonical resolver. */
   resolveRepoRoots: (issueId: string, workspacePath: string) => WorkspaceRepoRoot[];
-  /**
-   * PAN-6850: the trusted git environment of a root (`workspaceRootGitEnv`). An agent makes both
-   * branches, so a merge with plain git could run a fetch command its submodule's config names.
-   */
+  /** PAN-6850: the trusted git environment of a root (`workspaceRootGitEnv`). */
   gitEnvFor: (issueId: string, root: Pick<WorkspaceRepoRoot, 'repoKey' | 'dir'>) => Promise<NodeJS.ProcessEnv>;
+  /**
+   * PAN-6855: merge a slot branch into a workspace repository (`mergeBranchIntoWorkspace`), never with git
+   * in the workspace: an agent makes both branches, and a submodule's config there can name a command.
+   * Rejects, with the workspace unchanged, when it does not merge.
+   */
+  mergeBranch: (workspace: WorkspaceRepository, branch: string) => Promise<{ stdout: string; stderr: string }>;
 }
 
 export interface SlotMergeOptions {
@@ -63,6 +67,7 @@ export async function verifyAndMergeSlot(
     run: async (command, cwd, env) => execAsync(command, { cwd, ...(env ? { env } : {}) }),
     resolveRepoRoots: resolveWorkspaceRepoRoots,
     gitEnvFor: (id, root) => workspaceRootGitEnv(id, root),
+    mergeBranch: mergeBranchIntoWorkspace,
     ...options.deps,
   };
   const verifyCommands = item.metadata?.verify_commands ?? [];
@@ -153,13 +158,12 @@ export async function verifyAndMergeSlot(
       return refused(error);
     }
     try {
-      const mergeOutput = await deps.run(`git merge --no-ff ${JSON.stringify(slotBranch)}`, featureWorkspace, env);
+      const mergeOutput = await deps.mergeBranch({ dir: featureWorkspace, env }, slotBranch);
       evidence.mergeOutput = mergeOutput;
       return { verified: true, merged: true, conflicts: false, evidence };
     } catch (error) {
       const failed = commandFailure(error);
       evidence.mergeOutput = { stdout: failed.stdout, stderr: failed.stderr };
-      await deps.run('git merge --abort', featureWorkspace, env).catch(() => {});
       return {
         verified: true,
         merged: false,
@@ -194,12 +198,11 @@ export async function verifyAndMergeSlot(
       return refused(error, repoMergeOutputs);
     }
     try {
-      const output = await deps.run(`git merge --no-ff ${JSON.stringify(slotBranch)}`, baseRoot.dir, env);
+      const output = await deps.mergeBranch({ dir: baseRoot.dir, env }, slotBranch);
       repoMergeOutputs.push({ repoKey: root.repoKey, stdout: output.stdout, stderr: output.stderr });
     } catch (error) {
       const failed = commandFailure(error);
       repoMergeOutputs.push({ repoKey: root.repoKey, stdout: failed.stdout, stderr: failed.stderr });
-      await deps.run('git merge --abort', baseRoot.dir, env).catch(() => {});
       return {
         verified: true,
         merged: false,

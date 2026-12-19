@@ -20,16 +20,15 @@
  * Overdeck makes (`host-git-dir.ts`), so git never opens the record's `config.worktree`, and the whole
  * exec guard is in the environment, so hooks are off in a `pan` command run in a terminal too.
  *
- * PAN-6847: a merge or rebase opens a submodule's repository when both sides moved its pointer, and
- * git fetches the commits it lacks from the promisor remote that repository's config names, with the
- * upload-pack command it names. `GIT_NO_LAZY_FETCH=1` turns such fetches off (git 2.39.4, 2.43.4,
- * 2.44.1, 2.45.0 and later; older git ignores it). It would also stop git from fetching the missing
- * files of a registered checkout that is itself a partial clone, so one that is keeps its fetches
- * unless a merge or rebase could open a submodule's repository (`couldOpenSubmodule`).
+ * PAN-6847, PAN-6855: a merge, rebase or `merge-tree` opens a submodule's repository when both sides moved
+ * its pointer, and git fetches what it lacks with the upload-pack command its config names. So none of
+ * them runs with this environment in a workspace: they run in a private tree (`private-worktree.ts`).
+ * `GIT_NO_LAZY_FETCH=1` (git 2.39.4, 2.43.4, 2.44.1, 2.45.0 and later) also turns such fetches off, except
+ * when the registered checkout is itself a partial clone: its diffs need them.
  */
 import { execFile } from 'node:child_process';
-import { lstat, realpath } from 'node:fs/promises';
-import { join, relative, resolve, sep } from 'node:path';
+import { realpath } from 'node:fs/promises';
+import { relative, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 
 import {
@@ -58,29 +57,9 @@ async function isPartialClone(sourceGit: NestedRepoGit): Promise<boolean> {
 }
 
 /**
- * Whether a merge or rebase could open a submodule's repository although no gitlink in the index has
- * one at its path. Git falls back to `<git dir>/modules/<name>`, which the agent can write, and a
- * rebase replays commits that moved a submodule the branch has since deleted. So this looks for that
- * directory, and for a gitlink change in the commits the registered checkout's HEAD does not have.
- * A failed read counts as yes.
- */
-async function couldOpenSubmodule(gitDir: string, git: NestedRepoGit, sourceGit: NestedRepoGit): Promise<boolean> {
-  const hasModules = await lstat(join(gitDir, 'modules')).then(() => true, (error: NodeJS.ErrnoException) => error.code !== 'ENOENT');
-  if (hasModules) return true;
-  try {
-    const base = (await sourceGit(['rev-parse', '--verify', 'HEAD'])).trim();
-    // The flag outranks `ignore = all` in .gitmodules, which would hide the change.
-    const changes = await git(['log', '-m', '--raw', '--no-renames', '--ignore-submodules=dirty', '--format=', 'HEAD', '--not', base]);
-    return /^:(?:160000 \d{6}|\d{6} 160000) /m.test(changes);
-  } catch {
-    return true;
-  }
-}
-
-/**
  * The environment for host git in the repository at `dir`: `process.env` with the exec guard, `GIT_DIR` and
  * `GIT_WORK_TREE`; for a linked worktree also `GIT_COMMON_DIR` and the harmless settings of its record. A
- * full clone gets `GIT_NO_LAZY_FETCH`, a partial clone only when git could open a submodule. Throws `NestedRepositoryError` when the repository holds a nested
+ * full clone gets `GIT_NO_LAZY_FETCH`. Throws `NestedRepositoryError` when the repository holds a nested
  * one the registered checkout does not have.
  */
 export async function trustedGitEnv(
@@ -94,9 +73,8 @@ export async function trustedGitEnv(
   const sourceGit: NestedRepoGit = (args) => run(args, { cwd: sourceRepoPath });
   const commonDir = await real((await sourceGit(['rev-parse', '--path-format=absolute', '--git-common-dir'])).trim());
   const env = await pinnedGitEnv({ gitDir, commonDir, workTree: resolve(dir) });
-  const workspaceGit: NestedRepoGit = (args) => run(args, { cwd: dir, env });
-  const nested = await assertNoUntrustedNestedRepository(dir, workspaceGit, sourceGit);
-  if (nested || !(await isPartialClone(sourceGit)) || await couldOpenSubmodule(gitDir, workspaceGit, sourceGit)) env.GIT_NO_LAZY_FETCH = '1';
+  await assertNoUntrustedNestedRepository(dir, (args) => run(args, { cwd: dir, env }), sourceGit);
+  if (!(await isPartialClone(sourceGit))) env.GIT_NO_LAZY_FETCH = '1';
   return env;
 }
 

@@ -1,320 +1,173 @@
+/**
+ * What `pan done` pushes, and where it runs git. Git's answers are scripted; the rebase itself is tested with
+ * real git in `rebase-helper-state.test.ts`.
+ */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MergeSet } from '../../../src/lib/merge-set.js';
 
 const execMock = vi.hoisted(() => vi.fn());
+const origin = vi.hoisted(() => ({}) as Record<string, string | Error>);
 
 vi.mock('node:child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:child_process')>();
   const kCustom = Symbol.for('nodejs.util.promisify.custom');
-
-  function exec(command: string, optionsOrCallback: any, maybeCallback?: any) {
-    const callback = typeof optionsOrCallback === 'function' ? optionsOrCallback : maybeCallback;
-    execMock(command, typeof optionsOrCallback === 'object' ? optionsOrCallback : undefined)
-      .then(({ stdout = '', stderr = '' }) => callback(null, stdout, stderr))
-      .catch((error: any) => callback(error, error.stdout || '', error.stderr || ''));
-  }
-
-  (exec as any)[kCustom] = execMock;
-  // PAN-5702: file names go through execFile as argv; the mock sees the same joined command.
-  function execFile(file: string, args: string[], options: any, callback: any) {
-    exec([file, ...args].join(' '), options, callback);
-  }
-  (execFile as any)[kCustom] = (file: string, args: string[], options?: any) => execMock([file, ...args].join(' '), options);
+  const exec = () => { throw new Error('not expected'); };
+  const execFile = () => { throw new Error('not expected'); };
+  Object.assign(exec, { [kCustom]: execMock });
+  Object.assign(execFile, { [kCustom]: (file: string, args: string[], options?: unknown) => execMock([file, ...args].join(' '), options) });
   return { ...actual, exec, execFile };
 });
 
-vi.mock('node:fs', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('node:fs')>();
-  return { ...actual, existsSync: vi.fn(() => true) };
-});
+vi.mock('node:fs', async (importOriginal) => ({ ...await importOriginal<typeof import('node:fs')>(), existsSync: vi.fn(() => true) }));
 
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+vi.mock('../../../src/lib/git/trusted-git-env.js', () => ({
+  trustedGitEnv: async (dir: string, sourceRepoPath: string, resolveGitDir: (dir: string, source: string) => Promise<string>) =>
+    ({ GIT_DIR: await resolveGitDir(dir, sourceRepoPath), GIT_WORK_TREE: dir }),
+}));
+vi.mock('../../../src/lib/git/private-worktree.js', async () => (await import('../../helpers/fake-private-worktree.js')).fakePrivateWorktree(origin));
 
 import { rebaseAndPushRepos } from '../../../src/lib/rebase-helper.js';
+import { mergeInPrivateWorktree, moveWorkspace } from '../../../src/lib/git/private-worktree.js';
+import { HEAD_SHA, MERGED_SHA, PRIVATE_TREE, TARGET_SHA } from '../../helpers/fake-private-worktree.js';
 
-/** PAN-5754: the rebase state the helper reads lives in a real temp dir; it appears when the rebase stops. */
-let stateRoot: string;
+const BRANCH = 'feature/min-882';
+const REMOTE_SHA = 'd'.repeat(40);
+const TARGET_CONTAINED = `git merge-base --is-ancestor ${TARGET_SHA} ${HEAD_SHA}`;
+const REMOTE_CONTAINED = `git merge-base --is-ancestor ${REMOTE_SHA} ${HEAD_SHA}`;
+const notAncestor = () => Object.assign(new Error('not an ancestor'), { code: 1 });
 
-function rebaseStateAnswer(command: string): { stdout: string; stderr: string } | null {
-  const match = /^git rev-parse --path-format=absolute --git-path (rebase-merge|rebase-apply)$/.exec(command);
-  if (match) return { stdout: `${join(stateRoot, match[1]!)}\n`, stderr: '' };
-  // PAN-6747: the index listing the trusted environment reads; this repository has no submodule.
-  if (command === 'git ls-files -s -z') return { stdout: '', stderr: '' };
-  // PAN-6850: the shared git dir, asked of the registered checkout.
-  if (command === 'git rev-parse --path-format=absolute --git-common-dir') return { stdout: '/projects/mind-your-now/api/.git\n', stderr: '' };
-  return null;
-}
-
-/** The state `git rebase origin/main` leaves when it stops on a conflict. */
-function stopOwnRebase(): void {
-  mkdirSync(join(stateRoot, 'rebase-merge'), { recursive: true });
-  writeFileSync(join(stateRoot, 'rebase-merge', 'onto'), 'target-head\n');
-  writeFileSync(join(stateRoot, 'rebase-merge', 'orig-head'), 'feature-sha\n');
-  writeFileSync(join(stateRoot, 'rebase-merge', 'git-rebase-todo'), 'pick abc1234 change\n# comment\n');
-}
-
-const mergeSet: MergeSet = {
+const mergeSet = {
   issueId: 'MIN-882',
   projectKey: 'mind-your-now',
   projectPath: '/projects/mind-your-now',
   workspaceType: 'polyrepo',
-  status: 'ready',
-  createdAt: '2026-07-20T00:00:00.000Z',
-  updatedAt: '2026-07-20T00:00:00.000Z',
   repos: [{
-    repoKey: 'api',
-    repoPath: '/projects/mind-your-now/api',
-    forge: 'gitlab',
-    sourceBranch: 'feature/min-882',
-    targetBranch: 'main',
-    reviewStatus: 'passed',
-    testStatus: 'passed',
-    rebaseStatus: 'pending',
-    verificationStatus: 'pending',
-    mergeStatus: 'ready',
-    mergeOrder: 0,
-    required: true,
+    repoKey: 'api', repoPath: '/projects/mind-your-now/api', forge: 'gitlab', sourceBranch: BRANCH, targetBranch: 'main',
   }],
-};
+} as unknown as MergeSet;
+
+/** PAN-6692: the git dir found from the registered checkout (real resolution: rebase-helper-state.test.ts). */
+const resolveGitDir = vi.fn(async (_dir: string, _sourceRepoPath: string) => '/projects/mind-your-now/api/.git/worktrees/feature-min-882');
+const deps = { resolveGitDir };
+
+/** Answer git commands by prefix; any other command fails the test. */
+function answer(answers: Record<string, string | Error>): void {
+  execMock.mockImplementation(async (command: string) => {
+    if (command.startsWith('git rev-parse --path-format=absolute --git-path')) return { stdout: '/no/such/rebase-state\n', stderr: '' };
+    for (const [prefix, value] of Object.entries(answers)) {
+      if (!command.startsWith(prefix)) continue;
+      if (value instanceof Error) throw value;
+      return { stdout: value, stderr: '' };
+    }
+    throw new Error(`unexpected command: ${command}`);
+  });
+}
+
+const pushes = (): string[] => execMock.mock.calls.map(([command]) => command as string).filter((command) => command.startsWith('git push'));
 
 beforeEach(() => {
   vi.clearAllMocks();
-  stateRoot = mkdtempSync(join(tmpdir(), 'pan-rebase-state-'));
-  execMock.mockImplementation(async (command: string) => {
-    const state = rebaseStateAnswer(command);
-    if (state) return state;
-    if (command.startsWith('git fetch origin')) return { stdout: '', stderr: '' };
-    if (command === 'git merge-base HEAD origin/main') return { stdout: 'base-sha\n', stderr: '' };
-    if (command === 'git rev-parse origin/main') return { stdout: 'base-sha\n', stderr: '' };
-    if (command === 'git rev-parse origin/feature/min-882') return { stdout: 'feature-sha\n', stderr: '' };
-    if (command === 'git rev-parse HEAD') return { stdout: 'feature-sha\n', stderr: '' };
-    if (command.startsWith('git push')) throw new Error(`unexpected push: ${command}`);
-    throw new Error(`unexpected command: ${command}`);
-  });
+  for (const branch of Object.keys(origin)) delete origin[branch];
+  origin[BRANCH] = REMOTE_SHA;
 });
-
-/** PAN-6692: the git dir found from the registered checkout (real resolution: rebase-helper-state.test.ts). */
-const TRUSTED_GIT_DIR = '/projects/mind-your-now/api/.git/worktrees/feature-min-882';
-const resolveGitDir = vi.fn(async (_dir: string, _sourceRepoPath: string) => TRUSTED_GIT_DIR);
-const deps = { resolveGitDir };
-
-function optionsFor(command: string): Record<string, any> {
-  const call = execMock.mock.calls.find(([calledCommand]) => calledCommand === command);
-  expect(call, `expected execAsync call for ${command}`).toBeDefined();
-  return call![1];
-}
 
 describe('rebaseAndPushRepos', () => {
   it('does not push when an up-to-date branch is already published', async () => {
+    origin[BRANCH] = HEAD_SHA;
+    answer({ [TARGET_CONTAINED]: '' });
+
     const result = await rebaseAndPushRepos('/workspace', mergeSet, deps);
 
-    expect(result).toEqual({
-      success: true,
-      results: [{ repoKey: 'api', outcome: 'already-current' }],
-    });
-    expect(execMock.mock.calls.map(([command]) => command)).not.toEqual(
-      expect.arrayContaining([expect.stringMatching(/^git push/)]),
-    );
+    expect(result).toEqual({ success: true, results: [{ repoKey: 'api', outcome: 'already-current' }] });
+    expect(pushes()).toEqual([]);
   });
 
   it('uses a plain push for an unpublished commit on an up-to-date branch', async () => {
-    execMock.mockImplementation(async (command: string) => {
-      const state = rebaseStateAnswer(command);
-      if (state) return state;
-      if (command.startsWith('git fetch origin')) return { stdout: '', stderr: '' };
-      if (command === 'git merge-base HEAD origin/main') return { stdout: 'base-sha\n', stderr: '' };
-      if (command === 'git rev-parse origin/main') return { stdout: 'base-sha\n', stderr: '' };
-      if (command === 'git rev-parse origin/feature/min-882') return { stdout: 'remote-sha\n', stderr: '' };
-      if (command === 'git rev-parse HEAD') return { stdout: 'local-sha\n', stderr: '' };
-      if (command === 'git merge-base --is-ancestor remote-sha local-sha') return { stdout: '', stderr: '' };
-      if (command === 'git push origin HEAD:refs/heads/feature/min-882') return { stdout: '', stderr: '' };
-      throw new Error(`unexpected command: ${command}`);
-    });
+    answer({ [TARGET_CONTAINED]: '', [REMOTE_CONTAINED]: '', 'git push': '' });
 
-    const result = await rebaseAndPushRepos('/workspace', mergeSet, deps);
+    expect((await rebaseAndPushRepos('/workspace', mergeSet, deps)).success).toBe(true);
+    expect(pushes()).toEqual([`git push origin ${HEAD_SHA}:refs/heads/${BRANCH}`]);
+  });
 
-    expect(result.success).toBe(true);
-    expect(execMock).toHaveBeenCalledWith(
-      'git push origin HEAD:refs/heads/feature/min-882',
-      expect.objectContaining({ cwd: '/workspace/api' }),
-    );
-    expect(execMock.mock.calls.map(([command]) => command).join('\n')).not.toContain('--force');
+  it('uses a plain push for a branch origin does not have', async () => {
+    origin[BRANCH] = new Error('no such ref');
+    answer({ [TARGET_CONTAINED]: '', 'git push': '' });
+
+    expect((await rebaseAndPushRepos('/workspace', mergeSet, deps)).success).toBe(true);
+    expect(pushes()).toEqual([`git push origin ${HEAD_SHA}:refs/heads/${BRANCH}`]);
   });
 
   it('uses force-with-lease when an up-to-date branch rewrote published history', async () => {
-    execMock.mockImplementation(async (command: string) => {
-      const state = rebaseStateAnswer(command);
-      if (state) return state;
-      if (command.startsWith('git fetch origin')) return { stdout: '', stderr: '' };
-      if (command === 'git merge-base HEAD origin/main') return { stdout: 'base-sha\n', stderr: '' };
-      if (command === 'git rev-parse origin/main') return { stdout: 'base-sha\n', stderr: '' };
-      if (command === 'git rev-parse origin/feature/min-882') return { stdout: 'remote-sha\n', stderr: '' };
-      if (command === 'git rev-parse HEAD') return { stdout: 'rebased-sha\n', stderr: '' };
-      if (command === 'git merge-base --is-ancestor remote-sha rebased-sha') {
-        throw Object.assign(new Error('not an ancestor'), { code: 1 });
-      }
-      if (command === 'git push --force-with-lease=refs/heads/feature/min-882:remote-sha origin HEAD:refs/heads/feature/min-882') {
-        return { stdout: '', stderr: '' };
-      }
-      throw new Error(`unexpected command: ${command}`);
-    });
+    answer({ [TARGET_CONTAINED]: '', [REMOTE_CONTAINED]: notAncestor(), 'git push': '' });
 
-    const result = await rebaseAndPushRepos('/workspace', mergeSet, deps);
-
-    expect(result.success).toBe(true);
-    expect(execMock).toHaveBeenCalledWith(
-      'git push --force-with-lease=refs/heads/feature/min-882:remote-sha origin HEAD:refs/heads/feature/min-882',
-      expect.objectContaining({ cwd: '/workspace/api' }),
-    );
+    expect((await rebaseAndPushRepos('/workspace', mergeSet, deps)).success).toBe(true);
+    expect(pushes()).toEqual([`git push --force-with-lease=refs/heads/${BRANCH}:${REMOTE_SHA} origin ${HEAD_SHA}:refs/heads/${BRANCH}`]);
   });
 
   it('does not force-push when the ancestry check itself fails', async () => {
-    execMock.mockImplementation(async (command: string) => {
-      const state = rebaseStateAnswer(command);
-      if (state) return state;
-      if (command.startsWith('git fetch origin')) return { stdout: '', stderr: '' };
-      if (command === 'git merge-base HEAD origin/main') return { stdout: 'base-sha\n', stderr: '' };
-      if (command === 'git rev-parse origin/main') return { stdout: 'base-sha\n', stderr: '' };
-      if (command === 'git rev-parse origin/feature/min-882') return { stdout: 'remote-sha\n', stderr: '' };
-      if (command === 'git rev-parse HEAD') return { stdout: 'rebased-sha\n', stderr: '' };
-      if (command === 'git merge-base --is-ancestor remote-sha rebased-sha') {
-        throw Object.assign(new Error('repository unavailable'), { code: 128 });
-      }
-      throw new Error(`unexpected command: ${command}`);
-    });
+    answer({ [TARGET_CONTAINED]: '', [REMOTE_CONTAINED]: Object.assign(new Error('repository unavailable'), { code: 128 }) });
 
     const result = await rebaseAndPushRepos('/workspace', mergeSet, deps);
 
-    expect(result).toEqual({
-      success: false,
-      firstFailure: {
-        repoKey: 'api',
-        outcome: 'error',
-        message: 'Failed to compare feature history: repository unavailable',
-      },
-      results: [{
-        repoKey: 'api',
-        outcome: 'error',
-        message: 'Failed to compare feature history: repository unavailable',
-      }],
+    expect(result.firstFailure).toEqual({
+      repoKey: 'api', outcome: 'error', message: 'Failed to compare feature history: repository unavailable',
     });
-    expect(execMock.mock.calls.map(([command]) => command).join('\n')).not.toContain('git push');
+    expect(pushes()).toEqual([]);
   });
 
-  it('sets the pan git-op sentinel alongside GIT_EDITOR for rebase', async () => {
-    execMock.mockImplementation(async (command: string) => {
-      const state = rebaseStateAnswer(command);
-      if (state) return state;
-      if (command === 'git rev-parse HEAD') return { stdout: 'feature-sha\n', stderr: '' };
-      if (command.startsWith('git fetch origin')) return { stdout: '', stderr: '' };
-      if (command === 'git merge-base HEAD origin/main') return { stdout: 'old-base\n', stderr: '' };
-      if (command === 'git rev-parse origin/main') return { stdout: 'target-head\n', stderr: '' };
-      if (command === 'git rebase origin/main') return { stdout: '', stderr: '' };
-      if (command.startsWith('git push')) return { stdout: '', stderr: '' };
-      throw new Error(`unexpected command: ${command}`);
+  it('rebases in the private tree, moves the workspace to the result, then pushes it (PAN-6855)', async () => {
+    answer({ [TARGET_CONTAINED]: notAncestor(), 'git rebase': '', 'git push': '' });
+
+    const result = await rebaseAndPushRepos('/workspace', mergeSet, deps);
+
+    expect(result.results).toEqual([{ repoKey: 'api', outcome: 'rebased' }]);
+    expect(moveWorkspace).toHaveBeenCalledWith(expect.objectContaining({ dir: '/workspace/api' }), HEAD_SHA, MERGED_SHA);
+    expect(pushes()).toEqual([`git push --force-with-lease origin ${MERGED_SHA}:refs/heads/${BRANCH}`]);
+    const rebase = execMock.mock.calls.find(([command]) => command === `git rebase ${TARGET_SHA}`);
+    expect(rebase?.[1]).toMatchObject({ cwd: PRIVATE_TREE, env: { GIT_EDITOR: 'true', GIT_WORK_TREE: PRIVATE_TREE } });
+  });
+
+  it('pushes nothing when the workspace cannot move to the result', async () => {
+    answer({ [TARGET_CONTAINED]: notAncestor(), 'git rebase': '' });
+    vi.mocked(moveWorkspace).mockRejectedValueOnce(new Error('the workspace moved'));
+
+    const result = await rebaseAndPushRepos('/workspace', mergeSet, deps);
+
+    expect(result.firstFailure).toMatchObject({ outcome: 'error', message: 'Rebase failed: the workspace moved' });
+    expect(pushes()).toEqual([]);
+  });
+
+  it('merges the target when the rebase conflicts outside the planning files', async () => {
+    answer({
+      [TARGET_CONTAINED]: notAncestor(), 'git rebase --abort': '', 'git rebase': new Error('conflict'),
+      'git status --porcelain': 'UU src/index.ts\n', 'git push': '',
     });
 
     const result = await rebaseAndPushRepos('/workspace', mergeSet, deps);
 
     expect(result.success).toBe(true);
-    expect(optionsFor('git rebase origin/main').env).toEqual(expect.objectContaining({
-      GIT_EDITOR: 'true',
-      OVERDECK_PAN_GIT_OP: '1',
-    }));
-  });
-
-  it('sets the pan git-op sentinel alongside GIT_EDITOR for rebase --continue', async () => {
-    execMock.mockImplementation(async (command: string) => {
-      const state = rebaseStateAnswer(command);
-      if (state) return state;
-      if (command === 'git rev-parse HEAD') return { stdout: 'feature-sha\n', stderr: '' };
-      if (command.startsWith('git fetch origin')) return { stdout: '', stderr: '' };
-      if (command === 'git merge-base HEAD origin/main') return { stdout: 'old-base\n', stderr: '' };
-      if (command === 'git rev-parse origin/main') return { stdout: 'target-head\n', stderr: '' };
-      if (command === 'git rebase origin/main') {
-        stopOwnRebase();
-        throw new Error('conflict');
-      }
-      if (command === 'git status --porcelain') return { stdout: 'UU .pan/continue.json\n', stderr: '' };
-      if (command.startsWith('git checkout --theirs') || command.startsWith('git add ')) return { stdout: '', stderr: '' };
-      if (command === 'git rebase --continue') return { stdout: '', stderr: '' };
-      if (command.startsWith('git push')) return { stdout: '', stderr: '' };
-      throw new Error(`unexpected command: ${command}`);
+    expect(mergeInPrivateWorktree).toHaveBeenCalledWith(expect.objectContaining({ dir: PRIVATE_TREE }), TARGET_SHA, {
+      message: `Merge remote-tracking branch 'origin/main' into ${BRANCH}`,
     });
-
-    const result = await rebaseAndPushRepos('/workspace', mergeSet, deps);
-
-    expect(result.success).toBe(true);
-    expect(optionsFor('git rebase --continue').env).toEqual(expect.objectContaining({
-      GIT_EDITOR: 'true',
-      OVERDECK_PAN_GIT_OP: '1',
-    }));
   });
 
-  it('sets the pan git-op sentinel for rebase abort and merge fallback', async () => {
-    execMock.mockImplementation(async (command: string) => {
-      const state = rebaseStateAnswer(command);
-      if (state) return state;
-      if (command === 'git rev-parse HEAD') return { stdout: 'feature-sha\n', stderr: '' };
-      if (command.startsWith('git fetch origin')) return { stdout: '', stderr: '' };
-      if (command === 'git merge-base HEAD origin/main') return { stdout: 'old-base\n', stderr: '' };
-      if (command === 'git rev-parse origin/main') return { stdout: 'target-head\n', stderr: '' };
-      if (command === 'git rebase origin/main') throw new Error('conflict');
-      if (command === 'git status --porcelain') return { stdout: 'UU src/index.ts\n', stderr: '' };
-      if (command === 'git rebase --abort' || command === 'git merge origin/main') return { stdout: '', stderr: '' };
-      if (command.startsWith('git push')) return { stdout: '', stderr: '' };
-      throw new Error(`unexpected command: ${command}`);
-    });
-
-    const result = await rebaseAndPushRepos('/workspace', mergeSet, deps);
-
-    expect(result.success).toBe(true);
-    expect(optionsFor('git rebase --abort').env).toEqual(expect.objectContaining({
-      OVERDECK_PAN_GIT_OP: '1',
-    }));
-    expect(optionsFor('git merge origin/main').env).toEqual(expect.objectContaining({
-      OVERDECK_PAN_GIT_OP: '1',
-    }));
-  });
-
-  it('runs every git command through the registered git dir, never the workspace .git file (PAN-6692)', async () => {
-    execMock.mockImplementation(async (command: string) => {
-      const state = rebaseStateAnswer(command);
-      if (state) return state;
-      if (command === 'git rev-parse HEAD') return { stdout: 'feature-sha\n', stderr: '' };
-      if (command.startsWith('git fetch origin')) return { stdout: '', stderr: '' };
-      if (command === 'git merge-base HEAD origin/main') return { stdout: 'old-base\n', stderr: '' };
-      if (command === 'git rev-parse origin/main') return { stdout: 'target-head\n', stderr: '' };
-      if (command === 'git rebase origin/main') {
-        stopOwnRebase();
-        throw new Error('conflict');
-      }
-      if (command === 'git status --porcelain') return { stdout: 'UU .pan/continue.json\n', stderr: '' };
-      if (command.startsWith('git checkout --theirs') || command.startsWith('git add ')) return { stdout: '', stderr: '' };
-      if (command === 'git rebase --continue') return { stdout: '', stderr: '' };
-      if (command.startsWith('git push')) return { stdout: '', stderr: '' };
-      throw new Error(`unexpected command: ${command}`);
+  it('runs git only through the registered git dir or the private tree, never the workspace .git file (PAN-6692)', async () => {
+    answer({
+      [TARGET_CONTAINED]: notAncestor(), 'git rebase --continue': '', 'git rebase': new Error('conflict'),
+      'git status --porcelain': 'UU .pan/continue.json\n', 'git checkout --theirs': '', 'git add ': '', 'git push': '',
     });
 
     const result = await rebaseAndPushRepos('/workspace', mergeSet, deps);
 
     expect(result.success).toBe(true);
     expect(resolveGitDir).toHaveBeenCalledWith('/workspace/api', '/projects/mind-your-now/api');
-    // The registered checkout's own git dir (PAN-6850) and config (PAN-6847), which the agent cannot write.
-    const inCheckout = execMock.mock.calls.filter(([, options]) => options?.cwd === '/projects/mind-your-now/api');
-    expect(inCheckout.map(([command]) => command)).toEqual([
-      'git rev-parse --path-format=absolute --git-common-dir',
-      expect.stringMatching(/^git config --get-regexp /),
-    ]);
-    const inWorkspace = execMock.mock.calls.filter((call) => !inCheckout.includes(call));
-    expect(inWorkspace.length).toBeGreaterThan(5);
-    for (const [command, options] of inWorkspace) {
-      expect(options?.env, command).toEqual(expect.objectContaining({
-        GIT_DIR: TRUSTED_GIT_DIR, GIT_WORK_TREE: '/workspace/api', GIT_COMMON_DIR: '/projects/mind-your-now/api/.git',
-      }));
+    for (const [command, options] of execMock.mock.calls) {
+      const gitDir = options.cwd === PRIVATE_TREE ? '/private/git' : '/projects/mind-your-now/api/.git/worktrees/feature-min-882';
+      expect(options.env, command).toMatchObject({ GIT_DIR: gitDir, GIT_WORK_TREE: options.cwd });
     }
+    // Only reads of rebase state run in the workspace.
+    const inWorkspace = execMock.mock.calls.filter(([, options]) => options.cwd !== PRIVATE_TREE).map(([command]) => command);
+    expect(inWorkspace.every((command) => command.startsWith('git rev-parse '))).toBe(true);
   });
 
   it('refuses a repo whose git dir cannot be found from the registered checkout, and runs no git (PAN-6692)', async () => {
@@ -323,8 +176,7 @@ describe('rebaseAndPushRepos', () => {
     const result = await rebaseAndPushRepos('/workspace', mergeSet, deps);
 
     expect(result.success).toBe(false);
-    expect(result.firstFailure).toEqual(expect.objectContaining({ repoKey: 'api', outcome: 'error' }));
-    expect(result.firstFailure?.message).toMatch(/is not a worktree of/);
+    expect(result.firstFailure).toMatchObject({ repoKey: 'api', outcome: 'error', message: expect.stringMatching(/is not a worktree of/) });
     expect(execMock).not.toHaveBeenCalled();
   });
 });
