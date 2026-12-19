@@ -25,7 +25,6 @@ vi.mock('../../newConversation/newConversationDialogStore', () => ({
 function handlers() {
   return {
     onNewConversation: vi.fn(),
-    onSelectAgent: vi.fn(),
     onFiles: vi.fn(),
     onChanges: vi.fn(),
     onTerminal: vi.fn(),
@@ -45,6 +44,7 @@ function openMore() {
 }
 
 beforeEach(() => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({})))
   editorState.editors = []
   editorState.preferred = null
   mainCheckout.opening = false
@@ -52,6 +52,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vi.unstubAllGlobals()
   vi.clearAllMocks()
   window.history.replaceState(null, '', '/')
 })
@@ -90,34 +91,30 @@ describe('HomeActions (PAN-5294 G-D4)', () => {
     expect(terminal.className).not.toContain('px-3')
   })
 
-  it('lists Claude Code, Codex and New conversation with options… under the caret', () => {
+  it('shows the sidebar defaults and opens the same pickers without starting a conversation', async () => {
     const h = renderActions()
-
+    expect(screen.getByTestId('new-conversation-summary')).not.toBeEmptyDOMElement()
     fireEvent.click(screen.getByRole('button', { name: 'New conversation options' }))
-    expect(screen.getByRole('menuitem', { name: /Claude Code/ })).toBeInTheDocument()
-    expect(screen.getByRole('menuitem', { name: 'New conversation with options…' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('menuitem', { name: /Codex/ }))
-    expect(h.onSelectAgent).toHaveBeenCalledWith('codex')
-    expect(screen.queryByRole('menu', { name: 'New conversation options' })).not.toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button', { name: 'New conversation options' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'New conversation with options…' }))
+    expect(screen.getByText('Defaults for N')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /retrospective/i })).toBeInTheDocument()
+    expect(h.onNewConversation).not.toHaveBeenCalled()
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'New conversation with options…' }))
     expect(dialog.openNewConversationDialog).toHaveBeenCalledWith({ projectKey: 'overdeck' })
+    expect(screen.queryByText('Defaults for N')).not.toBeInTheDocument()
   })
 
-  it('preselects the deck project key in the New conversation dialog when given one', () => {
+  it('preselects the deck project key in the New conversation dialog when given one', async () => {
     renderActions({ newConversationProjectKey: 'Workflow fixture' })
 
     fireEvent.click(screen.getByRole('button', { name: 'New conversation options' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'New conversation with options…' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'New conversation with options…' }))
     expect(dialog.openNewConversationDialog).toHaveBeenCalledWith({ projectKey: 'Workflow fixture' })
   })
 
-  it('disables the agent items while a conversation is being created and shows the error inline', () => {
+  it('disables quick creation while a conversation is being created and shows the error inline', () => {
     renderActions({ busy: true, errorText: 'harness unavailable' })
 
-    fireEvent.click(screen.getByRole('button', { name: 'New conversation options' }))
-    expect(screen.getByRole('menuitem', { name: /Codex/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'New conversation' })).toBeDisabled()
     expect(screen.getByRole('alert')).toHaveTextContent('harness unavailable')
   })
 

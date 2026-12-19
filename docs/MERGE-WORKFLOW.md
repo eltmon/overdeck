@@ -688,6 +688,9 @@ the same PR head (`latestAutoMergeAllowsSchedule`):
 - A merge call made while a merge of the same issue is already running is
   `deferred`: the row goes back to `pending` and is retried, because this call
   ran nothing.
+  `triggerMerge` claims the issue before its first await (PAN-5917), so this
+  also holds for calls that overlap before either one takes the project's
+  merge slot: the queue, the Merge button and the executor run one merge.
 
 ### Ending a merge run (PAN-5774)
 
@@ -713,8 +716,9 @@ the merge on:
   that a sync just pushed), the queue re-reads the merge gate, uncached,
   every 10 seconds for up to 15 minutes. The entry holds no merge slot while
   the queue waits, and another advance of the same project only removes its
-  completed entry. A wait that runs out drops the entry with the 15-minute
-  bound in the reason.
+  completed entry. A failed forge read during the wait does not end it
+  (PAN-5915). A wait that runs out drops the entry with the 15-minute
+  bound in the reason, and names the read error if the last read failed.
 - **The auto-merge executor, for an automatic merge.** The run is `queued`
   with the step it reached, never step `queued`. This applies to a retryable
   stop (a missing workspace, an unreadable start check, a verification
@@ -747,7 +751,9 @@ prove approval at the head are read only for a green, mergeable PR.
 Merges are serialized per project. A Merge clicked while another merge holds
 the project's slot is queued, and when a merge finishes the queue advances
 (`advanceMergeQueue` in `routes/workspaces/merge-strike.ts`): it drops every
-entry that cannot start and triggers the first one that can. Every entry
+entry that cannot start and triggers the first one that can. Only one walk
+runs per project: an advance that arrives during a walk only removes its
+completed entry, and the walk goes on with the queue (PAN-5916). Every entry
 passes the same gate as a direct Merge (every condition in Flow step 3) and
 merges its feature PR (#4016). The queue once landed
 an entry's `strike/<issue>` branch instead whenever one existed, without that

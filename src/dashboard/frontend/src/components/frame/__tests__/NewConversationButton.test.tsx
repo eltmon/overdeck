@@ -5,7 +5,7 @@
 import { useEffect } from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { NewConversationButton } from '../NewConversationButton';
+import { NewConversationButton, NewConversationControl } from '../NewConversationButton';
 import { useNewConversationDefaults } from '../deck/newConversationDefaults';
 import { installShortcutListener, resetShortcutsForTests } from '../../../lib/shortcuts/registry';
 import { NO_PROJECT_KEY } from '../../CommandDeck/projectsData';
@@ -96,6 +96,25 @@ describe('NewConversationButton (PAN-5293 F-D12)', () => {
     fireEvent.click(screen.getByTestId('new-conversation-with-options'));
     expect(openDialog).toHaveBeenCalledWith({ projectKey: 'proj' });
     expect(screen.queryByTestId('new-conversation-menu')).not.toBeInTheDocument();
+  });
+
+  it('shares a change from Home with the sidebar and creates only once on N', () => {
+    const homeCreate = vi.fn();
+    render(
+      <>
+        <Harness selectedProject="proj" />
+        <NewConversationControl projectKey="proj" quickCreate={homeCreate} />
+      </>,
+    );
+    fireEvent.click(screen.getAllByTestId('new-conversation-caret')[1]!);
+    fireEvent.click(screen.getByTestId('effort-chip'));
+    for (const line of screen.getAllByTestId('new-conversation-summary')) {
+      expect(line).toHaveTextContent('Low');
+    }
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    fireEvent.keyDown(document.body, { key: 'n' });
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(homeCreate).not.toHaveBeenCalled();
   });
 
   it('N outside an input creates once; N in a textarea does nothing', () => {

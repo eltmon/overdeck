@@ -6,6 +6,8 @@ import type { WikiRef } from '@overdeck/contracts'
 import type { WorkspacePane } from '../../../../lib/panesStore'
 import type { NeedsYouItem } from '../../../../lib/selectors/needsYou'
 import { useDashboardStore } from '../../../../lib/store'
+import { saveStoredModel } from '../../../chat/ModelPicker'
+import { useNewConversationDefaults } from '../../../frame/deck/newConversationDefaults'
 import type { Issue } from '../../../../types'
 import type { ProjectFeature } from '../../../CommandDeck/ProjectTree/ProjectNode'
 import { useDeckDialogs } from '../../../frame/deck/useIssueSessionActions'
@@ -89,6 +91,10 @@ vi.mock('../../HomePane/KnowledgeHomeCard', () => ({
     </button>
   ),
 }))
+vi.mock('../../../../lib/wsTransport', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  dashboardMutationJsonHeaders: async () => ({ 'Content-Type': 'application/json' }),
+}))
 
 const DECK = 'proj'
 const STORED = JSON.stringify([{ paneId: 'h', paneType: 'home', label: 'Home', createdAt: 1, isPermanent: true }])
@@ -110,6 +116,9 @@ function installFetch() {
     if (url === '/api/conversations') return Response.json([])
     if (url === '/api/registered-projects') {
       return Response.json([{ key: DECK, name: 'Proj', path: '/home/someone/proj', linearTeam: null, githubRepo: null }])
+    }
+    if (url === '/api/conversations/retrospective' && init?.method === 'POST') {
+      return Response.json({ id: 43, name: 'conv-retro' })
     }
     return new Response('not found', { status: 404 })
   })
@@ -198,17 +207,11 @@ describe('PaneWindowDeckBody: Home (PAN-6404)', () => {
     })
   })
 
-  it('creating a conversation posts to /api/conversations and then posts created-conversation', async () => {
+  it('New conversation creates an empty conversation in the deck and posts created-conversation', async () => {
     const { post } = mount()
-    let result: Awaited<ReturnType<NonNullable<ProjectHomeProps['onCreateConversation']>>> | undefined
     await act(async () => {
-      result = await home().onCreateConversation?.('claude-code', 'hello', 'terminal')
+      expect(await home().onNewConversation?.(DECK)).toEqual({ name: 'conv-new' })
     })
-    expect(result).toEqual({ name: 'conv-new' })
-    const postCall = fetchMock.mock.calls.find(([url, init]) => url === '/api/conversations' && (init as RequestInit | undefined)?.method === 'POST')
-    const body = JSON.parse(String((postCall?.[1] as RequestInit).body)) as Record<string, unknown>
-    expect(body.projectKey).toBe(DECK)
-    expect(body.message).toBe('hello')
     expect(post).toHaveBeenCalledWith({
       kind: 'created-conversation',
       deckKey: DECK,
@@ -216,14 +219,8 @@ describe('PaneWindowDeckBody: Home (PAN-6404)', () => {
       name: 'conv-new',
       routeKey: '42',
       label: 'New chat',
-      viewMode: 'terminal',
+      viewMode: undefined,
     })
-  })
-
-  it('New conversation creates an empty conversation in the deck and posts created-conversation', async () => {
-    const { post } = mount()
-    act(() => home().onNewConversation?.(DECK))
-    await waitFor(() => expect(posted(post).some((m) => m.kind === 'created-conversation')).toBe(true))
     const postCall = fetchMock.mock.calls.find(([url, init]) => url === '/api/conversations' && (init as RequestInit | undefined)?.method === 'POST')
     const body = JSON.parse(String((postCall?.[1] as RequestInit).body)) as Record<string, unknown>
     expect(body.projectKey).toBe(DECK)
@@ -233,9 +230,9 @@ describe('PaneWindowDeckBody: Home (PAN-6404)', () => {
   it('a failed create returns the error and posts nothing', async () => {
     createResponse = () => Response.json({ error: 'no capacity' }, { status: 500 })
     const { post } = mount()
-    let result: Awaited<ReturnType<NonNullable<ProjectHomeProps['onCreateConversation']>>> | undefined
+    let result: Awaited<ReturnType<NonNullable<ProjectHomeProps['onNewConversation']>>> | undefined
     await act(async () => {
-      result = await home().onCreateConversation?.('claude-code')
+      result = await home().onNewConversation?.(DECK)
     })
     expect(result).toEqual({ error: 'no capacity' })
     expect(post).not.toHaveBeenCalled()
@@ -283,7 +280,7 @@ describe('PaneWindowDeckBody: Home (PAN-6404)', () => {
       props.onSelectFeature?.({ issueId: 'PAN-1' } as ProjectFeature)
       props.onOpenNeedsYou?.({ key: 'issue:PAN-1', kind: 'issue', open: vi.fn() } as unknown as NeedsYouItem)
       props.onOpenWiki?.(WIKI)
-      await props.onCreateConversation?.('claude-code')
+      await props.onNewConversation?.(DECK)
     })
     expect(post).toHaveBeenCalled()
     expect(localStorage.getItem(`pan-panes:${DECK}`)).toBe(STORED)
@@ -293,6 +290,35 @@ describe('PaneWindowDeckBody: Home (PAN-6404)', () => {
 describe('PaneWindowDeckBody: the real Home (PAN-6404)', () => {
   beforeEach(() => {
     mocks.realHome = true
+  })
+
+  it('quick creation in a detached Home asks the dashboard to open exactly one conversation', async () => {
+    const { post } = mount()
+    fireEvent.click(await screen.findByRole('button', { name: 'New conversation' }))
+
+    await waitFor(() => expect(posted(post).filter((m) => m.kind === 'created-conversation')).toEqual([
+      expect.objectContaining({ deckKey: DECK, paneId: 'p1', name: 'conv-new', viewMode: undefined }),
+    ]))
+    expect(posted(post).some((m) => m.kind === 'stage-api')).toBe(false)
+    expect(localStorage.getItem(`pan-panes:${DECK}`)).toBe(STORED)
+  })
+
+  it('starting a retrospective in a detached Home opens it in the dashboard and keeps the window on Home', async () => {
+    // The real ModelPicker re-derives the store's model from localStorage once its
+    // catalog sync completes; persist the pick so that reconciliation does not
+    // disable the retrospective button out from under the test (PAN-6736).
+    saveStoredModel('claude-opus-5-5')
+    useNewConversationDefaults.setState({ model: 'claude-opus-5-5' })
+    const { post } = mount()
+    fireEvent.click(await screen.findByRole('button', { name: 'New conversation options' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Pipeline retrospective' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Last 24 hours' }))
+
+    await waitFor(() => expect(posted(post).filter((m) => m.kind === 'open-path')).toEqual([
+      { kind: 'open-path', deckKey: DECK, paneId: 'p1', path: '/conv/conv-retro' },
+    ]))
+    expect(location.pathname).toBe('/popout/pane')
+    expect(screen.queryByText('Defaults for N')).not.toBeInTheDocument()
   })
 
   it('the real Home renders with no navigation provider and its Files, Changes, Terminal and Browser actions post stage-api messages', async () => {
