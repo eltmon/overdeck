@@ -17,7 +17,7 @@ import { mkdirSync, rmSync, writeFileSync, existsSync, readFileSync, statSync } 
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
-const { TEST_HOME, spawnMock, execFileMock, workspaceMocks, contextLayerMocks } = vi.hoisted(() => {
+const { TEST_HOME, spawnMock, execFileMock, workspaceMocks, contextLayerMocks, ciWarningMock } = vi.hoisted(() => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { join: j } = require('node:path') as typeof import('node:path');
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -32,6 +32,7 @@ const { TEST_HOME, spawnMock, execFileMock, workspaceMocks, contextLayerMocks } 
       getMainWorkspace: vi.fn(),
     },
     contextLayerMocks: { ensureProjectLayer: vi.fn() },
+    ciWarningMock: vi.fn(),
   };
 });
 
@@ -62,6 +63,10 @@ vi.mock('../../../../src/lib/workspaces/resolver.js', () => ({
 vi.mock('../../../../src/lib/workspaces/create.js', () => ({
   resolveWorkspaceCreateIntent: workspaceMocks.resolveWorkspaceCreateIntent,
   performWorkspaceCreate: workspaceMocks.performWorkspaceCreate,
+}));
+
+vi.mock('../../../../src/lib/projects/ci-warning.js', () => ({
+  collectProjectCiWarnings: ciWarningMock,
 }));
 
 import {
@@ -130,6 +135,8 @@ beforeEach(() => {
   workspaceMocks.getMainWorkspace.mockReturnValue(null);
   workspaceMocks.resolveWorkspaceCreateIntent.mockResolvedValue({ findings: [] });
   workspaceMocks.performWorkspaceCreate.mockResolvedValue({ id: 'ws-main', path: '' });
+  ciWarningMock.mockReset();
+  ciWarningMock.mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -360,6 +367,40 @@ describe('finishProjectSetup — repeatable setup (D-9)', () => {
       .split('\n')
       .filter((l) => l.trim() === 'workspaces/');
     expect(lines).toHaveLength(1);
+  });
+
+  it('returns ciWarnings from collectProjectCiWarnings on the create-main-workspace path', async () => {
+    const dir = join(TEST_HOME, 'warned-create');
+    mkdirSync(join(dir, '.git'), { recursive: true });
+    registerAt('warned-create', dir);
+    ciWarningMock.mockResolvedValue(['w1']);
+
+    const result = await finishProjectSetup({ key: 'warned-create', expectedPath: dir });
+
+    expect(result.ciWarnings).toEqual(['w1']);
+  });
+
+  it('returns ciWarnings from collectProjectCiWarnings on the existing-main-workspace path', async () => {
+    const dir = join(TEST_HOME, 'warned-existing');
+    mkdirSync(join(dir, '.git'), { recursive: true });
+    registerAt('warned-existing', dir);
+    workspaceMocks.getMainWorkspace.mockReturnValue({ id: 'ws-main', path: dir });
+    ciWarningMock.mockResolvedValue(['w1']);
+
+    const result = await finishProjectSetup({ key: 'warned-existing', expectedPath: dir });
+
+    expect(result.ciWarnings).toEqual(['w1']);
+  });
+
+  it('omits ciWarnings entirely when collectProjectCiWarnings resolves no warnings', async () => {
+    const dir = join(TEST_HOME, 'unwarned');
+    mkdirSync(join(dir, '.git'), { recursive: true });
+    registerAt('unwarned', dir);
+    ciWarningMock.mockResolvedValue([]);
+
+    const result = await finishProjectSetup({ key: 'unwarned', expectedPath: dir });
+
+    expect('ciWarnings' in result).toBe(false);
   });
 });
 

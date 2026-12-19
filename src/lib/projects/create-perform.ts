@@ -48,6 +48,7 @@ import {
   MAX_DETAIL_BYTES,
 } from './create-errors.js';
 import { inferProjectGithubRepo } from './infer-tracker.js';
+import { collectProjectCiWarnings } from './ci-warning.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -338,6 +339,9 @@ export async function finishProjectSetup(args: {
     // Non-fatal: the dashboard and `pan sync` retry the same detection.
   }
 
+  // PAN-6689: say once, at registration, when the forge shows no CI.
+  const ciWarnings = await collectProjectCiWarnings(args.key, getProjectSync(args.key) ?? config);
+
   const existingMain = getMainWorkspace(args.key);
   if (existingMain) {
     const canonicalMain = await canonicalizePath(existingMain.path);
@@ -355,6 +359,7 @@ export async function finishProjectSetup(args: {
       mainWorkspaceId: existingMain.id,
       seededContextLayer,
       hooksInstalled,
+      ...(ciWarnings.length > 0 ? { ciWarnings } : {}),
     };
   }
 
@@ -377,6 +382,7 @@ export async function finishProjectSetup(args: {
     mainWorkspaceId: mainWorkspace.id,
     seededContextLayer,
     hooksInstalled,
+    ...(ciWarnings.length > 0 ? { ciWarnings } : {}),
   };
 }
 

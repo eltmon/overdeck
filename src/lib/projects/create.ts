@@ -196,6 +196,8 @@ export interface ProjectCreateResult {
   seededContextLayer: boolean;
   /** Number of git hooks installed, for the CLI's existing reporting. */
   hooksInstalled: number;
+  /** PAN-6689: one line per GitHub repo with no CI; absent when there are none. */
+  ciWarnings?: string[];
 }
 
 
