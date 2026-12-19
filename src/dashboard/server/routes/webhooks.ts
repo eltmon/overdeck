@@ -29,6 +29,7 @@ import {
   handlePullRequestReviewComment,
   handlePullRequestReviewThread,
   handleStatus,
+  isPolyrepoMemberRepository,
   isTrackedRepository,
   type WebhookPayload,
 } from '../../../lib/webhook-handlers.js';
@@ -107,6 +108,15 @@ async function delegateFromGitHub(event: 'issue_comment' | 'issues', payload: We
   // Release the replay key so GitHub's Redeliver can retry an unavailable request.
   if (receipt.kind === 'unavailable') throw new Error(`github delegation unavailable: ${receipt.reason}`);
 }
+
+/**
+ * PAN-6816: the events an untracked polyrepo member repo may send. Their
+ * handlers only refresh that member's cached PR listing. Any other event,
+ * such as an issue comment that could delegate work, stays refused.
+ */
+const MEMBER_REPO_EVENTS: ReadonlySet<string> = new Set([
+  'check_suite', 'check_run', 'pull_request', 'pull_request_review', 'status',
+]);
 
 async function dispatchWebhook(eventType: string, payload: WebhookPayload, signed: SignedBody): Promise<void> {
   switch (eventType) {
@@ -204,7 +214,9 @@ export function runWebhookHandler(
 
     // Repository authorization: reject events from unconfigured repos
     const repoFullName = payload.repository?.full_name;
-    if (!repoFullName || !isTrackedRepository(repoFullName)) {
+    const allowed = isTrackedRepository(repoFullName)
+      || (MEMBER_REPO_EVENTS.has(eventType) && (yield* Effect.promise(() => isPolyrepoMemberRepository(repoFullName))));
+    if (!repoFullName || !allowed) {
       console.warn(`[webhook] Repository not allowed: ${repoFullName ?? 'unknown'}`);
       return jsonResponse({ error: 'Repository not allowed' }, { status: 403 });
     }

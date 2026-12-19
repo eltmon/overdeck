@@ -25,6 +25,7 @@ import {
   resolveProjectForRepo,
 } from './ci/project-ci-observation.js';
 import { resolveCiHead } from './ci/project-ci-github.js';
+import { polyrepoMemberPathsForRepo } from './overdeck/github-listing-repos.js';
 
 export { ADVISORY_CHECK_NAMES, isAdvisoryCheckName };
 
@@ -133,6 +134,23 @@ export function isTrackedRepository(fullName: string | undefined): boolean {
   return getTrackedRepos().has(fullName.toLowerCase());
 }
 
+/**
+ * PAN-6816: whether an untracked repository is a member of a registered
+ * polyrepo project. Such a repository's webhooks only refresh its cached PR
+ * listing (`notePullRequestWebhook`). They never start a review, relay CI
+ * feedback or run the post-merge lifecycle: one member's merge does not mean
+ * the issue merged. Never rejects.
+ */
+export async function isPolyrepoMemberRepository(fullName: string | undefined): Promise<boolean> {
+  if (!fullName) return false;
+  try {
+    return (await polyrepoMemberPathsForRepo(fullName)).length > 0;
+  } catch (err) {
+    console.warn(`[webhook] Could not look up ${fullName} among polyrepo members: ${err instanceof Error ? err.message : String(err)}`);
+    return false;
+  }
+}
+
 /** `gh` statusCheckRollup conclusions/states that count as a failing required check. */
 const FAILING_CHECK_CONCLUSIONS = new Set(['FAILURE', 'ERROR', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED', 'STARTUP_FAILURE', 'STALE']);
 
@@ -209,7 +227,8 @@ export async function handleCheckSuite(payload: WebhookPayload): Promise<void> {
     }
   }
 
-  if (!isTrackedRepository(payload.repository?.full_name)) return;
+  const tracked = isTrackedRepository(payload.repository?.full_name);
+  if (!tracked && !(await isPolyrepoMemberRepository(payload.repository?.full_name))) return;
   const suite = payload.check_suite;
   if (!suite) return;
 
@@ -226,6 +245,8 @@ export async function handleCheckSuite(payload: WebhookPayload): Promise<void> {
       notePullRequestWebhook(repo, ids, `check_suite:${payload.action ?? 'unknown'}`, 'pr-status');
     }
   }
+
+  if (!tracked) return;
 
   const failing = Boolean(suite.conclusion) && FAILING_CHECK_CONCLUSIONS.has(suite.conclusion!.toUpperCase());
   const listed = suite.pull_requests ?? [];
@@ -258,7 +279,8 @@ export async function handleCheckSuite(payload: WebhookPayload): Promise<void> {
 
 /** Handle a `check_run` GitHub webhook payload. */
 export async function handleCheckRun(payload: WebhookPayload): Promise<void> {
-  if (!isTrackedRepository(payload.repository?.full_name)) return;
+  const tracked = isTrackedRepository(payload.repository?.full_name);
+  if (!tracked && !(await isPolyrepoMemberRepository(payload.repository?.full_name))) return;
   const run = payload.check_run;
   if (!run) return;
 
@@ -283,6 +305,8 @@ export async function handleCheckRun(payload: WebhookPayload): Promise<void> {
       }
     }
   }
+
+  if (!tracked) return;
 
   const conclusion = run.conclusion?.toUpperCase();
   const actionable = Boolean(conclusion) && (
@@ -336,7 +360,8 @@ export async function handleCheckRun(payload: WebhookPayload): Promise<void> {
 
 /** Handle a `pull_request` GitHub webhook payload. */
 export async function handlePullRequest(payload: WebhookPayload): Promise<void> {
-  if (!isTrackedRepository(payload.repository?.full_name)) return;
+  const tracked = isTrackedRepository(payload.repository?.full_name);
+  if (!tracked && !(await isPolyrepoMemberRepository(payload.repository?.full_name))) return;
   const pr = payload.pull_request;
   if (!pr) return;
   const repo = payload.repository!.full_name;
@@ -345,7 +370,7 @@ export async function handlePullRequest(payload: WebhookPayload): Promise<void> 
     const { notePullRequestWebhook } = await import('../dashboard/server/services/pr-webhook-freshness.js');
     notePullRequestWebhook(repo, issueId ? [issueId] : [], `pull_request:${payload.action ?? 'unknown'}`, 'pr-state');
   }
-  if (!issueId) return;
+  if (!tracked || !issueId) return;
   bumpIssuePrTabCacheGeneration(issueId);
 
   if (['opened', 'closed', 'reopened', 'ready_for_review'].includes(payload.action ?? '')) {
@@ -462,7 +487,8 @@ export async function handlePullRequest(payload: WebhookPayload): Promise<void> 
 
 /** Handle a `pull_request_review` GitHub webhook payload. */
 export async function handlePullRequestReview(payload: WebhookPayload): Promise<void> {
-  if (!isTrackedRepository(payload.repository?.full_name)) return;
+  const tracked = isTrackedRepository(payload.repository?.full_name);
+  if (!tracked && !(await isPolyrepoMemberRepository(payload.repository?.full_name))) return;
   const pr = payload.pull_request;
   const review = payload.review;
   if (!pr || !review) return;
@@ -472,7 +498,7 @@ export async function handlePullRequestReview(payload: WebhookPayload): Promise<
     const { notePullRequestWebhook } = await import('../dashboard/server/services/pr-webhook-freshness.js');
     notePullRequestWebhook(repo, issueId ? [issueId] : [], `pull_request_review:${payload.action ?? 'unknown'}`, 'pr-status');
   }
-  if (!issueId) return;
+  if (!tracked || !issueId) return;
   bumpIssuePrTabCacheGeneration(issueId);
   // PAN-4773: a CodeRabbit review's inline findings go to the work agent. Never awaited, never gating.
   const { maybeRelayCodeRabbitReview } = await import('./cloister/coderabbit-feedback.js');
@@ -515,7 +541,8 @@ export async function handlePullRequestReviewThread(payload: WebhookPayload): Pr
 
 /** Handle a `status` GitHub webhook payload. */
 export async function handleStatus(payload: WebhookPayload): Promise<void> {
-  if (!isTrackedRepository(payload.repository?.full_name)) return;
+  const tracked = isTrackedRepository(payload.repository?.full_name);
+  if (!tracked && !(await isPolyrepoMemberRepository(payload.repository?.full_name))) return;
   const repo = payload.repository!.full_name;
   const branches = payload.branches;
   if (branches && branches.length > 0) {
@@ -526,6 +553,8 @@ export async function handleStatus(payload: WebhookPayload): Promise<void> {
       notePullRequestWebhook(repo, ids, `status:${payload.state ?? 'unknown'}`, 'pr-status');
     }
   }
+
+  if (!tracked) return;
 
   const state = payload.state;
   if (!state || !branches || branches.length === 0) return;

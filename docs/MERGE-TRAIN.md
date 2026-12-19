@@ -122,6 +122,15 @@ wrapper root (PAN-5789). The refresher judges each GitHub member row by its
 own PR URL with `evaluateMemberPrApprovalAtHead`, not the one-PR merge gate,
 and answers are kept per PR (PAN-5794).
 
+Every cached GitHub listing (`src/lib/overdeck/pr-listing.ts`) names its
+repository with `gh pr list --repo` (PAN-6813). With only a cwd, `gh` in a fork
+checkout that has an `upstream` remote lists the upstream's PRs.
+`gitHubRepoForListing` (`src/lib/overdeck/github-listing-repos.ts`) picks the
+repository: a single-repo project's `github_repo`, else the checkout's `origin`.
+A polyrepo member always uses its own `origin`, because the project's one
+`github_repo` names at most one member. A checkout with no `origin`, or one not
+on github.com, keeps `gh`'s own choice. A failed `origin` read fails the listing.
+
 The remaining GitHub readers follow the same rule (PAN-5791). Before it, each
 ran `gh pr list` at the polyrepo wrapper root, logged `[pr-cache] <root>: open
 PR listing failed: fatal: not a git repository`, and read the project as
