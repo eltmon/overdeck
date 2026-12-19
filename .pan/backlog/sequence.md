@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-19T19:42:42.000Z · model: claude-opus-5-5 · open: 786_
+_Last sequenced: 2026-12-19T20:13:10.000Z · model: claude-opus-5-5 · open: 787_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -86,8 +86,8 @@ _Last sequenced: 2026-12-19T19:42:42.000Z · model: claude-opus-5-5 · open: 786
 | 30 | PAN-6288 | M | high | ok |  |  | Grouped low-severity hardening: side-effecting GET, usage fan-out as operator, guard path normalising, viewer cookie SameSite. |
 | 30 | PAN-6303 | S | high | ok |  |  | Order-book read tools pass ?project=, so an agent can read any project's order books; scope to the caller or document it. |
 | 30 | PAN-6333 | XS | medium | ok |  |  | Pin that the sign-in confirm endpoint rejects a request with no Origin header; behavior is correct today, only the test is missing. |
-| 30 | PAN-6847 | S | high | ok |  |  | git merge/rebase in a project with submodules can run an agent-written upload-pack command on the host; set GIT_NO_LAZY_FETCH=1. |
-| 30 | PAN-6850 | M | high | ok |  |  | Swarm slot merges, plain git status and a .git made after launch still let an agent's git config run commands on the host. |
+| 30 | PAN-6847 | S | high | ok |  | PAN-6845 | git merge/rebase with submodules can run an agent-written upload-pack command on the host. PR #6851 closes it; don't start separately. |
+| 30 | PAN-6850 | L | high | ok |  |  | Five gaps: swarm merges, git status, a late .git, workspace migrate and partial clones still let an agent's git config run on the host. |
 | 32 | PAN-3050 | S | high | ok |  |  | Reaper's full-stack tier never fires for any project: it JSON-parses Docker's label string, so compose project is always undefined. |
 | 32 | PAN-3566 | XS | critical | ok |  |  | Test-role launcher execs claude with no user prompt, so the role boots an idle REPL — the deterministic producer of zombie test agents. |
 | 32 | PAN-5537 | M | high | ok |  |  | Nothing emits review.approved, so the test role and browser UAT never run after review approval; re-emit it or retire the step. |
@@ -369,6 +369,7 @@ _Last sequenced: 2026-12-19T19:42:42.000Z · model: claude-opus-5-5 · open: 786
 | 300 | PAN-6553 | M | medium | ok |  |  | 8 unsettled CodeRabbit findings on merged budgets PR #6552 (resume/handoff ordering, budget validation). Fix or close each. |
 | 300 | PAN-6573 | S | medium | ok |  |  | Running dashboard ignores a CLI pan account login until restart, so the machine stays out of the overdeck.ai directory. |
 | 301 | PAN-2266 | M | high | ok |  |  | feat: add zcode harness and make it the default for glm-5.2 |
+| 301 | PAN-6854 | S | medium | ok |  |  | Activity feed follow-up: a work-agent start clears another agent's failed resume; stale permission rows; timeline loses failures. |
 | 302 | PAN-1578 | M | high | ok |  |  | GitHub Copilot CLI as a first-class harness (pipeline peer to Claude Code, Pi, Codex) |
 | 302 | PAN-6576 | M | medium | ok |  |  | Delivery-metrics follow-ups from PR #6560: capture coverage, verdict durability offline, partial 7-day totals, docs. Unblocked. |
 | 305 | PAN-466 | M | high | ok |  |  | Add QwenCoder CLI as a supported runtime alongside Claude Code and Codex |
@@ -1121,10 +1122,10 @@ New PAN-6231 follow-up with a substrate label. The body rates it low risk (seque
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-19T19:42:42.000Z",
+  "generatedAt": "2026-12-19T20:13:10.000Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 786,
+  "openCount": 787,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -2188,22 +2189,24 @@ New PAN-6231 follow-up with a substrate label. The body rates it low risk (seque
       "importance": "high",
       "score": 55,
       "condition": "ok",
-      "dependsOn": [],
-      "why": "git merge/rebase in a project with submodules can run an agent-written upload-pack command on the host; set GIT_NO_LAZY_FETCH=1.",
-      "rationale": "New isolation follow-up from the #6846 review, reproduced with a probe: agent-written git config still gets a command run on the host during pan sync-main and the pan done rebase. It ranks just after PAN-6845 because it reaches only projects that use submodules, while the suggested fix is one environment variable plus a real-git test.",
+      "dependsOn": [
+        "PAN-6845"
+      ],
+      "why": "git merge/rebase with submodules can run an agent-written upload-pack command on the host. PR #6851 closes it; don't start separately.",
+      "rationale": "Rank held beside PAN-6845 because PR #6851 closes both issues; it now depends on PAN-6845 so nobody starts a duplicate fix while that PR is in review.",
       "gate": "auto",
       "planning": "auto"
     },
     {
       "issue": "PAN-6850",
       "rank": 30,
-      "size": "M",
+      "size": "L",
       "importance": "high",
       "score": 56,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Swarm slot merges, plain git status and a .git made after launch still let an agent's git config run commands on the host.",
-      "rationale": "New isolation follow-up from the PAN-6845 and PAN-6847 fixes, with each of its three gaps reproduced by a probe. It ranks beside PAN-6847 because the swarm merge gap needs no project submodule, so it reaches more projects, but isolation is still off by default and the fix spans several call sites.",
+      "why": "Five gaps: swarm merges, git status, a late .git, workspace migrate and partial clones still let an agent's git config run on the host.",
+      "rationale": "Rank held: a new comment from the #6851 review adds two gaps (pan workspace migrate, and a check-before-merge race in partial clones), which raises the size to L, but isolation is still off by default and full clones are not affected by the race.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5822,6 +5825,19 @@ New PAN-6231 follow-up with a substrate label. The body rates it low risk (seque
       "condition": "ok",
       "dependsOn": [],
       "why": "feat: add zcode harness and make it the default for glm-5.2",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6854",
+      "rank": 301,
+      "size": "S",
+      "importance": "medium",
+      "score": 48,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Activity feed follow-up: a work-agent start clears another agent's failed resume; stale permission rows; timeline loses failures.",
+      "rationale": "New follow-up from the PAN-6848 review with three reproduced findings and named tests; ranked where PAN-6848 sat before its live bug, because these are narrow timing and display errors.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12281,6 +12297,13 @@ New PAN-6231 follow-up with a substrate label. The body rates it low risk (seque
     },
     {
       "from": "PAN-6845",
+      "to": "PAN-6847",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6845",
       "to": "PAN-6850",
       "type": "informs",
       "source": "github-ref",
@@ -12289,6 +12312,13 @@ New PAN-6231 follow-up with a substrate label. The body rates it low risk (seque
     {
       "from": "PAN-6847",
       "to": "PAN-6850",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-6848",
+      "to": "PAN-6854",
       "type": "informs",
       "source": "github-ref",
       "confidence": 0.5
