@@ -145,6 +145,27 @@ describe('runGh (PAN-4264)', () => {
     ]);
   });
 
+  it('records the endpoint family and op on ok, error and refused lines (PAN-6698 WI-1)', async () => {
+    const ok = vi.fn().mockResolvedValue({ stdout: '[]' });
+    await runGh(['run', 'list', '--workflow', 'CI'], { caller: 'ci-repair', exec: ok });
+
+    const failed = vi.fn().mockRejectedValue(Object.assign(new Error('gh failed'), { stderr: 'gh: Not Found (HTTP 404)' }));
+    await expect(runGh(['api', 'repos/o/r/actions/jobs/9/logs'], { caller: 'agent', exec: failed })).rejects.toThrow('gh failed');
+
+    const refused = vi.fn().mockRejectedValue(Object.assign(new Error('gh failed'), {
+      stderr: 'HTTP 403: API rate limit exceeded for user ID 1.',
+    }));
+    await expect(runGh(['api', '-X', 'POST', 'repos/o/r/issues/5/comments'], { caller: 'agent', exec: refused }))
+      .rejects.toBeInstanceOf(GitHubRateLimitedError);
+
+    await flushLedgerWrites();
+    expect(readLedgerWindow(Date.now()).map((e) => [e.outcome, e.family, e.op])).toEqual([
+      ['ok', 'actions', 'run list'],
+      ['error', 'actions', 'GET repos/:o/:r/actions/jobs/:n/logs'],
+      ['rate_limited', 'core', 'POST repos/:o/:r/issues/:n/comments'],
+    ]);
+  });
+
   it('classifies gh invocations into buckets', () => {
     expect(classifyGhInvocation(['api', 'graphql', '-f', 'query=q'])).toEqual({ bucket: 'graphql', estimated: true });
     expect(classifyGhInvocation(['api', '-H', 'Accept: x', 'graphql'])).toEqual({ bucket: 'graphql', estimated: true });

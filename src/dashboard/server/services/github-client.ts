@@ -173,7 +173,7 @@ function makeGitHubClientImpl(token: string): GitHubClientShape {
 
     // PAN-4264: meter the PAT pool; a 403/429 rate-limit refusal also pauses
     // the PAT REST bucket for non-essential callers.
-    const quotaPause = await recordPatResponse(res);
+    const quotaPause = await recordPatResponse(res, url, init?.method);
 
     if (res.status === 404) throw new IssueNotFound({ id: url });
     if (res.status === 429) {

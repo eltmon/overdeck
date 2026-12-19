@@ -26,6 +26,7 @@ import { promisify } from 'node:util';
 import type { GitHubQuotaBucket, GitHubQuotaCaller } from '@overdeck/contracts';
 import { currentGitHubCaller } from './caller-context.js';
 import { classifyGitHubRefusal } from './classify.js';
+import { familyForGhArgs, ghApiEndpoint, opForGhArgs } from './family.js';
 import { priceGhListCall } from './gh-cost.js';
 import { queueLedgerEntry, type LedgerEntry, type LedgerEntryInput } from './ledger.js';
 import { assertGitHubCallAllowed, GitHubRateLimitedError, recordGitHubRefusal } from './pause-gate.js';
@@ -67,25 +68,6 @@ function defaultExec(args: string[], options: GhExecOptions): Promise<{ stdout: 
   });
 }
 
-/** `gh api` flags that consume the following argument. */
-const GH_API_VALUE_FLAGS = new Set([
-  '-H', '--header', '-f', '--raw-field', '-F', '--field', '-q', '--jq', '-t', '--template',
-  '-X', '--method', '--input', '--hostname', '--cache', '-p', '--preview',
-]);
-
-function ghApiEndpoint(args: string[]): string | undefined {
-  for (let i = 1; i < args.length; i += 1) {
-    const arg = args[i]!;
-    if (GH_API_VALUE_FLAGS.has(arg)) {
-      i += 1;
-      continue;
-    }
-    if (arg.startsWith('-')) continue;
-    return arg;
-  }
-  return undefined;
-}
-
 /**
  * Which user-pool bucket a `gh` invocation spends, and whether its cost of 1
  * is an estimate. `gh pr|issue|repo|release …` run on GraphQL with no visible
@@ -95,7 +77,7 @@ function ghApiEndpoint(args: string[]): string | undefined {
 export function classifyGhInvocation(args: readonly string[]): { bucket: GitHubQuotaBucket; estimated: boolean } {
   const [command] = args;
   if (command === 'api') {
-    const endpoint = ghApiEndpoint([...args]);
+    const endpoint = ghApiEndpoint(args);
     if (endpoint === 'graphql') return { bucket: 'graphql', estimated: true };
     return { bucket: 'rest', estimated: args.includes('--paginate') };
   }
@@ -117,7 +99,10 @@ export async function runGh(args: string[], opts: RunGhOptions = {}): Promise<{ 
   assertGitHubCallAllowed(caller, 'user', bucket);
 
   const exec = opts.exec ?? defaultExec;
-  const base: LedgerEntryInput = { kind: 'call', caller, pool: 'user', bucket, cost: 1, estimated, outcome: 'ok' };
+  // PAN-6698 FR-1: every line names the endpoint family and the operation.
+  const family = familyForGhArgs(args);
+  const op = opForGhArgs(args);
+  const base: LedgerEntryInput = { kind: 'call', caller, pool: 'user', bucket, cost: 1, estimated, outcome: 'ok', family, op };
 
   let result: { stdout: string };
   try {
@@ -134,7 +119,7 @@ export async function runGh(args: string[], opts: RunGhOptions = {}): Promise<{ 
       ? classifyGitHubRefusal({ stderr })
       : classifyGitHubRefusal({ message: typeof message === 'string' ? message : String(error) });
     if (refusal) {
-      const pause = await recordGitHubRefusal({ pool: 'user', bucket, caller, refusal });
+      const pause = await recordGitHubRefusal({ pool: 'user', bucket, caller, refusal, ledger: { family, op } });
       throw new GitHubRateLimitedError(pause, { cause: error });
     }
     // A failure GitHub never saw (bad args, no git remote, ENOENT, …) spent

@@ -226,7 +226,10 @@ export interface RecordGitHubRefusalInput {
   refusal: GitHubRefusal;
   nowMs?: number;
   /** Extra fields for the refused call's ledger line (defaults: cost 1, estimated). */
-  ledger?: Partial<Pick<LedgerEntryInput, 'cost' | 'estimated' | 'remaining' | 'limit' | 'resetAt'>>;
+  ledger?: Partial<Pick<
+    LedgerEntryInput,
+    'cost' | 'estimated' | 'remaining' | 'limit' | 'resetAt' | 'family' | 'op' | 'status' | 'resource' | 'retryAfterSec'
+  >>;
 }
 
 function primaryPauseUntil(input: RecordGitHubRefusalInput, nowMs: number): number {

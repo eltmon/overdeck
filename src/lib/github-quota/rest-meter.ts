@@ -12,6 +12,7 @@
 import type { GitHubQuotaCaller, GitHubQuotaPool } from '@overdeck/contracts';
 import { currentGitHubCaller } from './caller-context.js';
 import { classifyGitHubRefusal, type GitHubRefusal } from './classify.js';
+import { familyForRestPath, opForRestPath } from './family.js';
 import { queueLedgerEntry, type LedgerEntry } from './ledger.js';
 import {
   assertGitHubCallAllowed,
@@ -46,6 +47,24 @@ export function rateLimitHeaderFields(headers: Headers | undefined): Partial<Led
 }
 
 /**
+ * PAN-6698 FR-1: the family, op, status, 304 flag and `x-ratelimit-resource`
+ * of one REST response. `path` is absent for callers that cannot name it.
+ */
+function restCallFields(
+  path: string | undefined,
+  method: string | undefined,
+  response: MeteredResponse,
+): Partial<LedgerEntry> {
+  const resource = typeof response.headers?.get === 'function' ? response.headers.get('x-ratelimit-resource') : null;
+  return {
+    ...(path === undefined ? {} : { family: familyForRestPath(path), op: opForRestPath(method, path) }),
+    status: response.status,
+    ...(response.status === 304 ? { notModified: true } : {}),
+    ...(resource ? { resource } : {}),
+  };
+}
+
+/**
  * Record one REST response in `pool`. Returns the pause when the response is
  * a rate-limit refusal, else appends an ok/error ledger line and returns
  * `null`. Never throws (NFR-2); the caller decides which error to raise.
@@ -57,12 +76,15 @@ export async function recordRestResponse(input: {
   errorText?: string;
   /** Points the call spent; 0 for the free `/rate_limit` endpoint. Default 1. */
   cost?: number;
+  /** PAN-6698: the request path (or URL) and method, for the line's family and op. */
+  path?: string;
+  method?: string;
 }): Promise<PauseRecord | null> {
   const { caller, pool, response, errorText, cost = 1 } = input;
   let refusal: GitHubRefusal | null = null;
   let headerFields: Partial<LedgerEntry> = {};
   try {
-    headerFields = rateLimitHeaderFields(response.headers);
+    headerFields = { ...rateLimitHeaderFields(response.headers), ...restCallFields(input.path, input.method, response) };
     if (!response.ok) {
       refusal = classifyGitHubRefusal({ status: response.status, message: errorText, headers: response.headers });
     }
@@ -73,7 +95,12 @@ export async function recordRestResponse(input: {
   if (refusal) {
     try {
       return await recordGitHubRefusal({
-        pool, bucket: 'rest', caller, refusal, ledger: { estimated: false, ...headerFields },
+        pool, bucket: 'rest', caller, refusal,
+        ledger: {
+          estimated: false,
+          ...headerFields,
+          ...(refusal.retryAfterSec === undefined ? {} : { retryAfterSec: refusal.retryAfterSec }),
+        },
       });
     } catch {
       return null;
@@ -98,17 +125,19 @@ export async function recordRestResponse(input: {
  * gate before the request. A non-essential caller throws
  * `GitHubQuotaPausedError` while `app:rest` is paused.
  */
-export function beginAppRestCall(path: string): AppRestCall {
+export function beginAppRestCall(path: string, method?: string): AppRestCall {
   const caller = currentGitHubCaller() ?? 'app-rest';
   assertGitHubCallAllowed(caller, 'app', 'rest');
   // GitHub does not count `/rate_limit` against the limit it reports.
-  return { caller, cost: path.split('?')[0] === '/rate_limit' ? 0 : 1 };
+  return { caller, cost: path.split('?')[0] === '/rate_limit' ? 0 : 1, path, ...(method ? { method } : {}) };
 }
 
-/** One App REST call in flight: who made it and what it costs. */
+/** One App REST call in flight: who made it, what it costs and what it asked for. */
 export interface AppRestCall {
   caller: GitHubQuotaCaller;
   cost: number;
+  path?: string;
+  method?: string;
 }
 
 /**
@@ -121,7 +150,9 @@ export async function finishAppRestCall(
   response: MeteredResponse,
   errorText?: string,
 ): Promise<void> {
-  const pause = await recordRestResponse({ caller: call.caller, pool: 'app', response, errorText, cost: call.cost });
+  const pause = await recordRestResponse({
+    caller: call.caller, pool: 'app', response, errorText, cost: call.cost, path: call.path, method: call.method,
+  });
   if (pause) throw new GitHubRateLimitedError(pause);
 }
 
@@ -130,12 +161,12 @@ export async function finishAppRestCall(
  * gated). The refusal body is read from a clone so the caller can still read
  * the original.
  */
-export async function recordPatResponse(response: Response): Promise<PauseRecord | null> {
+export async function recordPatResponse(response: Response, path?: string, method?: string): Promise<PauseRecord | null> {
   let errorText: string | undefined;
   if (!response.ok && (response.status === 403 || response.status === 429) && typeof response.clone === 'function') {
     errorText = await response.clone().text().catch(() => undefined);
   }
-  return recordRestResponse({ caller: 'tracker-client', pool: 'pat', response, errorText });
+  return recordRestResponse({ caller: 'tracker-client', pool: 'pat', response, errorText, path, method });
 }
 
 function octokitHeaders(raw: unknown): Headers {

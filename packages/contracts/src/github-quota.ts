@@ -58,6 +58,11 @@ export const GITHUB_QUOTA_BUCKETS = ["graphql", "rest"] as const
 export const GitHubQuotaBucket = Schema.Literals(GITHUB_QUOTA_BUCKETS)
 export type GitHubQuotaBucket = typeof GitHubQuotaBucket.Type
 
+/** PAN-6698: the endpoint family of one call; burst limits apply per family. */
+export const GITHUB_QUOTA_FAMILIES = ["graphql", "core", "actions", "checks", "search", "other"] as const
+export const GitHubQuotaFamily = Schema.Literals(GITHUB_QUOTA_FAMILIES)
+export type GitHubQuotaFamily = typeof GitHubQuotaFamily.Type
+
 /** Primary = the hourly budget; secondary = GitHub's burst/abuse limit. */
 export const GitHubRateLimitKind = Schema.Literals(["primary", "secondary"])
 export type GitHubRateLimitKind = typeof GitHubRateLimitKind.Type

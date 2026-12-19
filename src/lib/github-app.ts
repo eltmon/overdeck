@@ -252,7 +252,7 @@ async function githubApiWithToken<T>(
   init: RequestInit = {},
   extraHeaders: Record<string, string> = {}
 ): Promise<{ data: T; headers: Headers; status: number }> {
-  const quotaCall = beginAppRestCall(path);
+  const quotaCall = beginAppRestCall(path, init.method);
   return withGitHubTimeout(`${init.method || 'GET'} ${path}`, async (signal) => {
     const response = await fetch(`https://api.github.com${path}`, {
       ...init,
