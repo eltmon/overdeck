@@ -70,6 +70,40 @@ describe('pan workspace up', () => {
     expect(t.exit).not.toHaveBeenCalled();
   });
 
+  describe('after a bridge-pool eviction (PAN-6752)', () => {
+    const nothing = async (): Promise<StackWakeResult> => ({ kind: 'woken', restored: { kind: 'none' }, started: [], alreadyRunning: [] });
+    const entry = (type: 'stack.evicted' | 'stack.restored' | 'verification.started', at: string, data?: Record<string, unknown>) =>
+      ({ at, type, issueId: 'PAN-6733', ...(data ? { data } : {}) });
+
+    it('explains the eviction and names pan workspace rebuild', async () => {
+      const t = setup({
+        wake: nothing,
+        readJournal: () => [
+          entry('stack.evicted', '2026-12-19T03:00:00.000Z', { forIssue: 'PAN-1' }),
+          entry('verification.started', '2026-12-19T03:05:00.000Z'),
+        ],
+      });
+      await workspaceUpCommand('pan-6733', {}, t.deps);
+      expect(t.out()).toContain('brought down at 2026-12-19T03:00:00.000Z to free a Docker network for PAN-1');
+      expect(t.out()).toContain('pan workspace rebuild PAN-6733');
+      expect(t.out()).not.toContain('Nothing to start');
+      expect(t.exit).not.toHaveBeenCalled();
+    });
+
+    it('says there is nothing to start when a restore followed the eviction', async () => {
+      const t = setup({
+        wake: nothing,
+        readJournal: () => [
+          entry('stack.evicted', '2026-12-19T03:00:00.000Z', { forIssue: 'PAN-1' }),
+          entry('stack.restored', '2026-12-19T04:00:00.000Z'),
+        ],
+      });
+      await workspaceUpCommand('pan-6733', {}, t.deps);
+      expect(t.out()).toContain('Nothing to start for PAN-6733');
+      expect(t.out()).not.toContain('brought down');
+    });
+  });
+
   it('exits 1 when the wake fails or there is no stack', async () => {
     const failed = setup({ wake: async () => ({ kind: 'failed', error: `${FE}: boom`, failed: [FE] }) });
     await workspaceUpCommand(ISSUE, {}, failed.deps);
