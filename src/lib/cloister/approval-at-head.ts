@@ -11,6 +11,15 @@
  * read whose trusted marker names the head records a proof. A miss, an expired answer or an answer for
  * another head is unknown, which never derives `ready`.
  *
+ * PAN-5794: a polyrepo issue can have more than one open member PR (GitHub or
+ * GitLab), each judged on its own head. Answers are kept per issue *and* per
+ * PR (`facts.url ?? ''`, so a single-PR issue still has exactly one slot), so
+ * recording one PR's answer never evicts another PR's. `cachedApprovalAtHead`
+ * reads across every PR of the issue and answers for whichever one matches
+ * the asked-for head (the newest when more than one does); `needsRefresh`
+ * likewise asks whether *any* of the issue's PRs already has a fresh answer
+ * at that head.
+ *
  * Process-local and short-lived, like the PR-facts cache: nothing here is
  * stored anywhere or answers anything a fresh gate evaluation would not. It has
  * no runtime imports, so the derived-state loader can read it without pulling
@@ -31,6 +40,8 @@ interface RecordedFacts extends ApprovalFacts {
   draft: boolean;
   exists: boolean;
   error?: string;
+  /** The PR's own URL, so a polyrepo issue's member PRs each keep their own answer. */
+  url?: string | null;
 }
 
 /**
@@ -57,8 +68,9 @@ const READ_PROOF_TTL_MS = 60_000;
 
 interface Answer { readonly head: string; readonly approved: boolean; readonly at: number }
 
-const gateAnswers = new Map<string, Answer>();
-const readProofs = new Map<string, Answer>();
+/** Per issue, per PR (`facts.url ?? ''` lower-cased) — see the module header. */
+const gateAnswers = new Map<string, Map<string, Answer>>();
+const readProofs = new Map<string, Map<string, Answer>>();
 const listeners = new Set<(issueId: string) => void>();
 
 function sameCommit(a: string, b: string): boolean {
@@ -67,16 +79,43 @@ function sameCommit(a: string, b: string): boolean {
   return x.length > 0 && y.length > 0 && (x.startsWith(y) || y.startsWith(x));
 }
 
-function answerFor(facts: RecordedFacts): { issueId: string; answer: Answer } | null {
+function answerFor(facts: RecordedFacts): { issueId: string; prKey: string; answer: Answer } | null {
   if (facts.error || !facts.exists || !facts.headSha) return null;
   return {
     issueId: facts.issueId.toUpperCase(),
+    prKey: (facts.url ?? '').toLowerCase(),
     answer: {
       head: facts.headSha.toLowerCase(),
       approved: facts.open && !facts.draft && approvalProvenAtHead(facts),
       at: Date.now(),
     },
   };
+}
+
+/** Drop an issue's entries that are no longer unexpired, so the map never grows unbounded. */
+function pruneExpired(byPr: Map<string, Answer>, now: number, ttlMs: number): void {
+  for (const [prKey, answer] of byPr) {
+    if (now - answer.at >= ttlMs) byPr.delete(prKey);
+  }
+}
+
+/** The newest unexpired answer of the issue's PRs whose head matches, if any. */
+function newestMatching(
+  byIssue: Map<string, Map<string, Answer>>,
+  issueId: string,
+  headSha: string,
+  now: number,
+  ttlMs: number,
+): Answer | undefined {
+  const byPr = byIssue.get(issueId);
+  if (!byPr) return undefined;
+  let best: Answer | undefined;
+  for (const answer of byPr.values()) {
+    if (now - answer.at >= ttlMs) continue;
+    if (!sameCommit(answer.head, headSha)) continue;
+    if (!best || answer.at > best.at) best = answer;
+  }
+  return best;
 }
 
 function notify(issueId: string): void {
@@ -97,12 +136,18 @@ function unchanged(previous: Answer | undefined, next: Answer, ttlMs: number): b
     && previous.approved === next.approved;
 }
 
-/** Record the merge gate's answer for the facts' issue at their head. */
+/** Record the merge gate's answer for the facts' issue and PR at their head. */
 export function recordApprovalAtHead(facts: RecordedFacts): void {
   const recorded = answerFor(facts);
   if (!recorded) return;
-  const previous = gateAnswers.get(recorded.issueId);
-  gateAnswers.set(recorded.issueId, recorded.answer);
+  let byPr = gateAnswers.get(recorded.issueId);
+  if (!byPr) {
+    byPr = new Map();
+    gateAnswers.set(recorded.issueId, byPr);
+  }
+  const previous = byPr.get(recorded.prKey);
+  byPr.set(recorded.prKey, recorded.answer);
+  pruneExpired(byPr, recorded.answer.at, GATE_ANSWER_TTL_MS);
   // An expired answer already reads as unknown, so replacing it is a change.
   if (unchanged(previous, recorded.answer, GATE_ANSWER_TTL_MS)) return;
   notify(recorded.issueId);
@@ -112,38 +157,44 @@ export function recordApprovalAtHead(facts: RecordedFacts): void {
 export function recordReadApprovalAtHead(facts: RecordedFacts): void {
   const recorded = answerFor(facts);
   if (!recorded?.answer.approved) return;
-  const previous = readProofs.get(recorded.issueId);
-  readProofs.set(recorded.issueId, recorded.answer);
+  let byPr = readProofs.get(recorded.issueId);
+  if (!byPr) {
+    byPr = new Map();
+    readProofs.set(recorded.issueId, byPr);
+  }
+  const previous = byPr.get(recorded.prKey);
+  byPr.set(recorded.prKey, recorded.answer);
+  pruneExpired(byPr, recorded.answer.at, READ_PROOF_TTL_MS);
   if (unchanged(previous, recorded.answer, READ_PROOF_TTL_MS)) return;
   notify(recorded.issueId);
 }
 
 /**
  * The approval answer for this issue at this head: the gate's answer when one
- * judged exactly this head recently, else `true` when a recent read proved it,
+ * of the issue's PRs judged exactly this head recently (the newest, when more
+ * than one PR shares the head), else `true` when a recent read proved it,
  * else `undefined` (unknown).
  */
 export function cachedApprovalAtHead(issueId: string, headSha: string | null | undefined): boolean | undefined {
   if (!headSha) return undefined;
   const key = issueId.toUpperCase();
   const now = Date.now();
-  const judged = gateAnswers.get(key);
-  if (judged && now - judged.at < GATE_ANSWER_TTL_MS && sameCommit(judged.head, headSha)) return judged.approved;
-  const read = readProofs.get(key);
-  if (read && now - read.at < READ_PROOF_TTL_MS && sameCommit(read.head, headSha)) return true;
+  const judged = newestMatching(gateAnswers, key, headSha, now, GATE_ANSWER_TTL_MS);
+  if (judged) return judged.approved;
+  const read = newestMatching(readProofs, key, headSha, now, READ_PROOF_TTL_MS);
+  if (read) return true;
   return undefined;
 }
 
 /**
- * PAN-4597: whether the gate should judge this issue at this head again — no
- * gate answer, an answer for another head, or one older than
+ * PAN-4597: whether the gate should judge this issue at this head again — none
+ * of the issue's PRs has an answer for exactly this head younger than
  * `GATE_ANSWER_REFRESH_AFTER_MS`. A read proof does not count: it lives only
  * as long as one PR-facts cache entry.
  */
 export function approvalAtHeadNeedsRefresh(issueId: string, headSha: string | null | undefined): boolean {
   if (!headSha) return false;
-  const judged = gateAnswers.get(issueId.toUpperCase());
-  return !judged || !sameCommit(judged.head, headSha) || Date.now() - judged.at >= GATE_ANSWER_REFRESH_AFTER_MS;
+  return newestMatching(gateAnswers, issueId.toUpperCase(), headSha, Date.now(), GATE_ANSWER_REFRESH_AFTER_MS) === undefined;
 }
 
 /**
