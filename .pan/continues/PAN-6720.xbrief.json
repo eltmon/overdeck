@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6720",
   "created": "2026-12-19T00:42:48.343Z",
-  "updated": "2026-12-19T01:45:59.705Z",
+  "updated": "2026-12-19T01:46:06.021Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "wi3-event-router-settle.ac4": {
       "status": "completed",
       "doneAt": "2026-12-19T01:45:59.705Z"
+    },
+    "wi4-full-query-refresh": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6720",
+      "claimedAt": "2026-12-19T01:46:06.021Z"
     }
   }
 }
