@@ -430,6 +430,41 @@ per request — a stdio server serves one caller for its whole life.
   `git add`-ignored (H-2; ends when the workspace is deleted after merge); an isolated agent that deliberately
   creates an empty, read-only dotfile would also be hidden and left unstaged (H-6).
 
+## What the `gh` shim refuses, and what it cannot (PAN-6861)
+
+Agent panes and the Flywheel refuse writes of the operator grant labels (`GRANT_LABEL_DENY_SH`); agent panes of every
+role except `ship` also refuse merges, releases and deletes (`GH_DESTRUCTIVE_DENY_SH`). Both read the command from
+`_overdeck_gh_cmd` and `_overdeck_gh_sub` (`GH_SUBCOMMAND_SH` in `src/lib/launcher-gh-shim-limits.ts`), never from `$1`
+and `$2`. The parser follows `gh`: before the subcommand, any `--flag` or `-f` without `=` takes the next word, so
+`gh -R o/r pr merge 5` and `gh -t x pr merge 5` are both `pr merge`. A new deny must use those two variables too.
+
+| Same action by another route | What the shim does |
+| --- | --- |
+| Flags before, between or after the command words; `--flag value` and `--flag=value`; empty words | Parsed as `gh` parses them. |
+| Repeated, comma-separated or quoted labels; `-l`, `-lreleased`, `-fl released`; `pr new` and `issue new` | Refused like `--add-label released`. |
+| `gh label edit` or `gh label delete` on a grant label, or a rename to one | Refused: it changes the label on every issue. |
+| `gh issue create --recover` and `gh pr create --recover` | Refused: the file can carry labels. |
+| An alias from `gh alias set`, nested (`pr mg`) and `--shell` aliases too | Refused; the agent runs the command itself. `gh co`, as `gh` ships it, still works. |
+| `gh api` REST: label endpoints, `pulls/<n>/merge`, `merges`, `releases`, any DELETE | Refused when the effective method is not GET. A file sent to an issue or label endpoint is read for grant labels. |
+| `gh api` PUT or DELETE on `issues/<n>/labels`, or PATCH of an issue with `labels` | Refused for every label: it replaces the whole list, so it can drop a grant label without naming it. |
+| `gh api graphql`: `mergePullRequest`, `enablePullRequestAutoMerge`, `enqueuePullRequest`, `mergeBranch` | Refused, inline or in a query or body file. |
+| `gh api graphql` label writes (`addLabelsToLabelable`, `labelIds`, …) | Refused for every label, because GraphQL names labels by id. Use `gh issue edit --add-label`. |
+| A body the shim cannot read (stdin, a pipe) sent to GraphQL, an issue or a label endpoint | Refused. Use fields, or `--input` with a regular file. |
+
+**Routes the shim cannot close.** It is a `PATH` shim that stops accidents, not a boundary:
+
+- `gh` by absolute path (`/usr/bin/gh`), or a changed `PATH`. The shim never runs.
+- Any other client with the same credentials: `curl` with `gh auth token`, or a script that calls the API.
+- A `gh` extension. It is a program of its own; only its calls to `gh` through `PATH` pass the shim.
+- Text the shim would have to decode: a percent-encoded REST path (`pulls/5/%6derge`) or an escaped JSON string
+  (`"\u0072eleased"`).
+- Labels picked in an interactive `gh` prompt, or in the browser with `--web`.
+- Writing the default branch with `gh api` on `git/refs` or `contents`, or a workflow that merges. These are not merges
+  to the shim.
+
+GitHub branch protection holds for every client (`pan doctor` reports it). Nothing equivalent protects a grant label:
+an agent's `gh` runs with the operator's login, so GitHub records the operator as the one who set it.
+
 ## The `gh` shim's polling limits (PAN-6698)
 
 Every managed session on this machine, isolated or not, runs `gh` through a shim in its guard directory
@@ -459,6 +494,26 @@ exit 1. A refused call never reaches GitHub and is not counted.
 
 A running session keeps the shim it launched with; a new launch gets the new one. Like the other shims this is not
 a boundary: an absolute `/usr/bin/gh` bypasses it.
+
+## The quota ledger of an isolated agent (PAN-6862)
+
+The `gh` shim records each call in `<home>/github-quota/ledger-<hour>.jsonl`. That directory is not writable in the
+sandbox, and stays so: the dashboard reads rate-limit samples there to decide when to pause. When the append fails, the
+shim writes the same line to `<home>/agent-caches/<kind>/<id>/github-quota/` instead, which only that agent's sandbox
+can write. Both paths are fixed at launch, and an unsandboxed shim always succeeds in the first one.
+
+- **Reading.** `readLedgerWindow` adds those files through `src/lib/github-quota/agent-ledger.ts`, so `pan doctor
+  github-quota` and the dashboard count them under `agent`. The content is untrusted input: symlinks and anything that
+  is not a regular file are skipped, at most 1 MB of a file is read, and each entry is rebuilt. Only the time, pid,
+  bucket, `op` and `family` come from the line, each checked. The agent id is the directory name, the cost is always
+  1, and a line can never be a sample or a refusal. An agent that makes its directory unreadable hides only its own
+  lines. What is left to an agent is a wrong count of its own calls.
+- **Lifetime.** `revokeAgentMcpTokens` deletes the cache when the agent stops, then copies the checked entries of the
+  current and previous hour into the shared ledger (`foldAgentLedger`). When the delete fails nothing is copied, so no
+  call counts twice. Files older than 3 hours are deleted on the
+  hour rollover, like the shared ones.
+- **Not covered.** A `gh` call that `pan` makes inside the sandbox is metered by `pan`, not by the shim
+  (`OVERDECK_GH_METERED=1`), and its line is still lost there.
 
 ## Adding a forwarded verb
 

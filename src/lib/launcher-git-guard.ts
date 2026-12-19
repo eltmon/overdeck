@@ -66,9 +66,10 @@
  */
 import { join } from 'node:path';
 import { getOverdeckHome } from './paths.js';
+import { agentLedgerDir, type AgentLedgerOwner } from './github-quota/agent-ledger.js';
 import { getGitHubQuotaDir } from './github-quota/ledger.js';
 import type { Role } from './agents/role.js';
-import { ghApiMethodShimLines, ghDestructiveDenyShimLines, pushGuardShimLines } from './launcher-git-guard-destructive.js';
+import { ghAliasDenyShimLines, ghApiMethodShimLines, ghDestructiveDenyShimLines, pushGuardShimLines } from './launcher-git-guard-destructive.js';
 import { ghLedgerFieldsShimLines, ghRepeatLimitShimLines, ghSubcommandShimLines, ghWatchDenyShimLines } from './launcher-gh-shim-limits.js';
 
 function shellQuote(value: string): string {
@@ -429,21 +430,35 @@ function trailerProbeLines(optOut: TrailerOptOut): string[] {
 /**
  * PAN-4343: the `gh` shim's grant-label deny. `released`, `auto-merge`,
  * `hold-for-uat` and `vetoed` (PAN-5325) carry operator decisions, so adding
- * or removing one is refused: `gh issue|pr edit|create` label flags (comma
- * lists, `=` and attached forms, any case), and `gh api` calls whose effective method is not
- * GET with a label carrier (a `labels…=` field or an `issues/<n>/labels/<name>`
- * path) naming a grant label. The implied method follows `gh api`: POST when a
- * field or `--input` is given, else GET. A refusal exits 1 before the ledger
- * append, so it is never counted. Plain POSIX sh; every `$` is a runtime
- * expansion, escaped by `grantLabelDenyShimLines`.
+ * or removing one is refused:
+ *   - `gh issue|pr edit|create|new` label flags: repeated, comma and quoted
+ *     lists, `=`, attached and clustered (`-fl`) forms, any case. `--recover`
+ *     is refused whole, because its file can carry labels;
+ *   - `gh label edit|delete` naming one, which changes it on every issue;
+ *   - `gh api` calls whose effective method is not GET, with a label carrier (a
+ *     `labels…=` or `new_name=` field, a `labels/<name>` path, or a file sent to
+ *     an issue or label endpoint) naming one;
+ *   - `gh api` calls that replace or clear an issue's whole label list, which
+ *     would drop one without naming it;
+ *   - GraphQL label writes, whatever the label: they name labels by id, so the
+ *     shim cannot tell which one is meant;
+ *   - a body it cannot read (stdin, a pipe) sent to one of those endpoints.
+ * A refusal exits 1 before the ledger append, so it is never counted. Plain
+ * POSIX sh; every `$` is a runtime expansion, escaped by
+ * `grantLabelDenyShimLines`.
  */
 const GRANT_LABEL_DENY_SH = [
   '_overdeck_gh_refuse() {',
   '  echo "Overdeck refused gh: \'$1\' is an operator grant label (released, auto-merge, hold-for-uat, vetoed). Only the operator adds or removes it. Ask the operator instead of changing it." >&2',
   '  exit 1',
   '}',
+  '_overdeck_gh_refuse_unseen() {',
+  '  echo "Overdeck refused gh: $1, so it could change an operator grant label (released, auto-merge, hold-for-uat, vetoed). $2" >&2',
+  '  exit 1',
+  '}',
   '_overdeck_gh_grant_in() {',
-  '  _og_list="$(printf \'%s\' "$1" | tr -d \'[:space:]\' | tr \'[:upper:]\' \'[:lower:]\')"',
+  // gh reads a label list as CSV, so a quoted item is the bare label.
+  '  _og_list="$(printf \'%s\' "$1" | tr -d \'[:space:]\\042\' | tr \'[:upper:]\' \'[:lower:]\')"',
   '  _og_ifs="$IFS"; IFS=\',\'',
   '  for _og_v in $_og_list; do',
   '    case "$_og_v" in',
@@ -453,8 +468,8 @@ const GRANT_LABEL_DENY_SH = [
   '  IFS="$_og_ifs"',
   '  return 1',
   '}',
-  'case "$1:$2" in',
-  '  issue:edit|issue:create|pr:edit|pr:create)',
+  'case "$_overdeck_gh_cmd:$_overdeck_gh_sub" in',
+  '  issue:edit|issue:create|issue:new|pr:edit|pr:create|pr:new)',
   '    _og_next=0',
   '    for _og_arg in "$@"; do',
   '      if [ "$_og_next" = 1 ]; then',
@@ -462,6 +477,8 @@ const GRANT_LABEL_DENY_SH = [
   '        _og_hit="$(_overdeck_gh_grant_in "$_og_arg")" && _overdeck_gh_refuse "$_og_hit"',
   '        continue',
   '      fi',
+  // -d, -e, -f and -w take no value, so -l can follow them in one cluster.
+  '      while :; do case "$_og_arg" in -[defw]?*) _og_arg="-${_og_arg#-?}" ;; *) break ;; esac; done',
   '      case "$_og_arg" in',
   '        --add-label|--remove-label|--label|-l) _og_next=1 ;;',
   '        --add-label=*|--remove-label=*|--label=*)',
@@ -469,26 +486,85 @@ const GRANT_LABEL_DENY_SH = [
   '        -l?*)',
   '          _og_v="${_og_arg#-l}"; _og_v="${_og_v#=}"',
   '          _og_hit="$(_overdeck_gh_grant_in "$_og_v")" && _overdeck_gh_refuse "$_og_hit" ;;',
+  '        --recover|--recover=*)',
+  '          _overdeck_gh_refuse_unseen "a --recover file can carry labels" "Pass the title, body and labels as flags instead." ;;',
   '      esac',
   '    done',
   '    ;;',
-  '  api:*)',
-  '    _og_hit=""',
+  '  label:edit|label:delete)',
+  '    _og_next=0',
   '    for _og_arg in "$@"; do',
-  '      _og_low="$(printf \'%s\' "$_og_arg" | tr \'[:upper:]\' \'[:lower:]\')"',
-  '      case "$_og_low" in',
-  '        *labels*=*|*issues/*/labels/*)',
-  '          case "$_og_low" in',
-  '            *released*) _og_hit=released ;;',
-  '            *auto-merge*) _og_hit=auto-merge ;;',
-  '            *hold-for-uat*) _og_hit=hold-for-uat ;;',
-  '            *vetoed*) _og_hit=vetoed ;;',
-  '          esac',
-  '          ;;',
+  '      if [ "$_og_next" = 1 ]; then _og_next=0; continue; fi',
+  '      case "$_og_arg" in',
+  '        -d|--description|-c|--color|-R|--repo) _og_next=1; continue ;;',
+  '        --name=*) _og_arg="${_og_arg#--name=}" ;;',
+  '        -n?*) _og_arg="${_og_arg#-n}"; _og_arg="${_og_arg#=}" ;;',
   '      esac',
+  '      _og_hit="$(_overdeck_gh_grant_in "$_og_arg")" && _overdeck_gh_refuse "$_og_hit"',
   '    done',
-  '    if [ -n "$_og_hit" ] && [ "$(_overdeck_gh_api_method "$@")" != GET ]; then',
-  '      _overdeck_gh_refuse "$_og_hit"',
+  '    ;;',
+  '  api:*)',
+  '    _og_method="$(_overdeck_gh_api_method "$@")"',
+  '    if [ "$_og_method" != GET ]; then',
+  '      _og_hit=""; _og_set=0',
+  '      _og_path="$(_overdeck_gh_api_path)"',
+  '      case "$_og_path" in',
+  '        */labels/?*)',
+  '          _og_v="${_og_path##*/labels/}"',
+  '          _og_hit="$(_overdeck_gh_grant_in "${_og_v%%/*}")" ;;',
+  '      esac',
+  // Only a field's name says it carries labels: a comment may mention one.
+  '      for _og_arg in "$@"; do',
+  '        case "$_og_arg" in *=*) ;; *) continue ;; esac',
+  '        _og_low="$(_overdeck_gh_api_field "$_og_arg" | tr \'[:upper:]\' \'[:lower:]\')"',
+  '        case "${_og_low%%=*}" in',
+  '          *labels*|new_name)',
+  '            _og_set=1',
+  '            case "${_og_low#*=}" in',
+  '              *released*) _og_hit=released ;;',
+  '              *auto-merge*) _og_hit=auto-merge ;;',
+  '              *hold-for-uat*) _og_hit=hold-for-uat ;;',
+  '              *vetoed*) _og_hit=vetoed ;;',
+  '            esac',
+  '            ;;',
+  '        esac',
+  '      done',
+  '      [ -z "$_og_hit" ] || _overdeck_gh_refuse "$_og_hit"',
+  '      _og_kind=""',
+  '      case "$_og_path" in',
+  '        */graphql/) _og_kind=graphql ;;',
+  '        */labels/*) _og_kind=rest ;;',
+  '        */issues/*/?*/) ;;',
+  '        */issues/*) _og_kind=rest ;;',
+  '      esac',
+  '      if [ -n "$_og_kind" ]; then',
+  '        _og_files="$(_overdeck_gh_api_files "$@")"',
+  '        case "$_og_files" in',
+  '          *overdeck-unreadable-body*)',
+  '            _overdeck_gh_refuse_unseen "the shim cannot read this request\'s body" "Pass it as fields, or with --input and a regular file." ;;',
+  '        esac',
+  '        if [ "$_og_kind" = graphql ]; then',
+  '          case "$(_overdeck_gh_api_query "$@")" in',
+  '            *addLabelsToLabelable*|*removeLabelsFromLabelable*|*clearLabelsFromLabelable*|*updateLabel*|*deleteLabel*|*labelIds*)',
+  '              _overdeck_gh_refuse_unseen "a GraphQL label write names the label by id" "Use gh issue edit or gh pr edit with --add-label or --remove-label." ;;',
+  '          esac',
+  '        else',
+  '          case "$(printf \'%s\' "$_og_files" | tr \'[:upper:]\' \'[:lower:]\')" in',
+  '            *\'"released"\'*) _overdeck_gh_refuse released ;;',
+  '            *\'"auto-merge"\'*) _overdeck_gh_refuse auto-merge ;;',
+  '            *\'"hold-for-uat"\'*) _overdeck_gh_refuse hold-for-uat ;;',
+  '            *\'"vetoed"\'*) _overdeck_gh_refuse vetoed ;;',
+  '            *\'"labels"\'*) _og_set=1 ;;',
+  '          esac',
+  '          case "$_og_method:$_og_path" in',
+  '            PUT:*/issues/*/labels/|DELETE:*/issues/*/labels/) _og_set=2 ;;',
+  '            PATCH:*/labels/*) ;;',
+  '            PATCH:*) [ "$_og_set" = 0 ] || _og_set=2 ;;',
+  '          esac',
+  '          [ "$_og_set" != 2 ] ||',
+  '            _overdeck_gh_refuse_unseen "this call replaces every label on the issue" "Use gh issue edit or gh pr edit with --add-label or --remove-label."',
+  '        fi',
+  '      fi',
   '    fi',
   '    ;;',
   'esac',
@@ -666,7 +742,7 @@ export function buildGitGuardLines(agentId: string, guardRoot: string, mode: Git
     ]),
     'EOF',
     `chmod 0755 ${shellQuote(guardPath)}`,
-    ...buildGhShimLines(agentId, guardDir, true, role !== 'ship'),
+    ...buildGhShimLines(agentId, guardDir, true, role !== 'ship', { kind: 'agent', id: agentId }),
     `export PATH="${pathForDoubleQuotes}:$PATH"`,
   ];
 }
@@ -692,8 +768,11 @@ function dropInheritedGuardDirLines(): string[] {
  * Flywheel runs as a conversation, so its `gh` shim needs the grant-label
  * deny. The directory is named `git-guard` so the launcher prelude and
  * `pan restart` strip it from inherited PATHs.
+ *
+ * `conversationId` is the terminal session; `cacheOwner` is the conversation's
+ * name, which its isolation cache directory is named after.
  */
-export function buildConversationShimLines(conversationId: string, denyGrantLabels: boolean, trailerOptOut: TrailerOptOut = []): string[] {
+export function buildConversationShimLines(conversationId: string, denyGrantLabels: boolean, trailerOptOut: TrailerOptOut = [], cacheOwner: string = conversationId): string[] {
   const guardDir = join(getOverdeckHome(), 'conversations', conversationId, 'git-guard');
   const gitPath = join(guardDir, 'git');
   const pathForDoubleQuotes = guardDir.replace(/([\\"$`])/g, '\\$1');
@@ -722,7 +801,7 @@ export function buildConversationShimLines(conversationId: string, denyGrantLabe
     'EOF',
     `chmod 0755 ${shellQuote(gitPath)}`,
     'fi',
-    ...buildGhShimLines(conversationId, guardDir, denyGrantLabels, false),
+    ...buildGhShimLines(conversationId, guardDir, denyGrantLabels, false, { kind: 'conversation', id: cacheOwner }),
     `export PATH="${pathForDoubleQuotes}:$PATH"`,
   ];
 }
@@ -740,21 +819,24 @@ function heredocShellQuote(value: string): string {
  * arguments, so stdout, stderr and the exit code pass through untouched.
  *
  * With `denyGrantLabels` (every agent pane and the Flywheel conversation,
- * PAN-4343) the shim first refuses grant-label writes (`GRANT_LABEL_DENY_SH`)
- * and exits 1 before counting; `OVERDECK_GH_METERED` does not skip that
+ * PAN-4343) the shim first refuses `gh` aliases (PAN-6861) and grant-label
+ * writes (`GRANT_LABEL_DENY_SH`) and exits 1 before counting; `OVERDECK_GH_METERED` does not skip that
  * check. It is a PATH shim: an absolute `/usr/bin/gh` bypasses it.
  *
  * Every shim, an operator conversation's included, then refuses watch modes and
  * the same read within 30 s (PAN-6698, `launcher-gh-shim-limits.ts`).
  *
- * The ledger directory is resolved here, at launch, and baked in as a literal:
- * the shim never reads `$OVERDECK_HOME` at call time, so a polluted temp home
- * in an agent shell cannot redirect agent counts. Emitted after the inherited
+ * The ledger directory is resolved here, at launch, and baked in as a literal.
+ * The sandbox of an isolated agent cannot write it, so the shim falls back to
+ * the agent's own ledger directory (PAN-6862, `github-quota/agent-ledger.ts`);
+ * an unsandboxed shim always succeeds in the first one. The shim never reads
+ * `$OVERDECK_HOME` at call time, so a polluted temp home in an agent shell
+ * cannot redirect agent counts. Emitted after the inherited
  * guard dirs are dropped from PATH, so "real gh" is never another agent's shim.
  */
-function buildGhShimLines(agentId: string, guardDir: string, denyGrantLabels: boolean, denyDestructive: boolean): string[] {
+function buildGhShimLines(agentId: string, guardDir: string, denyGrantLabels: boolean, denyDestructive: boolean, ledgerOwner: AgentLedgerOwner): string[] {
   const ghPath = join(guardDir, 'gh');
-  const ledgerDir = heredocShellQuote(getGitHubQuotaDir());
+  const ledgerDirs = [getGitHubQuotaDir(), agentLedgerDir(ledgerOwner)].map(heredocShellQuote);
   const agentArg = heredocShellQuote(agentId.replace(/["\\]/g, ''));
   const stampDir = join(guardDir, 'gh-stamps');
   const stampDirs = [stampDir, join(getOverdeckHome(), 'tmp', 'gh-stamps', agentId)];
@@ -768,7 +850,7 @@ function buildGhShimLines(agentId: string, guardDir: string, denyGrantLabels: bo
     ...ghSubcommandShimLines(),
     // Refuse before counting: a refused call never reached GitHub.
     ...ghApiMethodShimLines(),
-    ...(denyGrantLabels ? grantLabelDenyShimLines() : []),
+    ...(denyGrantLabels ? [...ghAliasDenyShimLines(), ...grantLabelDenyShimLines()] : []),
     ...(denyDestructive ? ghDestructiveDenyShimLines() : []),
     ...ghWatchDenyShimLines(),
     ...ghRepeatLimitShimLines(stampDirs.map(heredocShellQuote)),
@@ -776,8 +858,12 @@ function buildGhShimLines(agentId: string, guardDir: string, denyGrantLabels: bo
     // runGh sets OVERDECK_GH_METERED=1 on its own exec: that call is already
     // in the ledger under its real caller, so the shim must not count it again.
     'if [ "\\$OVERDECK_GH_METERED" != "1" ]; then',
-    `mkdir -p ${ledgerDir} 2>/dev/null`,
-    `printf '{"ts":"%s","pid":%s,"kind":"call","caller":"agent","agent":"%s","pool":"user","bucket":"%s","cost":1,"estimated":true,"outcome":"unknown","op":"%s","family":"%s"}\\n' "\\$(date -u +%Y-%m-%dT%H:%M:%SZ)" "\\$\\$" ${agentArg} "\\$_overdeck_gh_bucket" "\\$_overdeck_gh_op" "\\$_overdeck_gh_family" >> ${ledgerDir}/ledger-"\\$(date -u +%Y%m%d%H)".jsonl 2>/dev/null || true`,
+    `_ogl_line="\\$(printf '{"ts":"%s","pid":%s,"kind":"call","caller":"agent","agent":"%s","pool":"user","bucket":"%s","cost":1,"estimated":true,"outcome":"unknown","op":"%s","family":"%s"}' "\\$(date -u +%Y-%m-%dT%H:%M:%SZ)" "\\$\\$" ${agentArg} "\\$_overdeck_gh_bucket" "\\$_overdeck_gh_op" "\\$_overdeck_gh_family")"`,
+    '_ogl_file="ledger-\\$(date -u +%Y%m%d%H).jsonl"',
+    `for _ogl_dir in ${ledgerDirs.join(' ')}; do`,
+    '  [ -d "\\$_ogl_dir" ] || mkdir -p "\\$_ogl_dir" 2>/dev/null',
+    '  { printf \'%s\\n\' "\\$_ogl_line" >> "\\$_ogl_dir/\\$_ogl_file"; } 2>/dev/null && break',
+    'done',
     'fi',
     'exec "\\$_OVERDECK_REAL_GH" "\\$@"',
     'EOF',

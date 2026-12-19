@@ -28,7 +28,9 @@
  *
  * `gh` (agent shim, every role except `ship`, the merge-specialist identity;
  * there is no release role): `gh pr merge`, `gh release <anything>`,
- * `gh repo delete` and `gh api` with an effective method of DELETE.
+ * `gh repo delete`, `gh api` with an effective method of DELETE, and the `gh
+ * api` calls that do the same (PAN-6861): a REST merge (`pulls/<n>/merge`,
+ * `merges`) or release write, and a GraphQL merge mutation, inline or in a file.
  *
  * Both are PATH shims, not a sandbox: an absolute `/usr/bin/git` or
  * `/usr/bin/gh`, `OVERDECK_PAN_GIT_OP=1`, and `GIT_DIR`/`--git-dir` bypass them.
@@ -193,20 +195,27 @@ export function pushGuardShimLines(): string[] {
 
 /**
  * `gh api`'s effective method, upper-cased: the last `-X`/`--method` value
- * (`-XDELETE`, `-X=DELETE` and `--method=DELETE` too), else POST when a field
- * or `--input` is given, else GET. Shared by the grant-label deny and the
- * destructive deny.
+ * (`-XDELETE`, `-X=DELETE`, `--method=DELETE` and, behind the boolean `-i`,
+ * `-iXDELETE` too), else POST when a field or `--input` is given, else GET.
+ * Another flag's value is skipped, so `-q -XGET` is not a method (PAN-6861).
+ * Shared by the grant-label deny, the destructive deny and the repeat limit.
  */
 const GH_API_METHOD_SH = [
   '_overdeck_gh_api_method() {',
-  '  _ogm_method=""; _ogm_fields=0; _ogm_next=0',
+  '  _ogm_method=""; _ogm_fields=0; _ogm_next=""',
   '  for _ogm_arg in "$@"; do',
-  '    if [ "$_ogm_next" = 1 ]; then _ogm_next=0; _ogm_method="$_ogm_arg"; continue; fi',
+  '    case "$_ogm_next" in',
+  '      method) _ogm_next=""; _ogm_method="$_ogm_arg"; continue ;;',
+  '      value) _ogm_next=""; continue ;;',
+  '    esac',
+  '    while :; do case "$_ogm_arg" in -i?*) _ogm_arg="-${_ogm_arg#-i}" ;; *) break ;; esac; done',
   '    case "$_ogm_arg" in',
-  '      -X|--method) _ogm_next=1 ;;',
+  '      -X|--method) _ogm_next=method ;;',
   '      --method=*) _ogm_method="${_ogm_arg#--method=}" ;;',
   '      -X?*) _ogm_method="${_ogm_arg#-X}"; _ogm_method="${_ogm_method#=}" ;;',
-  '      -f|-F|--field|--raw-field|--input|-f?*|-F?*|--field=*|--raw-field=*|--input=*) _ogm_fields=1 ;;',
+  '      -f|-F|--field|--raw-field|--input) _ogm_fields=1; _ogm_next=value ;;',
+  '      -f?*|-F?*|--field=*|--raw-field=*|--input=*) _ogm_fields=1 ;;',
+  '      -H|--header|-q|--jq|-t|--template|--cache|-p|--preview|--hostname) _ogm_next=value ;;',
   '    esac',
   '  done',
   '  if [ -z "$_ogm_method" ]; then',
@@ -214,9 +223,69 @@ const GH_API_METHOD_SH = [
   '  fi',
   '  printf \'%s\' "$_ogm_method" | tr \'[:lower:]\' \'[:upper:]\'',
   '}',
+  // The endpoint as `/path/`, lower-cased, without its query string or fragment.
+  '_overdeck_gh_api_path() {',
+  '  printf \'/%s/\' "${_overdeck_gh_sub%%[?#]*}" | tr \'[:upper:]\' \'[:lower:]\'',
+  '}',
+  // One argument as a plain `key=value` field, whatever flag spelling carries it
+  // (`-f=k=v`, `-fk=v`, `-ifk=v`, `--field=k=v`). Every check of a field's name
+  // goes through this.
+  '_overdeck_gh_api_field() {',
+  '  _ogv_arg="$1"',
+  '  while :; do case "$_ogv_arg" in -i?*) _ogv_arg="-${_ogv_arg#-i}" ;; *) break ;; esac; done',
+  '  case "$_ogv_arg" in',
+  '    --field=*|--raw-field=*|-f=*|-F=*) _ogv_arg="${_ogv_arg#*=}" ;;',
+  '    -f?*|-F?*) _ogv_arg="${_ogv_arg#-?}" ;;',
+  '  esac',
+  '  printf \'%s\\n\' "$_ogv_arg"',
+  '}',
+  // The text of every file the call sends as its body, its GraphQL query or a
+  // label; a label file holds the bare name, so it is printed in quotes like a
+  // JSON string. Anything but a regular file (stdin, a pipe, a missing file)
+  // cannot be read without taking it from gh, so it prints a marker instead.
+  '_overdeck_gh_api_files() {',
+  '  _ogb_next=0',
+  '  for _ogb_arg in "$@"; do',
+  '    _ogb_file=""; _ogb_label=0',
+  '    if [ "$_ogb_next" = 1 ]; then',
+  '      _ogb_next=0; _ogb_file="$_ogb_arg"',
+  '    else',
+  '      case "$_ogb_arg" in',
+  '        --input) _ogb_next=1; continue ;;',
+  '        --input=*) _ogb_file="${_ogb_arg#--input=}" ;;',
+  '        *=@*)',
+  '          _ogb_arg="$(_overdeck_gh_api_field "$_ogb_arg")"',
+  '          case "${_ogb_arg%%=*}" in query) ;; *labels*|new_name) _ogb_label=1 ;; *) continue ;; esac',
+  '          case "${_ogb_arg#*=}" in @*) _ogb_file="${_ogb_arg#*=@}" ;; *) continue ;; esac ;;',
+  '        *) continue ;;',
+  '      esac',
+  '    fi',
+  '    if [ "$_ogb_file" != - ] && [ -f "$_ogb_file" ] && [ -r "$_ogb_file" ]; then',
+  '      if [ "$_ogb_label" = 1 ]; then',
+  '        printf \'"%s"\\n\' "$(tr -d \'[:space:]\' < "$_ogb_file")"',
+  '      else',
+  '        cat -- "$_ogb_file"',
+  '      fi',
+  '    else',
+  '      echo "overdeck-unreadable-body"',
+  '    fi',
+  '  done',
+  '}',
+  // The query of a GraphQL call, the names of its other fields and the text of
+  // its files. A field's value is left out: a comment may mention a mutation.
+  '_overdeck_gh_api_query() {',
+  '  for _ogq_arg in "$@"; do',
+  '    _ogq_arg="$(_overdeck_gh_api_field "$_ogq_arg")"',
+  '    case "${_ogq_arg%%=*}" in',
+  '      query) printf \'%s\\n\' "$_ogq_arg" ;;',
+  '      *) printf \'%s\\n\' "${_ogq_arg%%=*}" ;;',
+  '    esac',
+  '  done',
+  '  _overdeck_gh_api_files "$@"',
+  '}',
 ];
 
-/** `_overdeck_gh_api_method`, escaped for the launcher's unquoted heredoc. */
+/** `_overdeck_gh_api_method` and its path and file readers, escaped for the launcher's unquoted heredoc. */
 export function ghApiMethodShimLines(): string[] {
   return GH_API_METHOD_SH.map((line) => line.replace(/\$/g, '\\$'));
 }
@@ -226,26 +295,59 @@ const GH_DESTRUCTIVE_DENY_SH = [
   '  echo "Overdeck refused gh $1: only the operator and the merge role may $2. Ask the operator instead." >&2',
   '  exit 1',
   '}',
-  // The subcommand after a command group, skipping its flags (`gh pr -R o/r merge`).
-  '_overdeck_gh_sub() {',
-  '  shift',
-  '  while [ "$#" -gt 0 ]; do',
-  '    case "$1" in',
-  '      -R|--repo) shift; [ "$#" -gt 0 ] && shift ;;',
-  '      -*) shift ;;',
-  '      *) printf \'%s\' "$1"; return 0 ;;',
-  '    esac',
-  '  done',
-  '}',
-  'case "$1" in',
-  '  release) _overdeck_gh_refuse_op release "publish, edit or delete releases" ;;',
-  '  pr) [ "$(_overdeck_gh_sub "$@")" = merge ] && _overdeck_gh_refuse_op "pr merge" "merge pull requests" ;;',
-  '  repo) [ "$(_overdeck_gh_sub "$@")" = delete ] && _overdeck_gh_refuse_op "repo delete" "delete repositories" ;;',
-  '  api) [ "$(_overdeck_gh_api_method "$@")" = DELETE ] && _overdeck_gh_refuse_op "api DELETE" "send DELETE requests to the GitHub API" ;;',
+  'case "$_overdeck_gh_cmd:$_overdeck_gh_sub" in',
+  '  release:*) _overdeck_gh_refuse_op release "publish, edit or delete releases" ;;',
+  '  pr:merge) _overdeck_gh_refuse_op "pr merge" "merge pull requests" ;;',
+  '  repo:delete) _overdeck_gh_refuse_op "repo delete" "delete repositories" ;;',
+  '  api:*)',
+  '    _ogd_method="$(_overdeck_gh_api_method "$@")"',
+  '    [ "$_ogd_method" = DELETE ] && _overdeck_gh_refuse_op "api DELETE" "send DELETE requests to the GitHub API"',
+  '    if [ "$_ogd_method" != GET ]; then',
+  '      case "$(_overdeck_gh_api_path)" in',
+  '        */graphql/)',
+  '          case "$(_overdeck_gh_api_query "$@")" in',
+  '            *mergePullRequest*|*enablePullRequestAutoMerge*|*enqueuePullRequest*|*mergeBranch*)',
+  '              _overdeck_gh_refuse_op "api graphql" "merge pull requests" ;;',
+  '          esac ;;',
+  // A file path or ref name may contain any of the words below.
+  '        */contents/*|*/git/*) ;;',
+  '        */pulls/*/merge/*|*/merges/) _overdeck_gh_refuse_op "api merge" "merge pull requests" ;;',
+  '        */repos/*/*/releases/*|*/repositories/*/releases/*) _overdeck_gh_refuse_op "api releases" "publish, edit or delete releases" ;;',
+  '      esac',
+  '    fi ;;',
   'esac',
 ];
 
 /** The destructive `gh` deny, escaped for the launcher's unquoted heredoc. */
 export function ghDestructiveDenyShimLines(): string[] {
   return GH_DESTRUCTIVE_DENY_SH.map((line) => line.replace(/\$/g, '\\$'));
+}
+
+/**
+ * PAN-6861: a `gh` alias can stand for any command, so a shim that refuses
+ * commands refuses aliases too and asks for the command itself. `gh` ships with
+ * `co: pr checkout`, which stays usable. An alias may be nested (`pr mg`), and
+ * `gh alias list` prints YAML, so quotes are dropped and spaces collapsed before
+ * the names are compared. The list is a local read; `gh api` skips it, because
+ * an alias can never take the name of a built-in command.
+ */
+const GH_ALIAS_DENY_SH = [
+  "if [ -n \"$_overdeck_gh_cmd\" ] && [ \"$_overdeck_gh_cmd\" != api ]; then",
+  '  _oga_hit="$(GH_NO_UPDATE_NOTIFIER=1 "$_OVERDECK_REAL_GH" alias list </dev/null 2>/dev/null | tr -d \'\\042\\047\\134\' | while IFS= read -r _oga_line; do',
+  '    case "$_oga_line" in "co: pr checkout"|" "*) continue ;; esac',
+  '    set -f; set -- ${_oga_line%%:*}',
+  '    case "$*" in',
+  '      "$_overdeck_gh_cmd"|"$_overdeck_gh_cmd $_overdeck_gh_sub"|"$_overdeck_gh_cmd $_overdeck_gh_sub "*) printf \'%s\' "$*"; break ;;',
+  '    esac',
+  '  done)"',
+  '  if [ -n "$_oga_hit" ]; then',
+  '    echo "Overdeck refused gh: \'$_oga_hit\' is a gh alias, and an alias can hide a command agents may not run. Run the command it stands for (see: gh alias list)." >&2',
+  '    exit 1',
+  '  fi',
+  'fi',
+];
+
+/** The alias deny, escaped for the launcher's unquoted heredoc. Needs `_OVERDECK_REAL_GH`. */
+export function ghAliasDenyShimLines(): string[] {
+  return GH_ALIAS_DENY_SH.map((line) => line.replace(/\$/g, '\\$'));
 }

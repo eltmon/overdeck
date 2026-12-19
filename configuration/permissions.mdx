@@ -164,7 +164,8 @@ Four GitHub Issue labels carry operator decisions. No agent may add or remove th
 
 Work agents, conversations, and the Flywheel launch with a `gh` shim on their `PATH`. It refuses any command that
 would add or remove one of these labels, in any case or list form, whether through an issue or PR edit, an issue or
-PR create, or a non-GET `gh api` call that writes a label, and it tells the agent to ask the operator instead. The
+PR create, a label rename or delete, or a non-GET `gh api` call that writes a label, and it tells the agent to ask the
+operator instead. It also refuses `gh` aliases, which can hide such a command, and request bodies it cannot read. The
 dashboard routes that write these labels also need `admin` access, which no agent token holds.
 
 The same shim refuses to poll GitHub: `gh run watch`, `gh pr checks --watch`, and the same read repeated within 30
