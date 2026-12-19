@@ -23,7 +23,10 @@ export interface ProjectCiWarningDeps {
 export const defaultProjectCiWarningDeps: ProjectCiWarningDeps = {
   readOriginUrl: defaultInferProjectTrackerDeps.readOriginUrl,
   detect: detectGitHubRepoCi,
-  emit: emitActivityEntryOncePortable,
+  // A lazy reference, not `emit: emitActivityEntryOncePortable`: a static read of that
+  // binding at module-eval time breaks any caller whose activity-logger.js mock omits it
+  // (e.g. fleet-connector.test.ts), even when it never calls collectProjectCiWarnings.
+  emit: (options) => emitActivityEntryOncePortable(options),
 };
 
 /** The directories of a project's GitHub repos to check: itself, or each eligible polyrepo member. */
