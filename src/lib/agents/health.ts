@@ -4,6 +4,7 @@ import type {
   HealthReason,
   SpecialistLifecycle,
 } from '@overdeck/contracts';
+import { isKickoffOverdue } from './never-started.js';
 
 const STARTUP_GRACE_MS = 5 * 60 * 1000;
 const ACTIVITY_WARNING_MS = 15 * 60 * 1000;
@@ -15,6 +16,8 @@ export interface PersistedAgentHealthState {
   role?: string;
   status?: string;
   startedAt?: string;
+  launchStartedAt?: string;
+  lastResumeAt?: string;
   lastActivity?: string;
   kickoffDelivered?: boolean;
   paused?: boolean;
@@ -196,6 +199,16 @@ export function classifyAgentHealth(
       'agent.tmux.missing',
       'critical',
       'The persisted agent is running but its tmux session is missing.',
+    )]);
+  }
+
+  // PAN-6792: a live pane still `starting` past the kickoff window was left
+  // by a launcher that died mid-kickoff; the harness never received a turn.
+  if (hasLivePane && state.status === 'starting' && isKickoffOverdue(state, input.nowMs)) {
+    return buildSnapshot(input, state, 'stalled', [reason(
+      'agent.kickoff.never_started',
+      'critical',
+      'Work agent never started: its pane is up but the kickoff was never delivered',
     )]);
   }
 

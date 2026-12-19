@@ -61,6 +61,8 @@ export function reasonLabel(snapshot: SystemHealthSnapshot, reason: HealthReason
       return 'agent session missing';
     case 'agent.kickoff.not_delivered':
       return 'agent kickoff stalled';
+    case 'agent.kickoff.never_started':
+      return 'agent never started';
     case 'agent.runtime.inactive.warning':
     case 'agent.runtime.inactive.stalled':
       return 'agent activity stalled';

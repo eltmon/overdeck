@@ -14,6 +14,8 @@ const {
   getAgentRuntimeStateMock,
   getAgentEffectiveLastActivityMsMock,
   isAliveMock,
+  isAgentStartInFlightMock,
+  resolveJsonlPathMock,
 } = vi.hoisted(() => ({
   existsSyncMock: vi.fn(),
   mkdirSyncMock: vi.fn(),
@@ -26,7 +28,13 @@ const {
   getAgentRuntimeStateMock: vi.fn(),
   getAgentEffectiveLastActivityMsMock: vi.fn(),
   isAliveMock: vi.fn(),
+  isAgentStartInFlightMock: vi.fn(),
+  resolveJsonlPathMock: vi.fn(),
 }));
+
+// PAN-6792: the never-started verdict reads the start claim and the transcript.
+vi.mock('../../src/lib/agents/start-claim.js', () => ({ isAgentStartInFlight: isAgentStartInFlightMock }));
+vi.mock('../../src/lib/agents/transcript-resolver.js', () => ({ resolveJsonlPath: resolveJsonlPathMock }));
 
 vi.mock('fs', () => ({
   existsSync: existsSyncMock,
@@ -74,6 +82,46 @@ describe('health runtime-state classification', () => {
     getAgentStateMock.mockReturnValue(null);
     getAgentRuntimeStateMock.mockReturnValue(null);
     getAgentEffectiveLastActivityMsMock.mockReturnValue(null);
+    isAgentStartInFlightMock.mockResolvedValue(false);
+    resolveJsonlPathMock.mockResolvedValue(null);
+  });
+
+  // PAN-6792: PAN-6476's record after its launcher died between paste and Enter.
+  const unstartedWorkAgent = () => ({
+    id: 'agent-pan-6476',
+    issueId: 'PAN-6476',
+    workspace: '/ws/feature-pan-6476',
+    role: 'work',
+    status: 'starting',
+    kickoffDelivered: false,
+    startedAt: new Date(Date.now() - 14 * 60 * 60_000).toISOString(),
+  });
+
+  it('PAN-6792: a live pane whose kickoff never landed is never-started, not healthy, and never counts as a failure', async () => {
+    getAgentStateMock.mockReturnValue(unstartedWorkAgent());
+    // Pane activity at spawn is not a turn: it must not mask the verdict.
+    getAgentEffectiveLastActivityMsMock.mockReturnValue(Date.now() - 60_000);
+
+    const { pingAgent } = await import('../../src/lib/health.js');
+    const health = await Effect.runPromise(pingAgent('agent-pan-6476'));
+
+    expect(health.status).toBe('never-started');
+    expect(health.reason).toMatch(/^Never started: the kickoff was not delivered 840 min after launch/);
+    expect(health.consecutiveFailures).toBe(0);
+    expect(resolveJsonlPathMock).toHaveBeenCalledWith('agent-pan-6476', '/ws/feature-pan-6476');
+    expect(formatHealthStatus(health)).toContain('agent-pan-6476: NEVER-STARTED');
+  });
+
+  it('PAN-6792: the same record with a transcript, or with its launcher still running, is not never-started', async () => {
+    getAgentStateMock.mockReturnValue(unstartedWorkAgent());
+    const { pingAgent } = await import('../../src/lib/health.js');
+
+    resolveJsonlPathMock.mockResolvedValue('/claude/projects/ws/88470265.jsonl');
+    expect((await Effect.runPromise(pingAgent('agent-pan-6476'))).status).toBe('healthy');
+
+    resolveJsonlPathMock.mockResolvedValue(null);
+    isAgentStartInFlightMock.mockResolvedValue(true);
+    expect((await Effect.runPromise(pingAgent('agent-pan-6476'))).status).toBe('healthy');
   });
 
   it('classifies waiting-on-human as warning instead of stuck', async () => {

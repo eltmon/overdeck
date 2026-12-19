@@ -2917,7 +2917,7 @@ Auto-resume is intentionally suppressible:
 - **Boot no-resume:** `OVERDECK_NO_RESUME=1`, `pan dev --no-resume`, or
   `pan up --no-resume` marks a human-driven boot. For that dashboard boot
   only, the deacon-lite routine `resumeCrashedWorkAgents` (PAN-5354, see
-  "Deacon-lite: fourteen routines") resumes no crashed work agent,
+  "Deacon-lite: fifteen routines") resumes no crashed work agent,
   `watchFlywheelLoop` (PAN-5667) does not resume the Flywheel after a host
   reboot, and no autonomous backlog sequencer pass runs. Nothing else
   auto-resumes a stopped agent: the orphan recovery and stopped-agent auto-resume this flag used to
@@ -3610,6 +3610,58 @@ strip's **Ready to start** group (`NeedsYouStrip.tsx`) shows the same "Work
 agent not started" label and error text in place of the generic "Plan ready"
 card, with its existing Start work button (`POST /api/agents`) unchanged.
 
+### Work agent never started: pane up, kickoff lost (PAN-6792)
+
+`spawnAgent` pastes the kickoff into the new pane and presses Enter from the
+`pan start` process. The dashboard starts that process inside its own
+systemd unit, so a dashboard reload that SIGKILLs the unit kills a spawn in
+progress. If the kill lands between the paste and Enter, the pane stays up
+with the kickoff unsent in the input box, and `state.json` stays at
+`status: starting` with `kickoffDelivered: false`. PAN-6476 sat like that for
+14 hours while every health read called it healthy. The settle routine
+leaves it alone because its pane is live, and the crash routine leaves it
+alone because it is not dead.
+
+`src/lib/agents/never-started.ts` names this state. A work or strike agent
+is **never started** when all of these hold:
+
+- `kickoffDelivered` is `false` and the status is `starting` or `running`;
+- `NEVER_STARTED_AFTER_MS` (5 minutes) has passed since the latest of
+  `startedAt`, `launchStartedAt` and `lastResumeAt`. That is longer than the
+  spawn's own two transcript-confirmed kickoff attempts take;
+- no start claim says a launch is still in flight (`isAgentStartInFlight`),
+  so a slow but live launcher is never raced;
+- the agent's session transcript does not exist (`resolveJsonlPath` returns
+  null, the same check that logs `transcript resolution: failed` in the
+  agent's `lifecycle.log`). The harness writes it on the first turn.
+
+Three readers use it:
+
+- `pan show <id> --health` (`pingAgent` in `src/lib/health.ts`) reports
+  `NEVER-STARTED` with the reason, before the activity checks. It never
+  increments `consecutiveFailures`, so the health daemon's stop-and-recover
+  path never races the deacon's resubmit.
+- The dashboard health classifier (`src/lib/agents/health.ts`) reports a
+  live `starting` agent whose kickoff is overdue as `stalled` with reason
+  `agent.kickoff.never_started` ("agent never started"). The existing
+  `agent.kickoff.not_delivered` reason still covers a `running` agent.
+- Deacon-lite's `recoverNeverStartedWorkAgents` (routine 15) repairs it. It
+  skips an agent whose pane is not in the backend inventory, and one that is
+  paused, troubled or stopped by the operator. Then it reads the pane before
+  it types anything:
+  - A menu or permission prompt is on screen: it presses nothing.
+  - The kickoff is still in the input box (Claude Code shows
+    `[Pasted text #1 +N lines]`): it presses Enter and waits up to 15 s for
+    the transcript. If the kickoff is still in the box after that, it
+    presses Enter once more. It never pastes a second copy.
+  - The input box is empty: it delivers `initial-prompt.md` again through
+    `deliverInitialPromptWithRetry`, which confirms the turn itself.
+  - It cannot find the input box, or cannot read the pane: it types nothing.
+
+  On success it sets `kickoffDelivered: true` and moves a `starting` row to
+  `running`. On failure it raises one Needs-you item that names the reason
+  and suggests `pan tell <agent>` or the terminal.
+
 ### A PR opened outside a pipeline workspace (PAN-4605)
 
 The review pipeline runs in the issue's `workspaces/feature-<issue>` worktree.
@@ -3823,7 +3875,7 @@ Every surface reads that one rule:
 The journal dies with the workspace, so an issue whose workspace is gone has no
 open decision.
 
-## Deacon-lite: fourteen routines
+## Deacon-lite: fifteen routines
 
 `runDeaconLite()` runs on a 60s tick and holds the routines below. Most only
 observe and nudge; the recovery routines re-dispatch or resume, each behind
@@ -3840,8 +3892,9 @@ or seams built from it, to the routines. The workspace list is read once per
 tick. The agent states and the live inventory are read once, then again after
 each routine that may write agent state or start agents
 (`resumeCrashedWorkAgents`, `settleDeadAgentStates`, `recoverStalledReviews`,
-`recoverUndispatchedReviews`), so no routine acts on a view older than an
-action the patrol itself took. An in-process spawn or kill also drops the
+`recoverUndispatchedReviews`, and `recoverNeverStartedWorkAgents` when it
+acted), so no routine acts on a view older than an action the patrol itself
+took. An in-process spawn or kill also drops the
 shared inventory. Every routine called without a tick (tests, `pan` verbs)
 reads as before.
 
@@ -4104,6 +4157,14 @@ running is skipped and logged, never stacked.
     review dispatch time and waits for a verdict or other terminal outcome,
     even after 45 minutes. If the PR merges first, the follow-up filer
     handles the held threads.
+
+15. `recoverNeverStartedWorkAgents` (`cloister/never-started-recovery.ts`,
+    PAN-6792) runs right after `reconcileAgentLiveness` and shares the
+    tick's first agent and inventory reads. It finishes a kickoff that a
+    dead launcher left behind; see "Work agent never started: pane up,
+    kickoff lost" above. Each launch generation gets one attempt, at most
+    one per tick, oldest launch first. A failure raises one Needs-you item
+    and is not retried; a deacon child restart allows one more attempt.
 
 While the Deacon is frozen (`deacon.globally_paused`), `runDeaconLite()`
 returns before any of the routines run — none of them fires at all
