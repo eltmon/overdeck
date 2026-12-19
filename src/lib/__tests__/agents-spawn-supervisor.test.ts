@@ -458,6 +458,33 @@ describe('spawnAgent PTY supervisor wiring', () => {
     expect(state.model).toBe('claude-opus-5-5');
   });
 
+  // PAN-5529: the route read the override before the child claimed; a new
+  // planning cycle in that window must not start the child in host mode.
+  it('starts in host mode when the claimed consent generation granted --host', async () => {
+    writeSupervisorArtifact();
+    const { writeAutoSpawnOnFinalizeFlag } = await import('../planning/auto-spawn-consent.js');
+    const { spawnAgent } = await import('../agents.js');
+    await writeAutoSpawnOnFinalizeFlag('PAN-1405', true, { hostOverride: true });
+    const hostCycle = await spawnAgent({
+      issueId: 'PAN-1405', workspace, role: 'work', model: 'claude-sonnet-4-6',
+      startedBy: 'planning-auto-handoff', autoSpawnConsentRequired: true,
+    });
+    expect(hostCycle.hostOverride).toBe(true);
+  });
+
+  it('starts without host mode when the claimed generation granted none', async () => {
+    writeSupervisorArtifact();
+    const { writeAutoSpawnOnFinalizeFlag } = await import('../planning/auto-spawn-consent.js');
+    const { spawnAgent } = await import('../agents.js');
+    await writeAutoSpawnOnFinalizeFlag('PAN-1405', true, { hostOverride: true });
+    await writeAutoSpawnOnFinalizeFlag('PAN-1405', true, { hostOverride: false });
+    const state = await spawnAgent({
+      issueId: 'PAN-1405', workspace, role: 'work', model: 'claude-sonnet-4-6',
+      startedBy: 'planning-auto-handoff', autoSpawnConsentRequired: true,
+    });
+    expect(state.hostOverride).toBeUndefined();
+  });
+
   it('keeps the caller model and leaves consent granted for an operator-started spawnAgent (PAN-3022)', async () => {
     writeSupervisorArtifact();
     const { writeAutoSpawnOnFinalizeFlag, readAutoSpawnOnFinalizeFlagAsync } = await import('../planning/auto-spawn-consent.js');

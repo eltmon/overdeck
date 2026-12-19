@@ -3185,7 +3185,8 @@ Auto-resume is intentionally suppressible:
   acknowledgement, so a hand-off deferred at 10/10 was refused again at 8/10
   until it gave up. Only a refusal whose response carries a guardrail decision is
   deferred; the start gate and the dirty-tree guard also answer 409 and stay
-  failures. The retried spawn still runs on the operator's `pan start --model`
+  failures. An `AGENT_START_IN_FLIGHT` 409 is deferred too: another start holds
+  the in-flight claim and may still fail (PAN-5983). The retried spawn still runs on the operator's `pan start --model`
   from planning time (PAN-3022): the model lives in the auto-start consent
   record the retry spends, not on the deferred request itself. A deferral
   recorded while the Deacon is frozen (`deacon.globally_paused`, the dashboard
@@ -3263,7 +3264,11 @@ Auto-resume is intentionally suppressible:
   consent-bearing `/api/agents` request (the first hand-off and every
   deferred retry) reads it back and skips the stack-health gate and its
   rebuild, exactly like a confirmed `pan start --host`. A new planning cycle
-  without `--host` clears it, and a spent consent no longer reports it.
+  without `--host` clears it, and a spent consent no longer reports it. The
+  route does not pass `--host` to the `pan start` child for this override:
+  the child takes it from the consent generation it claims, under the consent
+  lock, so a new cycle that lands between the route's read and the claim
+  cannot start the agent in host mode (PAN-5529).
 - **Interrupted hand-off (PAN-5498):** complete-planning journals
   `handoff.requested` just before the spawn POST. A refusal, an acceptance or
   a plain failure appends a newer entry (a plain failure appends
@@ -3271,6 +3276,13 @@ Auto-resume is intentionally suppressible:
   the dashboard dies mid-request, `handoff.requested` stays last, and
   deacon-lite resumes the start `HANDOFF_REQUEST_RESUME_DELAY_MS` (10 minutes)
   after the request, with `reason: 'interrupted'`.
+- **Queued container start (PAN-5529):** when the spawn route answers
+  `startingContainers: true`, the hand-off is journaled `handoff.started`
+  with `queued: true`, and the container wait runs only in the dashboard
+  process. deacon-lite treats that entry as pending: when no work agent is
+  live or started since the request 10 minutes later, it re-sends the start
+  with `reason: 'interrupted'`. A queued entry older than the two-hour window
+  is left to the read model's "Work agent not started".
 - **Usage-limit resume (PAN-5856):** when the Claude Code account hits its
   usage limit, each session stops at a menu ("Stop and wait for limit to
   reset" / "Wait here, then continue automatically at …" / "Switch to usage
@@ -4479,7 +4491,8 @@ four lanes on a quick-mode issue; neither `review.stalled` nor
 `review.stall-escalated` is a tail `recoverStalledReviews` acts on.
 
 `retryDeferredHandoffs` acts only when an issue's last `handoff.*` entry is
-`handoff.requested`, `handoff.deferred` or `handoff.retried`. A
+`handoff.requested`, `handoff.deferred`, `handoff.retried`, or a queued
+`handoff.started` whose agent never started (PAN-5529). A
 `handoff.requested` entry is due 10 minutes after the request, because the
 original request can run a stack rebuild for minutes before it claims the
 agent start (PAN-5498). Each of those entries carries the
@@ -4508,8 +4521,21 @@ stopped after the deferral, planning was restarted (its `startedAt` is later
 than the deferral — the `status` label itself is never read, since PAN-3917
 complete-planning's stop projection appends an event but writes no
 `state.json`, so that label would otherwise read `running` forever), the
-auto-start consent is no longer `granted`, or the retried spawn answers
-`paused`, `troubled`, `closed-issue` or (PAN-4210) `already-running`. Two
+auto-start consent is missing, spent or revoked, or the retried spawn answers
+`paused`, `troubled`, `closed-issue` or (PAN-4210) `already-running`. An
+`AGENT_START_IN_FLIGHT` 409 is not `already-running`: another start holds the
+dashboard's in-flight claim and may still fail (a remote start that times
+out), so the retry journals `handoff.retried` with `skipReason:
+'start-in-flight'` and tries again on the backoff. The next pass stands down
+if that start brought the agent up (PAN-5983).
+
+The consent read (`readAutoSpawnConsentForRetry`) waits instead of standing
+down in two cases (PAN-5529). A consent file that cannot be read or parsed
+holds the retry; if it stays unreadable, the give-up names it. A `claimed`
+generation is a start in flight: the claim records the claiming process
+(`claimPid`), and once that process is dead, and no work agent is live or
+started since the hand-off, the orphaned claim goes back to `granted` and the
+retry goes ahead. A claim with no recorded process waits for the window. Two
 hours after the first refusal, or on an `unauthorized` answer, it gives up: a
 `handoff.abandoned` entry with `outcome: 'gave-up'`, a `planning.failed` event
 with `stage: 'auto-handoff'`, and a warn-level activity line that tells the

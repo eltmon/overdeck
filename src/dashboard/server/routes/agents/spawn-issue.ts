@@ -80,7 +80,7 @@ import {
   updateRegistryForAgentStart,
   type AgentStartGateDecision,
 } from './shared.js';
-import { claimAgentStart, handleContainerOrchestration, handleRemoteAgentSpawn, releaseAgentStart } from './spawn-helpers.js';
+import { type AgentStartLease, claimAgentStartLease, handleContainerOrchestration, handleRemoteAgentSpawn } from './spawn-helpers.js';
 import { runSpawnWorkspaceCreate } from './spawn-workspace-create.js';
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -226,8 +226,10 @@ export async function spawnAfterClearingStartGates<T>(input: {
  * `internalRequest` is whether the caller is Overdeck itself (see
  * `isInternalAgentRequest`); the work door passes false.
  */
-export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest: boolean; /** PAN-630 D-9: set by the teammate start route; replaces the body's startedBy. */ startedBy?: string }) =>
-  Effect.gen(function* () {
+export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest: boolean; /** PAN-630 D-9: set by the teammate start route; replaces the body's startedBy. */ startedBy?: string }) => {
+  // PAN-5983: released on every exit, a client disconnect included (see AgentStartLease).
+  let startLease: AgentStartLease | null = null;
+  return Effect.gen(function* () {
     const body = input.body;
     const eventStore = yield* EventStoreService;
     const lifecycle = yield* IssueLifecycle;
@@ -836,7 +838,9 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
     // path below releases it when the spawn settles; the container-wait
     // background job retains it until it spawns or gives up — so concurrent
     // requests 409 here instead of starting duplicate container waits.
-    if (!claimAgentStart(agentSessionName)) {
+    startLease = claimAgentStartLease(agentSessionName);
+    const lease = startLease;
+    if (!lease) {
       yield* Effect.promise(() => appendAgentLifecycleLog(agentSessionName, 'agent.start_in_flight_blocked', {
         issueId,
         role,
@@ -849,8 +853,7 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
     }
 
     // Orchestration takes the request into a background job (claim retained
-    // there). If its Effect fails instead, no background job exists to
-    // release the claim — release here and re-raise the original cause.
+    // there). Any other exit releases the claim through the lease.
     const containerExit = yield* Effect.exit(remoteRequested ? Effect.succeed(null) : handleContainerOrchestration({
       issueId,
       workspacePath,
@@ -868,11 +871,9 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
       spawnPanCommand,
       markWorkStartAccepted,
       updateIssueStatus,
+      onClaimRetained: () => lease.retainInBackground(),
     }));
-    if (Exit.isFailure(containerExit)) {
-      releaseAgentStart(agentSessionName);
-      return yield* Effect.failCause(containerExit.cause);
-    }
+    if (Exit.isFailure(containerExit)) return yield* Effect.failCause(containerExit.cause);
     const containerResponse = containerExit.value;
     if (containerResponse) return containerResponse;
 
@@ -889,18 +890,20 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
     // both run on every outcome.
     const spawnExit = yield* Effect.exit(Effect.gen(function* () {
       emitStartAgentPhase(issueId, 'spawn', 'start', remoteRequested ? 'starting remote work agent via pan start --remote' : 'starting local work agent', { workspacePath });
-      const id = yield* Effect.promise(() => spawnPanCommand(
+      // The child owns the claim from here: an interrupted request leaves it held until `pan start` exits.
+      const id = yield* Effect.promise(() => lease.releaseWhenSettled(spawnPanCommand(
         buildPanStartArgs({
           issueId,
           model: explicitModel,
           harness: effectiveHarness,
           effort: bodyEffort,
-          allowHost,
+          // PAN-5529: a consent override reaches the child through its consent claim, bound to the claimed generation.
+          allowHost: confirmedHostOverride,
           offBook,
           location: remoteRequested ? 'remote' : 'local',
         }),
         remoteRequested && !existsSync(workspacePath) ? projectPath : workspacePath,
-      ));
+      )));
       yield* Effect.promise(markWorkStartAccepted);
       emitStartAgentPhase(issueId, 'spawn', 'success', 'local work agent spawn requested', {
         workspacePath,
@@ -908,7 +911,6 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
       });
       return id;
     }));
-    releaseAgentStart(agentSessionName);
     if (Exit.isFailure(spawnExit)) {
       const error: any = Cause.squash(spawnExit.cause);
       // Nothing to roll back (PAN-3849 W34): no placeholder was written, so a
@@ -978,4 +980,5 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
       projectPath,
       guardrails: spawnGuardrails,
     });
-  });
+  }).pipe(Effect.onExit(() => Effect.sync(() => startLease?.end())));
+};
