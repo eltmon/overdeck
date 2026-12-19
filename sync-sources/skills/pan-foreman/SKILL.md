@@ -43,6 +43,8 @@ metadata names `role: work`.
 
   This creates a worker pane in its own item worktree
   `<workspace>/.swarm/<item-id>/` on branch `<feature-branch>-<item-id>`.
+  `--harness` is `claude-code` or `codex`. While agent isolation is on,
+  `pan spawn` refuses: use `pan worker run` instead.
 
   `--shared` runs the pane in the issue workspace instead, on the feature
   branch. Use it only for strictly serial work, when no other worker is

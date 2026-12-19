@@ -34,7 +34,9 @@ already goes through.
   This creates a worker pane in its own item worktree
   `<workspace>/.swarm/<item-id>/`, on branch `<feature-branch>-<item-id>`,
   stamped with backend metadata `issue=<id>`, `role=worker`, `harness=<h>`,
-  `model=<m>`.
+  `model=<m>`. The pane runs the harness CLI itself, so `--harness` is
+  `claude-code` or `codex`. While `agents.isolation` is on, `pan spawn`
+  refuses, because it cannot isolate the pane: use `pan worker run`.
 
   `--shared` runs the pane in the issue workspace instead, on the feature
   branch. Use it only for strictly serial work, when no other worker is
