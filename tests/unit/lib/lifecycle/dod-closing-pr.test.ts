@@ -13,7 +13,7 @@ import { readClosingPullRequest, type ClosingPullRequest, type ClosingPullReques
 import { checkMergedRow, checkReviewRow, checkTestsRow, evaluateDodGate } from '../../../../src/lib/lifecycle/dod-gate.js';
 import { BRANCH_ABSENT_MERGE_ERROR, dodRowResult } from '../../../../src/lib/lifecycle/dod.js';
 import { PR_READ_PAUSE_MS } from '../../../../src/lib/lifecycle/dod-pr-read.js';
-import { stepFailed } from '../../../../src/lib/lifecycle/types.js';
+import { stepFailed, stepOk } from '../../../../src/lib/lifecycle/types.js';
 import type { IssuePullRequestData } from '../../../../src/lib/overdeck/pull-requests.js';
 import type { IssueBranchContainment } from '../../../../src/lib/pipeline-membership-gather.js';
 import type { ResolvedProjectRepo } from '../../../../src/lib/project-repos.js';
@@ -135,14 +135,17 @@ describe('readClosingPullRequest (PAN-5999)', () => {
 describe('the Definition-of-Done gate with a closing PR (PAN-5999)', () => {
   const noStoredVerdict = { readPullRequest: async () => null, readVerification: async () => null };
 
-  function gate(closing: ClosingPullRequest, opts: { verifyError?: string; ownPr?: IssuePullRequestData; containment?: () => Promise<IssueBranchContainment> } = {}) {
-    const readClosing = vi.fn(async () => closing);
+  function gate(closing: ClosingPullRequest | Error, opts: { verified?: boolean; verifyError?: string; ownPr?: IssuePullRequestData | Error; containment?: () => Promise<IssueBranchContainment> } = {}) {
+    const orThrow = <T>(value: T | Error): T => { if (value instanceof Error) throw value; return value; };
+    const readClosing = vi.fn(async () => orThrow(closing));
     const mainVerify = vi.fn(async () => dodRowResult('main-verify', 'pass', 'green'));
-    const verdictDeps = { ...noStoredVerdict, readPullRequest: async () => opts.ownPr ?? null };
+    const verdictDeps = { ...noStoredVerdict, readPullRequest: async () => orThrow(opts.ownPr ?? null) };
     const evaluated = evaluateDodGate(context(), {}, {
       merged: ctx => checkMergedRow(ctx, {
-        verifyMerged: async () => stepFailed('close-out:verify-merged', opts.verifyError ?? BRANCH_ABSENT_MERGE_ERROR),
-        readPullRequest: async () => opts.ownPr ?? {},
+        verifyMerged: async () => (opts.verified
+          ? stepOk('close-out:verify-merged', ['All commits merged to main'])
+          : stepFailed('close-out:verify-merged', opts.verifyError ?? BRANCH_ABSENT_MERGE_ERROR)),
+        readPullRequest: async () => orThrow(opts.ownPr ?? {}),
         readClosingPullRequest: readClosing,
         readBranchContainment: opts.containment ?? (async () => ({ unmergedRefs: [], mergedWorkRefs: [], pointerRefs: [] })),
       }),
@@ -226,6 +229,37 @@ describe('the Definition-of-Done gate with a closing PR (PAN-5999)', () => {
 
     expect((await evaluated).misses).toEqual(['review', 'tests', 'merged']);
     expect(readClosing).not.toHaveBeenCalled();
+  });
+
+  it('misses the merged row of a verified branch with no PR when containment cannot be read (PAN-6841)', async () => {
+    const { evaluated, readClosing } = gate({ pr: pullRequest(), note: 'closes' }, {
+      verified: true, containment: async () => { throw new Error('git failed'); },
+    });
+
+    expect((await evaluated).rows.find(row => row.id === 'merged')).toMatchObject({
+      status: 'miss', observed: expect.stringContaining('branch containment evidence unavailable: git failed'),
+    });
+    expect(readClosing).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['could not be read', new Error('gh timed out')],
+    ['is open', pullRequest({ number: 7, state: 'OPEN' })],
+  ])('keeps a verified merged row when containment cannot be read and the issue\'s own PR %s (PAN-6841)', async (_case, ownPr) => {
+    const { evaluated } = gate({ pr: null }, { verified: true, ownPr, containment: async () => { throw new Error('git failed'); } });
+
+    expect((await evaluated).rows.find(row => row.id === 'merged')).toMatchObject({ status: 'pass' });
+  });
+
+  it('records an unexpected closing-PR error in the rows instead of rejecting the gate (PAN-6841)', async () => {
+    const result = await gate(new Error('projects.yaml is malformed')).evaluated;
+    const observed = (id: string) => result.rows.find(row => row.id === id)?.observed;
+
+    expect(result.misses).toEqual(['review', 'tests', 'merged']);
+    expect(observed('merged')).toContain('closing pull request read failed: projects.yaml is malformed');
+    // A failed read is never "no pull request found" (PAN-4821).
+    expect(observed('review')).toBe('closing pull request read failed: projects.yaml is malformed');
+    expect(observed('tests')).toBe('closing pull request read failed: projects.yaml is malformed');
   });
 
   it('never looks for a closing PR when the issue has its own', async () => {

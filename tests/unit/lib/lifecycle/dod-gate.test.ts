@@ -412,13 +412,16 @@ describe('Definition-of-Done merged row', () => {
   };
 
   it('maps the existing merge verifier result without changing its verdict', async () => {
+    const readBranchContainment = async () => ({ mergedWorkRefs: [], unmergedRefs: [], pointerRefs: [] });
     const pass = await checkMergedRow(ctx, {
       verifyMerged: async () => stepOk('close-out:verify-merged', ['All commits merged to main']),
       readPullRequest: async () => ({}),
+      readBranchContainment,
     });
     const miss = await checkMergedRow(ctx, {
       verifyMerged: async () => stepFailed('close-out:verify-merged', 'branch has 2 unmerged commit(s)'),
       readPullRequest: async () => ({}),
+      readBranchContainment,
     });
     expect(pass).toMatchObject({ status: 'pass', observed: expect.stringContaining('All commits merged to main') });
     expect(miss).toMatchObject({ status: 'miss', observed: expect.stringContaining('2 unmerged commit') });

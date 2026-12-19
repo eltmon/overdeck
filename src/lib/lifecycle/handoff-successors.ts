@@ -2,8 +2,10 @@
  * PAN-5853: close-out archives the issue's Flywheel handoff successors.
  *
  * A successor is a conversation `pan handoff` created (parent set, handoff
- * document set, not a lane, not a Session Vault copy). Close-out archives one
- * only when its ancestry reaches a Flywheel conversation and its transcript
+ * document set, not a lane, not a Session Vault copy). `pan handoff --fresh`
+ * writes neither, so a row with no parent that an agent started also qualifies,
+ * and its recorded starter continues the ancestry (PAN-6840). Close-out archives
+ * one only when its ancestry reaches a Flywheel conversation and its transcript
  * affirmatively shows the last turn ended; the runtime mirror can only keep a
  * row. Session liveness is never read: a failed probe looks like "not running".
  * Only Claude Code transcripts prove a turn ended (an end_turn tail with no
@@ -44,6 +46,8 @@ export interface HandoffSuccessorDeps {
   listCandidateNames?: (issueId: string) => string[];
   getByName?: (name: string) => LegacyConversation | null;
   getById?: (id: number) => LegacyConversation | null;
+  /** The conversation that started an agent-started row; null when none is recorded or its row is gone. */
+  getStarter?: (conv: LegacyConversation) => LegacyConversation | null;
   /** The runtime mirror's state; null when it does not answer. */
   runtimeState?: (tmuxSession: string) => Promise<AgentRuntimeState | null>;
   sessionFile?: (conv: LegacyConversation) => Promise<string | null>;
@@ -73,8 +77,12 @@ export function listHandoffSuccessorNames(issueId: string): string[] {
   const issue = issueId.toUpperCase();
   const rows = getOverdeckDatabase().prepare(`
     SELECT c.name AS name, c.issue_id AS issueId, c.title AS title FROM conversations c
-    WHERE (c.parent_conversation_id IS NOT NULL OR c.original_parent_conversation_id IS NOT NULL)
-      AND c.handoff_doc_path IS NOT NULL
+    WHERE (
+        ((c.parent_conversation_id IS NOT NULL OR c.original_parent_conversation_id IS NOT NULL)
+          AND c.handoff_doc_path IS NOT NULL)
+        OR (c.parent_conversation_id IS NULL AND c.original_parent_conversation_id IS NULL
+          AND c.started_by = 'agent' AND c.started_by_conversation_id IS NOT NULL)
+      )
       AND c.lane_role IS NULL
       AND c.origin <> 'vault'
       AND (UPPER(c.issue_id) = ? OR (c.issue_id IS NULL AND UPPER(c.title) LIKE ?))
@@ -83,6 +91,15 @@ export function listHandoffSuccessorNames(issueId: string): string[] {
   return rows
     .filter((row) => row.issueId !== null || firstIssueIdInTitle(row.title) === issue)
     .map((row) => row.name);
+}
+
+function defaultGetStarter(conv: LegacyConversation): LegacyConversation | null {
+  const starter = getOverdeckDatabase().prepare(`
+    SELECT s.rowid AS id FROM conversations c
+    JOIN conversations s ON s.id = c.started_by_conversation_id
+    WHERE c.rowid = ?
+  `).get(conv.id) as { id: number } | undefined;
+  return starter ? getConversationById(starter.id) : null;
 }
 
 async function defaultRuntimeState(tmuxSession: string): Promise<AgentRuntimeState | null> {
@@ -106,6 +123,7 @@ const defaultDeps: Required<HandoffSuccessorDeps> = {
   listCandidateNames: listHandoffSuccessorNames,
   getByName: getConversationByName,
   getById: getConversationById,
+  getStarter: defaultGetStarter,
   runtimeState: defaultRuntimeState,
   sessionFile: (conv) => resolveSessionFile(conv),
   transcriptTurnEnded: defaultTranscriptTurnEnded,
@@ -119,18 +137,28 @@ const defaultDeps: Required<HandoffSuccessorDeps> = {
   invalidateList: invalidateConversationListEnrichmentCache,
 };
 
-/** The name of the root of `conv`'s handoff chain, or null when the walk breaks. */
-function rootName(conv: LegacyConversation, getById: (id: number) => LegacyConversation | null): string | null {
+/**
+ * The name of the root of `conv`'s handoff chain, or null when the walk breaks.
+ * A parent link wins over the starter, and the walk ends at a Flywheel row
+ * without a parent, whoever started it.
+ */
+function rootName(conv: LegacyConversation, { getById, getStarter }: Pick<Required<HandoffSuccessorDeps>, 'getById' | 'getStarter'>): string | null {
   const visited = new Set<number>([conv.id]);
   let current = conv;
   for (let hop = 0; hop < MAX_ANCESTRY_HOPS; hop++) {
     const parentId = current.parentConversationId ?? current.originalParentConversationId ?? null;
-    if (parentId === null) return current.originalParentConversationUuid ? null : current.name;
-    if (visited.has(parentId)) return null;
-    visited.add(parentId);
-    const parent = getById(parentId);
-    if (!parent) return null;
-    current = parent;
+    let next: LegacyConversation | null;
+    if (parentId !== null) {
+      next = getById(parentId);
+      if (!next) return null;
+    } else {
+      if (current.originalParentConversationUuid) return null;
+      next = current.startedBy === 'agent' && !isFlywheelConversationName(current.name) ? getStarter(current) : null;
+      if (!next) return current.name;
+    }
+    if (visited.has(next.id)) return null;
+    visited.add(next.id);
+    current = next;
   }
   return null;
 }
@@ -179,7 +207,7 @@ export async function archiveIssueHandoffSuccessors(issueId: string, overrides: 
   for (const name of names) {
     const conv = deps.getByName(name);
     if (!conv) continue;
-    const root = rootName(conv, deps.getById);
+    const root = rootName(conv, deps);
     if (root === null || !isFlywheelConversationName(root)) {
       kept(conv.name, `not a Flywheel handoff (root ${root ?? 'unknown'})`);
       continue;
