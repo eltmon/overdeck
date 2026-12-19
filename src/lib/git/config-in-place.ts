@@ -10,7 +10,8 @@
  *
  * This module keeps the file's inode. It takes git's own `<file>.lock` (`O_EXCL`, so a concurrent
  * git writer fails as it would against git), applies the edits to a private copy with
- * `git config --file <copy>`, and writes the result back into the original file: one write padded
+ * `git config --file <copy>` (the copy lives in a host-only directory, never `/tmp`), and writes the
+ * result back into the original file: one write padded
  * with newlines to the old length, then a truncate, so a concurrent reader never sees a short file.
  * Nothing is written when the bytes do not change.
  *
@@ -22,10 +23,11 @@
  * Async only: dashboard server code reaches it.
  */
 import { execFile } from 'node:child_process';
-import { mkdtemp, open, readFile, rm, unlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, mkdtemp, open, readFile, rm, unlink, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
+
+import { getOverdeckHome } from '../paths.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -46,6 +48,17 @@ export interface ConfigInPlaceOptions {
   lockRetryMs?: number;
   /** Injectable for tests. */
   sleep?: (ms: number) => Promise<void>;
+  /**
+   * Where the private copy is edited. Default `<OVERDECK_HOME>/git-config-scratch`: an isolated
+   * agent can write `/tmp` and `<OVERDECK_HOME>/tmp`, and could swap a copy kept there before its
+   * bytes are written into the real config.
+   */
+  scratchRoot?: string;
+}
+
+/** The default `scratchRoot`: under `<OVERDECK_HOME>`, outside every entry an isolated agent may write. */
+export function defaultGitConfigScratchRoot(): string {
+  return join(getOverdeckHome(), 'git-config-scratch');
 }
 
 /** Thrown when `<file>.lock` stays held for every attempt. */
@@ -140,7 +153,15 @@ export async function editGitConfigFileInPlace(
   if (edits.length === 0) return false;
   const lock = `${file}.lock`;
   await takeLock(lock, file, options);
-  const scratch = await mkdtemp(join(tmpdir(), 'overdeck-git-config-'));
+  let scratch: string;
+  try {
+    const scratchRoot = options.scratchRoot ?? defaultGitConfigScratchRoot();
+    await mkdir(scratchRoot, { recursive: true, mode: 0o700 });
+    scratch = await mkdtemp(join(scratchRoot, 'edit-'));
+  } catch (error) {
+    await unlink(lock).catch(() => undefined);
+    throw error;
+  }
   try {
     const previous = await readFile(file).catch((error: unknown) => {
       if (code(error) === 'ENOENT') return null;

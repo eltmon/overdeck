@@ -13,7 +13,8 @@
  * - `git push -u` / `--set-upstream` -> push without it; set the upstream through editGitConfig
  * - `git remote add|set-url|remove|rename` -> editGitConfig
  * - `git worktree add` without `--no-track` or `--detach`
- * - `git checkout -b|-B` / `git switch -c|-C` without `--no-track`
+ * - `git checkout -b|-B` / `git switch -c|-C` / `git branch <name> …` without `--no-track`, and `--track`
+ * - `git sparse-checkout` (it turns `extensions.worktreeConfig` on by replacing the shared config)
  *
  * A line that is not git on a project repository (a private clone, another program's `config`
  * verb, message text) carries `git-config-write-ok: <reason>` on that line or the line above.
@@ -30,6 +31,8 @@ const MARKER = 'git-config-write-ok:';
 const q = (word) => `['"\`]${word}['"\`]`;
 const argv = (...words) => new RegExp(words.map(q).join('\\s*,\\s*'));
 const shell = (pattern) => new RegExp(`\\bgit\\s+(?:-C\\s+\\S+\\s+)?${pattern}`);
+/** `['<verb>', <flags…>, '<flag>']`: `flag` after any other flags on the same line. */
+const withFlags = (verb, flag) => new RegExp(`${q(verb)}(?:\\s*,\\s*${q('--?[a-z-]+')})*\\s*,\\s*${q(flag)}`);
 
 const READ_CONFIG = /--get\b|--get-all|--get-regexp|--get-urlmatch|--list\b|['"`]-l['"`]|--show-origin|--show-scope|--name-only/;
 
@@ -50,8 +53,15 @@ const RULES = [
   ['git worktree add without --no-track/--detach', (line) =>
     (argv('worktree', 'add').test(line) || shell('worktree\\s+add\\b').test(line)) && !/--no-track|--detach/.test(line)],
   ['git checkout -b / switch -c without --no-track', (line) =>
-    (argv('checkout', '-[bB]').test(line) || argv('switch', '-[cC]').test(line)
-      || shell('(?:checkout\\s+-[bB]|switch\\s+-[cC])\\b').test(line)) && !/--no-track/.test(line)],
+    (withFlags('checkout', '-[bB]').test(line) || withFlags('switch', '-[cC]').test(line)
+      || shell('(?:checkout|switch)(?:\\s+-\\S+)*\\s+-[bBcC]\\b').test(line)) && !/--no-track/.test(line)],
+  // `['branch', <name>, <start>]`: a remote-tracking start point (or branch.autoSetupMerge=always) tracks.
+  ['git branch <name> without --no-track', (line) =>
+    new RegExp(`\\[\\s*${q('branch')}\\s*,\\s*(?!['"\`]-)[\\w\`'"$]`).test(line) && /\bgit\b|[gG]it\(/.test(line)
+    && !/--no-track/.test(line)],
+  ['git --track', (line) => /['"`\s]--track\b|['"`]-t['"`]/.test(line) && /\bgit\b|['"`](?:branch|checkout|switch|worktree)['"`]/.test(line)],
+  // `sparse-checkout set` turns extensions.worktreeConfig on by replacing the shared config.
+  ['git sparse-checkout', (line) => new RegExp(q('sparse-checkout')).test(line) || shell('sparse-checkout\\b').test(line)],
 ];
 
 function* sourceFiles(dir) {

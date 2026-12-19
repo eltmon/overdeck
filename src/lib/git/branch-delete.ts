@@ -58,7 +58,8 @@ export async function deleteLocalBranch(
   if (!sha) return 'absent';
   if (await checkedOut(repo, ref, env)) return 'checked-out';
   if (!options.force) {
-    const target = (await gitOk(repo, ['rev-parse', '--verify', '--quiet', `${ref}@{upstream}`], env)) ?? 'HEAD';
+    // `@{upstream}` takes the short branch name; `refs/heads/<b>@{upstream}` never resolves.
+    const target = (await gitOk(repo, ['rev-parse', '--verify', '--quiet', `${branch}@{upstream}`], env)) ?? 'HEAD';
     if ((await gitOk(repo, ['merge-base', '--is-ancestor', sha, target], env)) === null) return 'not-merged';
   }
   await git(repo, ['update-ref', '-d', ref, sha], env);

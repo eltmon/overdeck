@@ -278,6 +278,7 @@ async function syncLocked(dir: string, label: string): Promise<OperatorMemorySyn
 
       if (!(await refExists(dir, 'HEAD'))) {
         // Nothing was ever committed here: adopt the remote branch as-is.
+        // git-config-write-ok: the operator memory repository, not a project repository
         const checkedOut = await runGit(dir, ['checkout', '-q', '-B', SYNC_BRANCH, '--track', `origin/${SYNC_BRANCH}`]);
         if (!checkedOut.ok) return { status: 'failed', dir, error: `checkout failed: ${checkedOut.stderr.trim()}` };
         for (const path of splitLines(await git(dir, ['ls-files']))) {

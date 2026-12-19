@@ -498,7 +498,7 @@ async function repairMainBranchWorkspace(workspace: string, normalizedId: string
       .map((line) => line.replace(/^[*+\s]+/, '').trim())
       .includes(featureBranch);
 
-    await execFileAsync('git', branchExists ? ['switch', featureBranch] : ['switch', '--no-track', '-c', featureBranch], {
+    await execFileAsync('git', branchExists ? ['switch', '--no-guess', featureBranch] : ['switch', '--no-track', '-c', featureBranch], {
       cwd: workspace,
       encoding: 'utf-8',
     });

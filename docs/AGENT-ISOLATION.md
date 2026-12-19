@@ -180,12 +180,17 @@ per request — a stdio server serves one caller for its whole life.
   `deleteLocalBranch` (`src/lib/git/branch-delete.ts`) replaces `git branch -d/-D`, which rewrites `config` on
   every call: it refuses a branch checked out in a worktree (and, without `force`, one not merged into its
   upstream or HEAD), runs `git update-ref -d refs/heads/<b> <sha>`, and removes a `branch.<b>` section in place.
-  `renameLocalBranch` does the same for `git branch -m`. Every `git worktree add`, `checkout -b` and
-  `switch -c` passes `--no-track` (a tracking start point or a branch found only on `origin` writes
-  `branch.<b>.*`), and host pushes never pass `-u`/`--set-upstream`; an upstream that is needed is set through
-  `editGitConfig`. `npm run lint:git-config-writes` (`scripts/guard-git-config-writes.mjs`) refuses these forms in
-  `src/`; a line that is not git on a project repository (a remote Fly shell, a private clone, message text)
-  carries `git-config-write-ok: <reason>`.
+  `renameLocalBranch` does the same for `git branch -m`. Every branch-creating `git worktree add -b/-B`,
+  `checkout -b`, `switch -c` and `git branch <name> <start>` passes `--no-track` (a tracking start point, or a
+  `worktree add <path> <b>` for a branch found only on `origin`, writes `branch.<b>.*`); `worktree add <path>
+  <b>` without it is used only after a `refs/heads/<b>` check, because git rejects `--no-track` for an
+  existing branch and sets no upstream for one. Host pushes never pass `-u`/`--set-upstream`; an upstream that
+  is needed is set through `editGitConfig`. A lane's `sparse-checkout set` turns `extensions.worktreeConfig` on
+  in place first, so git writes only the new lane's own `config.worktree`, before its agent starts. The
+  writer edits its private copy under `<OVERDECK_HOME>/git-config-scratch`, never `/tmp`, which an isolated
+  agent can write. `npm run lint:git-config-writes` (`scripts/guard-git-config-writes.mjs`) refuses these forms
+  in `src/`; a line that is not git on a project repository (a remote Fly shell, a private clone, message text,
+  a checked existing branch) carries `git-config-write-ok: <reason>`.
 - **Token fence.** `isolatedAgentFence` (`src/dashboard/server/isolated-agent-fence.ts`) runs beside
   `linkActorFence` in the remote request gate and the `/ws/terminal` upgrade. While isolation is on, an
   isolated-role token (or an agent token with no role) is refused on `/ws/terminal` and `/ws/forward`, on

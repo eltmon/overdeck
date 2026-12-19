@@ -7,6 +7,8 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
+import { editGitConfigFileInPlace, gitConfigFiles } from '../git/config-in-place.js';
+
 const execFileAsync = promisify(execFile);
 
 const GIT_TIMEOUT_MS = 60_000;
@@ -75,7 +77,15 @@ export async function removeWorktree(projectPath: string, path: string): Promise
   await git(['worktree', 'remove', path], projectPath);
 }
 
-/** Applies `git sparse-checkout set --no-cone <patterns…>` to the worktree at `path`. */
+/**
+ * Applies `git sparse-checkout set --no-cone <patterns…>` to the worktree at `path`. Git turns on
+ * `extensions.worktreeConfig` by replacing the shared config file when it is off (PAN-6734), so it is
+ * turned on in place first; git then writes only the new lane's own `config.worktree`, before its
+ * agent starts.
+ */
 export async function applySparse(path: string, patterns: string[]): Promise<void> {
+  const { local } = await gitConfigFiles(path);
+  await editGitConfigFileInPlace(local, [{ op: 'set', key: 'extensions.worktreeConfig', value: 'true' }]);
+  // git-config-write-ok: the shared config is already set above; only the new lane's config.worktree is written
   await git(['-C', path, 'sparse-checkout', 'set', '--no-cone', ...patterns], path);
 }

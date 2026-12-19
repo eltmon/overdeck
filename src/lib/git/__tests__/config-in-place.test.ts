@@ -4,12 +4,14 @@
  * to each config file pins its inode for the assertions.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, linkSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { editGitConfig, editGitConfigFileInPlace, GitConfigLockedError, gitConfigFiles } from '../config-in-place.js';
+import { sharedWritableRoots } from '../../agent-isolation/policy.js';
+import { getOverdeckHome } from '../../paths.js';
+import { defaultGitConfigScratchRoot, editGitConfig, editGitConfigFileInPlace, GitConfigLockedError, gitConfigFiles } from '../config-in-place.js';
 
 let scratch: string;
 let repo: string;
@@ -115,6 +117,31 @@ describe('editGitConfig', () => {
     expect(existsSync(worktree)).toBe(false);
     await editGitConfig(wt, [{ op: 'set', key: 'core.excludesFile', value: '/x' }], { scope: 'worktree' });
     expect(git(wt, 'config', '--worktree', '--get', 'core.excludesFile').trim()).toBe('/x');
+  });
+});
+
+describe('the private copy', () => {
+  it('is edited outside every directory an isolated agent can write', () => {
+    // A home outside /tmp, as in production (the test setup puts OVERDECK_HOME under /tmp).
+    const saved = process.env.OVERDECK_HOME;
+    process.env.OVERDECK_HOME = '/home/operator/.overdeck';
+    try {
+      const root = defaultGitConfigScratchRoot();
+      expect(root.startsWith(`${getOverdeckHome()}/`)).toBe(true);
+      for (const writable of sharedWritableRoots(getOverdeckHome(), [])) {
+        expect(root === writable || root.startsWith(`${writable}/`)).toBe(false);
+      }
+    } finally {
+      process.env.OVERDECK_HOME = saved;
+    }
+  });
+
+  it('is edited under the given scratch root and removed afterwards', async () => {
+    const scratchRoot = join(scratch, 'scratch-root');
+    const { local } = await gitConfigFiles(repo);
+    expect(await editGitConfigFileInPlace(local, [{ op: 'set', key: 'a.b', value: '1' }], { scratchRoot })).toBe(true);
+    expect(statSync(scratchRoot).mode & 0o777).toBe(0o700);
+    expect(readdirSync(scratchRoot)).toEqual([]);
   });
 });
 

@@ -2,7 +2,7 @@
  * PAN-4223 WI-3 step 3: lane worktree helpers against a real temporary git repo.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -94,8 +94,12 @@ describe('applySparse', () => {
   it('applies no-cone patterns to the worktree', async () => {
     const path = join(root, 'lanes', 'hotel-664');
     await addBranchWorktree(repo, path, 'hotel/664', 'main');
+    // PAN-6734: neither the branch nor the sparse checkout replaces the shared config file.
+    const config = join(repo, '.git', 'config');
+    linkSync(config, join(root, 'config-pin'));
     await applySparse(path, ['/*', '!/assets/*']);
     expect(existsSync(join(path, 'a.txt'))).toBe(true);
     expect(existsSync(join(path, 'assets', 'big.bin'))).toBe(false);
+    expect(statSync(config).ino).toBe(statSync(join(root, 'config-pin')).ino);
   });
 });

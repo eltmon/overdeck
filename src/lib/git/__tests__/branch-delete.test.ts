@@ -95,6 +95,23 @@ describe('deleteLocalBranch', () => {
   });
 });
 
+describe('deleteLocalBranch against an upstream', () => {
+  it('without force deletes a branch merged into its upstream but not into HEAD', async () => {
+    const remote = join(repo, '..', 'remote.git');
+    git(repo, 'init', '-q', '--bare', remote);
+    // Written by hand so the setup does not replace the pinned config file.
+    writeFileSync(config, `${readFileSync(config, 'utf8')}[remote "origin"]\n\turl = ${remote}\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch "feature/up"]\n\tremote = origin\n\tmerge = refs/heads/feature/up\n`);
+    git(repo, 'checkout', '-q', '-b', 'feature/up');
+    git(repo, 'commit', '-q', '--allow-empty', '-m', 'up');
+    git(repo, 'push', '-q', 'origin', 'feature/up:feature/up');
+    git(repo, 'checkout', '-q', 'main');
+
+    expect(await deleteLocalBranch(repo, 'feature/up')).toBe('deleted');
+    expect(readFileSync(config, 'utf8')).not.toContain('[branch "feature/up"]');
+    expect(unchanged()).toBe(true);
+  });
+});
+
 describe('renameLocalBranch', () => {
   it('renames a checked-out branch and its section without replacing the config file', async () => {
     const wt = join(repo, '..', 'wt-r');
