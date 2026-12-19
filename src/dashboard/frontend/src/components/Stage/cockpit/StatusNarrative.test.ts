@@ -114,3 +114,34 @@ describe('deriveNarrative', () => {
     expect(model.headline).toBe('Shipped — this change is on main')
   })
 })
+
+describe('deriveNarrative for a PR the pipeline never picked up (PAN-6824)', () => {
+  const narrative = (prOutsidePipeline?: DerivedIssueState['prOutsidePipeline']) => deriveNarrative({
+    hasPlan: true,
+    issue: {
+      issueId: 'PAN-1',
+      state: 'in-review',
+      pr: { url: 'u', number: 7, reviewState: 'review-requested', checks: 'green', mergeable: true },
+      ...(prOutsidePipeline ? { prOutsidePipeline } : {}),
+    },
+    ci: undefined,
+    plan: undefined,
+    workRunning: false,
+  })
+
+  it('says a conversation is still working on it', () => {
+    const model = narrative({ prNumber: 7, fix: 'x', worktreePath: '/hoff', workingConversation: '20261219-6193' })
+    expect(model.headline).toBe('A conversation is still working on this')
+    expect(model.needsYou).toBe(false)
+  })
+
+  it('says review never started when no conversation uses the branch', () => {
+    const model = narrative({ prNumber: 7, fix: 'x' })
+    expect(model.headline).toBe('The pull request is open, but review never started')
+    expect(model.needsYou).toBe(true)
+  })
+
+  it('keeps the reviewer sentence for a PR inside the pipeline', () => {
+    expect(narrative().headline).toBe('The reviewer is checking the finished work')
+  })
+})

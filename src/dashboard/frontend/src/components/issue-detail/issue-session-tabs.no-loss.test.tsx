@@ -10,7 +10,7 @@ vi.mock('../drawer/DrawerAgentSession', () => ({
   DrawerAgentSession: ({ view }: { view: 'conversation' | 'terminal' }) => (
     <div data-testid={`drawer-tab-panel-${view}`} />
   ),
-  pickDefaultDrawerAgent: () => null,
+  pickDefaultSessionId: () => null,
 }));
 vi.mock('../drawer/DrawerActivityRail', () => ({ default: () => <div /> }));
 vi.mock('../drawer/DrawerArtifactsPanel', () => ({

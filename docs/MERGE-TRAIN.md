@@ -111,7 +111,9 @@ GitLab repos in the merge gate's order (`gitLabMrSources`, using
 `gitLabReposInOrder` from `src/lib/project-repos.ts`), never from the polyrepo
 root, which is not a git repo. It returns an open MR from any member repo
 before a merged one, so a polyrepo merge that stopped partway still derives
-as not merged and its retry can resume.
+as not merged and its retry can resume. The issue derives `ready` only when the
+approval answer is `true` at every open writable member MR's head
+(`openHeadShas`, #6818).
 
 The approval refresher's `listOpenPullRequestsForProject` and the Flywheel
 strike lookup's `readStrikePrFromListings` read a polyrepo project the same
@@ -120,7 +122,10 @@ way: through `src/lib/overdeck/project-pr-listing.ts`
 writable member repo with its own forge and branch prefix and never the
 wrapper root (PAN-5789). The refresher judges each GitHub member row by its
 own PR URL with `evaluateMemberPrApprovalAtHead`, not the one-PR merge gate,
-and answers are kept per PR (PAN-5794).
+and answers are kept per PR (PAN-5794). A GitHub member row with no forge
+review decision is a candidate when its own facts approve it, the rule the
+ready set uses (#6817). A GitLab member row's answer is recorded from the MR's
+own facts (#6818).
 
 Every cached GitHub listing (`src/lib/overdeck/pr-listing.ts`) names its
 repository with `gh pr list --repo` (PAN-6813). With only a cwd, `gh` in a fork
@@ -138,7 +143,7 @@ having no PRs:
 
 | Reader | What it reads for a polyrepo project |
 | --- | --- |
-| Derived issue state (`loadIssueStatesForProject`, `getDerivedIssueState`) with a GitHub project forge | Each GitHub member repo's listing once per batch (`loadGitHubMemberPrsForIssues` in `src/lib/overdeck/github-member-prs.ts`), in `gitHubPrSources` order: writable members first. It applies the GitLab rules above: an open PR in any member beats a merged one, several open PRs report the first one's identity with the worst checks and are mergeable only when every one is, changes requested on any member PR wins and the issue is approved only when every member PR is, the issue derives `ready` only when the merge gate's approval answer is `true` for every member PR's head (`openHeadShas`), a `ci: none` member with no checks passes, and a member whose listing failed rules out the merged answer. |
+| Derived issue state (`loadIssueStatesForProject`, `getDerivedIssueState`) with a GitHub project forge | Each GitHub member repo's listing once per batch (`loadGitHubMemberPrsForIssues` in `src/lib/overdeck/github-member-prs.ts`), in `gitHubPrSources` order: writable members first. It applies the GitLab rules above: an open PR in any member beats a merged one, several open PRs report the first one's identity with the worst checks and are mergeable only when every one is, changes requested on any member PR wins and the issue is approved only when every member PR is, the issue derives `ready` only when the merge gate's approval answer is `true` for every writable member PR's head (`openHeadShas`), a `ci: none` member with no checks passes, and a member whose listing failed rules out the merged answer. |
 | Pull-request sync, substrate stats and `GET /api/merge-train/auto-merge` | The raw `gh` rows of every GitHub member repo (`readProjectGitHubRows` in `project-pr-listing.ts`). For pull-request sync, one failed member read fails the whole listing, so "failed" is never read as "no PRs" and the project backs off. Substrate stats and the auto-merge route read a failed listing as an empty one, as they did for a single-repo project. Pull-request sync never matches a conversation on any member's default branch. |
 | Strike review (`dispatchStrikeReviews`) | Nothing. Strikes are single-repo, so a polyrepo project is skipped and the skip is logged once per process. |
 

@@ -7,7 +7,8 @@
  * at, so the board agrees with the gate without a forge read of its own: every
  * gate evaluation records one (the auto-merge scheduler's each tick, the merge
  * doors', the merge-ready walk, and — PAN-4597 — the approval refresher, which
- * keeps every approved, green, mergeable PR's answer fresh), and a PR-facts
+ * keeps every approved, green, mergeable PR's answer fresh and records a
+ * polyrepo GitLab member MR's answer itself, #6818), and a PR-facts
  * read whose trusted marker names the head records a proof. A miss, an expired answer or an answer for
  * another head is unknown, which never derives `ready`.
  *

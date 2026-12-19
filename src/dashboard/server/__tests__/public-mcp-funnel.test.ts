@@ -24,7 +24,7 @@ import { noteMcpRefusal, type McpRefusalNote } from '../mcp-refusal-note.js';
 import { markRelaySocket } from '../public-ingress.js';
 import { makePublicMcpFunnelLayer, type PublicMcpFunnelDeps } from '../public-mcp-funnel.js';
 import { createFixedWindowLimiter } from '../public-mcp-rate-limit.js';
-import { createPublicMcpUsageStore } from '../public-mcp-usage.js';
+import { createPublicMcpUsageStore, type PublicMcpUsageStore } from '../public-mcp-usage.js';
 import { remoteRequestGateLayer } from '../remote-request-gate.js';
 import { _resetDashboardSessionTokenForTests } from '../routes/dashboard-auth.js';
 
@@ -324,13 +324,22 @@ describe('public MCP middleware over the relay (PAN-5492)', () => {
 });
 
 describe('public MCP usage counting (PAN-6731)', () => {
+  // A client's first request schedules an immediate background write that
+  // `snapshot()` does not wait for; let it land before `home` is removed.
+  const stores: PublicMcpUsageStore[] = [];
+  afterEach(async () => {
+    await Promise.all(stores.splice(0).map((store) => store._settleForTests()));
+  });
+
   function realUsageStore(onFirstConnection?: (info: { clientId: string; clientName: string | null; ingress: PublicIngress }) => void) {
-    return createPublicMcpUsageStore({
+    const store = createPublicMcpUsageStore({
       file: () => join(home, 'public-mcp-usage.json'),
       now: () => clock,
       readOAuth: async () => ({ clients: [], families: [] }),
       ...(onFirstConnection ? { onFirstConnection } : {}),
     });
+    stores.push(store);
+    return store;
   }
 
   it('a burst of 30 successful POST /mcp calls adds no Activity rows and counts 30 (PAN-6731)', async () => {

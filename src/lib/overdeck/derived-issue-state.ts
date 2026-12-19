@@ -256,7 +256,8 @@ function deriveAttention(facts: IssueStateFacts): IssueAttention | undefined {
   if (livePanes.some((pane) => pane.state === 'blocked')) return 'needs-you';
 
   if (facts.apiError) return 'api-error';
-  if (facts.prOutsidePipeline && facts.issueOpen !== false) return 'pr-outside-pipeline';
+  // PAN-6824: a conversation still working on the branch requests the review itself.
+  if (facts.prOutsidePipeline && !facts.prOutsidePipeline.workingConversation && facts.issueOpen !== false) return 'pr-outside-pipeline';
 
   const stuckAfterMs = facts.stuckAfterMs ?? DEFAULT_STUCK_AFTER_MS;
   const unpushedWork = facts.branch !== undefined
@@ -336,7 +337,7 @@ export interface TrackerIssueFacts {
 
 /**
  * The merge gate's approval answer for the issue's open PR. A polyrepo issue's
- * combined GitHub PR (PAN-5791) carries every member PR's head, and each head
+ * combined PR or MR (PAN-5791, #6818) carries every member's head, and each head
  * has its own answer: the issue is approved only when every one is `true`.
  */
 function approvedAtEveryHead(
