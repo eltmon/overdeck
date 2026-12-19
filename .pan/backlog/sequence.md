@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-18T22:17:48.800263Z · model: claude-opus-5-5 · open: 829_
+_Last sequenced: 2026-12-18T23:51:25.153529Z · model: claude-opus-5-5 · open: 843_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -19,7 +19,6 @@ _Last sequenced: 2026-12-18T22:17:48.800263Z · model: claude-opus-5-5 · open: 
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
 | 12 | PAN-5967 | M | high | ok |  |  | Out-of-band merges of Linear/GitLab issues are never detected, so MIN issues sit In Review forever with agents still running. |
 | 12 | PAN-6344 | M | high | ok |  |  | No-loss matrix scanner skips nested route files; 24 live routes lack a matrix row. Recurse, add rows, widen the route gate row. |
-| 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
 | 13 | PAN-6346 | XS | high | ok |  |  | Skill ends idle loops with phase=idle but the watchdog stands down only on phase=stopping, so it re-sends /pan-flywheel every 20 min. |
 | 14 | PAN-4554 | S | high | ok |  |  | pan start --plan auto finalizes planning but never spawns the work agent; re-test now that likely root cause PAN-5526 merged. |
 | 14 | PAN-5527 | M | high | needs-refinement |  |  | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
@@ -103,13 +102,13 @@ _Last sequenced: 2026-12-18T22:17:48.800263Z · model: claude-opus-5-5 · open: 
 | 24 | PAN-6205 | S | high | ok |  |  | GPT/Kimi Claude Code cost events lack requestId and dedup on source_file: 1 event kept per transcript, 2,001 undercounted. |
 | 24 | PAN-6301 | S | high | ok |  |  | Invert the isolated-token /ws/rpc method restriction to default-deny, matching the HTTP fence, so new RPCs start closed. |
 | 24 | PAN-6302 | XS | high | ok |  |  | Pin ORDER_GET_PATH in the isolated-agent fence to the exact order-book read routes so a new /api/orders/<word> GET is not opened. |
-| 24 | PAN-6692 | M | high | ok |  |  | Isolated agent can steer host git: config rename detaches the ro mount; pan done follows the agent-writable .git file. |
 | 25 | PAN-6561 | XS | high | ok |  |  | Flaky admission test misses its 4 s real-time drive budget under load; reddens unrelated PRs' CI shards. Small budget/fake-time fix. |
 | 25 | PAN-6586 | M | high | ok |  |  | Convert 17 sleep-then-assert waits in 12 test files to eventually()/fake timers; each is a CI flake. Needs PAN-6580 helper. |
 | 25 | PAN-6587 | M | high | ok |  |  | Move 13 elapsed-time assertions (11 files) out of the 5 s unit run or onto fake time; flake source. Needs PAN-6580 ratchet. |
 | 26 | PAN-4555 | XS | medium | ok |  |  | Date gate passed 2026-12-01: raise gemini-4-argon and gemini-4-carbon pricing rows to list rates; costs read at half today. |
 | 26 | PAN-4572 | M | medium | ok |  |  | Residual re-render offenders PAN-4560 profiled but left: unmemoized deck rows, App 5 s poll, clock/selector identity bugs. |
 | 26 | PAN-6340 | S | medium | ok |  |  | Superseded review runs leave a review.md with a Verdict line the journal never recorded; mark superseded runs and stamp verdicts. |
+| 26 | PAN-6702 | M | high | ok |  |  | Rest of PAN-6692 (closed): sync-main, pan done preflight and host config writes still let an isolated agent steer host git. |
 | 27 | PAN-5962 | S | medium | ok |  |  | vault-service: a cycle that resumes after stopVaultService recreates and starts a sync loop, which later runs beside the new one. |
 | 27 | PAN-6623 | S | medium | ok |  |  | PAN-6621 excluded the left-column divider spec from CI; fix its geometry/pointer flakes over 40 runs and remove the exclusion marker. |
 | 28 | PAN-4217 | S | critical | ok |  |  | vbrief-ac gate reads AC statuses nothing writes; plans with nested ACs fail verification and pan done with no verb to clear it |
@@ -118,7 +117,7 @@ _Last sequenced: 2026-12-18T22:17:48.800263Z · model: claude-opus-5-5 · open: 
 | 30 | PAN-6288 | M | high | ok |  |  | Grouped low-severity hardening: side-effecting GET, usage fan-out as operator, guard path normalising, viewer cookie SameSite. |
 | 30 | PAN-6303 | S | high | ok |  |  | Order-book read tools pass ?project=, so an agent can read any project's order books; scope to the caller or document it. |
 | 30 | PAN-6333 | XS | medium | ok |  |  | Pin that the sign-in confirm endpoint rejects a request with no Origin header; behavior is correct today, only the test is missing. |
-| 30 | PAN-6648 | XS | medium | ok |  |  | Activity feed drawer defaults open below 900 px, so Home on every phone is covered until closed; one-line default fix plus Playwright test. |
+| 30 | PAN-6714 | S | medium | ok |  |  | Composer toolbar truncates the model, thinking and send-mode values at ~560 px; needs priority collapse, overflow menu and tooltips. |
 | 32 | PAN-3050 | S | high | ok |  |  | Reaper's full-stack tier never fires for any project: it JSON-parses Docker's label string, so compose project is always undefined. |
 | 32 | PAN-3566 | XS | critical | ok |  |  | Test-role launcher execs claude with no user prompt, so the role boots an idle REPL — the deterministic producer of zombie test agents. |
 | 32 | PAN-5537 | M | high | ok |  |  | Nothing emits review.approved, so the test role and browser UAT never run after review approval; re-emit it or retire the step. |
@@ -352,6 +351,10 @@ _Last sequenced: 2026-12-18T22:17:48.800263Z · model: claude-opus-5-5 · open: 
 | 246 | PAN-3012 | M | high | ok |  |  | Archiving preserves the pointer, not the data: harnesses delete session JSONL on their own schedule and the conversation is unrecoverable. |
 | 247 | PAN-3627 | XS | high | ok |  |  | backlog-auto-trigger throws on a legitimately empty manifest, so a plain npx @overdeck/core in a non-project dir prints a stack trace. |
 | 249 | PAN-4346 | S | medium | ok |  |  | Byte ratchet on the always-loaded rules bundle (40 KB, no ceiling); seeded at current size, growth forbidden |
+| 250 | PAN-6704 | S | medium | ok |  |  | Pop-out diff polls forever on a 4xx and hides the error; the conv- prefixed conversation id 404s on /api/conversations. Two small fixes. |
+| 250 | PAN-6718 | S | medium | ok |  |  | Side-by-side main-checkout code panes flicker forever: scrollbar, Monaco automaticLayout and banner rewrap loop. Clip Monaco to fix. |
+| 250 | PAN-6720 | S | medium | ok |  |  | After sleep/wake, WsTransport logs one warning per subscription per retry and every flap refetches all caches; debounce both. |
+| 250 | PAN-6721 | S | medium | ok |  |  | Linking a PR always 400s on conversations whose project has no repo or remote; accept a full PR URL and show the server message. |
 | 251 | PAN-3235 | S | high | ok |  |  | Render and answer agent pane-choice menus on the decision card; PAN-3228 shipped the core and CLI, the dashboard UX remains. |
 | 252 | PAN-4203 | L | high | ok |  |  | Operator-requested pan replan + right-click Replan: API-archive stale branch, verify, reset, comment, auto-replan from main. |
 | 253 | PAN-3789 | L | medium | needs-refinement |  |  | MCP servers configured in standalone Codex never reach Overdeck conversations; no setup, auth or lifecycle story across harnesses |
@@ -402,6 +405,7 @@ _Last sequenced: 2026-12-18T22:17:48.800263Z · model: claude-opus-5-5 · open: 
 | 300 | PAN-4853 | M | low | ok |  |  | SageOx dashboard views (session tab, context trace, project panel); blocked by PAN-4852; session-to-issue mapping is a checkpoint |
 | 300 | PAN-6553 | M | medium | ok |  |  | 8 unsettled CodeRabbit findings on merged budgets PR #6552 (resume/handoff ordering, budget validation). Fix or close each. |
 | 300 | PAN-6573 | S | medium | ok |  |  | Running dashboard ignores a CLI pan account login until restart, so the machine stays out of the overdeck.ai directory. |
+| 300 | PAN-6710 | M | medium | ok |  |  | Identity-read outage makes a bot-posted APPROVED marker read untrusted, not unknown, so ready set and merge gate drop the PR silently. |
 | 301 | PAN-2266 | M | high | ok |  |  | feat: add zcode harness and make it the default for glm-5.2 |
 | 302 | PAN-1578 | M | high | ok |  |  | GitHub Copilot CLI as a first-class harness (pipeline peer to Claude Code, Pi, Codex) |
 | 302 | PAN-6576 | M | medium | ok |  |  | Delivery-metrics follow-ups from PR #6560: capture coverage, verdict durability offline, partial 7-day totals, docs. Unblocked. |
@@ -468,6 +472,7 @@ _Last sequenced: 2026-12-18T22:17:48.800263Z · model: claude-opus-5-5 · open: 
 | 398 | PAN-5436 | L | medium | ok |  |  | React Compiler burn-down for components/chat: 44 skips in 30 files, then drop 163 manual memo sites. PAN-4561 has merged. |
 | 399 | PAN-5438 | L | medium | ok |  |  | React Compiler burn-down for Command Deck, Stage, frame, dock: 56 skips, 237 memo sites. PAN-4561 has merged. |
 | 400 | PAN-5366 | M | medium | ok |  |  | Conversation page cannot show whether per-turn memory injection reaches it; add a state route and a status-line part. |
+| 400 | PAN-6715 | S | medium | ok |  |  | Overdeck-Conversation commit trailer lands in every repo, employer repos included; add a per-project opt-out setting and docs. |
 | 401 | PAN-3944 | S | medium | needs-refinement |  |  | Main fix landed (host-backed targets skip Herdr agent.prompt); remaining: buffer bracketed paste in the app-server host, placeholder guard |
 | 401 | PAN-5792 | XS | high | ok |  |  | Fix on main (bc733bb0b83, 31552d1bdc1); left open until a held-for-UAT GitLab MR is seen staying ready past the gate TTL. |
 | 402 | PAN-3829 | L | medium | ok |  |  | Managed Claude launch home: overlay hooks/settings/plugins/auth without touching native ~/.claude (draft at handoff/20260909/main) |
@@ -520,7 +525,7 @@ _Last sequenced: 2026-12-18T22:17:48.800263Z · model: claude-opus-5-5 · open: 
 | 455 | PAN-6166 | XS | medium | ok |  |  | 2 Minor CodeRabbit findings on merged PAN-6144 PR #6163: plan-run name mismatch, journal read failure hiding turn-end item. |
 | 455 | PAN-6216 | XS | medium | ok |  |  | 2 Minor CodeRabbit findings on merged PAN-6212 reconciler fix: eventsImported undercount, oversized unterminated last line unreported. |
 | 455 | PAN-6323 | S | medium | ok |  |  | 7 Minor CodeRabbit findings on merged PAN-6315 PR #6322: trace coverage may read a different PRD, AC-failure text omits trailers. |
-| 455 | PAN-6694 | XS | medium | ok |  |  | 1 Minor CodeRabbit finding on merged PAN-5625 PR #6690: ready-set.ts should preserve standing-review lookup failures. |
+| 455 | PAN-6694 | S | medium | ok |  |  | 1 Minor CodeRabbit finding on merged PAN-5625 PR #6690: ready-set.ts should preserve standing-review lookup failures. |
 | 456 | PAN-5560 | S | medium | ok |  |  | pan docs reindex ignores docs.* config and, from an npm install, silently overwrites a full index with a partial corpus. |
 | 456 | PAN-5903 | M | medium | ok |  |  | Resources: close one agentless pane or all idle ones via the action door; bulk close skips unknown-children panes. |
 | 457 | PAN-2976 | L | medium | ok |  |  | Generalize the ACP harness to any capability-passing ACP CLI: named adapters plus a config-declared custom-agent escape hatch. |
@@ -540,6 +545,7 @@ _Last sequenced: 2026-12-18T22:17:48.800263Z · model: claude-opus-5-5 · open: 
 | 469 | PAN-3354 | XS | medium | ok |  |  | The archive write door accepts kind=main, hiding a project's singleton workspace with no unarchive affordance in the UI. |
 | 470 | PAN-3178 | XL | medium | ok |  |  | Make worktrees and diffs first class: +/- badge, dedicated Changes surface, conversation worktrees. PRD and mockup exist. |
 | 470 | PAN-5571 | XS | medium | ok |  |  | Archived (N) expander never renders: list fetch omits includeArchived, so archived workspaces vanish with no UI way back. |
+| 470 | PAN-6703 | M | medium | ok |  |  | First-class branch review view (repo, base, head) with a stable URL and a pan command, plus a 'ready to PR' list of local branches. |
 | 471 | PAN-3017 | S | medium | ok |  |  | The issue-page UAT panel renders only inline actions, so restart/rebuild/stop are unreachable outside the rail's context menu. |
 | 472 | PAN-5174 | XS | medium | ok |  |  | Flaky CI test: share/rate-limit.test.ts flips 201/429 under CI timing; quarantine or make deterministic. |
 | 473 | PAN-3873 | M | medium | ok |  |  | GitHub event delivery: support gh webhook forward alongside smee with guided setup, settings exposure, and docs |
@@ -600,7 +606,7 @@ _Last sequenced: 2026-12-18T22:17:48.800263Z · model: claude-opus-5-5 · open: 
 | 543 | PAN-2442 | M | medium | ok |  |  | Agent Client Protocol (ACP) as Overdeck's structured control plane |
 | 544 | PAN-2409 | M | medium | ok |  |  | enforce the workspace boundary |
 | 545 | PAN-5145 | S | medium | ok |  |  | CLIProxy oauth-model-alias hides gpt-6-sol, gpt-5.6-terra and gpt-5.6-luna by their own ids on claude-code. |
-| 545 | PAN-6657 | L | medium | needs-refinement |  |  | Repo-keyed /open links so shared maps and docs open code in each viewer's own Overdeck; entry point (URL handler vs redirect) undecided. |
+| 545 | PAN-6657 | L | medium | ok |  |  | Repo-keyed /open links so shared maps and docs open code in each viewer's own Overdeck; entry point (URL handler vs redirect) undecided. |
 | 546 | PAN-5201 | XL | medium | ok |  |  | Speaker-aware STT: diarizing engines (Speechmatics, AssemblyAI, Muse, Voxtral, NeMo) and one VoiceSettings contract. |
 | 547 | PAN-2392 | M | medium | needs-refinement |  |  | Standing Crew survives; panel becomes a cost view from cost_events + tier-metrics; verdict/escalation columns need a new source. |
 | 548 | PAN-2335 | XS | medium | ok |  |  | chore: review the full open backlog for junk/stale/nonsensical issues |
@@ -633,6 +639,7 @@ _Last sequenced: 2026-12-18T22:17:48.800263Z · model: claude-opus-5-5 · open: 
 | 588 | PAN-4410 | M | medium | needs-refinement |  | PAN-4409 | Migrate overdeck-knowledge to OKF v0.2; set code_repo before the first migrate or sync stays a no-op. Open: who pushes direct commits. |
 | 589 | PAN-2978 | S | medium | ok |  | PAN-2976, PAN-2977 | Opt-in per-agent install recipes for ACP CLIs from the setup UI; deliberately separated for its supply-chain trust decision. |
 | 590 | PAN-4878 | XS | low | ok |  |  | Delete dead ox curl installer in prereqs registry; PAN-4852 builds ox from the pinned fork commit, so ~/.local/bin/ox is never used. |
+| 590 | PAN-6706 | M | medium | ok |  | PAN-6657 | 'View at <ref>' on a portable link opens the file as of the linked commit, read-only from git; needs PAN-6657 first. |
 | 591 | PAN-1754 | M | medium | ok |  |  | surface + edit the host claude CLI default model (~/.claude/settings.json) from the Settings page |
 | 593 | PAN-1750 | M | medium | ok |  |  | UAT assembly/conflict agent |
 | 594 | PAN-1748 | M | medium | ok |  |  | reuse uat-assembly conflict resolutions across generations (rerere or resolution replay) |
@@ -653,7 +660,7 @@ _Last sequenced: 2026-12-18T22:17:48.800263Z · model: claude-opus-5-5 · open: 
 | 615 | PAN-1443 | M | low | stale |  |  | Specs live directly under .pan/specs now; only check that no stale legacy files remain under docs/prds/ |
 | 616 | PAN-1442 | M | medium | ok |  |  | Follow-up to PAN-829: voice-sampler.html cleanup in pan-tts repo |
 | 618 | PAN-1223 | M | medium | ok |  |  | Auto-update for users in the field (npm + desktop binaries) |
-| 618 | PAN-6658 | XL | medium | needs-refinement |  | PAN-6657 | Architecture-map impact overlay (made/in progress/proposed) plus pan map impact; new map format and renderer, large and speculative. |
+| 618 | PAN-6658 | XL | medium | ok |  |  | Architecture-map impact overlay (made/in progress/proposed) plus pan map impact; new map format and renderer, large and speculative. |
 | 619 | PAN-1165 | M | medium | ok |  |  | Lightweight review path for small/trivial PRs |
 | 620 | PAN-1151 | XS | medium | ok |  |  | Anthropic Enterprise auth: distinguish from consumer subscription for Pi+Anthropic harness gating |
 | 621 | PAN-4360 | S | medium | ok |  |  | Add pan claude upgrade and offer the Claude Code upgrade in pan install / pan sync; PAN-4359 has closed |
@@ -672,12 +679,14 @@ _Last sequenced: 2026-12-18T22:17:48.800263Z · model: claude-opus-5-5 · open: 
 | 642 | PAN-649 | M | medium | ok |  |  | Render Excalidraw drawings inline in Claude Code conversations |
 | 643 | PAN-637 | XS | medium | ok |  |  | Direct issue kickoff (skip planning) from dashboard UI |
 | 645 | PAN-613 | M | medium | needs-refinement |  |  | Investigate thinking effort levels for agents |
+| 650 | PAN-6707 | M | low | needs-refinement |  | PAN-6657 | Public entry point that forwards portable links to each viewer's dashboard; hosted redirect vs overdeck:// handler still undecided. |
 | 651 | PAN-531 | XS | medium | ok |  |  | PAN: Windows Electron support (WSL2 required) |
 | 652 | PAN-452 | M | medium | ok |  |  | Conversation input bar |
 | 653 | PAN-450 | M | medium | ok |  |  | Adopt remaining Effect patterns |
 | 655 | PAN-5154 | L | low | needs-refinement |  |  | GitHub account, token and host per owner (work accounts, GHES). Not scheduled; needs a PRD first. |
 | 656 | PAN-1066 | M | medium | ok |  |  | Complete PAN-1048 R5: retire dispatchParallelReview body and specialists.ts module |
 | 660 | PAN-2936 | M | low | ok |  |  | Handle loop.max_steps_exceeded: detect and nudge agents to continue instead of stranding them |
+| 660 | PAN-6711 | L | medium | needs-refinement |  | PAN-6658, PAN-6653, PAN-6657 | Dashboard architecture-map view with impact overlay and click-through; needs an operator-reviewed mockup before its PRD. |
 | 661 | PAN-4373 | M | medium | ok |  |  | Optional Jev relevance filter for prompt-time memory injection candidates; both prerequisites have closed |
 | 662 | PAN-2868 | M | low | ok |  |  | Desktop window opens at fixed 1400×900 |
 | 663 | PAN-2767 | M | low | ok |  |  | Expose Codex app-server conversation controls in the dashboard |
@@ -687,11 +696,13 @@ _Last sequenced: 2026-12-18T22:17:48.800263Z · model: claude-opus-5-5 · open: 
 | 667 | PAN-2635 | XS | low | ok |  |  | pay down the 152-error src/dashboard/server typecheck debt |
 | 668 | PAN-5066 | M | medium | ok |  |  | Project skills in .pan/skills skip the CLI workspace fallback, never refresh, lose to bundled skills, and never reach Codex/Pi. |
 | 670 | PAN-4350 | M | medium | needs-refinement |  |  | Re-dispatch budget for foreman items; issue itself flags an unresolved conflict with the no-stored-state rule |
+| 670 | PAN-6712 | M | low | ok |  | PAN-6658 | pan map generate drafts a valid map from packages, imports and topics; follows the PAN-6658 map format. |
 | 671 | PAN-4003 | L | medium | ok |  |  | Parked: delete the ohmypi/omp harness, keep Pi; obsoletes 10 open ohmypi issues and shrinks PAN-3958's CH-7 scope |
 | 672 | PAN-4368 | S | medium | ok |  |  | Operator-run checklist: verify Sonnet 5.5 across switch-model, fork and compaction (model-locked thinking blocks) |
 | 673 | PAN-2622 | M | low | ok |  |  | cloister.toml materializes ALL defaults into the user file |
 | 674 | PAN-2600 | XS | low | ok |  |  | Retire the Codex TUI path after app-server burn-in (no-loss audit gate) |
 | 675 | PAN-2533 | XS | low | ok |  |  | UAT workspace magic-link login 502: Traefik picks unreachable panopticon IP for multi-homed fe/api |
+| 676 | PAN-6725 | L | low | ok |  | PAN-6711 | Build the approved architecture-map view (reactflow, click-through, entry points, viewUrl); plan only after PAN-6711's mockup is approved. |
 | 677 | PAN-2514 | M | low | ok |  |  | Claude Code Traffic Inspector |
 | 680 | PAN-2449 | M | low | ok |  |  | start-planning: GITHUB_REPOS env shadows projects.yaml github_repo; unknown IDs fall through to Linear and plan the wrong issue |
 | 682 | PAN-3940 | XL | low | ok | ✓ |  | Parked epic: event-driven plugin/hook system on pipeline-notifier + hygiene-scheduler; do not pick up until the journal has soaked |
@@ -754,6 +765,8 @@ _Last sequenced: 2026-12-18T22:17:48.800263Z · model: claude-opus-5-5 · open: 
 | 755 | PAN-898 | M | low | ok |  |  | Dashboard polling and WebSocket efficiency: remaining audit findings |
 | 756 | PAN-853 | L | low | needs-refinement |  |  | Evaluate terminal-bench@2.0 custom agent harnesses for Panopticon integration |
 | 759 | PAN-4347 | S | low | ok |  |  | pan done appends continue.json decisions to the PR body so significant decisions outlive the workspace |
+| 760 | PAN-6708 | L | low | ok |  | PAN-6669 | Timelapse MP4 export and a timelapse share kind in Shared Sessions; deferred feature 7 of PAN-6669. |
+| 760 | PAN-6709 | M | low | ok |  | PAN-6669 | Read-only phone-app timelapse screen with touch scrub and zoom; deferred from PAN-6669, which has to land first. |
 | 760 | PAN-797 | M | low | needs-refinement |  |  | Cost display: cache write tokens not shown separately; investigate Claude Code discrepancy |
 | 761 | PAN-4275 | S | low | ok |  |  | Prove a local Ollama model can finish a real work-agent task; gemma4:12b made zero tool calls. PAN-1641 has merged. |
 | 761 | PAN-6568 | S | low | ok |  |  | okf viewer "Referenced from" list from references/inbound.yaml; blocked until eltmon/okf#14 defines the file format. |
@@ -764,6 +777,7 @@ _Last sequenced: 2026-12-18T22:17:48.800263Z · model: claude-opus-5-5 · open: 
 | 770 | PAN-772 | M | low | stale |  |  | Auto-resume ladder paths it names are gone; terminal-stack consistency now means the Herdr/tmux contract in TERMINAL-BACKENDS.md |
 | 772 | PAN-769 | M | low | stale |  | PAN-750 | Phase-transition history no longer accumulates in a record; a churn metric would be rebuilt from PR review cycles or the pipeline journal |
 | 773 | PAN-765 | M | low | ok |  |  | Preserve trailing zeros in cost displays |
+| 774 | PAN-6723 | M | low | ok |  | PAN-6707 | overdeck:// URL handler so portable code links open in the desktop app window; follows PAN-6707's hosted link page. |
 | 775 | PAN-4425 | M | low | ok |  |  | Deft fork work in eltmon/directive (env off switch, external-orchestrator mode); outside the overdeck pipeline |
 | 778 | PAN-750 | L | low | ok |  |  | Complete Metrics Page Redesign |
 | 783 | PAN-735 | M | low | ok |  |  | Settings page: review and configure overridden subagent model files |
@@ -892,10 +906,6 @@ Rank kept; its dependency PAN-5964 (GitLab deleted-branch merge detection) merge
 ### PAN-6344 (rank 12)
 
 Its dependency PAN-6343 merged (#6345) and closed, so the http-route-lists gate row now exists on main and this issue is unblocked; rank held at 12 beside sibling PAN-6341.
-
-### PAN-4710 (rank 13)
-
-New issue, ranked into the rank-10 slot beside PAN-4554. When pan start --plan auto finishes planning while the pipeline is busy, the deferred hand-off retries without the agent_count_high/memory_tight acknowledgement the first attempt sends, so it is refused below the ceiling until the attempt cap gives up with no operator signal; PAN-4663 and PAN-4670 sat three hours without work agents. It is substrate work with a precise root cause and testable ACs, but it carries needs-handoff (TENET-10), so it lands through a supervised handoff, and a manual second pan start is a working fallback, so it ranks high rather than critical.
 
 ### PAN-6346 (rank 13)
 
@@ -1157,6 +1167,10 @@ New follow-up to the just-merged PAN-6196 isolation docs and Settings section. T
 
 New from the PAN-6231 audit, rated low by the audit itself; the substrate label sets a high floor but it ranks after the medium findings, beside PAN-6231.
 
+### PAN-6285 (rank 20)
+
+New this run. Isolated-token and auth hardening finding from the PAN-6231 second security pass; substrate label sets a high floor, so it ranks with the earlier audit follow-ups (PAN-6255..6258).
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1164,10 +1178,10 @@ New from the PAN-6231 audit, rated low by the audit itself; the substrate label 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-18T22:17:48.800263Z",
+  "generatedAt": "2026-12-18T23:51:25.153529Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 829,
+  "openCount": 843,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -1349,19 +1363,6 @@ New from the PAN-6231 audit, rated low by the audit itself; the substrate label 
       "dependsOn": [],
       "why": "No-loss matrix scanner skips nested route files; 24 live routes lack a matrix row. Recurse, add rows, widen the route gate row.",
       "rationale": "Its dependency PAN-6343 merged (#6345) and closed, so the http-route-lists gate row now exists on main and this issue is unblocked; rank held at 12 beside sibling PAN-6341.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-4710",
-      "rank": 13,
-      "size": "S",
-      "importance": "high",
-      "score": 82,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff",
-      "rationale": "New issue, ranked into the rank-10 slot beside PAN-4554. When pan start --plan auto finishes planning while the pipeline is busy, the deferred hand-off retries without the agent_count_high/memory_tight acknowledgement the first attempt sends, so it is refused below the ceiling until the attempt cap gives up with no operator signal; PAN-4663 and PAN-4670 sat three hours without work agents. It is substrate work with a precise root cause and testable ACs, but it carries needs-handoff (TENET-10), so it lands through a supervised handoff, and a manual second pan start is a working fallback, so it ranks high rather than critical.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2445,19 +2446,6 @@ New from the PAN-6231 audit, rated low by the audit itself; the substrate label 
       "planning": "auto"
     },
     {
-      "issue": "PAN-6692",
-      "rank": 24,
-      "size": "M",
-      "importance": "high",
-      "score": 66,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Isolated agent can steer host git: config rename detaches the ro mount; pan done follows the agent-writable .git file.",
-      "rationale": "New substrate-improvement security issue found while fixing PAN-6131: two concrete escapes from the isolation sandbox into host git, each with a stated acceptance test. Ranked with the other isolation-fence hardening items (PAN-6301, PAN-6302); isolation stays off by default, so it sits below the live merge and push blockers.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-6561",
       "rank": 25,
       "size": "XS",
@@ -2532,6 +2520,19 @@ New from the PAN-6231 audit, rated low by the audit itself; the substrate label 
       "dependsOn": [],
       "why": "Superseded review runs leave a review.md with a Verdict line the journal never recorded; mark superseded runs and stamp verdicts.",
       "rationale": "New: misleading review artifacts caused no bad merge, but readers and tools misread them as approvals; small, well-specified fix, so medium priority among pipeline hygiene items.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6702",
+      "rank": 26,
+      "size": "M",
+      "importance": "high",
+      "score": 62,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Rest of PAN-6692 (closed): sync-main, pan done preflight and host config writes still let an isolated agent steer host git.",
+      "rationale": "Rank held at 26 but its dependency is cleared: PAN-6692 closed on 2026-12-18, so the shared trusted-git-dir helper it waited on has landed and this split is now plannable on its own.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2640,15 +2641,15 @@ New from the PAN-6231 audit, rated low by the audit itself; the substrate label 
       "planning": "auto"
     },
     {
-      "issue": "PAN-6648",
+      "issue": "PAN-6714",
       "rank": 30,
-      "size": "XS",
+      "size": "S",
       "importance": "medium",
-      "score": 64,
+      "score": 62,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Activity feed drawer defaults open below 900 px, so Home on every phone is covered until closed; one-line default fix plus Playwright test.",
-      "rationale": "New bug that covers Home on every phone-width screen since PAN-6612; phone-app reliability is an operator pickup priority, and the cause and fix are located to one function in RightColumn.tsx.",
+      "why": "Composer toolbar truncates the model, thinking and send-mode values at ~560 px; needs priority collapse, overflow menu and tooltips.",
+      "rationale": "New operator-reported UI bug (the operator calls it unacceptable) on the control surface used in every conversation; UI reachability is an operator priority, so it sits with the other small high-visibility dashboard fixes.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5655,6 +5656,58 @@ New from the PAN-6231 audit, rated low by the audit itself; the substrate label 
       "planning": "auto"
     },
     {
+      "issue": "PAN-6704",
+      "rank": 250,
+      "size": "S",
+      "importance": "medium",
+      "score": 45,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Pop-out diff polls forever on a 4xx and hides the error; the conv- prefixed conversation id 404s on /api/conversations. Two small fixes.",
+      "rationale": "New small bug with a clear repro and two bounded fixes; it makes agent-built diff links fail silently, so it ranks with other medium dashboard bugs rather than with features.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6718",
+      "rank": 250,
+      "size": "S",
+      "importance": "medium",
+      "score": 55,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Side-by-side main-checkout code panes flicker forever: scrollbar, Monaco automaticLayout and banner rewrap loop. Clip Monaco to fix.",
+      "rationale": "New P2 bug with a traced root cause and a CSS-sized fix; it makes the Command Deck code panes unusable at some widths, so it ranks with other medium dashboard bugs.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6720",
+      "rank": 250,
+      "size": "S",
+      "importance": "medium",
+      "score": 50,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "After sleep/wake, WsTransport logs one warning per subscription per retry and every flap refetches all caches; debounce both.",
+      "rationale": "New bug split from PAN-6718; the reconnect itself is expected, but repeated full cache invalidation on a flapping socket wastes load, so it ranks with medium dashboard bugs.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6721",
+      "rank": 250,
+      "size": "S",
+      "importance": "medium",
+      "score": 48,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Linking a PR always 400s on conversations whose project has no repo or remote; accept a full PR URL and show the server message.",
+      "rationale": "New bug split from PAN-6718 with a located cause and three checkable acceptance criteria; it blocks PR linking for any project without a configured repo.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-3235",
       "rank": 251,
       "size": "S",
@@ -6296,6 +6349,19 @@ New from the PAN-6231 audit, rated low by the audit itself; the substrate label 
       "dependsOn": [],
       "why": "Running dashboard ignores a CLI pan account login until restart, so the machine stays out of the overdeck.ai directory.",
       "rationale": "New bug from the PAN-6150 live check; contained account-state reload with a clear expected behavior.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6710",
+      "rank": 300,
+      "size": "M",
+      "importance": "medium",
+      "score": 46,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Identity-read outage makes a bot-posted APPROVED marker read untrusted, not unknown, so ready set and merge gate drop the PR silently.",
+      "rationale": "New pipeline-correctness finding from PAN-6694 planning; only bites during an identity outage, but it silently drops approved PRs from the ready set. Reuses PAN-6694's strict options, and needs an audit of every getPrFacts consumer, so it ranks above PAN-6694's own slot as the broader fix.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -7127,6 +7193,18 @@ New from the PAN-6231 audit, rated low by the audit itself; the substrate label 
       "planning": "auto"
     },
     {
+      "issue": "PAN-6715",
+      "rank": 400,
+      "size": "S",
+      "importance": "medium",
+      "score": 42,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Overdeck-Conversation commit trailer lands in every repo, employer repos included; add a per-project opt-out setting and docs.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-3944",
       "rank": 401,
       "size": "S",
@@ -7779,7 +7857,7 @@ New from the PAN-6231 audit, rated low by the audit itself; the substrate label 
     {
       "issue": "PAN-6694",
       "rank": 455,
-      "size": "XS",
+      "size": "S",
       "importance": "medium",
       "score": 44,
       "condition": "ok",
@@ -8029,6 +8107,19 @@ New from the PAN-6231 audit, rated low by the audit itself; the substrate label 
       "dependsOn": [],
       "why": "Archived (N) expander never renders: list fetch omits includeArchived, so archived workspaces vanish with no UI way back.",
       "rationale": "New issue; ranked beside PAN-3354 (archive door with no unarchive path), a related small archive-visibility bug.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6703",
+      "rank": 470,
+      "size": "M",
+      "importance": "medium",
+      "score": 38,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "First-class branch review view (repo, base, head) with a stable URL and a pan command, plus a 'ready to PR' list of local branches.",
+      "rationale": "New enhancement for reviewing local branches before a PR; useful for operator review flows but not pipeline-critical, so it ranks with mid-tier dashboard features.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -8790,7 +8881,7 @@ New from the PAN-6231 audit, rated low by the audit itself; the substrate label 
       "size": "L",
       "importance": "medium",
       "score": 44,
-      "condition": "needs-refinement",
+      "condition": "ok",
       "dependsOn": [],
       "why": "Repo-keyed /open links so shared maps and docs open code in each viewer's own Overdeck; entry point (URL handler vs redirect) undecided.",
       "rationale": "New enhancement with clear acceptance, but the stable public entry point is left open (URL handler or hosted redirect), so it needs a decision before planning; sits with other medium enhancements and after the worktree open bug PAN-6653.",
@@ -9197,6 +9288,20 @@ New from the PAN-6231 audit, rated low by the audit itself; the substrate label 
       "planning": "skip"
     },
     {
+      "issue": "PAN-6706",
+      "rank": 590,
+      "size": "M",
+      "importance": "medium",
+      "score": 34,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6657"
+      ],
+      "why": "'View at <ref>' on a portable link opens the file as of the linked commit, read-only from git; needs PAN-6657 first.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-1754",
       "rank": 591,
       "size": "M",
@@ -9447,10 +9552,8 @@ New from the PAN-6231 audit, rated low by the audit itself; the substrate label 
       "size": "XL",
       "importance": "medium",
       "score": 36,
-      "condition": "needs-refinement",
-      "dependsOn": [
-        "PAN-6657"
-      ],
+      "condition": "ok",
+      "dependsOn": [],
       "why": "Architecture-map impact overlay (made/in progress/proposed) plus pan map impact; new map format and renderer, large and speculative.",
       "rationale": "New, large enhancement that introduces a map format, renderer, impact sources and a CLI verb; it reuses the portable links from PAN-6657, so it ranks after that issue among speculative medium features.",
       "gate": "auto",
@@ -9679,6 +9782,20 @@ New from the PAN-6231 audit, rated low by the audit itself; the substrate label 
       "planning": "interactive"
     },
     {
+      "issue": "PAN-6707",
+      "rank": 650,
+      "size": "M",
+      "importance": "low",
+      "score": 28,
+      "condition": "needs-refinement",
+      "dependsOn": [
+        "PAN-6657"
+      ],
+      "why": "Public entry point that forwards portable links to each viewer's dashboard; hosted redirect vs overdeck:// handler still undecided.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-531",
       "rank": 651,
       "size": "XS",
@@ -9747,6 +9864,22 @@ New from the PAN-6231 audit, rated low by the audit itself; the substrate label 
       "condition": "ok",
       "dependsOn": [],
       "why": "Handle loop.max_steps_exceeded: detect and nudge agents to continue instead of stranding them",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6711",
+      "rank": 660,
+      "size": "L",
+      "importance": "medium",
+      "score": 32,
+      "condition": "needs-refinement",
+      "dependsOn": [
+        "PAN-6658",
+        "PAN-6653",
+        "PAN-6657"
+      ],
+      "why": "Dashboard architecture-map view with impact overlay and click-through; needs an operator-reviewed mockup before its PRD.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -9859,6 +9992,20 @@ New from the PAN-6231 audit, rated low by the audit itself; the substrate label 
       "planning": "auto"
     },
     {
+      "issue": "PAN-6712",
+      "rank": 670,
+      "size": "M",
+      "importance": "low",
+      "score": 28,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6658"
+      ],
+      "why": "pan map generate drafts a valid map from packages, imports and topics; follows the PAN-6658 map format.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4003",
       "rank": 671,
       "size": "L",
@@ -9916,6 +10063,21 @@ New from the PAN-6231 audit, rated low by the audit itself; the substrate label 
       "condition": "ok",
       "dependsOn": [],
       "why": "UAT workspace magic-link login 502: Traefik picks unreachable panopticon IP for multi-homed fe/api",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6725",
+      "rank": 676,
+      "size": "L",
+      "importance": "low",
+      "score": 26,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6711"
+      ],
+      "why": "Build the approved architecture-map view (reactflow, click-through, entry points, viewUrl); plan only after PAN-6711's mockup is approved.",
+      "rationale": "New split from in-pipeline PAN-6711, ranked just behind it because its layout and URL shape wait on the mockup approval PAN-6711 records.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10690,6 +10852,34 @@ New from the PAN-6231 audit, rated low by the audit itself; the substrate label 
       "planning": "auto"
     },
     {
+      "issue": "PAN-6708",
+      "rank": 760,
+      "size": "L",
+      "importance": "low",
+      "score": 20,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6669"
+      ],
+      "why": "Timelapse MP4 export and a timelapse share kind in Shared Sessions; deferred feature 7 of PAN-6669.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6709",
+      "rank": 760,
+      "size": "M",
+      "importance": "low",
+      "score": 22,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6669"
+      ],
+      "why": "Read-only phone-app timelapse screen with touch scrub and zoom; deferred from PAN-6669, which has to land first.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-797",
       "rank": 760,
       "size": "M",
@@ -10815,6 +11005,21 @@ New from the PAN-6231 audit, rated low by the audit itself; the substrate label 
       "why": "Preserve trailing zeros in cost displays",
       "gate": "auto",
       "planning": "skip"
+    },
+    {
+      "issue": "PAN-6723",
+      "rank": 774,
+      "size": "M",
+      "importance": "low",
+      "score": 20,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6707"
+      ],
+      "why": "overdeck:// URL handler so portable code links open in the desktop app window; follows PAN-6707's hosted link page.",
+      "rationale": "New split from in-pipeline PAN-6707; a desktop-only convenience with a clear scope, so it ranks low behind its parent.",
+      "gate": "auto",
+      "planning": "auto"
     },
     {
       "issue": "PAN-4425",
@@ -12311,13 +12516,6 @@ New from the PAN-6231 audit, rated low by the audit itself; the substrate label 
       "confidence": 0.5
     },
     {
-      "from": "PAN-4710",
-      "to": "PAN-4554",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
-    },
-    {
       "from": "PAN-4747",
       "to": "PAN-3508",
       "type": "informs",
@@ -13011,18 +13209,67 @@ New from the PAN-6231 audit, rated low by the audit itself; the substrate label 
       "confidence": 0.8
     },
     {
-      "from": "PAN-6657",
-      "to": "PAN-6658",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.6
+      "from": "PAN-6653",
+      "to": "PAN-6711",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.7
     },
     {
-      "from": "PAN-6692",
-      "to": "PAN-6132",
+      "from": "PAN-6657",
+      "to": "PAN-6706",
       "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.5
+      "source": "github-ref",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6657",
+      "to": "PAN-6707",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6657",
+      "to": "PAN-6711",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.7
+    },
+    {
+      "from": "PAN-6658",
+      "to": "PAN-6711",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6658",
+      "to": "PAN-6712",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6669",
+      "to": "PAN-6708",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6669",
+      "to": "PAN-6709",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6694",
+      "to": "PAN-6710",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.7
     },
     {
       "from": "PAN-6698",
@@ -13037,6 +13284,41 @@ New from the PAN-6231 audit, rated low by the audit itself; the substrate label 
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
+    },
+    {
+      "from": "PAN-6703",
+      "to": "PAN-6704",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.6
+    },
+    {
+      "from": "PAN-6707",
+      "to": "PAN-6723",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6711",
+      "to": "PAN-6725",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6718",
+      "to": "PAN-6720",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.7
+    },
+    {
+      "from": "PAN-6718",
+      "to": "PAN-6721",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.7
     },
     {
       "from": "PAN-750",

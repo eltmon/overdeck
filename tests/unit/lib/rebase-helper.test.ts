@@ -91,6 +91,11 @@ beforeEach(() => {
   });
 });
 
+/** PAN-6692: the git dir found from the registered checkout (real resolution: rebase-helper-state.test.ts). */
+const TRUSTED_GIT_DIR = '/projects/mind-your-now/api/.git/worktrees/feature-min-882';
+const resolveGitDir = vi.fn(async (_dir: string, _sourceRepoPath: string) => TRUSTED_GIT_DIR);
+const deps = { resolveGitDir };
+
 function optionsFor(command: string): Record<string, any> {
   const call = execMock.mock.calls.find(([calledCommand]) => calledCommand === command);
   expect(call, `expected execAsync call for ${command}`).toBeDefined();
@@ -99,7 +104,7 @@ function optionsFor(command: string): Record<string, any> {
 
 describe('rebaseAndPushRepos', () => {
   it('does not push when an up-to-date branch is already published', async () => {
-    const result = await rebaseAndPushRepos('/workspace', mergeSet);
+    const result = await rebaseAndPushRepos('/workspace', mergeSet, deps);
 
     expect(result).toEqual({
       success: true,
@@ -124,7 +129,7 @@ describe('rebaseAndPushRepos', () => {
       throw new Error(`unexpected command: ${command}`);
     });
 
-    const result = await rebaseAndPushRepos('/workspace', mergeSet);
+    const result = await rebaseAndPushRepos('/workspace', mergeSet, deps);
 
     expect(result.success).toBe(true);
     expect(execMock).toHaveBeenCalledWith(
@@ -152,7 +157,7 @@ describe('rebaseAndPushRepos', () => {
       throw new Error(`unexpected command: ${command}`);
     });
 
-    const result = await rebaseAndPushRepos('/workspace', mergeSet);
+    const result = await rebaseAndPushRepos('/workspace', mergeSet, deps);
 
     expect(result.success).toBe(true);
     expect(execMock).toHaveBeenCalledWith(
@@ -176,7 +181,7 @@ describe('rebaseAndPushRepos', () => {
       throw new Error(`unexpected command: ${command}`);
     });
 
-    const result = await rebaseAndPushRepos('/workspace', mergeSet);
+    const result = await rebaseAndPushRepos('/workspace', mergeSet, deps);
 
     expect(result).toEqual({
       success: false,
@@ -207,7 +212,7 @@ describe('rebaseAndPushRepos', () => {
       throw new Error(`unexpected command: ${command}`);
     });
 
-    const result = await rebaseAndPushRepos('/workspace', mergeSet);
+    const result = await rebaseAndPushRepos('/workspace', mergeSet, deps);
 
     expect(result.success).toBe(true);
     expect(optionsFor('git rebase origin/main').env).toEqual(expect.objectContaining({
@@ -235,7 +240,7 @@ describe('rebaseAndPushRepos', () => {
       throw new Error(`unexpected command: ${command}`);
     });
 
-    const result = await rebaseAndPushRepos('/workspace', mergeSet);
+    const result = await rebaseAndPushRepos('/workspace', mergeSet, deps);
 
     expect(result.success).toBe(true);
     expect(optionsFor('git rebase --continue').env).toEqual(expect.objectContaining({
@@ -259,7 +264,7 @@ describe('rebaseAndPushRepos', () => {
       throw new Error(`unexpected command: ${command}`);
     });
 
-    const result = await rebaseAndPushRepos('/workspace', mergeSet);
+    const result = await rebaseAndPushRepos('/workspace', mergeSet, deps);
 
     expect(result.success).toBe(true);
     expect(optionsFor('git rebase --abort').env).toEqual(expect.objectContaining({
@@ -268,5 +273,45 @@ describe('rebaseAndPushRepos', () => {
     expect(optionsFor('git merge origin/main').env).toEqual(expect.objectContaining({
       OVERDECK_PAN_GIT_OP: '1',
     }));
+  });
+
+  it('runs every git command through the registered git dir, never the workspace .git file (PAN-6692)', async () => {
+    execMock.mockImplementation(async (command: string) => {
+      const state = rebaseStateAnswer(command);
+      if (state) return state;
+      if (command === 'git rev-parse HEAD') return { stdout: 'feature-sha\n', stderr: '' };
+      if (command.startsWith('git fetch origin')) return { stdout: '', stderr: '' };
+      if (command === 'git merge-base HEAD origin/main') return { stdout: 'old-base\n', stderr: '' };
+      if (command === 'git rev-parse origin/main') return { stdout: 'target-head\n', stderr: '' };
+      if (command === 'git rebase origin/main') {
+        stopOwnRebase();
+        throw new Error('conflict');
+      }
+      if (command === 'git status --porcelain') return { stdout: 'UU .pan/continue.json\n', stderr: '' };
+      if (command.startsWith('git checkout --ours') || command.startsWith('git add ')) return { stdout: '', stderr: '' };
+      if (command === 'git rebase --continue') return { stdout: '', stderr: '' };
+      if (command.startsWith('git push')) return { stdout: '', stderr: '' };
+      throw new Error(`unexpected command: ${command}`);
+    });
+
+    const result = await rebaseAndPushRepos('/workspace', mergeSet, deps);
+
+    expect(result.success).toBe(true);
+    expect(resolveGitDir).toHaveBeenCalledWith('/workspace/api', '/projects/mind-your-now/api');
+    expect(execMock.mock.calls.length).toBeGreaterThan(5);
+    for (const [command, options] of execMock.mock.calls) {
+      expect(options?.env, command).toEqual(expect.objectContaining({ GIT_DIR: TRUSTED_GIT_DIR, GIT_WORK_TREE: '/workspace/api' }));
+    }
+  });
+
+  it('refuses a repo whose git dir cannot be found from the registered checkout, and runs no git (PAN-6692)', async () => {
+    resolveGitDir.mockRejectedValueOnce(new Error('/workspace/api is not a worktree of /projects/mind-your-now/api'));
+
+    const result = await rebaseAndPushRepos('/workspace', mergeSet, deps);
+
+    expect(result.success).toBe(false);
+    expect(result.firstFailure).toEqual(expect.objectContaining({ repoKey: 'api', outcome: 'error' }));
+    expect(result.firstFailure?.message).toMatch(/is not a worktree of/);
+    expect(execMock).not.toHaveBeenCalled();
   });
 });
