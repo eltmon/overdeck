@@ -3,8 +3,8 @@
  */
 
 import chalk from 'chalk';
-import { searchSessions } from '../../../lib/conversations/search.js';
-import type { RawFilter } from '../../../lib/conversations/search.js';
+import { searchSessions, describeSearchScope } from '../../../lib/conversations/search.js';
+import type { RawFilter, SearchMode } from '../../../lib/conversations/search.js';
 import { describeEmptyConversationSearch } from '../../../lib/conversation-search/index-state.js';
 import { formatTable, formatBrief, formatIds } from './format.js';
 import { printNoResults } from './no-results.js';
@@ -29,6 +29,44 @@ export function wantsTranscriptSearch(
   return true;
 }
 
+/** PAN-3771 WI-7: why the summary path found nothing, per mode, with enough catalog context to act on. */
+function summaryEmptyLines(
+  mode: SearchMode,
+  query: string | undefined,
+  filter: RawFilter,
+  transcriptPathAttempted: boolean,
+): string[] {
+  if (mode === 'filter') {
+    const lines = ['No sessions found.'];
+    if (describeSearchScope({}).total === 0) {
+      lines.push('The session catalog is empty. Run pan conversations scan to index your transcripts.');
+    }
+    return lines;
+  }
+
+  if (mode === 'fts' || mode === 'fts+filter') {
+    const q = query?.trim() ?? '';
+    const { total, enriched } = describeSearchScope(filter);
+    const lines = [`No sessions matched "${q}" in session summaries.`];
+    lines.push(
+      enriched === 0
+        ? `None of the ${total} sessions in scope has a summary, so summary search cannot match anything. Run pan conversations enrich to write summaries.`
+        : `${enriched} of ${total} sessions in scope have a summary; only those are searched.`,
+    );
+    if (!transcriptPathAttempted) {
+      lines.push(`To search transcript text, run pan conversations search "${q}" with no filter flags.`);
+    }
+    return lines;
+  }
+
+  // semantic | semantic+fts
+  const { total, embedded } = describeSearchScope(filter);
+  return [
+    'No sessions matched.',
+    `${embedded} of ${total} sessions have a session embedding. Run pan conversations enrich, then pan conversations embed, to create them.`,
+  ];
+}
+
 export async function searchAction(
   query: string | undefined,
   opts: Record<string, string | boolean | string[] | undefined>,
@@ -38,7 +76,8 @@ export async function searchAction(
   const offset = parseInt((opts['offset'] as string) ?? '0', 10);
   const format = (opts['format'] as string) ?? 'table';
 
-  if (wantsTranscriptSearch(query, opts)) {
+  const transcriptPathAttempted = wantsTranscriptSearch(query, opts);
+  if (transcriptPathAttempted) {
     const transcriptSearch = overrides.transcriptSearch ?? runTranscriptSearch;
     const outcome = await transcriptSearch(query!.trim(), { limit, offset });
     if (outcome.kind === 'ok') {
@@ -112,7 +151,7 @@ export async function searchAction(
   });
 
   if (result.sessions.length === 0) {
-    console.log(chalk.dim('No sessions found.'));
+    printNoResults(format, summaryEmptyLines(result.mode, query, filter, transcriptPathAttempted));
     return;
   }
 

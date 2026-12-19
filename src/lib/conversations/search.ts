@@ -25,6 +25,7 @@ import {
   loadEmbeddings,
   getEmbedding,
   topKCosine,
+  getDiscoveredStats,
 } from '../overdeck/discovered-sessions.js';
 import type { DiscoveredSession, ConversationFilter } from '../overdeck/discovered-sessions.js';
 import { embed } from './embeddings/providers.js';
@@ -167,6 +168,16 @@ function normalizeFilter(raw: RawFilter | undefined, limit: number | undefined, 
   if (raw.before) f.before = parseRelativeTime(raw.before);
   if (raw.after) f.after = parseRelativeTime(raw.after);
   return f;
+}
+
+/** PAN-3771: catalog counts for an empty-result explanation; total/enriched respect the filter, embedded is catalog-wide. */
+export function describeSearchScope(filter?: RawFilter): { total: number; enriched: number; embedded: number } {
+  const scope = normalizeFilter(filter, undefined, undefined);
+  return {
+    total: countDiscoveredSessions(scope),
+    enriched: countDiscoveredSessions({ ...scope, enriched: true }),
+    embedded: getDiscoveredStats().embedded,
+  };
 }
 
 // ─── Cosine similarity ────────────────────────────────────────────────────────

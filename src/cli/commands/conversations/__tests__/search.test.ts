@@ -54,14 +54,16 @@ async function seedSession(opts: { id: number; workspace?: string; cost?: number
 }
 
 describe('searchAction', () => {
-  it('prints "no sessions" when nothing matches', async () => {
+  it('PAN-3771 (b): prints "no sessions" and that the catalog is empty when nothing matches', async () => {
     const { searchAction } = await import('../search.js');
     const logs: string[] = [];
     vi.spyOn(console, 'log').mockImplementation((msg) => logs.push(String(msg ?? '')));
 
     await searchAction(undefined, {});
 
-    expect(logs.join('')).toContain('No sessions found');
+    const output = logs.join('\n');
+    expect(output).toContain('No sessions found');
+    expect(output).toContain('The session catalog is empty');
   });
 
   it('filter-only: returns matching sessions by workspace', async () => {
@@ -205,7 +207,7 @@ describe('searchAction', () => {
     await searchAction('lexerra', {}, { transcriptSearch });
 
     expect(errors.join('\n')).toContain('Transcript search is unavailable');
-    expect(logs.join('\n')).toContain('No sessions found');
+    expect(logs.join('\n')).toContain('No sessions matched "lexerra" in session summaries.');
   });
 
   it('PAN-3771 (f): zero hits with format json prints exactly "[]" on stdout', async () => {
@@ -219,6 +221,47 @@ describe('searchAction', () => {
     await searchAction('lexerra', { format: 'json' }, { transcriptSearch });
 
     expect(logs).toEqual(['[]']);
+  });
+
+  it('PAN-3771 summary-empty-states (a): unenriched sessions explain why --summaries found nothing and hint at transcript search', async () => {
+    await seedSession({ id: 1 });
+    await seedSession({ id: 2 });
+
+    const { searchAction } = await import('../search.js');
+    const logs: string[] = [];
+    vi.spyOn(console, 'log').mockImplementation((msg) => logs.push(String(msg ?? '')));
+
+    await searchAction('cache', { summaries: true });
+
+    const output = logs.join('\n');
+    expect(output).toContain('None of the 2 sessions in scope has a summary');
+    expect(output).toContain('with no filter flags');
+  });
+
+  it('PAN-3771 summary-empty-states (c): a filtered-out session still prints exactly "[]" on stdout for json', async () => {
+    await seedSession({ id: 1, workspace: '/home/user/Projects/alpha' });
+
+    const { searchAction } = await import('../search.js');
+    const logs: string[] = [];
+    const errors: string[] = [];
+    vi.spyOn(console, 'log').mockImplementation((msg) => logs.push(String(msg ?? '')));
+    vi.spyOn(console, 'error').mockImplementation((msg) => errors.push(String(msg ?? '')));
+
+    await searchAction(undefined, { format: 'json', workspace: '/nope' });
+
+    expect(logs).toEqual(['[]']);
+  });
+
+  it('PAN-3771 summary-empty-states (ac4): no embeddings reports 0 of <total> sessions embedded', async () => {
+    await seedSession({ id: 1 });
+
+    const { searchAction } = await import('../search.js');
+    const logs: string[] = [];
+    vi.spyOn(console, 'log').mockImplementation((msg) => logs.push(String(msg ?? '')));
+
+    await searchAction(undefined, { similar: '1' });
+
+    expect(logs.join('\n')).toContain('0 of 1 sessions have a session embedding');
   });
 });
 
