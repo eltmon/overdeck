@@ -1171,6 +1171,9 @@ export const ActivityUpdatedEvent = Schema.Struct({
 })
 export type ActivityUpdatedEvent = typeof ActivityUpdatedEvent.Type
 
+/** PAN-6732: where an Activity row is shown (see `ActivityAudience` in activity-feed.ts). */
+const ActivityAudienceSchema = Schema.Literals(["feed", "timeline", "diagnostic"])
+
 /** Individual activity log entry — emitted by merge-agent, cloister, specialists (PAN-520) */
 export const ActivityEntryEvent = Schema.Struct({
   type: Schema.Literal("activity.entry"),
@@ -1192,9 +1195,27 @@ export const ActivityEntryEvent = Schema.Struct({
     link: Schema.optional(Schema.String),
     /** PAN-1862 (FR-12): fire a desktop notification for this entry (operator-facing warnings). */
     desktop: Schema.optional(Schema.Boolean),
+    /** PAN-6732: absent only on rows stored before the field existed; `audienceOf` reads those as diagnostic. */
+    audience: Schema.optional(ActivityAudienceSchema),
+    /** PAN-6732 FR-7: pinned to Needs you until a same-id row or a later stage clears it. */
+    needsYou: Schema.optional(Schema.Boolean),
   }),
 })
 export type ActivityEntryEvent = typeof ActivityEntryEvent.Type
+
+/**
+ * PAN-6732 — one Activity feed row changed (`row`) or left the feed (`row: null`).
+ *
+ * Emitted with `emitOnly`: rows are folded in memory from stored events, so storing one would be
+ * storing a status Overdeck can derive. `row` is a `FeedRow` (activity-feed.ts).
+ */
+export const ActivityFeedRowEvent = Schema.Struct({
+  type: Schema.Literal("activity.feed_row"),
+  sequence: SequenceNumber,
+  timestamp: Schema.String,
+  payload: Schema.Struct({ key: Schema.String, row: Schema.Unknown }),
+})
+export type ActivityFeedRowEvent = typeof ActivityFeedRowEvent.Type
 
 /** Detailed activity log — auto-generated from domain state changes */
 export const ActivityDetailedEvent = Schema.Struct({
@@ -1719,6 +1740,7 @@ export const DomainEvent = Schema.Union([
   IssueStatusChangedEvent,
   ActivityUpdatedEvent,
   ActivityEntryEvent,
+  ActivityFeedRowEvent,
   ActivityDetailedEvent,
   ActivityTtsEvent,
   ShadowInferenceUpdateEvent,

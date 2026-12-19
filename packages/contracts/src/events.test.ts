@@ -541,6 +541,7 @@ describe("activity.entry", () => {
       timestamp: "2026-07-25T00:00:00.000Z",
       payload: {
         id: "activity-1525",
+        audience: "feed",
         source: "work-agent",
         level: "info",
         status: "accepted",
@@ -555,6 +556,7 @@ describe("activity.entry", () => {
       timestamp: "2026-07-25T00:00:01.000Z",
       payload: {
         id: "activity-1525",
+        audience: "feed",
         source: "work-agent",
         level: "error",
         status: "failed",

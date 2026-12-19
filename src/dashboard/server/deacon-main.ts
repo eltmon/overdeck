@@ -1,5 +1,4 @@
-import { randomUUID } from 'node:crypto';
-import { setActivityEventStoreProvider } from '../../lib/activity-logger.js';
+import { emitActivityEntry, setActivityEventStoreProvider } from '../../lib/activity-logger.js';
 import { getAgentState } from '../../lib/agents.js';
 import { setCloisterEventStoreProvider, getCloisterService } from '../../lib/cloister/service.js';
 import {
@@ -104,11 +103,11 @@ process.once('disconnect', () => void shutdown('SIGTERM'));
 
 getCloisterService().start().catch((err) => {
   console.error('[deacon-child] Cloister start failed:', err);
-  append(domainEvent('activity.entry', {
-    id: randomUUID(),
+  emitActivityEntry({
     source: 'supervisor',
     level: 'error',
+    audience: 'feed',
     message: `Deacon child failed to start Cloister: ${err instanceof Error ? err.message : String(err)}`,
-  }));
+  });
   void eventClient.flushNow().finally(() => process.exit(1));
 });
