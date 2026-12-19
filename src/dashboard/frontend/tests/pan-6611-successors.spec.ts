@@ -76,8 +76,10 @@ test('successor actions preserve content, history, permissions, focus and persis
         const fetched = await fetchForRoute(route, (response) => response.json());
         if (!fetched) return;
         const { response, body: rows } = fetched;
+        // child keeps releasedTo null: the stale-menu step releases it behind an open menu, and
+        // grandchild's fork status makes the list poll every 2 s (PAN-6759).
         await route.fulfill({ response, json: rows.map((c: Record<string, unknown>) => c.name === 'child'
-          ? { ...c, sessionAlive: true, isWorking: true, endedAt: null }
+          ? { ...c, sessionAlive: true, isWorking: true, endedAt: null, releasedTo: null }
           : c.name === 'grandchild' ? { ...c, forkStatus: 'summarizing' } : c) });
       });
       await context.route('**/api/conversations/*/about', route => route.fulfill({ status: 503, json: { error: 'Synthetic unavailable summary' } }));
@@ -122,6 +124,10 @@ test('successor actions preserve content, history, permissions, focus and persis
     // An already-open menu can become stale: the server's write guard still wins.
     await row(page, 'child').click({ button: 'right' });
     db.prepare("UPDATE conversations SET released_to = 'elsewhere' WHERE name = 'child'").run();
+    // PAN-6759: force one list poll after the release so the stale menu meets a refresh every run.
+    const poll = await page.waitForRequest(r => r.method() === 'GET' && new URL(r.url()).pathname === '/api/conversations');
+    await poll.response();
+    await expect(page.getByRole('menuitem', { name: 'Move to main list', exact: true })).toBeVisible();
     const failedResponse = page.waitForResponse(r => r.request().method() === 'PATCH' && r.url().endsWith('/child'));
     await page.getByRole('menuitem', { name: 'Move to main list', exact: true }).click();
     expect((await failedResponse).status()).toBe(409);
