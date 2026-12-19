@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6669",
   "created": "2026-12-18T22:56:58.874Z",
-  "updated": "2026-12-19T01:13:06.247Z",
+  "updated": "2026-12-19T01:19:08.902Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -305,6 +305,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6669",
       "claimedAt": "2026-12-19T01:13:06.246Z"
+    },
+    "live-client": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6669",
+      "claimedAt": "2026-12-19T01:19:08.902Z"
     }
   }
 }
