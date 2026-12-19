@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6711",
   "created": "2026-12-19T02:06:59.601Z",
-  "updated": "2026-12-19T03:03:01.651Z",
+  "updated": "2026-12-19T03:03:14.341Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -166,6 +166,11 @@
     "docs.ac3": {
       "status": "completed",
       "doneAt": "2026-12-19T03:03:01.651Z"
+    },
+    "operator-approval": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6711",
+      "claimedAt": "2026-12-19T03:03:14.341Z"
     }
   }
 }
