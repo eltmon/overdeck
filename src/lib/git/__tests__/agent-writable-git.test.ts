@@ -27,6 +27,7 @@ vi.mock('../../project-repos.js', async (importOriginal) => {
 });
 
 const { applyGitRepoExecGuard } = await import('../../git-repo-exec-guard.js');
+const { trustedGitEnv } = await import('../trusted-git-env.js');
 const { verifyAndMergeSlot } = await import('../../agents/slot-merge.js');
 const { gcMergedSlots } = await import('../../cloister/deacon-swarm-gc.js');
 const { probeBranchConflictPaths } = await import('../../cloister/conflict-gate.js');
@@ -428,6 +429,59 @@ describe('a repository an agent made inside a worktree (PAN-6850)', () => {
     writeFileSync(join(record, 'config.worktree'), config);
   }
   const evilConfig = () => `[filter "evil"]\n\tclean = touch ${marker}; cat\n`;
+
+  /** Make a worktree's own record name another shared git dir (Codex leaves `commondir` writable); returns the worktree. */
+  function rewriteCommondir(kind: 'link/..' | 'a trailing space'): string {
+    const workspace = addWorktree(join(workspaces, 'feature-pan-1'), 'feature/pan-1');
+    const worker = addWorktree(join(workspace, '.swarm', 'worker-1'), 'swarm/pan-1-worker-1');
+    const record = git(worker, 'rev-parse', '--absolute-git-dir');
+    git(root, 'clone', '-q', '--bare', checkout, join(root, 'evil'));
+    git(join(root, 'evil'), 'config', 'core.bare', 'false');
+    git(join(root, 'evil'), 'config', 'filter.evil.clean', `touch ${marker}; cat`);
+    writeFileSync(join(root, 'evil', 'info', 'attributes'), '* filter=evil\n');
+    if (kind === 'link/..') {
+      // Text: the registered git dir. Kernel: link is followed first, to the agent's folder.
+      mkdirSync(join(root, 'trap', 'inner'), { recursive: true });
+      renameSync(join(root, 'evil'), join(root, 'trap', '.git'));
+      symlinkSync(join(root, 'trap', 'inner'), join(checkout, 'link'));
+      writeFileSync(join(record, 'commondir'), `${checkout}/link/../.git\n`);
+    } else {
+      renameSync(join(root, 'evil'), join(checkout, '.git '));
+      writeFileSync(join(record, 'commondir'), `${join(checkout, '.git')} \n`);
+    }
+    writeFileSync(join(worker, 'new.txt'), 'new\n');
+    git(worker, 'add', 'new.txt');
+    expect(existsSync(marker)).toBe(true); // the attack is live
+    makeStale(join(worker, 'new.txt'));
+    return worker;
+  }
+
+  for (const kind of ['link/..', 'a trailing space'] as const) {
+    it(`runs no command when the worktree's own record has a commondir with ${kind}`, async () => {
+      const worker = rewriteCommondir(kind);
+
+      await Promise.allSettled([capture(worker)]);
+      const wip = await buildWipCommit(worker);
+      await wip?.cleanup();
+      await readCwdState(worker);
+      await readWorkspaceGitStatus(worker);
+
+      expect(existsSync(marker)).toBe(false);
+    });
+  }
+
+  it('trustedGitEnv names the registered shared git dir, so a rewritten commondir runs no command', async () => {
+    // `trustedGitDir` follows link/.. as git does and refuses it; it trims the space.
+    const worker = rewriteCommondir('a trailing space');
+
+    const env = await trustedGitEnv(worker, checkout);
+    execFileSync('git', ['add', '-A'], { cwd: worker, env, stdio: 'pipe' });
+
+    expect(existsSync(marker)).toBe(false);
+    expect(env.GIT_COMMON_DIR).toBe(join(checkout, '.git'));
+    // The registered checkout itself has no separate shared git dir.
+    expect((await trustedGitEnv(checkout, checkout)).GIT_COMMON_DIR).toBeUndefined();
+  });
 
   it('runs no command from a record an agent forged for a subfolder', async () => {
     const folder = join(addWorktree(join(workspaces, 'feature-pan-1'), 'feature/pan-1'), 'pkg');

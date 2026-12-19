@@ -42,6 +42,8 @@ function rebaseStateAnswer(command: string): { stdout: string; stderr: string } 
   if (match) return { stdout: `${join(stateRoot, match[1]!)}\n`, stderr: '' };
   // PAN-6747: the index listing the trusted environment reads; this repository has no submodule.
   if (command === 'git ls-files -s -z') return { stdout: '', stderr: '' };
+  // PAN-6850: the shared git dir, asked of the registered checkout.
+  if (command === 'git rev-parse --path-format=absolute --git-common-dir') return { stdout: '/projects/mind-your-now/api/.git\n', stderr: '' };
   return null;
 }
 
@@ -300,13 +302,18 @@ describe('rebaseAndPushRepos', () => {
 
     expect(result.success).toBe(true);
     expect(resolveGitDir).toHaveBeenCalledWith('/workspace/api', '/projects/mind-your-now/api');
-    // PAN-6847: one read of the registered checkout's own config, which the agent cannot write.
+    // The registered checkout's own git dir (PAN-6850) and config (PAN-6847), which the agent cannot write.
     const inCheckout = execMock.mock.calls.filter(([, options]) => options?.cwd === '/projects/mind-your-now/api');
-    expect(inCheckout.map(([command]) => command)).toEqual([expect.stringMatching(/^git config --get-regexp /)]);
+    expect(inCheckout.map(([command]) => command)).toEqual([
+      'git rev-parse --path-format=absolute --git-common-dir',
+      expect.stringMatching(/^git config --get-regexp /),
+    ]);
     const inWorkspace = execMock.mock.calls.filter((call) => !inCheckout.includes(call));
     expect(inWorkspace.length).toBeGreaterThan(5);
     for (const [command, options] of inWorkspace) {
-      expect(options?.env, command).toEqual(expect.objectContaining({ GIT_DIR: TRUSTED_GIT_DIR, GIT_WORK_TREE: '/workspace/api' }));
+      expect(options?.env, command).toEqual(expect.objectContaining({
+        GIT_DIR: TRUSTED_GIT_DIR, GIT_WORK_TREE: '/workspace/api', GIT_COMMON_DIR: '/projects/mind-your-now/api/.git',
+      }));
     }
   });
 

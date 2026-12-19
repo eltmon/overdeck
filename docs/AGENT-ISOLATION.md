@@ -233,11 +233,14 @@ per request — a stdio server serves one caller for its whole life.
     lane facts, the review dirty check, strike, handoff and closed-issue cleanup, and the impact engine take their
     environment from `gitEnvForFolder` (`src/lib/git/folder-git.ts`). It never reads the folder's `.git`:
     it finds the worktree in the records of the registered checkouts (`<git dir>/worktrees/<name>/gitdir`) and sets
-    `GIT_DIR` and `GIT_WORK_TREE` to that record. A record is refused when its `config.worktree` holds anything but the
-    settings Overdeck and `git sparse-checkout` write, or when a second record names the folder, because a sandbox may
-    let an agent add a record (Claude Code protects `worktrees/`, P29; Codex leaves its own record writable). **Do
-    not replace this with a check of the pointer file.** Such checks read some `.git` differently from git: a
-    trailing space, a bare repository in the folder itself, `link/..`, a byte that is not UTF-8.
+    `GIT_DIR` and `GIT_WORK_TREE` to that record, and `GIT_COMMON_DIR` to the registered shared git dir, so git
+    takes the shared `config` and `info/attributes` from there whatever the record's `commondir` says
+    (`trustedGitEnv` sets it too). Refs still follow the `commondir` file in git 2.43.0; they run no command. A
+    record is refused when its `config.worktree` holds anything but the settings Overdeck and `git sparse-checkout`
+    write, or when a second record names the folder, because a sandbox may let an agent add a record (Claude Code
+    protects `worktrees/`, P29; Codex leaves its own record writable). **Do not replace this with a check of the
+    pointer file.** Such checks read some `.git` differently from git: a trailing space, a bare repository in the
+    folder itself, `link/..`, a byte that is not UTF-8.
     - A folder inside a workspace or a linked worktree that no record covers is refused: a repository nested in the
       worktree (any `.git` entry, or a folder that is itself a git dir), and a polyrepo wrapper. So is every folder
       while `projects.yaml` cannot be read.
@@ -250,8 +253,8 @@ per request — a stdio server serves one caller for its whole life.
   - Residual: the checks run before the git command they protect. An agent that commits a gitlink with an
     `ignore = none` setting after the environment is resolved can still reach a later `git status` that passes no
     explicit `--ignore-submodules`, one created after an exclude list is made can still be entered by the `git add`
-    that uses it, and a `config.worktree` written after its check is still read; `trustedGitDir` does not
-    check it at all ([#6860](https://github.com/eltmon/overdeck/issues/6860)). In a partial clone a merge can still fetch through a submodule's config that way ([#6855](https://github.com/eltmon/overdeck/issues/6855)).
+    that uses it, and a `config.worktree` written after its check is still read; `trustedGitEnv` does not
+    check that file at all ([#6860](https://github.com/eltmon/overdeck/issues/6860)). In a partial clone a merge can still fetch through a submodule's config that way ([#6855](https://github.com/eltmon/overdeck/issues/6855)).
 - **Merge door, approve route, server rebase and merge train (PAN-6735).** The polyrepo merge door resolves each
   member's `workspaceRootGitEnv` before it runs any git in that member, refuses the merge when one cannot be
   resolved, and runs the member's git (with `DOOR_GIT_ENV` on top) and its `gh`/`glab` readiness, merge and

@@ -12,11 +12,14 @@
  * (`<git dir>/worktrees/<name>/gitdir`), and git runs with `GIT_DIR` and `GIT_WORK_TREE` set to that record,
  * the way `trustedGitEnv` does it. Nothing in the folder can change which repository git uses.
  *
- * Not every harness's sandbox keeps an agent from adding a record, or from writing the `config.worktree` of
- * its own (Codex cannot deny a path inside a writable folder). That file is the only config a record adds,
- * so a record is used only while it holds nothing but the settings Overdeck and `git sparse-checkout` write
- * (`SAFE_SETTINGS`), and only when no second record names the same folder. Hooks and fsmonitor are off in
- * the pinned environment.
+ * Not every harness's sandbox keeps an agent from adding a record, or from writing its own (Codex cannot
+ * deny a path inside a writable folder). Two files of a record decide which git config applies:
+ * - `commondir` names the shared git dir, whose `config` and `info/attributes` git reads. `GIT_COMMON_DIR` is
+ *   set to the registered one, so git takes them from there whatever the file says. (Refs still follow the
+ *   file in git 2.43.0. They run no command.)
+ * - `config.worktree` adds settings, and no variable replaces it. A record is used only while that file holds
+ *   nothing but the settings Overdeck and `git sparse-checkout` write (`SAFE_SETTINGS`).
+ * A folder that two records name is refused. Hooks and fsmonitor are off in the pinned environment.
  *
  * - `recorded`: the folder is in a registered checkout or in a worktree one records. Git runs pinned.
  * - `refused`: the folder is in a workspace folder, or in a linked worktree, and no record covers it: a
@@ -47,9 +50,15 @@ interface RegisteredProject {
   workspace?: { workspaces_dir?: string; repos?: Array<{ path: string }> };
 }
 
+interface PinnedGitDirs {
+  gitDir: string;
+  /** The shared git dir; equal to `gitDir` for a checkout that is no linked worktree. */
+  commonDir: string;
+}
+
 interface Registry {
-  /** Every registered checkout, with its git dir. */
-  checkouts: Map<string, string>;
+  /** Every registered checkout, with its git dirs. */
+  checkouts: Map<string, PinnedGitDirs>;
   /** The shared git dir of each; its `worktrees/` holds the records. */
   commonDirs: Set<string>;
   workspacesDirs: Set<string>;
@@ -93,8 +102,9 @@ async function readRegistry(): Promise<Registry> {
     for (const checkout of [root, ...(config.workspace?.repos ?? []).map((repo) => resolve(root, repo.path))]) {
       const dirs = await readGitDirs(checkout);
       if (!dirs) continue;
-      registry.checkouts.set(await real(checkout), await real(dirs.gitDir));
-      registry.commonDirs.add(await real(dirs.commonDir));
+      const commonDir = await real(dirs.commonDir);
+      registry.checkouts.set(await real(checkout), { gitDir: await real(dirs.gitDir), commonDir });
+      registry.commonDirs.add(commonDir);
     }
   }
   return registry;
@@ -159,19 +169,19 @@ async function worktreeRecords(commonDir: string, reread: boolean): Promise<Map<
  * The git dir a registered checkout records for the linked worktree at `folder` (a real path), or null.
  * Throws when two records name it, or when its record adds an unknown setting: an agent may have made it.
  */
-async function recordedGitDir(folder: string, registry: Registry, reread: boolean): Promise<string | null> {
-  const found: string[] = [];
+async function recordedGitDir(folder: string, registry: Registry, reread: boolean): Promise<PinnedGitDirs | null> {
+  const found: PinnedGitDirs[] = [];
   for (const commonDir of registry.commonDirs) {
     for (const record of (await worktreeRecords(commonDir, reread)).get(folder) ?? []) {
       // The cached answer still has to be what the record says now.
       const [dotGit, common] = await Promise.all([readRecordPath(join(record, 'gitdir')), readRecordPath(join(record, 'commondir'))]);
       if (dotGit === null || common === null) continue;
-      if (await real(dirname(dotGit)) === folder && await real(common) === commonDir) found.push(record);
+      if (await real(dirname(dotGit)) === folder && await real(common) === commonDir) found.push({ gitDir: record, commonDir });
     }
   }
-  if (found.length > 1) throw new Error(`${found.join(' and ')} both record ${folder}`);
+  if (found.length > 1) throw new Error(`${found.map((record) => record.gitDir).join(' and ')} both record ${folder}`);
   if (found.length === 0) return null;
-  await assertSafeRecordSettings(found[0]!);
+  await assertSafeRecordSettings(found[0]!.gitDir);
   return found[0]!;
 }
 
@@ -195,10 +205,12 @@ async function gitMightStopAt(folder: string): Promise<boolean> {
 /** Variables that would point git at another repository, index or object store than the pinned one. */
 const LOCATION_VARS = ['GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_COMMON_DIR', 'GIT_NAMESPACE', 'GIT_PREFIX'];
 
-function pinned(top: string, gitDir: string): FolderGit {
+function pinned(top: string, { gitDir, commonDir }: PinnedGitDirs): FolderGit {
   const env: NodeJS.ProcessEnv = { ...process.env, GIT_DIR: gitDir, GIT_WORK_TREE: top };
   applyGitRepoExecGuard(env);
   for (const name of LOCATION_VARS) delete env[name];
+  // Set, not checked: git would otherwise read `<gitDir>/commondir`, which an agent may have written.
+  if (commonDir !== gitDir) env.GIT_COMMON_DIR = commonDir;
   return { kind: 'recorded', top, env };
 }
 
