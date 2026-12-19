@@ -4,12 +4,14 @@
  * the workspace's `.git` (`resolvePlanningWorkspaceGit`).
  */
 import { execFile } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, lstatSync } from 'node:fs';
 import { readFile, realpath } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 
 import { gitEnvForWorkspaceDir, resolveTrustedWorkspaceRepoRoots, type WorkspaceDirGit } from '../git/trusted-git-env.js';
+import { getProjectSync, resolveProjectFromIssueSync } from '../projects.js';
+import { ensurePolyrepoWorkspaceGitignore, type PolyrepoWorkspaceRepoRef } from '../workspace-manager/polyrepo-gitignore.js';
 import { isPreWorktreeMetadataOnlyDir } from '../workspace-manager/worktree-ops.js';
 import { formatPlanFinalizedTrailer, planFinalizedHash } from '../xbrief/plan-finalized.js';
 
@@ -37,6 +39,20 @@ export interface PlanningWorkspaceGit {
   readonly gitFor: (dir: string) => Promise<WorkspaceDirGit>;
   /** The workspace's repository roots, each a worktree of its registered checkout. */
   readonly repoDirs: readonly string[];
+  /** PAN-6135: a polyrepo project's member names (`workspace.repos[].name`); absent otherwise. */
+  readonly polyrepoMembers?: readonly PolyrepoWorkspaceRepoRef[];
+}
+
+/** PAN-6135: a polyrepo project's member names for `issueId`; undefined for a monorepo or on any failure to resolve. */
+function polyrepoMembersFor(issueId: string): readonly PolyrepoWorkspaceRepoRef[] | undefined {
+  try {
+    const resolved = resolveProjectFromIssueSync(issueId);
+    const workspace = resolved ? getProjectSync(resolved.projectKey)?.workspace : undefined;
+    if (workspace?.type !== 'polyrepo' || !workspace.repos?.length) return undefined;
+    return workspace.repos.map((repo) => ({ name: repo.name }));
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -52,8 +68,10 @@ export interface PlanningWorkspaceGit {
 export async function resolvePlanningWorkspaceGit(gitRoot: string, issueId: string): Promise<PlanningWorkspaceGit> {
   const roots = await resolveTrustedWorkspaceRepoRoots(issueId, gitRoot);
   const top = roots.find((root) => root.dir === gitRoot);
+  const members = polyrepoMembersFor(issueId);
   return {
     ...(top ? { env: top.gitEnv } : {}),
+    ...(members ? { polyrepoMembers: members } : {}),
     gitFor: (dir) => gitEnvForWorkspaceDir(dir, gitRoot, roots),
     repoDirs: roots.map((root) => root.dir),
   };
@@ -95,6 +113,12 @@ export async function commitCompletePlanningWorkspaceGit(
   const git = access ?? await resolvePlanningWorkspaceGit(gitRoot, issueId);
   const inRoot = { cwd: gitRoot, encoding: 'utf-8' as const, ...(git.env ? { env: git.env } : {}) };
 
+  // PAN-6135: a polyrepo wrapper whose setup never wrote its .gitignore would be committed with every
+  // member untracked. Write it first. lstat, so a planted (even dangling) symlink is never written through.
+  if (git.polyrepoMembers?.length && !hasEntry(join(gitRoot, '.gitignore'))) {
+    ensurePolyrepoWorkspaceGitignore(gitRoot, git.polyrepoMembers);
+  }
+
   const isGitRepo = existsSync(join(gitRoot, '.git'));
   if (!isGitRepo) {
     await execImpl('git', ['init'], inRoot);
@@ -126,6 +150,16 @@ export async function commitCompletePlanningWorkspaceGit(
     }
   }
   return { taskWarning };
+}
+
+/** PAN-6135: true when `path` exists, a symlink included (lstat, never followed). */
+function hasEntry(path: string): boolean {
+  try {
+    lstatSync(path);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function realpathOrSelf(path: string): Promise<string> {
