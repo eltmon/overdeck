@@ -110,10 +110,26 @@ describe('GET /api/activity', () => {
     expect(await ids('/api/activity?audience=diagnostic&limit=2')).toEqual(['noise-399', 'noise-398']);
   });
 
+  it('takes several audiences in one read, and reads no further back than it needs (PAN-6848)', async () => {
+    // One row in four is news, about the share in a real store.
+    for (let i = 0; i < 4000; i++) activity(`a${i}`, 5000 - i, { audience: i % 4 ? 'diagnostic' : i % 8 ? 'timeline' : 'feed' });
+    const read = vi.spyOn(store, 'queryByType');
+
+    const rows = await ids('/api/activity?audience=feed,timeline');
+    expect(rows).toHaveLength(100);
+    expect(rows.slice(0, 3)).toEqual(['a3996', 'a3992', 'a3988']);
+    expect(read.mock.calls.map(([, limit]) => limit)).toEqual([300, 1200]);
+
+    // A rare match still searches everything the store keeps.
+    activity('wanted', 6000, { message: 'needle' });
+    for (let i = 0; i < 1500; i++) activity(`late-${i}`, 1, { audience: 'diagnostic' });
+    expect(await ids('/api/activity?q=needle')).toEqual(['wanted']);
+  });
+
   it('caps limit at 1000 and refuses bad values', async () => {
     for (let i = 0; i < 1010; i++) activity(`a${i}`, 10, {});
     expect(await ids('/api/activity?limit=5000')).toHaveLength(1000);
-    for (const query of ['audience=loud', 'issueId=1%20OR%201', 'limit=0', 'limit=-1', 'limit=ten', `q=${'x'.repeat(201)}`]) {
+    for (const query of ['audience=loud', 'audience=feed,loud', 'issueId=1%20OR%201', 'limit=0', 'limit=-1', 'limit=ten', `q=${'x'.repeat(201)}`]) {
       expect((await get(`/api/activity?${query}`)).status, query).toBe(400);
     }
   });

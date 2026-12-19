@@ -2546,8 +2546,9 @@ Activity tab read it.
 (`activity.detailed`) and Speech (`activity.tts`). Both are always available. The choice
 persists in `localStorage` key `overdeck.ui.activityStream`; the old values `normal`,
 `detailed` and `tts` open the matching sub-tab. Activity log loads stored rows from
-`GET /api/activity`, which takes `audience`, `issueId`, `q` and `limit` (default 100, at
-most 1000). `ActivityFeedTab` and `RightColumn` render the same feed component
+`GET /api/activity`, which takes `audience` (one, or several separated by commas),
+`issueId`, `q` and `limit` (default 100, at most 1000). A filtered read starts at the newest
+rows and goes further back only while too few match. `ActivityFeedTab` and `RightColumn` render the same feed component
 (`components/activityFeed/`), which lays out by its own container width: 560 px or less is
 the narrow layout, so the 320 px panel and a phone look the same. The feed follows the
 selected project (`isRealProjectKey`); system rows show only under All projects. Its
