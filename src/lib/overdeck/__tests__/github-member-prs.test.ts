@@ -233,6 +233,58 @@ describe('a polyrepo GitHub issue with several open member PRs', () => {
     expect(states.get('BOT-7')?.state).toBe('changes-requested');
   });
 
+  // Review of PAN-5791: the gate's approval answer is kept per PR head, so the
+  // first member's answer must not stand for a member nobody approved.
+  describe('ready needs the merge gate\'s approval at every member head', () => {
+    const rows = (repoPath: string) => (
+      repoPath === '/poly/web' ? [openRow(60, { reviewDecision: 'APPROVED' })] : [openRow(61)]
+    );
+    const approvedOnly = (...heads: string[]) => (_issueId: string, headSha: string | null | undefined) => (
+      heads.includes(headSha ?? '') ? true : undefined
+    );
+
+    it('stays in-review when only the first member PR is approved at its head', async () => {
+      const states = await loadIssueStatesForProject('/poly', ['BOT-7'], {
+        ...QUIET, approvalAtHead: approvedOnly('sha-60'), readMemberPullRequests: async (repoPath) => rows(repoPath),
+      });
+
+      expect(states.get('BOT-7')?.state).toBe('in-review');
+    });
+
+    it('stays in-review when the gate answered false for a later member head', async () => {
+      const states = await loadIssueStatesForProject('/poly', ['BOT-7'], {
+        ...QUIET,
+        approvalAtHead: (_issueId, headSha) => headSha === 'sha-60',
+        readMemberPullRequests: async (repoPath) => rows(repoPath),
+      });
+
+      expect(states.get('BOT-7')?.state).toBe('in-review');
+    });
+
+    it('derives ready once every member PR is approved at its head', async () => {
+      const states = await loadIssueStatesForProject('/poly', ['BOT-7'], {
+        ...QUIET, approvalAtHead: approvedOnly('sha-60', 'sha-61'), readMemberPullRequests: async (repoPath) => rows(repoPath),
+      });
+
+      expect(states.get('BOT-7')?.state).toBe('ready');
+    });
+
+    it('the single-issue loader applies the same rule', async () => {
+      mockResolveProjectFromIssueSync.mockReturnValue({ projectKey: 'botland', projectPath: '/poly' });
+      forge.readRepoPullRequests.mockImplementation(async (repoPath) => rows(repoPath));
+      const single = {
+        panes: [], issue: { open: true, labels: [] }, isDeftPipeline: async () => false,
+        readPrOutsidePipeline: async () => undefined, readBranch: async () => null, readWorkStart: () => null,
+      };
+
+      const first = await getDerivedIssueState('BOT-7', { ...single, approvalAtHead: approvedOnly('sha-60') });
+      const both = await getDerivedIssueState('BOT-7', { ...single, approvalAtHead: approvedOnly('sha-60', 'sha-61') });
+
+      expect(first.state).toBe('in-review');
+      expect(both.state).toBe('ready');
+    });
+  });
+
   it('a member that declares ci: none passes with no checks, and one without it stays pending', async () => {
     const rows = { '/poly/web': [openRow(54)], '/poly/infra': [openRow(55, { statusCheckRollup: [] })] };
 

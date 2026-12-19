@@ -126,7 +126,7 @@ beforeAll(() => {
       '  botland:', '    name: botland', `    path: ${POLY_PATH}`, '    github_repo: eltmon/bot-land',
       '    workspace:', '      type: polyrepo', '      default_branch: master', '      repos:',
       '        - name: web', '          path: web',
-      '        - name: infra', '          path: infra', '          default_branch: main',
+      '        - name: infra', '          path: infra', '          default_branch: main', '          pr_target: develop',
       '',
     ].join('\n'),
     'utf-8',
@@ -323,15 +323,17 @@ describe('runPullRequestSyncOnce — polyrepo project (PAN-5791)', () => {
 
   it('never links a conversation on a member\'s own default branch to another member\'s PR with that head', async () => {
     const onInfraDefault = polyrepoConversation('main', 'infra');
+    const onInfraTarget = polyrepoConversation('develop', 'infra');
     const onProjectDefault = polyrepoConversation('master');
     listRepoPullRequestsMock.mockImplementation(async (repoPath: string) => (
-      repoPath === join(POLY_PATH, 'web') ? [pr(70, 'main'), pr(71, 'master')] : []
+      repoPath === join(POLY_PATH, 'web') ? [pr(70, 'main'), pr(71, 'master'), pr(72, 'develop')] : []
     ));
 
     const result = await runPullRequestSyncOnce();
 
     expect(result.inserted).toBe(0);
     expect(listConversationPullRequests(onInfraDefault)).toEqual([]);
+    expect(listConversationPullRequests(onInfraTarget)).toEqual([]);
     expect(listConversationPullRequests(onProjectDefault)).toEqual([]);
   });
 

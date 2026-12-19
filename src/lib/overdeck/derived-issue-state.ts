@@ -334,6 +334,19 @@ export interface TrackerIssueFacts {
   readonly title?: string;
 }
 
+/**
+ * The merge gate's approval answer for the issue's open PR. A polyrepo issue's
+ * combined GitHub PR (PAN-5791) carries every member PR's head, and each head
+ * has its own answer: the issue is approved only when every one is `true`.
+ */
+function approvedAtEveryHead(
+  issueId: string,
+  pr: LoadedPr,
+  approvalAtHead: (issueId: string, headSha: string | null | undefined) => boolean | undefined,
+): boolean {
+  return (pr.openHeadShas ?? [pr.headSha]).every((headSha) => approvalAtHead(issueId, headSha) === true);
+}
+
 /** PAN-4605: an open, non-draft PR on exactly the issue's pipeline branch. */
 function qualifiesForOutsidePrCheck(issueId: string, pr: LoadedPr | null | undefined): pr is LoadedPr {
   return !!pr && !pr.merged && pr.isDraft !== true && pr.headRef === pipelineBranchFor(issueId);
@@ -706,7 +719,7 @@ export async function loadIssueStateFacts(
     now,
     ...(branch ? { branch } : {}),
     ...(pr ? { pr: { url: pr.url, number: pr.number, reviewState: pr.reviewState, checks: pr.checks, mergeable: pr.mergeable, ...(pr.merged ? { merged: true } : {}), ...(pr.isDraft ? { isDraft: true } : {}) } } : {}),
-    ...(pr && !pr.merged ? { prApprovedAtHead: (deps.approvalAtHead ?? cachedApprovalAtHead)(issueId, pr.headSha) === true } : {}),
+    ...(pr && !pr.merged ? { prApprovedAtHead: approvedAtEveryHead(issueId, pr, deps.approvalAtHead ?? cachedApprovalAtHead) } : {}),
     ...(deps.stuckAfterMs !== undefined ? { stuckAfterMs: deps.stuckAfterMs } : {}),
     ...(project ? { operatorDecisionOpen: operatorDecisionOpenFor(issueId, project.projectPath) } : {}),
     ...(project && verificationDeferralNeedsYouFor(issueId, project.projectPath) ? { verificationDeferralNeedsYou: true } : {}),
@@ -908,7 +921,7 @@ export async function loadIssueStatesForProject(
       now,
       ...(branch ? { branch } : {}),
       ...(pr ? { pr: { url: pr.url, number: pr.number, reviewState: pr.reviewState, checks: pr.checks, mergeable: pr.mergeable, ...(pr.merged ? { merged: true } : {}), ...(pr.isDraft ? { isDraft: true } : {}) } } : {}),
-      ...(pr && !pr.merged ? { prApprovedAtHead: approvalAtHead(issueId, pr.headSha) === true } : {}),
+      ...(pr && !pr.merged ? { prApprovedAtHead: approvedAtEveryHead(issueId, pr, approvalAtHead) } : {}),
       ...(deps.stuckAfterMs !== undefined ? { stuckAfterMs: deps.stuckAfterMs } : {}),
       operatorDecisionOpen: hasWorkspaceDir && operatorDecisionOpenFor(issueId, projectPath),
       ...(hasWorkspaceDir && verificationDeferralNeedsYouFor(issueId, projectPath) ? { verificationDeferralNeedsYou: true } : {}),

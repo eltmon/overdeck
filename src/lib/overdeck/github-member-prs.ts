@@ -72,7 +72,9 @@ const CHECKS_RANK: Record<PrChecksState, number> = { green: 0, pending: 1, red: 
  * rule). A polyrepo issue is not green until every member PR is. Unlike a
  * GitLab listing row, a `gh` row carries the forge's review verdict, so the
  * review state is combined too: changes requested on any member wins, and the
- * issue is approved only when every member PR is.
+ * issue is approved only when every member PR is. `openHeadShas` carries every
+ * member's head, because the merge gate's approval answer is kept per PR head
+ * and the first member's answer says nothing about the others.
  */
 function combineOpenPrs(open: readonly LoadedPr[]): LoadedPr {
   const checks = open.reduce<PrChecksState>((worst, next) => (CHECKS_RANK[next.checks] > CHECKS_RANK[worst] ? next.checks : worst), 'green');
@@ -82,7 +84,7 @@ function combineOpenPrs(open: readonly LoadedPr[]): LoadedPr {
   const reviewState = open.find((next) => next.reviewState === 'changes-requested')?.reviewState
     ?? open.find((next) => next.reviewState !== 'approved')?.reviewState
     ?? 'approved';
-  return { ...open[0]!, checks, mergeable, reviewState };
+  return { ...open[0]!, checks, mergeable, reviewState, openHeadShas: open.map((next) => next.headSha) };
 }
 
 /**

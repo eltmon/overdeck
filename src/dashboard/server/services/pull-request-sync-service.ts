@@ -261,7 +261,10 @@ async function syncProject(
   // PAN-5791: the listing spans every member repo, and a member may declare its
   // own default branch. None of them is a branch to detect: a conversation on
   // one member's default branch must not link another member's PR with that head.
-  const memberDefaultBranches = new Set((project.workspace?.repos ?? []).map((repo) => getRepoTargetBranch(repo, project)));
+  const memberDefaultBranches = new Set((project.workspace?.repos ?? []).flatMap((repo) => [
+    getRepoTargetBranch(repo, project),
+    ...(repo.default_branch ? [repo.default_branch] : []),
+  ]));
   const branches = (await withConcurrencyLimit(
     conversations.map((conversation) => () => resolveConversationBranch(
       { ...conversation, live: livePanes ? livePanes.has(conversation.tmuxSession) : null },
