@@ -4,6 +4,7 @@
  *   pan map list                  the maps in the project's .pan/maps/, as JSON
  *   pan map show [name]           one validated map (repo keys filled in), as JSON
  *   pan map validate <file>       check a map file; one error per line on failure
+ *   pan map impact [targets...]   which boxes a plan, an issue or commits touch, as JSON
  *
  * Everything computes locally through src/lib/arch-map/ (D-2); nothing calls
  * the dashboard. The project comes from --project, else the first issue
@@ -11,16 +12,20 @@
  *
  * Unrelated to the /pan-map skill, which writes codebase orientation files.
  */
+import { stat } from 'node:fs/promises';
 import { relative, resolve, isAbsolute } from 'node:path';
 
 import { Command } from 'commander';
 
-import type { ArchMap } from '@overdeck/contracts';
+import { IMPACT_STATE_ORDER } from '@overdeck/contracts';
+import type { ArchMap, ImpactResult, ImpactState } from '@overdeck/contracts';
 
-import { projectRepoRefs } from '../../lib/arch-map/impact.js';
+import { computeImpact, projectRepoRefs } from '../../lib/arch-map/impact.js';
 import type { ProjectRepoRef } from '../../lib/arch-map/match.js';
+import { isValidRange } from '../../lib/arch-map/source-history.js';
 import { listArchMaps, loadArchMap, readArchMapFile } from '../../lib/arch-map/store.js';
 import type { ArchMapContext } from '../../lib/arch-map/validate.js';
+import { parseSince } from '../../lib/overdeck/project-changes.js';
 import { resolvePlanHome } from '../../lib/pan-dir/paths.js';
 import { resolveConfiguredRepos } from '../../lib/project-repos.js';
 import type { ResolvedProjectRepo } from '../../lib/project-repos.js';
@@ -155,6 +160,127 @@ export async function mapValidateCommand(file: string, options: MapProjectOption
   console.log(`valid: ${result.map.boxes.length} boxes, ${result.map.edges?.length ?? 0} edges`);
 }
 
+export type ImpactTarget =
+  | { kind: 'plan'; file: string }
+  | { kind: 'issue'; id: string }
+  | { kind: 'range'; range: string }
+  | { kind: 'invalid'; message: string };
+
+/**
+ * An existing file is a plan file (so `../plan.xbrief.json` is never read as a
+ * range), then an issue id, then a two-dot range.
+ */
+export async function classifyImpactTarget(target: string, cwd: string): Promise<ImpactTarget> {
+  const file = resolve(cwd, target);
+  try {
+    if ((await stat(file)).isFile()) return { kind: 'plan', file };
+  } catch {
+    // Not a file: try the other forms.
+  }
+  if (ISSUE_TARGET.test(target)) return { kind: 'issue', id: target.toUpperCase() };
+  if (target.includes('..')) {
+    return isValidRange(target)
+      ? { kind: 'range', range: target }
+      : { kind: 'invalid', message: `invalid range "${target}": use <from>..<to> (two dots, refs that do not start with "-")` };
+  }
+  return { kind: 'invalid', message: `cannot read "${target}" as an issue id, a commit range or a plan file` };
+}
+
+export interface MapImpactOptions extends MapShowOptions {
+  map?: string;
+  repo?: string;
+  since?: string;
+  summary?: boolean;
+}
+
+const STATE_WORDS: Record<ImpactState, string> = { made: 'made', in_progress: 'in progress', proposed: 'proposed' };
+
+/** `--summary`: one line per touched box, then the unmapped count; warnings go to stderr. */
+export function formatImpactSummary(result: ImpactResult): string[] {
+  const lines = result.boxes.map((box) =>
+    `${box.state} ${box.label}  ${IMPACT_STATE_ORDER.map((state) => `${STATE_WORDS[state]} ${box.counts[state]}`).join(' · ')}`,
+  );
+  lines.push(`unmapped: ${result.unmapped.length}`);
+  return lines;
+}
+
+export async function mapImpactCommand(targets: string[], options: MapImpactOptions): Promise<void> {
+  const cwd = process.cwd();
+  const issues: string[] = [];
+  const plans: string[] = [];
+  const ranges: string[] = [];
+  for (const target of targets) {
+    const classified = await classifyImpactTarget(target, cwd);
+    if (classified.kind === 'invalid') {
+      await fail([classified.message]);
+      return;
+    }
+    if (classified.kind === 'plan') plans.push(classified.file);
+    else if (classified.kind === 'issue') issues.push(classified.id);
+    else ranges.push(classified.range);
+  }
+
+  let since: { raw: string; iso: string } | null = null;
+  if (options.since !== undefined) {
+    const parsed = parseSince(options.since, Date.now());
+    if (!parsed.ok) {
+      await fail([`--since "${options.since}": --since takes <n>d, <n>h or a date at most 90 days back`]);
+      return;
+    }
+    since = { raw: options.since, iso: parsed.iso };
+  }
+
+  let project: MapProject | null;
+  try {
+    project = await resolveMapProject(options, issues);
+  } catch (err) {
+    await fail([errorMessage(err)]);
+    return;
+  }
+  if (!project) {
+    await fail([NO_PROJECT]);
+    return;
+  }
+  if (options.repo !== undefined && !project.ctx.repoKeys.includes(options.repo)) {
+    await fail([`--repo "${options.repo}" is not a repo of ${project.key} (one of ${project.ctx.repoKeys.join(', ')})`]);
+    return;
+  }
+
+  const loaded = await loadMapForCommand(project, options.map ?? null, options.mapFile);
+  if (!loaded.ok) {
+    await fail(loaded.errors);
+    return;
+  }
+
+  let result: ImpactResult;
+  try {
+    result = await computeImpact({
+      projectKey: project.key,
+      projectPath: project.path,
+      projectConfig: project.config,
+      repos: project.repos,
+      map: loaded.map,
+      mapFile: loaded.file,
+      planHome: project.planHome,
+      issues,
+      plans,
+      ranges,
+      repo: options.repo ?? null,
+      since,
+    });
+  } catch (err) {
+    await fail([errorMessage(err)]);
+    return;
+  }
+
+  if (options.summary) {
+    for (const line of formatImpactSummary(result)) console.log(line);
+    for (const warning of result.warnings) console.error(`warning: ${warning}`);
+    return;
+  }
+  console.log(JSON.stringify(result, null, 2));
+}
+
 export function registerMapCommands(program: Command): void {
   const map = program
     .command('map')
@@ -178,4 +304,15 @@ export function registerMapCommands(program: Command): void {
     .description('Check a map file; prints one error per line and exits 1 when it is invalid')
     .option('--project <key>', 'Project key, for checking repo keys (default: the project containing the cwd)')
     .action(mapValidateCommand);
+
+  map
+    .command('impact [targets...]')
+    .description('Show which boxes of a map an issue, a plan file or a commit range touches, as JSON')
+    .option('--project <key>', 'Project key (default: the first issue target\'s project, else the cwd\'s)')
+    .option('--map <name>', 'Map name in .pan/maps/ (default: architecture, else the only map)')
+    .option('--map-file <path>', 'Read the map from this file instead of .pan/maps/')
+    .option('--repo <key>', 'Read ranges and --since only in this repo')
+    .option('--since <when>', 'Also count commits on each target branch since <n>d, <n>h or a date (at most 90 days back)')
+    .option('--summary', 'Print one line per touched box instead of JSON')
+    .action(mapImpactCommand);
 }

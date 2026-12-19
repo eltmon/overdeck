@@ -140,3 +140,82 @@ describe('pan map show', () => {
     expect(exitMocks.exitCli).toHaveBeenCalledWith(1);
   });
 });
+
+describe('pan map impact', () => {
+  function writePlan(file: string, files: string[]): void {
+    writeFileSync(file, JSON.stringify({
+      xBRIEFInfo: { version: '0.8' },
+      plan: { id: 'pan-12', title: 'Plan', status: 'proposed', items: [{ id: 'a', title: 'A', status: 'pending', metadata: { files_scope: files } }] },
+    }));
+  }
+
+  /** The cwd is `<project>/sub`, so `../plan.xbrief.json` names `<project>/plan.xbrief.json`. */
+  function enterSubdir(): string {
+    const sub = join(project, 'sub');
+    mkdirSync(sub, { recursive: true });
+    vi.spyOn(process, 'cwd').mockReturnValue(sub);
+    return sub;
+  }
+
+  it('classifies an existing file as a plan before trying a range', async () => {
+    const sub = enterSubdir();
+    writePlan(join(project, 'plan.xbrief.json'), []);
+    const { classifyImpactTarget } = await import('../map.js');
+    expect(await classifyImpactTarget('../plan.xbrief.json', sub)).toEqual({ kind: 'plan', file: join(project, 'plan.xbrief.json') });
+    expect(await classifyImpactTarget('pan-12', sub)).toEqual({ kind: 'issue', id: 'PAN-12' });
+    expect(await classifyImpactTarget('main..HEAD', sub)).toEqual({ kind: 'range', range: 'main..HEAD' });
+    expect(await classifyImpactTarget('whatever', sub)).toEqual({
+      kind: 'invalid',
+      message: 'cannot read "whatever" as an issue id, a commit range or a plan file',
+    });
+  });
+
+  it('exits 1 naming a three-dot range', async () => {
+    const { mapImpactCommand } = await import('../map.js');
+    await mapImpactCommand(['a...b'], {});
+    expect(errors).toEqual([expect.stringContaining('"a...b"')]);
+    expect(exitMocks.exitCli).toHaveBeenCalledWith(1);
+  });
+
+  it('exits 1 naming a --since more than 90 days back', async () => {
+    const { mapImpactCommand } = await import('../map.js');
+    await mapImpactCommand([], { since: '400d' });
+    expect(errors).toEqual([expect.stringContaining('400d')]);
+    expect(exitMocks.exitCli).toHaveBeenCalledWith(1);
+  });
+
+  it('exits 1 for a --repo the project does not have', async () => {
+    const { mapImpactCommand } = await import('../map.js');
+    await mapImpactCommand(['main..HEAD'], { repo: 'api' });
+    expect(errors).toEqual([expect.stringContaining('--repo "api"')]);
+    expect(exitMocks.exitCli).toHaveBeenCalledWith(1);
+  });
+
+  it('reads ../plan.xbrief.json as a plan and prints proposed boxes as JSON', async () => {
+    enterSubdir();
+    writePlan(join(project, 'plan.xbrief.json'), ['src/cli/a.ts', 'docs/x.md']);
+    const mapFile = join(root, 'architecture.map.json');
+    writeFileSync(mapFile, JSON.stringify(GOOD_MAP));
+    const { mapImpactCommand } = await import('../map.js');
+    await mapImpactCommand(['../plan.xbrief.json'], { mapFile });
+    expect(exitMocks.exitCli).not.toHaveBeenCalled();
+    const result = JSON.parse(logs.join('\n'));
+    expect(result.boxes[0]).toMatchObject({ boxId: 'cli', state: 'proposed', counts: { made: 0, in_progress: 0, proposed: 1 } });
+    expect(result.unmapped.map((change: { path: string }) => change.path)).toEqual(['docs/x.md']);
+    expect(result.inputs.plans).toEqual([join(project, 'plan.xbrief.json')]);
+  });
+
+  it('prints one line per touched box with --summary', async () => {
+    enterSubdir();
+    writePlan(join(project, 'plan.xbrief.json'), ['src/cli/a.ts', 'src/lib/b.ts', 'src/lib/c.ts']);
+    const mapFile = join(root, 'architecture.map.json');
+    writeFileSync(mapFile, JSON.stringify(GOOD_MAP));
+    const { mapImpactCommand } = await import('../map.js');
+    await mapImpactCommand(['../plan.xbrief.json'], { mapFile, summary: true });
+    expect(logs).toEqual([
+      'proposed CLI  made 0 · in progress 0 · proposed 1',
+      'proposed Library  made 0 · in progress 0 · proposed 2',
+      'unmapped: 0',
+    ]);
+  });
+});
