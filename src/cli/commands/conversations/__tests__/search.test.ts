@@ -132,4 +132,120 @@ describe('searchAction', () => {
     const parsed = JSON.parse(logs.join(''));
     expect(parsed.length).toBe(1);
   });
+
+  function transcriptHit(conversationId = 'conv-flywheel-1') {
+    return {
+      conversationId,
+      sessionId: conversationId,
+      title: 'Flywheel loop fix',
+      projectKey: 'overdeck',
+      matchTier: 'text' as const,
+      hitCount: 1,
+      role: 'assistant',
+      lastMatchAt: '2026-12-18T12:00:00.000Z',
+      ts: '2026-12-18T12:00:00.000Z',
+      archived: false,
+      excerpt: 'the flywheel keeps moving',
+      excerptSegments: [],
+      parentSessionId: null,
+      subagentId: null,
+    };
+  }
+
+  it('PAN-3771 (a): a bare query calls the injected transcriptSearch and prints the hit\'s conversationId', async () => {
+    const { searchAction } = await import('../search.js');
+    const transcriptSearch = vi.fn().mockResolvedValue({ kind: 'ok', hits: [transcriptHit()], semantic: null, index: null, durationMs: 5 });
+    const logs: string[] = [];
+    vi.spyOn(console, 'log').mockImplementation((msg) => logs.push(String(msg ?? '')));
+
+    await searchAction('lexerra', {}, { transcriptSearch });
+
+    expect(transcriptSearch).toHaveBeenCalledWith('lexerra', { limit: 20, offset: 0 });
+    expect(logs.join('\n')).toContain('conv-flywheel-1');
+  });
+
+  it('PAN-3771 (b): --summaries routes to the summary path without calling transcriptSearch', async () => {
+    const { searchAction } = await import('../search.js');
+    const transcriptSearch = vi.fn();
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+
+    await searchAction('lexerra', { summaries: true }, { transcriptSearch });
+
+    expect(transcriptSearch).not.toHaveBeenCalled();
+  });
+
+  it('PAN-3771 (c): a filter flag routes to the summary path without calling transcriptSearch', async () => {
+    const { searchAction } = await import('../search.js');
+    const transcriptSearch = vi.fn();
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+
+    await searchAction('lexerra', { workspace: '/x' }, { transcriptSearch });
+
+    expect(transcriptSearch).not.toHaveBeenCalled();
+  });
+
+  it('PAN-3771 (d): an empty --tag array still calls transcriptSearch', async () => {
+    const { searchAction } = await import('../search.js');
+    const transcriptSearch = vi.fn().mockResolvedValue({ kind: 'ok', hits: [transcriptHit()], semantic: null, index: null, durationMs: 5 });
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+
+    await searchAction('lexerra', { tag: [] }, { transcriptSearch });
+
+    expect(transcriptSearch).toHaveBeenCalled();
+  });
+
+  it('PAN-3771 (e): an unavailable outcome warns on stderr and falls through to the summary path', async () => {
+    const { searchAction } = await import('../search.js');
+    const transcriptSearch = vi.fn().mockResolvedValue({ kind: 'unavailable', reason: 'the dashboard is not running; start it with pan up' });
+    const logs: string[] = [];
+    const errors: string[] = [];
+    vi.spyOn(console, 'log').mockImplementation((msg) => logs.push(String(msg ?? '')));
+    vi.spyOn(console, 'error').mockImplementation((msg) => errors.push(String(msg ?? '')));
+
+    await searchAction('lexerra', {}, { transcriptSearch });
+
+    expect(errors.join('\n')).toContain('Transcript search is unavailable');
+    expect(logs.join('\n')).toContain('No sessions found');
+  });
+
+  it('PAN-3771 (f): zero hits with format json prints exactly "[]" on stdout', async () => {
+    const { searchAction } = await import('../search.js');
+    const transcriptSearch = vi.fn().mockResolvedValue({ kind: 'ok', hits: [], semantic: null, index: null, durationMs: 5 });
+    const logs: string[] = [];
+    const errors: string[] = [];
+    vi.spyOn(console, 'log').mockImplementation((msg) => logs.push(String(msg ?? '')));
+    vi.spyOn(console, 'error').mockImplementation((msg) => errors.push(String(msg ?? '')));
+
+    await searchAction('lexerra', { format: 'json' }, { transcriptSearch });
+
+    expect(logs).toEqual(['[]']);
+  });
+});
+
+describe('wantsTranscriptSearch (PAN-3771 D2)', () => {
+  it('is false for an empty or whitespace-only query', async () => {
+    const { wantsTranscriptSearch } = await import('../search.js');
+    expect(wantsTranscriptSearch(undefined, {})).toBe(false);
+    expect(wantsTranscriptSearch('   ', {})).toBe(false);
+  });
+
+  it('is true for a bare query with no flags', async () => {
+    const { wantsTranscriptSearch } = await import('../search.js');
+    expect(wantsTranscriptSearch('lexerra', {})).toBe(true);
+  });
+
+  it('is false when any disqualifying flag is set', async () => {
+    const { wantsTranscriptSearch } = await import('../search.js');
+    for (const flag of ['workspace', 'model', 'since', 'after', 'before', 'minCost', 'maxCost', 'minMessages', 'managed', 'unmanaged', 'enriched', 'notEnriched', 'issue', 'similar', 'semantic', 'summaries']) {
+      expect(wantsTranscriptSearch('lexerra', { [flag]: true })).toBe(false);
+    }
+  });
+
+  it('is false for a non-empty --tag, --tool or --file, but true when they are empty arrays', async () => {
+    const { wantsTranscriptSearch } = await import('../search.js');
+    expect(wantsTranscriptSearch('lexerra', { tag: ['foo'] })).toBe(false);
+    expect(wantsTranscriptSearch('lexerra', { tool: ['grep'] })).toBe(false);
+    expect(wantsTranscriptSearch('lexerra', { file: ['x.ts'] })).toBe(false);
+    expect(wantsTranscriptSearch('lexerra', { tag: [], tool: [], file: [] })).toBe(true);
+  });
 });

@@ -5,15 +5,65 @@
 import chalk from 'chalk';
 import { searchSessions } from '../../../lib/conversations/search.js';
 import type { RawFilter } from '../../../lib/conversations/search.js';
+import { describeEmptyConversationSearch } from '../../../lib/conversation-search/index-state.js';
 import { formatTable, formatBrief, formatIds } from './format.js';
+import { printNoResults } from './no-results.js';
+import { formatTranscriptBrief, formatTranscriptIds, formatTranscriptTable } from './transcript-format.js';
+import { runTranscriptSearch } from './transcript-search.js';
+
+/** D2: the transcript path runs for a bare query with no filter, --summaries, --semantic or --similar flag. */
+export function wantsTranscriptSearch(
+  query: string | undefined,
+  opts: Record<string, string | boolean | string[] | undefined>,
+): boolean {
+  if (!query?.trim()) return false;
+  const disqualifyingFlags = [
+    'workspace', 'model', 'since', 'after', 'before', 'minCost', 'maxCost', 'minMessages',
+    'managed', 'unmanaged', 'enriched', 'notEnriched', 'issue', 'similar', 'semantic', 'summaries',
+  ] as const;
+  if (disqualifyingFlags.some((key) => opts[key])) return false;
+  for (const key of ['tag', 'tool', 'file'] as const) {
+    const value = opts[key];
+    if (Array.isArray(value) ? value.length > 0 : Boolean(value)) return false;
+  }
+  return true;
+}
 
 export async function searchAction(
   query: string | undefined,
   opts: Record<string, string | boolean | string[] | undefined>,
+  overrides: Partial<{ transcriptSearch: typeof runTranscriptSearch }> = {},
 ): Promise<void> {
   const limit = parseInt((opts['limit'] as string) ?? '20', 10);
   const offset = parseInt((opts['offset'] as string) ?? '0', 10);
   const format = (opts['format'] as string) ?? 'table';
+
+  if (wantsTranscriptSearch(query, opts)) {
+    const transcriptSearch = overrides.transcriptSearch ?? runTranscriptSearch;
+    const outcome = await transcriptSearch(query!.trim(), { limit, offset });
+    if (outcome.kind === 'ok') {
+      if (outcome.hits.length === 0) {
+        printNoResults(format, [describeEmptyConversationSearch(query!, outcome.index)]);
+        return;
+      }
+      switch (format) {
+        case 'json':
+          console.log(JSON.stringify(outcome.hits, null, 2));
+          break;
+        case 'brief':
+          formatTranscriptBrief(outcome.hits);
+          break;
+        case 'ids':
+          formatTranscriptIds(outcome.hits);
+          break;
+        default:
+          formatTranscriptTable(outcome.hits, { offset, durationMs: outcome.durationMs, semantic: outcome.semantic });
+          break;
+      }
+      return;
+    }
+    console.error(chalk.yellow(`Transcript search is unavailable: ${outcome.reason}. Searching session summaries instead.`));
+  }
 
   const filter: RawFilter = {};
   if (opts['workspace']) filter.workspacePath = opts['workspace'] as string;
