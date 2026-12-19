@@ -131,3 +131,56 @@ describe('readFile (explorer service)', () => {
     expect(await codeOf(readExplorerFile(rootAt(repo.dir), 'nope.txt'))).toBe('NOT_FOUND');
   });
 });
+
+describe('readFile at a commit ref (PAN-6706)', () => {
+  let firstSha: string;
+  let secondSha: string;
+
+  beforeAll(async () => {
+    firstSha = (await repo.git('rev-parse', 'HEAD')).trim();
+    await writeFile(join(repo.dir, 'a.txt'), 'beta\n');
+    await writeFile(join(repo.dir, 'second-only.txt'), 'second\n');
+    await repo.git('add', '-A');
+    await repo.git('commit', '-q', '-m', 'second');
+    secondSha = (await repo.git('rev-parse', 'HEAD')).trim();
+  });
+
+  async function errorOf(promise: Promise<unknown>): Promise<PanRpcError> {
+    try {
+      await promise;
+    } catch (error) {
+      expect(error).toBeInstanceOf(PanRpcError);
+      return error as PanRpcError;
+    }
+    throw new Error('expected a rejection');
+  }
+
+  it('reads the file as it was at the first commit, not its later content', async () => {
+    const result = await readExplorerFile(rootAt(repo.dir), 'a.txt', { ref: firstSha });
+    expect(result).toMatchObject({ kind: 'text', text: 'alpha\n', writable: false, mtimeMs: 0 });
+    const atSecond = await readExplorerFile(rootAt(repo.dir), 'a.txt', { ref: secondSha });
+    expect(atSecond).toMatchObject({ kind: 'text', text: 'beta\n' });
+  });
+
+  it('rejects a 40-character sha the repo does not contain with REF_NOT_FOUND', async () => {
+    expect(await codeOf(readExplorerFile(rootAt(repo.dir), 'a.txt', { ref: 'f'.repeat(40) }))).toBe('REF_NOT_FOUND');
+  });
+
+  it('rejects ref "main" with INVALID_TARGET', async () => {
+    expect(await codeOf(readExplorerFile(rootAt(repo.dir), 'a.txt', { ref: 'main' }))).toBe('INVALID_TARGET');
+  });
+
+  it('rejects a path added only in the second commit, read at the first commit, with NOT_FOUND', async () => {
+    const error = await errorOf(readExplorerFile(rootAt(repo.dir), 'second-only.txt', { ref: firstSha }));
+    expect(error.code).toBe('NOT_FOUND');
+    expect(error.message).toContain("doesn't exist at");
+    expect(error.message).toContain(firstSha.slice(0, 7));
+  });
+
+  it('rejects a folder path with NOT_FOUND', async () => {
+    const error = await errorOf(readExplorerFile(rootAt(repo.dir), 'src', { ref: secondSha }));
+    expect(error.code).toBe('NOT_FOUND');
+    expect(error.message).toContain("doesn't exist at");
+    expect(error.message).toContain(secondSha.slice(0, 7));
+  });
+});

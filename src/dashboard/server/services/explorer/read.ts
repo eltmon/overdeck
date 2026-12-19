@@ -2,14 +2,14 @@
  * Explorer directory listing and file reads (PAN-5183, FR-2, NFR-4).
  *
  * `listDir` lists one directory lazily (no recursion, no sort) and flags
- * git-ignored entries. `readFile` reads a file from disk, or its committed
- * version with `ref: 'HEAD'`, and classifies it as text, binary or
+ * git-ignored entries. `readFile` reads a file from disk, or its version at
+ * `ref: 'HEAD'` or a full commit id, and classifies it as text, binary or
  * large-text. Both resolve paths through `resolveInsideRoot`.
  */
 import { constants, type Stats } from 'node:fs';
 import { lstat, open, opendir } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { ExplorerEntry, ExplorerListDirResult, ExplorerReadFileResult } from '@overdeck/contracts';
+import { isFullCommitId, shortCommitId, type ExplorerEntry, type ExplorerListDirResult, type ExplorerReadFileResult } from '@overdeck/contracts';
 import { languageForPath } from '../read-workspace-file.js';
 import { explorerError, toExplorerRpcError } from './errors.js';
 import { runGit } from './git-exec.js';
@@ -113,18 +113,40 @@ function classify(
   return 'text';
 }
 
-async function readHeadFile(root: ExplorerRoot, rel: string, abs: string, largeTextBytes: number): Promise<ExplorerReadFileResult> {
+/**
+ * Reads `rel` as it exists at `rev` (`HEAD` or a full commit id). `missing`
+ * governs the absent-or-non-blob case: `'empty'` answers an empty text file
+ * (the HEAD behavior untracked files have always had), `'throw'` raises
+ * NOT_FOUND naming the path and `rev`'s short form.
+ */
+async function readCommittedFile(
+  root: ExplorerRoot,
+  rel: string,
+  abs: string,
+  largeTextBytes: number,
+  rev: string,
+  missing: 'empty' | 'throw',
+): Promise<ExplorerReadFileResult> {
   const lang = languageForPath(abs);
-  const spec = `HEAD:./${rel}`;
-  const sized = await runGit(root.absPath, ['cat-file', '-s', spec]);
+  const spec = `${rev}:./${rel}`;
+  const env = { GIT_NO_LAZY_FETCH: '1' };
+  const typed = await runGit(root.absPath, ['cat-file', '-t', spec], { env });
+  const isBlob = typed.code === 0 && typed.stdout.toString('utf8').trim() === 'blob';
+  if (!isBlob) {
+    if (missing === 'empty') {
+      return { kind: 'text', text: '', size: 0, mtimeMs: 0, signature: diskSignature(''), lang, writable: false };
+    }
+    throw explorerError('NOT_FOUND', `${JSON.stringify(rel)} doesn't exist at ${shortCommitId(rev)}`);
+  }
+  const sized = await runGit(root.absPath, ['cat-file', '-s', spec], { env });
   if (sized.code !== 0) {
-    return { kind: 'text', text: '', size: 0, mtimeMs: 0, signature: diskSignature(''), lang, writable: false };
+    throw explorerError('EXPLORER_FAILED', `git cat-file -s ${spec} failed: ${sized.stderr.trim()}`);
   }
   const size = Number.parseInt(sized.stdout.toString('utf8').trim(), 10);
   if (size > largeTextBytes) {
     return { kind: 'large-text', size, mtimeMs: 0, signature: '', lang, writable: false };
   }
-  const shown = await runGit(root.absPath, ['show', spec], { maxBytes: largeTextBytes + 1 });
+  const shown = await runGit(root.absPath, ['show', spec], { maxBytes: largeTextBytes + 1, env });
   if (shown.code !== 0) {
     throw explorerError('EXPLORER_FAILED', `git show ${spec} failed: ${shown.stderr.trim()}`);
   }
@@ -138,11 +160,20 @@ async function readHeadFile(root: ExplorerRoot, rel: string, abs: string, largeT
 export async function readFile(
   root: ExplorerRoot,
   rel: string,
-  opts: { ref?: 'HEAD'; largeTextBytes?: number } = {},
+  opts: { ref?: string; largeTextBytes?: number } = {},
 ): Promise<ExplorerReadFileResult> {
   const largeTextBytes = opts.largeTextBytes ?? DEFAULT_LARGE_TEXT_BYTES;
   const abs = await resolveInsideRoot(root, rel, { forWrite: false });
-  if (opts.ref === 'HEAD') return readHeadFile(root, rel, abs, largeTextBytes);
+  if (opts.ref === 'HEAD') return readCommittedFile(root, rel, abs, largeTextBytes, 'HEAD', 'empty');
+  if (opts.ref !== undefined) {
+    if (!isFullCommitId(opts.ref)) throw explorerError('INVALID_TARGET', `${JSON.stringify(opts.ref)} is not "HEAD" or a full commit id`);
+    const resolved = await runGit(root.absPath, ['rev-parse', '--verify', '--quiet', `${opts.ref}^{commit}`]);
+    if (resolved.code !== 0) {
+      throw explorerError('REF_NOT_FOUND', `This checkout doesn't have commit ${shortCommitId(opts.ref)}`);
+    }
+    const sha = resolved.stdout.toString('utf8').trim();
+    return readCommittedFile(root, rel, abs, largeTextBytes, sha, 'throw');
+  }
 
   let handle;
   try {

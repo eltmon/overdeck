@@ -35,6 +35,8 @@ export interface GitRunOptions {
   timeoutMs?: number;
   /** Stdout cap in bytes. Default 64 MiB. */
   maxBytes?: number;
+  /** Merged over the default env (GIT_OPTIONAL_LOCKS, GIT_TERMINAL_PROMPT), overriding on conflict. */
+  env?: Record<string, string>;
 }
 
 const DEFAULT_TIMEOUT_MS = 10_000;
@@ -56,7 +58,7 @@ export async function runGit(cwd: string, args: readonly string[], opts: GitRunO
   return new Promise<GitRunResult>((resolve, reject) => {
     const child = spawn('git', gitArgv(args), {
       cwd,
-      env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0' },
+      env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', ...opts.env },
       stdio: ['pipe', 'pipe', 'pipe'],
     });
 

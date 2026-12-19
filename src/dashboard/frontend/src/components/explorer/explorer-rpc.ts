@@ -32,8 +32,8 @@ export function listDir(rootId: string, path: string): Promise<ExplorerListDirRe
   return getTransport().request((client) => (client as PanRpcProtocolClient)[WS_METHODS.explorerListDir]({ rootId, path }))
 }
 
-/** Read a file of a root; `ref: 'HEAD'` reads its committed version (PAN-5187). */
-export function readFile(rootId: string, path: string, ref?: 'HEAD'): Promise<ExplorerReadFileResult> {
+/** Read a file of a root; `ref: 'HEAD'` or a full commit id reads its version there (PAN-5187, PAN-6706). */
+export function readFile(rootId: string, path: string, ref?: string): Promise<ExplorerReadFileResult> {
   return getTransport().request((client) =>
     (client as PanRpcProtocolClient)[WS_METHODS.explorerReadFile]({ rootId, path, ...(ref ? { ref } : {}) }),
   )
