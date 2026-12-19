@@ -59,7 +59,8 @@ const defaultDeps: ClosingPullRequestDeps = {
  * Row 4 for an issue with no PR of its own and no own branch work on the target
  * (PAN-6837: a landing without a PR outranks an older closing PR). A proven
  * closing PR passes the row only when the own branch is absent; unmerged own
- * work keeps its miss.
+ * work keeps its miss. An unexpected read error is recorded on the rows and never
+ * rejects the gate (PAN-6841).
  */
 export async function applyClosingPullRequest(
   ctx: LifecycleContext,
@@ -67,7 +68,10 @@ export async function applyClosingPullRequest(
   branchAbsent: boolean,
   read: (ctx: LifecycleContext) => Promise<ClosingPullRequest>,
 ): Promise<void> {
-  const closing = await read(ctx);
+  const closing = await read(ctx).catch((error: unknown): ClosingPullRequest => ({
+    pr: null,
+    readError: `closing pull request read failed: ${error instanceof Error ? error.message : String(error)}`,
+  }));
   merged.closing = closing;
   const text = closing.note ?? closing.readError;
   if (text) merged.observed += `; ${text}`;
