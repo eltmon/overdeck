@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-19T04:30:13.852529Z · model: claude-opus-5-5 · open: 837_
+_Last sequenced: 2026-12-19T05:00:56.763619Z · model: claude-opus-5-5 · open: 834_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -401,7 +401,6 @@ _Last sequenced: 2026-12-19T04:30:13.852529Z · model: claude-opus-5-5 · open: 
 | 300 | PAN-6573 | S | medium | ok |  |  | Running dashboard ignores a CLI pan account login until restart, so the machine stays out of the overdeck.ai directory. |
 | 300 | PAN-6710 | M | medium | ok |  |  | Identity-read outage makes a bot-posted APPROVED marker read untrusted, not unknown, so ready set and merge gate drop the PR silently. |
 | 300 | PAN-6732 | L | medium | ok |  |  | Activity feed is mostly phase timings and request logs; define the operator feed, audit producers, move diagnostics behind a toggle. |
-| 300 | PAN-6733 | S | medium | ok |  |  | Expired-key banner should name the key and link to the exact setting that replaces it; CLI error from PAN-6730 should point there too. |
 | 301 | PAN-2266 | M | high | ok |  |  | feat: add zcode harness and make it the default for glm-5.2 |
 | 302 | PAN-1578 | M | high | ok |  |  | GitHub Copilot CLI as a first-class harness (pipeline peer to Claude Code, Pi, Codex) |
 | 302 | PAN-6576 | M | medium | ok |  |  | Delivery-metrics follow-ups from PR #6560: capture coverage, verdict durability offline, partial 7-day totals, docs. Unblocked. |
@@ -603,7 +602,6 @@ _Last sequenced: 2026-12-19T04:30:13.852529Z · model: claude-opus-5-5 · open: 
 | 543 | PAN-2442 | M | medium | ok |  |  | Agent Client Protocol (ACP) as Overdeck's structured control plane |
 | 544 | PAN-2409 | M | medium | ok |  |  | enforce the workspace boundary |
 | 545 | PAN-5145 | S | medium | ok |  |  | CLIProxy oauth-model-alias hides gpt-6-sol, gpt-5.6-terra and gpt-5.6-luna by their own ids on claude-code. |
-| 545 | PAN-6657 | L | medium | ok |  |  | Repo-keyed /open links so shared maps and docs open code in each viewer's own Overdeck; entry point (URL handler vs redirect) undecided. |
 | 546 | PAN-5201 | XL | medium | ok |  |  | Speaker-aware STT: diarizing engines (Speechmatics, AssemblyAI, Muse, Voxtral, NeMo) and one VoiceSettings contract. |
 | 547 | PAN-2392 | M | medium | needs-refinement |  |  | Standing Crew survives; panel becomes a cost view from cost_events + tier-metrics; verdict/escalation columns need a new source. |
 | 548 | PAN-2335 | XS | medium | ok |  |  | chore: review the full open backlog for junk/stale/nonsensical issues |
@@ -636,7 +634,7 @@ _Last sequenced: 2026-12-19T04:30:13.852529Z · model: claude-opus-5-5 · open: 
 | 588 | PAN-4410 | M | medium | needs-refinement |  | PAN-4409 | Migrate overdeck-knowledge to OKF v0.2; set code_repo before the first migrate or sync stays a no-op. Open: who pushes direct commits. |
 | 589 | PAN-2978 | S | medium | ok |  | PAN-2976, PAN-2977 | Opt-in per-agent install recipes for ACP CLIs from the setup UI; deliberately separated for its supply-chain trust decision. |
 | 590 | PAN-4878 | XS | low | ok |  |  | Delete dead ox curl installer in prereqs registry; PAN-4852 builds ox from the pinned fork commit, so ~/.local/bin/ox is never used. |
-| 590 | PAN-6706 | M | medium | ok |  | PAN-6657 | 'View at <ref>' on a portable link opens the file as of the linked commit, read-only from git; needs PAN-6657 first. |
+| 590 | PAN-6706 | M | medium | ok |  |  | 'View at <ref>' on a portable link opens the file as of the linked commit, read-only from git; needs PAN-6657 first. |
 | 591 | PAN-1754 | M | medium | ok |  |  | surface + edit the host claude CLI default model (~/.claude/settings.json) from the Settings page |
 | 593 | PAN-1750 | M | medium | ok |  |  | UAT assembly/conflict agent |
 | 594 | PAN-1748 | M | medium | ok |  |  | reuse uat-assembly conflict resolutions across generations (rerere or resolution replay) |
@@ -675,14 +673,14 @@ _Last sequenced: 2026-12-19T04:30:13.852529Z · model: claude-opus-5-5 · open: 
 | 642 | PAN-649 | M | medium | ok |  |  | Render Excalidraw drawings inline in Claude Code conversations |
 | 643 | PAN-637 | XS | medium | ok |  |  | Direct issue kickoff (skip planning) from dashboard UI |
 | 645 | PAN-613 | M | medium | needs-refinement |  |  | Investigate thinking effort levels for agents |
-| 650 | PAN-6707 | M | low | needs-refinement |  | PAN-6657 | Public entry point that forwards portable links to each viewer's dashboard; hosted redirect vs overdeck:// handler still undecided. |
+| 650 | PAN-6707 | M | low | needs-refinement |  |  | Public entry point that forwards portable links to each viewer's dashboard; hosted redirect vs overdeck:// handler still undecided. |
 | 651 | PAN-531 | XS | medium | ok |  |  | PAN: Windows Electron support (WSL2 required) |
 | 652 | PAN-452 | M | medium | ok |  |  | Conversation input bar |
 | 653 | PAN-450 | M | medium | ok |  |  | Adopt remaining Effect patterns |
 | 655 | PAN-5154 | L | low | needs-refinement |  |  | GitHub account, token and host per owner (work accounts, GHES). Not scheduled; needs a PRD first. |
 | 656 | PAN-1066 | M | medium | ok |  |  | Complete PAN-1048 R5: retire dispatchParallelReview body and specialists.ts module |
 | 660 | PAN-2936 | M | low | ok |  |  | Handle loop.max_steps_exceeded: detect and nudge agents to continue instead of stranding them |
-| 660 | PAN-6711 | L | medium | needs-refinement |  | PAN-6657 | Dashboard architecture-map view with impact overlay and click-through; needs an operator-reviewed mockup before its PRD. |
+| 660 | PAN-6711 | L | medium | needs-refinement |  |  | Dashboard architecture-map view with impact overlay and click-through; needs an operator-reviewed mockup before its PRD. |
 | 661 | PAN-4373 | M | medium | ok |  |  | Optional Jev relevance filter for prompt-time memory injection candidates; both prerequisites have closed |
 | 662 | PAN-2868 | M | low | ok |  |  | Desktop window opens at fixed 1400×900 |
 | 663 | PAN-2767 | M | low | ok |  |  | Expose Codex app-server conversation controls in the dashboard |
@@ -841,7 +839,6 @@ _Last sequenced: 2026-12-19T04:30:13.852529Z · model: claude-opus-5-5 · open: 
 | 906 | PAN-2423 | XS | low | stale |  |  | Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close. |
 | 909 | PAN-5467 | XL | low | needs-refinement | ✓ |  | Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close. |
 | 910 | PAN-6455 | S | low | ok |  |  | Fixed by PAN-6448's PR #6454, now merged to main; close this issue. Do not pick up as separate work. |
-| 911 | PAN-6718 | S | low | ok |  |  | Fixed by merged PR #6740 and closed by close-out; manifest still lists it open. Nothing left to pick up. |
 
 ## Rationale detail
 
@@ -1172,10 +1169,10 @@ New this run. Isolated-token and auth hardening finding from the PAN-6231 second
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-19T04:30:13.852529Z",
+  "generatedAt": "2026-12-19T05:00:56.763619Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 837,
+  "openCount": 834,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -6297,19 +6294,6 @@ New this run. Isolated-token and auth hardening finding from the PAN-6231 second
       "planning": "auto"
     },
     {
-      "issue": "PAN-6733",
-      "rank": 300,
-      "size": "S",
-      "importance": "medium",
-      "score": 44,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Expired-key banner should name the key and link to the exact setting that replaces it; CLI error from PAN-6730 should point there too.",
-      "rationale": "New in-pipeline bug, ranked just after PAN-6730 because its CLI half reuses that error message; an expired key otherwise silently disables features such as semantic search.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-2266",
       "rank": 301,
       "size": "M",
@@ -8833,19 +8817,6 @@ New this run. Isolated-token and auth hardening finding from the PAN-6231 second
       "planning": "auto"
     },
     {
-      "issue": "PAN-6657",
-      "rank": 545,
-      "size": "L",
-      "importance": "medium",
-      "score": 44,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Repo-keyed /open links so shared maps and docs open code in each viewer's own Overdeck; entry point (URL handler vs redirect) undecided.",
-      "rationale": "New enhancement with clear acceptance, but the stable public entry point is left open (URL handler or hosted redirect), so it needs a decision before planning; sits with other medium enhancements and after the worktree open bug PAN-6653.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5201",
       "rank": 546,
       "size": "XL",
@@ -9251,9 +9222,7 @@ New this run. Isolated-token and auth hardening finding from the PAN-6231 second
       "importance": "medium",
       "score": 34,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6657"
-      ],
+      "dependsOn": [],
       "why": "'View at <ref>' on a portable link opens the file as of the linked commit, read-only from git; needs PAN-6657 first.",
       "gate": "auto",
       "planning": "auto"
@@ -9732,9 +9701,7 @@ New this run. Isolated-token and auth hardening finding from the PAN-6231 second
       "importance": "low",
       "score": 28,
       "condition": "needs-refinement",
-      "dependsOn": [
-        "PAN-6657"
-      ],
+      "dependsOn": [],
       "why": "Public entry point that forwards portable links to each viewer's dashboard; hosted redirect vs overdeck:// handler still undecided.",
       "gate": "auto",
       "planning": "auto"
@@ -9818,9 +9785,7 @@ New this run. Isolated-token and auth hardening finding from the PAN-6231 second
       "importance": "medium",
       "score": 32,
       "condition": "needs-refinement",
-      "dependsOn": [
-        "PAN-6657"
-      ],
+      "dependsOn": [],
       "why": "Dashboard architecture-map view with impact overlay and click-through; needs an operator-reviewed mockup before its PRD.",
       "gate": "auto",
       "planning": "auto"
@@ -11791,19 +11756,6 @@ New this run. Isolated-token and auth hardening finding from the PAN-6231 second
       "rationale": "Kept at rank 909 and dependency on PAN-6448 cleared: PR #6454 merged to main (b382fbe8f1a) with the fix and a covering test, so this issue only needs closing.",
       "gate": "auto",
       "planning": "auto"
-    },
-    {
-      "issue": "PAN-6718",
-      "rank": 911,
-      "size": "S",
-      "importance": "low",
-      "score": 5,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Fixed by merged PR #6740 and closed by close-out; manifest still lists it open. Nothing left to pick up.",
-      "rationale": "Moved to the tail because PR #6740 merged the fix and the issue closed after the prior run.",
-      "gate": "auto",
-      "planning": "auto"
     }
   ],
   "edges": [
@@ -13094,27 +13046,6 @@ New this run. Isolated-token and auth hardening finding from the PAN-6231 second
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
-    },
-    {
-      "from": "PAN-6657",
-      "to": "PAN-6706",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6657",
-      "to": "PAN-6707",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6657",
-      "to": "PAN-6711",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.7
     },
     {
       "from": "PAN-6669",
