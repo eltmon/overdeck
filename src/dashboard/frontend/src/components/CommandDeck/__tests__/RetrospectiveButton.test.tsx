@@ -25,16 +25,10 @@ vi.mock('../../../lib/wsTransport', () => ({
   dashboardMutationJsonHeaders: (...args: unknown[]) => dashboardMutationJsonHeaders(...args),
 }));
 
-const assignMock = vi.fn();
-
 beforeEach(() => {
   toastError.mockClear();
-  assignMock.mockClear();
   dashboardMutationJsonHeaders.mockClear();
-  Object.defineProperty(window, 'location', {
-    configurable: true,
-    value: { ...window.location, assign: assignMock },
-  });
+  window.history.replaceState(null, '', '/');
 });
 
 afterEach(() => {
@@ -57,20 +51,31 @@ describe('RetrospectiveButton', () => {
       'fetch',
       vi.fn(async () => Response.json({ id: 42, name: 'conv-test-42' })),
     );
-    render(<RetrospectiveButton model="claude-opus-4-6" harness="claude-code" />);
-    fireEvent.click(screen.getByRole('button', { name: 'Pipeline retrospective' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Last 7 days' }));
+    const onStarted = vi.fn();
+    const onPopState = vi.fn();
+    window.addEventListener('popstate', onPopState);
+    try {
+      render(<RetrospectiveButton model="claude-opus-4-6" harness="claude-code" onStarted={onStarted} />);
+      const button = screen.getByRole('button', { name: 'Pipeline retrospective' });
+      fireEvent.click(button);
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Last 7 days' }));
 
-    await waitFor(() => expect(assignMock).toHaveBeenCalledWith('/conv/conv-test-42'));
-    expect(dashboardMutationJsonHeaders).toHaveBeenCalledWith();
-    expect(fetch).toHaveBeenCalledWith('/api/conversations/retrospective', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-overdeck-csrf-token': 'test-csrf',
-      },
-      body: JSON.stringify({ window: '7d', model: 'claude-opus-4-6', harness: 'claude-code' }),
-    });
+      await waitFor(() => expect(window.location.pathname).toBe('/conv/conv-test-42'));
+      expect(onPopState).toHaveBeenCalledTimes(1);
+      expect(onStarted).toHaveBeenCalledTimes(1);
+      expect((button as HTMLButtonElement).disabled).toBe(false);
+      expect(dashboardMutationJsonHeaders).toHaveBeenCalledWith();
+      expect(fetch).toHaveBeenCalledWith('/api/conversations/retrospective', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-overdeck-csrf-token': 'test-csrf',
+        },
+        body: JSON.stringify({ window: '7d', model: 'claude-opus-4-6', harness: 'claude-code' }),
+      });
+    } finally {
+      window.removeEventListener('popstate', onPopState);
+    }
   });
 
   it('toasts the server error and re-enables the button on failure', async () => {
@@ -78,13 +83,15 @@ describe('RetrospectiveButton', () => {
       'fetch',
       vi.fn(async () => Response.json({ error: 'boom' }, { status: 500 })),
     );
-    render(<RetrospectiveButton model="claude-opus-4-6" harness="claude-code" />);
+    const onStarted = vi.fn();
+    render(<RetrospectiveButton model="claude-opus-4-6" harness="claude-code" onStarted={onStarted} />);
     const button = screen.getByRole('button', { name: 'Pipeline retrospective' });
     fireEvent.click(button);
     fireEvent.click(screen.getByRole('menuitem', { name: 'Last 24 hours' }));
 
     await waitFor(() => expect(toastError).toHaveBeenCalledWith('boom'));
-    expect(assignMock).not.toHaveBeenCalled();
+    expect(window.location.pathname).toBe('/');
+    expect(onStarted).not.toHaveBeenCalled();
     expect((button as HTMLButtonElement).disabled).toBe(false);
   });
 

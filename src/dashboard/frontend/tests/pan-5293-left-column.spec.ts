@@ -130,12 +130,12 @@ test.describe('PAN-5293 left column checklist', () => {
 
     await test.step('Command Deck new conversation → New conversation creates and opens it', async () => {
       await page.getByTestId('sidebar-flywheel').click();
-      await page.getByTestId('new-conversation-button').click();
+      await page.getByTestId('left-column').getByTestId('new-conversation-button').click();
       await expect(page).toHaveURL(/\/conv\/9001/);
     });
 
     await test.step('Pickers and Retrospective → the New conversation caret menu', async () => {
-      await page.getByTestId('new-conversation-caret').click();
+      await page.getByTestId('left-column').getByTestId('new-conversation-caret').click();
       await expect(page.getByTestId('new-conversation-menu')).toBeVisible();
       await expect(page.getByTestId('new-conversation-with-options')).toBeVisible();
       await page.keyboard.press('Escape');

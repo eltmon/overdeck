@@ -6,6 +6,11 @@
  * the model, harness and effort pickers, the Retrospective button and
  * "New conversation with options…". It owns the `N` shortcut.
  *
+ * NewConversationControl is the split button itself, which Project home also
+ * renders (PAN-6736). Home can run in a detached window, so the control
+ * registers no shortcut and uses no deck navigation: its caller creates the
+ * conversation.
+ *
  * PAN-5343 H-D13: in the All projects deck it creates in the last real
  * project, and the second line starts with that project's name.
  */
@@ -32,22 +37,8 @@ export interface NewConversationButtonProps {
 }
 
 export function NewConversationButton({ selectedProject, collapsed }: NewConversationButtonProps) {
-  const [open, setOpen] = useState(false);
-  const caretRef = useRef<HTMLButtonElement>(null);
-  const anchorRef = useRef<HTMLDivElement>(null);
   const { create } = useCreateConversation(selectedProject);
-  const defaults = useNewConversationDefaults(useShallow((d) => ({
-    model: d.model, harness: d.harness, effort: d.effort, setModel: d.setModel, setHarness: d.setHarness, setEffort: d.setEffort,
-  })));
-  const allProjects = selectedProject === ALL_PROJECTS_KEY;
   const projectKey = newConversationProjectKey(selectedProject);
-  const { groups } = useAvailableModels();
-  const summary = useMemo(
-    () => newConversationSummary({ model: defaults.model, harness: defaults.harness, effort: defaults.effort, groups }),
-    [defaults.model, defaults.harness, defaults.effort, groups],
-  );
-  const title = newConversationTitle(summary);
-
   const quickCreate = useCallback(() => {
     void create(projectKey);
   }, [create, projectKey]);
@@ -57,6 +48,39 @@ export function NewConversationButton({ selectedProject, collapsed }: NewConvers
     label: 'New conversation', group: 'General', run: () => quickCreate(),
     when: () => !document.querySelector('[aria-modal="true"]'),
   }), [quickCreate]));
+
+  return (
+    <NewConversationControl
+      projectKey={projectKey}
+      allProjects={selectedProject === ALL_PROJECTS_KEY}
+      collapsed={collapsed}
+      quickCreate={quickCreate}
+    />
+  );
+}
+
+interface NewConversationControlProps {
+  projectKey?: string;
+  allProjects?: boolean;
+  collapsed?: boolean;
+  busy?: boolean;
+  quickCreate: () => void;
+}
+
+/** Project Home also runs in a standalone pane. Only the sidebar needs deck navigation and owns N. */
+export function NewConversationControl({ projectKey, allProjects, collapsed, busy, quickCreate }: NewConversationControlProps) {
+  const [open, setOpen] = useState(false);
+  const caretRef = useRef<HTMLButtonElement>(null);
+  const anchorRef = useRef<HTMLDivElement>(null);
+  const defaults = useNewConversationDefaults(useShallow((d) => ({
+    model: d.model, harness: d.harness, effort: d.effort, setModel: d.setModel, setHarness: d.setHarness, setEffort: d.setEffort,
+  })));
+  const { groups } = useAvailableModels();
+  const summary = useMemo(
+    () => newConversationSummary({ model: defaults.model, harness: defaults.harness, effort: defaults.effort, groups }),
+    [defaults.model, defaults.harness, defaults.effort, groups],
+  );
+  const title = newConversationTitle(summary);
 
   if (collapsed) {
     return (
@@ -79,6 +103,7 @@ export function NewConversationButton({ selectedProject, collapsed }: NewConvers
         type="button"
         data-testid="new-conversation-button"
         onClick={quickCreate}
+        disabled={busy}
         title={title}
         aria-label="New conversation"
         className="list-row flex min-w-0 flex-1 flex-col items-stretch gap-0.5 rounded-l-md px-2 py-1.5 text-left text-sm font-medium text-foreground"
@@ -127,6 +152,7 @@ export function NewConversationButton({ selectedProject, collapsed }: NewConvers
                 onHarnessChange={defaults.setHarness}
                 effort={defaults.effort}
                 onEffortChange={defaults.setEffort}
+                onRetrospectiveStarted={() => setOpen(false)}
               />
             </div>
             <MenuSeparator />
