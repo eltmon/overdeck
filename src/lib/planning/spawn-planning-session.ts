@@ -655,6 +655,7 @@ async function spawnClaimedPlanningSession(opts: SpawnPlanningOptions): Promise<
         workingDir: workspacePath,
         setTerminalEnv: true,
         overdeckEnv: { agentId: sessionName, issueId: issue.identifier, sessionType: 'plan' },
+        gitGuardMode: 'default',
         providerExports,
         extraEnvExports: [harnessLaunch.pathExport],
         promptFile: (hostTransportFor(effectiveHarness) !== null || behavior.launchCommandKind === 'kimi-code-tui' || effectiveHarness === 'muse') ? undefined : promptFile,

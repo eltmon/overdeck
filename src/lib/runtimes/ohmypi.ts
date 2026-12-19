@@ -29,6 +29,7 @@
 
 import { existsSync, readFileSync, readdirSync, statSync, mkdirSync, writeFileSync, unlinkSync } from 'node:fs'
 import { runtimeLaunchIsolation } from '../agent-isolation/runtime-launch.js'
+import { relaunchGitGuardMode } from '../agents/worker/git-guard-mode.js'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { promisify } from 'node:util'
@@ -368,6 +369,7 @@ export class OhmypiRuntimeSync implements AgentRuntimeSync {
       promptFile,
       resumeSessionId,
       overdeckEnv: { agentId },
+      gitGuardMode: relaunchGitGuardMode(agentId),
       setTerminalEnv: true,
       extraEnvExports: [harnessLaunch.pathExport],
       trapHup: true,

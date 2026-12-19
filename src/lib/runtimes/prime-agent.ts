@@ -10,6 +10,7 @@
  */
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { runtimeLaunchIsolation } from '../agent-isolation/runtime-launch.js';
+import { relaunchGitGuardMode } from '../agents/worker/git-guard-mode.js';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -185,6 +186,7 @@ export class PrimeAgentRuntimeSync implements AgentRuntimeSync {
       role: 'work',
       workingDir: config.workspace,
       overdeckEnv: { agentId: config.agentId },
+      gitGuardMode: relaunchGitGuardMode(config.agentId),
       extraEnvExports: [launch.pathExport],
       ...fields,
     })); // PAN-5720: a fresh 0700 temp file renamed into place; never new content under an old mode.

@@ -26,6 +26,7 @@
 
 import { exec } from 'node:child_process';
 import { runtimeLaunchIsolation } from '../agent-isolation/runtime-launch.js';
+import { relaunchGitGuardMode } from '../agents/worker/git-guard-mode.js';
 import { getManagedTmuxSocketName } from '../tmux.js';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -582,6 +583,7 @@ export class KimiCodeRuntimeSync implements AgentRuntimeSync {
       kimiCodeYolo: true,
       extraEnvExports: [pathExport],
       overdeckEnv: { agentId: config.agentId },
+      gitGuardMode: relaunchGitGuardMode(config.agentId),
       setTerminalEnv: true,
       useSupervisor,
       supervisorScriptPath,

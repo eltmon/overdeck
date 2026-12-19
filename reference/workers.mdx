@@ -200,6 +200,10 @@ Options are matched as exact tokens: git accepts unique prefixes of long
 options, so an abbreviation such as `--unset` or `--set-upstream-t=` is refused.
 Everything else is refused there, including `fetch`, which writes refs.
 
+A worker that Overdeck recovers, restarts or resumes gets the same guard
+again, from `readOnly` in its `worker.json`. If that file cannot be read, the
+worker is relaunched read-only.
+
 The shim is not a sandbox. Calling git by its absolute path (`/usr/bin/git`)
 bypasses it, so does setting `OVERDECK_PAN_GIT_OP=1` (the switch Overdeck's
 own `pan` git operations use), and it does not restrict file writes or network

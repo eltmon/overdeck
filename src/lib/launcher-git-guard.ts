@@ -588,9 +588,8 @@ function grantLabelDenyShimLines(): string[] {
  */
 export function buildGitGuardLines(agentId: string, guardRoot: string, mode: GitGuardMode = 'default', role?: Role, trailerOptOut: TrailerOptOut = []): string[] {
   const readOnly = mode === 'read-only';
-  const guardDir = join(getOverdeckHome(), 'agents', agentId, 'git-guard');
+  const guardDir = agentGuardDir(agentId);
   const guardPath = join(guardDir, 'git');
-  const pathForDoubleQuotes = guardDir.replace(/([\\"$`])/g, '\\$1');
 
   return [
     // Drop guard dirs inherited from whoever spawned us (the Flywheel
@@ -743,11 +742,34 @@ export function buildGitGuardLines(agentId: string, guardRoot: string, mode: Git
     'EOF',
     `chmod 0755 ${shellQuote(guardPath)}`,
     ...buildGhShimLines(agentId, guardDir, true, role !== 'ship', { kind: 'agent', id: agentId }),
-    `export PATH="${pathForDoubleQuotes}:$PATH"`,
+    prependPathLine(guardDir),
   ];
 }
 
-/** Launcher lines that remove every inherited `…/git-guard` dir from PATH. */
+/**
+ * PAN-6874: launcher lines that put the launcher's own guard directory first on PATH, once. The
+ * launcher runs them after its last PATH change: the harness binary's directory, which can hold
+ * the real `git` and `gh` too (Homebrew), goes first before that. Empty without agent or
+ * conversation shims. The shims keep the real binaries they resolved when they were written.
+ */
+export function guardFirstPathLines(owner: { agentId?: string; conversationId?: string }): string[] {
+  const guardDir = owner.conversationId ? conversationGuardDir(owner.conversationId) : owner.agentId ? agentGuardDir(owner.agentId) : null;
+  return guardDir ? [...dropInheritedGuardDirLines(), prependPathLine(guardDir)] : [];
+}
+
+function agentGuardDir(agentId: string): string {
+  return join(getOverdeckHome(), 'agents', agentId, 'git-guard');
+}
+
+function conversationGuardDir(conversationId: string): string {
+  return join(getOverdeckHome(), 'conversations', conversationId, 'git-guard');
+}
+
+function prependPathLine(dir: string): string {
+  return `export PATH="${dir.replace(/([\\"$`])/g, '\\$1')}:$PATH"`;
+}
+
+/** Launcher lines that remove every `…/git-guard` dir from PATH. */
 function dropInheritedGuardDirLines(): string[] {
   return [
     'IFS=\':\' read -r -a _overdeck_path_segments <<< "$PATH"',
@@ -773,9 +795,8 @@ function dropInheritedGuardDirLines(): string[] {
  * name, which its isolation cache directory is named after.
  */
 export function buildConversationShimLines(conversationId: string, denyGrantLabels: boolean, trailerOptOut: TrailerOptOut = [], cacheOwner: string = conversationId): string[] {
-  const guardDir = join(getOverdeckHome(), 'conversations', conversationId, 'git-guard');
+  const guardDir = conversationGuardDir(conversationId);
   const gitPath = join(guardDir, 'git');
-  const pathForDoubleQuotes = guardDir.replace(/([\\"$`])/g, '\\$1');
   return [
     // Drop inherited guard dirs first, so "real git"/"real gh" is never a foreign shim.
     ...dropInheritedGuardDirLines(),
@@ -802,7 +823,7 @@ export function buildConversationShimLines(conversationId: string, denyGrantLabe
     `chmod 0755 ${shellQuote(gitPath)}`,
     'fi',
     ...buildGhShimLines(conversationId, guardDir, denyGrantLabels, false, { kind: 'conversation', id: cacheOwner }),
-    `export PATH="${pathForDoubleQuotes}:$PATH"`,
+    prependPathLine(guardDir),
   ];
 }
 

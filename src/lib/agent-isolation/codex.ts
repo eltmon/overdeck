@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
-import { workerFactsPath } from '../agents/worker/ids.js';
+import { relaunchGitGuardMode } from '../agents/worker/git-guard-mode.js';
 import { GIT_COMMON_WRITABLE_ENTRIES } from './policy.js';
 
 /**
@@ -62,12 +62,7 @@ export function codexBranchPushSandbox(role: string | undefined, sandboxMode: Co
 
 /** On first launch the guard mode is known. On resume only explicit writable facts count. */
 export function workerMayCommit(agentId: string, gitGuardMode?: 'default' | 'read-only'): boolean {
-  if (gitGuardMode !== undefined) return gitGuardMode === 'default';
-  try {
-    return JSON.parse(readFileSync(workerFactsPath(agentId), 'utf8'))?.readOnly === false;
-  } catch {
-    return false;
-  }
+  return (gitGuardMode ?? relaunchGitGuardMode(agentId, 'worker')) === 'default';
 }
 
 /** Workers can commit in linked worktrees without gaining network access (PAN-6595). */

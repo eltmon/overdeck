@@ -265,7 +265,7 @@ describe('resumeAgent relaunches on the host backend (PAN-3960)', () => {
       cwd: workspace,
       argv: ['nice', '-n', '10', '--', 'bash', join(getAgentDir(agentId), 'launcher.sh')],
       tokens: { issue: 'PAN-3960', role: 'work', harness: 'claude-code', model: 'claude-sonnet-5' },
-      env: expect.objectContaining({ OVERDECK_AGENT_ID: agentId, OVERDECK_ISSUE_ID: 'PAN-3960' }),
+      env: expect.objectContaining({ OVERDECK_AGENT_ID: agentId, OVERDECK_ISSUE_ID: 'PAN-3960', GIT_SEQUENCE_EDITOR: 'false' }),
     });
     expect(selected.starts[0]!.workspace.issueId).toBe('PAN-3960');
     expect(mocks.tmuxCreateSession).not.toHaveBeenCalled();

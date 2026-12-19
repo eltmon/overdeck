@@ -522,6 +522,7 @@ async function resumeAgentWithinLifecycle(normalizedId: string, message?: string
         OVERDECK_SESSION_TYPE: agentState.role,
         OVERDECK_AGENT_STARTED_BY: startedBy,
         CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION: 'false',
+        GIT_SEQUENCE_EDITOR: 'false',
         ...providerEnv
       },
       tokens: {

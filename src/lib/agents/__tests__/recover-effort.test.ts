@@ -4,7 +4,7 @@
  * frontmatter default.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Effect } from 'effect';
@@ -65,6 +65,7 @@ import { recoverAgent } from '../recovery.js';
 import { saveAgentStateSync, getAgentDir, getAgentState } from '../agent-state.js';
 import { buildGitGuardLines } from '../../launcher-git-guard.js';
 import { resolveCommitTrailerOptOut } from '../../projects/commit-trailers.js';
+import { workerFactsPath } from '../worker/ids.js';
 
 let tempHome: string;
 let prevOverdeckHome: string | undefined;
@@ -186,5 +187,32 @@ describe('recoverAgent installs the git and gh shims (PAN-6869)', () => {
     expect(launcher).toContain(guardFor(agentId, 'ship'));
     expect(launcher).not.toContain(guardFor(agentId, 'work'));
     expect(launcher).toContain("export OVERDECK_SESSION_TYPE='ship'");
+  });
+});
+
+describe('recoverAgent keeps the git guard mode of a worker (PAN-6872)', () => {
+  it.each([
+    { readOnly: true, mode: 'read-only' },
+    { readOnly: false, mode: 'default' },
+  ] as const)('readOnly $readOnly recovers behind the $mode guard', async ({ readOnly, mode }) => {
+    const agentId = 'agent-pan-6872-worker-1';
+    mkdirSync(getAgentDir(agentId), { recursive: true });
+    writeFileSync(workerFactsPath(agentId), JSON.stringify({ readOnly }));
+    saveAgentStateSync({
+      id: agentId,
+      issueId: 'PAN-6872',
+      workspace,
+      harness: 'claude-code',
+      role: 'worker',
+      model: 'claude-opus-5-5',
+      status: 'stopped',
+      startedAt: new Date().toISOString(),
+      kickoffDelivered: true,
+    });
+
+    expect(await recoverAgent(agentId, { force: true })).toMatchObject({ action: 'respawned' });
+    expect(readLauncher(agentId)).toContain(
+      buildGitGuardLines(agentId, workspace, mode, 'worker', resolveCommitTrailerOptOut()).join('\n'),
+    );
   });
 });

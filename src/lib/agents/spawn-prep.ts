@@ -13,6 +13,7 @@ import { trackerStateToJiraTarget } from '../tracker/jira-status.js';
 import { findProjectByPath, getIssuePrefix, resolveProjectFromIssueSync } from '../projects.js';
 import { generateLauncherScript } from '../launcher-generator.js';
 import { prepareCodexOverdeckMcp, prepareAgentLaunchAccess } from '../mcp/agent-injection.js';
+import { relaunchGitGuardMode } from './worker/git-guard-mode.js';
 import { getProviderForModel, setupCredentialFileAuth, clearCredentialFileAuth } from '../providers.js';
 import type { ModelId } from '../settings.js';
 import { requireModelOverride } from '../model-validation.js';
@@ -807,6 +808,7 @@ export async function buildAgentLaunchConfig(opts: {
       // for — were the only launchers omitting it, so they ran unguarded and
       // inherited whichever guard their spawner happened to have on PATH.
       overdeckEnv: { agentId: opts.agentId },
+      gitGuardMode: relaunchGitGuardMode(opts.agentId, opts.role),
       model: behavior.launchCommandKind !== 'claude-code' || providerExports?.includes('ANTHROPIC_BASE_URL') ? model : undefined,
       extraArgs: behavior.launchCommandKind !== 'claude-code' ? undefined : `--name ${opts.agentId}`,
       appendSystemPromptFiles: await claudeSystemPromptFiles(opts.workspace, opts.harness),
@@ -850,6 +852,7 @@ export async function buildAgentLaunchConfig(opts: {
     baseCommand: await getAgentRuntimeBaseCommand(model, opts.agentId, agentDefinition, opts.harness ?? 'claude-code', opts.effort),
     // PAN-3189: see the resume branch above — same reason, fresh-spawn path.
     overdeckEnv: { agentId: opts.agentId },
+    gitGuardMode: relaunchGitGuardMode(opts.agentId, opts.role),
     sessionId: behavior.sessionIdSource === 'launcher-session-id' ? opts.sessionId : undefined,
     appendSystemPromptFiles: await claudeSystemPromptFiles(opts.workspace, opts.harness),
     extraEnvExports: opts.extraEnvExports,

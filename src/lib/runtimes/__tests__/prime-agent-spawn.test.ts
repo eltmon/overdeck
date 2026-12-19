@@ -2,7 +2,7 @@
  * PAN-3668 WI-15 (prime-runtime-adapter.ac4): the Cloister runtime launches Prime
  * through the terminal-backend launch door and never through tmux directly.
  */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -72,5 +72,29 @@ describe('PrimeAgentRuntimeSync.spawnAgent (PAN-3668 WI-15)', () => {
     expect(order).toEqual(['launch', 'ready', 'deliver']);
     expect(deliver).toHaveBeenCalledWith(agentId, 'hello prime', 'prime-agent-runtime');
     expect(tmuxCli.tmuxCreateSession).not.toHaveBeenCalled();
+  });
+
+  it('gives a relaunched worker the guard mode its worker.json records (PAN-6872)', async () => {
+    const agentId = 'agent-pan-7-worker-1';
+    vi.stubEnv('OVERDECK_HOME', home);
+    try {
+      const agentDir = join(home, 'agents', agentId);
+      mkdirSync(agentDir, { recursive: true });
+      writeFileSync(join(agentDir, 'prime-agent-session-id'), 'sid-7\n');
+      const runtime = new PrimeAgentRuntimeSync({
+        home: () => home,
+        resolveBackend: async () => ({ name: 'herdr' }) as never,
+        launchPane: vi.fn(async () => ({ backend: 'herdr', workspaceId: 'w', paneId: 'p', terminalId: 't', agentName: agentId })) as never,
+        waitReady: vi.fn(async () => undefined),
+      });
+
+      for (const readOnly of [true, false]) {
+        writeFileSync(join(agentDir, 'worker.json'), JSON.stringify({ readOnly }));
+        await runtime.spawnAgent({ agentId, workspace: join(home, 'ws'), model: 'gpt-5.4' });
+        expect(readFileSync(join(agentDir, 'launcher.sh'), 'utf8').includes('This worker is read-only')).toBe(readOnly);
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
