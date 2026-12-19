@@ -119,6 +119,25 @@ describe('switchRoot', () => {
     expect(filesPanes.map((p) => p.paneId)).toEqual([existing])
     expect(panes().some((p) => p.paneId === switching)).toBe(false)
   })
+
+  it('retargets a commit tab instead of closing it against a working-copy tab already on the edit root (PAN-6706)', () => {
+    const working = openPane('code', EDIT, 'src/a.ts')
+    const commit = usePanesStore.getState().addPane(DECK, {
+      paneType: 'code',
+      label: 'a.ts @ 0123456',
+      explorerRootId: PROJECT,
+      explorerPath: 'src/a.ts',
+      explorerRef: 'a'.repeat(40),
+    })
+
+    switchRoot(PROJECT, EDIT)
+
+    expect(panes().some((p) => p.paneId === working)).toBe(true)
+    const commitPane = panes().find((p) => p.paneId === commit)
+    expect(commitPane).toBeDefined()
+    expect(commitPane?.explorerRootId).toBe(EDIT)
+    expect(commitPane?.explorerRef).toBe('a'.repeat(40))
+  })
 })
 
 describe('ensureEditRoot', () => {

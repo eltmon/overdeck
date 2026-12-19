@@ -209,7 +209,7 @@ export const PaneBar = memo(function PaneBar({ panes, activePaneId, onSelect, on
             </span>
             {renderTabPrefix?.(pane)}
             <span className={`${styles.panetabLabel} ${pane.paneType === 'code' && pane.explorerPreview ? 'italic' : ''}`}>{pane.label}</span>
-            {pane.paneType === 'code' ? <CodeTabDirtyDot rootId={pane.explorerRootId} path={pane.explorerPath} /> : null}
+            {pane.paneType === 'code' && !pane.explorerRef ? <CodeTabDirtyDot rootId={pane.explorerRootId} path={pane.explorerPath} /> : null}
             {closable && (
               <button
                 type="button"
