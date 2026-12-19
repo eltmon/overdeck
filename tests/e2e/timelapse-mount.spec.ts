@@ -318,4 +318,46 @@ describe('timelapse mount (PAN-6668 WI-8)', { timeout: 60_000 }, () => {
     expect(await page.evaluate(() => (window as any).controller.getStats().playing)).toBe(true);
     await page.context().close();
   });
+
+  it('clears focus when appendEvents removes the focused directory and keeps it otherwise (PAN-6686 append-focus)', async () => {
+    const page = await open();
+    const result = await page.evaluate(() => {
+      const w = window as unknown as Record<string, any>;
+      const controller = w.OverdeckTimelapse.mount(document.getElementById('app'), w.fixture, { autoplay: false, debug: true });
+      const endT = controller.getStats().endT;
+      controller.seek(endT);
+
+      const alive = new Set<string>();
+      for (const e of w.fixture.events as Array<{ t: number; path: string; action: string }>) {
+        if (e.t > endT) break;
+        if (e.action === 'A') alive.add(e.path);
+        else if (e.action === 'D') alive.delete(e.path);
+      }
+      const workflowFiles = [...alive].filter((p) => p.startsWith('.github/workflows/'));
+
+      controller.focus('.github/workflows');
+      const focusedBefore = document.querySelector('.tl-player')?.getAttribute('data-camera-mode');
+      controller.appendEvents(workflowFiles.map((path) => ({ t: endT, path, action: 'D' })));
+      const modeAfterDeletingFocusedDir = document.querySelector('.tl-player')?.getAttribute('data-camera-mode');
+      controller.focus('.github/workflows');
+      const modeAfterRefocusAttempt = document.querySelector('.tl-player')?.getAttribute('data-camera-mode');
+
+      // Second case: focusing src and deleting a file outside it leaves focus mode alone.
+      controller.focus('src');
+      const srcFocusedBefore = document.querySelector('.tl-player')?.getAttribute('data-camera-mode');
+      const outsideSrc = [...alive].find((p) => !p.startsWith('src/') && !workflowFiles.includes(p));
+      if (outsideSrc) controller.appendEvents([{ t: endT, path: outsideSrc, action: 'D' }]);
+      const modeAfterUnrelatedDelete = document.querySelector('.tl-player')?.getAttribute('data-camera-mode');
+
+      return { workflowFiles, focusedBefore, modeAfterDeletingFocusedDir, modeAfterRefocusAttempt, srcFocusedBefore, modeAfterUnrelatedDelete, outsideSrc };
+    });
+    expect(result.workflowFiles.length).toBeGreaterThan(0);
+    expect(result.focusedBefore).toBe('focus');
+    expect(result.modeAfterDeletingFocusedDir).toBe('auto');
+    expect(result.modeAfterRefocusAttempt).toBe('auto');
+    expect(result.srcFocusedBefore).toBe('focus');
+    expect(result.outsideSrc).toBeTruthy();
+    expect(result.modeAfterUnrelatedDelete).toBe('focus');
+    await page.context().close();
+  });
 });

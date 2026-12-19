@@ -171,6 +171,14 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
     }
   };
 
+  /** Drops a focus whose directory no longer exists; the camera leaves focus mode. */
+  const reconcileFocus = (): void => {
+    if (state.focusPath !== null && layout.directoryIndexOf(state.focusPath) === -1) {
+      state.focusPath = null;
+      if (camera.mode === 'focus') camera.mode = 'auto';
+    }
+  };
+
   /** Applies history up to `t` incrementally (forward playback). */
   const stepTo = (t: number): void => {
     const changes = timeline.applyUntil(t);
@@ -189,10 +197,7 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
       scene.touch(path, playClockMs);
     }
     if (changes.added.length + changes.removed.length + changes.touched.length > 0) layoutAwake = true;
-    if (state.focusPath !== null && layout.directoryIndexOf(state.focusPath) === -1) {
-      state.focusPath = null;
-      if (camera.mode === 'focus') camera.mode = 'auto';
-    }
+    reconcileFocus();
     updateMonth(true);
   };
 
@@ -210,10 +215,7 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
     layoutAwake = layout.maxSpeed > 0;
     scene.recolorAll(state.colorBy);
     scene.resetRecent(t, secondsPerDay, playClockMs);
-    if (state.focusPath !== null && layout.directoryIndexOf(state.focusPath) === -1) {
-      state.focusPath = null;
-      if (camera.mode === 'focus') camera.mode = 'auto';
-    }
+    reconcileFocus();
     if (camera.mode !== 'user') camera.snap(targetBounds());
     updateMonth(false);
     resetStats();
@@ -329,6 +331,8 @@ export function mount(element: HTMLElement, input: TimelapseData | PackedTimelap
         layoutAwake = layout.maxSpeed > 0;
         scene.recolorAll(state.colorBy);
         scene.resetRecent(state.t, secondsPerDay, playClockMs);
+        reconcileFocus();
+        syncAttributes();
       }
       if (timeline.endT > oldEnd && endedByPlay) {
         state.playing = true;
