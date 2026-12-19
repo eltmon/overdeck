@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6658",
   "created": "2026-12-19T00:05:23.316Z",
-  "updated": "2026-12-19T00:40:32.509Z",
+  "updated": "2026-12-19T00:41:21.338Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -116,6 +116,11 @@
     "source-plan.ac4": {
       "status": "completed",
       "doneAt": "2026-12-19T00:40:32.508Z"
+    },
+    "source-issue": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6658",
+      "claimedAt": "2026-12-19T00:41:21.338Z"
     }
   }
 }
