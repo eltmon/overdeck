@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6669",
   "created": "2026-12-18T22:56:58.874Z",
-  "updated": "2026-12-19T01:19:49.353Z",
+  "updated": "2026-12-19T01:31:22.296Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -308,9 +308,10 @@
       "doneAt": "2026-12-19T01:19:49.353Z"
     },
     "live-client": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6669",
-      "claimedAt": "2026-12-19T01:19:08.902Z"
+      "claimedAt": "2026-12-19T01:19:08.902Z",
+      "doneAt": "2026-12-19T01:31:22.295Z"
     },
     "workspace-button.ac1": {
       "status": "completed",
@@ -319,6 +320,22 @@
     "workspace-button.ac2": {
       "status": "completed",
       "doneAt": "2026-12-19T01:19:49.353Z"
+    },
+    "live-client.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:31:22.295Z"
+    },
+    "live-client.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:31:22.295Z"
+    },
+    "live-client.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:31:22.295Z"
+    },
+    "live-client.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:31:22.295Z"
     }
   }
 }
