@@ -6,8 +6,13 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { locateRepoLink, parseRepoForm, type RepoLinkDeps } from '../ui-open-repo.js';
+import { writeFile } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { checkLinkRef, locateRepoLink, parseRepoForm, type RepoLinkDeps } from '../ui-open-repo.js';
+import { makeFixtureRepo, type FixtureRepo } from '../explorer/__tests__/fixture-repo.js';
 
+const execFileAsync = promisify(execFile);
 const KEY = 'github.com/acme/widget';
 let base: string;
 
@@ -141,5 +146,52 @@ describe('parseRepoForm', () => {
     expect(parseRepoForm({ repo: KEY, path: '../x' })).toEqual({ ok: false, field: 'path' });
     expect(parseRepoForm({ repo: KEY, path: 3 })).toEqual({ ok: false, field: 'path' });
     expect(parseRepoForm({ repo: KEY, ref: '-x' })).toEqual({ ok: false, field: 'ref' });
+  });
+});
+
+describe('checkLinkRef', () => {
+  const fixtures: FixtureRepo[] = [];
+  afterEach(async () => {
+    while (fixtures.length > 0) await fixtures.pop()?.cleanup();
+  });
+
+  async function fixture(files: Record<string, string>): Promise<FixtureRepo & { sha: () => Promise<string> }> {
+    const repo = await makeFixtureRepo(files);
+    fixtures.push(repo);
+    return { ...repo, sha: async () => (await repo.git('rev-parse', 'HEAD')).trim() };
+  }
+
+  it('gives no notice at the same commit', async () => {
+    const repo = await fixture({ 'a.ts': 'x\n' });
+    expect(await checkLinkRef(repo.dir, 'a.ts', await repo.sha())).toBeNull();
+  });
+
+  it('reports changed when the file differs from the linked commit', async () => {
+    const repo = await fixture({ 'a.ts': 'x\n' });
+    const linked = await repo.sha();
+    await writeFile(join(repo.dir, 'a.ts'), 'y\n');
+    await repo.git('commit', '-q', '-am', 'change');
+    expect(await checkLinkRef(repo.dir, 'a.ts', linked)).toEqual({ linkRef: linked, localCommit: await repo.sha(), state: 'changed' });
+  });
+
+  it('reports missing for a commit this checkout does not have', async () => {
+    const repo = await fixture({ 'a.ts': 'x\n' });
+    const unknown = 'deadbeef'.repeat(5);
+    expect(await checkLinkRef(repo.dir, 'a.ts', unknown)).toEqual({ linkRef: unknown, localCommit: await repo.sha(), state: 'missing' });
+  });
+
+  it('gives no notice when HEAD moved on but the file is unchanged', async () => {
+    const repo = await fixture({ 'a.ts': 'x\n', 'b.ts': 'b\n' });
+    const linked = await repo.sha();
+    await writeFile(join(repo.dir, 'b.ts'), 'c\n');
+    await repo.git('commit', '-q', '-am', 'other file');
+    expect(await checkLinkRef(repo.dir, 'a.ts', linked)).toBeNull();
+  });
+
+  it('gives no notice when HEAD is unborn', async () => {
+    const empty = realpathSync(mkdtempSync(join(tmpdir(), 'ui-open-unborn-')));
+    fixtures.push({ dir: empty, git: async () => '', cleanup: async () => rmSync(empty, { recursive: true, force: true }) });
+    await execFileAsync('git', ['init', '-q', '-b', 'main'], { cwd: empty });
+    expect(await checkLinkRef(empty, 'a.ts', 'main')).toBeNull();
   });
 });

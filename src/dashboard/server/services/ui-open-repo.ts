@@ -11,16 +11,27 @@
  * The link comes from a page someone else wrote, so `parseRepoForm` validates
  * every field before any git call, and a path whose real location leaves the
  * checkout (a symlink pointing out) does not count as inside it. Only
- * `git remote get-url`, `git rev-parse`, `realpath` and a listing of
- * `<project>/workspaces` run here.
+ * `git remote get-url`, `git rev-parse`, `git diff --quiet`, `realpath` and a
+ * listing of `<project>/workspaces` run here.
+ *
+ * `checkLinkRef` compares the link's `ref` with the checkout: it reports a
+ * notice only when the commit is missing here or the file or folder differs
+ * between that commit and the work tree, not merely because HEAD moved on.
  */
 import { readdir, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { isSafeLinkRef, isSafeRepoRelativePath, normalizeRepoKey, repoKeysEqual } from '@overdeck/contracts';
+import {
+  isSafeLinkRef,
+  isSafeRepoRelativePath,
+  normalizeRepoKey,
+  repoKeysEqual,
+  type UiOpenRefNotice,
+} from '@overdeck/contracts';
 
 import { readRepoIdentity } from '../../../lib/code-links.js';
 import { listProjectsAsync } from '../../../lib/projects.js';
+import { runGit } from './explorer/git-exec.js';
 
 export interface RepoLinkCheckout {
   projectKey: string;
@@ -144,4 +155,22 @@ export async function locateRepoLink(
     }
   }
   return { kind: 'not-in-checkout', projectKey: first.projectKey };
+}
+
+/** The notice for a link's `ref` in checkout `dir`, or null when the file or folder at `path` matches it. */
+export async function checkLinkRef(
+  dir: string,
+  path: string,
+  ref: string,
+  run: typeof runGit = runGit,
+): Promise<UiOpenRefNotice | null> {
+  const head = await run(dir, ['rev-parse', '--verify', '--quiet', 'HEAD']);
+  if (head.code !== 0) return null;
+  const localCommit = head.stdout.toString('utf8').trim();
+  const target = await run(dir, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
+  if (target.code !== 0) return { linkRef: ref, localCommit, state: 'missing' };
+  const targetCommit = target.stdout.toString('utf8').trim();
+  if (targetCommit === localCommit) return null;
+  const diff = await run(dir, ['diff', '--quiet', '--no-ext-diff', '--no-textconv', targetCommit, '--', path || '.']);
+  return diff.code === 1 ? { linkRef: ref, localCommit, state: 'changed' } : null;
 }

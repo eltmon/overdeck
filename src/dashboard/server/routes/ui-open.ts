@@ -24,7 +24,7 @@ import { listProjectsAsync } from '../../../lib/projects.js';
 import { listWorkspaces } from '../../../lib/workspaces/resolver.js';
 import { jsonResponse } from '../http-helpers.js';
 import { resolveExplorerRoot } from '../services/explorer/roots.js';
-import { locateRepoLink, parseRepoForm, type RepoLinkCheckout } from '../services/ui-open-repo.js';
+import { checkLinkRef, locateRepoLink, parseRepoForm, type RepoLinkCheckout } from '../services/ui-open-repo.js';
 import { publishUiCommand } from '../services/ui-commands.js';
 import { rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 
@@ -36,6 +36,7 @@ export interface UiOpenDeps {
   resolveRoot: (rootId: string) => Promise<{ absPath: string; projectKey: string }>;
   publish: (cmd: UiCommand) => number;
   locateRepoLink: (repo: string, path: string) => Promise<Awaited<ReturnType<typeof locateRepoLink>>>;
+  checkLinkRef: (dir: string, path: string, ref: string) => Promise<Awaited<ReturnType<typeof checkLinkRef>>>;
 }
 
 const defaultDeps: UiOpenDeps = {
@@ -49,6 +50,7 @@ const defaultDeps: UiOpenDeps = {
   resolveRoot: (rootId) => resolveExplorerRoot(rootId),
   publish: publishUiCommand,
   locateRepoLink: (repo, path) => locateRepoLink(repo, path),
+  checkLinkRef: (dir, path, ref) => checkLinkRef(dir, path, ref),
 };
 
 function isPositiveInteger(value: unknown): value is number {
@@ -143,6 +145,10 @@ export async function handleUiOpen(
 
   // Decks are keyed by the project's name, root ids by its registered key (PAN-5398).
   const registered = projectRows.find((p) => p.key === root.projectKey);
+  const refNotice =
+    repoLink?.ref !== undefined
+      ? await deps.checkLinkRef(repoLink.checkout.dir, repoLink.path, repoLink.ref).catch(() => null)
+      : null;
   const resolution: UiOpenResolution = {
     projectKey: root.projectKey,
     deckKey: registered ? projectDeckKey(registered) : root.projectKey,
@@ -151,6 +157,7 @@ export async function handleUiOpen(
     kind,
     ...(line !== undefined ? { line } : {}),
     ...(column !== undefined ? { column } : {}),
+    ...(refNotice ? { refNotice } : {}),
   };
   const delivered = dryRun ? 0 : deps.publish({ id: randomUUID(), type: 'open-path', resolution });
   return jsonResponse({ ...resolution, delivered });
