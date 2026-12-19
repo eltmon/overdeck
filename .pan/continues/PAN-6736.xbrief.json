@@ -1,0 +1,62 @@
+{
+  "version": "1",
+  "issueId": "PAN-6736",
+  "created": "2026-12-19T00:40:36.939Z",
+  "updated": "2026-12-19T13:55:41.396Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-19T00:40Z] verification-gate → FAILED — seq 1",
+      "timestamp": "2026-12-19T00:40:36.941Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-19T01:13Z] verification-gate → FAILED — seq 2",
+      "timestamp": "2026-12-19T01:13:29.234Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-19T01:43Z] verification-gate → FAILED — seq 3",
+      "timestamp": "2026-12-19T01:43:59.900Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-19T13:55Z] verification-gate → FAILED — seq 4",
+      "timestamp": "2026-12-19T13:55:41.396Z"
+    }
+  ],
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-19T00:40:36Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-6736 (attempt 1/3):\n\nFailed check: test-skip\n\nVerification FAILED at test-skip (36ms).\n\nFull gate output: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6736/.overdeck/verification/2026-12-19T00-40-14-625Z-9d5e2900.json\n\n## REQUIRED: Fix the failing check, push, and request a new review\n\n1. Read the complete gate output at `/home/eltmon/Projects/overdeck/workspaces/feature-pan-6736/.overdeck/verification/2026-12-19T00-40-14-625Z-9d5e2900.json` carefully\n2. Fix the code causing the failure\n3. Run the failing check locally to verify it passes\n4. Commit every change\n5. Invoke the /rebase-and-submit skill for PAN-6736 — this is an atomic task. Because verification already ran once (a PR exists), the skill will push your branch and run `pan review request PAN-6736 -m \"Fixed test-skip\"` for you. NEVER curl `/api/review/...` or any dashboard endpoint — `pan review request` is the only supported re-entry point.\n\n`pan review request` returns as soon as the request is accepted. When it exits 0 you are done: end your turn and wait. Do not poll `pan show`, files, or terminals — Overdeck will message you when verification passes or fails and when reviewers request changes. If it exits non-zero, reconcile the failure and try again."
+    },
+    {
+      "seq": 2,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-19T01:13:29Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-6736 (attempt 1/3):\n\nFailed check: typecheck\n\nVerification FAILED at typecheck (487320ms).\n\nFull gate output: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6736/.overdeck/verification/2026-12-19T01-02-35-988Z-142de5a5.json\n\n## REQUIRED: Fix the failing check, push, and request a new review\n\n1. Read the complete gate output at `/home/eltmon/Projects/overdeck/workspaces/feature-pan-6736/.overdeck/verification/2026-12-19T01-02-35-988Z-142de5a5.json` carefully\n2. Fix the code causing the failure\n3. Run the failing check locally to verify it passes\n4. Commit every change\n5. Invoke the /rebase-and-submit skill for PAN-6736 — this is an atomic task. Because verification already ran once (a PR exists), the skill will push your branch and run `pan review request PAN-6736 -m \"Fixed typecheck\"` for you. NEVER curl `/api/review/...` or any dashboard endpoint — `pan review request` is the only supported re-entry point.\n\n`pan review request` returns as soon as the request is accepted. When it exits 0 you are done: end your turn and wait. Do not poll `pan show`, files, or terminals — Overdeck will message you when verification passes or fails and when reviewers request changes. If it exits non-zero, reconcile the failure and try again."
+    },
+    {
+      "seq": 3,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-19T01:43:59Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-6736 (attempt 2/3):\n\nFailed check: incomplete-plan-items\n\nChecklist completion check FAILED — 0 incomplete item(s) remain:\n\n  The required xBRIEF checklist is missing or unreadable; return the issue to planning before completion.\n\nGive every listed id its own `Item: <id>` body line on a pushed commit, then close them all in one call: `pan task done PAN-6736 `. Then resubmit the review request."
+    },
+    {
+      "seq": 4,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-19T13:55:41Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-6736 (attempt 1/3):\n\nFailed check: incomplete-plan-items\n\nChecklist completion check FAILED — 0 incomplete item(s) remain:\n\n  The required xBRIEF checklist is missing or unreadable; return the issue to planning before completion.\n\nGive every listed id its own `Item: <id>` body line on a pushed commit, then close them all in one call: `pan task done PAN-6736 `. Then resubmit the review request."
+    }
+  ]
+}

@@ -1,0 +1,298 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-19T14:01:55Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6736: Use the sidebar New conversation control on Project home",
+    "updated": "2026-12-19T14:04:48.825Z"
+  },
+  "plan": {
+    "id": "pan-6736",
+    "title": "Use the sidebar New conversation control on Project home",
+    "status": "proposed",
+    "uid": "bfbb1d32-80f9-4e2b-97e8-b129ad8b8de9",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-19T14:01:55Z",
+    "updated": "2026-12-19T14:04:48.825Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6736",
+        "label": "PAN-6736",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/6737",
+        "label": "PR #6737",
+        "type": "pull_request"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "project-home",
+      "conversations"
+    ],
+    "narratives": {
+      "Problem": "Project home offered its own Claude Code and Codex menu, so it did not show the model or effort a new conversation would use and lacked the sidebar's options. The branch already replaces it with the sidebar's control, but that control brings the Retrospective button into a detached Home, where it navigates the detached window away. The user docs still describe the old menu and there is no changelog entry.",
+      "Proposal": "Keep the landed NewConversationControl split. Verify it and document it, make the Retrospective button navigate with openPath so a detached Home forwards it to the dashboard, and correct the docs and changelog.",
+      "NonGoals": "- Do not sync the new-conversation defaults live between browser windows\n- Do not register N in a detached window or hide its keycap there\n- Do not change the issue cockpit's agent launcher, launcherOrdering.ts or AgentIcon.tsx\n- Do not replace other window.location.assign calls, such as the one in HomeComposer.tsx\n- Do not rebuild or restructure the control that commits ac90f9b7457 and 23505e8c267 landed\n- Do not correct unrelated lines of the Project home docs"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Plan the remaining work on top of the landed commits instead of planning the feature from scratch.",
+        "rationale": "PR #6737 already implements the request and CI was green on 23505e8c267; the gate failed only because no xBRIEF existed."
+      },
+      {
+        "summary": "Fix the Retrospective button's navigation in this issue.",
+        "rationale": "The issue requires support for a detached Home window. This branch is what first puts the button in one, and there its location.assign replaces the window."
+      },
+      {
+        "summary": "Use openPath rather than a new pane-window message or a detached-window check.",
+        "rationale": "The existing path forwarder already turns pushState into open-path, so one code path serves both windows."
+      },
+      {
+        "summary": "Keep the new-conversation defaults per window.",
+        "rationale": "Each window creates with exactly what it shows. Live sync between windows was not requested and the store was per window before this issue."
+      },
+      {
+        "summary": "Keep the N keycap on Home, including a detached Home.",
+        "rationale": "The issue asks to reuse the sidebar control, and Home showed the same keycap before this change."
+      }
+    ],
+    "items": [
+      {
+        "id": "shared-control",
+        "title": "Verify the landed shared New conversation control and document its split",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T14:01:55Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6736",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/frame/NewConversationButton.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/frame/__tests__/NewConversationButton.test.tsx src/components/Stage/HomePane/HomeActions.test.tsx src/components/Stage/ProjectHome.test.tsx src/components/Stage/paneWindows/__tests__/PaneWindowDeckBody.test.tsx src/components/frame/deck/__tests__/newConversationDefaults.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "All five named test files pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "The control itself is already on the branch in commits ac90f9b7457 and 23505e8c267: do not rebuild it. Run the five named test files and fix the cause of any failure. Then replace the first paragraph of the header comment in NewConversationButton.tsx with the text in PRD WI-1 step 2, so it describes both NewConversationButton (owns N) and NewConversationControl (rendered by Project home, no shortcut, no deck navigation). Commit that change with the Item: shared-control and Item: shared-control.acN body lines, because the landed commits carry none."
+        },
+        "items": [
+          {
+            "id": "shared-control.ac1",
+            "title": "Project home renders the shared summary line and caret pickers, and its menu contains no Claude Code or Codex item (HomeActions.test.tsx)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-control.ac2",
+            "title": "When both controls are on screen, pressing N creates one conversation through the sidebar and never calls Home's handler (NewConversationButton.test.tsx)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-control.ac3",
+            "title": "A click on New conversation in a detached Home sends exactly one created-conversation message to the dashboard (PaneWindowDeckBody.test.tsx)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-control.ac4",
+            "title": "When the deck is No project, Home's quick create sends an undefined project key even after a project was visited (ProjectHome.test.tsx)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-control.ac5",
+            "title": "The NewConversationButton.tsx header comment records that NewConversationButton owns N and that Project home renders NewConversationControl without a shortcut or deck navigation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "retrospective-navigation",
+        "title": "Open a retrospective through the dashboard instead of replacing a detached Home window",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T14:01:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6736",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/RetrospectiveButton.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/NewConversationPickers.tsx",
+            "src/dashboard/frontend/src/components/frame/NewConversationButton.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/RetrospectiveButton.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/PaneWindowDeckBody.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/CommandDeck/__tests__/RetrospectiveButton.test.tsx src/components/Stage/paneWindows/__tests__/PaneWindowDeckBody.test.tsx src/components/frame/__tests__/NewConversationButton.test.tsx src/components/Stage/HomePane/HomeActions.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "All four named test files pass, including the new detached-Home retrospective test",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "In RetrospectiveButton.tsx replace window.location.assign with openPath from components/home/advanced/homeLinks.ts, call setPending(false) and the new optional onStarted prop before navigating, and leave the failure branches unchanged. Pass the callback through NewConversationPickers as onRetrospectiveStarted, and have NewConversationControl close its menu with it. Do not add useQueryClient or a detached-window check (PRD D-1, D-2). Rewrite the RetrospectiveButton navigation assertions and add the detached-Home test with the assertions in PRD WI-2 steps 5 and 6; the fetch setup in step 6 is a checkpoint with a stated fallback."
+        },
+        "items": [
+          {
+            "id": "retrospective-navigation.ac1",
+            "title": "When a retrospective starts in a detached Home, the window sends one open-path message for /conv/<name> and its own path stays /popout/pane",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "retrospective-navigation.ac2",
+            "title": "When a retrospective starts in the dashboard, the path becomes /conv/<name> through pushState and one popstate event, and window.location.assign is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "retrospective-navigation.ac3",
+            "title": "When the retrospective request succeeds, the caret menu closes and the Retrospective button is enabled again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "retrospective-navigation.ac4",
+            "title": "When the retrospective request fails, a toast shows the server's error, the path does not change and onStarted is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Describe the shared New conversation control in the docs and changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T14:01:55Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6736",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/mission-control.mdx",
+            "features/conversations.mdx",
+            "configuration/effort.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6736.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Apply the six exact text changes in PRD WI-3: replace the New conversation bullet in features/mission-control.mdx, correct the two passages in features/conversations.mdx and the one in configuration/effort.mdx that place the caret menu only in the left column, extend the New conversation item of the left-column list in docs/DASHBOARD-ARCHITECTURE.md, and create changelog.d/pan-6736.md with the given Improved entry. Never edit changelog.mdx."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "The New conversation bullet in features/mission-control.mdx contains the shared model, harness and effort pickers and contains no Claude Code or Codex caret item",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "features/conversations.mdx (two passages) and configuration/effort.mdx (one passage) each contains both locations of the caret menu: the left column and Project home",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "The left-column New conversation item in docs/DASHBOARD-ARCHITECTURE.md records that Project home renders NewConversationControl and why it has no shortcut or deck navigation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "changelog.d/pan-6736.md contains one Improved bullet that links issue 6736, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "shared-control",
+        "to": "retrospective-navigation",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-19-PAN-6736-use-the-sidebar-new-conversation-control-on-project-home.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
