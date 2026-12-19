@@ -147,9 +147,25 @@ per request — a stdio server serves one caller for its whole life.
   repository, so a replaced `.git` file is never read. The file is mounted read-only, but in a polyrepo workspace
   the agent can rename its repository directory and create a new `.git` beside the moved mount (probed with
   bubblewrap, 2026-12-18). A workspace repository that is not a worktree of the registered checkout is refused
-  before any git runs. Residual ([#6702](https://github.com/eltmon/overdeck/issues/6702)): `pan sync-main` and
-  `pan done`'s preflight, artifact commit and PR steps still run git through the workspace's `.git` file, and
-  host git that writes a repository's `config` while an isolated agent runs is not yet audited.
+  before any git runs.
+- **`pan sync-main` and the rest of `pan done` (PAN-6702).** `trustedGitEnv` (`src/lib/git/trusted-git-env.ts`)
+  returns `process.env` plus `GIT_DIR` (from `trustedGitDir`) and `GIT_WORK_TREE`, so the `GIT_CONFIG_*` guard
+  still applies; `workspaceRootGitEnv` and `resolveTrustedWorkspaceRepoRoots` find the registered checkout per
+  repository root and throw, naming the root, when the project is not registered or the root is not a worktree
+  of it (no fallback to discovery). `syncMainAcrossWorkspaceRepos` resolves it per root and every git process
+  on the sync path takes it: `runSyncGitCommand`'s `env`, `probeGitOperationHeads`, `ensureSyncGitQuiescent`,
+  `cleanupStaleLocks` (`gitDir`; a linked worktree's own git dir is skipped, as before), the mount-point exclude
+  lookup (`readExcludeBlock`), and `withDeftInstallLifted`. Given an env, the lift writes no config: it
+  overrides `core.hooksPath` through one `GIT_CONFIG_*` entry (the value the repository has without its
+  worktree config) and hands that env to the operation. `pan done` resolves the roots once, refuses before any
+  git runs (`--force` does not skip it), and passes them to `runPreflightChecks` (status, the test-gate and
+  contract-gate diffs), `commitPendingIssueArtifacts`/`recordTestWaiver` (when the plan home is a root) and
+  `openOrUpdatePullRequests` (git, and `gh`/`glab` through `CreateReviewArtifactInput.env`). A polyrepo
+  workspace's own wrapper repository keeps plain git: its `.git` is the sandbox's mount point, and the agent
+  cannot rename the workspace directory. Residual: the review, merge and verification routes still run git in
+  workspace repositories ([#6735](https://github.com/eltmon/overdeck/issues/6735)), and host git that writes a
+  repository's `config` while an isolated agent runs (workspace setup, `git branch -D`, `push -u`, Deft) can still
+  detach the sandbox's read-only mount of it ([#6734](https://github.com/eltmon/overdeck/issues/6734)).
 - **Token fence.** `isolatedAgentFence` (`src/dashboard/server/isolated-agent-fence.ts`) runs beside
   `linkActorFence` in the remote request gate and the `/ws/terminal` upgrade. While isolation is on, an
   isolated-role token (or an agent token with no role) is refused on `/ws/terminal` and `/ws/forward`, on
