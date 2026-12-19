@@ -5036,6 +5036,55 @@ Tests: `src/lib/arch-map/__tests__/request.test.ts`, `open-targets.test.ts`,
 `src/dashboard/server/__tests__/arch-maps-route.test.ts` (including parity with `pan map impact`
 over a two-repo git fixture) and `isolated-agent-fence.test.ts`.
 
+## Architecture map tab (PAN-6725)
+
+The Command Deck draws architecture maps in an `'arch-map'` deck pane. It reads only the three
+routes above; there is no server code of its own. Files are in
+`src/dashboard/frontend/src/components/arch-map/`:
+
+| File | Role |
+| --- | --- |
+| `archMapPaneSpec.ts` | The one pane spec every entry point opens. |
+| `ArchMapPaneSlot.tsx` | Lazy entry from `Stage/renderPane.tsx`; reactflow loads with the first tab. |
+| `ArchMapPane.tsx` | The tab body: list, show and impact queries, empty and error states, the default-name rewrite. |
+| `ArchMapCanvas.tsx`, `archMapLayout.ts`, `archMap.css` | reactflow canvas; the pure region-and-column layout from the mockup; the state colours. |
+| `ArchMapToolbar.tsx` | Map picker, input chips, Add issue, Changed since presets, legend. |
+| `ArchMapBoxPanel.tsx`, `changeMeta.ts`, `ArchMapStateBadge.tsx` | Click-through side panel; source grouping and meta lines; state badges. |
+| `ArchMapBelow.tsx` | Unmapped list, warnings, computed line. |
+| `ArchitectureHomeCard.tsx` | The project Home Architecture card. |
+| `ArchMapMenuItem.tsx` | "Show on architecture map" in the conversation header menu. |
+| `useDeckProjectKey.ts` | The registered project key of a deck, for the issue tab's Architecture map quick tool. |
+| `ArchMapLinkHost.tsx` | The `/architecture-map` view link host, mounted in `App.tsx`. |
+| `archMapApi.ts` | Plain `fetch` of the routes through the contracts path builders. |
+
+**Pane fields.** `archMapProjectKey` (the registered key the routes take, which can differ from
+the deck key), `archMapName` (`null` is the project's default map) and `archMapInputs`
+(`ImpactInputs`). `addPane` treats two `'arch-map'` panes as one tab when the project key and
+map name (`undefined` read as `null`) match. An opener whose spec carries `archMapInputs` replaces
+the open tab's inputs; a spec without them only focuses. The default map is always stored as
+`null`: the Home card and the picker store it that way, and the tab rewrites a stored name equal
+to `defaultMap` once the list answers.
+
+**One codec.** `@overdeck/contracts` `arch-map.ts` holds the route paths, the impact query
+(`archMapImpactSearch`), `archMapViewUrl` and `parseArchMapViewSearch`. `pan map impact` builds
+`viewUrl` with them, the tab fetches with them and the link host parses with them, so a link opens
+exactly the inputs the CLI computed.
+
+**View link.** `/architecture-map?project=<key>&map=&issue=&plan=&range=&repo=&since=`.
+`ArchMapLinkHost` acts once on load at that path, like `OpenPathHost` does for `/open`: it parses
+the query, looks the project up in `/api/registered-projects`, opens or focuses the deck tab, then
+`history.replaceState` to `/command-deck/<deckKey>`. No route or server change was needed: the
+router sends unknown paths to Home and the server's SPA fallback serves `index.html`.
+
+**Fetch policy.** Each query uses `retry: false` and `refetchOnWindowFocus: false`, with no polling.
+Keys: `['arch-maps', projectKey]` and `['arch-map', projectKey, name]` (60 s stale time), and
+`['arch-map-impact', projectKey, name, query]` (30 s), enabled only when the inputs are not
+empty. The view renders `boxes[].state` and `counts` as the route gives them; it never re-derives
+them from the changes. Lists render at most 200 rows, then "and <n> more".
+
+**Not poppable.** `'arch-map'` is in neither `POPPABLE_PANE_TYPES` nor `RESTORABLE_PANE_TYPES`.
+The Home card still works from a popped-out Home window, because it opens through `api.openPane`.
+
 ## Customer feedback proposals (PAN-6522)
 
 An opted-in project (`feedback.enabled: true`) collects operator-selected customer feedback, groups
