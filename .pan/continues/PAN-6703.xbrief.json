@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6703",
   "created": "2026-12-19T00:30:55.580Z",
-  "updated": "2026-12-19T01:18:11.001Z",
+  "updated": "2026-12-19T01:21:15.731Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -150,9 +150,22 @@
       "doneAt": "2026-12-19T01:18:05.841Z"
     },
     "project-switcher-review-entry": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6703",
-      "claimedAt": "2026-12-19T01:18:11.001Z"
+      "claimedAt": "2026-12-19T01:18:11.001Z",
+      "doneAt": "2026-12-19T01:21:15.730Z"
+    },
+    "project-switcher-review-entry.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:21:15.730Z"
+    },
+    "project-switcher-review-entry.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:21:15.730Z"
+    },
+    "project-switcher-review-entry.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T01:21:15.730Z"
     }
   }
 }
