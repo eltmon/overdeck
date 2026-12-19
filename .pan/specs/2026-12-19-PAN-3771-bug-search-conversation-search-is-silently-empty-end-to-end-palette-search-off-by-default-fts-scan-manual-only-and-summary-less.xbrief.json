@@ -1,0 +1,678 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-19T00:21:25Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-3771: bug(search): conversation search is silently empty end-to-end — palette search off by default, FTS scan manual-only and summary-less",
+    "updated": "2026-12-19T00:25:38.715Z"
+  },
+  "plan": {
+    "id": "pan-3771",
+    "title": "bug(search): conversation search is silently empty end-to-end — palette search off by default, FTS scan manual-only and summary-less",
+    "status": "proposed",
+    "uid": "28011005-5519-44c2-b1aa-6d3e20a752fb",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-19T00:21:25Z",
+    "updated": "2026-12-19T00:25:38.715Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/3771",
+        "label": "PAN-3771",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-3771.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "conversation-search",
+      "cli",
+      "mcp",
+      "palette",
+      "bug"
+    ],
+    "narratives": {
+      "Problem": "pan conversations search <word> prints 'No sessions found.' for every query, even common words. The CLI searches only the session catalog (discovered_sessions/sessions_fts), whose FTS corpus is empty because no session is enriched and titles and transcript text are not FTS columns. The healthy transcript chunk index (606k chunks) that the palette and MCP use is never consulted. Every empty result reads the same whatever the cause, raw queries like PAN-3771 are FTS5 syntax errors that are silently swallowed, and MCP search_conversations returns a bare [] with no reason.",
+      "Proposal": "Route a bare-query pan conversations search through the dashboard's GET /api/palette/search (the transcript index), keep the catalog path for filter flags, --similar, --semantic and a new --summaries flag, and fall back to it with a stderr notice when the dashboard is unreachable or refuses. The palette route adds a conversationIndex state on zero-hit searches; one pure lib function turns it into a reason sentence that the CLI and MCP both print. The catalog path quotes query terms for FTS5 and explains its own empty results with enriched/embedded counts. Docs, skill, MCP table and changelog describe the new behavior. Full detail: .pan/drafts/PAN-3771.md.",
+      "NonGoals": "- Transcript BM25 without an OpenAI key (getHandle returns null when the provider is disabled; only the message changes)\n- Indexing non-Claude transcripts (PAN-2649) or pruning deleted sessions (PAN-2981)\n- Adding title, first-prompt or transcript columns to sessions_fts, or any overdeck.db schema change\n- Applying catalog filters (--workspace, --since, ...) to transcript hits\n- Linked-machine (fleet) results in the CLI\n- Unfencing /api/palette/search for isolated agents, adding route scopes, or making /api/settings/conversation-search/status readable by agent tokens\n- Changing this machine's legacy .panopticon conversationSearch.dbPath\n- The chokidar 'Interrupted system call' watcher noise\n- Changing pan conversations list output or the --semantic crash with no embedding key\n- Running enrichment automatically\n- Re-doing Layers 1 and 2 (default-on, health banner, periodic rescan), which shipped 2026-08-24"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The CLI reuses the transcript chunk index through GET /api/palette/search instead of indexing transcript text or titles into sessions_fts.",
+        "rationale": "The chunk index is already populated and kept fresh; the latest issue comment names this as the first fix direction; a sessions_fts schema change would duplicate the corpus and require a 39k-row rebuild."
+      },
+      {
+        "summary": "A query with any catalog filter flag, --similar, --semantic or --summaries stays on the catalog (summary) path.",
+        "rationale": "Palette hits lack catalog columns and are capped at 50 conversations, so post-filtering would silently drop matches."
+      },
+      {
+        "summary": "Add a --summaries flag to force the catalog path for a bare query.",
+        "rationale": "Keeps summary keyword search reachable for operators who enrich sessions."
+      },
+      {
+        "summary": "The empty-result reason travels in the palette response as conversationIndex, only on zero conversation hits.",
+        "rationale": "The status route needs admin scope (no route-scopes row), so agent tokens cannot read it; zero-hit-only keeps per-keystroke cost unchanged."
+      },
+      {
+        "summary": "MCP search_conversations keeps its JSON array as content block 1 and adds the reason as block 2 on zero hits.",
+        "rationale": "Existing consumers parse block 1; changing the result to an object would break them."
+      },
+      {
+        "summary": "The catalog path quotes each query word for FTS5 (same rule as buildMatchQuery), dropping raw FTS5 operator support.",
+        "rationale": "PAN-3771-style ids are FTS5 syntax errors that were swallowed as empty results; the operators were undocumented and the palette already quotes."
+      },
+      {
+        "summary": "On an unreachable or refusing dashboard, the CLI notes it on stderr and falls back to the catalog path.",
+        "rationale": "The command stays useful offline and never fails silently."
+      },
+      {
+        "summary": "Empty results with --format json print [] on stdout (reason on stderr); --format ids prints the reason on stderr only.",
+        "rationale": "Keeps machine-readable stdout parseable; today json mode printed non-JSON text."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "Eight small vertical items across lib, route, MCP, CLI and docs; all serve one user-visible fix (search finds transcripts and explains empty results) and share one new 30-line lib module.",
+      "canonicalFilename": "2026-12-19-PAN-3771-bug-search-conversation-search-is-silently-empty-end-to-end-palette-search-off-by-default-fts-scan-manual-only-and-summary-less.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "index-state",
+        "title": "Add ConversationIndexState type and empty-result sentence builder",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-19T00:21:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-3771",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "palette-index-state",
+            "mcp-empty-reason",
+            "cli-transcript-module",
+            "cli-transcript-wiring"
+          ],
+          "files_scope": [
+            "src/lib/conversation-search/index-state.ts",
+            "src/lib/conversation-search/__tests__/index-state.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/conversation-search/__tests__/index-state.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "index-state.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/lib/conversation-search/index-state.ts exporting ConversationIndexState, ConversationSearchStatusLike, toConversationIndexState, isConversationIndexState and describeEmptyConversationSearch exactly as PRD WI-1 specifies (six first-match-wins sentence rules; recentFailure only when lastErrorAt is newer than lastSuccessAt). Pure module: no I/O imports. Add index-state.test.ts with one case per rule, the ordering case and both type-guard outcomes."
+        },
+        "items": [
+          {
+            "id": "index-state.ac1",
+            "title": "Given a state with enabled=false, describeEmptyConversationSearch returns a sentence containing 'Transcript search is off (conversationSearch.enabled is false'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "index-state.ac2",
+            "title": "Given enabled and available with chunkCount 606337 and indexedFileCount 14568, it returns 'No conversations matched \"<q>\" in 606,337 indexed transcript chunks from 14,568 transcripts.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "index-state.ac3",
+            "title": "toConversationIndexState returns recentFailure equal to health.lastErrorReason when lastErrorAt is newer than lastSuccessAt, and null when the success is newer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "index-state.ac4",
+            "title": "isConversationIndexState returns false for null, a string and an object missing chunkCount, and true for a full state",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "palette-index-state",
+        "title": "Palette search returns conversationIndex on zero conversation hits",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-19T00:21:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-3771",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/routes/palette.ts",
+            "src/dashboard/server/routes/__tests__/palette-index-state.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/palette-index-state.test.ts src/dashboard/server/routes/__tests__/palette.test.ts src/dashboard/server/routes/__tests__/palette-abort.test.ts src/dashboard/server/routes/__tests__/palette-project-key.test.ts src/dashboard/server/__tests__/fleet-search.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "all five palette/fleet test files pass",
+            "lint:changed exits 0 (palette.ts stays under the file-size guard)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1",
+            "NFR-2",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "In runPaletteSearch (src/dashboard/server/routes/palette.ts) add readConversationIndexState() (try getConversationSearchStatus() from ../services/conversation-search-status.js, map with toConversationIndexState, return null and console.warn on error) and include conversationIndex in the response only when conversations is empty, per PRD WI-2 before/after. emptyPaletteSearch() is unchanged. New test file mocks conversation-search-status and conversation-search-service. Checkpoint: if an existing palette/fleet test breaks because the real status now runs, add a vi.mock of conversation-search-status returning {enabled:false} to that test file; never change the route to suit a test."
+        },
+        "items": [
+          {
+            "id": "palette-index-state.ac1",
+            "title": "Given no chunk hits and no title matches with status {enabled:false}, runPaletteSearch returns conversations [] and conversationIndex.enabled === false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "palette-index-state.ac2",
+            "title": "Given one title match, runPaletteSearch returns no conversationIndex key and the status function is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "palette-index-state.ac3",
+            "title": "Given getConversationSearchStatus rejects, runPaletteSearch resolves without a conversationIndex key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mcp-empty-reason",
+        "title": "MCP search_conversations adds a reason block on zero hits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T00:21:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-3771",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/mcp/tools-read.ts",
+            "tests/unit/lib/mcp/tools-read.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/tools-read.test.ts tests/unit/lib/mcp/tool-annotations.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "tools-read.test.ts and tool-annotations.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "In searchConversations.run (src/lib/mcp/tools-read.ts) keep jsonResult(hits.map(projectSearchHit)) when hits exist; when local plus fleet hits are empty, return content block 1 '[]' and block 2 describeEmptyConversationSearch(query, localBody.conversationIndex if isConversationIndexState else null), per PRD WI-3. Add the three tests from WI-3."
+        },
+        "items": [
+          {
+            "id": "mcp-empty-reason.ac1",
+            "title": "Given the palette returns conversations [] with a conversationIndex of 10 chunks from 2 transcripts and the fleet returns no machines, the tool result's block 1 parses to [] and block 2 contains 'in 10 indexed transcript chunks from 2 transcripts'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mcp-empty-reason.ac2",
+            "title": "Given the palette returns conversations [] without conversationIndex, block 2 equals 'No conversations matched \"<query>\".'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mcp-empty-reason.ac3",
+            "title": "Given at least one hit, the tool returns exactly one content block whose JSON equals the projected hits (existing tests unchanged)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-transcript-module",
+        "title": "CLI transcript-search client, formatters and no-results printer (unwired)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-19T00:21:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-3771",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/cli/commands/conversations/transcript-search.ts",
+            "src/cli/commands/conversations/transcript-format.ts",
+            "src/cli/commands/conversations/no-results.ts",
+            "src/cli/commands/conversations/__tests__/transcript-search.test.ts",
+            "src/cli/commands/conversations/__tests__/transcript-format.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/conversations/__tests__/transcript-search.test.ts src/cli/commands/conversations/__tests__/transcript-format.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "transcript-search.test.ts and transcript-format.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Create transcript-search.ts (runTranscriptSearch with injectable call/now; window = min(50, offset+limit); unreachable -> unavailable mentioning pan up; non-2xx -> unavailable with HTTP status; parse conversations, conversationSemantic, conversationIndex), transcript-format.ts (formatTranscriptTable/Brief/Ids, excerptLine, semanticNote) and no-results.ts (printNoResults stream rules), all per PRD WI-4. Tests inject a fake call; they never reach a real dashboard (one runs on :3011 on the dev host)."
+        },
+        "items": [
+          {
+            "id": "cli-transcript-module.ac1",
+            "title": "runTranscriptSearch('lexerra wiki', {limit:20, offset:0}) sends GET /api/palette/search?q=lexerra%20wiki&limit=20 through the injected call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-transcript-module.ac2",
+            "title": "Given offset 5 and limit 10 and 15 returned hits, runTranscriptSearch requests limit=15 and returns hits 6 to 15",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-transcript-module.ac3",
+            "title": "Given an unreachable dashboard the outcome is unavailable with a reason containing 'pan up'; given HTTP 403 the reason contains 'HTTP 403'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-transcript-module.ac4",
+            "title": "formatTranscriptTable prints a row containing the hit's conversationId, title and matchTier and a footer containing 'Mode: transcript'; semanticNote returns 'keyword and title matches only' for state off",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-transcript-module.ac5",
+            "title": "printNoResults('json', [reason]) logs '[]' to stdout and writes the reason to stderr; printNoResults('table', [reason]) logs the reason to stdout",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-transcript-wiring",
+        "title": "Wire transcript path into pan conversations search and add --summaries",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-19T00:21:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-3771",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/cli/commands/conversations/search.ts",
+            "src/cli/commands/conversations/index.ts",
+            "src/cli/commands/conversations/__tests__/search.test.ts",
+            "packages/contracts/src/composer-commands.generated.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/conversations/__tests__/search.test.ts",
+            "node scripts/generate-slash-commands.mjs --from-source",
+            "bash scripts/lint-slash-commands.sh",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "search.test.ts passes",
+            "lint-slash-commands.sh reports no drift",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-8",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-5: change the search command description, add --summaries in index.ts; in search.ts add exported wantsTranscriptSearch(query, opts) implementing decision D2 exactly (tag/tool/file count only when non-empty), add an overrides parameter with injectable transcriptSearch, print transcript hits by format, print describeEmptyConversationSearch via printNoResults on zero hits, and on unavailable write 'Transcript search is unavailable: <reason>. Searching session summaries instead.' to stderr then run the unchanged summary path. Regenerate and commit composer-commands.generated.ts. Add search.test.ts cases (a)-(f)."
+        },
+        "items": [
+          {
+            "id": "cli-transcript-wiring.ac1",
+            "title": "searchAction('lexerra', {}, {transcriptSearch}) calls the injected transcriptSearch and prints the hit's conversationId",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-transcript-wiring.ac2",
+            "title": "searchAction routes {summaries:true} and {workspace:'/x'} to the summary path without calling transcriptSearch, and routes {tag: []} to transcriptSearch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-transcript-wiring.ac3",
+            "title": "Given an unavailable outcome, searchAction writes 'Transcript search is unavailable' to stderr and then runs the summary path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-transcript-wiring.ac4",
+            "title": "Given an ok outcome with zero hits and format json, searchAction prints exactly '[]' on stdout",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-transcript-wiring.ac5",
+            "title": "composer-commands.generated.ts contains the new search description and a --summaries option, and lint-slash-commands.sh exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "summary-fts-quoting",
+        "title": "Quote catalog FTS query terms so ids like PAN-3771 match",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T00:21:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-3771",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/conversations/search.ts",
+            "src/lib/conversations/__tests__/search.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/conversations/__tests__/search.test.ts src/lib/conversations/__tests__/integration.test.ts src/dashboard/server/routes/__tests__/discovered-sessions.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the three test files pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-6: add exported toSessionFtsQuery(q) in src/lib/conversations/search.ts (quote each [\\p{L}\\p{N}_-]+ token, join with spaces); in searchSessions compute ftsQuery, return an empty fts/fts+filter result when a query has no words, and pass ftsQuery instead of query.q! to searchFtsSessions/countFtsSessions in strategies 2 and 4. Write it locally; do not import src/lib/memory/search.ts."
+        },
+        "items": [
+          {
+            "id": "summary-fts-quoting.ac1",
+            "title": "Given an enriched session whose summary contains 'fix PAN-3771 search', searchSessions({q:'PAN-3771'}) returns that session",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "summary-fts-quoting.ac2",
+            "title": "searchSessions({q:'!!!'}) resolves to sessions [] and total 0 without throwing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "summary-fts-quoting.ac3",
+            "title": "toSessionFtsQuery('cache \"x\" PAN-1') returns '\"cache\" \"x\" \"PAN-1\"'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "summary-empty-states",
+        "title": "Catalog path explains empty results with enriched/embedded counts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T00:21:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-3771",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/conversations/search.ts",
+            "src/cli/commands/conversations/search.ts",
+            "src/cli/commands/conversations/__tests__/search.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/conversations/__tests__/search.test.ts src/lib/conversations/__tests__/search.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "both search test files pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-7: export describeSearchScope(filter) from src/lib/conversations/search.ts; in the CLI replace the bare 'No sessions found.' block with printNoResults(format, summaryEmptyLines(...)) producing the filter / fts / semantic messages in the PRD, adding the 'with no filter flags' hint only when the transcript path was not attempted. Keep 'No sessions found.' as the first line of the filter-mode message."
+        },
+        "items": [
+          {
+            "id": "summary-empty-states.ac1",
+            "title": "Given two unenriched sessions, searchAction('cache', {summaries:true}) prints 'None of the 2 sessions in scope has a summary' and 'with no filter flags'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "summary-empty-states.ac2",
+            "title": "Given an empty catalog, searchAction(undefined, {}) prints 'No sessions found.' and 'The session catalog is empty'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "summary-empty-states.ac3",
+            "title": "Given one seeded session, searchAction(undefined, {format:'json', workspace:'/nope'}) prints exactly '[]' on stdout",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "summary-empty-states.ac4",
+            "title": "Given no session embeddings, searchAction(undefined, {similar:'1'}) prints '0 of <total> sessions have a session embedding'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document transcript-backed CLI search, --summaries and MCP empty reason",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T00:21:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-3771",
+          "requiresInspection": false,
+          "files_scope": [
+            "features/conversations.mdx",
+            "cli/conversation-commands.mdx",
+            "sync-sources/skills/pan-conversations/SKILL.md",
+            "configuration/mcp.mdx",
+            "changelog.d/pan-3771.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n \"separate catalog instead\" features/conversations.mdx || true",
+            "grep -n -- \"--summaries\" cli/conversation-commands.mdx sync-sources/skills/pan-conversations/SKILL.md features/conversations.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "first grep prints nothing",
+            "second grep prints at least one line per file"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-8: rewrite the 'Search your conversations' intro and 'Search from the command line' in features/conversations.mdx (bare query = transcript index via dashboard, max 50, this machine; filters/--summaries/--semantic/--similar = catalog needing scan+enrich(+embed); dashboard-down fallback; empty results say why; --summaries in the options table); update cli/conversation-commands.mdx lines 17 and 27 plus a --summaries row and the json-[] sentence; update the pan-conversations SKILL.md synopsis and search note; change configuration/mcp.mdx line 35 search_conversations row; add changelog.d/pan-3771.md with one #### Fixed bullet linking #3771."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "features/conversations.mdx no longer contains 'separate catalog instead' and states that pan conv search with a bare query searches transcript text and titles through the running dashboard, returning at most 50 conversations",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "cli/conversation-commands.mdx, features/conversations.mdx and sync-sources/skills/pan-conversations/SKILL.md each contains the --summaries option",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "configuration/mcp.mdx's search_conversations row contains the sentence that a second text block explains a no-match result",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "changelog.d/pan-3771.md exists with a '#### Fixed' heading and a bullet linking https://github.com/eltmon/overdeck/issues/3771, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "index-state",
+        "to": "palette-index-state",
+        "type": "blocks"
+      },
+      {
+        "from": "index-state",
+        "to": "mcp-empty-reason",
+        "type": "blocks"
+      },
+      {
+        "from": "index-state",
+        "to": "cli-transcript-module",
+        "type": "blocks"
+      },
+      {
+        "from": "cli-transcript-module",
+        "to": "cli-transcript-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "cli-transcript-wiring",
+        "to": "summary-empty-states",
+        "type": "blocks"
+      },
+      {
+        "from": "summary-fts-quoting",
+        "to": "summary-empty-states",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
