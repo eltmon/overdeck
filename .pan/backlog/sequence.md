@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-19T20:13:10.000Z · model: claude-opus-5-5 · open: 787_
+_Last sequenced: 2026-12-19T20:29:38.835Z · model: claude-opus-5-5 · open: 787_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -86,8 +86,8 @@ _Last sequenced: 2026-12-19T20:13:10.000Z · model: claude-opus-5-5 · open: 787
 | 30 | PAN-6288 | M | high | ok |  |  | Grouped low-severity hardening: side-effecting GET, usage fan-out as operator, guard path normalising, viewer cookie SameSite. |
 | 30 | PAN-6303 | S | high | ok |  |  | Order-book read tools pass ?project=, so an agent can read any project's order books; scope to the caller or document it. |
 | 30 | PAN-6333 | XS | medium | ok |  |  | Pin that the sign-in confirm endpoint rejects a request with no Origin header; behavior is correct today, only the test is missing. |
-| 30 | PAN-6847 | S | high | ok |  | PAN-6845 | git merge/rebase with submodules can run an agent-written upload-pack command on the host. PR #6851 closes it; don't start separately. |
-| 30 | PAN-6850 | L | high | ok |  |  | Five gaps: swarm merges, git status, a late .git, workspace migrate and partial clones still let an agent's git config run on the host. |
+| 30 | PAN-6847 | S | high | ok |  |  | Fix merged in #6851 (GIT_NO_LAZY_FETCH in trustedGitEnv), but the issue is still open. Verify on main, then close; no new work. |
+| 30 | PAN-6850 | L | high | ok |  |  | Six gaps left after #6851: swarm merges, git status, late .git, migrate, partial clones, and lane reap deleting a nested repo's history. |
 | 32 | PAN-3050 | S | high | ok |  |  | Reaper's full-stack tier never fires for any project: it JSON-parses Docker's label string, so compose project is always undefined. |
 | 32 | PAN-3566 | XS | critical | ok |  |  | Test-role launcher execs claude with no user prompt, so the role boots an idle REPL — the deterministic producer of zombie test agents. |
 | 32 | PAN-5537 | M | high | ok |  |  | Nothing emits review.approved, so the test role and browser UAT never run after review approval; re-emit it or retire the step. |
@@ -1122,7 +1122,7 @@ New PAN-6231 follow-up with a substrate label. The body rates it low risk (seque
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-19T20:13:10.000Z",
+  "generatedAt": "2026-12-19T20:29:38.835Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 787,
@@ -2189,11 +2189,9 @@ New PAN-6231 follow-up with a substrate label. The body rates it low risk (seque
       "importance": "high",
       "score": 55,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6845"
-      ],
-      "why": "git merge/rebase with submodules can run an agent-written upload-pack command on the host. PR #6851 closes it; don't start separately.",
-      "rationale": "Rank held beside PAN-6845 because PR #6851 closes both issues; it now depends on PAN-6845 so nobody starts a duplicate fix while that PR is in review.",
+      "dependsOn": [],
+      "why": "Fix merged in #6851 (GIT_NO_LAZY_FETCH in trustedGitEnv), but the issue is still open. Verify on main, then close; no new work.",
+      "rationale": "PR #6851 merged on 2026-12-19 and names this issue as closed, so its dependency on PAN-6845 is removed; rank held because only verification and closing remain.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2205,8 +2203,8 @@ New PAN-6231 follow-up with a substrate label. The body rates it low risk (seque
       "score": 56,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Five gaps: swarm merges, git status, a late .git, workspace migrate and partial clones still let an agent's git config run on the host.",
-      "rationale": "Rank held: a new comment from the #6851 review adds two gaps (pan workspace migrate, and a check-before-merge race in partial clones), which raises the size to L, but isolation is still off by default and full clones are not affected by the race.",
+      "why": "Six gaps left after #6851: swarm merges, git status, late .git, migrate, partial clones, and lane reap deleting a nested repo's history.",
+      "rationale": "Rank held: PR #6851 merged, so the code this builds on is on main, and a new comment adds a sixth gap (pan lane reap can delete a repository made inside a tracked directory), but that gap is non-blocking lost history and isolation is still off by default.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12294,13 +12292,6 @@ New PAN-6231 follow-up with a substrate label. The body rates it low risk (seque
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
-    },
-    {
-      "from": "PAN-6845",
-      "to": "PAN-6847",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
     },
     {
       "from": "PAN-6845",
