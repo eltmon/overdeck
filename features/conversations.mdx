@@ -295,6 +295,16 @@ Overdeck types into a Claude Code session, not when the message arrives.
 The effort button next to it reads `Thinking: <level>`, for example
 `Thinking: high`. Hover it to see where the level came from.
 
+When the composer is narrow, its controls collapse in this order so every
+value stays readable instead of being cut off: the usage readout drops its
+`5h N% wk M%` text and keeps only its gauge icon (hover it, or click it, for
+the numbers); the model button shows the short model name (for example
+`Opus 5.5`) instead of the full label; the Thinking and Send buttons show an
+icon with just the value (for example a brain icon and `high`); and in a very
+narrow composer, Thinking and Send leave the row for a **…** button that opens
+them in a small panel. Every control's tooltip always names its full label and
+current value, however narrow the composer gets.
+
 On a conversation that has started, the model button cannot change the model.
 Click it to see why: the model is fixed once a conversation starts, so hand
 off to a new conversation (⋯ → **Hand off to new conversation**) to use
