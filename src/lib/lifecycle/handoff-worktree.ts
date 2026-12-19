@@ -16,6 +16,7 @@ import { access, realpath, stat } from 'node:fs/promises';
 import { sep } from 'node:path';
 import { promisify } from 'node:util';
 
+import { gitEnvForFolder } from '../git/folder-git.js';
 import { getOverdeckDatabase } from '../overdeck/infra.js';
 import type { LegacyConversation } from '../overdeck/conversations.js';
 import { pidsWithCwdUnder } from '../process-cwd.js';
@@ -58,7 +59,8 @@ async function pidsInUseUnder(dir: string): Promise<string[]> {
 }
 
 async function defaultGit(args: string[], cwd: string): Promise<string> {
-  const { stdout } = await execFileAsync('git', args, { cwd, timeout: 60_000 });
+  const env = await gitEnvForFolder(cwd); // PAN-6850: never through the folder's own .git
+  const { stdout } = await execFileAsync('git', args, { cwd, timeout: 60_000, ...(env ? { env } : {}) });
   return stdout;
 }
 

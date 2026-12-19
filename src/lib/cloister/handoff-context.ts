@@ -13,7 +13,7 @@ import { formatUsd } from '@overdeck/contracts';
 import type { TokenUsage, RuntimeName } from '../runtimes/types.js';
 import type { XBriefDifficulty } from '../xbrief/types.js';
 import type { AgentState } from '../agents.js';
-import { assertNotPlantedRepository } from '../git/planted-repository.js';
+import { gitEnvForFolder } from '../git/folder-git.js';
 import { renderPrompt } from './prompts.js';
 import type { ContinueState } from '../xbrief/continue-state.js';
 import { getProjectConfigFromWorkspacePath, resolveProjectForIssue } from '../overdeck/issue-projects.js';
@@ -141,11 +141,12 @@ async function captureFiles(
  */
 async function captureGitState(context: HandoffContext, workspace: string): Promise<void> {
   try {
-    await assertNotPlantedRepository(workspace);
+    const env = await gitEnvForFolder(workspace);
     // Get current branch
     const { stdout: branch } = await execAsync('git branch --show-current', {
       cwd: workspace,
       encoding: 'utf-8',
+      ...(env ? { env } : {}),
     });
     context.gitBranch = branch.trim();
 
@@ -153,6 +154,7 @@ async function captureGitState(context: HandoffContext, workspace: string): Prom
     const { stdout: status } = await execAsync('git status --porcelain --ignore-submodules=dirty', {
       cwd: workspace,
       encoding: 'utf-8',
+      ...(env ? { env } : {}),
     });
     context.uncommittedFiles = status
       .split('\n')
@@ -163,6 +165,7 @@ async function captureGitState(context: HandoffContext, workspace: string): Prom
     const { stdout: lastCommit } = await execAsync('git log -1 --oneline', {
       cwd: workspace,
       encoding: 'utf-8',
+      ...(env ? { env } : {}),
     });
     context.lastCommit = lastCommit.trim();
   } catch (error) {

@@ -17,13 +17,15 @@ import { execFile } from 'node:child_process'
 import { realpath } from 'node:fs/promises'
 import { resolve, sep } from 'node:path'
 import type { ReviewReposResponse } from '@overdeck/contracts'
+import { gitEnvForFolder } from '../git/folder-git.js'
 import { listProjectsAsync } from '../projects.js'
 import { validateRefShape } from './compare.js'
 
 /** Run git with an argument array in `cwd` and resolve with stdout. */
-export function runGit(cwd: string, args: string[], maxBuffer = 10 * 1024 * 1024): Promise<string> {
+export async function runGit(cwd: string, args: string[], maxBuffer = 10 * 1024 * 1024): Promise<string> {
+  const env = await gitEnvForFolder(cwd)
   return new Promise((resolvePromise, reject) => {
-    execFile('git', args, { cwd, encoding: 'utf-8', maxBuffer }, (error, stdout) => {
+    execFile('git', args, { cwd, ...(env ? { env } : {}), encoding: 'utf-8', maxBuffer }, (error, stdout) => {
       if (error) reject(error)
       else resolvePromise(stdout)
     })

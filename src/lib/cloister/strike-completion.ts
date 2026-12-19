@@ -16,14 +16,17 @@
  * branch after the PR merged fails that check, so its branch survives.
  */
 
-import { exec } from 'child_process';
+import { exec, execFile } from 'node:child_process';
 import { existsSync } from 'fs';
 import { promisify } from 'util';
 import { Effect } from 'effect';
+import { initializedSubmodules, NESTED_LIST_MAX_BUFFER } from '../git/nested-repositories.js';
+import { gitEnvForFolder } from '../git/folder-git.js';
 import { emitActivityEntry } from '../activity-logger.js';
 import { deleteLocalBranch } from '../git/branch-delete.js';
 
 const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 
 const DEFAULT_BASE_REF = 'origin/main';
 
@@ -228,9 +231,13 @@ async function runFinishStrike(
   if (worktreePath) {
     let dirty = '';
     let statusUnknown = false;
+    let submodules: string[] = [];
     try {
-      const { stdout } = await execAsync('git status --porcelain --untracked-files=no --ignore-submodules=dirty', { ...opts, cwd: worktreePath });
+      const env = await gitEnvForFolder(worktreePath); // PAN-6850: never through the folder's own .git
+      const { stdout } = await execAsync('git status --porcelain --untracked-files=no --ignore-submodules=dirty', { ...opts, cwd: worktreePath, ...(env ? { env } : {}) });
       dirty = stdout.trim();
+      submodules = await initializedSubmodules(worktreePath, async (args) =>
+        (await execFileAsync('git', [...args], { cwd: worktreePath, encoding: 'utf-8', maxBuffer: NESTED_LIST_MAX_BUFFER, ...(env ? { env } : {}) })).stdout);
     } catch (err) {
       // A vanished directory is handled by prune below; any other status failure
       // (index lock, permissions) means we cannot prove the tree is clean.
@@ -243,6 +250,8 @@ async function runFinishStrike(
       // Never force-remove a worktree whose cleanliness is unknown.
     } else if (dirty) {
       notes.push(`kept ${worktreePath}: it has uncommitted changes to tracked files`);
+    } else if (submodules.length > 0) {
+      notes.push(`kept ${worktreePath}: it has initialized submodules (${submodules.join(', ')}), and Overdeck does not look for uncommitted work in them`);
     } else {
       try {
         await execAsync(`git worktree remove --force ${shellQuote(worktreePath)}`, opts);

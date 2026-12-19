@@ -14,8 +14,8 @@
  * `git stash`, no shell pipes); intermediate output goes to temp files.
  *
  * Imports only Node built-ins, sibling vault modules (NFR-1) and the two checks every host
- * `git add -A` shares: the nested-repository listing (PAN-6845) and the planted-repository
- * refusal (PAN-6850).
+ * `git add -A` shares: the nested-repository listing (PAN-6845) and the environment
+ * that pins git to the recorded worktree (PAN-6850).
  */
 import { execFile } from 'node:child_process';
 import { copyFile, mkdtemp, readFile, rm, stat } from 'node:fs/promises';
@@ -23,7 +23,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { NESTED_LIST_MAX_BUFFER, nestedRepositoryExcludes } from '../git/nested-repositories.js';
-import { assertNotPlantedRepository } from '../git/planted-repository.js';
+import { gitEnvForFolder } from '../git/folder-git.js';
 import { encodeWipParts, type Settlement, type WipSnapshotRef } from './format.js';
 import type { VaultSubkeys } from './identity.js';
 import { scanWipPatch, type WipSecretHit } from './secrets.js';
@@ -69,7 +69,7 @@ function firstLine(text: string): string {
 
 /**
  * Run git in `cwd` (D-10) and return stdout. The environment drops inherited
- * repository overrides, never takes optional locks or prompts, and carries a
+ * repository overrides, is pinned to the recorded worktree (`gitEnvForFolder`, PAN-6850), never takes optional locks or prompts, and carries a
  * fixed author/committer so a machine without `user.name` can still build the
  * WIP commit. Failure throws WipGitError with the first stderr line.
  */
@@ -78,9 +78,10 @@ export async function runWipGit(
   args: string[],
   options: { env?: NodeJS.ProcessEnv; maxBuffer?: number } = {},
 ): Promise<string> {
+  const pinned = await gitEnvForFolder(cwd);
   const env: NodeJS.ProcessEnv = { ...process.env };
   for (const name of INHERITED_GIT_VARS) delete env[name];
-  Object.assign(env, {
+  Object.assign(env, pinned, {
     GIT_OPTIONAL_LOCKS: '0',
     GIT_TERMINAL_PROMPT: '0',
     GIT_AUTHOR_NAME: WIP_IDENTITY,
@@ -165,13 +166,12 @@ export interface WipCommit {
  * work tree, git is unavailable, or HEAD is unborn ("no-git"). The temporary
  * index is a copy of the user's, so tracked-but-ignored files stay tracked;
  * the user's index file is never written. PAN-6845: a nested repository is never
- * entered, because `git add` would run the filters its own config names. PAN-6850: throws when an
- * agent may have made the repository `cwd` is in.
+ * entered, because `git add` would run the filters its own config names. PAN-6850: also null
+ * where host git is refused.
  */
 export async function buildWipCommit(cwd: string, vaultId = 'snapshot'): Promise<WipCommit | null> {
   const inside = await tryWipGit(cwd, ['rev-parse', '--is-inside-work-tree']);
   if (inside === null || inside.trim() !== 'true') return null;
-  await assertNotPlantedRepository(cwd);
   const base = (await tryWipGit(cwd, ['rev-parse', '--verify', '--quiet', 'HEAD']))?.trim() ?? '';
   if (base.length === 0) return null;
   const root = (await runWipGit(cwd, ['rev-parse', '--show-toplevel'])).trim();

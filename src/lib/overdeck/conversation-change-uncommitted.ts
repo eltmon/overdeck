@@ -25,6 +25,7 @@ import { promisify } from 'node:util';
 
 import type { UncommittedFile } from '@overdeck/contracts';
 
+import { gitEnvForFolder } from '../git/folder-git.js';
 import { turnIdAt } from './conversation-change-commits.js';
 import { editEntryPath, hasEditText } from './conversation-change-edit-entry.js';
 import { readRepoState, type RepoState } from './conversation-change-repo-state.js';
@@ -35,7 +36,9 @@ const execFileAsync = promisify(execFile);
 const MAX_UNTRACKED_BYTES = 2 * 1024 * 1024;
 
 async function git(repoRoot: string, args: string[]): Promise<string> {
+  const env = await gitEnvForFolder(repoRoot);
   const { stdout } = await execFileAsync('git', ['-C', repoRoot, '-c', 'core.quotePath=false', ...args], {
+    ...(env ? { env } : {}),
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
   });

@@ -302,8 +302,10 @@ repository. `pan lane reap --park` refuses a lane that holds one, because a patc
 `pan lane reap` refuses a lane with a repository made inside a tracked folder, because its commits would be deleted.
 `pan workspace migrate` leaves nested repositories out of its checkpoint and then keeps the local workspace.
 
-If an agent makes a git repository in a subfolder of its workspace, Overdeck does not run git in it: that folder gets
-no snapshots, and its diffs and status are not shown. Work in the workspace's own repository is not affected.
+Snapshots, diffs and status reads find a worktree's repository from your registered checkout, never from the `.git` in
+the agent's folder. If an agent makes a git repository in a subfolder of its workspace, Overdeck does not run git in it:
+that folder gets no snapshots, and its diffs and status are not shown. The same goes for the top folder of a polyrepo
+workspace, which is no worktree of a registered checkout; each repository inside it works as usual.
 
 When the branch and the target both moved a submodule, `pan sync-main` and `pan done` do not fetch the submodule's
 missing commits. They report a conflict on the submodule, and the agent fetches inside it and resolves the conflict.

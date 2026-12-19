@@ -1,34 +1,46 @@
 /**
- * PAN-6850: whether git, run in a folder, could use a repository made inside a worktree an agent can write.
+ * PAN-6850: how host git may run in a folder that an agent may be able to write, when the caller knows only
+ * the folder (conversation snapshots, vault captures, diffs, status reads).
  *
- * The sandbox write-denies `<folder>/.git` only when it exists at launch (`findRepoRoots`,
- * `agent-isolation/policy-input.ts`), and denying a missing one breaks git in the sandbox. An agent can
- * therefore make a repository in a subfolder of its worktree. Host git run there reads that repository's
- * config: `git add` and `git status` run its `filter.<x>.clean`, and `git diff` its `diff.<x>.textconv`.
- * Code that knows only a folder (conversation snapshots, vault captures, diffs) asks here first.
+ * An agent can rewrite the `.git` of some worktrees (`<workspace>/.swarm/worker-N/.git`: the sandbox
+ * write-denies only the `.git` of the workspace and of its direct children, and only one that exists at
+ * launch). Git that opens that `.git` reads a config of the agent's: `git add` and `git status` run its
+ * `filter.<x>.clean`, `git diff` and `git blame` its `diff.<x>.textconv`. Checking the pointer first does not
+ * help, because any difference between the check and git lets a repository through.
  *
- * The check fails closed. It does not work out which repository git would use, because a parser that
- * disagrees with git on one layout lets that layout through. It walks up from the folder, as git does, and
- * the first folder git might stop at must be one Overdeck knows: a registered checkout, a worktree a
- * registered checkout records (those records are write-denied), or a workspace folder, which Overdeck makes
- * a repository before any launch. Git might stop at a folder with any `.git` entry, readable or not, and at
- * one that is itself a git dir (a bare repository, whose `core.worktree` can name the folder).
+ * So the folder's `.git` is never read. The registered checkouts say which worktrees exist
+ * (`<git dir>/worktrees/<name>/gitdir`), and git runs with `GIT_DIR` and `GIT_WORK_TREE` set to that record,
+ * the way `trustedGitEnv` does it. Nothing in the folder can change which repository git uses.
  *
- * Any other such folder is refused when it lies in a workspace folder or in a linked worktree of a
- * registered checkout. One elsewhere (a project nobody registered, a clone inside a primary checkout) is
- * left alone: no agent's sandbox can write there.
+ * Not every harness's sandbox keeps an agent from adding a record, or from writing the `config.worktree` of
+ * its own (Codex cannot deny a path inside a writable folder). That file is the only config a record adds,
+ * so a record is used only while it holds nothing but the settings Overdeck and `git sparse-checkout` write
+ * (`SAFE_SETTINGS`), and only when no second record names the same folder. Hooks and fsmonitor are off in
+ * the pinned environment.
+ *
+ * - `recorded`: the folder is in a registered checkout or in a worktree one records. Git runs pinned.
+ * - `refused`: the folder is in a workspace folder, or in a linked worktree, and no record covers it: a
+ *   repository nested in the worktree, or a workspace folder that is no worktree (a polyrepo wrapper).
+ * - `own`: no agent's folder (a project nobody registered, a clone inside a primary checkout). There is no
+ *   record to pin to and no sandbox that can write there, so git finds the repository itself.
  *
  * Reads files only; spawns no git. It reads `projects.yaml` itself, because `projects.ts` imports Effect and
  * the vault modules, which use this, must not (NFR-7).
  */
-import { lstat, readFile, realpath, stat } from 'node:fs/promises';
+import { lstat, readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 
 import { parse as parseYaml } from 'yaml';
 
+import { applyGitRepoExecGuard } from '../git-repo-exec-guard.js';
 import { getOverdeckHome } from '../paths.js';
 import { canonicalPathAsync } from '../projects/path-containment.js';
-import { readGitDirs } from './git-dir-fs.js';
+import { findGitToplevel, readGitDirs } from './git-dir-fs.js';
+
+export type FolderGit =
+  | { readonly kind: 'recorded'; /** The top of the worktree. */ readonly top: string; readonly env: NodeJS.ProcessEnv }
+  | { readonly kind: 'refused'; readonly reason: string }
+  | { readonly kind: 'own' };
 
 interface RegisteredProject {
   path?: string;
@@ -36,10 +48,10 @@ interface RegisteredProject {
 }
 
 interface Registry {
-  /** Every registered checkout. */
-  checkouts: Set<string>;
-  /** `<shared git dir>/worktrees` of each: the folder its worktree records are in. */
-  worktreeRecords: Set<string>;
+  /** Every registered checkout, with its git dir. */
+  checkouts: Map<string, string>;
+  /** The shared git dir of each; its `worktrees/` holds the records. */
+  commonDirs: Set<string>;
   workspacesDirs: Set<string>;
 }
 
@@ -73,7 +85,7 @@ async function registeredProjects(): Promise<RegisteredProject[]> {
 }
 
 async function readRegistry(): Promise<Registry> {
-  const registry: Registry = { checkouts: new Set(), worktreeRecords: new Set(), workspacesDirs: new Set() };
+  const registry: Registry = { checkouts: new Map(), commonDirs: new Set(), workspacesDirs: new Set() };
   for (const config of await registeredProjects()) {
     if (!config.path) continue;
     const root = await canonicalPathAsync(config.path);
@@ -81,11 +93,86 @@ async function readRegistry(): Promise<Registry> {
     for (const checkout of [root, ...(config.workspace?.repos ?? []).map((repo) => resolve(root, repo.path))]) {
       const dirs = await readGitDirs(checkout);
       if (!dirs) continue;
-      registry.checkouts.add(await real(checkout));
-      registry.worktreeRecords.add(join(await real(dirs.commonDir), 'worktrees'));
+      registry.checkouts.set(await real(checkout), await real(dirs.gitDir));
+      registry.commonDirs.add(await real(dirs.commonDir));
     }
   }
   return registry;
+}
+
+const RECORD_FILE_MAX = 64 * 1024;
+
+/** A record's file: '' when it is missing. Throws when it is not a plain small file (a fifo would never end). */
+async function readRecordFile(file: string): Promise<string> {
+  const info = await lstat(file).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  });
+  if (info === null) return '';
+  if (!info.isFile() || info.size > RECORD_FILE_MAX) throw new Error(`${file} is not a plain file of a worktree record`);
+  return readFile(file, 'utf8');
+}
+
+/** The path a record file holds, relative to the folder the file is in, or null. */
+async function readRecordPath(file: string): Promise<string | null> {
+  const text = await readRecordFile(file).then((value) => value.trim(), () => '');
+  return text === '' ? null : resolve(dirname(file), text);
+}
+
+/**
+ * The lines a record's `config.worktree` may hold: whole lines in the one form git writes them, with no
+ * quote, comment or backslash, so there is nothing to parse differently from git. Anything else is refused.
+ */
+const SAFE_SETTINGS = /^(?:\[core\]|\[index\]|\t(?:excludesFile|hooksPath|sparseCheckout|sparseCheckoutCone|sparse) = [^\\"#;\r\n]*|)$/i;
+
+/** Throws when the record at `record` adds a git setting that is not a known safe one. */
+async function assertSafeRecordSettings(record: string): Promise<void> {
+  const file = join(record, 'config.worktree');
+  const unsafe = (await readRecordFile(file)).split('\n').find((line) => !SAFE_SETTINGS.test(line));
+  if (unsafe !== undefined) throw new Error(`${file} holds a setting Overdeck does not write there`);
+}
+
+/** Worktree folder -> its records, per shared git dir, read again when its `worktrees/` changed. */
+const recordCache = new Map<string, { mtimeMs: number; records: Map<string, Set<string>> }>();
+
+async function worktreeRecords(commonDir: string, reread: boolean): Promise<Map<string, Set<string>>> {
+  const recordsDir = join(commonDir, 'worktrees');
+  const mtimeMs = await stat(recordsDir).then((info) => info.mtimeMs, () => null);
+  if (mtimeMs === null) return new Map();
+  const cached = recordCache.get(commonDir);
+  if (cached && !reread && cached.mtimeMs === mtimeMs) return cached.records;
+  const entries = await Promise.all((await readdir(recordsDir).catch(() => [])).sort().map(async (name) => {
+    const record = join(recordsDir, name);
+    const dotGit = await readRecordPath(join(record, 'gitdir'));
+    return dotGit === null ? null : { record, folder: dirname(dotGit), realFolder: await real(dirname(dotGit)) };
+  }));
+  const records = new Map<string, Set<string>>();
+  for (const entry of entries) {
+    if (!entry) continue;
+    for (const folder of [entry.folder, entry.realFolder]) records.set(folder, (records.get(folder) ?? new Set()).add(entry.record));
+  }
+  recordCache.set(commonDir, { mtimeMs, records });
+  return records;
+}
+
+/**
+ * The git dir a registered checkout records for the linked worktree at `folder` (a real path), or null.
+ * Throws when two records name it, or when its record adds an unknown setting: an agent may have made it.
+ */
+async function recordedGitDir(folder: string, registry: Registry, reread: boolean): Promise<string | null> {
+  const found: string[] = [];
+  for (const commonDir of registry.commonDirs) {
+    for (const record of (await worktreeRecords(commonDir, reread)).get(folder) ?? []) {
+      // The cached answer still has to be what the record says now.
+      const [dotGit, common] = await Promise.all([readRecordPath(join(record, 'gitdir')), readRecordPath(join(record, 'commondir'))]);
+      if (dotGit === null || common === null) continue;
+      if (await real(dirname(dotGit)) === folder && await real(common) === commonDir) found.push(record);
+    }
+  }
+  if (found.length > 1) throw new Error(`${found.join(' and ')} both record ${folder}`);
+  if (found.length === 0) return null;
+  await assertSafeRecordSettings(found[0]!);
+  return found[0]!;
 }
 
 /** Whether `path` exists; a path that cannot be looked at counts as one. */
@@ -93,66 +180,77 @@ async function present(path: string): Promise<boolean> {
   return lstat(path).then(() => true, (error: NodeJS.ErrnoException) => error.code !== 'ENOENT' && error.code !== 'ENOTDIR');
 }
 
-/** Whether git, climbing from below, might stop at `folder`: at a `.git` entry, or at `folder` as a git dir. */
-async function gitMightStopAt(folder: string): Promise<'.git' | 'git dir' | null> {
-  if (await present(join(folder, '.git'))) return '.git';
-  if (!(await present(join(folder, 'HEAD')))) return null;
+/**
+ * Whether git, climbing from below, might stop at `folder`: at any `.git` entry, readable or not, or at
+ * `folder` as a git dir itself (a bare repository, whose `core.worktree` can name the folder).
+ */
+async function gitMightStopAt(folder: string): Promise<boolean> {
+  if (await present(join(folder, '.git'))) return true;
+  if (!(await present(join(folder, 'HEAD')))) return false;
   // git finds `objects` and `refs` through `commondir` when there is one.
   const [commondir, objects, refs] = await Promise.all(['commondir', 'objects', 'refs'].map((name) => present(join(folder, name))));
-  return commondir || (objects && refs) ? 'git dir' : null;
+  return Boolean(commondir || (objects && refs));
 }
 
-/**
- * Whether a registered checkout records `folder` as one of its linked worktrees. The `.git` file is read as
- * git reads it (everything after `gitdir: ` but the line ends), so both open the same git dir.
- */
-async function isRegisteredWorktree(folder: string, registry: Registry): Promise<boolean> {
-  const pointer = /^gitdir: ([^]+?)[\r\n]*$/.exec(await readFile(join(folder, '.git'), 'utf8').catch(() => ''))?.[1];
-  if (!pointer) return false;
-  const gitDir = await realpath(resolve(folder, pointer)).catch(() => null);
-  if (gitDir === null || !registry.worktreeRecords.has(dirname(gitDir))) return false;
-  const recorded = await readFile(join(gitDir, 'gitdir'), 'utf8').then((text) => text.trim(), () => '');
-  return recorded !== '' && (await real(dirname(resolve(gitDir, recorded)))) === folder;
+/** Variables that would point git at another repository, index or object store than the pinned one. */
+const LOCATION_VARS = ['GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_COMMON_DIR', 'GIT_NAMESPACE', 'GIT_PREFIX'];
+
+function pinned(top: string, gitDir: string): FolderGit {
+  const env: NodeJS.ProcessEnv = { ...process.env, GIT_DIR: gitDir, GIT_WORK_TREE: top };
+  applyGitRepoExecGuard(env);
+  for (const name of LOCATION_VARS) delete env[name];
+  return { kind: 'recorded', top, env };
 }
 
-/** The folder git might stop at when an agent may have made the repository there, else null. Throws when the registry cannot be read. */
-async function plantedRepositoryAt(dir: string): Promise<string | null> {
-  const start = await realpath(dir).catch(() => null);
-  if (start === null) return null; // git cannot run in a folder that is not there
-  const registry = await readRegistry();
-  let unknown: string | null = null;
+async function climb(start: string, registry: Registry, reread: boolean): Promise<FolderGit> {
+  let nested: string | null = null;
   for (let folder = start; ;) {
-    const stop = await gitMightStopAt(folder);
-    const inWorkspacesDir = registry.workspacesDirs.has(dirname(folder));
-    const worktree = stop === '.git' && await isRegisteredWorktree(folder, registry);
-    if (unknown === null && stop !== null) {
-      if (stop === '.git' && (worktree || inWorkspacesDir || registry.checkouts.has(folder))) return null;
-      unknown = folder;
+    const record = await recordedGitDir(folder, registry, reread);
+    const inAgentFolder = record !== null || registry.workspacesDirs.has(dirname(folder));
+    if (nested === null) {
+      if (record !== null) return pinned(folder, record);
+      const checkout = registry.checkouts.get(folder);
+      if (checkout !== undefined) return pinned(folder, checkout);
+      if (await gitMightStopAt(folder)) nested = folder;
     }
-    if (unknown !== null && (worktree || inWorkspacesDir)) return unknown;
+    if (inAgentFolder) {
+      const what = nested === null || nested === folder ? `${folder} is no worktree a registered checkout records` : `${nested} looks like a git repository inside the worktree ${folder}`;
+      return { kind: 'refused', reason: `${what}, so an agent may have written its settings` };
+    }
     const parent = dirname(folder);
-    if (parent === folder) return null;
+    if (parent === folder) return { kind: 'own' };
     folder = parent;
   }
 }
 
-/**
- * The folder of the repository git might use from `dir` when an agent may have made it, else null. When the
- * project registry cannot be read nothing can be trusted, so the answer is `dir` itself.
- */
-export async function findPlantedRepository(dir: string): Promise<string | null> {
-  return plantedRepositoryAt(dir).catch((error: unknown) => {
-    console.warn(`[planted-repository] Refused to run git in ${dir}: ${error instanceof Error ? error.message : String(error)}`);
-    return dir;
-  });
+/** How host git may run in `dir`; see the module header. Refused when the project registry cannot be read. */
+export async function resolveFolderGit(dir: string): Promise<FolderGit> {
+  const start = await realpath(dir).catch(() => null);
+  if (start === null) return { kind: 'own' }; // git cannot run in a folder that is not there
+  if (start.includes('\uFFFD')) return { kind: 'refused', reason: 'its path is not UTF-8' };
+  try {
+    const registry = await readRegistry();
+    const answer = await climb(start, registry, false);
+    // `git worktree move` changes a record without changing the folder the cache watches.
+    return answer.kind === 'refused' ? await climb(start, registry, true) : answer;
+  } catch (error) {
+    return { kind: 'refused', reason: error instanceof Error ? error.message : String(error) };
+  }
 }
 
-/** Throws when an agent may have made the repository git might use from `dir`, or when that cannot be told. */
-export async function assertNotPlantedRepository(dir: string): Promise<void> {
-  const planted = await plantedRepositoryAt(dir).catch((error: unknown) => {
-    throw new Error(`Refused to run git in ${dir}: ${error instanceof Error ? error.message : String(error)}`);
-  });
-  if (planted !== null) {
-    throw new Error(`Refused to run git in ${planted}: it looks like a git repository inside an agent's workspace that no registered project has, and its own config could run commands on the host`);
-  }
+/**
+ * The environment host git must run with in `dir`: pinned to the recorded worktree, or undefined (the
+ * process environment) outside every agent's folder. Throws when git is refused there.
+ */
+export async function gitEnvForFolder(dir: string): Promise<NodeJS.ProcessEnv | undefined> {
+  const git = await resolveFolderGit(dir);
+  if (git.kind === 'refused') throw new Error(`Refused to run git in ${dir}: ${git.reason}`);
+  return git.kind === 'recorded' ? git.env : undefined;
+}
+
+/** The top of the working tree `dir` is in, or null outside any repository and where git is refused. */
+export async function findFolderToplevel(dir: string): Promise<string | null> {
+  const git = await resolveFolderGit(dir);
+  if (git.kind === 'recorded') return git.top;
+  return git.kind === 'own' ? findGitToplevel(dir) : null;
 }

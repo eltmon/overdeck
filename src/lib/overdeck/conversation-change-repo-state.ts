@@ -19,6 +19,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
+import { gitEnvForFolder } from '../git/folder-git.js';
 import { readHeadFs } from '../git/git-dir-fs.js';
 
 const execFileAsync = promisify(execFile);
@@ -45,7 +46,9 @@ const entries = new Map<string, Entry>();
 
 async function git(repoRoot: string, args: string[]): Promise<string | null> {
   try {
+    const env = await gitEnvForFolder(repoRoot);
     const { stdout } = await execFileAsync('git', ['-C', repoRoot, ...args], {
+      ...(env ? { env } : {}),
       encoding: 'utf8',
       maxBuffer: STATUS_MAX_BUFFER,
     });

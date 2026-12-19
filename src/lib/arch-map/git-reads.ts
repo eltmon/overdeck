@@ -13,12 +13,16 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
+import { gitEnvForFolder } from '../git/folder-git.js';
+
 const execFileAsync = promisify(execFile);
 const MAX_BUFFER = 64 * 1024 * 1024;
 const SHA_PATTERN = /^[0-9a-f]{4,64}$/i;
 
 async function git(dir: string, args: string[]): Promise<string> {
+  const env = await gitEnvForFolder(dir); // PAN-6850: never through the folder's own .git
   const { stdout } = await execFileAsync('git', ['-C', dir, '-c', 'core.quotePath=false', ...args], {
+    ...(env ? { env } : {}),
     encoding: 'utf8',
     maxBuffer: MAX_BUFFER,
   });

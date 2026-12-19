@@ -19,7 +19,7 @@ import { markEventStoreProjectionReady } from './project-ci-refill-startup.js';
 import { emitActivityDetailed } from '../../../lib/activity-logger.js';
 import { captureCheckpoint, diffCheckpointFiles, isCheckpointTargetDisabled, listCheckpoints } from '../../../lib/checkpoint/checkpoint-manager.js';
 import { handleConversationActivityForSnapshots } from '../../../lib/conversations/turn-snapshots.js';
-import { findGitToplevel } from '../../../lib/git/git-dir-fs.js';
+import { findFolderToplevel } from '../../../lib/git/folder-git.js';
 import { getConversationByTmuxSession } from '../../../lib/overdeck/conversations.js';
 import { formatUsd, isTerminalTurnDiffSummaryStatus } from '@overdeck/contracts';
 import { randomUUID } from 'crypto';
@@ -249,7 +249,7 @@ export function startCheckpointCaptureOnActivity(
         if (inFlight.has(agentId)) return;
         inFlight.add(agentId);
         try {
-          if ((await findGitToplevel(workspace)) === null) return;
+          if ((await findFolderToplevel(workspace)) === null) return;
           const turnId = `turn-${Date.now()}-${randomUUID().slice(0, 8)}`;
 
           // Capture checkpoint (git tag at current working tree state)

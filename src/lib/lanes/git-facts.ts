@@ -15,6 +15,7 @@ import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
+import { gitEnvForFolder } from '../git/folder-git.js';
 import { readGitDirs, readHeadFs } from '../git/git-dir-fs.js';
 import { parsePorcelainV2BranchStatus } from '../overdeck/conversation-change-repo-state.js';
 import type { LaneGitFacts } from './types.js';
@@ -30,10 +31,11 @@ const GIT_FACTS_CACHE_MAX = 512;
 export async function readLaneGitFacts(cwd: string): Promise<LaneGitFacts | null> {
   let raw: string;
   try {
+    const env = await gitEnvForFolder(cwd); // PAN-6850: never through the folder's own .git
     ({ stdout: raw } = await execFileAsync(
       'git',
       ['--no-optional-locks', 'status', '--porcelain=v2', '--branch', '-z', '--ignore-submodules=dirty'],
-      { cwd, encoding: 'utf8', timeout: GIT_TIMEOUT_MS, maxBuffer: GIT_MAX_BUFFER },
+      { cwd, ...(env ? { env } : {}), encoding: 'utf8', timeout: GIT_TIMEOUT_MS, maxBuffer: GIT_MAX_BUFFER },
     ));
   } catch {
     return null;

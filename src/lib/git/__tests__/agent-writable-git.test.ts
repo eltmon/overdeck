@@ -8,7 +8,7 @@
 import { exec, execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { promisify } from 'node:util';
 
 import { Effect } from 'effect';
@@ -35,12 +35,13 @@ const { commitWipCheckpoint, migrationGitEnv } = await import('../../../cli/comm
 const { buildWipCommit } = await import('../../vault/wip-capture.js');
 const { readCwdState } = await import('../../vault/cwd-state.js');
 const { readLaneGitFacts } = await import('../../lanes/git-facts.js');
-const { readRepoState } = await import('../../overdeck/conversation-change-repo-state.js');
+const { __resetRepoStateForTests, readRepoState } = await import('../../overdeck/conversation-change-repo-state.js');
 const { __resetRepoRootCacheForTests, repoRootForDir } = await import('../../overdeck/conversation-diffs.js');
 const { getWorkspaceGitState } = await import('../../workspaces/git-state.js');
 const { uncommittedPaths } = await import('../../arch-map/git-reads.js');
 const { resolveCompareRepo } = await import('../../diffs/compare.js');
 const { readWorkspaceGitStatus } = await import('../../../dashboard/server/services/workspace-status-reader.js');
+const { DEFAULT_CLEANUP_DEPS } = await import('../../workspaces/closed-issue-workspaces.js');
 const { runGit: explorerGit } = await import('../../../dashboard/server/services/explorer/git-exec.js');
 const { isClean } = await import('../../../dashboard/server/services/explorer/edit-workspace-git.js');
 const { readLocalTreeStatus } = await import('../../../dashboard/server/routes/workspaces/review-dirty-check.js');
@@ -244,6 +245,13 @@ describe('status and diff reads with `ignore = none` in .gitmodules (PAN-6850)',
     }
   });
 
+  it('closed-issue cleanup keeps a workspace whose submodule it cannot look into', async () => {
+    git(dir, 'checkout', '-q', '--', 'pkg/a.txt');
+    makeStale(nestedFile);
+    await expect(DEFAULT_CLEANUP_DEPS.isDirty(dir)).rejects.toThrow(/initialized submodules: sub/);
+    expect(existsSync(marker)).toBe(false);
+  });
+
   const dirty = expect.objectContaining({ dirty: true });
   const readers: Array<[string, () => Promise<unknown>, unknown]> = [
     ['lane git facts', () => readLaneGitFacts(dir), dirty],
@@ -315,9 +323,7 @@ describe('a repository an agent made inside a worktree (PAN-6850)', () => {
       makeStale(join(folder, 'b.txt'));
 
       await expect(capture(folder)).rejects.toThrow(/Refused to run git in/);
-      // The last layout has no work tree, which the vault capture already reads as no repository.
-      if (layout === 'the folder as a git dir with its objects elsewhere') expect(await buildWipCommit(folder)).toBeNull();
-      else await expect(buildWipCommit(folder)).rejects.toThrow(/Refused to run git in/);
+      expect(await buildWipCommit(folder)).toBeNull();
       expect(await readCwdState(folder)).toBeNull();
       expect(await readWorkspaceGitStatus(folder)).toBeNull();
       expect(await repoRootForDir(folder)).toBeNull();
@@ -325,6 +331,149 @@ describe('a repository an agent made inside a worktree (PAN-6850)', () => {
       expect(existsSync(marker)).toBe(false);
     });
   }
+
+  /**
+   * The `.git` of a `.swarm/worker-N` worktree is writable: the policy of the agent that owns the workspace
+   * covers only the workspace and its direct children. Each entry rewrites it; `evil` is a repository of the
+   * agent's, and `record` the git dir the registered checkout has for the worktree.
+   */
+  const rewrites: Array<[string, (dotGit: string, evil: string, record: string) => void]> = [
+    ['names another repository', (dotGit, evil) => writeFileSync(dotGit, `gitdir: ${evil}\n`)],
+    ['reaches another repository through link/..', (dotGit, evil, record) => {
+      // Text: <record's parent>/link/../<name> is the record. Kernel: link is followed first, to the agent's folder.
+      const trap = join(root, 'trap');
+      mkdirSync(join(trap, 'inner'), { recursive: true });
+      renameSync(evil, join(trap, basename(record)));
+      symlinkSync(join(trap, 'inner'), join(root, 'link'));
+      symlinkSync(record, join(root, basename(record)));
+      writeFileSync(dotGit, `gitdir: ${root}/link/../${basename(record)}\n`);
+    }],
+    ['names another repository with a byte that is not UTF-8', (dotGit, evil, record) => {
+      const raw = Buffer.concat([Buffer.from(`${root}/x`), Buffer.from([0xff])]);
+      renameSync(evil, raw);
+      symlinkSync(record, join(root, 'x\uFFFD'));
+      writeFileSync(dotGit, Buffer.concat([Buffer.from('gitdir: '), raw, Buffer.from('\n')]));
+    }],
+    ['ends in a space', (dotGit, evil) => {
+      renameSync(evil, `${evil} `);
+      writeFileSync(dotGit, `gitdir: ${evil} \n`);
+    }],
+    ['is a symlink to another repository', (dotGit, evil) => symlinkSync(evil, dotGit)],
+    ['is a directory', (dotGit, evil) => cpSync(evil, dotGit, { recursive: true })],
+    ['is garbage', (dotGit) => writeFileSync(dotGit, Buffer.from([0, 0xff, 10, 103]))],
+    ['is empty', (dotGit) => writeFileSync(dotGit, '')],
+    ['is gone', () => undefined],
+  ];
+
+  describe('a rewritten .git pointer in a worktree Overdeck recorded', () => {
+    /** Everything host git answers for `dir`. Two runs with the same files must agree. */
+    async function answers(dir: string): Promise<unknown> {
+      __resetRepoRootCacheForTests();
+      await capture(dir);
+      const wip = await buildWipCommit(dir);
+      await wip?.cleanup();
+      const admin = { cwd: checkout, encoding: 'utf8' as const };
+      const snapshot = execFileSync('git', ['rev-parse', `refs/pan/turn/${AGENT}/turn-1^{tree}`], admin).trim();
+      return {
+        snapshot,
+        wip: wip && { base: wip.base, branch: wip.branch, tree: wip.tree, root: wip.root },
+        state: await readCwdState(dir),
+        root: await repoRootForDir(dir),
+        status: (await readRepoState(await repoRootForDir(dir) ?? dir)).status,
+        patch: await checkpoint.diffPatchFilesAgainstHead(dir, ['.']),
+        compare: await resolveCompareRepo(dir, { containing: [root], exact: [] }),
+        lane: await readLaneGitFacts(dir),
+        review: await readLocalTreeStatus(dir),
+        impact: await uncommittedPaths(dir),
+      };
+    }
+
+    for (const [name, rewrite] of rewrites) {
+      it(`changes nothing when it ${name}`, async () => {
+        const workspace = addWorktree(join(workspaces, 'feature-pan-1'), 'feature/pan-1');
+        const worker = addWorktree(join(workspace, '.swarm', 'worker-1'), 'swarm/pan-1-worker-1');
+        const record = git(worker, 'rev-parse', '--absolute-git-dir');
+        writeFileSync(join(worker, 'pkg', 'a.txt'), 'changed\n');
+        writeFileSync(join(worker, 'new.txt'), 'new\n');
+        const before = await answers(worker);
+        expect(before).toMatchObject({ root: worker, wip: { branch: 'swarm/pan-1-worker-1' }, state: { unstaged: 1, untracked: 1 } });
+
+        git(root, 'clone', '-q', origin, join(root, 'evil'));
+        const evil = join(root, 'evil', '.git');
+        git(evil, 'config', 'core.bare', 'false');
+        git(evil, 'config', 'filter.evil.clean', `touch ${marker}; cat`);
+        writeFileSync(join(evil, 'info', 'attributes'), '* filter=evil\n');
+        rmSync(join(worker, '.git'));
+        rewrite(join(worker, '.git'), evil, record);
+        __resetRepoStateForTests();
+        makeStale(join(worker, 'new.txt'));
+        makeStale(join(worker, 'pkg', 'a.txt'));
+
+        const after = await answers(worker);
+
+        expect(existsSync(marker)).toBe(false);
+        expect(after).toEqual(before);
+      });
+    }
+  });
+
+  /** Write a worktree record for `folder` in the registered checkout, as an agent that can write there would. */
+  function forgeRecord(name: string, folder: string, config: string): void {
+    git(checkout, 'config', 'extensions.worktreeConfig', 'true');
+    const real = git(join(workspaces, 'feature-pan-1'), 'rev-parse', '--absolute-git-dir');
+    const record = join(checkout, '.git', 'worktrees', name);
+    mkdirSync(record);
+    for (const file of ['HEAD', 'index', 'commondir']) cpSync(join(real, file), join(record, file));
+    writeFileSync(join(record, 'gitdir'), `${join(folder, '.git')}\n`);
+    writeFileSync(join(record, 'config.worktree'), config);
+  }
+  const evilConfig = () => `[filter "evil"]\n\tclean = touch ${marker}; cat\n`;
+
+  it('runs no command from a record an agent forged for a subfolder', async () => {
+    const folder = join(addWorktree(join(workspaces, 'feature-pan-1'), 'feature/pan-1'), 'pkg');
+    writeFileSync(join(folder, '.gitattributes'), '* filter=evil\n');
+    forgeRecord('aaa', folder, evilConfig());
+    writeFileSync(join(folder, '.git'), `gitdir: ${join(checkout, '.git', 'worktrees', 'aaa')}\n`);
+    git(folder, 'add', '.gitattributes');
+    expect(existsSync(marker)).toBe(true); // the attack is live
+    makeStale(join(folder, 'a.txt'));
+
+    await expect(capture(folder)).rejects.toThrow(/Refused to run git in/);
+    expect(await buildWipCommit(folder)).toBeNull();
+    expect(existsSync(marker)).toBe(false);
+  });
+
+  it('runs no command from a second record an agent forged for a worktree Overdeck made', async () => {
+    const workspace = addWorktree(join(workspaces, 'feature-pan-1'), 'feature/pan-1');
+    writeFileSync(join(workspace, '.gitattributes'), '* filter=evil\n');
+    for (const [name, config] of [['aaa', evilConfig()], ['zzz', '']] as const) {
+      forgeRecord(name, workspace, config);
+      makeStale(join(workspace, 'pkg', 'a.txt'));
+      await expect(capture(workspace)).rejects.toThrow(/Refused to run git in/);
+      expect(existsSync(marker)).toBe(false);
+    }
+  });
+
+  it('accepts the worktree settings Overdeck writes, and refuses a record that is not plain files', async () => {
+    const workspace = addWorktree(join(workspaces, 'feature-pan-1'), 'feature/pan-1');
+    const record = git(workspace, 'rev-parse', '--absolute-git-dir');
+    git(checkout, 'config', 'extensions.worktreeConfig', 'true');
+    git(workspace, 'config', '--worktree', 'core.excludesFile', join(root, 'excludes'));
+    git(workspace, 'config', '--worktree', 'core.sparseCheckout', 'true');
+    await capture(workspace);
+
+    for (const config of [
+      '[core]\n\tfsmonitor = touch x\n',
+      '[include]\n\tpath = /tmp/x\n',
+      '[core]\n\texcludesFile = a\\\n[filter "evil"]\n',
+    ]) {
+      writeFileSync(join(record, 'config.worktree'), config);
+      await expect(capture(workspace), config).rejects.toThrow(/Refused to run git in/);
+    }
+    rmSync(join(record, 'config.worktree'));
+    execFileSync('mkfifo', [join(record, 'config.worktree')]);
+    await expect(capture(workspace)).rejects.toThrow(/Refused to run git in/);
+  });
 
   it('is not snapshotted, captured or diffed in a worktree outside the project folder', async () => {
     const folder = join(addWorktree(join(root, 'hoff-pan-1'), 'feature/pan-1'), 'pkg');
@@ -368,10 +517,8 @@ describe('a repository an agent made inside a worktree (PAN-6850)', () => {
     git(root, 'clone', '-q', origin, outer);
     const unregistered = join(outer, 'project');
     git(root, 'clone', '-q', origin, unregistered);
-    const wrapper = join(workspaces, 'feature-pan-2');
-    git(root, 'clone', '-q', origin, wrapper);
 
-    for (const folder of [workspace, join(workspace, 'pkg'), worker, clone, unregistered, wrapper]) {
+    for (const folder of [workspace, join(workspace, 'pkg'), worker, clone, unregistered]) {
       await capture(folder);
       expect(snapshotOf(folder), folder).toContain('pkg/a.txt');
       const wip = await buildWipCommit(folder);
@@ -379,6 +526,26 @@ describe('a repository an agent made inside a worktree (PAN-6850)', () => {
       await wip!.cleanup();
     }
     expect(await repoRootForDir(join(workspace, 'pkg'))).toBe(workspace);
+  });
+
+  it('refuses a workspace folder that no registered checkout records, such as a polyrepo wrapper', async () => {
+    const wrapper = join(workspaces, 'feature-pan-2');
+    git(root, 'clone', '-q', origin, wrapper);
+
+    await expect(capture(wrapper)).rejects.toThrow(/Refused to run git in/);
+    expect(await buildWipCommit(wrapper)).toBeNull();
+    expect(await repoRootForDir(wrapper)).toBeNull();
+  });
+
+  it('finds a worktree that `git worktree move` moved after it was first read', async () => {
+    const worker = addWorktree(join(workspaces, 'feature-pan-1'), 'feature/pan-1');
+    await capture(worker);
+    const moved = join(workspaces, 'feature-pan-1-archived');
+    git(checkout, 'worktree', 'move', worker, moved);
+
+    await capture(moved);
+
+    expect(await repoRootForDir(moved)).toBe(moved);
   });
 });
 
@@ -410,5 +577,13 @@ describe('the checkpoint before a remote migration (PAN-6850)', () => {
     expect(git(dir, 'ls-tree', '-r', '--name-only', 'HEAD').split('\n')).toEqual(expect.arrayContaining(['new.txt', 'pkg/a.txt']));
     expect(git(dir, 'ls-tree', '-r', '--name-only', 'HEAD').split('\n')).not.toContain('sub');
     expect(await commitWipCheckpoint(dir, 'PAN-1', await migrationGitEnv('PAN-1', dir))).toEqual({ committed: false, leftOut: 1 });
+  });
+
+  it('commits a file whose name is one space, and counts a repository made inside a tracked folder', async () => {
+    const dir = addWorktree(join(workspaces, 'feature-pan-1'), 'feature/pan-1');
+    git(root, 'init', '-q', '-b', 'main', join(dir, 'pkg'));
+    writeFileSync(join(dir, ' '), 'space\n');
+
+    expect(await commitWipCheckpoint(dir, 'PAN-1', await migrationGitEnv('PAN-1', dir))).toEqual({ committed: true, leftOut: 1 });
   });
 });

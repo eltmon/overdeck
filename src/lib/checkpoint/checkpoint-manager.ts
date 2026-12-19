@@ -17,11 +17,27 @@ import { mkdtemp, rm } from 'fs/promises'
 import { Effect } from 'effect'
 import { CheckpointError, InvalidAgentIdError, VcsError } from '../errors.js'
 import { NESTED_LIST_MAX_BUFFER, nestedRepositoryExcludes } from '../git/nested-repositories.js'
-import { assertNotPlantedRepository } from '../git/planted-repository.js'
+import { gitEnvForFolder } from '../git/folder-git.js'
 import { PAN_RUNTIME_SUBDIRS } from '../state-plane.js'
 import { diffOptionArgs, parseNumstatWithStatus, type DiffOptions, type TurnDiffFileChange } from '../diffs/diff-output.js'
 
 const execFileAsync = promisify(execFile)
+
+/**
+ * Every git call here. PAN-6850: an agent may write the `.git` in `cwd`, so git runs pinned to the
+ * worktree the registered checkout records (`gitEnvForFolder`); `env` adds to that.
+ */
+async function git(
+  args: string[],
+  options: { cwd: string; env?: NodeJS.ProcessEnv; encoding?: 'utf-8'; maxBuffer?: number },
+): Promise<{ stdout: string }> {
+  const pinned = await gitEnvForFolder(options.cwd)
+  return execFileAsync('git', args, {
+    ...options,
+    encoding: 'utf-8',
+    ...(pinned || options.env ? { env: { ...(pinned ?? process.env), ...options.env } } : {}),
+  })
+}
 
 const CHECKPOINT_REF_PREFIX = 'refs/pan/turn'
 
@@ -87,7 +103,7 @@ function checkpointRef(agentId: string, turnId: string): string {
  */
 async function resolveHeadCommit(cwd: string): Promise<string | null> {
   try {
-    const { stdout } = await execFileAsync('git', ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'], {
+    const { stdout } = await git(['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'], {
       cwd,
       encoding: 'utf-8',
     })
@@ -103,7 +119,7 @@ async function resolveHeadCommit(cwd: string): Promise<string | null> {
  */
 async function resolveCheckpointCommit(cwd: string, agentId: string, turnId: string): Promise<string | null> {
   try {
-    const { stdout } = await execFileAsync('git', ['rev-parse', '--verify', '--quiet', `${checkpointRef(agentId, turnId)}^{commit}`], {
+    const { stdout } = await git(['rev-parse', '--verify', '--quiet', `${checkpointRef(agentId, turnId)}^{commit}`], {
       cwd,
       encoding: 'utf-8',
     })
@@ -116,13 +132,11 @@ async function resolveCheckpointCommit(cwd: string, agentId: string, turnId: str
 
 async function captureCheckpointBody(cwd: string, agentId: string, turnId: string): Promise<void> {
   assertSafeAgentId(agentId)
-  await assertNotPlantedRepository(cwd)
   const tempDir = await mkdtemp(join(tmpdir(), 'pan-checkpoint-'))
   const tempIndex = join(tempDir, `index-${randomUUID()}`)
 
   try {
     const env: NodeJS.ProcessEnv = {
-      ...process.env,
       GIT_INDEX_FILE: tempIndex,
       GIT_AUTHOR_NAME: CHECKPOINT_AUTHOR_NAME,
       GIT_AUTHOR_EMAIL: CHECKPOINT_AUTHOR_EMAIL,
@@ -133,7 +147,7 @@ async function captureCheckpointBody(cwd: string, agentId: string, turnId: strin
     // Seed temp index from HEAD if it exists
     const headExists = await resolveHeadCommit(cwd)
     if (headExists) {
-      await execFileAsync('git', ['read-tree', 'HEAD'], { cwd, env })
+      await git(['read-tree', 'HEAD'], { cwd, env })
     }
 
     // Stage all working tree changes into temp index.
@@ -145,11 +159,11 @@ async function captureCheckpointBody(cwd: string, agentId: string, turnId: strin
     // PAN-6845: both passes enter a nested repository and run its filters, so leave those out.
     // The excludes need pathspec magic, which an inherited GIT_LITERAL_PATHSPECS would turn off.
     const excludes = await nestedRepositoryExcludes(cwd, async (args) =>
-      (await execFileAsync('git', [...args], { cwd, env, encoding: 'utf-8', maxBuffer: NESTED_LIST_MAX_BUFFER })).stdout)
+      (await git([...args], { cwd, env, encoding: 'utf-8', maxBuffer: NESTED_LIST_MAX_BUFFER })).stdout)
     try {
-      await execFileAsync('git', ['--no-literal-pathspecs', 'add', '-A', '--', '.', ...excludes], { cwd, env })
+      await git(['--no-literal-pathspecs', 'add', '-A', '--', '.', ...excludes], { cwd, env })
     } catch {
-      await execFileAsync('git', ['--no-literal-pathspecs', 'add', '-u', '--', '.', ...excludes], { cwd, env })
+      await git(['--no-literal-pathspecs', 'add', '-u', '--', '.', ...excludes], { cwd, env })
     }
 
     // Explicitly exclude workspace-only .pan/ artifacts from checkpoints.
@@ -163,13 +177,13 @@ async function captureCheckpointBody(cwd: string, agentId: string, turnId: strin
     // can be dropped as "already upstream", causing the verification gate to
     // lose AC progress (PAN-1215).
     try {
-      await execFileAsync('git', ['rm', '-r', '--cached', '--ignore-unmatch', ...checkpointStateExclusions()], { cwd, env })
+      await git(['rm', '-r', '--cached', '--ignore-unmatch', ...checkpointStateExclusions()], { cwd, env })
     } catch {
       // Non-fatal — files may not exist in the temp index
     }
 
     // Write tree from temp index
-    const { stdout: treeOid } = await execFileAsync('git', ['write-tree'], { cwd, env })
+    const { stdout: treeOid } = await git(['write-tree'], { cwd, env })
     const tree = treeOid.trim()
     if (!tree) {
       throw new Error('git write-tree returned empty tree oid')
@@ -177,14 +191,14 @@ async function captureCheckpointBody(cwd: string, agentId: string, turnId: strin
 
     // Create commit from tree
     const message = `pan checkpoint turnId=${turnId}`
-    const { stdout: commitOid } = await execFileAsync('git', ['commit-tree', tree, '-m', message], { cwd, env })
+    const { stdout: commitOid } = await git(['commit-tree', tree, '-m', message], { cwd, env })
     const commit = commitOid.trim()
     if (!commit) {
       throw new Error('git commit-tree returned empty commit oid')
     }
 
     // Point the hidden ref at the new commit
-    await execFileAsync('git', ['update-ref', checkpointRef(agentId, turnId), commit], { cwd })
+    await git(['update-ref', checkpointRef(agentId, turnId), commit], { cwd })
   } finally {
     await rm(tempDir, { recursive: true, force: true })
   }
@@ -193,7 +207,7 @@ async function captureCheckpointBody(cwd: string, agentId: string, turnId: strin
 async function deleteCheckpointBody(cwd: string, agentId: string, turnId: string): Promise<void> {
   assertSafeAgentId(agentId)
   try {
-    await execFileAsync('git', ['update-ref', '-d', checkpointRef(agentId, turnId)], {
+    await git(['update-ref', '-d', checkpointRef(agentId, turnId)], {
       cwd,
       encoding: 'utf-8',
     })
@@ -211,7 +225,6 @@ async function diffCheckpointsBody(
   options: DiffOptions = {},
 ): Promise<string> {
   assertSafeAgentId(agentId)
-  await assertNotPlantedRepository(cwd)
   const fromCommit = await resolveCheckpointCommit(cwd, agentId, fromTurnId)
   const toCommit = await resolveCheckpointCommit(cwd, agentId, toTurnId)
 
@@ -222,7 +235,7 @@ async function diffCheckpointsBody(
   const args = ['diff', '--patch', '--minimal', '--no-color', ...diffOptionArgs(options), fromCommit, toCommit]
   if (filePath) args.push('--', filePath)
 
-  const { stdout } = await execFileAsync('git', args, { cwd, encoding: 'utf-8', maxBuffer: 50 * 1024 * 1024 })
+  const { stdout } = await git(args, { cwd, encoding: 'utf-8', maxBuffer: 50 * 1024 * 1024 })
 
   return stdout
 }
@@ -235,7 +248,6 @@ async function diffCheckpointFilesBody(
   options: DiffOptions = {},
 ): Promise<TurnDiffFileChange[]> {
   assertSafeAgentId(agentId)
-  await assertNotPlantedRepository(cwd)
   const fromCommit = await resolveCheckpointCommit(cwd, agentId, fromTurnId)
   const toCommit = await resolveCheckpointCommit(cwd, agentId, toTurnId)
 
@@ -244,12 +256,12 @@ async function diffCheckpointFilesBody(
   }
 
   // Get additions/deletions per file
-  const { stdout: numstat } = await execFileAsync('git', [
+  const { stdout: numstat } = await git([
     'diff', '--numstat', '--no-color', ...diffOptionArgs(options), fromCommit, toCommit,
   ], { cwd, encoding: 'utf-8' })
 
   // Get file status (A/M/D/R) per file
-  const { stdout: nameStatus } = await execFileAsync('git', [
+  const { stdout: nameStatus } = await git([
     'diff', '--name-status', '--no-color', fromCommit, toCommit,
   ], { cwd, encoding: 'utf-8' })
 
@@ -283,7 +295,7 @@ async function diffCheckpointFilesBody(
 
 async function listCheckpointsBody(cwd: string, agentId: string): Promise<string[]> {
   assertSafeAgentId(agentId)
-  const { stdout } = await execFileAsync('git', [
+  const { stdout } = await git([
     'for-each-ref', '--format=%(refname:strip=4)', `${CHECKPOINT_REF_PREFIX}/${agentId}/`,
   ], { cwd, encoding: 'utf-8' })
   return stdout.split('\n').filter(Boolean).sort()
@@ -314,7 +326,7 @@ export async function readCheckpointSummaries(
   maxRetained: number,
 ): Promise<CheckpointSummary[]> {
   assertSafeAgentId(agentId)
-  const { stdout: refs } = await execFileAsync('git', [
+  const { stdout: refs } = await git([
     'for-each-ref',
     '--format=%(refname:strip=4)%09%(objectname)%09%(committerdate:iso-strict)',
     `${CHECKPOINT_REF_PREFIX}/${agentId}/`,
@@ -343,10 +355,12 @@ export async function readCheckpointSummaries(
       // `diff-tree --stdin` reads `<commit> <parent>` and diffs parent -> commit,
       // so `<to> <from>` describes the changes from `from` to `to`.
       const input = pairs.map((pair) => `${pair.to} ${pair.from}`).join('\n') + '\n'
+      const pinned = await gitEnvForFolder(cwd)
       const run = execFileAsync('git', ['diff-tree', '--stdin', '--always', '-r', '-M', '--raw', '--numstat', '--no-color'], {
         cwd,
         encoding: 'utf-8',
         maxBuffer: 50 * 1024 * 1024,
+        ...(pinned ? { env: pinned } : {}),
       })
       run.child?.stdin?.end(input)
       stdout = (await run).stdout
@@ -404,7 +418,7 @@ export async function pruneCheckpointRefsForAgents(cwd: string, agentIds: string
   // repos, not a git repo itself. Checkpoint refs can only live in a git repo,
   // so a non-git cwd means there is nothing to prune.
   try {
-    await execFileAsync('git', ['rev-parse', '--git-dir'], { cwd, encoding: 'utf-8' })
+    await git(['rev-parse', '--git-dir'], { cwd, encoding: 'utf-8' })
   } catch {
     console.log(`[checkpoint] ${cwd} is not a git repository — no checkpoint refs to prune`)
     return 0
@@ -431,7 +445,7 @@ export async function deleteLegacyCheckpointRefs(cwd: string): Promise<number> {
   try {
     // Old layout: refs/pan/turn/<turnId> — exactly 3 components (strip=3 gives the turnId directly, no slash)
     // New layout: refs/pan/turn/<agentId>/<turnId> — has a slash in strip=3 output
-    const { stdout } = await execFileAsync('git', [
+    const { stdout } = await git([
       'for-each-ref', '--format=%(refname)', `${CHECKPOINT_REF_PREFIX}/`,
     ], { cwd, encoding: 'utf-8' })
     const refs = stdout.split('\n').filter(Boolean)
@@ -441,7 +455,7 @@ export async function deleteLegacyCheckpointRefs(cwd: string): Promise<number> {
     })
     for (const ref of legacyRefs) {
       try {
-        await execFileAsync('git', ['update-ref', '-d', ref], { cwd, encoding: 'utf-8' })
+        await git(['update-ref', '-d', ref], { cwd, encoding: 'utf-8' })
       } catch {
         // Best-effort
       }
@@ -457,10 +471,9 @@ export async function deleteLegacyCheckpointRefs(cwd: string): Promise<number> {
  * optionally ignoring whitespace-only changes (PAN-4503).
  */
 export async function diffAgainstBase(cwd: string, baseRef: string, filePath?: string, options: DiffOptions = {}): Promise<string> {
-  await assertNotPlantedRepository(cwd)
   const args = ['diff', '--patch', '--minimal', '--no-color', ...diffOptionArgs(options), `${baseRef}...HEAD`]
   if (filePath) args.push('--', filePath)
-  const { stdout } = await execFileAsync('git', args, { cwd, encoding: 'utf-8', maxBuffer: 50 * 1024 * 1024 })
+  const { stdout } = await git(args, { cwd, encoding: 'utf-8', maxBuffer: 50 * 1024 * 1024 })
   return stdout
 }
 
@@ -469,10 +482,9 @@ export async function diffAgainstBase(cwd: string, baseRef: string, filePath?: s
  * optionally ignoring whitespace-only changes (PAN-4503).
  */
 export async function diffAgainstBaseFiles(cwd: string, baseRef: string, options: DiffOptions = {}): Promise<TurnDiffFileChange[]> {
-  await assertNotPlantedRepository(cwd)
   const [numstatResult, nameStatusResult] = await Promise.all([
-    execFileAsync('git', ['diff', '--numstat', '--no-color', ...diffOptionArgs(options), `${baseRef}...HEAD`], { cwd, encoding: 'utf-8' }),
-    execFileAsync('git', ['diff', '--name-status', '--no-color', `${baseRef}...HEAD`], { cwd, encoding: 'utf-8' }),
+    git(['diff', '--numstat', '--no-color', ...diffOptionArgs(options), `${baseRef}...HEAD`], { cwd, encoding: 'utf-8' }),
+    git(['diff', '--name-status', '--no-color', `${baseRef}...HEAD`], { cwd, encoding: 'utf-8' }),
   ])
 
   return parseNumstatWithStatus(numstatResult.stdout, nameStatusResult.stdout)
@@ -485,7 +497,7 @@ export async function diffAgainstBaseFiles(cwd: string, baseRef: string, options
 export async function resolveBaseRef(cwd: string, branch: string): Promise<string | null> {
   for (const ref of [`refs/heads/${branch}`, `refs/remotes/origin/${branch}`]) {
     try {
-      await execFileAsync('git', ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], { cwd, encoding: 'utf-8' })
+      await git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], { cwd, encoding: 'utf-8' })
       return ref.startsWith('refs/heads/') ? branch : `origin/${branch}`
     } catch {
       // try the next candidate
@@ -497,7 +509,7 @@ export async function resolveBaseRef(cwd: string, branch: string): Promise<strin
 /** Find the commit SHA at the given timestamp (rev-list --before). */
 export async function findCommitAtTime(cwd: string, isoTimestamp: string): Promise<string | null> {
   try {
-    const { stdout } = await execFileAsync('git', [
+    const { stdout } = await git([
       'rev-list', '-1', `--before=${isoTimestamp}`, 'HEAD',
     ], { cwd, encoding: 'utf-8' })
     const sha = stdout.trim()
@@ -515,8 +527,8 @@ export async function diffFilesAgainstHead(cwd: string, filePaths: string[]): Pr
   // input path (getConversationDiffs) would otherwise drop a renamed file and miss
   // non-ASCII paths that git prints quoted by default.
   const [numstatResult, nameStatusResult] = await Promise.all([
-    execFileAsync('git', ['-c', 'core.quotePath=false', 'diff', '--ignore-submodules=dirty', '--no-renames', '--numstat', '--no-color', 'HEAD', '--', ...filePaths], { cwd, encoding: 'utf-8' }),
-    execFileAsync('git', ['-c', 'core.quotePath=false', 'diff', '--ignore-submodules=dirty', '--no-renames', '--name-status', '--no-color', 'HEAD', '--', ...filePaths], { cwd, encoding: 'utf-8' }),
+    git(['-c', 'core.quotePath=false', 'diff', '--ignore-submodules=dirty', '--no-renames', '--numstat', '--no-color', 'HEAD', '--', ...filePaths], { cwd, encoding: 'utf-8' }),
+    git(['-c', 'core.quotePath=false', 'diff', '--ignore-submodules=dirty', '--no-renames', '--name-status', '--no-color', 'HEAD', '--', ...filePaths], { cwd, encoding: 'utf-8' }),
   ])
 
   return parseNumstatWithStatus(numstatResult.stdout, nameStatusResult.stdout)
@@ -531,7 +543,7 @@ export async function diffPatchSinceCommit(
 ): Promise<string> {
   const args = ['diff', '--ignore-submodules=dirty', '--patch', '--minimal', '--no-color', ...diffOptionArgs(options), baseCommit]
   if (filePath) args.push('--', filePath)
-  const { stdout } = await execFileAsync('git', args, { cwd, encoding: 'utf-8', maxBuffer: 50 * 1024 * 1024 })
+  const { stdout } = await git(args, { cwd, encoding: 'utf-8', maxBuffer: 50 * 1024 * 1024 })
   return stdout
 }
 
@@ -542,7 +554,7 @@ export async function diffPatchFilesAgainstHead(
   options: DiffOptions = {},
 ): Promise<string> {
   if (filePaths.length === 0) return ''
-  const { stdout } = await execFileAsync('git', [
+  const { stdout } = await git([
     'diff', '--ignore-submodules=dirty', '--patch', '--minimal', '--no-color', ...diffOptionArgs(options), 'HEAD', '--', ...filePaths,
   ], { cwd, encoding: 'utf-8', maxBuffer: 50 * 1024 * 1024 })
   return stdout

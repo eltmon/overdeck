@@ -34,6 +34,7 @@ import { promisify } from 'node:util';
 
 import type { ChangeCommit, ConversationChanges } from '@overdeck/contracts';
 
+import { gitEnvForFolder } from '../git/folder-git.js';
 import { diffPatchFilesAgainstHead, type TurnDiffFileChange } from '../checkpoint/checkpoint-manager.js';
 import { diffOptionArgs, type DiffOptions } from '../diffs/diff-output.js';
 
@@ -82,10 +83,11 @@ export function ownFileChanges(changes: ConversationChanges | null): Map<string,
 /** PAN-5408 FR-5: a new-file patch for an untracked path; `git diff --no-index` exits 1 when the files differ. */
 export async function untrackedFilePatch(repoRoot: string, path: string, options: DiffOptions = {}): Promise<string> {
   try {
+    const env = await gitEnvForFolder(repoRoot);
     const { stdout } = await promisify(execFile)(
       'git',
       ['diff', '--no-index', '--patch', '--minimal', '--no-color', ...diffOptionArgs(options), '--', '/dev/null', path],
-      { cwd: repoRoot, encoding: 'utf-8', maxBuffer: 50 * 1024 * 1024 },
+      { cwd: repoRoot, ...(env ? { env } : {}), encoding: 'utf-8', maxBuffer: 50 * 1024 * 1024 },
     );
     return stdout;
   } catch (error: unknown) {
@@ -95,7 +97,8 @@ export async function untrackedFilePatch(repoRoot: string, path: string, options
 }
 
 async function git(repoRoot: string, args: string[]): Promise<string> {
-  const { stdout } = await execFileAsync('git', args, { cwd: repoRoot, encoding: 'utf-8', maxBuffer: MAX_BUFFER });
+  const env = await gitEnvForFolder(repoRoot);
+  const { stdout } = await execFileAsync('git', args, { cwd: repoRoot, ...(env ? { env } : {}), encoding: 'utf-8', maxBuffer: MAX_BUFFER });
   return stdout;
 }
 

@@ -13,7 +13,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
-import { findPlantedRepository } from '../git/planted-repository.js';
+import { gitEnvForFolder } from '../git/folder-git.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -41,7 +41,7 @@ async function git(cwd: string, args: string[]): Promise<string | null> {
       cwd,
       encoding: 'utf8',
       maxBuffer: 16 * 1024 * 1024,
-      env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
+      env: { ...(await gitEnvForFolder(cwd) ?? process.env), GIT_OPTIONAL_LOCKS: '0' },
     });
     return stdout;
   } catch {
@@ -74,13 +74,12 @@ export function countPorcelainStatus(porcelain: string): Pick<CwdState, 'staged'
 
 /**
  * Read the git summary of `cwd`. Returns null when `cwd` is not inside a git
- * work tree (or git is unavailable), which FR-12 treats as "skip the comparison", or when an agent
- * may have made the repository there (PAN-6850).
+ * work tree (or git is unavailable), which FR-12 treats as "skip the comparison", or when host git is
+ * refused there (PAN-6850).
  */
 export async function readCwdState(cwd: string): Promise<CwdState | null> {
   const inside = await git(cwd, ['rev-parse', '--is-inside-work-tree']);
   if (inside === null || inside.trim() !== 'true') return null;
-  if (await findPlantedRepository(cwd) !== null) return null;
 
   const [origin, head, branch, status] = await Promise.all([
     git(cwd, ['remote', 'get-url', 'origin']),

@@ -19,6 +19,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
+import { gitEnvForFolder } from './folder-git.js';
 import { resolveGitCommonDir } from './git-dir-fs.js';
 
 const execFileAsync = promisify(execFile);
@@ -111,7 +112,9 @@ export async function listAttributedCommits(opts: {
   if (value.trim() === '') return [];
 
   const git = async (args: string[]): Promise<string> => {
+    const env = await gitEnvForFolder(repoPath);
     const { stdout } = await execFileAsync('git', ['-C', repoPath, '-c', 'log.showSignature=false', ...args], {
+      ...(env ? { env } : {}),
       encoding: 'utf8',
       maxBuffer: 16 * 1024 * 1024,
     });
@@ -221,7 +224,9 @@ export function parseBatchedDiffTree(stdout: string): Map<string, AttributedComm
 
 /** One `git diff-tree --stdin` over `shas`; rejects when git fails. */
 async function readCommitFilesBatch(repoPath: string, shas: readonly string[]): Promise<Map<string, AttributedCommitFile[]>> {
+  const env = await gitEnvForFolder(repoPath);
   const run = execFileAsync('git', ['-C', repoPath, '-c', 'log.showSignature=false', ...DIFF_TREE_ARGS, '--stdin'], {
+    ...(env ? { env } : {}),
     encoding: 'utf8',
     maxBuffer: 32 * 1024 * 1024,
   });
@@ -263,7 +268,9 @@ export async function listCommitFilesBatch(repoPath: string, shas: readonly stri
  */
 export async function listCommitFilesAt(repoPath: string, sha: string): Promise<AttributedCommitFile[]> {
   if (FULL_SHA.test(sha)) return (await listCommitFilesBatch(repoPath, [sha])).get(sha) ?? [];
+  const env = await gitEnvForFolder(repoPath);
   const { stdout } = await execFileAsync('git', ['-C', repoPath, ...DIFF_TREE_ARGS, sha], {
+    ...(env ? { env } : {}),
     encoding: 'utf8',
     maxBuffer: 16 * 1024 * 1024,
   });

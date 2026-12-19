@@ -70,6 +70,14 @@ export async function assertNoUntrustedNestedRepository(dir: string, git: Nested
   return true;
 }
 
+/**
+ * PAN-6850: the initialized submodules of the checkout at `dir`. Host git does not look inside one, so a
+ * caller about to delete `dir` cannot tell whether it holds uncommitted work, and must keep it.
+ */
+export async function initializedSubmodules(dir: string, git: NestedRepoGit): Promise<string[]> {
+  return populatedGitlinks(dir, git);
+}
+
 /** The largest index or untracked listing a caller's git runner should accept from `nestedRepositoryPaths`. */
 export const NESTED_LIST_MAX_BUFFER = 256 * 1024 * 1024;
 

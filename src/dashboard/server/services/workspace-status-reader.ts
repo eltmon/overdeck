@@ -7,7 +7,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 import { createSettledTtlPromiseCache } from '../../../lib/concurrency.js';
-import { findPlantedRepository } from '../../../lib/git/planted-repository.js';
+import { gitEnvForFolder } from '../../../lib/git/folder-git.js';
 import {
   getCachedDockerContainerLifecycleObservedAt,
   getCachedDockerContainerLifecycleSnapshot,
@@ -28,7 +28,8 @@ export interface WorkspaceAheadBehind { ahead: number; behind: number; hasOrigin
 export interface DockerNameStatus { name: string; status: string }
 
 async function git(cwd: string, args: string[]): Promise<string> {
-  const { stdout } = await execFileAsync('git', args, { cwd, encoding: 'utf-8', timeout: GIT_TIMEOUT_MS });
+  const env = await gitEnvForFolder(cwd); // PAN-6850: never through the folder's own .git
+  const { stdout } = await execFileAsync('git', args, { cwd, ...(env ? { env } : {}), encoding: 'utf-8', timeout: GIT_TIMEOUT_MS });
   return stdout;
 }
 
@@ -48,7 +49,6 @@ export function parsePorcelainV2Status(out: string): { branch: string; uncommitt
 }
 
 async function loadGitStatus(repoDir: string): Promise<WorkspaceGitStatus | null> {
-  if (await findPlantedRepository(repoDir) !== null) return null; // PAN-6850: an agent may have made it
   const [status, log] = await Promise.allSettled([
     git(repoDir, ['status', '--porcelain=v2', '--branch', '--no-ahead-behind', '--ignore-submodules=dirty']),
     git(repoDir, ['log', '-1', '--format=%s']),

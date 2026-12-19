@@ -118,6 +118,24 @@ describe('strike completion (PAN-3981)', () => {
       }));
     });
 
+    it('keeps a worktree with an initialized submodule, whose uncommitted work it cannot see (PAN-6850)', async () => {
+      const sub = join(strikeWorktree, 'sub');
+      git(root, 'init', '-q', '-b', 'main', sub);
+      configure(sub);
+      writeFileSync(join(sub, 'f.txt'), 'one\n');
+      git(sub, 'add', 'f.txt');
+      git(sub, 'commit', '-q', '-m', 'one');
+      git(strikeWorktree, 'add', 'sub');
+      git(strikeWorktree, 'commit', '-q', '-m', 'strike: sub');
+      squashMergeStrike();
+      writeFileSync(join(sub, 'f.txt'), 'uncommitted\n');
+
+      const result = await finishStrike('PAN-1', project, { source: 'webhook' }, { stopAgent: async () => undefined, journal: () => undefined });
+
+      expect(result.worktreeRemoved).toBe(false);
+      expect(existsSync(join(sub, 'f.txt'))).toBe(true);
+    });
+
     it('keeps the branch when it holds a commit that is not on main', async () => {
       squashMergeStrike();
       commitOnStrike('late.txt', 'late\n');
