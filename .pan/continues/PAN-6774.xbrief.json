@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6774",
   "created": "2026-12-19T05:07:34.662Z",
-  "updated": "2026-12-19T05:20:41.371Z",
+  "updated": "2026-12-19T05:20:47.570Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -66,6 +66,11 @@
     "excerpt-plain-cut.ac4": {
       "status": "completed",
       "doneAt": "2026-12-19T05:20:41.370Z"
+    },
+    "transcript-body-fallback": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6774",
+      "claimedAt": "2026-12-19T05:20:47.570Z"
     }
   }
 }
