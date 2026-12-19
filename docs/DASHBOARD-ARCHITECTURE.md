@@ -4872,6 +4872,44 @@ Tests: `src/lib/cloister/__tests__/delivery-facts.test.ts`, `factory-release-git
 `src/dashboard/frontend/tests/pan-6519-delivery-metrics.spec.ts` (stubbed route; it proves
 rendering, never a live measurement).
 
+## Architecture map routes (PAN-6711)
+
+The dashboard serves PAN-6658's architecture maps and impact results for the map view that
+PAN-6725 builds (design: `docs/design/architecture-map/`). Routes:
+`src/dashboard/server/routes/arch-maps.ts`. Each runs the per-route dashboard guard before any
+read, and a failed read logs only `[arch-maps] <route> failed for <projectKey>`. None is on the
+isolated GET allowlist, so an isolated agent token is refused (it runs `pan map impact` locally).
+
+| Route | Scope | Answers |
+| --- | --- | --- |
+| `GET /api/projects/:projectKey/maps` | `read:state` | `ArchMapListResponse`: `listArchMaps` summaries and `defaultMap` from `loadArchMap(planHome, null)`. `404 unknown-project`, `500 maps-list-failed`. |
+| `GET /api/projects/:projectKey/maps/:mapName` | `read:state` | `ArchMapShowResponse`: the validated map and its file. `404 unknown-project`, `404 map-unavailable` with `errors` (the name is checked before it becomes a path), `500 map-show-failed`. |
+| `GET /api/projects/:projectKey/map-impact?map=&issue=&plan=&range=&repo=&since=` | `read:state` | `MapImpactResponse`: the impact result with `open` on every change. `issue`, `plan`, `range` repeat; `map`, `repo`, `since` are single; an empty value is absent. At most 10 issues, 5 plans, 5 ranges, 1024 characters a value. `400 invalid-input` with `errors`, `404 unknown-project`, `404 map-unavailable`, `500 map-impact-failed`. |
+
+**Plan home.** The routes read maps from `resolvePlanHome(project.path)`: the project's primary
+checkout. A map on a feature branch is not visible until it merges. (`pan map` uses the cwd's
+checkout when the cwd is inside the project.)
+
+**One request builder.** `buildImpactRequest` (`src/lib/arch-map/request.ts`) turns raw inputs
+into the `ImpactRequest` that `computeImpact` takes: project lookup, repo keys, issue ids and
+their project ownership, ranges, the repo key, `since`, and the map load, collecting every input
+error. `pan map impact` and the route both call it, so the route's boxes, states and counts equal
+the CLI's for the same map and inputs. The route adds only its own checks: `resolvePlanParam`
+requires each `plan` to resolve, after symlinks, to a regular file of at most 2 MiB inside the
+project directory, and the input caps.
+
+**Open targets.** `attachOpenTargets` (`src/lib/arch-map/open-targets.ts`) gives every change an
+`open: { rootId, path } | null`, first match wins: a glob path is `null`; a workspace, plan-item or
+open-PR change of a requested issue whose file exists in that issue's workspace opens from
+`issue:<ID>`; a canonical `absolutePath` inside the project root opens from `project:<key>`; else
+`null`. The roots come from the explorer's own `resolveExplorerRoot`, and the per-repo directories
+inside an issue root from `computeWorkspaceRepoRoots`, so a code pane opened from a target shows
+the directory the explorer shows. Merged-PR and commit changes skip the workspace copy.
+
+Tests: `src/lib/arch-map/__tests__/request.test.ts`, `open-targets.test.ts`,
+`src/dashboard/server/__tests__/arch-maps-route.test.ts` (including parity with `pan map impact`
+over a two-repo git fixture) and `isolated-agent-fence.test.ts`.
+
 ## Customer feedback proposals (PAN-6522)
 
 An opted-in project (`feedback.enabled: true`) collects operator-selected customer feedback, groups
