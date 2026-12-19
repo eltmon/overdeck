@@ -3,7 +3,7 @@
   "name": "December intake (Dec 17-19)",
   "status": "draft",
   "settings": {
-    "laneAConcurrency": 1,
+    "laneAConcurrency": 8,
     "posture": "open"
   },
   "items": [
@@ -374,5 +374,5 @@
     }
   ],
   "createdAt": "2026-12-19T00:17:20.937Z",
-  "updatedAt": "2026-12-19T00:22:18.036Z"
+  "updatedAt": "2026-12-19T00:23:05.339Z"
 }
