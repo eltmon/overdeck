@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6694",
   "created": "2026-12-18T23:23:00.728Z",
-  "updated": "2026-12-19T00:51:14.851Z",
+  "updated": "2026-12-19T00:51:22.813Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -136,6 +136,11 @@
     "ready-set-regression.ac3": {
       "status": "completed",
       "doneAt": "2026-12-19T00:51:14.850Z"
+    },
+    "docs-changelog-thread": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6694",
+      "claimedAt": "2026-12-19T00:51:22.813Z"
     }
   }
 }
