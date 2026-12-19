@@ -4,17 +4,17 @@
     "created": "2026-12-18T23:36:50.583Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6712: pan map generate: draft an architecture map from a project's packages, imports and message topics",
-    "updated": "2026-12-18T23:37:03.272Z"
+    "updated": "2026-12-19T00:11:16.424Z"
   },
   "plan": {
     "id": "pan-6712",
     "title": "pan map generate: draft an architecture map from a project's packages, imports and message topics",
-    "status": "proposed",
+    "status": "running",
     "uid": "9df8bde3-b37a-4c9c-b798-73aab629eb67",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-18T23:36:50.583Z",
-    "updated": "2026-12-18T23:37:03.272Z",
+    "updated": "2026-12-19T00:11:16.424Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6712",
@@ -891,5 +891,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }

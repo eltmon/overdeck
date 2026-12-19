@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-6712",
   "created": "2026-12-19T00:11:41.668Z",
-  "updated": "2026-12-19T00:12:03.926Z",
+  "updated": "2026-12-19T01:55:09.435Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-19T01:55:09.435Z"
+    }
+  ],
   "items": {
     "gen-foundation": {
       "status": "blocked"
@@ -39,5 +45,6 @@
     "docs": {
       "status": "blocked"
     }
-  }
+  },
+  "agentModel": "claude-opus-5-5"
 }
