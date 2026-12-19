@@ -48,6 +48,9 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/projects/:projectKey/delivery-metrics', scope: 'read:costs' },
   // PAN-6519 D-12: only a person adds human review minutes; agent tokens never carry `approve`.
   { method: 'POST', path: '/api/projects/:projectKey/delivery-metrics/review-activity', scope: 'approve' },
+  // PAN-6669 D7: timelapse data carries daily spend.
+  { method: 'GET', path: '/api/projects/:projectKey/timelapse', scope: 'read:costs' },
+  { method: 'GET', path: '/api/workspace-registry/:id/timelapse', scope: 'read:costs' },
   // PAN-6522 D-18: which projects have customer feedback on (keys and names only, from projects.yaml).
   { method: 'GET', path: '/api/projects/feedback-enabled', scope: 'read:state' },
   // PAN-6522 D-18: excerpts are private customer text and every pipeline agent token holds read:conversations, so reads need approve.
