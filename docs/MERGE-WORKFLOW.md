@@ -1115,7 +1115,10 @@ verifies the network is gone, completes the xBRIEF, archives planning
 artifacts, and closes the tracker issue per `close_out` config. It then
 archives the issue's Claude Code Flywheel handoff successors whose last turn ended
 (successors on other harnesses are kept)
-(`close-out:archive-handoff-successor`) and removes their clean, pushed handoff
+(`close-out:archive-handoff-successor`). A `pan handoff --fresh` conversation has no
+parent or handoff document, so it counts as a Flywheel successor when the conversation
+that started it, followed back, is the Flywheel (PAN-6840); one with no recorded
+starter is kept. Close-out then removes their clean, pushed handoff
 worktrees that hold no ignored files beyond rebuildable build and dependency
 folders, the root `.pan/handoff-*.md` brief, `apps/mobile/android/build/` and
 `apps/mobile/android/.gradle/` (`close-out:remove-handoff-worktree`, PAN-6828).
@@ -1217,7 +1220,8 @@ failed (attempt n of 2)` warning. `fetchIssuePullRequest` never caches a failed 
 
 When the forge answers that a GitHub-tracked issue's own `feature/` and `strike/` branches have no PR, and
 branch containment shows no landing from those branches (PAN-6837: new work that landed without a PR
-outranks an older closing PR, and a failed containment read stops the lookup), row 4 looks for a merged PR that closes the issue by reference (`closedByPullRequestsReferences`), because one PR
+outranks an older closing PR, and a failed containment read stops the lookup and makes row 4 miss, even when
+git ancestry passed: PAN-6841), row 4 looks for a merged PR that closes the issue by reference (`closedByPullRequestsReferences`), because one PR
 can fix two linked issues (PAN-5999, `src/lib/lifecycle/dod-closing-pr.ts`). The PR must be in the issue's
 repository, must not come from a fork, must have merged into the target branch, and its merge commit must be
 on `origin/<target>`: the proof the closed-issue reaper demands (PAN-5979). The newest PR that passes stands
@@ -1225,7 +1229,7 @@ in for the missing one in rows 1, 2 and 4, and its merge commit feeds rows 6 and
 `PR #<n> (<branch>) closes <issue> by reference`; a refused PR is named with its reason in row 4. Unmerged
 work on the issue's own branch still makes row 4 miss, and row 5 does not read the closing PR. An issue with
 more than one required repository gets no such lookup, since one PR cannot prove every member landed. A
-lookup that fails twice is a `MISS` on rows 1 and 2, never "no pull request found". Nothing outside close-out
+lookup that fails twice, or fails on an unexpected error (PAN-6841), is a `MISS` on rows 1 and 2, never "no pull request found". Nothing outside close-out
 (the merge gate, the PR tab, the reaper, automatic close-out's merge read) uses the closing PR.
 
 Row 1 passes on the forge's `reviewDecision: APPROVED`. When the forge reached no decision — the

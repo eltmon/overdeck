@@ -684,6 +684,8 @@ export async function checkMergedRow(
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       merged.observed = `${merged.observed}; branch containment evidence unavailable: ${message}`;
+      // Ancestry also passes an idle branch that points at main, so without a PR or containment nothing proves a landing (PAN-6841).
+      if (ownPullRequestAbsent) merged.status = 'miss';
       return merged; // A landing without a PR was not ruled out, so no closing PR may stand in (PAN-6837).
     }
   }
