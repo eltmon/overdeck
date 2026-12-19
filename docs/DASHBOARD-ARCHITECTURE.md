@@ -2577,8 +2577,8 @@ feed; the issue timeline shows them as "Agent status" lines.
 also returns every unarchived, non-superseded conversation whose kickoff is
 held (`conversations.held_kickoff IS NOT NULL`), whether or not its session is
 alive, with `heldKickoff: { since, focus? }`. `useDecisions.ts` maps it to the
-non-blocking `heldKickoff` kind, labeled "Held handoff — kickoff not sent", so
-it sorts into Waiting. A held-only row has one **Open** button that navigates to
+non-blocking `heldKickoff` kind, labeled "Held handoff — kickoff not sent". A
+held-only row has an **Open conversation** button that navigates to
 `/conv/<name>`, where the held handoff view offers Start; it has no Answer
 button, because there is no dialog to reopen.
 
@@ -2588,7 +2588,7 @@ button, because there is no dialog to reopen.
 `GET /api/anywhere/status` reports `viewer.kind` of `root-session` or
 `internal-token` — a paired device or another machine never requests the
 approvals route. Each pending approval becomes a blocking `mcpSignIn`
-decision carrying the `McpSignInApproval` record; `DecisionsPanel` renders it
+decision carrying the `McpSignInApproval` record; `DecisionCard` renders it
 as `McpSignInCard` (approval code, a level select defaulting to the requested
 level, Approve/Deny) instead of the generic Answer button, and
 `MobileNeedsYou` shows "Approve on the desktop" for it.

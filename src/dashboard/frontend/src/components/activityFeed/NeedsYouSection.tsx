@@ -1,7 +1,8 @@
 /**
  * The pinned Needs you section (PAN-6732 FR-7): every decision `useDecisions` knows, whatever else the
- * top bar counts (PAN-6848), and the feed rows that stay until a person acts. Decisions render through DecisionsPanel's `DecisionCard`
- * switch, so a kind with its own card (MCP sign-in, secret request, budget hold…) keeps its controls.
+ * top bar counts (PAN-6848), and the feed rows that stay until a person acts. Decisions render through
+ * the `DecisionCard` switch, so a kind with its own card (MCP sign-in, secret request, budget hold…)
+ * keeps its controls.
  * Never filtered by project or by a dismissed dialog: this is where a decision is found again.
  */
 import type { FeedEntryRow, FeedIssueRow } from '@overdeck/contracts';
@@ -12,7 +13,7 @@ import { describePendingInput } from '../../lib/pendingInput';
 import type { NeedsYouItem as CountedItem } from '../../lib/selectors/needsYou';
 import { useDashboardStore } from '../../lib/store';
 import type { Decision } from '../../lib/useDecisions';
-import { DecisionCard, DeftExternalNotes } from '../DecisionsPanel';
+import { DecisionCard, DeftExternalNotes } from '../DecisionCard';
 import { describeDecision } from '../describeDecision';
 import { openPath } from '../home/advanced/homeLinks';
 import { FeedBadge, FeedButton, FeedRow, StageBadge } from './FeedRow';

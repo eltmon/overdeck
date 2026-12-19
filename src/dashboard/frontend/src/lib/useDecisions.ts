@@ -167,7 +167,7 @@ export interface Decision {
   machineLabel?: string;
   /** PAN-4651 — the subject lives on a linked machine: open it there; no inline answer here. */
   remote?: boolean;
-  /** PAN-4941, PAN-4942 — set on an agent request row; DecisionsPanel renders AgentRequestCard for it. */
+  /** PAN-4941, PAN-4942 — set on an agent request row; DecisionCard renders AgentRequestCard for it. */
   agentRequest?:
     | { id: string; kind: 'secret'; name: string; prompt: string; agentId: string; agentKind: 'agent' | 'conversation'; issueId: string | null; expiresAt: string }
     | { id: string; kind: 'machine-link'; hint: string; agentId: string; agentKind: 'agent' | 'conversation'; issueId: string | null; expiresAt: string };

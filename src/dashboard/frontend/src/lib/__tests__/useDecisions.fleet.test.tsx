@@ -3,8 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-import { DecisionsCount, DecisionsPanel } from '../../components/DecisionsPanel';
-import { fetchFleetNeedsYou, fleetDecisions, unreachableMachineDecisions } from '../useDecisions';
+import { needsYouItems } from '../../components/activityFeed/needsYou';
+import { NeedsYouSection } from '../../components/activityFeed/NeedsYouSection';
+import { fetchFleetNeedsYou, fleetDecisions, unreachableMachineDecisions, useDecisions } from '../useDecisions';
+
+/** Needs you, fed by the real hook. */
+function NeedsYou() {
+  return <NeedsYouSection items={needsYouItems(useDecisions(), [])} now={new Date('2026-12-19T12:00:00.000Z')} />;
+}
 
 const MACHINES = [{
   environmentId: 'env-desk',
@@ -33,20 +39,21 @@ describe('fleet Needs-You (PAN-4651 WI-20)', () => {
     expect(fleetDecisions([{ ...MACHINES[0]!, conversations: 'oops' as never }]).length).toBe(1);
   });
 
-  it('ac20: renders on desk and Open goes to /conv/@<env>/<name>; remote rows offer no inline answer', async () => {
+  it('ac20: renders on desk and Open conversation goes to /conv/@<env>/<name>; remote rows offer no inline answer', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(<QueryClientProvider client={client}><DecisionsPanel /></QueryClientProvider>);
-    const row = (await screen.findByText('Pick a database')).closest('[data-decision-id]') as HTMLElement;
-    expect(row.getAttribute('data-decision-id')).toBe('@env-desk/conv-q');
-    expect(within(row).getByText('· on desk')).toBeTruthy();
+    render(<QueryClientProvider client={client}><NeedsYou /></QueryClientProvider>);
+    const row = await screen.findByTestId('needs-you-row-@env-desk/conv-q');
+    expect(row).toHaveTextContent('Pick a database');
+    expect(row).toHaveTextContent('on desk');
     expect(within(row).queryByRole('button', { name: 'Answer' })).toBeNull();
     const pushState = vi.spyOn(window.history, 'pushState');
-    fireEvent.click(within(row).getByRole('button', { name: 'Open' }));
+    fireEvent.click(within(row).getByRole('button', { name: 'Open conversation' }));
     expect(pushState).toHaveBeenCalledWith({}, '', '/conv/@env-desk/conv-q');
     pushState.mockRestore();
-    const agentRow = document.querySelector('[data-decision-id="@env-desk/agent-pan-7"]') as HTMLElement;
-    expect(within(agentRow).getByText('· on desk')).toBeTruthy();
-    expect(within(agentRow).queryByRole('button')).toBeNull();
+    const agentRow = screen.getByTestId('needs-you-row-@env-desk/agent-pan-7');
+    expect(agentRow).toHaveTextContent('on desk');
+    // Only the row's own expander: nothing here answers or opens another machine's agent.
+    expect(within(agentRow).getAllByRole('button')).toHaveLength(1);
   });
 });
 
@@ -76,20 +83,19 @@ describe('unreachable linked machines (PAN-5111)', () => {
     expect(await fetchFleetNeedsYou()).toEqual({ machines: [], unreachable: [] });
   });
 
-  it('renders the card in the System group and counts it', async () => {
+  it('renders the card and counts it', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       if (url === '/api/fleet/needs-you') return new Response(JSON.stringify({ machines: [], unreachable: [AIR] }), { status: 200 });
       if (url === '/api/conversations/pending-input') return new Response('[]', { status: 200 });
       return new Response('{}', { status: 404 });
     }));
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(<QueryClientProvider client={client}><DecisionsPanel /><DecisionsCount /></QueryClientProvider>);
+    render(<QueryClientProvider client={client}><NeedsYou /></QueryClientProvider>);
     const card = await screen.findByTestId('unreachable-machine-card');
     expect(card.textContent).toContain("Can't reach Edwards-MacBook-Air.local; it may have items waiting.");
     expect(card.textContent).toContain('Secure channel did not open within 10000 ms');
-    expect(screen.getByText('System').closest('section')?.contains(card)).toBe(true);
     expect(within(card).queryByRole('button', { name: 'Answer' })).toBeNull();
     expect(within(card).getByRole('button', { name: 'Open Machines' })).toBeTruthy();
-    expect(screen.getByTestId('decisions-count').textContent).toContain('1');
+    expect(screen.getByRole('region', { name: 'Needs you' })).toHaveTextContent('Needs you 1');
   });
 });
