@@ -5,6 +5,10 @@
  * The dashboard resolves the path (`POST /api/ui/open`) and tells the leader
  * tab to open it. When no tab is listening, or with `--new-tab`, the CLI opens
  * the `/open?path=…` link in the browser instead.
+ *
+ * With `--link` it prints the file or folder's portable link
+ * (`/open?repo=…&path=…`, PAN-6657) and never contacts the dashboard, so it
+ * works anywhere, isolated agents included.
  */
 import { exitCli } from '../exit.js';
 import { homedir } from 'node:os';
@@ -14,6 +18,7 @@ import { spawn } from 'node:child_process';
 import { execSync } from 'node:child_process';
 import chalk from 'chalk';
 import type { EditorId } from '@overdeck/contracts';
+import type { CodeLinkResult } from '../../lib/code-links.js';
 import { resolveProjectFromIssueSync } from '../../lib/projects.js';
 import { callDashboard, isDashboardUnreachable } from './dashboard-call.js';
 import { parseOpenTarget } from './open-target.js';
@@ -104,12 +109,14 @@ export interface OpenOptions {
   line?: string;
   column?: string;
   newTab?: boolean;
+  link?: boolean;
 }
 
 export interface OpenDeps {
   callDashboard: typeof callDashboard;
   openBrowser: (url: string) => Promise<void>;
   openInEditor: (targetPath: string, editor: string | true) => Promise<void>;
+  buildCodeLink: (abs: string, position: { line?: number; column?: number }) => Promise<CodeLinkResult>;
   dashboardUrl: () => Promise<string>;
   cwd: () => string;
   home: () => string;
@@ -131,6 +138,7 @@ const defaultDeps: OpenDeps = {
   callDashboard,
   openBrowser: openUrlInBrowser,
   openInEditor,
+  buildCodeLink: async (abs, position) => (await import('../../lib/code-links.js')).codeLinkForPath(abs, position),
   dashboardUrl: async () => (await import('../../lib/config.js')).getDashboardApiUrl(),
   cwd: () => process.cwd(),
   home: () => homedir(),
@@ -225,6 +233,25 @@ export async function runOpen(target: string, options: OpenOptions, deps: OpenDe
   if (parsed.kind === 'invalid') {
     deps.error(`Not a file, folder or issue: ${target}`);
     return deps.exit(1);
+  }
+  if (options.link) {
+    if (options.editor !== undefined || options.newTab) {
+      deps.error("--link prints a link; it can't be combined with --editor or --new-tab");
+      return deps.exit(1);
+    }
+    if (parsed.kind !== 'path') {
+      deps.error('--link needs a file or folder, not an issue');
+      return deps.exit(1);
+    }
+    const result = await deps.buildCodeLink(parsed.abs, { line: line ?? parsed.line, column: column ?? parsed.column });
+    const { codeLinkFailureMessage, codeLinkWarningMessage } = await import('../../lib/code-links.js');
+    if (!result.ok) {
+      deps.error(codeLinkFailureMessage(result.reason, parsed.abs));
+      return deps.exit(1);
+    }
+    for (const warning of result.warnings) deps.error(codeLinkWarningMessage(warning, result));
+    deps.log(result.url);
+    return;
   }
   let abs: string;
   if (parsed.kind === 'issue') {
