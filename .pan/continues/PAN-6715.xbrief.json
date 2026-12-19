@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6715",
   "created": "2026-12-19T00:04:09.366Z",
-  "updated": "2026-12-19T02:18:01.214Z",
+  "updated": "2026-12-19T02:18:09.014Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -92,6 +92,11 @@
     "launcher-trailer-wiring.ac3": {
       "status": "completed",
       "doneAt": "2026-12-19T02:18:01.213Z"
+    },
+    "trailer-optout-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6715",
+      "claimedAt": "2026-12-19T02:18:09.014Z"
     }
   }
 }
