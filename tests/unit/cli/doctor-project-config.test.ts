@@ -1,7 +1,7 @@
 /** PAN-4264 Work Item 21: pan doctor names projects with no resolvable tracker. */
 import { describe, expect, it } from 'vitest';
 
-import { checkProjectTrackerConfig } from '../../../src/cli/commands/doctor-project-config.js';
+import { checkProjectTrackerConfig, checkStaleProjectTargets } from '../../../src/cli/commands/doctor-project-config.js';
 
 describe('checkProjectTrackerConfig (PAN-4264)', () => {
   it('warns naming each project with no tracker', () => {
@@ -20,5 +20,41 @@ describe('checkProjectTrackerConfig (PAN-4264)', () => {
     expect(checkProjectTrackerConfig(() => [
       { key: 'myn', config: { name: 'MYN', path: '/m', issue_prefix: 'MIN' } },
     ]).status).toBe('ok');
+  });
+});
+
+describe('checkStaleProjectTargets (PAN-6697)', () => {
+  const listProjects = () => [{ key: 'repo', config: { name: 'repo', path: '/repo' } }];
+
+  it('is ok with "No stale project targets" when none are stale', () => {
+    const result = checkStaleProjectTargets(listProjects, () => []);
+    expect(result.status).toBe('ok');
+    expect(result.message).toBe('No stale project targets');
+  });
+
+  it('warns naming the project and path, with a fix command, for a stale target', () => {
+    const result = checkStaleProjectTargets(listProjects, () => [
+      { projectKey: 'repo', path: '/gone', isPrimary: false },
+    ]);
+    expect(result.status).toBe('warn');
+    expect(result.message).toContain('repo: /gone');
+    expect(result.fix).toContain('pan project remove-target repo --path /gone');
+  });
+
+  it('ends the fix line with --primary for a stale primary target', () => {
+    const result = checkStaleProjectTargets(listProjects, () => [
+      { projectKey: 'repo', path: '/gone', isPrimary: true },
+    ]);
+    expect(result.fix).toMatch(/--primary$/);
+  });
+
+  it('warns with a "Could not read project targets" message instead of throwing when findStale throws', () => {
+    const result = checkStaleProjectTargets(listProjects, () => {
+      throw new Error('db locked');
+    });
+    expect(result.status).toBe('warn');
+    expect(result.message.startsWith('Could not read project targets')).toBe(true);
+    expect(result.message).toContain('db locked');
+    expect(result.fix).toBeUndefined();
   });
 });

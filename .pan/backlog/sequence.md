@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-19T00:52:17.321163Z · model: claude-opus-5-5 · open: 846_
+_Last sequenced: 2026-12-19T01:22:54.751814Z · model: claude-opus-5-5 · open: 844_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -246,7 +246,6 @@ _Last sequenced: 2026-12-19T00:52:17.321163Z · model: claude-opus-5-5 · open: 
 | 143 | PAN-3081 | S | high | ok |  |  | The agent git guard is PATH-based and an agent stripped it unprompted to get past a false block; a control the agent can remove isn't one. |
 | 144 | PAN-2627 | S | high | ok |  |  | Linear poller is blind after cycle rollover |
 | 145 | PAN-6348 | S | medium | ok |  |  | Handoff mode refuses non-git cwds though summary fork works there, and the 400 is neither logged nor shown in the dashboard. |
-| 145 | PAN-6653 | M | medium | ok |  |  | Files in a registered project's worktree will not open; --target-path scratch rows and add-target secondary targets are not open candidates. |
 | 145 | PAN-6697 | S | medium | ok |  |  | No pan project remove-target, so targets left by deleted worktrees stay registered; add the verb and flag missing target dirs. |
 | 146 | PAN-2165 | XS | high | ok |  |  | pan close: close-issue phase reports success but leaves issue OPEN / wrong labels (remove-label aborts on absent label; no-vBRIEF trans… |
 | 147 | PAN-2905 | S | high | ok |  |  | Dashboard steady-state CPU ~50% keeps API responses at 0.5-1.5s |
@@ -689,7 +688,7 @@ _Last sequenced: 2026-12-19T00:52:17.321163Z · model: claude-opus-5-5 · open: 
 | 655 | PAN-5154 | L | low | needs-refinement |  |  | GitHub account, token and host per owner (work accounts, GHES). Not scheduled; needs a PRD first. |
 | 656 | PAN-1066 | M | medium | ok |  |  | Complete PAN-1048 R5: retire dispatchParallelReview body and specialists.ts module |
 | 660 | PAN-2936 | M | low | ok |  |  | Handle loop.max_steps_exceeded: detect and nudge agents to continue instead of stranding them |
-| 660 | PAN-6711 | L | medium | needs-refinement |  | PAN-6658, PAN-6653, PAN-6657 | Dashboard architecture-map view with impact overlay and click-through; needs an operator-reviewed mockup before its PRD. |
+| 660 | PAN-6711 | L | medium | needs-refinement |  | PAN-6658, PAN-6657 | Dashboard architecture-map view with impact overlay and click-through; needs an operator-reviewed mockup before its PRD. |
 | 661 | PAN-4373 | M | medium | ok |  |  | Optional Jev relevance filter for prompt-time memory injection candidates; both prerequisites have closed |
 | 662 | PAN-2868 | M | low | ok |  |  | Desktop window opens at fixed 1400×900 |
 | 663 | PAN-2767 | M | low | ok |  |  | Expose Codex app-server conversation controls in the dashboard |
@@ -850,7 +849,6 @@ _Last sequenced: 2026-12-19T00:52:17.321163Z · model: claude-opus-5-5 · open: 
 | 906 | PAN-2423 | XS | low | stale |  |  | Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close. |
 | 909 | PAN-5467 | XL | low | needs-refinement | ✓ |  | Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close. |
 | 910 | PAN-6455 | S | low | ok |  |  | Fixed by PAN-6448's PR #6454, now merged to main; close this issue. Do not pick up as separate work. |
-| 911 | PAN-6721 | S | low | stale |  |  | Fixed by PR #6726 and closed 2026-12-19 after this manifest was taken; nothing left to pick up. |
 
 ## Rationale detail
 
@@ -1181,10 +1179,10 @@ New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-19T00:52:17.321163Z",
+  "generatedAt": "2026-12-19T01:22:54.751814Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 846,
+  "openCount": 844,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -4327,19 +4325,6 @@ New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the
       "dependsOn": [],
       "why": "Handoff mode refuses non-git cwds though summary fork works there, and the 400 is neither logged nor shown in the dashboard.",
       "rationale": "New bug: agent-authored handoff is unusable for conversations in plain folders and fails silently; ranked beside PAN-6027, a similar handoff cwd bug.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6653",
-      "rank": 145,
-      "size": "M",
-      "importance": "medium",
-      "score": 52,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Files in a registered project's worktree will not open; --target-path scratch rows and add-target secondary targets are not open candidates.",
-      "rationale": "New bug in the open-path resolver for worktree targets; related to PAN-6652, because the only workaround today (pan project add on the worktree) hits that bug.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -9922,7 +9907,6 @@ New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the
       "condition": "needs-refinement",
       "dependsOn": [
         "PAN-6658",
-        "PAN-6653",
         "PAN-6657"
       ],
       "why": "Dashboard architecture-map view with impact overlay and click-through; needs an operator-reviewed mockup before its PRD.",
@@ -11922,19 +11906,6 @@ New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the
       "rationale": "Kept at rank 909 and dependency on PAN-6448 cleared: PR #6454 merged to main (b382fbe8f1a) with the fix and a covering test, so this issue only needs closing.",
       "gate": "auto",
       "planning": "auto"
-    },
-    {
-      "issue": "PAN-6721",
-      "rank": 911,
-      "size": "S",
-      "importance": "low",
-      "score": 5,
-      "condition": "stale",
-      "dependsOn": [],
-      "why": "Fixed by PR #6726 and closed 2026-12-19 after this manifest was taken; nothing left to pick up.",
-      "rationale": "PR #6726 merged the full-URL acceptance and toast fix and the issue closed at 00:27 UTC, so it drops from rank 250 to the bottom; the next pass removes it.",
-      "gate": "auto",
-      "planning": "auto"
     }
   ],
   "edges": [
@@ -13235,38 +13206,10 @@ New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the
     },
     {
       "from": "PAN-6652",
-      "to": "PAN-6653",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
-    },
-    {
-      "from": "PAN-6652",
       "to": "PAN-6697",
       "type": "informs",
       "source": "github-ref",
       "confidence": 0.8
-    },
-    {
-      "from": "PAN-6653",
-      "to": "PAN-6657",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.7
-    },
-    {
-      "from": "PAN-6653",
-      "to": "PAN-6697",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.8
-    },
-    {
-      "from": "PAN-6653",
-      "to": "PAN-6711",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.7
     },
     {
       "from": "PAN-6657",
@@ -13376,13 +13319,6 @@ New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the
     {
       "from": "PAN-6718",
       "to": "PAN-6720",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.7
-    },
-    {
-      "from": "PAN-6718",
-      "to": "PAN-6721",
       "type": "informs",
       "source": "github-ref",
       "confidence": 0.7
