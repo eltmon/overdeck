@@ -114,7 +114,7 @@ Planning writes its artifacts under `.pan/` in the project repo and commits them
 - `.pan/specs/`: the xBRIEF plan
 - `.pan/continues/`: the continue files that record item progress
 
-The workspace's `.overdeck/` directory holds runtime state: a working copy of the plan (`spec.vbrief.json`), `continue.json`, `sessions.jsonl`, `context.md`, `feedback/` and the pipeline journal `pipeline.jsonl`. Work items are xBRIEF items; agents claim and complete them with `pan task`.
+The workspace's `.overdeck/` directory holds runtime state: a working copy of the plan (`spec.vbrief.json`), `continue.json`, `sessions.jsonl`, `context.md`, `feedback/`, the pipeline journal `pipeline.jsonl` and `written-files.json` (content hashes of the template files and `.env` that setup wrote, which closed-issue cleanup uses to tell an edited file from an untouched one). Work items are xBRIEF items; agents claim and complete them with `pan task`.
 
 ## Docker Integration
 

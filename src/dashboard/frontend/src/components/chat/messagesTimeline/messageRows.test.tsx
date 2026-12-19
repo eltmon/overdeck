@@ -541,3 +541,40 @@ describe('PAN-5852 Fork from this response button', () => {
     expect(pushState).toHaveBeenCalledWith(null, '', '/conv/conv-fork');
   });
 });
+
+describe('PAN-6814 flywheel tick marker', () => {
+  const MARKER = 'flywheel-tick: tick=49 pick=none phase=watch in-flight=none needs-you=none';
+
+  function assistantMessage(overrides: Partial<ChatMessage> = {}): ChatMessage {
+    return { id: 'asst-tick', role: 'assistant', text: 'Here is my reply.', createdAt: '2026-11-01T00:00:00Z', completedAt: '2026-11-01T00:00:01Z', ...overrides };
+  }
+
+  it('renders the prose and no marker text for a completed message', () => {
+    render(<AssistantMessageRow message={assistantMessage({ text: `Here is my reply.\n\n${MARKER}` })} durationStart="2026-11-01T00:00:00Z" isStreaming={false} />);
+    expect(screen.getByText('Here is my reply.')).toBeInTheDocument();
+    expect(screen.queryByText(/flywheel-tick:/)).not.toBeInTheDocument();
+  });
+
+  it('renders no marker text while the same message is still streaming', () => {
+    render(<AssistantMessageRow message={assistantMessage({ text: `Here is my reply.\n\n${MARKER}`, completedAt: undefined })} durationStart="2026-11-01T00:00:00Z" isStreaming />);
+    expect(screen.queryByText(/flywheel-tick:/)).not.toBeInTheDocument();
+  });
+
+  it('renders the muted tick note and no link for a marker-only message', () => {
+    render(<AssistantMessageRow message={assistantMessage({ text: MARKER })} durationStart="2026-11-01T00:00:00Z" isStreaming={false} />);
+    const note = screen.getByTestId('flywheel-tick-note');
+    expect(note).toHaveTextContent('tick 49 · watch');
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  it('still renders the verdict card and strips the marker from the remaining text', () => {
+    render(<AssistantMessageRow message={assistantMessage({ text: `ALL CHECKS PASSED for PAN-2377.\n\n${MARKER}` })} durationStart="2026-11-01T00:00:00Z" isStreaming={false} />);
+    expect(screen.getByTestId('turn-verdict-card')).toBeInTheDocument();
+    expect(screen.queryByText(/flywheel-tick:/)).not.toBeInTheDocument();
+  });
+
+  it('leaves a marker line in a user message unchanged', () => {
+    render(<UserMessageRow message={{ id: 'user-tick', role: 'user', text: MARKER, createdAt: '2026-11-01T00:00:00Z' }} />);
+    expect(screen.getByText(MARKER)).toBeInTheDocument();
+  });
+});
