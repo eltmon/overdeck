@@ -842,6 +842,7 @@ src/components/team-social/TeamInboxPanel.test.tsx
 src/components/terminal/TerminalDrawer.pending.test.tsx
 src/components/terminal/terminalControlFrames.test.ts
 src/components/timelapse/__tests__/TimelapseView.test.tsx
+src/components/timelapse/__tests__/clipRecorder.test.ts
 src/components/timelapse/__tests__/openTimelapsePane.test.tsx
 src/components/timelapse/__tests__/timelapseTheme.test.ts
 src/components/timelapse/__tests__/useTimelapseLive.test.tsx
