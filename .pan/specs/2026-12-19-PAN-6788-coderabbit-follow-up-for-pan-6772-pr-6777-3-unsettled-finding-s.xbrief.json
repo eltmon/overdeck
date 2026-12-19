@@ -1,0 +1,442 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-19T06:56:44Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6788: CodeRabbit follow-up for PAN-6772 (PR #6777): 3 unsettled finding(s)",
+    "updated": "2026-12-19T07:09:29.126Z"
+  },
+  "plan": {
+    "id": "pan-6788",
+    "title": "CodeRabbit follow-up for PAN-6772 (PR #6777): 3 unsettled finding(s)",
+    "status": "running",
+    "uid": "4c34f840-f258-4ede-8ac3-1e3b293d92f5",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-19T06:56:44Z",
+    "updated": "2026-12-19T07:09:29.126Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6788",
+        "label": "PAN-6788",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/6777#pullrequestreview-6422032373",
+        "label": "CodeRabbit review on PR #6777",
+        "type": "review"
+      }
+    ],
+    "tags": [
+      "security",
+      "git",
+      "swarm",
+      "polyrepo",
+      "coderabbit-follow-up"
+    ],
+    "narratives": {
+      "Problem": "CodeRabbit left three findings on PR #6777 (PAN-6772) that merged unsettled. (1) archiveBlockedSwarmSlot runs `git worktree repair <archivedRoot>` after renaming a slot; repair follows the slot's agent-writable .git file, so a .git naming another repository's worktree admin makes host git rewrite that repository's admin gitdir (reproduced on git 2.43), and a refusal fails the whole swarm tick with no operator message. (2) workspacePathGitEnv returns plain git at a polyrepo wrapper whose required member is absent, while its doc comment says 'once every member resolves'. (3) The real-git observers test does not clear inherited GIT_DIR and related variables, so fixture git can act on the caller's repository.",
+      "Proposal": "Finding 1: refuse a slot before any fetch, push or rename with a typed SlotArchiveRefusedError when a member's .git is not a regular file naming the admin trustedGitDir resolved (plus the existing pre-mutation checks), write only <admin>/gitdir after the rename instead of `git worktree repair <path>`, and turn the typed refusal into a needs-you action in releaseBlockedSlots. Finding 2: close with a reason after a live census showed every MYN workspace legitimately lacks some required members, so the strict rule would refuse git everywhere and fail MYN planning while adding no safety; correct the doc comments and AGENT-ISOLATION.md to 'every member present' and pin it with a test. Finding 3: clear the 15 repository-location variables in the observers test. Then document, add changelog.d, and reply on the three threads.",
+      "NonGoals": "- No logic change to workspacePathGitEnv, resolvePlanningWorkspaceGit, resolveTrustedWorkspaceRepoRoots or computeWorkspaceRepoRoots (finding 2 is closed with a reason, comments only).\n- Do not edit workspace-git-dir.test.ts, merge-workspace-git-dir.test.ts or rebase-helper-state.test.ts env handling.\n- Do not change the reaper's wrapper rule in checkWorkspaceUncommittedWork.\n- archiveBlockedSwarmSlot fetch, push, rename, branch and switch failures keep failing the swarm tick; only the typed pre-mutation refusal becomes a needs-you action.\n- Do not write the moved slot's .git file or any other file inside the slot.\n- Do not touch other uses of git worktree repair in the repository.\n- Do not address the residuals PR #6777 listed (pre-PAN-6735 wrapper .git, the CodeRabbit gh repo view lookup, the UAT context diff, epic #6004).\n- Do not edit scripts/file-size-allowlist.txt or changelog.mdx."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Fix findings 1 and 3; close finding 2 with a reason after correcting the doc comments.",
+        "rationale": "Finding 1 was reproduced with real git 2.43. For finding 2 a live census (2026-12-19) found every mind-your-now workspace lacking some required repositories, so the requested every-member rule would refuse git at all of them and make MYN planning completion throw, while absent members run no git and present-but-unresolved members are already refused."
+      },
+      {
+        "summary": "Finding 1: validate each slot .git before any mutation, and after the rename write only <admin>/gitdir instead of running `git worktree repair <path>`.",
+        "rationale": "Validation proves the .git already names the admin and the rename keeps the parent, so the .git needs no write; writing nothing inside the agent-writable slot removes any symlink-following or check-then-use write."
+      },
+      {
+        "summary": "Only a typed SlotArchiveRefusedError (thrown before any fetch) becomes a needs-you action; other archive errors still fail the tick.",
+        "rationale": "'Preserving assignment' is only true when nothing moved, and transient fetch/push failures must keep driving recordSwarmAdvanceFailure's cooldown."
+      },
+      {
+        "summary": "Scope finding 3 to the flagged observers test file.",
+        "rationale": "Surgical change; the three sibling files with the same pattern are not flagged and not touched by this plan."
+      }
+    ],
+    "items": [
+      {
+        "id": "clear-git-location-env",
+        "title": "Clear inherited repository-location variables in the observers test (finding 3)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-19T06:56:44Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6788",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/unit/lib/workspace-git-dir-observers.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/workspace-git-dir-observers.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "workspace-git-dir-observers.test.ts passes including 'clears an inherited GIT_DIR before fixture git runs'",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item W4 in .pan/drafts/PAN-6788.md. In tests/unit/lib/workspace-git-dir-observers.test.ts add GIT_LOCATION_KEYS (the 15 names from `git rev-parse --local-env-vars`, listed verbatim in the PRD) and a module-level clearGitLocationEnv(). In beforeEach save GIT_ENV_KEYS plus GIT_LOCATION_KEYS into `saved` first, call clearGitLocationEnv(), then run the existing Object.assign; afterEach restores the combined list. Add the describe 'inherited git location (PAN-6788)' with the single test the PRD specifies."
+        },
+        "items": [
+          {
+            "id": "clear-git-location-env.ac1",
+            "title": "Given an inherited GIT_DIR, when beforeEach runs, then all 15 repository-location variables are deleted from process.env before the first fixture git command",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "clear-git-location-env.ac2",
+            "title": "When afterEach runs, it restores every saved GIT_ENV_KEYS and GIT_LOCATION_KEYS value and deletes the ones that were undefined",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "clear-git-location-env.ac3",
+            "title": "The test 'clears an inherited GIT_DIR before fixture git runs' passes: process.env.GIT_DIR is undefined after clearGitLocationEnv(), the fixture commit lands in the api member, and the checkout HEAD stays at callerHead",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wrapper-member-rule-docs",
+        "title": "State the polyrepo wrapper member rule as 'every member present' and pin it with a test (finding 2, closed with a reason)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-19T06:56:44Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6788",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/git/trusted-git-env.ts",
+            "src/lib/overdeck/planning-workspace-git.ts",
+            "src/lib/workspaces/start-gate-git.ts",
+            "docs/AGENT-ISOLATION.md",
+            "tests/unit/lib/workspace-git-dir-observers.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/workspace-git-dir-observers.test.ts",
+            "npm run lint:changed",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "workspace-git-dir-observers.test.ts passes including 'allows plain git at a wrapper whose required member is an empty directory (PAN-6788)'",
+            "lint:changed exits 0",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item W3 in .pan/drafts/PAN-6788.md. Change only doc comments in trusted-git-env.ts (workspacePathGitEnv), planning-workspace-git.ts (resolvePlanningWorkspaceGit) and the start-gate-git.ts header, plus the two docs/AGENT-ISOLATION.md sentences, using the exact replacement wording in W3, so each says plain git at a polyrepo wrapper needs every member present to resolve and an absent member is allowed. Do not change any code logic. Add the start-gate test with an empty `fe` directory that expects workspacePathGitEnv to resolve undefined and resolveStartGateGit to return { trusted: true }."
+        },
+        "items": [
+          {
+            "id": "wrapper-member-rule-docs.ac1",
+            "title": "Given a wrapper whose required `fe` member is an empty directory with no .git, workspacePathGitEnv resolves to undefined and resolveStartGateGit returns { trusted: true }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wrapper-member-rule-docs.ac2",
+            "title": "Each of the workspacePathGitEnv and resolvePlanningWorkspaceGit doc comments, the start-gate-git.ts header and docs/AGENT-ISOLATION.md contains the word 'present' in its wrapper member rule and names PAN-6788",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wrapper-member-rule-docs.ac3",
+            "title": "`git diff origin/main -- src/lib/git/trusted-git-env.ts src/lib/overdeck/planning-workspace-git.ts src/lib/workspaces/start-gate-git.ts` shows only comment lines changed, so the existing test 'refuses a polyrepo workspace whose member is no registered worktree' still passes unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "slot-git-file-validation",
+        "title": "Refuse a bad slot .git before any mutation and write only the admin's gitdir instead of git worktree repair (finding 1)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-19T06:56:44Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6788",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/cloister/swarm-blocked-slot.ts",
+            "tests/unit/lib/workspace-git-dir-observers.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/workspace-git-dir-observers.test.ts tests/integration/swarm-blocked-slot-transition.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "workspace-git-dir-observers.test.ts passes including the three 'archive blocked swarm slot git dir (PAN-6788)' tests",
+            "swarm-blocked-slot-transition.test.ts passes unchanged",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "archive-refusal-needs-you",
+            "docs-and-thread-replies"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item W1 in .pan/drafts/PAN-6788.md. In src/lib/cloister/swarm-blocked-slot.ts add the exported SlotArchiveRefusedError class and the private assertSlotGitFileNamesAdmin helper exactly as specified; make every pre-mutation check (roots unavailable, env resolution refusal, missing base repository, the new .git check) throw SlotArchiveRefusedError before the first fetch; replace `git worktree repair archivedRoot` with one in-place writeFile of `<admin>/gitdir` (admin = slotEnvs GIT_DIR resolved before the rename) and write nothing inside the slot. Keep branch and switch. Add tests A, B and C in a new describe of the observers test with the PRD's oracle."
+        },
+        "items": [
+          {
+            "id": "slot-git-file-validation.ac1",
+            "title": "Given a slot member whose .git names a foreign repository's worktree admin, archiveBlockedSwarmSlot rejects with SlotArchiveRefusedError matching `does not name its registered worktree admin`, the foreign admin gitdir file stays byte-identical, the slot directory still exists, and `git ls-remote --heads origin` contains no `-blocked-` branch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slot-git-file-validation.ac2",
+            "title": "Given a slot member whose .git is a directory, archiveBlockedSwarmSlot rejects with SlotArchiveRefusedError matching `is not a worktree .git file` before any fetch, push or rename",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slot-git-file-validation.ac3",
+            "title": "Given an untouched slot, archiveBlockedSwarmSlot archives it: the registered admin's gitdir file names <archivedWorktree>/api/.git, the archived member's current branch equals archivedBranch, and origin has the archive branch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slot-git-file-validation.ac4",
+            "title": "`grep -n \"'worktree', 'repair'\" src/lib/cloister/swarm-blocked-slot.ts` prints nothing and swarm-blocked-slot-transition.test.ts passes unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "archive-refusal-needs-you",
+        "title": "Report a typed blocked-slot archive refusal as a needs-you action and keep other failures failing the tick",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-19T06:56:44Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6788",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/swarm-blocked-slot.ts",
+            "tests/unit/lib/cloister/swarm-blocked-slot-release.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/swarm-blocked-slot-release.test.ts tests/integration/swarm-blocked-slot-transition.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "swarm-blocked-slot-release.test.ts passes all three cases",
+            "swarm-blocked-slot-transition.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item W2 in .pan/drafts/PAN-6788.md. In releaseBlockedSlots wrap the archive call in try/catch: rethrow anything that is not a SlotArchiveRefusedError; for the typed refusal push `[swarm] needs-you <ISSUE>: blocked slot <n> could not be archived (<message>); preserving assignment` and continue without calling releaseBlockedSwarmSlot or prepareReleasedSlot. Create tests/unit/lib/cloister/swarm-blocked-slot-release.test.ts with the three cases the PRD lists, mocking deacon-swarm-record.js."
+        },
+        "items": [
+          {
+            "id": "archive-refusal-needs-you.ac1",
+            "title": "When the injected archiveBlockedSlot throws SlotArchiveRefusedError(1, 'refused.'), releaseBlockedSlots returns an action containing `needs-you PAN-1: blocked slot 1 could not be archived (Cannot archive blocked slot 1: refused.); preserving assignment`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "archive-refusal-needs-you.ac2",
+            "title": "When the archive refuses, releaseBlockedSwarmSlot and prepareReleasedSlot are never called for that slot",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "archive-refusal-needs-you.ac3",
+            "title": "Given two blocked slots where only the first archive refuses, releaseBlockedSlots still returns `released blocked slot 2`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "archive-refusal-needs-you.ac4",
+            "title": "When the archive throws a plain Error('push failed'), releaseBlockedSlots rejects with `push failed`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-and-thread-replies",
+        "title": "Document the slot archive refusal, add the changelog entry, and reply on the three CodeRabbit threads",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T06:56:44Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6788",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/AGENT-ISOLATION.md",
+            "changelog.d/pan-6788.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed",
+            "gh api repos/eltmon/overdeck/pulls/6777/comments --paginate --jq '[.[] | select(.in_reply_to_id == 4986584876 or .in_reply_to_id == 4986584880 or .in_reply_to_id == 4986584890)] | length'"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "lint:changed exits 0",
+            "the gh api command prints 3 or more"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work items W5 and W6 in .pan/drafts/PAN-6788.md. Replace the swarm-slot sentence in docs/AGENT-ISOLATION.md (lines 209-211) with the exact W5 text and create changelog.d/pan-6788.md with the W5 text. After every fix commit is pushed, post one reply per CodeRabbit thread on PR #6777 (comment ids 4986584876, 4986584880, 4986584890) with `gh api repos/eltmon/overdeck/pulls/6777/comments/<id>/replies -f body=...`, using the W6 content: fixing commit SHAs for findings 1 and 3, the closing reason plus the W3 commit for finding 2."
+        },
+        "items": [
+          {
+            "id": "docs-and-thread-replies.ac1",
+            "title": "docs/AGENT-ISOLATION.md contains `SlotArchiveRefusedError` and no longer contains the text (fetch, push, `worktree repair`, branch, switch)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-thread-replies.ac2",
+            "title": "docs/AGENT-ISOLATION.md states that archiveBlockedSwarmSlot refuses before any fetch, push or rename and that the swarm reports a refusal as a needs-you action that keeps the slot's assignment",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-thread-replies.ac3",
+            "title": "changelog.d/pan-6788.md contains one `#### Fixed` bullet linking issue 6788, and `npm run lint:docs` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-thread-replies.ac4",
+            "title": "Each of the three CodeRabbit threads on PR #6777 has a reply: the gh api command in verify_commands prints 3 or more, and the finding-2 reply states the closing reason (absent members are normal and run no git)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "clear-git-location-env",
+        "to": "wrapper-member-rule-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "wrapper-member-rule-docs",
+        "to": "slot-git-file-validation",
+        "type": "blocks"
+      },
+      {
+        "from": "slot-git-file-validation",
+        "to": "archive-refusal-needs-you",
+        "type": "blocks"
+      },
+      {
+        "from": "archive-refusal-needs-you",
+        "to": "docs-and-thread-replies",
+        "type": "blocks"
+      },
+      {
+        "from": "wrapper-member-rule-docs",
+        "to": "docs-and-thread-replies",
+        "type": "blocks"
+      },
+      {
+        "from": "clear-git-location-env",
+        "to": "slot-git-file-validation",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-19-PAN-6788-coderabbit-follow-up-for-pan-6772-pr-6777-3-unsettled-finding-s.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

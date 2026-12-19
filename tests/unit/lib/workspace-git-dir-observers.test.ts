@@ -10,7 +10,7 @@
  * the `.git` file would run the filter on the host and leave a marker file.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -39,7 +39,7 @@ const { buildReviewContext } = await import('../../../src/lib/cloister/review-co
 const { checkWorkspaceUncommittedWork } = await import('../../../src/lib/workspaces/uncommitted-work.js');
 const { snapshotWorkspaceHeads } = await import('../../../src/lib/git-utils.js');
 const { defaultGetSlotBranchAheadCount, defaultIsSlotWorktreeClean } = await import('../../../src/lib/cloister/deacon-swarm-completion.js');
-const { defaultIsSlotBranchPushed } = await import('../../../src/lib/cloister/swarm-blocked-slot.js');
+const { archiveBlockedSwarmSlot, defaultIsSlotBranchPushed, SlotArchiveRefusedError } = await import('../../../src/lib/cloister/swarm-blocked-slot.js');
 const { syncSingleRepo, syncWorkspaceRootsToPrHead } = await import('../../../src/lib/cloister/workspace-pr-head-sync.js');
 const { readWorkspaceHeadShort } = await import('../../../src/lib/cloister/verification-decided-stop.js');
 const { readStartGateStatus, resolveStartGateGit } = await import('../../../src/lib/workspaces/start-gate-git.js');
@@ -47,6 +47,18 @@ const { workspaceChangesetHasContent } = await import('../../../src/lib/cloister
 const { workspacePathGitEnv, workspaceRootGitEnv } = await import('../../../src/lib/git/trusted-git-env.js');
 
 const GIT_ENV_KEYS = ['GIT_CONFIG_NOSYSTEM', 'GIT_CONFIG_GLOBAL', 'GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL'] as const;
+
+// PAN-6788: repository-location variables (`git rev-parse --local-env-vars`). An inherited one
+// (a git hook's GIT_DIR, say) would point the fixture's git, and the code under test, at the caller's repository.
+const GIT_LOCATION_KEYS = [
+  'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_CONFIG', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_COUNT', 'GIT_OBJECT_DIRECTORY',
+  'GIT_DIR', 'GIT_WORK_TREE', 'GIT_IMPLICIT_WORK_TREE', 'GIT_GRAFT_FILE', 'GIT_INDEX_FILE', 'GIT_NO_REPLACE_OBJECTS',
+  'GIT_REPLACE_REF_BASE', 'GIT_PREFIX', 'GIT_SHALLOW_FILE', 'GIT_COMMON_DIR',
+] as const;
+
+function clearGitLocationEnv(): void {
+  for (const key of GIT_LOCATION_KEYS) delete process.env[key];
+}
 
 let root: string;
 let origin: string;
@@ -95,7 +107,8 @@ function registeredHead(branch = 'feature/pan-1'): string {
 }
 
 beforeEach(() => {
-  saved = Object.fromEntries(GIT_ENV_KEYS.map((key) => [key, process.env[key]]));
+  saved = Object.fromEntries([...GIT_ENV_KEYS, ...GIT_LOCATION_KEYS].map((key) => [key, process.env[key]]));
+  clearGitLocationEnv();
   Object.assign(process.env, {
     GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null',
     GIT_AUTHOR_NAME: 'n', GIT_AUTHOR_EMAIL: 'a@b', GIT_COMMITTER_NAME: 'n', GIT_COMMITTER_EMAIL: 'a@b',
@@ -125,7 +138,7 @@ beforeEach(() => {
 
 afterEach(() => {
   rmSync(root, { recursive: true, force: true });
-  for (const key of GIT_ENV_KEYS) {
+  for (const key of [...GIT_ENV_KEYS, ...GIT_LOCATION_KEYS]) {
     if (saved[key] === undefined) delete process.env[key];
     else process.env[key] = saved[key];
   }
@@ -157,6 +170,20 @@ describe('review context git dir (PAN-6772)', () => {
 
     await expect(buildReviewContext({ runId: 'r2', issueId: 'PAN-1', workspace }))
       .rejects.toThrow(/Refused to run git in .*is not a worktree of/);
+  });
+});
+
+describe('inherited git location (PAN-6788)', () => {
+  it('clears an inherited GIT_DIR before fixture git runs', () => {
+    const callerHead = git(checkout, 'rev-parse', 'HEAD');
+    process.env.GIT_DIR = join(checkout, '.git');
+
+    clearGitLocationEnv();
+
+    expect(process.env.GIT_DIR).toBeUndefined();
+    commitFile(member, 'inherited.txt', 'x\n', 'inherited env commit');
+    expect(git(member, 'log', '-1', '--format=%s')).toBe('inherited env commit');
+    expect(git(checkout, 'rev-parse', 'HEAD')).toBe(callerHead);
   });
 });
 
@@ -237,6 +264,58 @@ describe('swarm slot checks git dir (PAN-6772)', () => {
     await expect(defaultIsSlotWorktreeClean(slotWorkspace)).resolves.toBe(true);
     await expect(defaultGetSlotBranchAheadCount(workspace, 'PAN-1', 'feature/pan-1-slot-1')).resolves.toBe(1);
     expect(existsSync(marker)).toBe(false);
+  });
+});
+
+describe('archive blocked swarm slot git dir (PAN-6788)', () => {
+  const now = new Date('2026-12-19T00:00:00Z');
+  let slotWorkspace: string;
+  let slotMember: string;
+
+  beforeEach(() => {
+    slotWorkspace = `${workspace}-slot-1`;
+    slotMember = join(slotWorkspace, 'api');
+    mkdirSync(slotWorkspace, { recursive: true });
+    git(checkout, 'worktree', 'add', '-q', '--no-track', '-b', 'feature/pan-1-slot-1', slotMember, 'feature/pan-1');
+    git(checkout, 'push', '-q', 'origin', 'feature/pan-1-slot-1');
+  });
+
+  it('refuses a slot whose .git names another repository\'s worktree admin, before any write', async () => {
+    const foreign = join(root, 'foreign');
+    git(root, 'clone', '-q', origin, foreign);
+    git(foreign, 'worktree', 'add', '-q', '-b', 'f', join(root, 'foreign-wt'));
+    const before = readFileSync(join(foreign, '.git', 'worktrees', 'foreign-wt', 'gitdir'), 'utf8');
+    writeFileSync(join(slotMember, '.git'), `gitdir: ${join(foreign, '.git', 'worktrees', 'foreign-wt')}\n`);
+
+    const error = await archiveBlockedSwarmSlot('PAN-1', workspace, 1, 'feature/pan-1-slot-1', now).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(SlotArchiveRefusedError);
+    expect((error as Error).message).toMatch(/does not name its registered worktree admin/);
+
+    expect(readFileSync(join(foreign, '.git', 'worktrees', 'foreign-wt', 'gitdir'), 'utf8')).toBe(before);
+    expect(existsSync(slotWorkspace)).toBe(true);
+    expect(readdirSync(join(root, 'workspaces')).some((name) => name.includes('-blocked-'))).toBe(false);
+    expect(git(checkout, 'ls-remote', '--heads', 'origin')).not.toContain('-blocked-');
+  });
+
+  it('refuses a slot whose .git is a directory, before any write', async () => {
+    rmSync(join(slotMember, '.git'));
+    git(slotMember, 'init', '-q');
+
+    await expect(archiveBlockedSwarmSlot('PAN-1', workspace, 1, 'feature/pan-1-slot-1', now))
+      .rejects.toThrow(/is not a worktree \.git file/);
+
+    expect(existsSync(slotWorkspace)).toBe(true);
+    expect(git(checkout, 'ls-remote', '--heads', 'origin')).not.toContain('-blocked-');
+  });
+
+  it('archives a slot through the admin the registered checkout records', async () => {
+    const admin = git(slotMember, 'rev-parse', '--absolute-git-dir');
+
+    const result = await archiveBlockedSwarmSlot('PAN-1', workspace, 1, 'feature/pan-1-slot-1', now);
+
+    expect(readFileSync(join(admin, 'gitdir'), 'utf8').trim()).toBe(join(result.archivedWorktree, 'api', '.git'));
+    expect(git(join(result.archivedWorktree, 'api'), 'branch', '--show-current')).toBe(result.archivedBranch);
+    expect(git(checkout, 'ls-remote', '--heads', 'origin', result.archivedBranch)).not.toBe('');
   });
 });
 
@@ -356,5 +435,12 @@ describe('start gate git dir (PAN-6772)', () => {
 
     expect(access).toEqual({ trusted: false, reason: expect.stringMatching(/is not a worktree of/) });
     expect(existsSync(marker)).toBe(false);
+  });
+
+  it('allows plain git at a wrapper whose required member is an empty directory (PAN-6788)', async () => {
+    mkdirSync(join(workspace, 'fe'));
+
+    await expect(workspacePathGitEnv('PAN-1', workspace)).resolves.toBeUndefined();
+    await expect(resolveStartGateGit('PAN-1', workspace)).resolves.toEqual({ trusted: true });
   });
 });

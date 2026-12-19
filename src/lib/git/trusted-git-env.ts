@@ -146,10 +146,13 @@ export async function registeredWorktreeGitEnv(
 /**
  * PAN-6772: the git environment for `workspacePath` itself (the start gate's status read, the
  * verification check-run head): its trusted environment when the workspace is a repository root,
- * or undefined (plain git) at a polyrepo wrapper once every member resolves to a worktree of its
- * registered checkout, the rule planning completion applies (`resolvePlanningWorkspaceGit`,
- * PAN-6735): Overdeck then made the workspace and initialised the wrapper before any launch, so the
- * sandbox write-denies its git dir. Throws, naming the repository, when any root is refused.
+ * or undefined (plain git) at a polyrepo wrapper once every member present resolves to a worktree
+ * of its registered checkout. A required repository with no member checkout is allowed
+ * (PAN-6788): it runs no git, and a workspace holds only the members its issue uses, so a project
+ * often lists more repositories than a workspace holds, the rule planning completion applies
+ * (`resolvePlanningWorkspaceGit`, PAN-6735): Overdeck then made the workspace and initialised the
+ * wrapper before any launch, so the sandbox write-denies its git dir. Throws, naming the
+ * repository, when any root is refused.
  */
 export async function workspacePathGitEnv(
   issueId: string,
