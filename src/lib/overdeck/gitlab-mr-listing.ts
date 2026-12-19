@@ -38,8 +38,9 @@ export interface LoadedPr extends DerivedPrState {
    * PAN-5791, #6818: set when this is an issue's open member PRs or MRs
    * combined into one: every writable member's head, `headSha` (the first
    * member's) included. The issue is approved at head only when every one is.
+   * #6832: each with its own URL, since two members can share a head.
    */
-  readonly openHeadShas?: ReadonlyArray<string | null | undefined>;
+  readonly openHeads?: ReadonlyArray<Pick<LoadedPr, 'headSha' | 'url'>>;
 }
 
 export interface GlabMrRow {
@@ -228,10 +229,10 @@ export function gitLabMrSources(
  * An issue open only in read-only members keeps those heads.
  */
 export function approvalHeads(
-  open: ReadonlyArray<{ readonly headSha?: string | null; readonly readOnly?: boolean }>,
-): Array<string | null | undefined> {
+  open: ReadonlyArray<{ readonly pr: LoadedPr; readonly readOnly?: boolean }>,
+): NonNullable<LoadedPr['openHeads']> {
   const writable = open.filter((member) => !member.readOnly);
-  return (writable.length > 0 ? writable : open).map((member) => member.headSha);
+  return (writable.length > 0 ? writable : open).map(({ pr }) => ({ headSha: pr.headSha, url: pr.url }));
 }
 
 /** An open MR from one source, with what its own facts read needs. */
@@ -275,17 +276,18 @@ async function withOwnFacts(issueId: string, mr: OpenMr, readFacts?: GitLabMrFac
  * The issue's open MRs as one PR: the first one's identity, the worst checks
  * across them, and mergeable only when every one is. A polyrepo issue is not
  * green until every member MR is (the ready set's rule, `ready-set.ts`).
- * `openHeadShas` carries every writable member's head (#6818): the merge
+ * `openHeads` carries every writable member's head (#6818): the merge
  * gate's approval answer is kept per head, so the first MR's says nothing
- * about the others.
+ * about the others. `unread` (#6830): a writable member's listing failed, so
+ * its MR's mergeability is unknown and the issue never derives `ready`.
  */
-async function combineOpenMrs(issueId: string, open: readonly OpenMr[], readFacts?: GitLabMrFactsReader): Promise<LoadedPr> {
+async function combineOpenMrs(issueId: string, open: readonly OpenMr[], unread: boolean, readFacts?: GitLabMrFactsReader): Promise<LoadedPr> {
   const own = await Promise.all(open.map((mr) => withOwnFacts(issueId, mr, readFacts)));
   const checks = own.reduce<PrChecksState>((worst, next) => (CHECKS_RANK[next.checks] > CHECKS_RANK[worst] ? next.checks : worst), 'green');
   const mergeable = own.some((next) => next.mergeable === false)
     ? false
-    : own.some((next) => next.mergeable === null) ? null : true;
-  return { ...open[0]!.pr, checks, mergeable, openHeadShas: approvalHeads(open.map((mr) => ({ headSha: mr.pr.headSha, readOnly: mr.readOnly }))) };
+    : unread || own.some((next) => next.mergeable === null) ? null : true;
+  return { ...open[0]!.pr, checks, mergeable, openHeads: approvalHeads(open) };
 }
 
 /**
@@ -308,11 +310,13 @@ export async function readMrWithGlab(
   // An unread member could hold the open MR, so a merged one alone is not
   // proof the issue merged: with a failed read, report no MR (unknown).
   let unread = false;
+  let unreadWritable = false;
   const open: OpenMr[] = [];
   for (const source of gitLabMrSources(issueId, projectPath, branch)) {
     const rows = await readRepoMergeRequests(source.repoPath);
     if (rows === null) {
       unread = true;
+      if (!source.readOnly) unreadWritable = true;
       continue;
     }
     for (const row of rows) {
@@ -326,7 +330,7 @@ export async function readMrWithGlab(
       merged ??= mr;
     }
   }
-  if (open.length > 0) return combineOpenMrs(issueId, open, readFacts);
+  if (open.length > 0) return combineOpenMrs(issueId, open, unreadWritable, readFacts);
   return unread ? null : merged;
 }
 
@@ -335,7 +339,8 @@ export async function readMrWithGlab(
  * read per unique member repo (in parallel), rows indexed by `source_branch`.
  * `combineOpenMrs` (bounded) runs only for issues that have an open MR.
  * Applies `readMrWithGlab`'s rules: open MRs win over merged ones across
- * repos, and an unread member rules out the merged fallback.
+ * repos, an unread member rules out the merged fallback, and an unread
+ * writable one leaves the open MRs' mergeability unknown (#6830).
  */
 export async function loadGitLabPrsForIssues(
   projectPath: string,
@@ -373,14 +378,19 @@ export async function loadGitLabPrsForIssues(
     indexedByRepo.set(repoPath, byBranch);
   }));
 
-  const openIssues: Array<{ issueId: string; open: OpenMr[] }> = [];
+  const openIssues: Array<{ issueId: string; open: OpenMr[]; unreadWritable: boolean }> = [];
   for (const [issueId, sources] of sourcesByIssue) {
     let merged: LoadedPr | null = null;
     let unread = false;
+    let unreadWritable = false;
     const open: OpenMr[] = [];
     for (const source of sources) {
       const byBranch = indexedByRepo.get(source.repoPath);
-      if (!byBranch) { unread = true; continue; }
+      if (!byBranch) {
+        unread = true;
+        if (!source.readOnly) unreadWritable = true;
+        continue;
+      }
       for (const row of byBranch.get(source.branch) ?? []) {
         const mr = mrFromGlabRow(row);
         if (!mr) continue;
@@ -391,12 +401,12 @@ export async function loadGitLabPrsForIssues(
         merged ??= mr;
       }
     }
-    if (open.length > 0) openIssues.push({ issueId, open });
+    if (open.length > 0) openIssues.push({ issueId, open, unreadWritable });
     else if (!unread && merged) out.set(issueId, merged);
   }
 
-  await withConcurrencyLimit(openIssues.map(({ issueId, open }) => async () => {
-    out.set(issueId, await combineOpenMrs(issueId, open, options.readFacts));
+  await withConcurrencyLimit(openIssues.map(({ issueId, open, unreadWritable }) => async () => {
+    out.set(issueId, await combineOpenMrs(issueId, open, unreadWritable, options.readFacts));
   }), OPEN_MR_FACTS_CONCURRENCY);
   return out;
 }

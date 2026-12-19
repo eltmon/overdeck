@@ -200,4 +200,21 @@ describe('answers per PR (PAN-5794)', () => {
     recordApprovalAtHead(facts({ url: URL_B, headSha: HEAD, approvedAtHead: undefined }));
     expect(cachedApprovalAtHead('PAN-1', HEAD)).toBe(false);
   });
+
+  // #6832: member repos forked from one another can have PRs at the same commit.
+  it('answers for one PR when asked by its URL, though another PR shares the head', () => {
+    recordApprovalAtHead(facts({ url: URL_A, headSha: HEAD, approvedAtHead: true }));
+
+    expect(cachedApprovalAtHead('PAN-1', HEAD, URL_A.toUpperCase())).toBe(true);
+    expect(cachedApprovalAtHead('PAN-1', HEAD, URL_B)).toBeUndefined();
+    expect(approvalAtHeadNeedsRefresh('PAN-1', HEAD, URL_A)).toBe(false);
+    expect(approvalAtHeadNeedsRefresh('PAN-1', HEAD, URL_B)).toBe(true);
+  });
+
+  it('a read proof of one PR does not answer for another at the same head', () => {
+    recordReadApprovalAtHead(facts({ url: URL_A, headSha: HEAD, approvedAtHead: true }));
+
+    expect(cachedApprovalAtHead('PAN-1', HEAD, URL_A)).toBe(true);
+    expect(cachedApprovalAtHead('PAN-1', HEAD, URL_B)).toBeUndefined();
+  });
 });
