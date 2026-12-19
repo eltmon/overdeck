@@ -290,6 +290,16 @@ export function countDiscoveredSessions(filter: ConversationFilter = {}): number
   return row.cnt;
 }
 
+/** Like countDiscoveredSessions, but only sessions that have at least one session embedding (PAN-6774 F1). */
+export function countEmbeddedDiscoveredSessions(filter: ConversationFilter = {}): number {
+  const db = overdeckDb();
+  const { where, params } = buildFilterSql(filter, 'ds');
+  const existsClause = `EXISTS (SELECT 1 FROM session_embeddings se WHERE se.session_id = ds.id)`;
+  const whereClause = where ? `${where} AND ${existsClause}` : `WHERE ${existsClause}`;
+  const row = db.prepare(`SELECT COUNT(*) AS cnt FROM discovered_sessions ds ${whereClause}`).get(...params) as { cnt: number };
+  return row.cnt;
+}
+
 export function aggregateDiscoveredSessionCost(filter: ConversationFilter = {}): {
   sessionCount: number;
   totalCost: number;

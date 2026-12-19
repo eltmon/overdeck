@@ -1,0 +1,508 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-19T05:02:20Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6774: CodeRabbit follow-up for PAN-3771 (PR #6767): 6 unsettled finding(s)",
+    "updated": "2026-12-19T05:07:15.790Z"
+  },
+  "plan": {
+    "id": "pan-6774",
+    "title": "CodeRabbit follow-up for PAN-3771 (PR #6767): 6 unsettled finding(s)",
+    "status": "running",
+    "uid": "d97b993e-23b6-4786-bb33-81b0884e5c86",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-19T05:02:20Z",
+    "updated": "2026-12-19T05:07:15.790Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6774",
+        "label": "PAN-6774",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "conversations",
+      "search",
+      "cli",
+      "mcp",
+      "coderabbit-followup"
+    ],
+    "narratives": {
+      "Problem": "PR #6767 (PAN-3771) merged with six unsettled CodeRabbit findings, all verified against main 3c1e24a438a: (F1) the semantic empty message pairs a scoped total with a catalog-wide embedded count; (F2) the brief and table excerpt cuts slice chalk-styled text and can drop the bold reset; (F3) a response body that fails to read, or is null, rejects searchAction instead of falling back to summary search; (F4) toSessionFtsQuery splits decomposed accented words so NFD queries match nothing; (F5) the MCP search_conversations zero-hit explanation describes only this machine's index although linked machines were searched; (F6) the pan-conversations skill says --format ids pipes session IDs, but a bare query prints conversation names.",
+      "Proposal": "Fix all six, one vertical item per finding, each committing to the finding's own file so the thread settles. F1: new countEmbeddedDiscoveredSessions(filter) used by describeSearchScope, message says 'in scope'. F2: excerptLine(hit, max) cuts plain segment text then applies bold; brief calls excerptLine(hit, 60). F3: a rejected json() or a non-object body returns kind 'unavailable' with fixed reasons. F4: q.normalize('NFC') and /[\\p{L}\\p{M}\\p{N}_-]+/gu. F5: when the fleet response lists machines, prefix 'On this machine: ' and add answered/failed linked-machine counts; text unchanged when no machines. F6: rewrite the SKILL.md sentence to scope ID piping to catalog searches. A separate item adds changelog.d/pan-6774.md. Full detail, exact strings and before/after code are in .pan/drafts/PAN-6774.md.",
+      "NonGoals": "- Counting embeddings per configured embedding model in the semantic empty message.\n- Forwarding each linked machine's conversationIndex through /api/fleet/search or changing that route's response shape.\n- Changing describeEmptyConversationSearch, buildFilterSql or the ConversationFilter interface.\n- Dropping bold from brief excerpts (CodeRabbit's proposed diff).\n- Replying on the PR #6767 threads; each fix's commit to the thread's file settles it.\n- Changing pan conversations embed or enrich argument parsing.\n- Editing changelog.mdx directly."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Fix all six findings rather than closing any with a reason.",
+        "rationale": "Each finding reproduced in current code (F4 by an FTS5 probe on node:sqlite); CodeRabbit is advisory but the project memory says fix the ones we agree with."
+      },
+      {
+        "summary": "F1 counts catalog rows in scope with any-model embeddings via a new countEmbeddedDiscoveredSessions, not a new ConversationFilter field.",
+        "rationale": "Matches the old count's any-model meaning and PAN-3771 FR-7's 'in scope'; a separate function leaves the shared buildFilterSql untouched."
+      },
+      {
+        "summary": "F2 keeps bold with a segment-aware cut in excerptLine(hit, max) and fixes the 160-character table cut too.",
+        "rationale": "The same defect exists at both cut sites; one plain-text cut fixes both and keeps the match highlighting CodeRabbit's diff would drop."
+      },
+      {
+        "summary": "F3 treats a non-object JSON body (null, array, primitive) as unavailable as well as a rejected json().",
+        "rationale": "A null body would throw a TypeError on the next line; the unavailable outcome already drives the warning and summary fallback."
+      },
+      {
+        "summary": "F4 uses NFC normalization plus \\p{M} in the term class.",
+        "rationale": "Planning probe: \\p{M} fixes NFD and marks with no precomposed form; NFC alone misses the latter; NFC keeps terms canonical."
+      },
+      {
+        "summary": "F5 labels the explanation as this machine's and counts answered and failed linked machines; per-machine index state is a NonGoal.",
+        "rationale": "Per-machine state needs a cross-machine fleet route contract change with older peers; the label is CodeRabbit's first suggested option and keeps the shared describe function unchanged."
+      }
+    ],
+    "items": [
+      {
+        "id": "scoped-embedding-count",
+        "title": "F1: count session embeddings in the same scope as the total",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T05:02:20Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6774",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/discovered-sessions.ts",
+            "src/lib/conversations/search.ts",
+            "src/cli/commands/conversations/search.ts",
+            "src/cli/commands/conversations/__tests__/search.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/conversations/__tests__/search.test.ts src/lib/conversations/__tests__/search.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "search.test.ts (cli) passes including the new PAN-6774 scoped-embedding test",
+            "search.test.ts (lib) passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 exactly. Add countEmbeddedDiscoveredSessions(filter: ConversationFilter = {}) after countDiscoveredSessions in src/lib/overdeck/discovered-sessions.ts: buildFilterSql(filter, 'ds'), AND/WHERE 'EXISTS (SELECT 1 FROM session_embeddings se WHERE se.session_id = ds.id)', SELECT COUNT(*) FROM discovered_sessions ds. In src/lib/conversations/search.ts describeSearchScope, set embedded: countEmbeddedDiscoveredSessions(scope), update the doc comment, and remove getDiscoveredStats from that file's import list (it becomes unused there). In src/cli/commands/conversations/search.ts summaryEmptyLines, the semantic line becomes `${embedded} of ${total} sessions in scope have a session embedding. Run pan conversations enrich, then pan conversations embed, to create them.` Update the existing ac4 test assertion to '0 of 1 sessions in scope have a session embedding' and add the PAN-6774 test described in the PRD (alpha session unembedded, two beta sessions embedded with insertEmbedding(<returned .id>, 'text-embedding-3-small', new Float32Array([1, 0])), --similar <alpha id> --workspace alpha)."
+        },
+        "items": [
+          {
+            "id": "scoped-embedding-count.ac1",
+            "title": "Given one unembedded session in /home/user/Projects/alpha and two embedded sessions in /home/user/Projects/beta, when searchAction(undefined, { similar: '<alpha id>', workspace: '/home/user/Projects/alpha' }) runs, then the output contains '0 of 1 sessions in scope have a session embedding' and does not contain '2 of 1'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scoped-embedding-count.ac2",
+            "title": "countEmbeddedDiscoveredSessions is exported from src/lib/overdeck/discovered-sessions.ts and describeSearchScope returns its result for the scope instead of calling getDiscoveredStats",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scoped-embedding-count.ac3",
+            "title": "Given one session and no session embeddings, when searchAction(undefined, { similar: '1' }) runs, then the output contains '0 of 1 sessions in scope have a session embedding'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fts-combining-marks",
+        "title": "F4: keep combining marks and normalize to NFC in toSessionFtsQuery",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T05:02:20Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6774",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/conversations/search.ts",
+            "src/lib/conversations/__tests__/search.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/conversations/__tests__/search.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "search.test.ts (lib) passes including the new NFD/NFC and x-tilde cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. In src/lib/conversations/search.ts toSessionFtsQuery, change `q.match(/[\\p{L}\\p{N}_-]+/gu)` to `q.normalize('NFC').match(/[\\p{L}\\p{M}\\p{N}_-]+/gu)` and extend the doc comment with the PAN-6774 note. Keep the quoting/escaping unchanged. Add unit cases to describe('toSessionFtsQuery'): 're\\u0301sume\\u0301' returns '\"r\\u00e9sum\\u00e9\"', 'x\\u0303yz' returns '\"x\\u0303yz\"'. Add a searchSessions round trip next to describe('searchSessions FTS5 term quoting (PAN-3771)') seeding an enriched session with summary 'fixed the r\\u00e9sum\\u00e9 parser' (copy that describe's beforeEach) and asserting both the NFD and NFC queries return it."
+        },
+        "items": [
+          {
+            "id": "fts-combining-marks.ac1",
+            "title": "toSessionFtsQuery('re\\u0301sume\\u0301') returns the single NFC term '\"r\\u00e9sum\\u00e9\"' and toSessionFtsQuery('x\\u0303yz') returns '\"x\\u0303yz\"'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fts-combining-marks.ac2",
+            "title": "Given an enriched session whose summary contains 'r\\u00e9sum\\u00e9', when searchSessions runs with q 're\\u0301sume\\u0301' and with q 'r\\u00e9sum\\u00e9', then both return that session",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fts-combining-marks.ac3",
+            "title": "toSessionFtsQuery('cache \"x\" PAN-1') still returns '\"cache\" \"x\" \"PAN-1\"', and given the seeded 'fix PAN-3771 search' session, searchSessions({ q: 'PAN-3771' }) returns it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "excerpt-plain-cut",
+        "title": "F2: cut transcript excerpts on plain text, then apply bold",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T05:02:20Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6774",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/conversations/transcript-format.ts",
+            "src/cli/commands/conversations/__tests__/transcript-format-styles.test.ts",
+            "src/cli/commands/conversations/__tests__/transcript-format.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/conversations/__tests__/transcript-format.test.ts src/cli/commands/conversations/__tests__/transcript-format-styles.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "transcript-format.test.ts passes unchanged",
+            "transcript-format-styles.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3 and paste its excerptLine implementation. excerptLine(hit, max = 160) builds plain segments (or one unmatched segment from hit.excerpt with the ⦇⦈ markers removed), collapses whitespace runs across segment boundaries, drops leading and trailing whitespace, cuts to max visible characters (max - 1 plus '…' when longer, matching cutEnd), and only then wraps each kept matched segment in chalk.bold. formatTranscriptBrief prints `${excerptLine(hit, 60)}` instead of `${cutEnd(excerptLine(hit), 60)}`; cutEnd stays for the table's id/title/project cells. Create src/cli/commands/conversations/__tests__/transcript-format-styles.test.ts with the PRD's chalk mock that renders bold as <b>…</b> and the four tests listed in the PRD. Do not change the existing transcript-format.test.ts assertions; it must still pass."
+        },
+        "items": [
+          {
+            "id": "excerpt-plain-cut.ac1",
+            "title": "Given bold rendered as <b>…</b> and a hit with segments of 40 plain chars, 30 matched chars and ' tail', when formatTranscriptBrief prints it, then the line has equal counts of <b> and </b> and the text after '— ' is 60 visible characters ending in '…'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "excerpt-plain-cut.ac2",
+            "title": "Given segments of 150 plain chars and 40 matched chars, excerptLine(hit) returns balanced <b>/</b> markers and 160 visible characters ending in '…'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "excerpt-plain-cut.ac3",
+            "title": "Given segments [{ 'the  ', false }, { '  flywheel', true }], excerptLine(hit) returns 'the <b>flywheel</b>' (whitespace collapsed across the boundary, no ellipsis)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "excerpt-plain-cut.ac4",
+            "title": "Given no segments and excerpt 'x' repeated 200 times, excerptLine(hit) returns 159 'x' characters followed by '…'; given excerpt '  the   flywheel  \\n keeps moving  ', it returns 'the flywheel keeps moving'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "transcript-body-fallback",
+        "title": "F3: an unreadable or non-object response body returns unavailable",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T05:02:20Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6774",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/conversations/transcript-search.ts",
+            "src/cli/commands/conversations/__tests__/transcript-search.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/conversations/__tests__/transcript-search.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "transcript-search.test.ts passes including the three new body-failure cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4. Replace `const body = (await response.json()) as Record<string, unknown>;` in runTranscriptSearch with a try/catch around response.json() that returns { kind: 'unavailable', reason: `the dashboard response could not be read (${(error as Error).message})` }, then a guard that returns { kind: 'unavailable', reason: 'the dashboard returned an unexpected response' } when the parsed value is falsy, not an object, or an array. Errors from deps.call keep their existing handling. Add the three tests listed in the PRD to transcript-search.test.ts using its existing injected-call pattern."
+        },
+        "items": [
+          {
+            "id": "transcript-body-fallback.ac1",
+            "title": "Given a 200 response whose json() rejects with Error('body stream aborted'), runTranscriptSearch returns { kind: 'unavailable', reason: 'the dashboard response could not be read (body stream aborted)' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "transcript-body-fallback.ac2",
+            "title": "Given a 200 response with body 'not json', runTranscriptSearch returns kind 'unavailable' with a reason starting 'the dashboard response could not be read ('",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "transcript-body-fallback.ac3",
+            "title": "Given a 200 response with body 'null', runTranscriptSearch returns { kind: 'unavailable', reason: 'the dashboard returned an unexpected response' }; given deps.call throwing a plain Error('boom'), runTranscriptSearch still rejects with that error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mcp-local-index-label",
+        "title": "F5: label the search_conversations zero-hit explanation as this machine's",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T05:02:20Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6774",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/tools-read.ts",
+            "tests/unit/lib/mcp/tools-read.test.ts",
+            "configuration/mcp.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/tools-read.test.ts",
+            "npm run lint:changed",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "tools-read.test.ts passes including the two new linked-machine cases and the unchanged PAN-3771 zero-hit cases",
+            "lint:changed exits 0",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-7",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-5 and paste its code block into searchConversations.run in src/lib/mcp/tools-read.ts, after the `if (hits.length > 0) return ...` line. With `machines` (the variable the merge loop already reads) empty or not an array, the second text block is exactly describeEmptyConversationSearch(query, index), byte-identical to today. Otherwise it is 'On this machine: ' + that text, then '1 linked machine also searched its conversations and found no match.' / '<n> linked machines also searched their conversations and found no match.' for machines without a string error, then '1 linked machine could not be searched.' / '<n> linked machines could not be searched.' for machines with a string error, joined by single spaces, omitting zero counts. Do not change describeEmptyConversationSearch. Add the two tests from the PRD. In configuration/mcp.mdx line 35 replace the search_conversations description cell with the PRD's exact text. In the tests, give conversationIndex all seven fields (enabled, available, unavailableReason, chunkCount, indexedFileCount, lastIndexedAt, recentFailure); isConversationIndexState returns null without enabled, available, chunkCount and indexedFileCount, which would yield the bare sentence instead."
+        },
+        "items": [
+          {
+            "id": "mcp-local-index-label.ac1",
+            "title": "Given a local conversationIndex { enabled: false, available: false, unavailableReason: null, chunkCount: 0, indexedFileCount: 0, lastIndexedAt: null, recentFailure: null } and fleet machines [{ label: 'laptop', conversations: [] }], search_conversations for 'flywheel' returns a second text block equal to 'On this machine: No conversations matched \"flywheel\". Transcript search is off (conversationSearch.enabled is false in ~/.overdeck/config.yaml), so only conversation titles were searched. 1 linked machine also searched its conversations and found no match.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mcp-local-index-label.ac2",
+            "title": "Given two answered linked machines and one with error 'did not answer within 2.5 s', the second text block ends with '2 linked machines also searched their conversations and found no match. 1 linked machine could not be searched.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mcp-local-index-label.ac3",
+            "title": "Given fleet machines: [] and a palette response with no conversationIndex, search_conversations for 'zzqqxx' returns a second text block exactly equal to 'No conversations matched \"zzqqxx\".'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mcp-local-index-label.ac4",
+            "title": "configuration/mcp.mdx's search_conversations row contains the words \"this machine's transcript index\" and \"linked machines\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "skill-ids-guidance",
+        "title": "F6: scope the --format ids piping advice in the pan-conversations skill to catalog searches",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T05:02:20Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6774",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "sync-sources/skills/pan-conversations/SKILL.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:skills",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:skills exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ],
+          "acJustification": "A one-sentence doc rewrite; two criteria cover the content and the skill lint."
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-6. In the **`search`** note of sync-sources/skills/pan-conversations/SKILL.md (around line 70), replace the sentence '`--format ids` is useful for piping session IDs into another command.' with the PRD's exact replacement text: '`--format ids` prints one id per line: conversation names for a bare query (transcript search), and catalog session IDs when a filter flag or `--summaries` is set. Only catalog session IDs can be piped into `embed` or `enrich`; a conversation name such as `20261208-3568` is not a session ID.' Do not add a piped example: `pan conversations embed` with no ids embeds every session, so an empty pipe through plain xargs would run it on the whole catalog. Keep the surrounding sentences and the wrapping style."
+        },
+        "items": [
+          {
+            "id": "skill-ids-guidance.ac1",
+            "title": "The SKILL.md search note contains 'conversation names for a bare query' and 'Only catalog session IDs can be piped into `embed` or `enrich`', and no longer contains 'useful for piping session IDs into another command'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skill-ids-guidance.ac2",
+            "title": "npm run lint:skills exits 0 after the edit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "changelog-entry",
+        "title": "Add changelog.d/pan-6774.md describing the six search fixes",
+        "status": "pending",
+        "priority": "low",
+        "created": "2026-12-19T05:02:20Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6774",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "changelog.d/pan-6774.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ],
+          "acJustification": "A single new changelog file; two criteria cover its content and the format lint."
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-7. Create changelog.d/pan-6774.md with exactly one '#### Fixed' heading and the single bullet given in the PRD (bold lead '`pan conversations search` follow-ups from review:', covering scoped embedding counts, excerpt bold, unreadable-response fallback, decomposed accents, the --format ids skill note and the MCP this-machine label, ending with the [#6774](https://github.com/eltmon/overdeck/issues/6774) link). Do not edit changelog.mdx."
+        },
+        "items": [
+          {
+            "id": "changelog-entry.ac1",
+            "title": "changelog.d/pan-6774.md contains exactly one '#### Fixed' heading and one bullet that contains the link https://github.com/eltmon/overdeck/issues/6774",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "changelog-entry.ac2",
+            "title": "npm run lint:docs exits 0 with the new file present",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "scoped-embedding-count",
+        "to": "fts-combining-marks",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-19-PAN-6774-coderabbit-follow-up-for-pan-3771-pr-6767-6-unsettled-finding-s.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}
