@@ -140,6 +140,25 @@ describe('readGitEvents', () => {
     );
     expect(events).toHaveLength(2);
   });
+
+  it('keeps commit order and the final tree when commit dates go backward', async () => {
+    const repo = newRepo();
+    repo.write('a.txt', BODY);
+    const c1 = repo.commit('add');
+    const t1 = repo.now;
+    repo.git('rm', '-q', 'a.txt');
+    const c2 = repo.commit('delete', { seconds: -100 });
+
+    const { events } = await readGitEvents({ repo: repo.dir });
+    expect(events.map((e) => ({ path: e.path, action: e.action, commit: e.commit }))).toEqual([
+      { path: 'a.txt', action: 'A', commit: c1 },
+      { path: 'a.txt', action: 'D', commit: c2 },
+    ]);
+    expect(events.every((e) => e.t === t1)).toBe(true);
+    expect(replay(events)).toEqual([]);
+    const tree = repo.git('ls-tree', '-r', '--name-only', 'HEAD').trim().split('\n').filter((line) => line !== '').sort();
+    expect(replay(events)).toEqual(tree);
+  });
 });
 
 describe('GitLogParser', () => {

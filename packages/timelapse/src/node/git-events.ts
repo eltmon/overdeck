@@ -4,7 +4,8 @@
  * History follows the first-parent chain (`--first-parent -m`): each merge is
  * diffed against its first parent, so replaying the events in order gives a
  * consistent file set that ends equal to the ref's tree. A plain `--no-merges`
- * log does not, because branch commits interleave out of order.
+ * log does not, because branch commits interleave out of order. A commit dated
+ * before its predecessor plays at the predecessor's time, so the order is kept.
  *
  * Authors are display names only (`%an`); this module never reads emails.
  * git runs through async `spawn`, never a blocking exec.
@@ -192,14 +193,14 @@ export async function readGitEvents(options: ReadGitEventsOptions): Promise<GitE
   );
   parser.end();
 
-  // Committer times are normally monotonic along the first-parent chain, but a
-  // rewritten history can break that. Stable-sort so ties keep commit order.
+  // Committer times are normally monotonic along the first-parent chain, but a rewritten
+  // history can break that. Never reorder: a child's delete must stay after its parent's
+  // add. Clamp each time up to the latest time so far, which keeps `events` sorted.
   const events = context.events;
-  for (let i = 1; i < events.length; i++) {
-    if (events[i].t < events[i - 1].t) {
-      events.sort((a, b) => a.t - b.t);
-      break;
-    }
+  let latest = Number.NEGATIVE_INFINITY;
+  for (const event of events) {
+    if (event.t < latest) event.t = latest;
+    else latest = event.t;
   }
   return { events, refSha: sha, refDate: date };
 }
