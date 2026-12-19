@@ -95,10 +95,14 @@
 - Playwright `getByRole(..., { name })` is a case-insensitive substring match (testing-library's is
   whole-string): use `exact: true` for short names like `Yes`, and build e2e fixture timestamps
   from `Date.now()` (PAN-4757).
-- Browser specs (`tests/e2e/*.spec.ts`: Vite dev server + Chromium) run inside the default unit
-  shards. A fresh-context `page.goto` costs ~5–7 s on a loaded CI runner, so give each route its
-  own `it` and keep an `it` to ≤3 page loads within its 45 s budget (PAN-4767); the serial
-  browser lane is PAN-4733. Each harness passes a private `cacheDir` and the `pdfjs-dist-assets`
+- Playwright's headless Chromium launches with `--hide-scrollbars`, so scrollbars take 0 px. A spec
+  whose behavior depends on scrollbar width (layout loops, overflow) passes
+  `launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] }` (15 px then) or it passes on broken code (PAN-6718).
+- Browser specs (Vite dev server and/or Chromium) live at
+  `tests/e2e/browser/<name>.slow.test.ts` and run serially in the `test-browser` CI job, never in
+  the default shards (PAN-4733). A fresh-context `page.goto` costs ~5–7 s on a loaded CI runner, so
+  give each route its own `it` and keep an `it` to ≤3 page loads within its 45 s budget (PAN-4767).
+  Each harness passes a private `cacheDir` and the `pdfjs-dist-assets`
   alias from `tests/e2e/fixtures/vite-harness.ts`; a shared `node_modules/.vite` lets one spec's
   optimizer commit replace another's deps (PAN-5298). A harness that runs Tailwind passes
   `harnessTailwindConfig` (absolute content globs); the frontend config's cwd-relative globs scan
@@ -135,8 +139,10 @@
 - Phone-app (`apps/mobile`) acceptance evidence goes in one file per issue,
   `apps/mobile/acceptance/PAN-<n>.md`, never a new section in `apps/mobile/ACCEPTANCE.md`;
   union cannot merge sectioned markdown safely (PAN-5054).
-- A new HTTP route needs a `no-loss-matrix.ts` row (the scanner reads only top-level files in
-  `src/dashboard/server/routes/`); a new `route-scopes.ts` row also needs its path in
+- A new HTTP route needs a `no-loss-matrix.ts` row (the scanner in
+  `tests/unit/lib/overdeck/no-loss-matrix.test.ts` reads every route source file under
+  `src/dashboard/server/routes/`, nested modules included, skipping `__tests__/` and `*.test.ts`);
+  a new `route-scopes.ts` row also needs its path in
   `TELEMETRY_PROPERTY_DOMAINS.client_route` (`packages/contracts/src/telemetry.ts`) and in
   `docs/TELEMETRY.md`, or `route-scopes.test.ts` / `telemetry-docs.test.ts` fail. A new non-GET
   `route-scopes.ts` row with scope `operate` or `tell` also needs a class in `ISOLATED_ROUTE_CLASS`

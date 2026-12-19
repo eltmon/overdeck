@@ -541,11 +541,21 @@ Over a limit, the answer is 429 `{ "error": "rate_limited" }` with a
 `Retry-After` header. The `/mcp` limit counts per access token, so a refresh,
 which replaces the access token, starts a new count.
 
-**Audit.** Every public request writes one entry to the activity feed, on a
-best-effort basis: the write never delays or fails the request, so an entry can
-be missing if the activity store is unavailable at that moment. Each entry reads
-`Public MCP <METHOD> <path> <status>`, with the OAuth client id when there is
-one (a `client_id` that is not an Overdeck client id is recorded as none). When
+**Audit.** A successful public request (status below 400) writes no entry to
+the activity feed; it is counted instead. The counts show under
+**Settings → Anywhere → Public MCP for hosted bots → Requests by client**: the
+last hour, the last 24 hours and the last 7 days per OAuth client, in
+10-minute steps, and they survive a dashboard restart. The activity feed still
+gets, on a best-effort basis (the write never delays or fails the request):
+every refusal and error (`Public MCP <METHOD> <path> <status>`, with the OAuth
+client id when there is one — a `client_id` that is not an Overdeck client id
+is recorded as none — and the reason when the transport refused the request),
+every 429, `Public MCP: <client> connected for the first time` on a client's
+first successful request, `MCP sign-in granted to <client> (level <level>)` or
+`MCP sign-in issued for <client> (level <level>)`, and a sign-in-ended entry
+(revoked by the operator, ended by the client, or ended because an
+authorization code or a refresh token was reused, or an access token was
+revoked elsewhere). When
 the MCP transport refuses a `POST /mcp` (a 4xx answer such as 400), Overdeck
 writes a second entry, `MCP POST /mcp <status> refused: <reason>`, whose
 details give the reason code and the request's shape: the JSON-RPC method
@@ -559,14 +569,19 @@ newer 2026-07-28 MCP revision, such as Claude, may first send a
 `server/discover` probe; Overdeck answers it 400, as the revision it implements
 requires, and the client continues with the older handshake. That entry reads
 `MCP POST /mcp 400 expected version probe: server/discover 2026-07-28` at info
-level, and the public entry reads `Public MCP POST /mcp 400 (version probe)`;
-it is not an error. No entry carries a token, a code or a request body.
+level; it is not an error. No entry carries a token, a code or a request body.
 The refusal entry keeps only the JSON-RPC method names that match a safe pattern
 from the body; parameter values, ids and every other body value are left out.
 See
 [docs/DASHBOARD-AUTH.md](https://github.com/eltmon/overdeck/blob/main/docs/DASHBOARD-AUTH.md)
-for what each reason means. The sign-in page checks its status every 2 seconds,
-so a sign-in that waits for you writes one entry each time.
+for what each reason means.
+
+**Why a Claude connector shows many handshakes.** If your claude.ai account
+has an Overdeck connector, every Claude Code session that starts — Overdeck's
+own agents included — connects to this machine once: `initialize`,
+`notifications/initialized`, then `tools/list`. That is one count per session
+start, not a dropped session. Overdeck's `/mcp` keeps no sessions, so there is
+nothing for it to end.
 
 **Turning it off** makes Funnel requests to these ten surfaces get 404 again;
 `POST /hooks/*` keeps working for triggers. It does not end any
@@ -766,6 +781,17 @@ The token's scopes follow the agent's role:
 
 A resumed, recovered or relaunched agent keeps the same server and reuses its
 live token. Stopping the agent revokes the token.
+
+**claude.ai connectors stay out of agents.** Claude Code normally loads the
+connectors you added on claude.ai (for example the Overdeck connector) into every
+session, whatever `--mcp-config` lists. Overdeck starts every Claude Code agent
+pane except an operator conversation with `ENABLE_CLAUDEAI_MCP_SERVERS=false`,
+so the agent gets no claude.ai connectors. A connector acts with the access you
+granted it on claude.ai, not with the agent's own token, so an isolated agent
+could otherwise reach conversations and issues outside its fence. Each connector
+also does one public MCP handshake per session start. The agent's `overdeck`
+server, project and role servers, and your user-scope servers still load.
+Operator conversations, handoffs and the Flywheel keep your connectors.
 
 Work agents and the review security lane also get a `semgrep` MCP server when
 Semgrep's MCP server is on; see [Semgrep](/configuration/semgrep#semgrep-mcp-server).

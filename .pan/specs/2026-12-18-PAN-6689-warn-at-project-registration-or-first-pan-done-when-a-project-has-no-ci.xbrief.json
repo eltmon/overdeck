@@ -1,0 +1,443 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T22:33:59Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6689: Warn at project registration or first pan done when a project has no CI",
+    "updated": "2026-12-18T23:49:29.570Z"
+  },
+  "plan": {
+    "id": "pan-6689",
+    "title": "Warn at project registration or first pan done when a project has no CI",
+    "status": "running",
+    "uid": "abf2dde1-0995-4935-b7af-f390fff5e58d",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-18T22:33:59Z",
+    "updated": "2026-12-18T23:49:29.570Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6689",
+        "label": "PAN-6689",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5625",
+        "label": "PAN-5625 (parent, ask 3)",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-6689.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "projects",
+      "registration",
+      "ci",
+      "merge-gate",
+      "github"
+    ],
+    "narratives": {
+      "Problem": "The merge gate treats a PR whose checks verdict is `none` as not ready, by design. A project registered with no CI never merges anything automatically, and nothing tells the operator why until they find the gate reason on the board (botstogether BT-1, 2026-11-23). A live probe on 2026-12-18 found several registered projects (krux, tindra, dfai) with zero workflows and zero default-branch checks.",
+      "Proposal": "Add a forge-reading detector (src/lib/projects/ci-presence.ts: present when the GitHub workflow list holds an active workflow under .github/workflows/, else when the default-branch HEAD has a check run or commit status; unknown on any workflow-list failure) and a project-level warning collector (src/lib/projects/ci-warning.ts) that checks every GitHub repo of a project, skips `ci: none` polyrepo members and non-GitHub or origin-less repos, returns the exact FR-6 warning text, and emits one activity-feed entry (source `dashboard`, level `warn`) at most once per project key and repo slug through emitActivityEntryOncePortable. finishProjectSetup calls it and returns the warnings in an optional ProjectCreateResult.ciWarnings field; `pan project add|clone|finish-setup` print them as yellow `⚠` lines. Docs and a changelog entry describe the behavior.",
+      "NonGoals": "- No warning at `pan done`, and no read of a PR's check rollup.\n- No GitLab, Bitbucket or other-forge detection; non-GitHub repos and repos without an origin remote produce no warning.\n- No stored 'has CI' flag; detection reads the forge on every run.\n- No change to the merge gate, `checksPass`, or the `ci: none` waiver, and no new waiver for single-repo projects.\n- No frontend change; the Add-project dialog does not render the warning (the activity feed carries it).\n- No automatic sweep of already-registered projects; the operator runs `pan project finish-setup <key>` to re-check one.\n- No new GitHubQuotaCaller literal and no packages/contracts change.\n- Setup must never fail, block or slow beyond the 10 s per-call gh timeout because of this check."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Warn at registration (finishProjectSetup) only, not at first `pan done`.",
+        "rationale": "`pan done` output reaches the work agent, not the operator; its only operator channel is the activity feed, and a CLI-process append-once emit needs the internal token that isolated agents lack. 'First pan done' has no forge-derivable source without a stored flag. At registration the operator is present and 'once' is natural; already-registered projects get the same check via `pan project finish-setup <key>`, which runs the same function."
+      },
+      {
+        "summary": "Detection rule: active repo-defined workflow under .github/workflows/, else any check run or commit status on the default-branch HEAD; three outcomes present/absent/unknown, unknown silent.",
+        "rationale": "Live probes showed GitHub lists managed `dynamic/...` workflows (Pages) that are not PR CI, and that repos with external CI (overdeck-landing: Vercel status) have zero workflows but would report checks on PRs. The PR check rollup is empty for every project right after a PR opens, so it cannot be used."
+      },
+      {
+        "summary": "Dashboard surface is the activity feed with source `dashboard`; no frontend change.",
+        "rationale": "The Add-project dialog closes on success, so a result field would never render there. Issue-less activity entries are shown in project-scoped feeds only for system-wide sources ('dashboard', 'supervisor', 'deploy-script')."
+      },
+      {
+        "summary": "'Once' = activity entry id `project-no-ci:<projectKey>:<owner/repo>` via emitActivityEntryOncePortable; the CLI line prints on every operator-run setup command.",
+        "rationale": "Reuses the PAN-3092 at-most-once primitive; detection still reads the forge each run, the id only suppresses a repeated feed entry. The CLI line is operator-invoked and true each time."
+      },
+      {
+        "summary": "GitHub only; `ci: none` polyrepo members skipped; gh calls use the existing caller 'other' with a 10 s timeout.",
+        "rationale": "The incident and the merge-gate `none` case are GitHub; the consequence sentence is false for a `ci: none` member; reusing an existing caller avoids a packages/contracts change, and 'other' is not paused during a quota pause."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One small feature (13 files, two new ~60-line modules). The 7 'subsystems' are directory roots of a single vertical slice: src/lib/projects plus its tests, the src/cli/commands/project.ts printer plus its test, and three doc locations plus changelog.d that the docs-required rule demands. Splitting the docs or the CLI printer into sibling issues would ship an undocumented or invisible warning.",
+      "canonicalFilename": "2026-12-18-PAN-6689-warn-at-project-registration-or-first-pan-done-when-a-project-has-no-ci.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "ci-detector",
+        "title": "Add the forge CI detector detectGitHubRepoCi in src/lib/projects/ci-presence.ts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T22:33:59Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6689",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "project-ci-warning",
+            "finish-setup-wiring"
+          ],
+          "files_scope": [
+            "src/lib/projects/ci-presence.ts",
+            "tests/unit/lib/projects/ci-presence.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/projects/ci-presence.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ci-presence.test.ts passes all eight cases",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-1 exactly. New module exporting `type RepoCiPresence = 'present' | 'absent' | 'unknown'`, `type CiPresenceGhApi`, `ciPresenceGhApi` (runGh with caller 'other', timeout 10_000, maxBuffer 8 MiB, Accept: application/vnd.github+json, JSON.parse stdout) and `detectGitHubRepoCi(slug, ghApi = ciPresenceGhApi)`. Step 1: GET `repos/<slug>/actions/workflows?per_page=100`; any throw -> 'unknown'; count workflows whose `path` starts with `.github/workflows/` and `state === 'active'`; >0 -> 'present' (no further calls). Step 2: GET `repos/<slug>/commits/HEAD/check-runs?per_page=1` and `repos/<slug>/commits/HEAD/status`, read `total_count`; a throw whose stderr or message matches /HTTP (404|409|422)/ counts as 0, any other throw -> 'unknown'. Step 3: either count >0 -> 'present', else 'absent'. Tests use a fake ghApi keyed by path; never real gh."
+        },
+        "items": [
+          {
+            "id": "ci-detector.ac1",
+            "title": "Given a workflow list containing an active `.github/workflows/ci.yml`, detectGitHubRepoCi returns 'present' and makes no commit-endpoint call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ci-detector.ac2",
+            "title": "Given only `dynamic/pages/pages-build-deployment` or a `disabled_manually` repo workflow, and zero check runs and statuses, detectGitHubRepoCi returns 'absent'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ci-detector.ac3",
+            "title": "Given zero workflows and a default-branch status or check-run total_count of 1, detectGitHubRepoCi returns 'present'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ci-detector.ac4",
+            "title": "When the workflow call throws, detectGitHubRepoCi returns 'unknown'; when a commit call throws with `HTTP 409` it counts as zero (result 'absent'), and with `HTTP 500` it returns 'unknown'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "project-ci-warning",
+        "title": "Add collectProjectCiWarnings in src/lib/projects/ci-warning.ts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T22:33:59Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6689",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/projects/ci-warning.ts",
+            "tests/unit/lib/projects/ci-warning.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/projects/ci-warning.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ci-warning.test.ts passes all five cases",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-2 exactly. Export `NO_CI_CONSEQUENCE` (the issue's sentence verbatim), `noCiWarning(projectName, slug)` returning `Project <name> (<slug>) has no CI: GitHub lists no workflow under .github/workflows and its default branch reports no checks. <NO_CI_CONSEQUENCE>`, `ProjectCiWarningDeps { readOriginUrl, detect, emit }` with defaults `defaultInferProjectTrackerDeps.readOriginUrl` (src/lib/projects/infer-tracker.ts), `detectGitHubRepoCi`, `emitActivityEntryOncePortable` (src/lib/activity-logger.ts), and `collectProjectCiWarnings(key, config, deps)`. Repo dirs: polyrepo -> each `config.workspace.repos` entry with `ci !== 'none'` and `getRepoForge(repo, config) === 'github'` (src/lib/project-repos.ts) joined onto config.path; otherwise [config.path]. For each dir sequentially: origin -> githubRepoFromRemoteUrl -> skip null/duplicate slugs -> detect; only 'absent' pushes the warning and emits `{ id: 'project-no-ci:<key>:<slug>', source: 'dashboard', level: 'warn', message }` (no issueId) inside its own try/catch. Whole body in try/catch returning what was collected. Never throws."
+        },
+        "items": [
+          {
+            "id": "project-ci-warning.ac1",
+            "title": "Given a single-repo project whose GitHub origin detects 'absent', collectProjectCiWarnings returns exactly [noCiWarning(name, slug)] and emits once with id `project-no-ci:<key>:<slug>`, level 'warn', source 'dashboard' and no issueId",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-ci-warning.ac2",
+            "title": "Given detection 'present' or 'unknown', or a GitLab or null origin, collectProjectCiWarnings returns [] and emits nothing; for the non-GitHub and null origins detect is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-ci-warning.ac3",
+            "title": "Given a polyrepo with members fe (GitHub, absent), api (`ci: 'none'`) and ops (`forge: 'gitlab'`), collectProjectCiWarnings returns one warning for fe and calls detect exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-ci-warning.ac4",
+            "title": "When emit rejects, collectProjectCiWarnings still resolves with the warning string instead of throwing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "finish-setup-wiring",
+        "title": "Return ciWarnings from finishProjectSetup on both return paths",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T22:33:59Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6689",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/projects/create.ts",
+            "src/lib/projects/create-perform.ts",
+            "tests/unit/lib/projects/create-perform.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/projects/create-perform.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "create-perform.test.ts passes, including the new ciWarnings cases and every pre-existing test",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-3. In src/lib/projects/create.ts `export interface ProjectCreateResult {` add optional `ciWarnings?: string[]` with a PAN-6689 doc comment. In src/lib/projects/create-perform.ts finishProjectSetup, after the `await inferProjectGithubRepo(args.key, config);` try/catch and before `const existingMain = getMainWorkspace(args.key);`, add `const ciWarnings = await collectProjectCiWarnings(args.key, getProjectSync(args.key) ?? config);` and spread `...(ciWarnings.length > 0 ? { ciWarnings } : {})` into BOTH returned objects (existing-main path and post-create path). In tests/unit/lib/projects/create-perform.test.ts add a hoisted `ciWarningMock`, `vi.mock('../../../../src/lib/projects/ci-warning.js', () => ({ collectProjectCiWarnings: ciWarningMock }))`, default `mockResolvedValue([])` in beforeEach, and new cases in the `finishProjectSetup — repeatable setup (D-9)` describe."
+        },
+        "items": [
+          {
+            "id": "finish-setup-wiring.ac1",
+            "title": "Given collectProjectCiWarnings resolves ['w1'], finishProjectSetup returns ciWarnings equal to ['w1'] both when it creates the main workspace and when one already exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finish-setup-wiring.ac2",
+            "title": "Given collectProjectCiWarnings resolves [], the returned result has no `ciWarnings` key (`'ciWarnings' in result` is false)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finish-setup-wiring.ac3",
+            "title": "Every pre-existing test in tests/unit/lib/projects/create-perform.test.ts passes unchanged with the ci-warning module mocked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-print-warnings",
+        "title": "Print ciWarnings as yellow warning lines in pan project add, clone and finish-setup",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:33:59Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6689",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/project.ts",
+            "tests/unit/cli/project-commands.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/project-commands.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "project-commands.test.ts passes with the new warning-line cases",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-4 in src/cli/commands/project.ts. Add `printCiWarnings(warnings)` beside `reportCreated` that logs `chalk.yellow(`⚠ ${warning}`)` per warning. projectAddCommand: declare `let ciWarnings: string[] | undefined` before the try that awaits performProjectCreate, set it from `result.ciWarnings`, and call printCiWarnings after the `✓ Added project:` success lines, before the closing blank `console.log('')`. reportCreated (clone path): add `ciWarnings?: string[]` to its param type and call printCiWarnings last. projectFinishSetupCommand: call printCiWarnings after the `Main workspace:` line. Tests in tests/unit/cli/project-commands.test.ts use the existing mockPerformProjectCreate/mockFinishProjectSetup."
+        },
+        "items": [
+          {
+            "id": "cli-print-warnings.ac1",
+            "title": "Given a mocked create result with ciWarnings ['Project X (o/r) has no CI: …'], `pan project add` and `pan project clone` log a line containing `⚠ Project X (o/r) has no CI`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-print-warnings.ac2",
+            "title": "Given a mocked finishProjectSetup result with one ciWarning, `pan project finish-setup` logs a line containing `⚠` and the warning text after the `Main workspace:` line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-print-warnings.ac3",
+            "title": "Given a result without ciWarnings, none of the three commands logs a line starting with `⚠`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-no-ci-warning",
+        "title": "Document the registration no-CI warning and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:33:59Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6689",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/WORKSPACES-AND-PROJECTS.md",
+            "configuration/projects.mdx",
+            "docs/PIPELINE-GATES.md",
+            "changelog.d/pan-6689.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'PAN-6689' docs/WORKSPACES-AND-PROJECTS.md docs/PIPELINE-GATES.md",
+            "grep -n 'until a CI workflow runs on pull requests' configuration/projects.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs passes with changelog.d/pan-6689.md present",
+            "both grep commands print at least one matching line"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-5. docs/WORKSPACES-AND-PROJECTS.md `## Creating a project (PAN-3836)`: add a **No-CI warning (PAN-6689).** paragraph (forge read via ci-presence.ts/ci-warning.ts, the detection rule, CLI line plus once-per-project-and-repo activity entry, skipped cases: `ci: none` members, non-GitHub repos, repos without origin; `pan project finish-setup <key>` re-checks an older project). configuration/projects.mdx near `### Finish an interrupted setup`: a short user paragraph quoting the consequence sentence and saying a workflow that runs on `pull_request` clears it. docs/PIPELINE-GATES.md merge-gate item `2. its checks on the head are all green`: append 'Project registration warns when a GitHub repository has no CI, because its PRs would only ever report `none` (PAN-6689).' New changelog.d/pan-6689.md with the `#### Improved` bullet given in the PRD."
+        },
+        "items": [
+          {
+            "id": "docs-no-ci-warning.ac1",
+            "title": "docs/WORKSPACES-AND-PROJECTS.md contains a `No-CI warning (PAN-6689)` paragraph that names ci-presence.ts, the skipped cases and `pan project finish-setup`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-no-ci-warning.ac2",
+            "title": "configuration/projects.mdx contains the sentence 'PRs in this project report no checks, so the merge gate will not merge them automatically until a CI workflow runs on pull requests.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-no-ci-warning.ac3",
+            "title": "docs/PIPELINE-GATES.md merge-gate item 2 renders a sentence linking the `none` verdict to the PAN-6689 registration warning",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-no-ci-warning.ac4",
+            "title": "changelog.d/pan-6689.md exists with one `#### Improved` bullet and `npm run lint:docs` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "ci-detector",
+        "to": "project-ci-warning",
+        "type": "blocks"
+      },
+      {
+        "from": "project-ci-warning",
+        "to": "finish-setup-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "finish-setup-wiring",
+        "to": "cli-print-warnings",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

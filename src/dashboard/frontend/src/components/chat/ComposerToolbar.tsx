@@ -10,6 +10,8 @@ import { AntigravityModelPicker } from './antigravityCredentialChip';
 import { pickerEffortLevels, type Harness } from '../shared/ModelPicker';
 import { EffortPicker } from './EffortPicker';
 import { SendModeMenu, type DeliverAs } from './SendModeMenu';
+import { ComposerOverflowMenu } from './ComposerOverflowMenu';
+import { effortButtonLabel, sendModeButtonLabel } from './composerControlLabels';
 import { ContextWindowMeter } from './ContextWindowMeter';
 import { LimitsReadout } from '../plan-usage/LimitsReadout';
 import type { ComposerEffort } from './useComposerEffort';
@@ -81,108 +83,134 @@ export function ComposerToolbar({
   sendTitle,
   onSend,
 }: ComposerToolbarProps) {
+  const effortLevels = pickerEffortLevels(model) ?? MODEL_EFFORT_SUPPORT[model as keyof typeof MODEL_EFFORT_SUPPORT];
+  const overflowTitle = `More options: ${[
+    effortButtonLabel({ value: effort.effort, availableLevels: effortLevels, chip: effort.chip, pending: effort.pending }),
+    showDeliverySelector ? sendModeButtonLabel({ value: deliverAs, steerKind, scheduleAvailable: scheduleSupported && !agentId }) : null,
+  ].filter(Boolean).join(' · ')}`;
+
   return (
-    <div className={styles.composerToolbar}>
-      {/* PAN-5295 D2-14: attach, model, Thinking, Send, Compact on the left; context, mic, send on the right. */}
-      <button
-        className={styles.voiceToolbarButton}
-        onClick={onAttach}
-        disabled={isDisabled}
-        type="button"
-        title="Attach files"
-        aria-label="Attach files"
-      >
-        <Plus size={16} />
-      </button>
-      {!native && (
-        harness === 'antigravity' ? (
-          <AntigravityModelPicker
-            value={model}
-            onChange={onModelChange}
-            onComboChange={onComboChange}
-            disabled={isDisabled}
-            lockedReason={canEditModelBeforeStart ? undefined : agentId ? AGENT_MODEL_LOCKED : CONVERSATION_MODEL_LOCKED}
-            harness={harness}
-            onHarnessChange={onHarnessChange}
-            liveConversation={conversation.sessionAlive}
-            agentKey={agentId ?? conversation.tmuxSession}
-            sessionAlive={conversation.sessionAlive}
-          />
-        ) : (
-          <ModelPicker
-            value={model}
-            onChange={onModelChange}
-            onComboChange={onComboChange}
-            disabled={isDisabled}
-            lockedReason={canEditModelBeforeStart ? undefined : agentId ? AGENT_MODEL_LOCKED : CONVERSATION_MODEL_LOCKED}
-            harness={harness}
-            onHarnessChange={onHarnessChange}
-            liveConversation={conversation.sessionAlive}
-          />
-        )
-      )}
-      {/*
-        Model drift indicator. The picker holds the model that the
-        *next* message will be sent with; if the running session's last
-        assistant turn used a different model (e.g. the user ran /model
-        inside Claude Code, or Cloister auto-routed), surface it here so
-        the picker doesn't silently lie about what's actually running.
-      */}
-      {contextWindowUsage?.lastModel && contextWindowUsage.lastModel !== model && (
-        <span
-          className={styles.composerToolbarModelDrift}
-          title={`Last assistant turn ran as ${contextWindowUsage.lastModel}; the picker value applies to the next message you send.`}
-          data-testid="composer-model-drift"
-        >
-          running: {contextWindowUsage.lastModel}
-        </span>
-      )}
-      <EffortPicker chip={effort.chip} pending={effort.pending} title={effort.title} value={effort.effort} onChange={effort.onChange} disabled={effort.pending || !effort.liveChangeEnabled} availableLevels={pickerEffortLevels(model) ?? MODEL_EFFORT_SUPPORT[model as keyof typeof MODEL_EFFORT_SUPPORT]} />
-
-      {showDeliverySelector && (
-        <SendModeMenu value={deliverAs} onChange={setDeliverAs} steerKind={steerKind} sessionAlive={conversation.sessionAlive} scheduleAvailable={scheduleSupported && !agentId} />
-      )}
-      {piConversation && !agentId && (
-        <>
-          <button
-            className={styles.voiceToolbarButton}
-            onClick={onCompact}
-            disabled={!conversation.sessionAlive || compactPending}
-            type="button"
-            title="Compact context"
-            aria-label="Compact context"
-          >
-            {compactPending ? <Loader2 size={16} className={styles.spinner} /> : <Scissors size={16} />}
-          </button>
-        </>
-      )}
-
-      <div className={styles.composerToolbarSpacer} />
-
-      <LimitsReadout model={model} harness={harness} contextUsage={contextWindowUsage} />
-      <ContextWindowMeter usage={contextWindowUsage} harness={harness} />
-
-      {!native && (
+    <div className={styles.composerToolbarContainer} data-testid="composer-toolbar-container">
+      <div className={styles.composerToolbar}>
+        {/* PAN-5295 D2-14: attach, model, Thinking, Send, Compact on the left; context, mic, send on the right. */}
         <button
-          className={isVoiceWidgetOpen ? styles.voiceToolbarButtonActive : styles.voiceToolbarButton}
-          onClick={() => setIsVoiceWidgetOpen((open) => !open)}
+          className={styles.voiceToolbarButton}
+          onClick={onAttach}
           disabled={isDisabled}
           type="button"
-          title={voiceState.error ? `Voice error: ${voiceState.error}` : voiceState.isListening ? 'Voice input listening' : 'Toggle voice input (Ctrl+Shift+M)'}
+          title="Attach files"
+          aria-label="Attach files"
         >
-          {voiceState.error ? <AlertCircle size={16} /> : voiceState.isListening ? <MicOff size={16} /> : <Mic size={16} />}
+          <Plus size={16} />
         </button>
-      )}
+        {!native && (
+          <div className={`${styles.composerToolbarSlot} ${styles.composerModelSlot}`} data-testid="composer-model-slot">
+            {harness === 'antigravity' ? (
+              <AntigravityModelPicker
+                value={model}
+                onChange={onModelChange}
+                onComboChange={onComboChange}
+                disabled={isDisabled}
+                lockedReason={canEditModelBeforeStart ? undefined : agentId ? AGENT_MODEL_LOCKED : CONVERSATION_MODEL_LOCKED}
+                harness={harness}
+                onHarnessChange={onHarnessChange}
+                liveConversation={conversation.sessionAlive}
+                agentKey={agentId ?? conversation.tmuxSession}
+                sessionAlive={conversation.sessionAlive}
+                collapsible
+              />
+            ) : (
+              <ModelPicker
+                value={model}
+                onChange={onModelChange}
+                onComboChange={onComboChange}
+                disabled={isDisabled}
+                lockedReason={canEditModelBeforeStart ? undefined : agentId ? AGENT_MODEL_LOCKED : CONVERSATION_MODEL_LOCKED}
+                harness={harness}
+                onHarnessChange={onHarnessChange}
+                liveConversation={conversation.sessionAlive}
+                collapsible
+              />
+            )}
+          </div>
+        )}
+        {/*
+          Model drift indicator. The picker holds the model that the
+          *next* message will be sent with; if the running session's last
+          assistant turn used a different model (e.g. the user ran /model
+          inside Claude Code, or Cloister auto-routed), surface it here so
+          the picker doesn't silently lie about what's actually running.
+        */}
+        {contextWindowUsage?.lastModel && contextWindowUsage.lastModel !== model && (
+          <span
+            className={styles.composerToolbarModelDrift}
+            title={`Last assistant turn ran as ${contextWindowUsage.lastModel}; the picker value applies to the next message you send.`}
+            data-testid="composer-model-drift"
+          >
+            running: {contextWindowUsage.lastModel}
+          </span>
+        )}
+        <div className={`${styles.composerToolbarSlot} ${styles.composerEffortSlot}`} data-testid="composer-effort-slot">
+          <EffortPicker chip={effort.chip} pending={effort.pending} title={effort.title} value={effort.effort} onChange={effort.onChange} disabled={effort.pending || !effort.liveChangeEnabled} availableLevels={effortLevels} collapsible />
+        </div>
 
-      <button
-        className={styles.sendButton}
-        onClick={onSend}
-        disabled={sendDisabled}
-        type="button"
-        title={sendTitle ?? 'Send message (Enter)'}
-      >
-        <SendHorizontal size={16} />
-      </button>
+        {showDeliverySelector && (
+          <div className={`${styles.composerToolbarSlot} ${styles.composerSendSlot}`} data-testid="composer-send-slot">
+            <SendModeMenu value={deliverAs} onChange={setDeliverAs} steerKind={steerKind} sessionAlive={conversation.sessionAlive} scheduleAvailable={scheduleSupported && !agentId} collapsible />
+          </div>
+        )}
+        <div className={`${styles.composerToolbarSlot} ${styles.composerOverflowSlot}`} data-testid="composer-overflow-slot">
+          <ComposerOverflowMenu title={overflowTitle}>
+            <EffortPicker chip={effort.chip} pending={effort.pending} title={effort.title} value={effort.effort} onChange={effort.onChange} disabled={effort.pending || !effort.liveChangeEnabled} availableLevels={effortLevels} />
+            {showDeliverySelector && (
+              <SendModeMenu value={deliverAs} onChange={setDeliverAs} steerKind={steerKind} sessionAlive={conversation.sessionAlive} scheduleAvailable={scheduleSupported && !agentId} />
+            )}
+          </ComposerOverflowMenu>
+        </div>
+        {piConversation && !agentId && (
+          <>
+            <button
+              className={styles.voiceToolbarButton}
+              onClick={onCompact}
+              disabled={!conversation.sessionAlive || compactPending}
+              type="button"
+              title="Compact context"
+              aria-label="Compact context"
+            >
+              {compactPending ? <Loader2 size={16} className={styles.spinner} /> : <Scissors size={16} />}
+            </button>
+          </>
+        )}
+
+        <div className={styles.composerToolbarEnd} data-testid="composer-toolbar-end">
+          <div className={`${styles.composerToolbarSlot} ${styles.composerReadoutSlot}`} data-testid="composer-readout-slot">
+            <LimitsReadout model={model} harness={harness} contextUsage={contextWindowUsage} />
+          </div>
+          <ContextWindowMeter usage={contextWindowUsage} harness={harness} />
+
+          {!native && (
+            <button
+              className={isVoiceWidgetOpen ? styles.voiceToolbarButtonActive : styles.voiceToolbarButton}
+              onClick={() => setIsVoiceWidgetOpen((open) => !open)}
+              disabled={isDisabled}
+              type="button"
+              title={voiceState.error ? `Voice error: ${voiceState.error}` : voiceState.isListening ? 'Voice input listening' : 'Toggle voice input (Ctrl+Shift+M)'}
+            >
+              {voiceState.error ? <AlertCircle size={16} /> : voiceState.isListening ? <MicOff size={16} /> : <Mic size={16} />}
+            </button>
+          )}
+
+          <button
+            className={styles.sendButton}
+            onClick={onSend}
+            disabled={sendDisabled}
+            type="button"
+            title={sendTitle ?? 'Send message (Enter)'}
+          >
+            <SendHorizontal size={16} />
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

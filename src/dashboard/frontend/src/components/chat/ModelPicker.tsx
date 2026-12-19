@@ -17,6 +17,7 @@ import {
   ensureDefaultConversationModel,
 } from './defaultConversationModel';
 import { useFloatingPickerPosition } from './useFloatingPickerPosition';
+import { shortModelLabel } from '../../lib/model-names';
 import { CostWarningBadge, costWarningLevel } from '../shared/costWarning';
 import {
   HARNESS_OPTIONS,
@@ -256,9 +257,11 @@ export interface ModelPickerProps {
   lockedReason?: string;
   /** The Antigravity launch-credential chip detail (PAN-6468 D12); ignored for every other harness. */
   harnessDetail?: HarnessChipDetail | null;
+  /** PAN-6714: render the short model name too; the conversation composer's CSS shows it when the card is narrow. */
+  collapsible?: boolean;
 }
 
-export function ModelPicker({ value, onChange, disabled = false, harness, onHarnessChange, onComboChange, liveConversation = false, followProviderDefault = false, lockedReason, harnessDetail }: ModelPickerProps) {
+export function ModelPicker({ value, onChange, disabled = false, harness, onHarnessChange, onComboChange, liveConversation = false, followProviderDefault = false, lockedReason, harnessDetail, collapsible = false }: ModelPickerProps) {
   const [open, setOpen] = useState(false);
   const [groups, setGroups] = useState<ModelGroup[]>(FALLBACK_GROUPS);
   const [harnessPolicy, setHarnessPolicy] = useState<HarnessPolicyDecisions>({});
@@ -510,7 +513,7 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
         className={styles.pickerBtn}
         onClick={() => setOpen((o) => !o)}
         disabled={disabled}
-        title={label}
+        title={collapsible ? `Model: ${label}` : label}
         type="button"
       >
         {selectedModel && (
@@ -520,7 +523,10 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
             className={styles.pickerProviderIcon}
           />
         )}
-        <span className={styles.pickerLabel}>{label}</span>
+        <span className={collapsible ? `${styles.pickerLabel} ${styles.pickerLabelFull}` : styles.pickerLabel}>{label}</span>
+        {collapsible && (
+          <span className={styles.pickerLabelCompact} aria-hidden="true">{shortModelLabel(label)}</span>
+        )}
         {effectiveHarness && harnessIndicatorLabel && (
           antigravityRowMissing ? (
             <span className={styles.harnessIndicator} title={ANTIGRAVITY_NOT_SERVED_TITLE}>

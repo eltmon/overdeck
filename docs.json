@@ -108,6 +108,7 @@
             "pages": [
               "features/issue-pipeline",
               "features/planning",
+              "features/architecture-maps",
               "features/flywheel",
               "features/conversations",
               "features/file-explorer",
@@ -126,6 +127,7 @@
               "features/cloister",
               "features/safe-shutdown",
               "features/open-in-overdeck",
+              "features/branch-review",
               "features/desktop-app",
               "features/keyboard-shortcuts"
             ]

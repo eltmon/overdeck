@@ -91,6 +91,7 @@ src/components/CommandDeck/__tests__/useConversationMutations.retitle.test.tsx
 src/components/CommandDeck/__tests__/useConversationMutations.stop.test.tsx
 src/components/CommandDeck/__tests__/useConversationMutations.triage.test.tsx
 src/components/CommandDeck/__tests__/useDefaultDeckSelection.test.ts
+src/components/CommandDeck/__tests__/useReconnectQueryRefresh.test.tsx
 src/components/CommandPalette.test.tsx
 src/components/DeaconPauseToggle.test.tsx
 src/components/DialogProvider.test.tsx
@@ -411,9 +412,11 @@ src/components/__tests__/AskUserQuestionDialog.test.tsx
 src/components/__tests__/BackendRestartCard.test.tsx
 src/components/__tests__/BudgetHoldCard.test.tsx
 src/components/__tests__/ConnectorRequestCard.test.tsx
+src/components/__tests__/ConversationSearchBanner.test.tsx
 src/components/__tests__/DecisionsPanel.test.tsx
 src/components/__tests__/DegradedModeBanner.test.tsx
 src/components/__tests__/DeliveryMetricsPanel.test.tsx
+src/components/__tests__/DiffPanel.compare.test.tsx
 src/components/__tests__/DiffPanel.preview.test.tsx
 src/components/__tests__/DiskAlertCard.test.tsx
 src/components/__tests__/GitHubQuotaPill.test.tsx
@@ -463,6 +466,8 @@ src/components/chat/__tests__/ComposerFooter.schedule.test.tsx
 src/components/chat/__tests__/ComposerFooter.send-now.test.tsx
 src/components/chat/__tests__/ComposerFooter.send-queue.test.tsx
 src/components/chat/__tests__/ComposerFooter.streaming-render-count.test.tsx
+src/components/chat/__tests__/ComposerOverflowMenu.test.tsx
+src/components/chat/__tests__/composerControlLabels.test.ts
 src/components/chat/__tests__/composerHeight.test.ts
 src/components/chat/__tests__/ComposerPromptEditor.files.test.tsx
 src/components/chat/__tests__/ComposerPromptEditor.menuChrome.test.tsx
@@ -607,6 +612,7 @@ src/components/explorer/code/__tests__/autosave.test.ts
 src/components/explorer/code/__tests__/changed-lines.test.ts
 src/components/explorer/code/__tests__/changes-view.test.tsx
 src/components/explorer/code/__tests__/code-drafts.test.ts
+src/components/explorer/code/__tests__/copyCodeLink.test.ts
 src/components/explorer/code/__tests__/external-change.test.ts
 src/components/explorer/code/__tests__/monaco-language.test.ts
 src/components/explorer/code/__tests__/preview-navigation.test.ts
@@ -791,6 +797,7 @@ src/components/resources/PaidResourcesSection.test.tsx
 src/components/resources/ResourceActionDialog.test.tsx
 src/components/resources/Sections.test.tsx
 src/components/resources/VitalsStrip.test.tsx
+src/components/review/__tests__/BranchReviewPage.test.tsx
 src/components/search/SearchModal.test.tsx
 src/components/sessionFeed/__tests__/ActivityFeedCard.test.tsx
 src/components/sessionFeed/__tests__/BucketSection.test.tsx
@@ -901,6 +908,7 @@ src/lib/__tests__/explorer-drag-paths.test.ts
 src/lib/__tests__/flywheelNeedsYou.test.ts
 src/lib/__tests__/flywheelNeedsYouLinks.test.ts
 src/lib/__tests__/frontMatter.test.ts
+src/lib/__tests__/fullQueryRefresh.test.ts
 src/lib/__tests__/issue-actions-surface-parity.test.tsx
 src/lib/__tests__/issue-pipeline-state.test.ts
 src/lib/__tests__/issueActions.menu-by-state.test.ts
@@ -914,6 +922,7 @@ src/lib/__tests__/markdownDocAssets.test.ts
 src/lib/__tests__/markdownDocLinks.test.ts
 src/lib/__tests__/markdownDocSanitize.test.ts
 src/lib/__tests__/markdownSectionAnchors.test.ts
+src/lib/__tests__/model-names.test.ts
 src/lib/__tests__/monaco-setup.test.ts
 src/lib/__tests__/nativeQuietReads.test.tsx
 src/lib/__tests__/navigateToDecision.test.ts
@@ -940,6 +949,7 @@ src/lib/__tests__/settingsSection.test.ts
 src/lib/__tests__/simple-derive.test.ts
 src/lib/__tests__/simple-feed.test.ts
 src/lib/__tests__/snapshotCache.test.ts
+src/lib/__tests__/socketGenerations.test.ts
 src/lib/__tests__/syntaxTheme.test.ts
 src/lib/__tests__/telemetry.test.ts
 src/lib/__tests__/uiTokenStyles.test.ts
@@ -949,8 +959,10 @@ src/lib/__tests__/useDecisions.fleet.test.tsx
 src/lib/__tests__/useDecisions.test.ts
 src/lib/__tests__/useSharedTick.test.tsx
 src/lib/__tests__/useVirtualList.test.tsx
+src/lib/__tests__/wsOutageLog.test.ts
 src/lib/__tests__/wsTransport-dispose.test.ts
 src/lib/__tests__/wsTransport-native.test.ts
+src/lib/__tests__/wsTransport-outage-log.test.ts
 src/lib/__tests__/wsTransport-pairing.test.ts
 src/lib/decisionContext.test.ts
 src/lib/desktopWebLinks.test.tsx

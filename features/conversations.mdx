@@ -295,6 +295,16 @@ Overdeck types into a Claude Code session, not when the message arrives.
 The effort button next to it reads `Thinking: <level>`, for example
 `Thinking: high`. Hover it to see where the level came from.
 
+When the composer is narrow, its controls collapse in this order so every
+value stays readable instead of being cut off: the usage readout drops its
+`5h N% wk M%` text and keeps only its gauge icon (hover it, or click it, for
+the numbers); the model button shows the short model name (for example
+`Opus 5.5`) instead of the full label; the Thinking and Send buttons show an
+icon with just the value (for example a brain icon and `high`); and in a very
+narrow composer, Thinking and Send leave the row for a **…** button that opens
+them in a small panel. Every control's tooltip always names its full label and
+current value, however narrow the composer gets.
+
 On a conversation that has started, the model button cannot change the model.
 Click it to see why: the model is fixed once a conversation starts, so hand
 off to a new conversation (⋯ → **Hand off to new conversation**) to use
@@ -1233,7 +1243,9 @@ Rules:
   the project's `github_repo` or `gitlab_repo`, a URL-shaped
   `workspace.repos[].remote`, or the `origin` remote of the project checkout or
   of the conversation's working directory. Anything else is refused, and
-  nothing is stored.
+  nothing is stored. When none of these resolves, any full PR/MR URL is
+  accepted, and `#42` then fails with a message naming the project and the
+  `github_repo` setting in `~/.overdeck/projects.yaml`.
 - A PR you link by hand wins over one found by branch detection.
 - Unlinking hides the link, and branch detection won't add that PR back. Linking
   the same PR by hand again restores it.
@@ -1412,6 +1424,13 @@ commit, headed by the commit's short SHA and subject, and once more under
 
 The selection is part of the window's URL, so you can bookmark it to come back
 to the same comparison later.
+
+When the window cannot load the conversation's turn list, it shows the
+server's reason (for example "Conversation not found") and stops retrying; a
+**Compare…** view still renders, because it reads the two refs directly
+rather than the turn list. A URL built inside a conversation may use
+`$OVERDECK_CONVERSATION` (the `conv-<name>` session id) or the name
+`pan conversations current` prints.
 
 The **ignore whitespace** toggle in the window header hides changes that only
 re-indent or re-space lines, so a reformatted block no longer hides the real
@@ -1776,11 +1795,18 @@ indexing stays quiet. The chip disappears 2 seconds after indexing finishes.
 ### When search is not working
 
 Conversation search shows a banner in the system notices row when it is enabled but cannot serve
-queries, in one of three cases:
+queries, in one of four cases:
 
 - **Missing key.** A `Conversation search needs an OpenAI API key` banner, with an `Add OpenAI key`
   button that opens Settings → Providers with the OpenAI key field ready to fill in. Until you add
   one, `⌘K` / `Ctrl+K` finds conversations by title only.
+- **Expired or rejected key.** A `Conversation search: OpenAI API key expired` or `… rejected`
+  banner. When the key came from Settings, a `Replace OpenAI key` button opens Settings → Providers
+  → OpenAI with the key field focused. When the key came from `OPENAI_API_KEY` (or the custom
+  environment variable named by `apiKeyRef`), that variable overrides Settings in the dashboard, so
+  the banner names it instead and asks you to replace it there and restart the dashboard; it shows
+  no Settings button, since Settings can't fix it. After you save a working key in Settings, the
+  banner clears within about a minute, without a restart.
 - **Recent embedding failures**, such as exhausted credits, billing or quota problems, or a network
   error. A `Conversation search is not working` banner names the reason, with an `OpenAI billing`
   link when the reason points to credits, billing or quota.
@@ -1840,6 +1866,18 @@ For keys: OpenAI uses the key saved in Settings → Providers → OpenAI, or the
 environment variable. Voyage has no Providers row; set `VOYAGE_API_KEY` in the environment instead.
 Ollama needs no key. `pan` loads `~/.overdeck.env` before anything else, so a key stored there works
 for every `pan conv` command too.
+
+When a `--semantic` search's provider fails, `pan conv search` prints one line and exits 1
+instead of a stack trace — for an expired OpenAI key, exactly:
+
+```
+Semantic search failed: the OpenAI API key has expired. Replace it in Settings → Providers → OpenAI (http://localhost:3011/settings#provider-openai), or search without --semantic.
+```
+
+The fix is to replace the key in Settings → Providers → OpenAI: a key saved there takes
+precedence over `OPENAI_API_KEY`, so that is where a renewed key actually takes effect. The URL
+in the message opens Settings scrolled and focused on that field (PAN-6733); its host matches
+the dashboard this CLI talks to.
 
 ## See also
 

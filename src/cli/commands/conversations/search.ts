@@ -2,10 +2,24 @@
  * pan conversations search — FTS5 + filter + semantic search (PAN-457)
  */
 
+import { Effect } from 'effect';
 import chalk from 'chalk';
-import { searchSessions } from '../../../lib/conversations/search.js';
-import type { RawFilter } from '../../../lib/conversations/search.js';
+import { providerKeySettingsUrl } from '@overdeck/contracts';
+import { searchSessions, resolveSemanticProvider } from '../../../lib/conversations/search.js';
+import type { RawFilter, SearchResult } from '../../../lib/conversations/search.js';
+import { getConversationsConfig } from '../../../lib/config-yaml.js';
+import type { RuntimeConversationsConfig } from '../../../lib/config-yaml.js';
+import { getDashboardApiUrl } from '../../../lib/config.js';
+import { describeEmbeddingFailure } from '../../../lib/conversations/embeddings/failure.js';
+import type { EmbeddingFailureDescription } from '../../../lib/conversations/embeddings/failure.js';
+import { exitCli } from '../../exit.js';
 import { formatTable, formatBrief, formatIds } from './format.js';
+
+/** The exact CLI line for a semantic search failure (PAN-6730 Decisions). */
+export function formatSemanticSearchFailure(f: EmbeddingFailureDescription): string {
+  const fix = f.fix.charAt(0).toUpperCase() + f.fix.slice(1);
+  return `Semantic search failed: ${f.reason}. ${fix}, or search without --semantic.`;
+}
 
 export async function searchAction(
   query: string | undefined,
@@ -52,14 +66,30 @@ export async function searchAction(
   const similarTo = opts['similar'] ? parseInt(opts['similar'] as string, 10) : undefined;
   const semanticQuery = opts['semantic'] as string | undefined;
 
-  const result = await searchSessions({
-    q: query?.trim() || undefined,
-    similarTo,
-    semanticQuery,
-    filter,
-    limit,
-    offset,
-  });
+  let config: RuntimeConversationsConfig | undefined;
+  if (semanticQuery?.trim()) {
+    config = await Effect.runPromise(getConversationsConfig());
+  }
+
+  let result: SearchResult;
+  try {
+    result = await searchSessions({
+      q: query?.trim() || undefined,
+      similarTo,
+      semanticQuery,
+      filter,
+      limit,
+      offset,
+      config,
+    });
+  } catch (error) {
+    const failure = semanticQuery?.trim() && config
+      ? describeEmbeddingFailure(error, resolveSemanticProvider(config), providerKeySettingsUrl(getDashboardApiUrl(), 'openai'))
+      : null;
+    if (!failure) throw error;
+    console.error(chalk.red(formatSemanticSearchFailure(failure)));
+    return exitCli(1);
+  }
 
   if (result.sessions.length === 0) {
     console.log(chalk.dim('No sessions found.'));

@@ -2,11 +2,12 @@
  * Code pane header (PAN-5187, FR-7; PAN-5290 FR-1…FR-3): a breadcrumb of the
  * root label and the path segments, Edit / Preview for markdown files and text
  * files a viewer can show (CSV, SVG), the File / Changes mode tabs, the
- * word-wrap toggle, Keep open for a preview tab and Reveal in files. The
- * sub-tab markup follows EditorPane.tsx.
+ * word-wrap toggle, Keep open for a preview tab, Copy link (the file's
+ * portable code link, PAN-6657) and Reveal in files. The sub-tab markup
+ * follows EditorPane.tsx.
  */
 import { Fragment } from 'react'
-import { ArrowLeft, ArrowRight, LocateFixed } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Link, LocateFixed } from 'lucide-react'
 import styles from '../../Stage/stage.module.css'
 
 export type CodePaneView = 'edit' | 'preview'
@@ -33,6 +34,8 @@ export interface CodePaneHeaderProps {
   onToggleChanges?: () => void
   preview: boolean
   onKeepOpen(): void
+  /** Copy the file's portable code link (PAN-6657); absent hides the button. */
+  onCopyLink?: () => void
   /** Make this pane active and reveal its file in the dock's Files tab; absent outside a Stage. */
   onReveal?: () => void
   /** Back/Forward through the pages this tab navigated (PAN-6389); the buttons show only when one is possible. */
@@ -130,6 +133,17 @@ export function CodePaneHeader(props: CodePaneHeaderProps) {
       {preview ? (
         <button type="button" className={TOGGLE} onClick={onKeepOpen}>
           Keep open
+        </button>
+      ) : null}
+      {props.onCopyLink ? (
+        <button
+          type="button"
+          aria-label="Copy link"
+          title="Copy a link that opens this file in each viewer's Overdeck"
+          className={TOGGLE}
+          onClick={props.onCopyLink}
+        >
+          <Link size={13} aria-hidden />
         </button>
       ) : null}
       {onReveal ? (

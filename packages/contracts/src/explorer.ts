@@ -247,6 +247,25 @@ export const ExplorerBeginEditResult = Schema.Struct({
 })
 export type ExplorerBeginEditResult = typeof ExplorerBeginEditResult.Type
 
+/** A file or folder in a root, for its portable code link (PAN-6657). */
+export const ExplorerCodeLinkInput = Schema.Struct({
+  rootId: ExplorerRootId,
+  path: Schema.String,
+  line: Schema.optional(Schema.Number),
+  column: Schema.optional(Schema.Number),
+})
+export type ExplorerCodeLinkInput = typeof ExplorerCodeLinkInput.Type
+
+/** The portable link, its repo key and repo-relative path, and why other checkouts may differ. */
+export const ExplorerCodeLinkResult = Schema.Struct({
+  url: Schema.String,
+  repo: Schema.String,
+  path: Schema.String,
+  ref: Schema.optional(Schema.String),
+  warnings: Schema.Array(Schema.Literals(["untracked", "unpushed"])),
+})
+export type ExplorerCodeLinkResult = typeof ExplorerCodeLinkResult.Type
+
 /** An explorer edit workspace, as GET /api/explorer/edit-workspaces/:workspaceId reports it (PAN-5191). */
 export interface EditWorkspaceInfo {
   id: string

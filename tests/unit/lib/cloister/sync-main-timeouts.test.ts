@@ -10,6 +10,9 @@ const cleanupStaleLocksMock = vi.hoisted(() => vi.fn());
 const operationHeadFromCommand = (command: string) =>
   command.match(/git rev-parse -q --verify (MERGE_HEAD|REBASE_HEAD|CHERRY_PICK_HEAD|REVERT_HEAD)/)?.[1];
 
+// PAN-6702: git runs with the registered git dir's environment; exec is mocked, so any env serves.
+vi.mock('../../../../src/lib/git/trusted-git-env.js', () => ({ workspaceRootGitEnv: async () => ({ ...process.env }) }));
+
 vi.mock('child_process', () => {
   const kCustom = Symbol.for('nodejs.util.promisify.custom');
 

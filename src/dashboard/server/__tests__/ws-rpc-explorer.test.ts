@@ -219,3 +219,29 @@ describe('pan.explorerBeginEdit', () => {
     expect(answer).toEqual(result);
   });
 });
+
+describe('pan.explorerCodeLink (PAN-6657)', () => {
+  it('returns the portable link for a file in a root with a hosted origin', async () => {
+    const linked = await makeFixtureRepo({ 'src/a.ts': 'x\n' });
+    try {
+      await linked.git('remote', 'add', 'origin', 'git@github.com:acme/widget.git');
+      const dir = await realpath(linked.dir);
+      mocks.resolveExplorerRoot.mockResolvedValueOnce({ ...root(), absPath: dir });
+      const result = await Effect.runPromise(
+        explorerRpcHandlers[WS_METHODS.explorerCodeLink]({ rootId: 'issue:x', path: 'src/a.ts', line: 3 }),
+      );
+      expect(result.url.startsWith('http://localhost:3011/open?repo=')).toBe(true);
+      expect(result).toMatchObject({ repo: 'github.com/acme/widget', path: 'src/a.ts', warnings: ['unpushed'] });
+      expect(result.url).toContain('&line=3&ref=');
+    } finally {
+      await linked.cleanup();
+    }
+  });
+
+  it('fails with NOT_A_GIT_REPO for a root whose repository has no origin', async () => {
+    const exit = await Effect.runPromiseExit(
+      explorerRpcHandlers[WS_METHODS.explorerCodeLink]({ rootId: 'issue:x', path: 'a.txt' }),
+    );
+    expect(failureOf(exit).code).toBe('NOT_A_GIT_REPO');
+  });
+});

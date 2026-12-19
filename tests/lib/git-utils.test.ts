@@ -90,5 +90,34 @@ describe('git-utils', () => {
       expect(existsSync(indexLock)).toBe(false);
       expect(existsSync(refLock)).toBe(false);
     });
+
+    it('looks for locks only in the given git dir, never through the workspace .git (PAN-6702)', async () => {
+      // The workspace's `.git` names a decoy git dir holding a lock that is not the repository's.
+      const decoy = join(testRepoPath, 'decoy-git');
+      mkdirSync(join(decoy, 'refs'), { recursive: true });
+      writeFileSync(join(decoy, 'index.lock'), '');
+      const workspace = join(testRepoPath, 'workspace');
+      mkdirSync(workspace);
+      writeFileSync(join(workspace, '.git'), `gitdir: ${decoy}\n`);
+      const indexLock = join(testRepoPath, '.git', 'index.lock');
+      writeFileSync(indexLock, '');
+
+      const result = await cleanupStaleLocks(workspace, { gitDir: join(testRepoPath, '.git') });
+
+      expect(result.removed).toEqual([indexLock]);
+      expect(existsSync(join(decoy, 'index.lock'))).toBe(true);
+    });
+
+    it('skips a linked worktree\'s own git dir, as it always has', async () => {
+      const worktree = join(testRepoPath, 'wt');
+      await execAsync(`git worktree add -q -b wt "${worktree}"`, { cwd: testRepoPath });
+      const adminDir = join(testRepoPath, '.git', 'worktrees', 'wt');
+      writeFileSync(join(adminDir, 'index.lock'), '');
+
+      const result = await cleanupStaleLocks(worktree, { gitDir: adminDir });
+
+      expect(result.found).toEqual([]);
+      expect(existsSync(join(adminDir, 'index.lock'))).toBe(true);
+    });
   });
 });

@@ -387,12 +387,25 @@ export async function revokeMcpSignIn(familyId: string): Promise<ApiResult<{ rev
 
 export const ANYWHERE_PUBLIC_MCP_QUERY_KEY = ['anywhere-public-mcp'] as const;
 
+// Mirrors PublicMcpUsageView in src/dashboard/server/public-mcp-usage.ts.
+export interface PublicMcpUsageCounts { ok: number; refused: number }
+export interface PublicMcpUsageRow {
+  clientId: string | null;
+  clientName: string | null;
+  lastHour: PublicMcpUsageCounts;
+  lastDay: PublicMcpUsageCounts;
+  lastWeek: PublicMcpUsageCounts;
+}
+export interface PublicMcpUsage { bucketMinutes: 10; clients: PublicMcpUsageRow[] }
+
 /** `GET /api/mcp/public` (PAN-4947): the switch, the Funnel commands and the public `/mcp` URL. */
 export interface PublicMcpStatus {
   enabled: boolean;
   funnelCommands: string[];
   funnelOffCommands: string[];
   mcpUrl: string | null;
+  /** PAN-6731 FR-7: per-client request counts; absent when the server's read failed or omits it. */
+  usage?: PublicMcpUsage;
 }
 
 /** Query function for `['anywhere-public-mcp']`, or a thrown error. */

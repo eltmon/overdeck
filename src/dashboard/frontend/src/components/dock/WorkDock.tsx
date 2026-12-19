@@ -50,6 +50,7 @@ const HEADER_ICON: Record<DockHeader['kind'], LucideIcon> = {
   issue: CircleDot,
   workspace: Pencil,
   project: Home,
+  target: FolderTree,
   none: FolderTree,
 }
 
@@ -80,6 +81,12 @@ function ScopeText({ header, rootLabel }: { header: DockHeader; rootLabel: strin
       return (
         <>
           Project <b className="font-medium text-foreground">{label}</b> · main checkout
+        </>
+      )
+    case 'target':
+      return (
+        <>
+          Folder <b className="font-medium text-foreground">{label}</b> · read-only
         </>
       )
     default:

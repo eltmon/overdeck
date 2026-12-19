@@ -35,6 +35,7 @@ export type DockHeader =
   | { kind: 'issue'; issueId: string }
   | { kind: 'workspace' }
   | { kind: 'project' }
+  | { kind: 'target' }
   | { kind: 'none' }
 
 export interface DockScope {
@@ -73,6 +74,7 @@ function byRootKind(rootId: string): { changes: DockChanges; header: DockHeader 
   if (kind === 'project') return { changes: { kind: 'project-main', projectKey: value }, header: { kind: 'project' } }
   if (kind === 'issue') return { changes: { kind: 'root', rootId }, header: { kind: 'issue', issueId: value } }
   if (kind === 'workspace') return { changes: { kind: 'root', rootId }, header: { kind: 'workspace' } }
+  if (kind === 'target') return { changes: { kind: 'root', rootId }, header: { kind: 'target' } }
   return { changes: { kind: 'root', rootId }, header: { kind: 'none' } }
 }
 

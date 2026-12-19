@@ -26,6 +26,7 @@ import { MachinesScreen } from './MachinesScreen';
 import { MachineView } from './MachineView';
 import { NOTIFICATION_LINK_PREFIX, type NotificationOpen, parseNotificationLink } from './notificationLink';
 import { markSynced, pauseFor, readNotificationPrefs, useNotificationPrefs, writeNotificationPrefs, type PauseChoice } from './notificationPrefs';
+import { installNotificationPrefsMirror } from './notificationPrefsMirror';
 import { createPrefsSync, type PrefsSync, putPrefsOver } from './notificationPrefsSync';
 import { installNotificationTap } from './notificationTap';
 import { PairScreen } from './PairScreen';
@@ -230,6 +231,13 @@ export default function ShellApp({ navigate = (path) => location.assign(path) }:
         }
       },
     });
+  }, [booted]);
+
+  useEffect(() => {
+    // iOS only (PAN-6649 D-7): mirrors the prefs into the shared Keychain group the
+    // NotificationService extension reads, so an older machine's push can be dropped locally too.
+    if (!booted || shellPlatform() !== 'ios') return;
+    return installNotificationPrefsMirror();
   }, [booted]);
 
   const identity = boot.kind === 'ready' ? boot.identity : null;

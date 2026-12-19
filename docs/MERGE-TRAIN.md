@@ -80,6 +80,16 @@ the same `ci: none` waiver to facts read from such a member, so the ready set
 and the gate agree. Admission to the ready set is not the same as merging:
 the batch promote checks each member again (see "Promote member check" below).
 
+A GitHub row judged by its own facts (`readGitHubMemberReadyFacts`) counts a
+trusted standing review of the head only when the reviews, their authors'
+account types and the Overdeck identity (the `gh` user or the App bot) each
+such review needs all read. If one of those reads fails, the facts carry an
+`error`. The ready set then throws `ReadySetUnavailableError` and skips the
+tick, and the failed read is not cached. A head that moved between reads is
+not an error: the row is not ready until the next tick reads the new head
+(PAN-6694). The polyrepo merge-set gate reads the same facts, so its refusal
+names the failed read.
+
 GitLab's list endpoint carries no `approved` and no `head_pipeline`, so a
 GitLab row is never ready from the listing alone. Each MR's facts are cached
 for a minute per MR head; a failed read is not kept. A GitLab or polyrepo read
@@ -118,7 +128,9 @@ repos leave branch protection off, so this read runs for the common
 undecided, open, green, mergeable row (PAN-5638). It is cached per
 `<repoPath>|<number>|<headSha>` for a minute, the same shape as the GitLab
 member cache, and a failed read throws `ReadySetUnavailableError` rather than
-answering "not ready". The merge-train board's polyrepo cars are not covered
+answering "not ready". That includes a failed identity read behind a
+bot-posted verdict marker: the facts carry an `error` and are not cached
+(PAN-6710). The merge-train board's polyrepo cars are not covered
 here; they are tracked in
 [PAN-5641](https://github.com/eltmon/overdeck/issues/5641).
 

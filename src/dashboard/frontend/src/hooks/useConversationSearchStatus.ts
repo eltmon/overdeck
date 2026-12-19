@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import type { EmbeddingKeySource } from '@overdeck/contracts';
 
 export interface ConversationSearchWatcherHealthState {
   /** `failed`: restarts stopped after repeated failures (circuit breaker). */
@@ -25,6 +26,10 @@ export interface ConversationSearchStatus {
   chunkCount: number;
   indexedFileCount: number;
   lastIndexedAt: string | null;
+  /** Embedding provider in use; present when available (PAN-6733). */
+  provider?: 'openai';
+  /** Where the key came from; never the key itself (PAN-6733). */
+  apiKeySource?: EmbeddingKeySource;
   health?: ConversationSearchHealthState;
 }
 

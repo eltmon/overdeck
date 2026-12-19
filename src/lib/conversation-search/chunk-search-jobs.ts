@@ -20,7 +20,7 @@
  */
 import { stat } from 'node:fs/promises';
 
-import type { NormalizedConversationSearchConfig } from '../config-yaml.js';
+import { clearConfigCache, type NormalizedConversationSearchConfig } from '../config-yaml.js';
 
 import {
   dimensionsForModel,
@@ -177,6 +177,8 @@ export async function filterLiveConversationSessionsJob(
 function providerFor(config: NormalizedConversationSearchConfig, providerGeneration = 0): ConversationEmbeddingProvider {
   const key = JSON.stringify([config.provider, config.model, config.apiKeyRef ?? null, providerGeneration]);
   if (cachedProvider?.key === key) return cachedProvider.provider;
+  // PAN-6733: this worker's config cache can be up to 1 s stale; a new generation must read the saved key.
+  clearConfigCache();
   const provider = createConversationEmbeddingProvider({ config });
   cachedProvider = provider.enabled ? { key, provider } : null;
   return provider;

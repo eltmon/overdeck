@@ -121,11 +121,13 @@ export interface ContractGateRoot {
   dir: string;
   targetBranch: string;
   isPolyrepo?: boolean;
+  /** PAN-6702: the repository's trusted git environment (`trustedGitEnv`). */
+  gitEnv?: NodeJS.ProcessEnv;
 }
 
 export interface ContractGateDeps {
   /** null = diff base unresolvable (e.g. no origin/<targetBranch> ref). */
-  changedFiles?: (dir: string, base: string) => Promise<string[] | null>;
+  changedFiles?: (dir: string, base: string, gitEnv?: NodeJS.ProcessEnv) => Promise<string[] | null>;
   runGates?: typeof runQualityGates;
   killGateGroups?: () => number;
   exit?: (code: number) => never;
@@ -133,9 +135,9 @@ export interface ContractGateDeps {
   log?: (line: string) => void;
 }
 
-async function defaultChangedFiles(dir: string, base: string): Promise<string[] | null> {
+async function defaultChangedFiles(dir: string, base: string, gitEnv?: NodeJS.ProcessEnv): Promise<string[] | null> {
   try {
-    const { stdout } = await execFileAsync('git', ['diff', '--name-only', '--no-renames', `${base}...HEAD`], { cwd: dir });
+    const { stdout } = await execFileAsync('git', ['diff', '--name-only', '--no-renames', `${base}...HEAD`], { cwd: dir, ...(gitEnv ? { env: gitEnv } : {}) });
     return stdout
       .split('\n')
       .map((line) => line.trim())
@@ -209,7 +211,7 @@ export async function runContractGateCheck(
         continue;
       }
 
-      const files = await changedFiles(root.dir, `origin/${root.targetBranch}`);
+      const files = await changedFiles(root.dir, `origin/${root.targetBranch}`, root.gitEnv);
       if (files === null) {
         warn(`  ⚠ Contract gates skipped for ${root.repoKey}: could not diff against origin/${root.targetBranch}`);
         continue;
