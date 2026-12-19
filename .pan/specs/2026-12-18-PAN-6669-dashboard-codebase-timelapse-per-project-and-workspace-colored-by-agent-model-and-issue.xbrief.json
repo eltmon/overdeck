@@ -4,17 +4,17 @@
     "created": "2026-12-18T22:47:44Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6669: Dashboard: codebase timelapse per project and workspace, colored by agent, model and issue",
-    "updated": "2026-12-18T22:55:56.603Z"
+    "updated": "2026-12-18T22:56:38.018Z"
   },
   "plan": {
     "id": "pan-6669",
     "title": "Dashboard: codebase timelapse per project and workspace, colored by agent, model and issue",
-    "status": "proposed",
+    "status": "running",
     "uid": "b91d18dd-3865-4af4-87ff-79c7253fad92",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-18T22:47:44Z",
-    "updated": "2026-12-18T22:55:56.603Z",
+    "updated": "2026-12-18T22:56:38.018Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6669",
@@ -1524,5 +1524,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
