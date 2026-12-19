@@ -26,6 +26,7 @@ import { draftKey, isDraftDirty, useCodeDrafts } from './code-drafts'
 import { MonacoCodeEditor, type CodeEditorInstance, type CodePosition } from './MonacoCodeEditor'
 import { ChangesView } from './ChangesView'
 import { CodePaneHeader, isMarkdownPath, type CodePaneView } from './CodePaneHeader'
+import { copyCodeLink } from './copyCodeLink'
 import { ExternalChangeBanner } from './ExternalChangeBanner'
 import { useCodePaneSave } from './useCodePaneSave'
 import { ChangedLineMarks } from './useChangedLineMarks'
@@ -367,6 +368,9 @@ function CodePaneForFile({
         onToggleChanges={toggleChanges}
         preview={preview}
         onKeepOpen={keepOpen}
+        onCopyLink={() =>
+          void copyCodeLink(rootId, path, showPreview || diff !== null ? undefined : editor?.getPosition()?.lineNumber)
+        }
         history={history}
       />
       <ExternalChangeBanner

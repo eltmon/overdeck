@@ -145,4 +145,15 @@ describe('CodePaneHeader', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Forward' }))
     expect(onForward).toHaveBeenCalledTimes(1)
   })
+
+  it('hides Copy link without onCopyLink (PAN-6657)', () => {
+    renderHeader()
+    expect(screen.queryByRole('button', { name: 'Copy link' })).toBeNull()
+  })
+
+  it('calls onCopyLink from the Copy link button', () => {
+    const props = renderHeader({ onCopyLink: vi.fn() })
+    fireEvent.click(screen.getByRole('button', { name: 'Copy link' }))
+    expect(props.onCopyLink).toHaveBeenCalledTimes(1)
+  })
 })
