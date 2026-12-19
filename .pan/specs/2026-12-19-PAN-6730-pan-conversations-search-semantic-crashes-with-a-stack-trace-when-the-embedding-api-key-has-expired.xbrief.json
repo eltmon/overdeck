@@ -4,17 +4,17 @@
     "created": "2026-12-19T00:20:08Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6730: pan conversations search --semantic crashes with a stack trace when the embedding API key has expired",
-    "updated": "2026-12-19T00:26:03.740Z"
+    "updated": "2026-12-19T01:21:14.174Z"
   },
   "plan": {
     "id": "pan-6730",
     "title": "pan conversations search --semantic crashes with a stack trace when the embedding API key has expired",
-    "status": "proposed",
+    "status": "running",
     "uid": "98167442-12c3-458c-9d9d-818ed2573df0",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 4,
     "created": "2026-12-19T00:20:08Z",
-    "updated": "2026-12-19T00:26:03.740Z",
+    "updated": "2026-12-19T01:21:14.174Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6730",
@@ -364,5 +364,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
