@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-19T18:58:37.000Z · model: claude-opus-5-5 · open: 787_
+_Last sequenced: 2026-12-19T19:12:26.000Z · model: claude-opus-5-5 · open: 788_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -87,6 +87,7 @@ _Last sequenced: 2026-12-19T18:58:37.000Z · model: claude-opus-5-5 · open: 787
 | 30 | PAN-6303 | S | high | ok |  |  | Order-book read tools pass ?project=, so an agent can read any project's order books; scope to the caller or document it. |
 | 30 | PAN-6333 | XS | medium | ok |  |  | Pin that the sign-in confirm endpoint rejects a request with no Origin header; behavior is correct today, only the test is missing. |
 | 30 | PAN-6847 | S | high | ok |  |  | git merge/rebase in a project with submodules can run an agent-written upload-pack command on the host; set GIT_NO_LAZY_FETCH=1. |
+| 30 | PAN-6850 | M | high | ok |  |  | Swarm slot merges, plain git status and a .git made after launch still let an agent's git config run commands on the host. |
 | 32 | PAN-3050 | S | high | ok |  |  | Reaper's full-stack tier never fires for any project: it JSON-parses Docker's label string, so compose project is always undefined. |
 | 32 | PAN-3566 | XS | critical | ok |  |  | Test-role launcher execs claude with no user prompt, so the role boots an idle REPL — the deterministic producer of zombie test agents. |
 | 32 | PAN-5537 | M | high | ok |  |  | Nothing emits review.approved, so the test role and browser UAT never run after review approval; re-emit it or retire the step. |
@@ -1122,10 +1123,10 @@ New PAN-6231 follow-up with a substrate label. The body rates it low risk (seque
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-19T18:58:37.000Z",
+  "generatedAt": "2026-12-19T19:12:26.000Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 787,
+  "openCount": 788,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -2192,6 +2193,19 @@ New PAN-6231 follow-up with a substrate label. The body rates it low risk (seque
       "dependsOn": [],
       "why": "git merge/rebase in a project with submodules can run an agent-written upload-pack command on the host; set GIT_NO_LAZY_FETCH=1.",
       "rationale": "New isolation follow-up from the #6846 review, reproduced with a probe: agent-written git config still gets a command run on the host during pan sync-main and the pan done rebase. It ranks just after PAN-6845 because it reaches only projects that use submodules, while the suggested fix is one environment variable plus a real-git test.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6850",
+      "rank": 30,
+      "size": "M",
+      "importance": "high",
+      "score": 56,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Swarm slot merges, plain git status and a .git made after launch still let an agent's git config run commands on the host.",
+      "rationale": "New isolation follow-up from the PAN-6845 and PAN-6847 fixes, with each of its three gaps reproduced by a probe. It ranks beside PAN-6847 because the swarm merge gap needs no project submodule, so it reaches more projects, but isolation is still off by default and the fix spans several call sites.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12306,6 +12320,20 @@ New PAN-6231 follow-up with a substrate label. The body rates it low risk (seque
       "type": "informs",
       "source": "github-ref",
       "confidence": 1
+    },
+    {
+      "from": "PAN-6845",
+      "to": "PAN-6850",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-6847",
+      "to": "PAN-6850",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.5
     },
     {
       "from": "PAN-750",
