@@ -1,13 +1,11 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-19T18:21:33.776191Z · model: claude-opus-5-5 · open: 794_
+_Last sequenced: 2026-12-19T18:27:56.587Z · model: claude-opus-5-5 · open: 789_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
-| 1 | PAN-6825 | M | medium | ok |  |  | Left column hides the operator's conversations among agents'; add Mine / Agents / All and say No project on New conversation. |
-| 1 | PAN-6837 | S | high | ok |  |  | Close-out can judge an old closing PR instead of a newer landing without a PR, and returns the whole PR body in its result. |
 | 1 | PAN-6840 | S | high | ok |  |  | PR #6843 open: close-out skips Flywheel --fresh handoffs; 45 conversations and their worktrees are still piled up here. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
 | 10 | PAN-6698 | L | critical | ok | ✓ |  | GitHub secondary rate limit stalled merges and deploys 2026-12-18; PRD for one webhook-fed reader per machine and a pan wait API. |
@@ -277,7 +275,6 @@ _Last sequenced: 2026-12-19T18:21:33.776191Z · model: claude-opus-5-5 · open: 
 | 205 | PAN-6547 | M | medium | ok |  |  | 15 CodeRabbit findings (6 Major) on merged PAN-6149 Linear replies: questions lost on failed delivery, wrong model, relay settlement. |
 | 205 | PAN-6559 | S | medium | ok |  |  | CodeRabbit follow-up on merged PAN-6522: 2 Major findings (cache keys, feedback store migration on project key change). |
 | 205 | PAN-6641 | S | medium | ok |  |  | Memory compression, session metadata and enrichment readers still count api-request-blob copies of past turns; skip them. |
-| 205 | PAN-6830 | S | medium | ok |  |  | Display only: board can show ready while an unread member repo holds an unapproved PR; a ci: none GitHub member never reaches ready. |
 | 206 | PAN-4365 | S | medium | ok |  |  | Stale defaults: workhorses.expensive is Opus 4.8 and the flywheel role is a literal that ignores the slot; evals now unblocked |
 | 207 | PAN-5922 | M | medium | ok |  |  | Disk vital and Needs-you alert share 85%/95% thresholds and the Disk breakdown as one measurer; alert missed a 98%-full disk. |
 | 208 | PAN-5897 | M | medium | ok |  |  | Resources Capacity strip: five tiles, 'unavailable' not 0, spawn gate 'N more agents'; fixes gate never showing SOFT/BLOCKED. |
@@ -490,7 +487,6 @@ _Last sequenced: 2026-12-19T18:21:33.776191Z · model: claude-opus-5-5 · open: 
 | 455 | PAN-6216 | XS | medium | ok |  |  | 2 Minor CodeRabbit findings on merged PAN-6212 reconciler fix: eventsImported undercount, oversized unterminated last line unreported. |
 | 455 | PAN-6323 | S | medium | ok |  |  | 7 Minor CodeRabbit findings on merged PAN-6315 PR #6322: trace coverage may read a different PRD, AC-failure text omits trailers. |
 | 455 | PAN-6757 | XS | medium | ok |  |  | 2 Minor CodeRabbit findings on merged PAN-6689 CI warning: read all workflow pages before reporting absence, normalize repo identity. |
-| 455 | PAN-6841 | XS | medium | ok |  |  | Covered by open PR #6843 (PAN-6840), do not start: 2 Minor dod-gate.ts findings on row 4 and closing-PR read errors. |
 | 456 | PAN-5560 | S | medium | ok |  |  | pan docs reindex ignores docs.* config and, from an npm install, silently overwrites a full index with a partial corpus. |
 | 456 | PAN-5903 | M | medium | ok |  |  | Resources: close one agentless pane or all idle ones via the action door; bulk close skips unknown-children panes. |
 | 457 | PAN-2976 | L | medium | ok |  |  | Generalize the ACP harness to any capability-passing ACP CLI: named adapters plus a config-declared custom-agent escape hatch. |
@@ -798,21 +794,12 @@ _Last sequenced: 2026-12-19T18:21:33.776191Z · model: claude-opus-5-5 · open: 
 | 906 | PAN-2423 | XS | low | stale |  |  | Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close. |
 | 909 | PAN-5467 | XL | low | needs-refinement | ✓ |  | Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close. |
 | 910 | PAN-6455 | S | low | ok |  |  | Fixed by PAN-6448's PR #6454, now merged to main; close this issue. Do not pick up as separate work. |
-| 910 | PAN-6832 | XS | low | ok |  |  | Fixed by merged PR #6836, do not start: changelog wording corrected and approval lookups keyed by PR URL. Verify and close. |
 
 ## Rationale detail
 
 ### PAN-6505 (rank 1)
 
 New in-pipeline epic with a live workspace, so it is pinned at rank 1 beside PAN-6469 as the prior run did for in-pipeline work; it is a container scored by its 18 medium-impact P3 children, never picked itself. Its body defers the design and child PRDs to later, so it is needs-refinement until they are linked, and its campaign order book is in drain posture until the stable npm release checkpoint.
-
-### PAN-6825 (rank 1)
-
-New in-pipeline issue with no prior rank, so it is pinned at rank 1; an operator report that 14 of 17 open conversations were agent-started, with the requirements and acceptance criteria fully specified.
-
-### PAN-6837 (rank 1)
-
-New in-pipeline issue with no prior rank, pinned at rank 1 as earlier runs did; a substrate follow-up to the review of #6834 that keeps the close-out gate from judging the wrong landing.
 
 ### PAN-6840 (rank 1)
 
@@ -1122,6 +1109,14 @@ New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done
 
 PAN-6702 closed (merged #6749), so this isolation follow-up is no longer blocked; rank held beside its sibling splits.
 
+### PAN-6845 (rank 29)
+
+PR #6846 merged the nestedRepositoryExcludes helper this fix reuses, so the issue is no longer blocked; rank held directly after PAN-6747 because the agent-written filter still runs on the host through the snapshot, vault and lane callers.
+
+### PAN-4708 (rank 30)
+
+New substrate-improvement issue, the second hot-file conflict source after in-pipeline PAN-4697; on 2026-11-01 it forced merge-main cycles and fresh head reviews on three PRs. It takes the free rank 27 beside its sibling so no other node moves, and it stays needs-refinement because the body asks for a decision among three fixes (frontmatter-generated nav, per-group fragments, JSON merge driver) before work starts.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1129,10 +1124,10 @@ PAN-6702 closed (merged #6749), so this isolation follow-up is no longer blocked
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-19T18:21:33.776191Z",
+  "generatedAt": "2026-12-19T18:27:56.587Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 794,
+  "openCount": 789,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -1147,32 +1142,6 @@ PAN-6702 closed (merged #6749), so this isolation follow-up is no longer blocked
       "gate": "auto",
       "planning": "auto",
       "isEpic": true
-    },
-    {
-      "issue": "PAN-6825",
-      "rank": 1,
-      "size": "M",
-      "importance": "medium",
-      "score": 56,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Left column hides the operator's conversations among agents'; add Mine / Agents / All and say No project on New conversation.",
-      "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1; an operator report that 14 of 17 open conversations were agent-started, with the requirements and acceptance criteria fully specified.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6837",
-      "rank": 1,
-      "size": "S",
-      "importance": "high",
-      "score": 70,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Close-out can judge an old closing PR instead of a newer landing without a PR, and returns the whole PR body in its result.",
-      "rationale": "New in-pipeline issue with no prior rank, pinned at rank 1 as earlier runs did; a substrate follow-up to the review of #6834 that keeps the close-out gate from judging the wrong landing.",
-      "gate": "auto",
-      "planning": "auto"
     },
     {
       "issue": "PAN-6840",
@@ -4663,19 +4632,6 @@ PAN-6702 closed (merged #6749), so this isolation follow-up is no longer blocked
       "planning": "auto"
     },
     {
-      "issue": "PAN-6830",
-      "rank": 205,
-      "size": "S",
-      "importance": "medium",
-      "score": 50,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Display only: board can show ready while an unread member repo holds an unapproved PR; a ci: none GitHub member never reaches ready.",
-      "rationale": "New follow-up from the PR #6822 reviews: merging is not affected because the merge doors judge each member, the first gap needs a partial forge outage, and no configured GitHub member declares ci: none, so it ranks as medium rather than beside PAN-6817.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-4365",
       "rank": 206,
       "size": "S",
@@ -7347,19 +7303,6 @@ PAN-6702 closed (merged #6749), so this isolation follow-up is no longer blocked
       "dependsOn": [],
       "why": "2 Minor CodeRabbit findings on merged PAN-6689 CI warning: read all workflow pages before reporting absence, normalize repo identity.",
       "rationale": "New auto-filed CodeRabbit follow-up with two Minor findings on the CI-presence warning; ranked with the other small Minor follow-ups at 455. Dependency PAN-6689 closed on 2026-12-19, so this is no longer waiting on it; rank held.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6841",
-      "rank": 455,
-      "size": "XS",
-      "importance": "medium",
-      "score": 44,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Covered by open PR #6843 (PAN-6840), do not start: 2 Minor dod-gate.ts findings on row 4 and closing-PR read errors.",
-      "rationale": "New auto-filed CodeRabbit follow-up with two Minor findings on merged PR #6838, ranked with the other small Minor follow-ups at 455; open PR #6843 declares it closes this issue.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11178,19 +11121,6 @@ PAN-6702 closed (merged #6749), so this isolation follow-up is no longer blocked
       "rationale": "Kept at rank 909 and dependency on PAN-6448 cleared: PR #6454 merged to main (b382fbe8f1a) with the fix and a covering test, so this issue only needs closing.",
       "gate": "auto",
       "planning": "auto"
-    },
-    {
-      "issue": "PAN-6832",
-      "rank": 910,
-      "size": "XS",
-      "importance": "low",
-      "score": 10,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Fixed by merged PR #6836, do not start: changelog wording corrected and approval lookups keyed by PR URL. Verify and close.",
-      "rationale": "Demoted from rank 455: PR #6836 (PAN-6830) merged 2026-12-19 and declares it closes this issue, so only verification and close-out remain.",
-      "gate": "auto",
-      "planning": "auto"
     }
   ],
   "edges": [
@@ -12420,32 +12350,11 @@ PAN-6702 closed (merged #6749), so this isolation follow-up is no longer blocked
       "confidence": 1
     },
     {
-      "from": "PAN-6830",
-      "to": "PAN-6832",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6837",
-      "to": "PAN-6841",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
       "from": "PAN-6839",
       "to": "PAN-6339",
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
-    },
-    {
-      "from": "PAN-6840",
-      "to": "PAN-6841",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
     },
     {
       "from": "PAN-750",
