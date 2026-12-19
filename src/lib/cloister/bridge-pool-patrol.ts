@@ -5,11 +5,15 @@ import { emitActivityEntry } from '../activity-logger.js';
 import {
   assessBridgePoolPressure,
   bridgePoolLimitFromPools,
+  type BridgePoolRefusal,
   DEFAULT_DOCKER_BRIDGE_POOL_LIMIT,
+  deleteBridgePoolRefusal,
   formatBridgePoolBreakdown,
   LIST_BRIDGE_NETWORKS_COMMAND,
   parseBridgeNetworkNames,
+  readBridgePoolRefusal,
   readDockerDaemonPools,
+  resolveBridgePoolLimit,
 } from '../docker-bridge-pool.js';
 
 const execAsync = promisify(exec);
@@ -26,6 +30,11 @@ const execAsync = promisify(exec);
  *
  * It emits on transitions only, so a sustained condition warns once rather than
  * once per 60s patrol cycle, and reports recovery when the pressure clears.
+ *
+ * PAN-6752: Docker skips pool subnets that overlap host routes, so it can refuse
+ * below the pool-derived limit. A refused rebuild records the bridge count at
+ * that moment; while that record is valid the patrol uses it as the limit, and
+ * it deletes the record once more networks exist than it recorded.
  */
 
 type PressureLevel = 'ok' | 'warn' | 'exhausted';
@@ -33,6 +42,9 @@ type PressureLevel = 'ok' | 'warn' | 'exhausted';
 export interface BridgePoolPatrolDeps {
   listBridgeNetworkNames: () => Promise<string[]>;
   readPools: () => Promise<unknown[] | null>;
+  readRefusal: () => Promise<BridgePoolRefusal | null>;
+  deleteRefusal: () => Promise<void>;
+  now: () => number;
   emit: (level: 'info' | 'warn' | 'error', message: string) => void;
 }
 
@@ -51,6 +63,9 @@ function defaultDeps(): BridgePoolPatrolDeps {
       return parseBridgeNetworkNames(stdout);
     },
     readPools: readDockerDaemonPools,
+    readRefusal: () => readBridgePoolRefusal(),
+    deleteRefusal: () => deleteBridgePoolRefusal(),
+    now: Date.now,
     emit: (level, message) => {
       emitActivityEntry({ source: 'cloister', level, message });
     },
@@ -70,10 +85,15 @@ export async function patrolDockerBridgePool(
   }
 
   const pools = await d.readPools().catch(() => null);
-  const pressure = assessBridgePoolPressure(
-    names,
-    bridgePoolLimitFromPools(pools) ?? DEFAULT_DOCKER_BRIDGE_POOL_LIMIT,
-  );
+  const refusal = await d.readRefusal().catch(() => null);
+  const { limit, refusal: learned, disproven } = resolveBridgePoolLimit({
+    poolLimit: bridgePoolLimitFromPools(pools) ?? DEFAULT_DOCKER_BRIDGE_POOL_LIMIT,
+    refusal,
+    observedTotal: names.length,
+    nowMs: d.now(),
+  });
+  if (disproven) await d.deleteRefusal().catch(() => undefined);
+  const pressure = assessBridgePoolPressure(names, limit);
 
   const level: PressureLevel = pressure.exhausted
     ? 'exhausted'
@@ -85,19 +105,23 @@ export async function patrolDockerBridgePool(
   const previous = lastLevel;
   lastLevel = level;
 
-  const breakdown = formatBridgePoolBreakdown(pressure.groups);
-  const detail = breakdown ? ` (${breakdown})` : '';
+  const detailParts = [formatBridgePoolBreakdown(pressure.groups)];
+  if (learned) detailParts.push(`Docker refused a new network at ${learned.total} bridges at ${learned.at}`);
+  const detailText = detailParts.filter(Boolean).join('; ');
+  const detail = detailText ? ` (${detailText})` : '';
+  // A learned limit is measured, not estimated.
+  const limitText = learned ? `${pressure.limit}` : `~${pressure.limit}`;
 
   if (level === 'ok') {
-    const action = `Docker bridge network pool recovered — ${pressure.total} of ~${pressure.limit} slots used, ${pressure.headroom} free${detail}`;
+    const action = `Docker bridge network pool recovered — ${pressure.total} of ${limitText} slots used, ${pressure.headroom} free${detail}`;
     d.emit('info', `[deacon] ${action}`);
     console.log(`[deacon] ${action}`);
     return [action];
   }
 
   const action = level === 'exhausted'
-    ? `Docker bridge network pool EXHAUSTED — ${pressure.total} of ~${pressure.limit} slots used; workspace stacks cannot be rebuilt and queued agent feedback will not be delivered${detail}`
-    : `Docker bridge network pool under pressure — ${pressure.total} of ~${pressure.limit} slots used, only ${pressure.headroom} left${detail}`;
+    ? `Docker bridge network pool EXHAUSTED — ${pressure.total} of ${limitText} slots used; a new workspace stack gets a network only after a stopped workspace stack is brought down; with none to bring down, rebuilds fail and queued agent feedback waits${detail}`
+    : `Docker bridge network pool under pressure — ${pressure.total} of ${limitText} slots used, only ${pressure.headroom} left${detail}`;
 
   d.emit(level === 'exhausted' ? 'error' : 'warn', `[deacon] ${action}`);
   console.warn(`[deacon] ${action} (was ${previous})`);
