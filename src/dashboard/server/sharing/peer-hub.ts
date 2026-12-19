@@ -52,6 +52,11 @@
  * share command, checked by `controlRefusal` and relayed as a host frame) and `controller-send` (a
  * prompt queued as a controller send credited to that viewer); each is answered with a `command-ack`.
  *
+ * Timelapse (PAN-6708): a timelapse share sends `deps.timelapse` payloads on the sixth channel,
+ * `timelapse`, once a peer's hello negotiated (a RangeError sends `unavailable too_large`). It is
+ * read-only (D14): `submit` is answered `not_contributor`, `controller-send` `invalid_command`, and
+ * drafts, the conversation bridge and the terminal are never used. Share commands still work.
+ *
  * Plain async class with injected seams (slice 2's D-8). Nothing here logs signaling data, ICE
  * credentials or content.
  */
@@ -82,6 +87,7 @@ import {
   type SharedHello,
   type SignalData,
   type TerminalPayload,
+  type TimelapseSharePayload,
 } from '@overdeck/contracts';
 import { RTCPeerConnection } from 'werift';
 
@@ -171,8 +177,15 @@ export interface PeerHubDeps {
   };
   queue: SubmitQueueDeps;
   terminal: { attach(sink: TerminalSink): Promise<() => void>; close(): void };
+  /** The timelapse source of a timelapse share (PAN-6708); a conversation share has none. */
+  timelapse?: { attach(sink: TimelapseSink): Promise<() => void>; close(): void };
   streamLabel(): Promise<string>;
   now(): number;
+}
+
+/** Where a timelapse source sends its payloads for one peer (PAN-6708). */
+export interface TimelapseSink {
+  send(payload: TimelapseSharePayload): void;
 }
 
 type Candidate = NonNullable<SignalData['candidate']>;
@@ -204,6 +217,8 @@ interface PeerEntry {
   terminalWatch: boolean;
   terminalGeneration: number;
   detachTerminal: (() => void) | null;
+  timelapseAttached: boolean;
+  detachTimelapse: (() => void) | null;
   /** The presence JSON last sent to this peer; an unchanged roster is not sent again. */
   presenceSent: string | null;
   closed: boolean;
@@ -230,6 +245,8 @@ export class PeerHub implements HostHub {
   private readonly drafts: DraftBoard;
   private readonly queue: SubmitQueue;
   private queueStatus = { agentWorking: false, queued: 0 };
+  /** A timelapse share is read-only: no prompts, drafts, conversation or terminal (PAN-6708 D14). */
+  private readonly readOnly: boolean;
 
   constructor(
     private readonly ctx: PeerHubContext,
@@ -237,6 +254,7 @@ export class PeerHub implements HostHub {
   ) {
     this.label = deps.streamLabel().catch(() => shareScopeId(ctx.scope));
     this.hostHello = { v: SHARED_WIRE_VERSION, scopeKinds: SHARED_SCOPE_KINDS, scope: ctx.scope };
+    this.readOnly = ctx.scope.kind === 'timelapse';
     this.drafts = new DraftBoard({ now: () => deps.now(), onRelay: (payload) => this.relayDraft(payload) });
     this.queue = new SubmitQueue(deps.queue, {
       onDelivering: (item) =>
@@ -351,6 +369,7 @@ export class PeerHub implements HostHub {
     if (this.pendingIce) this.resolveIce(this.pendingIce, []);
     this.deps.bridge.close();
     this.deps.terminal.close();
+    this.deps.timelapse?.close();
   }
 
   private reconcile(): void {
@@ -390,6 +409,8 @@ export class PeerHub implements HostHub {
       terminalWatch: false,
       terminalGeneration: 0,
       detachTerminal: null,
+      timelapseAttached: false,
+      detachTimelapse: null,
       presenceSent: null,
       closed: false,
     };
@@ -423,7 +444,7 @@ export class PeerHub implements HostHub {
           else if (state === 'closed') this.closePeer(entry);
         });
         // Inbound messages are read on `control` and `drafts` only. No subscription on `terminal` is
-        // what makes the shared terminal read-only (PAN-4477 FR-3).
+        // what makes the shared terminal read-only (PAN-4477 FR-3); `timelapse` is host → viewer too.
         if (label === 'control') channel.onMessage.subscribe((data) => this.onControlMessage(entry, data));
         else if (label === 'drafts') channel.onMessage.subscribe((data) => this.onDraftMessage(entry, data));
       }
@@ -527,6 +548,7 @@ export class PeerHub implements HostHub {
     else if (label === 'presence') this.maybeSendPresence(entry);
     else if (label === 'drafts') this.maybeSyncDrafts(entry);
     else if (label === 'terminal') this.maybeAttachTerminal(entry);
+    else if (label === 'timelapse') this.maybeAttachTimelapse(entry);
   }
 
   private onControlMessage(entry: PeerEntry, data: string | Buffer): void {
@@ -538,11 +560,15 @@ export class PeerHub implements HostHub {
     } | null;
     if (typeof payload !== 'object' || payload === null) return;
     if (payload.kind === 'submit') {
-      if (entry.helloState === 'negotiated') this.onSubmit(entry, payload.clientId, payload.text);
+      if (entry.helloState !== 'negotiated') return;
+      if (!this.readOnly) this.onSubmit(entry, payload.clientId, payload.text);
+      else if (typeof payload.clientId === 'string' && CLIENT_ID.test(payload.clientId)) {
+        this.sendAck(entry, { kind: 'submit-ack', clientId: payload.clientId, status: 'rejected', reason: 'not_contributor' });
+      }
       return;
     }
     if (payload.kind === 'terminal-watch') {
-      if (entry.helloState !== 'negotiated' || typeof payload.watch !== 'boolean') return;
+      if (this.readOnly || entry.helloState !== 'negotiated' || typeof payload.watch !== 'boolean') return;
       this.setTerminalWatch(entry, payload.watch);
       return;
     }
@@ -551,7 +577,11 @@ export class PeerHub implements HostHub {
       return;
     }
     if (payload.kind === 'controller-send') {
-      if (entry.helloState === 'negotiated') this.onControllerSend(entry, payload.clientId, payload.text, payload.draftGithubId);
+      if (entry.helloState !== 'negotiated') return;
+      if (!this.readOnly) this.onControllerSend(entry, payload.clientId, payload.text, payload.draftGithubId);
+      else if (typeof payload.clientId === 'string' && CLIENT_ID.test(payload.clientId)) {
+        this.sendCommandAck(entry, payload.clientId, 'invalid_command');
+      }
       return;
     }
     if (payload.kind !== 'hello' || entry.helloState !== 'waiting') return;
@@ -559,10 +589,11 @@ export class PeerHub implements HostHub {
     if (negotiated.ok) {
       entry.helloState = 'negotiated';
       this.sendEnvelope(entry, 'control', { kind: 'identity', githubId: entry.githubId });
-      this.queue.setWatching(true);
+      if (!this.readOnly) this.queue.setWatching(true);
       this.maybeAttachConversation(entry);
       this.maybeSendPresence(entry);
       this.maybeSyncDrafts(entry);
+      this.maybeAttachTimelapse(entry);
     } else {
       entry.helloState = 'failed';
       this.sendEnvelope(entry, 'control', { kind: 'error', code: negotiated.code });
@@ -672,7 +703,7 @@ export class PeerHub implements HostHub {
   }
 
   private onDraftMessage(entry: PeerEntry, data: string | Buffer): void {
-    if (entry.closed || entry.helloState !== 'negotiated' || typeof data !== 'string') return;
+    if (this.readOnly || entry.closed || entry.helloState !== 'negotiated' || typeof data !== 'string') return;
     const result = entry.draftReader.read(data);
     if (result.kind !== 'envelope' || result.envelope.ch !== 'drafts') return;
     const payload = result.envelope.payload as { text?: unknown } | null;
@@ -684,7 +715,7 @@ export class PeerHub implements HostHub {
 
   /** Sends the current drafts (minus the peer's own) once its `drafts` channel and hello are both ready. */
   private maybeSyncDrafts(entry: PeerEntry): void {
-    if (entry.closed || entry.draftsSynced || entry.helloState !== 'negotiated' || !entry.open.has('drafts')) return;
+    if (this.readOnly || entry.closed || entry.draftsSynced || entry.helloState !== 'negotiated' || !entry.open.has('drafts')) return;
     entry.draftsSynced = true;
     for (const payload of this.drafts.payloads()) {
       if (payload.authorGithubId !== entry.githubId) this.sendEnvelope(entry, 'drafts', payload);
@@ -698,7 +729,7 @@ export class PeerHub implements HostHub {
   }
 
   private maybeAttachConversation(entry: PeerEntry): void {
-    if (entry.closed || entry.helloState !== 'negotiated' || !entry.open.has('conversation') || entry.conversationAttached) {
+    if (this.readOnly || entry.closed || entry.helloState !== 'negotiated' || !entry.open.has('conversation') || entry.conversationAttached) {
       return;
     }
     entry.conversationAttached = true;
@@ -721,8 +752,30 @@ export class PeerHub implements HostHub {
     detach?.();
   }
 
+  /** A timelapse share's source attaches once the peer's hello negotiated and its `timelapse` channel is open (PAN-6708). */
+  private maybeAttachTimelapse(entry: PeerEntry): void {
+    const source = this.deps.timelapse;
+    if (!this.readOnly || !source || entry.closed || entry.helloState !== 'negotiated') return;
+    if (!entry.open.has('timelapse') || entry.timelapseAttached) return;
+    entry.timelapseAttached = true;
+    void source.attach({ send: (payload) => this.sendTimelapse(entry, payload) }).then((detach) => {
+      if (entry.closed) detach();
+      else entry.detachTimelapse = detach;
+    });
+  }
+
+  /** D17: an envelope over the cap becomes `unavailable too_large`. */
+  private sendTimelapse(entry: PeerEntry, payload: TimelapseSharePayload): void {
+    try {
+      this.sendEnvelope(entry, 'timelapse', payload);
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+      this.sendEnvelope(entry, 'timelapse', { kind: 'unavailable', reason: 'too_large' });
+    }
+  }
+
   private maybeAttachTerminal(entry: PeerEntry): void {
-    if (entry.closed || entry.helloState !== 'negotiated' || !entry.terminalWatch) return;
+    if (this.readOnly || entry.closed || entry.helloState !== 'negotiated' || !entry.terminalWatch) return;
     if (!entry.open.has('terminal') || entry.detachTerminal !== null) return;
     const generation = ++entry.terminalGeneration;
     void this.deps.terminal.attach({ send: (payload) => this.sendTerminal(entry, generation, payload) }).then((detach) => {
@@ -763,7 +816,7 @@ export class PeerHub implements HostHub {
   private sendEnvelope(
     entry: PeerEntry,
     ch: SharedChannel,
-    payload: ControlPayload | ConversationPayload | PresencePayload | DraftPayload | TerminalPayload,
+    payload: ControlPayload | ConversationPayload | PresencePayload | DraftPayload | TerminalPayload | TimelapseSharePayload,
   ): void {
     if (entry.closed) return;
     const writer = entry.writers.get(ch);
@@ -784,6 +837,8 @@ export class PeerHub implements HostHub {
     entry.terminalGeneration++;
     entry.detachTerminal?.();
     entry.detachTerminal = null;
+    entry.detachTimelapse?.();
+    entry.detachTimelapse = null;
     for (const writer of entry.writers.values()) writer.close();
     for (const channel of entry.channels.values()) {
       try {
@@ -830,7 +885,9 @@ export function presenceOf(
       })),
     ],
     streams: [
-      { streamId: shareScopeId(scope), label, kind: 'conversation', agentWorking: status.agentWorking, queued: status.queued },
+      scope.kind === 'conversation'
+        ? { streamId: shareScopeId(scope), label, kind: 'conversation', agentWorking: status.agentWorking, queued: status.queued }
+        : { streamId: shareScopeId(scope), label, kind: scope.kind },
     ],
   };
 }
