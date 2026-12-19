@@ -8,7 +8,16 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
 import { Toggle } from '../Shared/Toggle';
-import { ANYWHERE_MCP_RELAY_QUERY_KEY, ANYWHERE_PUBLIC_MCP_QUERY_KEY, apiError, isOk, loadPublicMcp, savePublicMcp } from './anywhereApi';
+import {
+  ANYWHERE_MCP_RELAY_QUERY_KEY,
+  ANYWHERE_PUBLIC_MCP_QUERY_KEY,
+  apiError,
+  isOk,
+  loadPublicMcp,
+  savePublicMcp,
+  type PublicMcpUsage,
+  type PublicMcpUsageCounts,
+} from './anywhereApi';
 
 const CODE_CLASS = 'flex-1 min-w-0 block select-all overflow-x-auto whitespace-pre rounded-md border border-border bg-muted/30 px-2 py-1.5 font-mono text-xs text-foreground';
 const COPY_CLASS = 'shrink-0 rounded-md border border-border px-2.5 py-1 text-xs text-foreground hover:bg-muted/40 transition-colors';
@@ -29,6 +38,44 @@ function CopyLine({ value, label }: { value: string; label: string }) {
       <button type="button" onClick={() => void copyText(value)} aria-label={`Copy ${label}`} className={COPY_CLASS}>
         Copy
       </button>
+    </div>
+  );
+}
+
+/** `12` when nothing was refused, else `12 · 3 refused` (PAN-6731). */
+function countsText(counts: PublicMcpUsageCounts): string {
+  return counts.refused > 0 ? `${counts.ok} · ${counts.refused} refused` : `${counts.ok}`;
+}
+
+/** Settings → Anywhere → Public MCP → "Requests by client" (PAN-6731 FR-8), shown in both switch states. */
+function PublicMcpUsageList({ usage }: { usage: PublicMcpUsage }) {
+  return (
+    <div data-component="public-mcp-usage" className="pt-2">
+      <p className="text-xs text-muted-foreground">Requests by client</p>
+      {usage.clients.length === 0 ? (
+        <p className="text-xs text-muted-foreground">No public MCP requests in the last 7 days.</p>
+      ) : (
+        <table className="w-full text-xs">
+          <thead>
+            <tr>
+              <th className="text-left text-muted-foreground font-normal">Client</th>
+              <th className="text-left text-muted-foreground font-normal">Last hour</th>
+              <th className="text-left text-muted-foreground font-normal">Last 24 hours</th>
+              <th className="text-left text-muted-foreground font-normal">Last 7 days</th>
+            </tr>
+          </thead>
+          <tbody>
+            {usage.clients.map((row) => (
+              <tr key={row.clientId ?? 'none'} data-client-id={row.clientId ?? 'none'}>
+                <td className="text-foreground">{row.clientName ?? row.clientId ?? 'No client (sign-in pages, file links)'}</td>
+                <td className="text-foreground">{countsText(row.lastHour)}</td>
+                <td className="text-foreground">{countsText(row.lastDay)}</td>
+                <td className="text-foreground">{countsText(row.lastWeek)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </div>
   );
 }
@@ -99,6 +146,7 @@ export function PublicMcpPanel() {
               </details>
             </>
           )}
+          {data.usage ? <PublicMcpUsageList usage={data.usage} /> : null}
         </div>
       )}
     </div>
