@@ -4,17 +4,17 @@
     "created": "2026-12-19T15:20:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6825: Left column: show my conversations, not the agents' (Mine / Agents / All), and say when New conversation has no project",
-    "updated": "2026-12-19T15:16:43.667Z"
+    "updated": "2026-12-19T15:17:13.648Z"
   },
   "plan": {
     "id": "pan-6825",
     "title": "Left column: show my conversations, not the agents' (Mine / Agents / All), and say when New conversation has no project",
-    "status": "proposed",
+    "status": "running",
     "uid": "02b84936-763b-4d30-b0d6-31d813539b81",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-19T15:20:00Z",
-    "updated": "2026-12-19T15:16:43.667Z",
+    "updated": "2026-12-19T15:17:13.648Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6825",
@@ -633,5 +633,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
