@@ -50,6 +50,55 @@ Do the steps in order within each group. The A, F and P groups are independent o
 - **C1** When the agent's secret requests appear in the Overdeck dashboard, paste the values (next section). Paste whole files; one line is fine.
 - **K1** Copy the content of `~/.overdeck/secrets/android-upload.password` into your password manager, entry "Overdeck Android upload key", and back up `~/.overdeck/secrets/android-upload.jks` with it.
 
+## Notification filtering entitlement (PAN-6649)
+
+The `NotificationService` extension can already decide, phone-side, whether a notification from an
+older machine (one running an Overdeck version before PAN-5019, which does not filter before
+sending) should be dropped because this phone paused notifications or muted that category. It
+cannot act on that decision yet: Apple's `com.apple.developer.usernotifications.filtering`
+entitlement is required to suppress a notification from an extension, and this app does not have
+it. Until the grant and the flip below, every build keeps today's behavior and shows everything
+(the gate, `OverdeckNotificationFiltering`, ships `false`).
+
+1. **Request.** Go to <https://developer.apple.com/contact/request/notification-service>, signed in
+   to team `KUU2VM9GB9`, for App ID `ai.overdeck.app.NotificationService`. Paste-ready
+   justification:
+
+   > This app's Notification Service Extension decrypts end-to-end-encrypted alerts client-side. We
+   > need the filtering entitlement so the extension can drop an alert the user has paused or muted
+   > in the app when an older paired computer sends it anyway (that computer does not yet know the
+   > user's notification settings). No content is sent anywhere; the decision and the drop both
+   > happen entirely on the device. Our APNs requests already use `apns-push-type: alert` as
+   > required for a filtering extension.
+
+   Submitting this request is the operator's action, or an agent's only with the operator's
+   explicit OK for that specific submission.
+2. **After the grant**, in one commit:
+   - developer.apple.com → Identifiers → `ai.overdeck.app.NotificationService` → Additional
+     Capabilities: enable the filtering capability.
+   - Add `<key>com.apple.developer.usernotifications.filtering</key><true/>` to
+     `apps/mobile/ios/App/NotificationService/NotificationService.entitlements`.
+   - Change `OverdeckNotificationFiltering` to `<true/>` in
+     `apps/mobile/ios/App/NotificationService/Info.plist`.
+   - Change the `expect(gate).toBe('false')` line in `apps/mobile/src/__tests__/native-config.test.ts`
+     to `expect(gate).toBe('true')`.
+   - Add `changelog.d/pan-6649.md` (`#### New`).
+   - Update the `push-notifications.mdx` "Pause and notification types" paragraph to say the
+     iPhone now drops them, instead of saying they still arrive.
+   - Rebuild with `build-ios-on-rig.sh` (automatic signing refreshes the provisioning profile to
+     include the new capability).
+3. **What a wrong flip does.** Turning the gate on without the entitlement does not suppress
+   anything: iOS shows the original, undecrypted placeholder notification for every item that
+   should have been dropped, instead of dropping it (worse than today, which at least shows the
+   real content). `native-config.test.ts` requires the gate and the entitlement to agree, so that
+   state cannot merge.
+4. **TestFlight check** (the issue's acceptance), after the flip ships to your phone:
+   - Turn on **Pause notifications**, then trigger a needs-you item on a machine running a version
+     from before PAN-5019: nothing shows.
+   - **Send test** still shows.
+   - Turn the `OverdeckNotificationFiltering` gate back off (a build without the flip): the same
+     items show again.
+
 ## Secrets the agent requests
 
 These are the values the connect Worker needs. On 2026-11-04 the agent produced them itself (see

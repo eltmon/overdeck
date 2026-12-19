@@ -829,7 +829,7 @@ already queued, without killing them:
   never deletes a lock another process now owns. The stack starts again
   (`restoreReclaimedStack`, `workspace/stack-restore.ts`) when the issue next
   needs it, through one of three triggers (`turn`, `spawn`, `verification`):
-  a non-review pane is working or mid-turn (the 5 s restore poll),
+  a `work`, `strike`, `test` or `uat` pane of the issue is working or mid-turn (the 5 s restore poll; a plan, review, worker, conversation or role-less pane never triggers it, PAN-5864),
   an agent is spawned for it (the spawn gate and the dashboard spawn route,
   before their health reads), or its verification starts. A failed
   `docker start` journals nothing, and the turn trigger retries it no sooner
@@ -2050,7 +2050,16 @@ forge that does not show the rejection yet, and a delivery that hit the
 `specialists done` deadline. A repeated verdict is skipped
 before its target is resolved, so it no longer revives a stopped agent; the
 feedback file written for the verdict stays in the workspace as the durable
-record the agent reads on its next start.
+record the agent reads on its next start. The relay's needs-you
+announcements (`surfaceIssueFeedbackNeedsYou`) go through
+`emitActivityEntryOncePortable`, because the CLI process has no activity
+store; with no store the entry is posted to the dashboard's
+`/api/internal/events/append-once` route. The `specialists done` deadline
+branches use the keys `review-feedback-timeout:<issue>:<run id>` and
+`uat-feedback-timeout:<issue>:<UAT anchor>` when those exist, so a
+re-recorded verdict shows one entry; other calls get a fresh key per call. A
+failed settled append falls back to the queued `emitActivityEntry` path with
+the same id (PAN-6687).
 
 **Keyed nudges to Codex app-server agents fall back to unkeyed (PAN-6190).**
 The relays send their nudge with a dedup key, and the keyed delivery cascade
@@ -2279,9 +2288,13 @@ read when the question is asked. The PR is merge-ready when, in order:
    approver in `approved_by` (what `glab mr approve` records); a `mergeable`
    merge status, or GitLab's own `approved` with zero approvals required, is
    not an approval. GitLab ties no approval to a commit, so a push after the
-   approval is caught only by GitLab's own approval-reset setting;
+   approval is caught only by GitLab's own approval-reset setting. If the
+   reviews, or the Overdeck identity a review needs, cannot be read, the
+   approval is unproven, never judged with fewer trusted authors (PAN-6694);
 2. its checks on the head are all green (`none` and `pending` are not green;
-   a GitLab pipeline that `skipped` is green, as the board reads it);
+   a GitLab pipeline that `skipped` is green, as the board reads it). Project
+   registration warns when a GitHub repository has no CI, because its PRs
+   would only ever report `none` (PAN-6689);
 3. **the CI test job passed on the head** when the project runs
    `verification.tests: ci` (resolved from `projects.yaml` or detected, as
    above, and cached per project until `projects.yaml` or a workflow file
@@ -2806,7 +2819,7 @@ The overdeck repo's nine current rows:
 | `telemetry-docs` | `packages/contracts/src/telemetry.ts`, `docs/TELEMETRY.md`, `docs.json`, `configuration/telemetry.mdx`, `reference/posthog-agents.mdx`, `tests/unit/telemetry-docs.test.ts` | `npx vitest run tests/unit/telemetry-docs.test.ts` | Document every event, property and allowed value in `packages/contracts/src/telemetry.ts` in the tables of `docs/TELEMETRY.md`, then commit. |
 | `react-compiler-coverage` | `src/dashboard/frontend/src/**`, `src/dashboard/frontend/reactCompiler.ts`, `src/dashboard/frontend/scripts/reactCompilerCoverage.ts`, `scripts/react-compiler-skip-baseline.txt` | `npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check` | A new or raised skip: change the component so the React Compiler compiles it; the baseline never grows. A stale row: run `npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --update` and commit the baseline file. |
 | `slash-command-manifest` | `src/cli/**`, `scripts/slash-commands-curation.json`, `scripts/generate-slash-commands.mjs`, `packages/contracts/src/composer-commands.generated.ts` | `bash scripts/lint-slash-commands.sh --from-source` | Run `node scripts/generate-slash-commands.mjs --from-source` and commit `packages/contracts/src/composer-commands.generated.ts`. |
-| `http-route-lists` | `src/dashboard/server/routes/*.ts` (top level only, as the no-loss scanner reads), `src/dashboard/server/route-scopes.ts`, `packages/contracts/src/rpc.ts`, `packages/contracts/src/telemetry.ts`, `tests/unit/lib/overdeck/no-loss-matrix.ts`, and the three test files | `npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts` | A new route or `pan.*` RPC method needs a `NO_LOSS_MATRIX` row in `tests/unit/lib/overdeck/no-loss-matrix.ts`. A new `ROUTE_SCOPES` row also needs its path in `TELEMETRY_CLIENT_ROUTES`, and a new `/api/<area>` its area in `TELEMETRY_CLIENT_ROUTE_AREAS` (both in `packages/contracts/src/telemetry.ts`), plus the matching `client_route` / `client_route_area` row of `docs/TELEMETRY.md`. (PAN-6343) |
+| `http-route-lists` | `src/dashboard/server/routes/*.ts` and `routes/<dir>/*.ts` for each of `agents`, `misc`, `resources`, `specialists`, `workspaces` (every route source file the no-loss scanner reads; never `__tests__/`), `src/dashboard/server/route-scopes.ts`, `packages/contracts/src/rpc.ts`, `packages/contracts/src/telemetry.ts`, `tests/unit/lib/overdeck/no-loss-matrix.ts`, and the three test files | `npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts` | A new route in any route source file, nested modules included, or `pan.*` RPC method needs a `NO_LOSS_MATRIX` row in `tests/unit/lib/overdeck/no-loss-matrix.ts`. A new `ROUTE_SCOPES` row also needs its path in `TELEMETRY_CLIENT_ROUTES`, and a new `/api/<area>` its area in `TELEMETRY_CLIENT_ROUTE_AREAS` (both in `packages/contracts/src/telemetry.ts`), plus the matching `client_route` / `client_route_area` row of `docs/TELEMETRY.md`. (PAN-6343, PAN-6344) |
 | `delivery-no-loss-audit` | `src/lib/cloister/**`, `src/cli/**`, `src/dashboard/server/**`, `tests/unit/lib/agents/delivery-no-loss-audit.test.ts` | `npx vitest run tests/unit/lib/agents/delivery-no-loss-audit.test.ts` | A new or changed `messageAgent(` / `deliverAgentMessage(` / `resumeAgent(` call site needs its own line in `KNOWN_CALL_SITES` in `tests/unit/lib/agents/delivery-no-loss-audit.test.ts`, with a comment explaining the delivery or resume path. (PAN-3846 W7) |
 | `hook-bundles` | `sync-sources/hooks/*.ts`, `scripts/check-hook-bundles.mjs`, `package.json`, `bun.lock` | `bun install --frozen-lockfile && node scripts/check-hook-bundles.mjs` (with `$HOME/.bun/bin` prepended to `PATH`) | A hook bundle keeps a package import: bundle or alias it in `sync-sources/hooks/tsdown.config.ts`, then commit. The bundles are build output in `dist/hooks/`; never commit them, and `git rm` any `sync-sources/hooks/*.js` or `*.d.ts` a merge brought back. If the install fails, `package.json` and `bun.lock` disagree: run `bun install` and commit `bun.lock`. (PAN-6419, PAN-6079) |
 | `cli-help-stubs` | `src/cli/**`, `scripts/generate-cli-help-stubs.ts` | `npx tsx scripts/generate-cli-help-stubs.ts --check` | Run `npx tsx scripts/generate-cli-help-stubs.ts` and commit `src/cli/command-group-help-stubs.generated.ts`. Root help (`pan --help`, `pan -h`, `pan help`) renders from that file without importing any command group. (PAN-6443) |
@@ -2822,12 +2835,16 @@ the build-and-scan check on every branch. The row first runs
 packages, then builds the three hooks into a temp directory and fails on a
 build failure, a package import left in a bundle, or a bundle git still tracks.
 
-`dashboard-route-guards` watches nested route modules too (`routes/**`),
-unlike `http-route-lists`' top-level `routes/*.ts`, because
-`route-auth-policy.test.ts` builds every route `makeRoutesLayer` registers.
-The two fence tests iterate `ROUTE_SCOPES`, so a route with no `ROUTE_SCOPES`
-row needs `admin` and no fence class. `route-scopes.test.ts` runs only under
-`http-route-lists`. (PAN-6341)
+`dashboard-route-guards` watches everything under `routes/**`, tests
+included, because `route-auth-policy.test.ts` builds every route
+`makeRoutesLayer` registers. `http-route-lists` watches only the route
+source files the no-loss scanner reads: `routes/*.ts` plus one
+`routes/<dir>/*.ts` pattern per subdirectory, never `__tests__/`. Gate
+globs have no negation, so a new subdirectory of `routes/` needs its own
+pattern; `tests/unit/contract-gates-table.test.ts` fails until it has one
+(PAN-6344). The two fence tests iterate `ROUTE_SCOPES`, so a route with no
+`ROUTE_SCOPES` row needs `admin` and no fence class. `route-scopes.test.ts`
+runs only under `http-route-lists`. (PAN-6341)
 
 To add a contract gate: add a row to `scripts/contract-gates.json`, and add a
 case to `tests/unit/contract-gates-table.test.ts`.
@@ -3097,9 +3114,14 @@ Auto-resume is intentionally suppressible:
   agent count only (PAN-3977). If a guardrail still refuses it (the agent
   ceiling, leaked specialists, critical RAM, a stale health snapshot), the
   hand-off is journaled as `handoff.deferred` instead of `planning.failed`,
-  and deacon-lite's `retryDeferredHandoffs` re-sends the spawn with **no**
-  acknowledgement at all, so a machine never waives a health warning on a
-  retry. Only a refusal whose response carries a guardrail decision is
+  and deacon-lite's `retryDeferredHandoffs` re-sends the spawn with the same
+  scoped acknowledgement (`AUTOMATIC_SPAWN_GUARDRAIL_ACKNOWLEDGEMENT` in
+  `src/lib/agents/spawn-guardrail-kinds.ts`, PAN-4710). A hand-off deferred at
+  the ceiling therefore goes through once the work-agent count drops back into
+  the "high" warning band; the ceiling, leaked specialists, CPU saturation and
+  critical warnings still refuse every retry. Before PAN-4710 the retry sent no
+  acknowledgement, so a hand-off deferred at 10/10 was refused again at 8/10
+  until it gave up. Only a refusal whose response carries a guardrail decision is
   deferred; the start gate and the dirty-tree guard also answer 409 and stay
   failures. The retried spawn still runs on the operator's `pan start --model`
   from planning time (PAN-3022): the model lives in the auto-start consent
@@ -3147,7 +3169,26 @@ Auto-resume is intentionally suppressible:
   `/api/agents` call runs the same bounded spawn-time stack rebuild every
   spawn already gets (`SPAWN_STACK_REBUILD_MAX_ATTEMPTS = 3`,
   `SPAWN_STACK_REBUILD_COOLDOWN_MS` = 15 minutes, `agents/spawn-prep.ts`), so
-  the rebuild still happens, just from one call path instead of two.
+  the rebuild still happens, just from one call path instead of two. A stack
+  with no containers at all is rebuilt the same way; the 422 only comes back
+  when that rebuild could not bring it up.
+- **Rebuild failure in the refusal, and a full bridge pool (PAN-6748):** the
+  422 `error` (and so `handoff.deferred.error` and every `handoff.retried.error`)
+  ends with why the spawn-time rebuild could not bring the stack up: the
+  failing line of `docker compose` ("Automatic rebuild failed: failed to create
+  network …: all predefined address pools have been fully subnetted"), repeated
+  on a cooldown or attempts-exhausted refusal. Before PAN-6748 the route dropped
+  it and every retry read "No Docker containers found". A rebuild that Docker
+  refused for a full bridge network pool spends no attempt and starts no
+  cooldown (`workspace-stack-spawn-gate.ts`), and its refusal adds the fix: free
+  a network by bringing down an idle workspace stack, or widen
+  `default-address-pools` in `/etc/docker/daemon.json`. Three such failures used
+  to spend the attempt cap until the dashboard restarted; now the first retry
+  after a network frees rebuilds and starts the work agent. The gate reads the
+  daemon's error rather than counting networks: Docker skips subnets that
+  overlap host routes, so it refused at 30 bridges while the PAN-3053 patrol
+  still counted one free slot. Nothing evicts another workspace's stopped stack
+  to make room.
 - **Host override on auto-start (PAN-5498):** `pan start <id> --plan auto
   --host` sends `host: true` with the confirmation phrase to start-planning,
   which records `hostOverride: true` on the auto-start consent record. A
@@ -3487,8 +3528,13 @@ carries the whole journal.
 issue's `handoff.*` journal, but only when the derived issue state has no PR
 and no live pane — the moment either exists, the terminal backend or the
 forge already tells that story better. `WORK_START_GRACE_MS` (10 minutes) is
-the one tunable: a `handoff.deferred`/`.retried` entry always reads as
-`status: 'retrying'`; a `handoff.abandoned` with `outcome: 'gave-up'` always
+the one tunable: a `handoff.deferred`/`.retried` entry reads as
+`status: 'retrying'`, except a `handoff.retried` with `reason:
+'stack-unhealthy'`, which reads as `status: 'not-started'` (Needs-you, "auto-start
+failed: <error>, retrying at HH:MM") after the first failed retry instead of
+after the two-hour window (PAN-6748), while the retries go on (a retry's own
+`skipReason: 'stack-unhealthy'` counts too, for a hand-off that began
+`interrupted`); a `handoff.abandoned` with `outcome: 'gave-up'` always
 reads as `status: 'not-started'`; and an accepted `handoff.started` reads as
 `not-started` only once it is older than the grace window with still no live
 work agent — inside the window it reads as nothing at all, since the spawn
@@ -4244,8 +4290,10 @@ schedule (`deferredAt`, `attempt`, `nextRetryAt`), so a dashboard or deacon
 restart resumes the backoff where it stood; nothing is held in memory. Retries
 run 2, 4, 8 and 16 minutes apart, then every 20 minutes. Each one POSTs
 `/api/agents` through `spawnWorkAgentThroughAgentsEndpoint` with
-`autoSpawnConsentRequired: true` and no acknowledgement, so a success spends
-the operator's auto-start consent exactly as the first attempt would have.
+`autoSpawnConsentRequired: true` and the first attempt's scoped
+`guardrailAcknowledgedWarnings` (tight RAM, high agent count; PAN-4710), so a
+success spends the operator's auto-start consent exactly as the first attempt
+would have.
 The retried spawn runs on the operator's `pan start --model` from planning
 time (PAN-3022) — the retry carries no model of its own, so it reads the
 consent record's `workModel` and spends it along with the rest of the claim.

@@ -105,6 +105,19 @@ describe('native project config', () => {
     expect([...build]).toEqual(['1']);
   });
 
+  it('keeps the NotificationService filtering gate and entitlement in step (PAN-6649 D-1, D-2)', () => {
+    const plist = read('ios/App/NotificationService/Info.plist');
+    const gateMatch = plist.match(/<key>OverdeckNotificationFiltering<\/key>\s*<(true|false)\/>/);
+    expect(gateMatch).not.toBeNull();
+    const gate = gateMatch?.[1];
+
+    const entitlements = read('ios/App/NotificationService/NotificationService.entitlements');
+    expect(entitlements.includes('com.apple.developer.usernotifications.filtering')).toBe(gate === 'true');
+
+    // Flip with the entitlement per apps/mobile/RELEASE.md "Notification filtering entitlement"
+    expect(gate).toBe('false');
+  });
+
   it('declares anonymous telemetry collection, linked to the user, without tracking (PAN-5100 WI-10)', () => {
     const plist = read('ios/App/App/PrivacyInfo.xcprivacy');
     expect(plist).toContain('<key>NSPrivacyTracking</key>\n\t<false/>');

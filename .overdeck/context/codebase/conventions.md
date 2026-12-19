@@ -136,8 +136,10 @@
 - Phone-app (`apps/mobile`) acceptance evidence goes in one file per issue,
   `apps/mobile/acceptance/PAN-<n>.md`, never a new section in `apps/mobile/ACCEPTANCE.md`;
   union cannot merge sectioned markdown safely (PAN-5054).
-- A new HTTP route needs a `no-loss-matrix.ts` row (the scanner reads only top-level files in
-  `src/dashboard/server/routes/`); a new `route-scopes.ts` row also needs its path in
+- A new HTTP route needs a `no-loss-matrix.ts` row (the scanner in
+  `tests/unit/lib/overdeck/no-loss-matrix.test.ts` reads every route source file under
+  `src/dashboard/server/routes/`, nested modules included, skipping `__tests__/` and `*.test.ts`);
+  a new `route-scopes.ts` row also needs its path in
   `TELEMETRY_PROPERTY_DOMAINS.client_route` (`packages/contracts/src/telemetry.ts`) and in
   `docs/TELEMETRY.md`, or `route-scopes.test.ts` / `telemetry-docs.test.ts` fail. A new non-GET
   `route-scopes.ts` row with scope `operate` or `tell` also needs a class in `ISOLATED_ROUTE_CLASS`

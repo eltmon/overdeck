@@ -83,9 +83,15 @@ vi.mock('../work-agent-start.js', () => ({
 
 // PAN-3917: surfaceIssueFeedbackNeedsYou announces on the activity stream —
 // there is no stuck flag and no verdict to restore.
-const activity = vi.hoisted(() => ({ emitActivityEntry: vi.fn() }));
+// PAN-6687: the settled portable emit is the primary path; emitActivityEntry
+// is the fallback used only when that emit reports 'failed'.
+const activity = vi.hoisted(() => ({
+  emitActivityEntry: vi.fn(),
+  emitActivityEntryOncePortable: vi.fn(async () => 'appended' as const),
+}));
 vi.mock('../../activity-logger.js', () => ({
   emitActivityEntry: activity.emitActivityEntry,
+  emitActivityEntryOncePortable: activity.emitActivityEntryOncePortable,
 }));
 
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -329,13 +335,15 @@ describe('surfaceIssueFeedbackNeedsYou (PAN-3917: an announcement, not a flag)',
 
   beforeEach(() => {
     vi.clearAllMocks();
+    activity.emitActivityEntryOncePortable.mockImplementation(async () => 'appended' as const);
   });
 
   it('announces the reason and the issue on the activity stream', async () => {
     await surfaceIssueFeedbackNeedsYou(ISSUE, 'no live feedback target', { agentId: 'agent-pan-9999' });
 
-    expect(activity.emitActivityEntry).toHaveBeenCalledTimes(1);
-    expect(activity.emitActivityEntry).toHaveBeenCalledWith({
+    expect(activity.emitActivityEntryOncePortable).toHaveBeenCalledTimes(1);
+    expect(activity.emitActivityEntryOncePortable).toHaveBeenCalledWith({
+      id: expect.stringMatching(/^needs-you:PAN-9999:/),
       source: 'cloister',
       level: 'warn',
       issueId: ISSUE,
@@ -347,16 +355,42 @@ describe('surfaceIssueFeedbackNeedsYou (PAN-3917: an announcement, not a flag)',
   it('omits the details payload when there is nothing to attach', async () => {
     await surfaceIssueFeedbackNeedsYou(ISSUE, 'no live feedback target');
 
-    expect(activity.emitActivityEntry).toHaveBeenCalledWith(
+    expect(activity.emitActivityEntryOncePortable).toHaveBeenCalledWith(
       expect.objectContaining({ issueId: ISSUE, details: undefined }),
     );
   });
 
   it('never throws when the announcement itself fails', async () => {
-    activity.emitActivityEntry.mockImplementationOnce(() => { throw new Error('feed unavailable'); });
+    activity.emitActivityEntryOncePortable.mockImplementationOnce(() => { throw new Error('feed unavailable'); });
 
     await expect(
       surfaceIssueFeedbackNeedsYou(ISSUE, 'no live feedback target', {}),
     ).resolves.toBeUndefined();
+  });
+
+  it('passes a caller-supplied id through as the idempotency key', async () => {
+    await surfaceIssueFeedbackNeedsYou(ISSUE, 'no live feedback target', {}, { id: 'fixed-key' });
+
+    expect(activity.emitActivityEntryOncePortable).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'fixed-key' }),
+    );
+  });
+
+  it('gives two calls without an id two different ids', async () => {
+    await surfaceIssueFeedbackNeedsYou(ISSUE, 'no live feedback target');
+    await surfaceIssueFeedbackNeedsYou(ISSUE, 'no live feedback target');
+
+    const [[first], [second]] = activity.emitActivityEntryOncePortable.mock.calls as [{ id: string }][];
+    expect(first.id).not.toBe(second.id);
+  });
+
+  it('falls back to emitActivityEntry with the same entry and id when the portable emit fails', async () => {
+    activity.emitActivityEntryOncePortable.mockImplementationOnce(async () => 'failed' as const);
+
+    await surfaceIssueFeedbackNeedsYou(ISSUE, 'no live feedback target', {}, { id: 'fixed-key' });
+
+    expect(activity.emitActivityEntry).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'fixed-key', issueId: ISSUE }),
+    );
   });
 });

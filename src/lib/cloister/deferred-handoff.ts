@@ -10,10 +10,13 @@
  * planned with no work agent until someone ran `pan start`.
  *
  * Now the refusal is journaled as `handoff.deferred`, and deacon-lite's
- * `retryDeferredHandoffs` re-sends the spawn on a backoff with NO guardrail
- * acknowledgement at all, so a machine never waives a health warning on a
- * retry. When the warnings clear the spawn goes through and spends the consent
- * as usual. After `DEFERRED_HANDOFF_WINDOW_MS` it gives up, records
+ * `retryDeferredHandoffs` re-sends the spawn on a backoff. PAN-4710: each retry
+ * sends the same scoped acknowledgement as the first request (tight RAM and a
+ * high agent count below the ceiling), so a hand-off deferred at the ceiling
+ * goes through once the count drops back into the warning band. The ceiling,
+ * leaked specialists, CPU saturation and every critical warning still refuse
+ * it. When those clear the spawn goes through and spends the consent as
+ * usual. After `DEFERRED_HANDOFF_WINDOW_MS` it gives up, records
  * `planning.failed stage=auto-handoff`, and warns in activity.
  *
  * The schedule lives in the pipeline journal, never in memory, so a dashboard
@@ -32,6 +35,7 @@ import type { DomainEvent } from '@overdeck/contracts';
 import { emitActivityEntry } from '../activity-logger.js';
 import { getAgentState } from '../agents/agent-state-read.js';
 import { planningHandoffStartedBy } from '../agents/provenance.js';
+import { AUTOMATIC_SPAWN_GUARDRAIL_ACKNOWLEDGEMENT } from '../agents/spawn-guardrail-kinds.js';
 import { readAutoSpawnOnFinalizeFlagAsync } from '../planning/auto-spawn-consent.js';
 import { liveAgentInventory } from '../terminal-backends/inventory.js';
 import { listWorkspaces } from '../workspaces/resolver.js';
@@ -209,9 +213,11 @@ export interface RetryDeferredHandoffsDeps {
 const inFlight = new Set<string>();
 
 function defaultSpawn(issueId: string, startedBy: string): Promise<SpawnWorkAgentResult> {
-  // No acknowledgement: `spawnWorkAgentThroughAgentsEndpoint` sends none, so
-  // every guardrail warning still refuses the retry.
-  return spawnWorkAgentThroughAgentsEndpoint(issueId, undefined, true, startedBy);
+  // PAN-4710: the same scoped acknowledgement complete-planning's first request
+  // sends. Without it, a hand-off deferred at the ceiling (10/10) was refused
+  // again at "agent count high" (8/10), which the first request would have
+  // accepted, until the retries gave up.
+  return spawnWorkAgentThroughAgentsEndpoint(issueId, undefined, true, startedBy, AUTOMATIC_SPAWN_GUARDRAIL_ACKNOWLEDGEMENT);
 }
 
 /** Skip reasons that end the retries without calling it a failure: the operator or the tracker decided. */

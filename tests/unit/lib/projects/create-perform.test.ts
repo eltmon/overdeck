@@ -13,11 +13,11 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
-import { mkdirSync, rmSync, writeFileSync, existsSync, readFileSync, statSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync, existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
-const { TEST_HOME, spawnMock, execFileMock, workspaceMocks, contextLayerMocks } = vi.hoisted(() => {
+const { TEST_HOME, spawnMock, execFileMock, workspaceMocks, contextLayerMocks, ciWarningMock } = vi.hoisted(() => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { join: j } = require('node:path') as typeof import('node:path');
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -32,6 +32,7 @@ const { TEST_HOME, spawnMock, execFileMock, workspaceMocks, contextLayerMocks } 
       getMainWorkspace: vi.fn(),
     },
     contextLayerMocks: { ensureProjectLayer: vi.fn() },
+    ciWarningMock: vi.fn(),
   };
 });
 
@@ -62,6 +63,10 @@ vi.mock('../../../../src/lib/workspaces/resolver.js', () => ({
 vi.mock('../../../../src/lib/workspaces/create.js', () => ({
   resolveWorkspaceCreateIntent: workspaceMocks.resolveWorkspaceCreateIntent,
   performWorkspaceCreate: workspaceMocks.performWorkspaceCreate,
+}));
+
+vi.mock('../../../../src/lib/projects/ci-warning.js', () => ({
+  collectProjectCiWarnings: ciWarningMock,
 }));
 
 import {
@@ -130,6 +135,8 @@ beforeEach(() => {
   workspaceMocks.getMainWorkspace.mockReturnValue(null);
   workspaceMocks.resolveWorkspaceCreateIntent.mockResolvedValue({ findings: [] });
   workspaceMocks.performWorkspaceCreate.mockResolvedValue({ id: 'ws-main', path: '' });
+  ciWarningMock.mockReset();
+  ciWarningMock.mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -284,6 +291,20 @@ describe('performProjectCreate — cancellation (WI-1.4)', () => {
   });
 });
 
+/** A linked worktree built with fs fixtures only (readGitDirs reads no git command). */
+function makeLinkedWorktree(name: string): { main: string; wt: string } {
+  const main = join(TEST_HOME, `${name}-main`);
+  const wt = join(TEST_HOME, name);
+  const admin = join(main, '.git', 'worktrees', name);
+  mkdirSync(join(main, '.git', 'hooks'), { recursive: true });
+  mkdirSync(join(main, '.git', 'info'), { recursive: true });
+  mkdirSync(admin, { recursive: true });
+  writeFileSync(join(admin, 'commondir'), '../..\n');
+  mkdirSync(wt, { recursive: true });
+  writeFileSync(join(wt, '.git'), `gitdir: ${admin}\n`);
+  return { main, wt };
+}
+
 describe('finishProjectSetup — repeatable setup (D-9)', () => {
   function registerAt(key: string, path: string): void {
     writeFileSync(PROJECTS_CONFIG_FILE, `projects:\n  ${key}:\n    name: ${key}\n    path: ${path}\n`);
@@ -360,6 +381,88 @@ describe('finishProjectSetup — repeatable setup (D-9)', () => {
       .split('\n')
       .filter((l) => l.trim() === 'workspaces/');
     expect(lines).toHaveLength(1);
+  });
+
+  it('returns ciWarnings from collectProjectCiWarnings on the create-main-workspace path', async () => {
+    const dir = join(TEST_HOME, 'warned-create');
+    mkdirSync(join(dir, '.git'), { recursive: true });
+    registerAt('warned-create', dir);
+    ciWarningMock.mockResolvedValue(['w1']);
+
+    const result = await finishProjectSetup({ key: 'warned-create', expectedPath: dir });
+
+    expect(result.ciWarnings).toEqual(['w1']);
+  });
+
+  it('returns ciWarnings from collectProjectCiWarnings on the existing-main-workspace path', async () => {
+    const dir = join(TEST_HOME, 'warned-existing');
+    mkdirSync(join(dir, '.git'), { recursive: true });
+    registerAt('warned-existing', dir);
+    workspaceMocks.getMainWorkspace.mockReturnValue({ id: 'ws-main', path: dir });
+    ciWarningMock.mockResolvedValue(['w1']);
+
+    const result = await finishProjectSetup({ key: 'warned-existing', expectedPath: dir });
+
+    expect(result.ciWarnings).toEqual(['w1']);
+  });
+
+  it('omits ciWarnings entirely when collectProjectCiWarnings resolves no warnings', async () => {
+    const dir = join(TEST_HOME, 'unwarned');
+    mkdirSync(join(dir, '.git'), { recursive: true });
+    registerAt('unwarned', dir);
+    ciWarningMock.mockResolvedValue([]);
+
+    const result = await finishProjectSetup({ key: 'unwarned', expectedPath: dir });
+
+    expect('ciWarnings' in result).toBe(false);
+  });
+
+  it('finishProjectSetup on a linked worktree creates the main workspace and reports the shared hooks dir', async () => {
+    const { main, wt } = makeLinkedWorktree('wtproj');
+    registerAt('wtproj', wt);
+
+    const result = await finishProjectSetup({ key: 'wtproj', expectedPath: wt });
+
+    expect(result.mainWorkspaceId).toBe('ws-main');
+    expect(result.sharedHooksDir).toBe(join(main, '.git', 'hooks'));
+    expect(readdirSync(join(main, '.git', 'hooks'))).toHaveLength(0);
+  });
+
+  it('adds workspaces/ to the common info/exclude for a linked worktree', async () => {
+    const { main, wt } = makeLinkedWorktree('wtexclude');
+    registerAt('wtexclude', wt);
+
+    await finishProjectSetup({ key: 'wtexclude', expectedPath: wt });
+
+    const exclude = readFileSync(join(main, '.git', 'info', 'exclude'), 'utf-8');
+    expect(exclude).toContain('workspaces/');
+  });
+
+  it('does not add a second workspaces/ line for a linked worktree on repair', async () => {
+    const { main, wt } = makeLinkedWorktree('wtexcludetwice');
+    registerAt('wtexcludetwice', wt);
+
+    await finishProjectSetup({ key: 'wtexcludetwice', expectedPath: wt });
+    workspaceMocks.getMainWorkspace.mockReturnValue({ id: 'ws-main', path: wt });
+    await finishProjectSetup({ key: 'wtexcludetwice', expectedPath: wt });
+
+    const lines = readFileSync(join(main, '.git', 'info', 'exclude'), 'utf-8')
+      .split('\n')
+      .filter((l) => l.trim() === 'workspaces/');
+    expect(lines).toHaveLength(1);
+  });
+
+  it('skips the exclude when the .git file points at a missing git dir', async () => {
+    const dir = join(TEST_HOME, 'wtgone');
+    const gone = join(TEST_HOME, 'gone-gitdir');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, '.git'), `gitdir: ${gone}\n`);
+    registerAt('wtgone', dir);
+
+    const result = await finishProjectSetup({ key: 'wtgone', expectedPath: dir });
+
+    expect(result.mainWorkspaceId).toBe('ws-main');
+    expect(existsSync(gone)).toBe(false);
   });
 });
 
@@ -545,5 +648,23 @@ describe('performProjectCreate — multi-repo project (PAN-4281 WI-3)', () => {
     // The plain-folder root has no .git; each member repository gets the hooks.
     expect(existsSync(join(root, 'frontend', '.git', 'hooks'))).toBe(true);
     expect(existsSync(join(root, 'backend', '.git', 'hooks'))).toBe(true);
+  });
+});
+
+describe('performProjectCreate — linked worktree root (PAN-6652)', () => {
+  it('performProjectCreate on an existing linked worktree finishes setup instead of reporting setup-incomplete', async () => {
+    const { wt } = makeLinkedWorktree('existingwt');
+
+    const intent = await resolveProjectCreateIntent({
+      mode: 'existing',
+      path: wt,
+      homeBoundary: false,
+      homeDir: TEST_HOME,
+    });
+    expect(intent.findings).toHaveLength(0);
+
+    const result = await performProjectCreate(intent);
+
+    expect(result.mainWorkspaceId).toBe('ws-main');
   });
 });

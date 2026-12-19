@@ -1,3 +1,4 @@
+import type { SpawnGuardrailWarningKind } from '../agents/spawn-guardrail-kinds.js';
 import { getInternalToken, INTERNAL_TOKEN_HEADER } from '../internal-token.js';
 
 export interface SpawnWorkAgentResult {
@@ -51,10 +52,11 @@ function classifySpawnSkip(status: number, body: Record<string, unknown>): strin
 }
 
 /**
- * POST /api/agents for a work agent, as an unattended caller. It sends no
- * guardrail acknowledgement, so every guardrail warning refuses it; the
- * deferred planning hand-off retry relies on that (PAN-4155). If a caller ever
- * needs one, send the scoped `guardrailAcknowledgedWarnings`, never the
+ * POST /api/agents for a work agent, as an unattended caller. By default it
+ * sends no guardrail acknowledgement, so every guardrail warning refuses it.
+ * A caller that may waive some warnings passes the scoped
+ * `guardrailAcknowledgedWarnings` (the deferred planning hand-off retry sends
+ * `AUTOMATIC_SPAWN_GUARDRAIL_ACKNOWLEDGEMENT`, PAN-4710), never the
  * operator's blanket `guardrailAcknowledged: true`.
  */
 export async function spawnWorkAgentThroughAgentsEndpoint(
@@ -62,6 +64,7 @@ export async function spawnWorkAgentThroughAgentsEndpoint(
   dashboardOrigin = internalDashboardOrigin(),
   autoSpawnConsentRequired = false,
   startedBy = 'orphan-proposed-reconciler',
+  guardrailAcknowledgedWarnings?: readonly SpawnGuardrailWarningKind[],
 ): Promise<SpawnWorkAgentResult> {
   const internalToken = getInternalToken();
   const response = await fetch(new URL('/api/agents', dashboardOrigin), {
@@ -76,6 +79,7 @@ export async function spawnWorkAgentThroughAgentsEndpoint(
       role: 'work',
       startedBy,
       autoSpawnConsentRequired,
+      ...(guardrailAcknowledgedWarnings ? { guardrailAcknowledgedWarnings } : {}),
     }),
   });
   const body = await response.json().catch(() => ({})) as Record<string, unknown>;

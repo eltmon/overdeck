@@ -90,4 +90,49 @@ describe('timelapse host overlays (PAN-6668 WI-12)', { timeout: 60_000 }, () => 
     await page.waitForFunction((end) => (window as any).controller.getStats().t > end, oldEnd);
     await page.close();
   });
+
+  it('reaches track points from the keyboard and activates onTrackClick (PAN-6686 track-keyboard)', async () => {
+    const page = await mounted();
+    const toolbar = page.locator('[role="toolbar"][aria-label="Track points"]');
+    const buttons = toolbar.locator('button.tl-track-point');
+    const firstSortedPoint = await page.evaluate(() => {
+      const w = window as unknown as Record<string, any>;
+      const entries = (w.fixture.tracks as Array<{ id: string; points: Array<{ t: number; label?: string }> }>).flatMap((track) =>
+        track.points.map((point) => ({ point, trackId: track.id })),
+      );
+      entries.sort((a, b) => a.point.t - b.point.t);
+      return entries[0];
+    });
+
+    await buttons.first().focus();
+    const tabIndexes = await buttons.evaluateAll((els) => els.map((el) => (el as HTMLButtonElement).tabIndex));
+    expect(tabIndexes.filter((t) => t === 0)).toHaveLength(1);
+    expect(tabIndexes[0]).toBe(0);
+    for (const label of await buttons.evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')))) {
+      expect(label).toBeTruthy();
+    }
+
+    await page.keyboard.press('ArrowRight');
+    const activeAfterRight = await page.evaluate(() => (document.activeElement as HTMLButtonElement | null)?.tabIndex);
+    expect(activeAfterRight).toBe(0);
+    const secondButtonFocused = await page.evaluate(
+      () => document.activeElement === document.querySelectorAll('[role="toolbar"][aria-label="Track points"] button.tl-track-point')[1],
+    );
+    expect(secondButtonFocused).toBe(true);
+
+    const tBeforeEnd = await page.evaluate(() => (window as any).controller.getStats().t);
+    await page.keyboard.press('End');
+    const lastButtonFocused = await page.evaluate(() => {
+      const list = document.querySelectorAll('[role="toolbar"][aria-label="Track points"] button.tl-track-point');
+      return document.activeElement === list[list.length - 1];
+    });
+    expect(lastButtonFocused).toBe(true);
+    expect(await page.evaluate(() => (window as any).controller.getStats().t)).toBe(tBeforeEnd);
+
+    await page.keyboard.press('Home');
+    await page.keyboard.press('Enter');
+    const clicks = await page.evaluate(() => (window as any).trackClicks);
+    expect(clicks).toEqual([{ point: firstSortedPoint.point, trackId: firstSortedPoint.trackId }]);
+    await page.close();
+  });
 });

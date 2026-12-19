@@ -11,15 +11,16 @@ import { Brain, ChevronDown } from 'lucide-react';
 import { EFFORT_LEVELS, isEffortLevel, type EffortLevel } from '@overdeck/contracts';
 import { useFloatingPickerPosition } from './useFloatingPickerPosition';
 import { EFFORT_SOURCE_LABELS, type EffortChip } from './effortChip';
+import { effortButtonLabel, SHORT_LABELS } from './composerControlLabels';
 import styles from '../CommandDeck/styles/command-deck.module.css';
 
 // ─── Effort definitions ───────────────────────────────────────────────────────
 
 export type { EffortLevel };
+export { SHORT_LABELS } from './composerControlLabels';
 
 const EFFORT_LABELS: Record<EffortLevel, string> = { low: 'Low', medium: 'Medium', high: 'High (default)', xhigh: 'Extra High', max: 'Max' };
 const EFFORT_OPTIONS = EFFORT_LEVELS.map((id) => ({ id, label: EFFORT_LABELS[id] }));
-export const SHORT_LABELS: Record<EffortLevel, string> = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra High', max: 'Max' };
 
 const EFFORT_STORAGE_KEY = 'conv-composer-effort';
 // Operator default: 'high' — xhigh/max cost far more for almost no extra ROI
@@ -92,7 +93,8 @@ export function EffortPicker({ value, onChange, disabled = false, availableLevel
   }
 
   // PAN-5295 D2-12: "Thinking: <level>"; the source moves to the tooltip.
-  const buttonLabel = pending ? 'Applying…' : `Thinking: ${SHORT_LABELS[chip ? chip.level : selected.id].toLowerCase()}`;
+  // `noEffort` already guards the only case effortButtonLabel returns null (availableLevels: []).
+  const buttonLabel = effortButtonLabel({ value, availableLevels, chip, pending })!;
   const buttonTitle = [title, chip?.source ? `Source: ${EFFORT_SOURCE_LABELS[chip.source]}` : null].filter(Boolean).join(' · ') || undefined;
   const compactLabel = pending ? 'Applying…' : SHORT_LABELS[chip ? chip.level : selected.id].toLowerCase();
 

@@ -204,4 +204,39 @@ describe('timelapse gestures (PAN-6668 WI-10)', { timeout: 60_000 }, () => {
     expect(await page.evaluate(() => (window as any).selections.length)).toBe(0);
     await page.close();
   });
+
+  it('pans only by the remaining finger\'s own movement after a pinch ends (PAN-6686 pinch-rebase)', async () => {
+    // CDP's Input.dispatchTouchEvent cannot cleanly lift one of two active
+    // touches (it either lifts the wrong one or leaves a phantom second
+    // point in the gesture code's own pointer map), so this dispatches
+    // PointerEvents directly, as the PRD's implementation checkpoint
+    // prescribes. wheelZoom: 'always' lets the one-finger move pan without
+    // a prior engagement step; canvas.setPointerCapture/release are
+    // replaced with no-ops because Chromium rejects synthetic pointer ids.
+    const page = await mounted(undefined, true, 'always');
+    await page.evaluate(() => {
+      const canvas = document.querySelector('canvas.tl-canvas') as HTMLCanvasElement;
+      canvas.setPointerCapture = () => {};
+      canvas.releasePointerCapture = () => {};
+      (window as any).__dispatchPointer = (type: string, id: number, x: number, y: number) => {
+        const rect = canvas.getBoundingClientRect();
+        canvas.dispatchEvent(
+          new PointerEvent(type, { pointerId: id, pointerType: 'touch', clientX: rect.left + x, clientY: rect.top + y, bubbles: true, cancelable: true, isPrimary: id === 1 }),
+        );
+      };
+    });
+    const dispatch = (type: string, id: number, x: number, y: number) => page.evaluate(([t, i, xx, yy]) => (window as any).__dispatchPointer(t, i, xx, yy), [type, id, x, y] as const);
+
+    await dispatch('pointerdown', 1, 600, 360);
+    await dispatch('pointerdown', 2, 700, 360);
+    await dispatch('pointermove', 1, 580, 360);
+    const before = await page.evaluate(() => (window as any).__tlDebug.directoryScreenPos('src'));
+    await dispatch('pointerup', 2, 700, 360); // lift finger 2; finger 1 stays down at x=580
+    await dispatch('pointermove', 1, 579, 360);
+    const after = await page.evaluate(() => (window as any).__tlDebug.directoryScreenPos('src'));
+    expect(after.x - before.x).toBeCloseTo(-1, 0);
+    await dispatch('pointerup', 1, 579, 360);
+    expect(await page.evaluate(() => (window as any).selections.length)).toBe(0);
+    await page.close();
+  });
 });
