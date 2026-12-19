@@ -1,0 +1,216 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-19T10:05:00.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6799: CodeRabbit follow-up for PAN-6346 (PR #6793): 1 unsettled finding(s)",
+    "updated": "2026-12-19T09:54:06.786Z"
+  },
+  "plan": {
+    "id": "pan-6799",
+    "title": "CodeRabbit follow-up for PAN-6346 (PR #6793): 1 unsettled finding(s)",
+    "status": "proposed",
+    "uid": "84e34f4a-8305-4b8a-8221-ed9f3d5a4b2a",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-19T10:05:00.000Z",
+    "updated": "2026-12-19T09:54:06.786Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6799",
+        "label": "PAN-6799",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/6793#discussion_r4987187717",
+        "label": "CodeRabbit finding",
+        "type": "pr"
+      }
+    ],
+    "tags": [
+      "flywheel",
+      "skill",
+      "coderabbit-followup",
+      "docs"
+    ],
+    "narratives": {
+      "Problem": "PAN-6346 routed the Flywheel's idle stop through the pan-flywheel skill's Stop conditions block, which gives git commit and git push for .pan/flywheel/report.md with no failure branch. When the commit or push fails, the literal instructions still print phase=stopping and end the loop, so the report is missing from the remote and the operator is never told. docs/FLYWHEEL.md line 111 and the stopFlywheel doc comment also claim the stopping tick is printed only after a successful commit and push.",
+      "Proposal": "Add a failure branch to the Stop conditions block in sync-sources/skills/pan-flywheel/SKILL.md (verbatim text in .pan/drafts/PAN-6799.md WI-1): 'nothing to commit' is not a failure; any other commit failure or a push failure adds the needs-you item 'report not pushed: <reason>' (first line of git's error, ';' replaced by ','); a stop still prints phase=stopping and schedules no tick, a report request still prints phase=watch; a later run drops the item once the push succeeds. Pin it with an it() in tests/unit/evals/prompt-rails.test.ts, add changelog.d/pan-6799.md, and correct docs/FLYWHEEL.md lines 98 and 111 plus the stopFlywheel doc comment.",
+      "NonGoals": "- No retry, git pull --rebase or force-push logic for the report push.\n- No change to FLYWHEEL_STOP_REQUEST in src/lib/flywheel/actions.ts.\n- No edit to .pan/flywheel/state.md (append-only loop memory).\n- No runtime code change: stopFlywheel logic, the watchdog (src/lib/cloister/flywheel-watchdog.ts) and the tick-marker parser stay as they are.\n- No change to the state-file push in the skill's State file section.\n- No new test file that reads source or prompt text.\n- No reply on the merged PR #6793 review thread."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Accept the CodeRabbit finding and fix it rather than close it.",
+        "rationale": "SKILL.md lines 359-371 really have no failure branch; the operator's standing rule is to fix CodeRabbit findings the agent agrees with."
+      },
+      {
+        "summary": "Keep phase=stopping after a failed push and surface the failure only through needs-you.",
+        "rationale": "Any other phase restores the watchdog's 20-minute /pan-flywheel nudges that PAN-6346 removed; the watchdog keys on phase alone."
+      },
+      {
+        "summary": "Report-only: no retry, rebase or force-push.",
+        "rationale": "The finding asks only for reporting, no other push in the skill retries, and a rebase inside a stopping loop can leave a half-finished rebase."
+      },
+      {
+        "summary": "Cover the report-only (phase=watch) path in the same paragraph.",
+        "rationale": "It shares the same commit/push block, so one rule covers both with no extra surface."
+      },
+      {
+        "summary": "Leave FLYWHEEL_STOP_REQUEST and .pan/flywheel/state.md unchanged.",
+        "rationale": "The skill governs how the loop stops; state.md is append-only memory and its PAN-4530 stop rule inherits the Stop conditions failure branch."
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-19-PAN-6799-coderabbit-follow-up-for-pan-6346-pr-6793-1-unsettled-finding-s.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "skill-failed-push-branch",
+        "title": "Add the failed-report-push branch to the pan-flywheel Stop conditions",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T10:05:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6799",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "sync-sources/skills/pan-flywheel/SKILL.md",
+            "tests/unit/evals/prompt-rails.test.ts",
+            "changelog.d/pan-6799.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/evals/prompt-rails.test.ts",
+            "npm run lint:prompt-trailer",
+            "npm run lint:docs",
+            "bash scripts/lint-skills.sh",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "prompt-rails.test.ts passes including 'names a failed report push in needs-you and still stops'",
+            "lint:prompt-trailer exits 0",
+            "lint:docs exits 0 with changelog.d/pan-6799.md present",
+            "lint-skills.sh exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/PAN-6799.md WI-1 exactly. In sync-sources/skills/pan-flywheel/SKILL.md, replace the two lines after the report code fence in '## Stop conditions' (anchor: 'When stopping, print the tick marker with `phase=stopping` and end the loop.') with the verbatim After text from WI-1 step 1. Leave Phase 2 unchanged. Add the it('names a failed report push in needs-you and still stops') block from WI-1 step 3 inside the existing describe('sync-sources/skills/pan-flywheel/SKILL.md') in tests/unit/evals/prompt-rails.test.ts. Create changelog.d/pan-6799.md with the #### Fixed entry from WI-1 step 4. Commit with a 'Prompt-Change:' trailer plus 'Item: skill-failed-push-branch'. Edit only under sync-sources/, never the synced .claude/skills copy."
+        },
+        "items": [
+          {
+            "id": "skill-failed-push-branch.ac1",
+            "title": "Given SKILL.md after the change, then 'grep -n \"report not pushed: <reason>\" sync-sources/skills/pan-flywheel/SKILL.md' prints a line inside the '## Stop conditions' section",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skill-failed-push-branch.ac2",
+            "title": "The Stop conditions block contains 'whether or not the push succeeded' and a sentence saying 'nothing to commit' is not a failure and the loop runs git push anyway",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skill-failed-push-branch.ac3",
+            "title": "npx vitest run tests/unit/evals/prompt-rails.test.ts passes, including the new 'names a failed report push in needs-you and still stops' test",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skill-failed-push-branch.ac4",
+            "title": "The commit that edits SKILL.md contains a 'Prompt-Change:' trailer, npm run lint:prompt-trailer exits 0, and changelog.d/pan-6799.md passes npm run lint:docs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-stop-after-push-attempt",
+        "title": "Correct the 'only after a successful push' statements in FLYWHEEL.md and stopFlywheel",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T10:05:00.000Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6799",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/FLYWHEEL.md",
+            "src/lib/flywheel/actions.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed",
+            "npm run lint:docs",
+            "npx vitest run tests/unit/lib/flywheel/actions.test.ts"
+          ],
+          "expected_outputs": [
+            "lint:changed exits 0",
+            "lint:docs exits 0",
+            "actions.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow .pan/drafts/PAN-6799.md WI-2 exactly. In docs/FLYWHEEL.md, replace '(the skill prints it only after committing and pushing the report)' in the pan flywheel stop row (line 111) with the After text from WI-2 step 1, and extend the report.md row's 'Committed as' cell (line 98) as WI-2 step 2 shows. In src/lib/flywheel/actions.ts, rewrite only the stopFlywheel doc comment lines 312-316 to the After text from WI-2 step 3; change no code. Do not edit docs/FLYWHEEL.md lines 21 or 84."
+        },
+        "items": [
+          {
+            "id": "docs-stop-after-push-attempt.ac1",
+            "title": "Given docs/FLYWHEEL.md after the change, then 'grep -c \"only after committing and pushing\" docs/FLYWHEEL.md' prints 0 and the pan flywheel stop row contains 'report not pushed: <reason>'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-stop-after-push-attempt.ac2",
+            "title": "The docs/FLYWHEEL.md report.md row's Committed-as cell contains 'report not pushed: <reason>'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-stop-after-push-attempt.ac3",
+            "title": "The stopFlywheel comment in src/lib/flywheel/actions.ts no longer contains 'only after the commit and push', and git diff origin/main -- src/lib/flywheel/actions.ts shows changes to comment lines only",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "proposed"
+}
