@@ -2,33 +2,39 @@
  * PAN-6339: confirms "checks passed" for the PRs somebody watches or waits on.
  * The PR listing feeds boards too and stays a rows-only read; a watch notice
  * or a wait outcome goes through here first. A confirmed head is not read
- * again until its check rows change, and an undecided one is read at most
- * every `CONFIRM_SPACING_MS`, however many waits share it.
+ * again until its check rows change, and one PR is read at most every
+ * `CONFIRM_SPACING_MS`, however many waits share it and whatever changed.
  */
 import type { PullRequestKey, PullRequestSnapshot } from '@overdeck/contracts';
 
 import type { ChecksState } from '../../../lib/ci/checks-rule.js';
 import { confirmedChecksState, rowsWouldPass, type HeadChecksGhApi } from '../../../lib/ci/head-checks.js';
+import { createPromiseConcurrencyLimiter } from '../../../lib/concurrency.js';
 import { runGh } from '../../../lib/github-quota/run-gh.js';
 import type { GhPrRow } from '../../../lib/overdeck/pr-listing.js';
 
 export const CONFIRM_SPACING_MS = 10_000;
 /** After a failed read. */
 export const CONFIRM_RETRY_MS = 60_000;
+/** PRs confirmed at once; the others queue. */
+export const CONFIRM_CONCURRENCY = 8;
 
 export type ConfirmChecks = (key: PullRequestKey, row: GhPrRow, snapshot: PullRequestSnapshot) => Promise<PullRequestSnapshot>;
 
 interface Confirmation {
   /** The head and its rows; anything else is another question. */
   of: string;
+  /** When its read started. */
   at: number;
   result: Promise<ChecksState | 'unread'>;
+  /** The settled `result`; undefined while the read is queued or running. */
+  state?: ChecksState | 'unread';
 }
 
 function ghApiOn(host: string): HeadChecksGhApi {
   return async (path) => {
-    const args = ['api', path, ...(host === 'github.com' ? [] : ['--hostname', host])];
-    const { stdout } = await runGh(args, { caller: 'ci-repair', timeout: 15_000, maxBuffer: 8 * 1024 * 1024 });
+    // The host is always named: `GH_HOST` would redirect an unqualified read.
+    const { stdout } = await runGh(['api', path, '--hostname', host], { caller: 'ci-repair', timeout: 15_000, maxBuffer: 8 * 1024 * 1024 });
     return JSON.parse(stdout) as unknown;
   };
 }
@@ -36,32 +42,37 @@ function ghApiOn(host: string): HeadChecksGhApi {
 /** The snapshot with its `green` confirmed, or `pending` while it is not. A failed read is pending, never green. */
 export function createChecksConfirmer(ghApiFor: (host: string) => HeadChecksGhApi = ghApiOn): ConfirmChecks {
   const confirmations = new Map<string, Confirmation>();
+  const limit = createPromiseConcurrencyLimiter(CONFIRM_CONCURRENCY);
   return async (key, row, snapshot) => {
     const rows = row.statusCheckRollup;
     // A merged or closed PR's checks no longer change, and its listing row carries none.
     if (snapshot.state !== 'open' || rows === undefined || !rowsWouldPass(rows)) return snapshot;
 
+    const answer = (state: ChecksState | 'unread') => ({ ...snapshot, checks: state === 'unread' ? 'pending' as const : state });
+
     const id = `${key.host}/${key.repository}#${key.number}`.toLowerCase();
     const of = JSON.stringify([row.headRefOid, snapshot.mergeable, rows]);
     const last = confirmations.get(id);
-    if (last?.of === of) {
-      const state = await last.result;
-      const keepFor = state === 'green' ? Infinity : state === 'unread' ? CONFIRM_RETRY_MS : CONFIRM_SPACING_MS;
-      if (Date.now() - last.at < keepFor) return { ...snapshot, checks: state === 'unread' ? 'pending' : state };
+    if (last) {
+      const same = last.of === of;
+      const mayReadAgain = last.state !== undefined && !(same && last.state === 'green')
+        && Date.now() - last.at >= (last.state === 'unread' ? CONFIRM_RETRY_MS : CONFIRM_SPACING_MS);
+      // PAN-6867: other rows are another question, so they get no old answer, but they do not buy an earlier read either.
+      if (!mayReadAgain) return answer(same ? await last.result : 'pending');
     }
-    // Another caller may have started the next read while this one awaited the last.
-    let current = confirmations.get(id);
-    if (!current || current === last || current.of !== of) {
-      const head = { repository: key.repository, sha: row.headRefOid, mergeable: snapshot.mergeable };
-      const result = confirmedChecksState(rows, head, ghApiFor(key.host)).catch((error: unknown) => {
-        console.warn(`[pr-checks] ${id}: could not confirm the checks: ${error instanceof Error ? error.message : String(error)}`);
-        return 'unread' as const;
-      });
-      current = { of, at: Date.now(), result };
-      confirmations.set(id, current);
-    }
-    const state = await current.result;
-    return { ...snapshot, checks: state === 'unread' ? 'pending' : state };
+
+    const head = { repository: key.repository, number: key.number, sha: row.headRefOid, mergeable: snapshot.mergeable };
+    // Built first: the limiter may start the read, which stamps `at`, before it returns.
+    const current = { of, at: Date.now() } as Confirmation;
+    current.result = limit(() => {
+      current.at = Date.now();
+      return confirmedChecksState(rows, head, ghApiFor(key.host));
+    }).catch((error: unknown) => {
+      console.warn(`[pr-checks] ${id}: could not confirm the checks: ${error instanceof Error ? error.message : String(error)}`);
+      return 'unread' as const;
+    }).then((state) => (current.state = state));
+    confirmations.set(id, current);
+    return answer(await current.result);
   };
 }
 

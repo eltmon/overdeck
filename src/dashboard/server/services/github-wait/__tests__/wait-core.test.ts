@@ -56,6 +56,38 @@ describe('waitFor (PAN-6698 WI-6)', () => {
     await expect(waiting).resolves.toMatchObject({ status: 'done' });
   });
 
+  it('never accepts a green whose read a change overlapped: a push may have replaced the head (PAN-6867)', async () => {
+    let head = 'old';
+    const read = vi.fn(async () => {
+      const seen = { head, checks: head === 'old' || Date.now() >= pushedAt + 20_000 ? 'green' : 'pending' };
+      await new Promise((resolve) => setTimeout(resolve, 2_000)); // wall-clock-ok: simulated latency on fake timers
+      return seen;
+    });
+    const pushedAt = Date.now() + 1_000;
+    const waiting = waitFor({ read, done: (value) => done(value.checks), changeKey: KEY, timeoutMs: 50_000 });
+    await vi.advanceTimersByTimeAsync(1_000);
+    head = 'new';
+    emitRepoChange(REPO);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(read).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(20_000);
+    emitRepoChange(REPO);
+    await vi.advanceTimersByTimeAsync(2_000);
+    await expect(waiting).resolves.toMatchObject({ status: 'done', value: { head: 'new', checks: 'green' } });
+  });
+
+  it('answers pending when a change overlapped every read until the deadline (PAN-6867)', async () => {
+    const read = vi.fn(async () => {
+      setTimeout(() => emitRepoChange(REPO), 500); // wall-clock-ok: simulated webhook on fake timers
+      await new Promise((resolve) => setTimeout(resolve, 1_000)); // wall-clock-ok: simulated latency on fake timers
+      return 'green';
+    });
+    const waiting = waitFor({ read, done, changeKey: KEY, timeoutMs: 10_000 });
+    await vi.advanceTimersByTimeAsync(10_000);
+    await expect(waiting).resolves.toMatchObject({ status: 'pending' });
+    await vi.advanceTimersByTimeAsync(1_000);
+  });
+
   it('re-reads after 30 s with no event and answers pending at the timeout', async () => {
     const read = vi.fn(async () => 'pending');
     const waiting = waitFor({ read, done, changeKey: KEY, timeoutMs: 50_000 });

@@ -98,7 +98,10 @@ describe('pan pr wait (PAN-6698 WI-8)', () => {
       if (args[0] === 'pr') {
         return JSON.stringify({ url: URL_42, state: 'OPEN', headRefOid: 'a', mergeable: 'MERGEABLE', reviewDecision: '', statusCheckRollup: BEFORE_AGGREGATES });
       }
-      expect(args).toEqual(['api', 'repos/eltmon/overdeck/actions/runs?head_sha=a&per_page=100']);
+      // PAN-6867: the host is always named, or `GH_HOST` would send the read elsewhere.
+      expect(args.slice(2)).toEqual(['--hostname', 'github.com']);
+      if (args[1] === 'repos/eltmon/overdeck/pulls/42') return JSON.stringify({ head: { sha: 'a' } });
+      expect(args[1]).toBe('repos/eltmon/overdeck/actions/runs?head_sha=a&per_page=100');
       if (!runs) throw new Error('HTTP 502');
       return JSON.stringify({ workflow_runs: runs });
     });
