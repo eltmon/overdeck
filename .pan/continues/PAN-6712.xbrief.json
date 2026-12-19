@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6712",
   "created": "2026-12-19T00:11:41.668Z",
-  "updated": "2026-12-19T02:11:00.988Z",
+  "updated": "2026-12-19T02:11:46.250Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -28,9 +28,10 @@
       "doneAt": "2026-12-19T02:11:00.988Z"
     },
     "layout-gradle": {
-      "status": "pending",
+      "status": "completed",
       "claimedBy": "agent-pan-6712",
-      "claimedAt": "2026-12-19T02:09:55.076Z"
+      "claimedAt": "2026-12-19T02:09:55.076Z",
+      "doneAt": "2026-12-19T02:11:46.250Z"
     },
     "layout-maven": {
       "status": "pending"
@@ -94,6 +95,22 @@
     "layout-js.ac5": {
       "status": "completed",
       "doneAt": "2026-12-19T02:11:00.988Z"
+    },
+    "layout-gradle.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:11:46.250Z"
+    },
+    "layout-gradle.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:11:46.250Z"
+    },
+    "layout-gradle.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:11:46.250Z"
+    },
+    "layout-gradle.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:11:46.250Z"
     }
   },
   "agentModel": "claude-opus-5-5"
