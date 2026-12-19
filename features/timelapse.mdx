@@ -1,0 +1,61 @@
+---
+title: "Codebase timelapse"
+sidebarTitle: "Timelapse"
+description: "Watch a project's or a workspace's history grow, colored by the agent, model, harness and issue behind each change, with merged PRs and daily spend on the timeline."
+---
+
+# Codebase timelapse
+
+The timelapse plays a repository's history as an animated map: files appear, change and disappear as their commits land, grouped by folder. Overdeck adds what it knows about each commit: which agent or conversation made it, with which model and harness, for which issue, and what the work cost.
+
+## Opening a timelapse
+
+- **For a project:** open the project's Home in the Command Deck and click **Open timelapse** on the **Timelapse** card. The timelapse shows the project's default branch.
+- **For a workspace:** open the workspace page and click **Timelapse** in its header. The timelapse opens as a tab in the project's deck and shows the workspace's current `HEAD`. It starts where the branch left the default branch (the **Left main** marker) and plays from there; scrub back to see the history before it.
+
+The first time a timelapse opens, Overdeck reads the history and attributes the commits. The tab shows what it is doing ("Building timelapse: reading history…") and starts playing when it is ready, usually within a few seconds. Opening the same timelapse again is instant until the branch moves.
+
+## Color by
+
+The **Color by** menu chooses what a file's color means. The color comes from the commit that last touched the file.
+
+| Choice | What the colors show |
+| --- | --- |
+| **Extension** | The file type (the default). |
+| **Agent** | The agent or conversation that made the commit, from the commit's `Overdeck-Agent` or `Overdeck-Conversation` trailer. |
+| **Model** | The model that agent was running when it committed, from its session history. |
+| **Harness** | The harness (for example `claude-code`, `codex` or `pi`) the agent ran in. |
+| **Issue** | The issue the commit belongs to: the issue id at the start of a merged PR's title, the agent's issue, or the conversation's issue. |
+
+For Agent, Model, Harness and Issue the player shows a legend of the most common values. Values Overdeck cannot determine show plainly instead of being guessed:
+
+- a commit without an Overdeck trailer shows as **Unattributed**;
+- a model or harness that no session, conversation or `Co-Authored-By` line names shows as **Unknown**;
+- a commit with no issue shows as **No issue**.
+
+A commit with a `Co-Authored-By: <Name> <noreply@anthropic.com>` line and no other source gets that name as its model and `claude-code` as its harness.
+
+## Merged PRs and daily spend
+
+The strip above the timeline has two tracks:
+
+- **Merged PRs** marks every squash-merged PR on the branch. Hover a mark to read the PR title; click it to open the issue.
+- **Daily spend** shades each day by the token cost recorded for the target that day (UTC days). A project counts every issue and conversation that belongs to it; a workspace counts its issue. Hover a day to read the amount.
+
+## Click-through
+
+Click a file in the map to show it in the **Files** dock. A strip under the player then shows the commit that last touched the file, with buttons to open the file, open the issue, and open the conversation or the agent session that made the change.
+
+## Live mode
+
+A workspace timelapse stays live while its tab is open: a new commit in the workspace appears in the player within a few seconds, already colored by its agent, model and issue. A rebase or reset reloads the timelapse. Project timelapses do not update live; close and reopen the tab to see new commits on the default branch.
+
+## Export HTML
+
+**Export HTML** downloads the timelapse as one self-contained HTML file. It opens in any browser without Overdeck or a network connection, and keeps the colors, legends, PR marks and spend strip. Links back into the dashboard are left out.
+
+## Limits
+
+- The timelapse needs a git repository. A polyrepo project's wrapper folder and a workspace that is not a git checkout show "Timelapse needs a git repository."
+- Workspaces that run on another machine have no timelapse here.
+- Exporting a video clip and sharing a timelapse through Shared Sessions are tracked in [#6708](https://github.com/eltmon/overdeck/issues/6708); a phone view is tracked in [#6709](https://github.com/eltmon/overdeck/issues/6709).

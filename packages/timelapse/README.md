@@ -101,7 +101,7 @@ From a bundler, import it instead: `import { mount } from '@overdeck/timelapse';
 
 ### Overlays
 
-The data can carry optional host overlays, which the dashboard view in [#6669](https://github.com/eltmon/overdeck/issues/6669) uses:
+The data can carry optional host overlays, which the dashboard view ([Codebase timelapse](https://overdeck.ai/features/timelapse), [#6669](https://github.com/eltmon/overdeck/issues/6669)) uses:
 
 - `milestones` appear as ticks on the timeline and as captions during playback. Clicking a tick jumps to it.
 - `tracks` draw on a thin strip above the timeline: `markers` as ticks, `heat` as cells whose strength is `value / max`.
