@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6723",
   "created": "2026-12-19T04:15:12.622Z",
-  "updated": "2026-12-19T05:23:08.435Z",
+  "updated": "2026-12-19T05:23:09.610Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -22,7 +22,7 @@
       "status": "pending"
     },
     "desktop-link-registration-launch": {
-      "status": "blocked"
+      "status": "pending"
     },
     "links-desktop-choice-logic": {
       "status": "blocked"
