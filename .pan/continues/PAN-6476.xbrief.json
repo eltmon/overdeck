@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6476",
   "created": "2026-12-19T08:46:14.676Z",
-  "updated": "2026-12-19T09:06:24.477Z",
+  "updated": "2026-12-19T09:10:23.895Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -134,9 +134,22 @@
       "doneAt": "2026-12-19T09:06:22.064Z"
     },
     "w8-census-ps-sigkill": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6476",
-      "claimedAt": "2026-12-19T09:06:24.477Z"
+      "claimedAt": "2026-12-19T09:06:24.477Z",
+      "doneAt": "2026-12-19T09:10:23.894Z"
+    },
+    "w8-census-ps-sigkill.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T09:10:23.894Z"
+    },
+    "w8-census-ps-sigkill.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T09:10:23.894Z"
+    },
+    "w8-census-ps-sigkill.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T09:10:23.894Z"
     }
   }
 }
