@@ -4,6 +4,7 @@ import { relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
 import { resolveWorkspaceRepoRoots } from '../project-repos.js';
+import { workspaceRootGitEnv } from '../git/trusted-git-env.js';
 import { ensureRegisteredSlotWorktree } from '../agents/registered-slot-spawn.js';
 import type { SlotReconcileResult } from './swarm-slot-reconcile.js';
 import type { XBriefDocument } from '../xbrief/types.js';
@@ -39,7 +40,7 @@ export async function defaultIsSlotBranchPushed(
   if (roots.length === 0 || roots.some(root => root.degradedPolyrepo)) return false;
   try {
     const durable = await Promise.all(roots.map(async root => {
-      await refreshDurableSlotRef(root.dir, branch);
+      await refreshDurableSlotRef(root.dir, branch, await workspaceRootGitEnv(issueId, root));
       return true;
     }));
     return durable.every(Boolean);
@@ -121,16 +122,26 @@ export async function archiveBlockedSwarmSlot(
     throw new Error(`Cannot archive blocked slot ${slotIndex}: repository roots are unavailable.`);
   }
 
+  // PAN-6772: every git process runs through the git dir the registered
+  // checkout records for the repository, never a slot root's own `.git` file,
+  // whose config could redirect `origin` or run a filter on the host. A root
+  // that is no worktree of it throws here, before any git runs.
+  const slotEnvs = new Map<string, NodeJS.ProcessEnv>();
+  for (const root of slotRoots) slotEnvs.set(root.repoKey, await workspaceRootGitEnv(issueId, root));
+  const baseEnvs = new Map<string, NodeJS.ProcessEnv>();
+  for (const root of baseRoots.values()) baseEnvs.set(root.repoKey, await workspaceRootGitEnv(issueId, root));
+
   // Copy the freshly queried remote tip to an attempt-specific archive. The
   // original local and remote refs remain untouched; replacement work uses a
   // new branch identity.
   for (const root of slotRoots) {
-    const remoteRef = await refreshDurableSlotRef(root.dir, branch);
+    const env = slotEnvs.get(root.repoKey)!;
+    const remoteRef = await refreshDurableSlotRef(root.dir, branch, env);
     await execFileAsync('git', [
       'push',
       'origin',
       `${remoteRef}:refs/heads/${archivedBranch}`,
-    ], { cwd: root.dir });
+    ], { cwd: root.dir, env });
   }
 
   await rename(slotWorkspace, archivedWorktree);
@@ -139,27 +150,30 @@ export async function archiveBlockedSwarmSlot(
     if (!baseRoot) throw new Error(`Cannot archive blocked slot ${slotIndex}: missing base repository ${root.repoKey}.`);
     const nestedPath = relative(slotWorkspace, root.dir);
     const archivedRoot = nestedPath ? resolve(archivedWorktree, nestedPath) : archivedWorktree;
-    await execFileAsync('git', ['worktree', 'repair', archivedRoot], { cwd: baseRoot.dir });
-    await execFileAsync('git', ['branch', '--no-track', archivedBranch, branch], { cwd: baseRoot.dir });
-    await execFileAsync('git', ['switch', archivedBranch], { cwd: archivedRoot });
+    const baseEnv = baseEnvs.get(root.repoKey);
+    await execFileAsync('git', ['worktree', 'repair', archivedRoot], { cwd: baseRoot.dir, env: baseEnv });
+    await execFileAsync('git', ['branch', '--no-track', archivedBranch, branch], { cwd: baseRoot.dir, env: baseEnv });
+    // The repair pointed the registered worktree entry at the moved root, so it resolves again now.
+    const archivedEnv = await workspaceRootGitEnv(issueId, { repoKey: root.repoKey, dir: archivedRoot });
+    await execFileAsync('git', ['switch', archivedBranch], { cwd: archivedRoot, env: archivedEnv });
   }
 
   return { archivedBranch, archivedWorktree, replacementBranch, releasedAt };
 }
 
-async function refreshDurableSlotRef(workspace: string, branch: string): Promise<string> {
+async function refreshDurableSlotRef(workspace: string, branch: string, env: NodeJS.ProcessEnv): Promise<string> {
   const remoteRef = `refs/remotes/origin/${branch}`;
   await execFileAsync('git', [
     'fetch',
     '--no-tags',
     'origin',
     `+refs/heads/${branch}:${remoteRef}`,
-  ], { cwd: workspace });
+  ], { cwd: workspace, env });
   await execFileAsync('git', [
     'merge-base',
     '--is-ancestor',
     `refs/heads/${branch}`,
     remoteRef,
-  ], { cwd: workspace });
+  ], { cwd: workspace, env });
   return remoteRef;
 }

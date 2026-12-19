@@ -31,6 +31,16 @@
  *   (`ignored-work.ts`);
  * - gitignored files in the root's synced `.claude/skills|commands|agents/`
  *   that the sync did not write.
+ *
+ * PAN-6772: every checkout but a polyrepo wrapper runs git through the git dir
+ * the project's registered checkout records for it (`registeredWorktreeGitEnv`),
+ * never through its own `.git` file, which an isolated agent can point at a
+ * repository whose config runs a clean filter during `git status`. A checkout
+ * that is no worktree of a registered checkout keeps the folder. A polyrepo
+ * wrapper runs plain git once every member has resolved, the rule planning
+ * completion applies (PAN-6735): the host initialises the wrapper before any
+ * launch, so the sandbox write-denies its git dir. A wrapper in a workspace
+ * created before PAN-6735 may still hold a `.git` a planning agent made.
  */
 import { execFile } from 'node:child_process';
 import type { Dirent } from 'node:fs';
@@ -39,6 +49,7 @@ import { join, sep } from 'node:path';
 import { promisify } from 'node:util';
 
 import { isReviewRequiredBookkeepingPath } from '../cloister/bookkeeping-paths.js';
+import { registeredWorktreeGitEnv } from '../git/trusted-git-env.js';
 import { resolveWorkspaceRepoRoots, type WorkspaceRepoRoot } from '../project-repos.js';
 import {
   isGeneratedGitHookPath,
@@ -49,7 +60,7 @@ import {
 import { findPreciousIgnoredFiles, findUnwrittenSyncFolderFiles } from './ignored-work.js';
 import { isOverdeckRuntimeFile } from './overdeck-runtime-files.js';
 import { loadOverdeckWrittenPaths } from './overdeck-written-paths.js';
-import { findUnheldCommitWork, type CheckoutRole } from './unheld-commits.js';
+import { findUnheldCommitWork, type CheckoutGitEnvOf, type CheckoutRole } from './unheld-commits.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -121,19 +132,23 @@ export function findWorkspaceCheckouts(workspacePath: string): string[] {
   return [...found];
 }
 
-async function readStatus(dir: string): Promise<string> {
+async function readStatus(dir: string, env: NodeJS.ProcessEnv | undefined): Promise<string> {
   const { stdout } = await execFileAsync(
     'git',
     ['--no-optional-locks', 'status', '--porcelain', '--untracked-files=all'],
-    { cwd: dir, encoding: 'utf-8', timeout: GIT_STATUS_TIMEOUT_MS, maxBuffer: GIT_STATUS_MAX_BUFFER },
+    { cwd: dir, encoding: 'utf-8', timeout: GIT_STATUS_TIMEOUT_MS, maxBuffer: GIT_STATUS_MAX_BUFFER, ...(env ? { env } : {}) },
   );
   return stdout;
 }
+
+/** PAN-6772: the trusted git environment of a checkout; throws when it is no registered worktree. */
+export type ResolveCheckoutGitEnv = (issueId: string, dir: string) => Promise<NodeJS.ProcessEnv>;
 
 /** Whether the issue's workspace folder holds uncommitted work; see the module header. */
 export async function checkWorkspaceUncommittedWork(
   workspacePath: string,
   issueId: string,
+  resolveGitEnv: ResolveCheckoutGitEnv = (id, dir) => registeredWorktreeGitEnv(id, dir),
 ): Promise<UncommittedWorkVerdict> {
   if (!existsSync(workspacePath)) return { clean: true, checked: [] };
 
@@ -151,6 +166,19 @@ export async function checkWorkspaceUncommittedWork(
     return { clean: false, reason: `cannot list the checkouts in ${workspacePath}: ${errorLine(err)}` };
   }
 
+  // Every checkout's git dir is settled before any git runs.
+  const polyrepo = roots.some((root) => root.isPolyrepo || root.degradedPolyrepo);
+  const envs = new Map<string, NodeJS.ProcessEnv>();
+  for (const dir of checkouts) {
+    if (dir === workspacePath && polyrepo) continue;
+    try {
+      envs.set(dir, await resolveGitEnv(issueId, dir));
+    } catch (err) {
+      return { clean: false, reason: `cannot check ${dir} safely: ${errorLine(err)}` };
+    }
+  }
+  const envOf: CheckoutGitEnvOf = (dir) => envs.get(dir);
+
   let written: Set<string>;
   try {
     written = await loadOverdeckWrittenPaths(workspacePath, issueId);
@@ -162,7 +190,7 @@ export async function checkWorkspaceUncommittedWork(
     const isRoot = dir === workspacePath;
     let porcelain: string;
     try {
-      porcelain = await readStatus(dir);
+      porcelain = await readStatus(dir, envOf(dir));
     } catch (err) {
       return { clean: false, reason: `cannot read git status in ${dir}: ${errorLine(err)}` };
     }
@@ -174,15 +202,15 @@ export async function checkWorkspaceUncommittedWork(
       return { clean: false, reason: `uncommitted changes in ${dir}: ${describePaths(paths)}` };
     }
 
-    const unheld = await findUnheldCommitWork(dir, checkoutRole(dir, workspacePath, roots), workspacePath);
+    const unheld = await findUnheldCommitWork(dir, checkoutRole(dir, workspacePath, roots), workspacePath, envOf);
     if (unheld) return { clean: false, reason: unheld };
 
     try {
-      const precious = await findPreciousIgnoredFiles(dir, isRoot ? written : undefined);
+      const precious = await findPreciousIgnoredFiles(dir, isRoot ? written : undefined, envOf(dir));
       if (precious.length > 0) {
         return { clean: false, reason: `gitignored files the reap would delete in ${dir}: ${describePaths(precious)}` };
       }
-      const unsynced = isRoot ? await findUnwrittenSyncFolderFiles(dir, written) : [];
+      const unsynced = isRoot ? await findUnwrittenSyncFolderFiles(dir, written, envOf(dir)) : [];
       if (unsynced.length > 0) {
         return { clean: false, reason: `files pan sync did not write in ${dir}: ${describePaths(unsynced)}` };
       }

@@ -36,6 +36,10 @@ runs these steps in order. Each step that fails returns early with the named
      with `failedCheck: sync-target-branch`, and the agent gets the reason.
    - A root on another branch, or whose branch is not on origin yet, is
      skipped.
+   - Every git command runs through the git dir the registered checkout
+     records for the root (`workspaceRootGitEnv`, PAN-6772). A root that is no
+     worktree of it runs no git and fails the run with
+     `failedCheck: sync-target-branch`; so does the merge in step 2.
    Then skip the run if this head already used its `VERIFICATION_MAX_CYCLES`
    (3) attempts (outcome `skipped`, no `failedCheck`).
 1. Snapshot the head for the test-skip waiver.

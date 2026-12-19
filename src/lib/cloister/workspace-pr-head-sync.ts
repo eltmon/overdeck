@@ -26,11 +26,18 @@
  * `workspace.synced-to-pr-head`.
  *
  * `syncSingleRepo` (the merge of `origin/<target>`) lives here too.
+ *
+ * PAN-6772: every git process runs through the git dir the project's
+ * registered checkout records for the root (`workspaceRootGitEnv`), never the
+ * root's own `.git` file, whose config could run a clean filter during the
+ * status, merge or reset. A root that is no worktree of its registered
+ * checkout is refused: no git runs there and the refusal fails the sync check.
  */
 import { exec, execFile } from 'child_process';
 import { basename } from 'path';
 import { promisify } from 'util';
 
+import { workspaceRootGitEnv } from '../git/trusted-git-env.js';
 import { resolveWorkspaceRepoRoots, type WorkspaceRepoRoot } from '../project-repos.js';
 import { hasChangesBeyondContinueFile } from './bookkeeping-paths.js';
 import { appendPipelineEntry } from './pipeline-journal.js';
@@ -49,14 +56,17 @@ export interface SyncResult {
   errorOutput?: string;
 }
 
-export async function syncSingleRepo(gitDir: string, targetBranch: string): Promise<SyncResult> {
+/** `env`: the root's trusted git environment (`workspaceRootGitEnv`, PAN-6772). */
+export async function syncSingleRepo(gitDir: string, targetBranch: string, env?: NodeJS.ProcessEnv): Promise<SyncResult> {
   const repoName = basename(gitDir);
+  const withEnv = env ? { env } : {};
   try {
-    await execAsync(`git fetch origin ${targetBranch}`, { cwd: gitDir, encoding: 'utf-8', timeout: 30000 });
+    await execAsync(`git fetch origin ${targetBranch}`, { cwd: gitDir, encoding: 'utf-8', timeout: 30000, ...withEnv });
     const mergeResult = await execAsync(`git merge origin/${targetBranch} --no-edit`, {
       cwd: gitDir,
       encoding: 'utf-8',
       timeout: 60000,
+      ...withEnv,
     });
     const mergeOut = (mergeResult.stdout || '') + (mergeResult.stderr || '');
     const alreadyUpToDate = mergeOut.includes('Already up to date') || mergeOut.includes('Already up-to-date');
@@ -67,7 +77,7 @@ export async function syncSingleRepo(gitDir: string, targetBranch: string): Prom
     const hasConflicts = mergeOut.includes('CONFLICT') || mergeOut.includes('Merge conflict');
 
     if (hasConflicts) {
-      try { await execAsync('git merge --abort', { cwd: gitDir, encoding: 'utf-8' }); } catch {}
+      try { await execAsync('git merge --abort', { cwd: gitDir, encoding: 'utf-8', ...withEnv }); } catch {}
       const conflictLines = mergeOut
         .split('\n')
         .filter((line: string) => line.startsWith('CONFLICT'))
@@ -96,6 +106,14 @@ export type PrHeadGit = (cwd: string, args: string[]) => Promise<string>;
 const defaultGit: PrHeadGit = async (cwd, args) =>
   (await execFileAsync('git', args, { cwd, encoding: 'utf-8', timeout: 60_000 })).stdout.trim();
 
+/** PAN-6772: `PrHeadGit` through a root's trusted git environment. */
+export function prHeadGitWithEnv(env: NodeJS.ProcessEnv): PrHeadGit {
+  return async (cwd, args) => (await execFileAsync('git', args, { cwd, encoding: 'utf-8', timeout: 60_000, env })).stdout.trim();
+}
+
+/** The trusted git environment of one workspace root; throws when it is refused. */
+export type ResolveRootGitEnv = (issueId: string, root: WorkspaceRepoRoot) => Promise<NodeJS.ProcessEnv>;
+
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
@@ -107,8 +125,8 @@ function errorMessage(err: unknown): string {
  * the leading status space of the first line) and judges it with
  * `hasChangesBeyondContinueFile`, which sees index and worktree changes alike.
  */
-async function onlyContinueFileDirty(dir: string, issueId: string): Promise<boolean> {
-  const { stdout } = await execFileAsync('git', ['status', '--porcelain', '--untracked-files=no'], { cwd: dir, encoding: 'utf-8', timeout: 60_000 });
+async function onlyContinueFileDirty(dir: string, issueId: string, env: NodeJS.ProcessEnv | undefined): Promise<boolean> {
+  const { stdout } = await execFileAsync('git', ['status', '--porcelain', '--untracked-files=no'], { cwd: dir, encoding: 'utf-8', timeout: 60_000, ...(env ? { env } : {}) });
   return stdout.trim().length > 0 && !hasChangesBeyondContinueFile(stdout, issueId);
 }
 
@@ -117,7 +135,8 @@ async function onlyContinueFileDirty(dir: string, issueId: string): Promise<bool
  * `issueId` (PAN-5925) lets a fast-forward proceed past the issue's own
  * uncommitted continue file: `merge --ff-only` keeps it, and refuses by
  * itself if the incoming commits touch it. A reset would discard it, so a
- * reset still refuses any dirt.
+ * reset still refuses any dirt. `env` (PAN-6772) is the root's trusted git
+ * environment for the untrimmed status read; `git` should run with it too.
  */
 export async function syncWorkspaceToPrHead(
   dir: string,
@@ -125,6 +144,7 @@ export async function syncWorkspaceToPrHead(
   target: string,
   git: PrHeadGit = defaultGit,
   issueId?: string,
+  env?: NodeJS.ProcessEnv,
 ): Promise<PrHeadSync> {
   try {
     const current = await git(dir, ['branch', '--show-current']);
@@ -159,7 +179,7 @@ export async function syncWorkspaceToPrHead(
       }
     }
     const dirty = Boolean(await git(dir, ['status', '--porcelain', '--untracked-files=no']));
-    if (dirty && !(behind && issueId && await onlyContinueFileDirty(dir, issueId))) {
+    if (dirty && !(behind && issueId && await onlyContinueFileDirty(dir, issueId, env))) {
       return {
         kind: 'refused',
         reason: 'dirty-workspace',
@@ -184,7 +204,7 @@ export async function syncWorkspaceRootsToPrHead(
   issueId: string,
   workspacePath: string,
   logPrefix: string,
-  deps: { roots?: WorkspaceRepoRoot[]; git?: PrHeadGit; journal?: typeof appendPipelineEntry } = {},
+  deps: { roots?: WorkspaceRepoRoot[]; git?: PrHeadGit; journal?: typeof appendPipelineEntry; resolveGitEnv?: ResolveRootGitEnv } = {},
 ): Promise<SyncResult[]> {
   let roots: WorkspaceRepoRoot[];
   try {
@@ -195,8 +215,20 @@ export async function syncWorkspaceRootsToPrHead(
   const journal = deps.journal ?? appendPipelineEntry;
   const failures: SyncResult[] = [];
   for (const root of roots) {
-    const outcome = await syncWorkspaceToPrHead(root.dir, root.sourceBranch, root.targetBranch, deps.git, issueId);
     const repoName = root.isPolyrepo ? root.repoKey : basename(root.dir);
+    let git = deps.git;
+    let env: NodeJS.ProcessEnv | undefined;
+    if (!git) {
+      try {
+        env = await (deps.resolveGitEnv ?? workspaceRootGitEnv)(issueId, root);
+      } catch (err) {
+        console.log(`[${logPrefix}] ${repoName}: ${errorMessage(err)}`);
+        failures.push({ repoDir: root.dir, repoName, targetBranch: root.sourceBranch, success: false, errorOutput: errorMessage(err) });
+        continue;
+      }
+      git = prHeadGitWithEnv(env);
+    }
+    const outcome = await syncWorkspaceToPrHead(root.dir, root.sourceBranch, root.targetBranch, git, issueId, env);
     if (outcome.kind === 'moved') {
       console.log(`[${logPrefix}] ${repoName}: moved ${outcome.from.slice(0, 12)} → PR head ${outcome.to.slice(0, 12)} (${outcome.mode})`);
       journal(workspacePath, {
@@ -231,7 +263,7 @@ export async function syncWorkspaceRootsToPrHead(
 export async function readPrHeadIdentity(
   issueId: string,
   workspacePath: string,
-  deps: { roots?: WorkspaceRepoRoot[]; git?: PrHeadGit } = {},
+  deps: { roots?: WorkspaceRepoRoot[]; git?: PrHeadGit; resolveGitEnv?: ResolveRootGitEnv } = {},
 ): Promise<string | undefined> {
   let roots: WorkspaceRepoRoot[];
   try {
@@ -240,9 +272,17 @@ export async function readPrHeadIdentity(
     return undefined;
   }
   if (roots.some((root) => root.degradedPolyrepo)) return undefined;
-  const git = deps.git ?? defaultGit;
   const heads: string[] = [];
   for (const root of roots) {
+    // PAN-6772: a root refused its trusted git dir gives no identity at all.
+    let git = deps.git;
+    if (!git) {
+      try {
+        git = prHeadGitWithEnv(await (deps.resolveGitEnv ?? workspaceRootGitEnv)(issueId, root));
+      } catch {
+        return undefined;
+      }
+    }
     try {
       const sha = (await git(root.dir, ['rev-parse', '--verify', `refs/remotes/origin/${root.sourceBranch}`])).slice(0, 8);
       if (sha) heads.push(root.isPolyrepo ? `${root.repoKey}@${sha}` : sha);

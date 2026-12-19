@@ -15,6 +15,17 @@ import { analyzeSwarmReadiness } from '../../src/lib/xbrief/swarm-readiness.js';
 import type { XBriefDocument, XBriefItem } from '../../src/lib/xbrief/types.js';
 import { cleanupGitRecordRoot, initGitRecordRoot, removeGitRecordRemote } from '../helpers/git-record-fixture.js';
 
+// PAN-6772: the slot's git runs through the git dir its registered checkout records; here the
+// fixture's workspace repository is that checkout.
+const registered = vi.hoisted(() => ({ checkout: '' }));
+vi.mock('../../src/lib/git/trusted-git-env.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/lib/git/trusted-git-env.js')>();
+  return {
+    ...actual,
+    workspaceRootGitEnv: (_issueId: string, root: { dir: string }) => actual.trustedGitEnv(root.dir, registered.checkout),
+  };
+});
+
 vi.mock('../../src/lib/projects.js', () => ({
   listProjectsSync: vi.fn(() => []),
   findProjectByPath: vi.fn(() => null),
@@ -83,6 +94,7 @@ describe('blocked swarm slot release and redispatch', () => {
     workspacePath = join(fixtureRoot, 'workspaces', 'feature-pan-2203');
     mkdirSync(workspacePath, { recursive: true });
     recordRemote = initGitRecordRoot(workspacePath);
+    registered.checkout = workspacePath;
 
     git(workspacePath, 'branch', 'feature/pan-2203');
     git(workspacePath, 'push', '-q', '-u', 'origin', 'feature/pan-2203');

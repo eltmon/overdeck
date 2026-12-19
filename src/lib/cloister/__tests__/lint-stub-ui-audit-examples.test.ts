@@ -13,6 +13,13 @@ import { join } from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildReviewContext, formatTier1Summary } from '../review-context.js';
 
+// PAN-6772: the trusted git dir is covered in tests/unit/lib/workspace-git-dir-observers.test.ts;
+// here the fixture repository is the one root and runs with the plain environment.
+vi.mock('../../git/trusted-git-env.js', () => ({
+  resolveTrustedWorkspaceRepoRoots: async (issueId: string, workspace: string) => [{
+    repoKey: issueId.toLowerCase(), dir: workspace, sourceBranch: 'feature-pan-1500', targetBranch: 'main', isPolyrepo: false, gitEnv: { ...process.env },
+  }],
+}));
 vi.mock('../coderabbit-ingestion.js', () => ({
   fetchCodeRabbitFindings: vi.fn(() => Promise.resolve([])),
 }));

@@ -122,3 +122,42 @@ export async function gitEnvForWorkspaceDir(
   if (inside === '..' || inside.startsWith(`..${sep}`)) return { run: true };
   throw new Error(`Refused to run git in ${dir}: it is inside the workspace but is no repository root the project registers.`);
 }
+
+/**
+ * PAN-6772: the trusted git environment of `dir`, a worktree of any repository `issueId`'s project
+ * registers: a repository root, a `.swarm` worktree, or a slot worktree beside the workspace. Throws,
+ * naming `dir`, when it is a worktree of none (a repository the agent made, or a decoy `.git`).
+ */
+export async function registeredWorktreeGitEnv(
+  issueId: string,
+  dir: string,
+  resolveGitDir: ResolveGitDir = defaultResolveGitDir,
+): Promise<NodeJS.ProcessEnv> {
+  for (const repo of resolveProjectReposForIssue(issueId) ?? []) {
+    try {
+      return await trustedGitEnv(dir, repo.repoPath, resolveGitDir);
+    } catch {
+      // Not a worktree of this repository: try the next one.
+    }
+  }
+  throw new Error(`Refused to run git in ${dir}: it is no worktree of a checkout the project of ${issueId} registers.`);
+}
+
+/**
+ * PAN-6772: the git environment for `workspacePath` itself (the start gate's status read, the
+ * verification check-run head): its trusted environment when the workspace is a repository root,
+ * or undefined (plain git) at a polyrepo wrapper once every member resolves to a worktree of its
+ * registered checkout, the rule planning completion applies (`resolvePlanningWorkspaceGit`,
+ * PAN-6735): Overdeck then made the workspace and initialised the wrapper before any launch, so the
+ * sandbox write-denies its git dir. Throws, naming the repository, when any root is refused.
+ */
+export async function workspacePathGitEnv(
+  issueId: string,
+  workspacePath: string,
+  resolveGitDir: ResolveGitDir = defaultResolveGitDir,
+): Promise<NodeJS.ProcessEnv | undefined> {
+  const roots = await resolveTrustedWorkspaceRepoRoots(issueId, workspacePath, resolveGitDir);
+  const top = await real(workspacePath);
+  for (const root of roots) if ((await real(root.dir)) === top) return root.gitEnv;
+  return undefined;
+}
