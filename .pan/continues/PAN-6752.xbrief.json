@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6752",
   "created": "2026-12-19T02:50:31.748Z",
-  "updated": "2026-12-19T03:33:58.619Z",
+  "updated": "2026-12-19T03:34:02.728Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -162,6 +162,11 @@
     "rebuild-evicts-and-retries.ac5": {
       "status": "completed",
       "doneAt": "2026-12-19T03:33:58.618Z"
+    },
+    "workspace-up-evicted-hint": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6752",
+      "claimedAt": "2026-12-19T03:34:02.728Z"
     }
   }
 }
