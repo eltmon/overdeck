@@ -5016,10 +5016,18 @@ resubscribes never receives a command published before it subscribed.
   (`src/dashboard/server/routes/ui-open.ts`, scope `operate`) realpaths and stats
   the absolute path, maps it to an explorer root with the shared
   `resolvePathRoot` (`packages/contracts/src/path-root.ts`; scratch workspace,
-  then feature workspace, then the longest project), and publishes unless
-  `dryRun`. It answers `delivered`, the subscriber count; 404 `outside-projects`
-  carries a `pan project add <dir>` suggestion, and 404 `no-root` a project key.
-  It never lists a directory or reads file contents.
+  then feature workspace, then the longest project, then the longest
+  registered target or `--target-path` scratch row outside every project,
+  PAN-6653), and publishes unless `dryRun`. It answers `delivered`, the
+  subscriber count; 404 `no-root` carries a project key. 404
+  `outside-projects` carries `folder` (the file's containing git repository
+  root, found by running `git rev-parse --show-toplevel --git-common-dir` in
+  its parent folder — `open-path-suggestion.ts`), `suggestion`
+  (`pan project add <folder>`, or `pan project add-target <key> --path
+  <folder>` plus a `worktreeOf: <key>` field when `folder`'s common `.git` dir
+  matches a registered project's, because the folder is a git worktree of a
+  project Overdeck already knows). It never lists a directory or reads file
+  contents.
 - **Leader tab:** `src/dashboard/frontend/src/lib/uiCommands/leaderTab.ts` records the most recently
   focused tab in `localStorage['overdeck.ui.leaderTab']`. `useUiCommands`
   (mounted once by `UiCommandsHost` inside `DeckNavigationProvider`) acts at
@@ -5062,6 +5070,19 @@ turns it into a realpath'd directory, and any failure is `ROOT_NOT_FOUND`:
   directory strictly inside the project's `workspaces/` dir and not the primary
   checkout. Without that rule a scratch row could turn the primary checkout
   into a writable root.
+- `target:<projectKey>:<encodeURIComponent(realPath)>` (PAN-6653) is a
+  project's registered secondary target (`project_targets`, `pan project
+  add-target`) or an active `--target-path` scratch row whose directory sits
+  outside the project's own folder — the two cases `workspace:<id>` refuses
+  under D-A4 above. `resolveTargetRoot` decodes the id with
+  `parseTargetRootValue` (`packages/contracts/src/path-root.ts`), requires a
+  known project, and requires the decoded path's realpath to equal both the
+  given value (so a symlink alias is refused) and the realpath of some row in
+  `listProjectTargets(key)` or `listWorkspaces({ projectId: key, kind:
+  'scratch' })`, and not the primary checkout. It is always `writable:
+  false`: `resolveInsideRoot` refuses any `forWrite` call on it with
+  `EDIT_WORKSPACE_REQUIRED`, the same refusal a `project` or `knowledge` root
+  gets.
 
 Paths inside a root are root-relative POSIX strings (`''` is the root itself).
 `resolveInsideRoot` (`paths.ts`) rejects absolute paths, backslashes, NUL
