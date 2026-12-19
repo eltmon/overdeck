@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6712",
   "created": "2026-12-19T00:11:41.668Z",
-  "updated": "2026-12-19T02:09:58.595Z",
+  "updated": "2026-12-19T02:10:00.215Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -45,7 +45,9 @@
       "claimedAt": "2026-12-19T02:09:58.594Z"
     },
     "boxes": {
-      "status": "pending"
+      "status": "pending",
+      "claimedBy": "agent-pan-6712",
+      "claimedAt": "2026-12-19T02:10:00.215Z"
     },
     "generate": {
       "status": "pending"
