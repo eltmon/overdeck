@@ -35,10 +35,19 @@
  * show a named approver, passing checks and mergeability. The ready set reads
  * those same MRs every tick, so the pre-filter adds almost no GitLab
  * requests, and the gate is asked only for MRs it would approve.
+ *
+ * #6817: a GitHub member repo usually has no branch protection, so its PR
+ * row reports no review decision and a self-authored PR's verdict is a marker
+ * comment. An undecided member row that is green and mergeable is judged by
+ * the PR's own facts, through the ready set's per-head cache
+ * (`readMemberPrFacts`), before the gate is asked. The derived state needs an
+ * answer for every open member PR's head, so a row never asked about held the
+ * whole issue at `in-review`.
  */
 import { resolve } from 'node:path';
 import type { PrFacts } from '../../../lib/cloister/pr-facts.js';
 import type { GlabMrRow } from '../../../lib/overdeck/gitlab-mr-listing.js';
+import type { MemberPrRow } from '../../../lib/overdeck/ready-set.js';
 import type { LoadedPr } from './derived-issue-state.js';
 
 /** One open PR/MR the refresher may ask the gate about. */
@@ -56,6 +65,8 @@ export interface ApprovalAtHeadRefreshDeps {
   listOpenPullRequests?: (projectPath: string) => Promise<ReadonlyArray<RefreshRow>>;
   /** One GitLab MR's facts at its head, cached; `readCachedGitLabMrFacts` by default. */
   gitlabMrFacts?: (repoPath: string, issueId: string, row: GlabMrRow) => Promise<PrFacts>;
+  /** #6817: one GitHub member PR's facts at its head, cached; `readMemberPrFacts` by default. */
+  githubMemberFacts?: (repoPath: string, issueId: string, row: MemberPrRow) => Promise<PrFacts>;
   needsRefresh?: (issueId: string, headSha: string | null | undefined) => boolean;
   /** The one merge gate; it records the answer the board reads. */
   evaluateGate?: (issueId: string) => Promise<unknown>;
@@ -76,6 +87,29 @@ export function resetApprovalAtHeadRefresh(): void {
 /** A GitHub PR the forge reports approved, green and mergeable. */
 function isGitHubCandidate(pr: LoadedPr): boolean {
   return pr.reviewState === 'approved' && pr.checks === 'green' && pr.mergeable === true;
+}
+
+/**
+ * #6817: a GitHub member PR the gate would approve. The listing rules a row
+ * out, and rules it in on a forge decision. With no decision the PR's own
+ * facts decide, by the ready set's rule (`githubRowReady`), so a trusted
+ * marker or a standing review at the head counts.
+ */
+async function isGitHubMemberCandidate(
+  issueId: string,
+  pr: LoadedPr,
+  repoPath: string,
+  readFacts: NonNullable<ApprovalAtHeadRefreshDeps['githubMemberFacts']>,
+): Promise<boolean> {
+  if (isGitHubCandidate(pr)) return true;
+  if (pr.reviewState === 'changes-requested' || pr.checks !== 'green' || pr.mergeable !== true) return false;
+  const facts = await readFacts(repoPath, issueId, {
+    number: pr.number, url: pr.url, headSha: pr.headSha ?? null, branch: pr.headRef ?? '',
+  });
+  if (facts.error) throw new Error(facts.error);
+  return facts.headSha?.toLowerCase() === pr.headSha?.toLowerCase()
+    && facts.open && !facts.draft && facts.approved && !facts.changesRequested
+    && facts.checks === 'green' && facts.mergeable === true;
 }
 
 /** #5792: a GitLab MR whose own facts show the gate would approve it. */
@@ -102,6 +136,9 @@ export async function runApprovalAtHeadRefreshTick(deps: ApprovalAtHeadRefreshDe
   const gitlabMrFacts = deps.gitlabMrFacts
     ?? (async (repoPath: string, issueId: string, row: GlabMrRow) =>
       (await import('../../../lib/overdeck/gitlab-mr-facts-cache.js')).readCachedGitLabMrFacts(repoPath, issueId, row));
+  const githubMemberFacts = deps.githubMemberFacts
+    ?? (async (repoPath: string, issueId: string, row: MemberPrRow) =>
+      (await import('../../../lib/overdeck/ready-set.js')).readMemberPrFacts({ repoPath, forge: 'github' }, issueId, row));
   const { checksPass } = await import('../../../lib/cloister/member-ci.js');
   const needsRefresh = deps.needsRefresh ?? approvalAtHeadNeedsRefresh;
   const evaluateGate = deps.evaluateGate
@@ -132,23 +169,25 @@ export async function runApprovalAtHeadRefreshTick(deps: ApprovalAtHeadRefreshDe
       if (askedThisTick.has(key)) continue;
       const attemptKey = `${key}|${pr.headSha.toLowerCase()}`;
       if (lastAttempt.has(attemptKey)) continue;
+      // PAN-5794: the one-PR gate finds an issue's PR through the project's single
+      // GitHub repo, never a member repo, so a polyrepo GitHub row is judged by its own URL.
+      const member = !row.glabRow && row.repo && row.repo.repoPath !== projectPath && pr.url
+        ? { repoPath: row.repo.repoPath, url: pr.url }
+        : null;
       let candidate: boolean;
       try {
         candidate = row.glabRow && row.repo
           ? await isGitLabCandidate({ ...row, glabRow: row.glabRow, repo: row.repo }, gitlabMrFacts, checksPass)
-          : isGitHubCandidate(pr);
+          : member ? await isGitHubMemberCandidate(key, pr, member.repoPath, githubMemberFacts) : isGitHubCandidate(pr);
       } catch (err) {
-        log(`[approval-refresh] MR facts for ${key} failed: ${err instanceof Error ? err.message : String(err)}`);
+        log(`[approval-refresh] PR facts for ${key} failed: ${err instanceof Error ? err.message : String(err)}`);
         continue;
       }
       if (!candidate) continue;
       askedThisTick.add(key);
       lastAttempt.set(attemptKey, { at: now() });
       try {
-        // PAN-5794: the one-PR gate finds an issue's PR through the project's single
-        // GitHub repo, never a member repo, so a polyrepo GitHub row is judged by its own URL.
-        const memberUrl = !row.glabRow && row.repo && row.repo.repoPath !== projectPath && pr.url ? pr.url : null;
-        if (memberUrl) await evaluateMemberGate(key, memberUrl);
+        if (member) await evaluateMemberGate(key, member.url);
         else await evaluateGate(key);
         refreshed.push(key);
       } catch (err) {

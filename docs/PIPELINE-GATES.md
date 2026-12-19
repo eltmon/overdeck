@@ -2395,7 +2395,10 @@ polyrepo GitHub member row is judged at its own PR URL by
 `evaluateMemberPrApprovalAtHead` instead of the one-PR gate, which finds an
 issue's PR only through the project's single GitHub repo; approval answers
 are kept per PR (PAN-5794), so an issue's member PRs do not evict each
-other's answer. A GitLab MR's list row carries no `approved`
+other's answer. A member row with no forge decision (no branch protection)
+that is green and mergeable is judged by the PR's own facts, through the
+ready set's per-head cache (`readMemberPrFacts`), and the gate is asked when
+a trusted marker or standing review approves the head (#6817). A GitLab MR's list row carries no `approved`
 and no `head_pipeline`, so it can never look approved and green (#5792). A
 GitLab MR is a refresh candidate instead when it is open, not a draft, free
 of conflicts, and its own facts (`glab mr view` plus approvals, from the
