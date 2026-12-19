@@ -885,7 +885,9 @@ app.on("ready", () => {
         await FSP.mkdir(path, { recursive: true });
       },
       run: (command, args) =>
-        new Promise((resolve, reject) => execFile(command, [...args], (err, stdout) => (err ? reject(err) : resolve(String(stdout))))),
+        new Promise((resolve, reject) =>
+          execFile(command, [...args], { timeout: 30_000 }, (err, stdout) => (err ? reject(err) : resolve(String(stdout)))),
+        ),
       log: (message) => console.warn(message),
     },
   );
