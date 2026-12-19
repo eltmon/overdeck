@@ -300,14 +300,23 @@ async function createWorkspaceHoldingReservation(
   markWorkspaceSetupIncomplete(workspacePath);
 
   if (workspaceConfig.type === 'polyrepo' && workspaceConfig.repos) {
+    // PAN-6735: the wrapper is a repository before any launch, so the sandbox write-denies its git
+    // dir. Without it an isolated agent could create the wrapper's .git, which host git then reads,
+    // so a failure is fatal; the setup-incomplete marker stays and a retry resumes (PAN-4171).
+    try {
+      const initMessage = await initPolyrepoWorkspaceGitAsync(workspacePath);
+      if (initMessage) result.steps.push(initMessage);
+    } catch (initErr: any) {
+      result.errors.push(`Could not initialise the polyrepo workspace git repository: ${initErr.message}`);
+      result.success = false;
+      progress('Creating git worktree', 'Polyrepo workspace git init failed', 'error');
+      return result;
+    }
     // PAN-2386: polyrepo scaffold workspaces are separate git repos that check out
     // sub-repos as sibling directories. Without a workspace-level .gitignore, those
     // sub-repo directories show as untracked and block agent auto-start. Write a
     // scaffold .gitignore before any git status checks.
     try {
-      // PAN-6735: the wrapper is a repository before any launch, so the sandbox write-denies its .git.
-      const initMessage = await initPolyrepoWorkspaceGitAsync(workspacePath);
-      if (initMessage) result.steps.push(initMessage);
       const { added, removed } = ensurePolyrepoWorkspaceGitignore(workspacePath, workspaceConfig.repos);
       if (added.length > 0 || removed.length > 0) {
         result.steps.push(`Updated .gitignore for polyrepo workspace (${added.length} added, ${removed.length} removed)`);
