@@ -69,7 +69,14 @@ describe('scanPendingInputs merges carried asks (PAN-6682)', () => {
     const first = await scanPendingInputs(file)
     expect(first.askUserQuestions.map((q) => q.toolId)).toEqual(['t1'])
 
-    const content2 = content + line(humanTurn('okay, Option A'))
+    // AC 20 (review gap): a warm rescan — more non-operator padding, still no
+    // operator turn — must show it pending too, not just the cold first scan.
+    const contentWarm = content + line({ type: 'attachment', pad: 'more padding, still no operator turn' })
+    writeFileSync(file, contentWarm, 'utf8')
+    const warm = await scanPendingInputs(file)
+    expect(warm.askUserQuestions.map((q) => q.toolId)).toEqual(['t1'])
+
+    const content2 = contentWarm + line(humanTurn('okay, Option A'))
     writeFileSync(file, content2, 'utf8')
     const second = await scanPendingInputs(file)
     expect(second.askUserQuestions).toEqual([])

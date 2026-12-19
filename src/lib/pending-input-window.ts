@@ -35,10 +35,11 @@ export async function readPendingInputWindow(
   const handle = await open(path, 'r')
   try {
     const buf = Buffer.alloc(length)
-    await handle.read(buf, 0, length, raw - 1)
-    const idx = buf.indexOf(0x0a)
+    const { bytesRead } = await handle.read(buf, 0, length, raw - 1)
+    const read = buf.subarray(0, bytesRead)
+    const idx = read.indexOf(0x0a)
     if (idx === -1) return { text: '', start: size }
-    return { text: buf.subarray(idx + 1).toString('utf8'), start: raw - 1 + idx + 1 }
+    return { text: read.subarray(idx + 1).toString('utf8'), start: raw - 1 + idx + 1 }
   } finally {
     await handle.close()
   }
@@ -230,8 +231,13 @@ export async function carriedAsksBefore(
   const coldCarryBytes = options?.coldCarryBytes ?? PENDING_INPUT_COLD_CARRY_BYTES
   const chunkBytes = options?.chunkBytes ?? COLD_CARRY_CHUNK_BYTES
 
+  // PAN-6682 review: a memo offset older than the cold-carry horizon would
+  // make a "warm" continuation read more than a cold scan does (the gap back
+  // to a stale offset, instead of just coldCarryBytes); pruneBeforeThreshold
+  // discards anything that old anyway, so treat it as cold instead.
   const memoHit = carryMemo.get(path)
-  const warm = !!memoHit && memoHit.ino === ino && memoHit.offset <= windowStart
+  const warm = !!memoHit && memoHit.ino === ino
+    && memoHit.offset <= windowStart && memoHit.offset >= windowStart - coldCarryBytes
 
   const handle = await open(path, 'r')
   try {

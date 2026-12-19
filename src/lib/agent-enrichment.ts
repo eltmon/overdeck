@@ -49,7 +49,8 @@ const execFileAsync = promisify(execFile)
  */
 export interface TurnEndAssessment { kind: string; confidence: number; needsAnswer: boolean; model: string }
 
-export type { QuestionOption, Question, PendingQuestion } from './ask-user-question-signals.js'
+import type { QuestionOption, Question, PendingQuestion } from './ask-user-question-signals.js'
+export type { QuestionOption, Question, PendingQuestion }
 
 /**
  * PAN-1520 — every "agent is blocked waiting on operator" surface we detect.
