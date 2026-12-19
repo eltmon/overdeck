@@ -258,3 +258,19 @@ test('the issue sheet opens its workspace timelapse and Back returns to the shee
     await context.close();
   }
 });
+
+test('a direct /m/timelapse deep link loads the shell and the timelapse', async ({ browser }) => {
+  const context = await phoneContext(browser);
+  try {
+    const page = await context.newPage();
+    await installFixtures(page);
+    await page.goto(`${dashboard.baseUrl}/m/timelapse?project=demo`, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByTestId('mobile-timelapse-host').locator('canvas.tl-canvas')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('heading', { name: 'demo' })).toBeVisible();
+    await page.getByRole('button', { name: 'Back' }).tap();
+    await expect(page).toHaveURL(/\/m\/timelapse$/);
+    await expect(page.getByRole('navigation', { name: 'Phone sections' })).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
