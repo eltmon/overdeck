@@ -84,3 +84,114 @@ describe('StandaloneDiffPopoutRoute Markdown preview (PAN-5338)', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Title' })).toBeInTheDocument();
   });
 });
+
+describe('StandaloneDiffPopoutRoute bad diff source (PAN-6704)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    window.history.pushState({}, '', '/popout/diff?diff=1&prefix=%2Fapi%2Fconversations%2Fconv-x%2Fdiffs');
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    window.history.pushState({}, '', '/');
+  });
+
+  function countPrefixFetches(fetchMock: ReturnType<typeof vi.fn>): number {
+    return fetchMock.mock.calls.filter(([input]) => {
+      const url = new URL(String(input), 'http://localhost');
+      return url.pathname === '/api/conversations/conv-x/diffs';
+    }).length;
+  }
+
+  it('stops polling and shows the server reason on a 404', async () => {
+    const fetchMock = vi.fn(async () => ({
+      ok: false,
+      status: 404,
+      json: async () => ({ error: 'Conversation not found' }),
+    }) as unknown as Response);
+    globalThis.fetch = fetchMock;
+
+    renderRoute();
+
+    expect(await screen.findByText("Couldn't load this diff: Conversation not found (HTTP 404)")).toBeInTheDocument();
+    expect(screen.queryByText(/retrying/)).not.toBeInTheDocument();
+
+    await vi.advanceTimersByTimeAsync(15_000);
+
+    expect(countPrefixFetches(fetchMock)).toBe(1);
+  });
+
+  it('keeps polling and shows the retrying message on a 500', async () => {
+    const fetchMock = vi.fn(async () => ({
+      ok: false,
+      status: 500,
+      json: async () => ({ error: 'boom' }),
+    }) as unknown as Response);
+    globalThis.fetch = fetchMock;
+
+    renderRoute();
+
+    expect(await screen.findByText('Failed to load this diff — retrying…')).toBeInTheDocument();
+
+    await vi.advanceTimersByTimeAsync(5_100);
+
+    expect(countPrefixFetches(fetchMock)).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe('StandaloneDiffPopoutRoute compare mode (PAN-6704)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    window.history.pushState({}, '', '/');
+  });
+
+  function compareRequests(fetchMock: ReturnType<typeof vi.fn>): URL[] {
+    return fetchMock.mock.calls
+      .map(([input]) => new URL(String(input), 'http://localhost'))
+      .filter((url) => url.pathname === '/api/diffs/compare');
+  }
+
+  it('shows the prefix error as a status notice and still requests the compare diff', async () => {
+    window.history.pushState(
+      {},
+      '',
+      '/popout/diff?diff=1&prefix=%2Fapi%2Fconversations%2Fconv-x%2Fdiffs&diffTurnId=compare&diffBase=main&diffHead=feature&repo=%2Frepo',
+    );
+    const fetchMock = vi.fn(async (input: string | URL) => {
+      const url = new URL(String(input), 'http://localhost');
+      if (url.pathname === '/api/conversations/conv-x/diffs') {
+        return { ok: false, status: 404, json: async () => ({ error: 'Conversation not found' }) } as unknown as Response;
+      }
+      return { ok: true, json: async () => ({ files: [{ path: 'docs/a.md', kind: 'M' }] }) } as unknown as Response;
+    });
+    globalThis.fetch = fetchMock;
+
+    renderRoute();
+
+    expect(
+      await screen.findByText('Turn list unavailable: Conversation not found (HTTP 404)'),
+    ).toBeInTheDocument();
+
+    const requests = compareRequests(fetchMock);
+    expect(requests.length).toBeGreaterThan(0);
+    expect(requests[0]!.searchParams.get('base')).toBe('main');
+    expect(requests[0]!.searchParams.get('head')).toBe('feature');
+  });
+
+  it('renders without a prefix and still requests the compare diff', async () => {
+    window.history.pushState(
+      {},
+      '',
+      '/popout/diff?diff=1&diffTurnId=compare&diffBase=main&diffHead=feature&repo=%2Frepo',
+    );
+    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ files: [{ path: 'docs/a.md', kind: 'M' }] }) }) as unknown as Response);
+    globalThis.fetch = fetchMock;
+
+    renderRoute();
+
+    expect(await screen.findByText('Turn list unavailable: no conversation diff source.')).toBeInTheDocument();
+    expect(screen.queryByText('Missing diff source.')).not.toBeInTheDocument();
+    expect(compareRequests(fetchMock).length).toBeGreaterThan(0);
+  });
+});

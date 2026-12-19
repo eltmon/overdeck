@@ -651,7 +651,7 @@ function ComposerFooterInput({
       )}
       {!agentId && scheduleSupported && <LimitResetNotice limit={usageLimit} disabled={isDisabled} onSchedule={() => void handleSubmit(undefined, undefined, true)} />}
       {/* Single unified container — T3Chat style */}
-      <div className={styles.composerBox} onDrop={handleDrop} onDragOver={handleDragOver}>
+      <div className={styles.composerBox} data-testid="conversation-composer-card" onDrop={handleDrop} onDragOver={handleDragOver}>
         <CitationChips conversationName={conversation.name} />
         <ContextChips conversationName={conversation.name} />
         <ComposerAttachmentStrip

@@ -312,6 +312,37 @@ the composer through `components/home/homeComposerSeed.ts` (a zustand store with
 a nonce; the one consumer in `HomeComposer` writes the text into the editor and
 focuses it).
 
+**Conversation composer toolbar** (PAN-6714): `ComposerToolbar.tsx` wraps its
+row in `.composerToolbarContainer`, the size container named
+`conversation-composer` (`container: conversation-composer / inline-size`).
+The container sits on this wrapper and not on `ComposerFooter`'s card
+(`.composerBox`, which only carries `data-testid="conversation-composer-card"`):
+a size container is the containing block for `position: fixed` descendants,
+and the editor's `/`, `$` and `@` menus (`TriggerMenu`, positioned from
+viewport coordinates) render inside the card and must stay unaffected
+(NFR-5). The model, Thinking, Send and readout controls each sit in a slot
+div (`composerModelSlot`, `composerEffortSlot`, `composerSendSlot`,
+`composerReadoutSlot`); a `composerToolbarEnd` group (`margin-left: auto`)
+replaced the old spacer so Send stays pinned right when the row wraps
+(`flex-wrap` on `.composerToolbar`, the safety wrap of last resort). Three
+container-query tiers, by toolbar container width: below 720px
+`LimitsReadout`'s `[data-limits-readout-text]` hides (its title/aria-label
+still name every value) and `ModelPicker`'s `collapsible` prop shows the
+short name (`lib/model-names.ts` `shortModelLabel`); below 600px
+`EffortPicker` and `SendModeMenu`'s `collapsible` prop swaps in their
+icon-plus-value `pickerLabelCompact` span; below 480px the Thinking and Send
+slots hide and `ComposerOverflowMenu` (a small `…` button plus a
+non-portaled panel) holds a second, non-collapsible `EffortPicker` and
+`SendModeMenu`, titled from `composerControlLabels.ts`'s `effortButtonLabel`
+and `sendModeButtonLabel`. The panel closes on `Escape` or an outside
+pointerdown, except when the pointerdown lands inside a portaled picker
+dropdown (`.pickerDropdown`, appended to `document.body`): closing on that
+would unmount the picker before its own click handler runs.
+`tests/pan-6714-composer-toolbar-width.spec.ts` proves a 560px card keeps
+every value visible, sweeps 760 down to 360px, and checks the overflow menu,
+long values, a long catalog model name and the NFR-5 trigger-menu
+regression.
+
 **Home sheet** (PAN-6033): Simple and Advanced Home are one sheet with the same
 order — heading and status line, composer, Get set up while a required check
 fails or no coding agent is installed (`useGetSetUpReport().showCard`, PAN-6202),
@@ -766,6 +797,11 @@ door that does not exist; a real record read door would be a separate change.
     instead of one pair per turn, and caches its result for 30 seconds keyed by the
     transcript's size and mtime (repo `HEAD` is not part of the key, since `git diff
     <base> -- <paths>` compares against the working tree either way).
+  - The diffs and changes routes' `:name` accepts the conversation's name, its numeric
+    row id, or its session id `conv-<name>` (the value of `$OVERDECK_CONVERSATION`): an
+    exact name match wins, and only then does a `conv-<name>` id resolve by the name
+    without `conv-` — the same two spellings the isolated-agent fence authorizes
+    (PAN-6704).
   - `/diffs/vs-main` (conversations and agents) diffs the repository three-dot
     (`<base>...HEAD`, committed changes only) against the project's configured default
     branch (`workspace.repos[].default_branch`, then `workspace.default_branch`, then
@@ -1499,7 +1535,12 @@ The helpers live in `src/lib/diffs/diff-output.ts` (`DiffOptions`,
 `diffHead` and `diffMode` (plus the usual `diffFilePath`). `DiffPanel` shows the
 "Compare…" chip only when it gets a `repoPath` prop: `ConversationPanel` passes
 the conversation cwd, and the `/popout/diff` route passes its `repo` param. The
-panel's pop-out button carries `repo` and the compare keys.
+panel's pop-out button carries `repo` and the compare keys. `/popout/diff`
+renders compare mode at once, without waiting for or requiring `prefix`, and
+shows a one-line "Turn list unavailable" notice when the summaries source
+failed or is missing; outside compare mode a 4xx from `prefix` shows the
+server's `error` text and stops the 5 s poll, while a 5xx or network error
+keeps polling (PAN-6704).
 
 ## Supervisor deployment (PAN-5729)
 
