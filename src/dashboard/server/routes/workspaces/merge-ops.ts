@@ -213,7 +213,31 @@ function dequeueNextMerge(projectKey: string, completedIssueId?: string): void {
   );
 }
 
+/** PAN-5917: issues with a `triggerMerge` call running, claimed before its first await. */
+const mergesInFlight = new Set<string>();
+
+/**
+ * PAN-5917: one merge per issue at a time. The queue walk, the Merge button and
+ * the auto-merge executor can overlap on an issue while its readiness is still
+ * being read, before any of them claims the project's merge slot. A second call
+ * runs nothing and gets the answer a merge already under way gives.
+ */
 export async function triggerMerge(issueId: string, request: TriggerMergeRequest = { kind: 'normal' }): Promise<TriggerMergeResult> {
+  const key = issueId.toUpperCase();
+  if (mergesInFlight.has(key)) {
+    return request.kind === 'strike'
+      ? { success: true, statusCode: 200, message: 'Strike merge already in progress', outcome: 'merging' }
+      : { success: false, statusCode: 400, error: 'Merge already in progress', outcome: 'merging', deferred: true };
+  }
+  mergesInFlight.add(key);
+  try {
+    return await runMerge(issueId, request);
+  } finally {
+    mergesInFlight.delete(key);
+  }
+}
+
+async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<TriggerMergeResult> {
   // FR-9: readiness is the forge's answer — approvals, green checks, and
   // mergeability — read fresh on every attempt. Nothing is remembered between
   // attempts except the progress of a run that is currently executing.

@@ -40,7 +40,7 @@ const {
   mergeTargetRefusal,
 } = await import('../merge-strike.js');
 const { readPipelineJournal } = await import('../../../../../lib/cloister/pipeline-journal.js');
-const { evaluateMergeReadiness } = await import('../../../../../lib/cloister/pr-facts.js');
+const { emptyPrFacts, evaluateMergeReadiness } = await import('../../../../../lib/cloister/pr-facts.js');
 type MergeQueueAdvanceDeps = Parameters<typeof advanceMergeQueue>[0];
 type MergeGateVerdict = Awaited<ReturnType<MergeQueueAdvanceDeps['checkMergeGate']>>;
 
@@ -206,7 +206,8 @@ describe('advanceMergeQueue', () => {
       'pan',
     );
 
-    expect(dequeue).toHaveBeenCalledTimes(2);
+    // The head, the check that it is still the head, and the drop.
+    expect(dequeue).toHaveBeenCalledTimes(3);
   });
 });
 
@@ -278,6 +279,56 @@ describe('advanceMergeQueue: CI still running on the head (PAN-5876)', () => {
     // The walk goes on to the next entry.
     expect(triggered).toEqual([['MIN-1300', undefined]]);
     expect(queue).toEqual(['MIN-1300']);
+  });
+
+  // PAN-5915: one failed forge read says nothing about the CI it could not see.
+  const lookupError = 'GitLab MR lookup failed: 429 Too Many Requests';
+  const failedFacts = emptyPrFacts('MIN-1201', lookupError);
+  const failedRead: MergeGateVerdict = { ...evaluateMergeReadiness(failedFacts), facts: failedFacts };
+
+  it.each([
+    { name: 'a lookup error', read: failedRead },
+    { name: 'no facts at all', read: { ready: false, reason: 'gate unavailable' } as MergeGateVerdict },
+  ])('keeps waiting through a failed forge read ($name), then starts the merge on green', async ({ read }) => {
+    const { deps, queue, triggered, drops } = pendingHarness([pending, read, green]);
+
+    const walk = advanceMergeQueue(deps, 'min');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(triggered).toEqual([]);
+    expect(drops).toEqual([]);
+
+    await vi.advanceTimersByTimeAsync(10_000);
+    await walk;
+
+    expect(triggered).toEqual([['MIN-1201', undefined]]);
+    expect(drops).toEqual([]);
+    expect(queue).toEqual(['MIN-1201', 'MIN-1300']);
+  });
+
+  it('drops with the last real reason and the read error when the forge stays unreadable until the deadline', async () => {
+    const { deps, drops } = pendingHarness([pending, failedRead]);
+
+    const walk = advanceMergeQueue(deps, 'min');
+    await vi.advanceTimersByTimeAsync(15 * 60 * 1000 - 10_000);
+    expect(drops).toEqual([]);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await walk;
+
+    expect(drops).toEqual([[
+      'MIN-1201',
+      `Cannot merge: after 15 minutes, CI checks still pending on PR HEAD ${head} (the last forge read failed: ${lookupError})`,
+      false,
+    ]]);
+  });
+
+  it('forgets a failed read once a later read succeeds', async () => {
+    const { deps, drops } = pendingHarness([pending, failedRead, pending]);
+
+    const walk = advanceMergeQueue(deps, 'min');
+    await vi.advanceTimersByTimeAsync(15 * 60 * 1000);
+    await walk;
+
+    expect(drops).toEqual([['MIN-1201', `Cannot merge: after 15 minutes, CI checks still pending on PR HEAD ${head}`, false]]);
   });
 
   it('neither starts nor drops an entry that left the queue while it waited', async () => {
@@ -355,6 +406,91 @@ describe('advanceMergeQueue: CI still running on the head (PAN-5876)', () => {
     await vi.advanceTimersByTimeAsync(10_000);
     await walk;
     expect(triggered).toEqual([['MIN-1201', undefined]]);
+  });
+});
+
+/**
+ * PAN-5916: one walk per project. The walk claims the project before its first
+ * await, so a second advance cannot start its own walk beside it.
+ */
+describe('advanceMergeQueue: overlapping advances of one project (PAN-5916)', () => {
+  const pending: MergeGateVerdict = {
+    ...evaluateMergeReadiness({ exists: true, approved: true, checks: 'pending', headSha: 'abc1234' } as Parameters<typeof evaluateMergeReadiness>[0]),
+    facts: { headBranch: null, checks: 'pending' },
+  };
+  const red: MergeGateVerdict = { ready: false, reason: 'CI checks failing', facts: { headBranch: null, checks: 'red' } };
+
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('walks once, and after its first wait a later advance still only removes its completed entry', async () => {
+    const { deps, queue, triggered } = harness(['PAN-1', 'PAN-2', 'PAN-3'], { 'PAN-1': 'in-review', 'PAN-2': 'in-review', 'PAN-3': 'ready' });
+    const verdicts: Record<string, MergeGateVerdict[]> = { 'PAN-1': [pending, red], 'PAN-2': [pending, pending, { ready: true }] };
+    const reads: string[] = [];
+    const drops: string[] = [];
+    const walkDeps: MergeQueueAdvanceDeps = {
+      ...deps,
+      checkMergeGate: async (issueId) => {
+        reads.push(issueId);
+        return verdicts[issueId]?.shift() ?? { ready: true };
+      },
+      dropped: (issueId) => drops.push(issueId),
+    };
+
+    const walks = [advanceMergeQueue(walkDeps, 'pan'), advanceMergeQueue(walkDeps, 'pan')];
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reads).toEqual(['PAN-1']);
+
+    // The first wait ends on red: PAN-1 is dropped and the walk waits on PAN-2.
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(drops).toEqual(['PAN-1']);
+    expect(reads).toEqual(['PAN-1', 'PAN-1', 'PAN-2']);
+
+    await advanceMergeQueue(walkDeps, 'pan', 'PAN-3');
+    expect(queue).toEqual(['PAN-2']);
+    expect(reads).toHaveLength(3);
+
+    await vi.advanceTimersByTimeAsync(20_000);
+    await Promise.all(walks);
+    expect(triggered).toEqual([['PAN-2', undefined]]);
+  });
+
+  it('goes on to the next entry when the one it reads completes before the read answers', async () => {
+    const { deps, triggered } = harness(['PAN-1', 'PAN-2'], { 'PAN-1': 'ready', 'PAN-2': 'ready' });
+    let answer!: (verdict: MergeGateVerdict) => void;
+    const walk = advanceMergeQueue({
+      ...deps,
+      checkMergeGate: async (issueId) => issueId === 'PAN-1'
+        ? new Promise<MergeGateVerdict>((resolve) => { answer = resolve; })
+        : { ready: true },
+    }, 'pan');
+    await vi.advanceTimersByTimeAsync(0);
+
+    await advanceMergeQueue(deps, 'pan', 'PAN-1');
+    expect(triggered).toEqual([]);
+    answer({ ready: true });
+    await walk;
+
+    expect(triggered).toEqual([['PAN-2', undefined]]);
+  });
+
+  it('walks two projects at the same time', async () => {
+    const first = harness(['PAN-1'], { 'PAN-1': 'ready' });
+    const second = harness(['MIN-1'], { 'MIN-1': 'ready' });
+
+    await Promise.all([advanceMergeQueue(first.deps, 'pan'), advanceMergeQueue(second.deps, 'min')]);
+
+    expect(first.triggered).toEqual([['PAN-1', undefined]]);
+    expect(second.triggered).toEqual([['MIN-1', undefined]]);
+  });
+
+  it('releases the project when a walk throws, so the next advance walks', async () => {
+    const { deps, triggered } = harness(['PAN-1'], { 'PAN-1': 'ready' });
+
+    await expect(advanceMergeQueue({ ...deps, getDerivedState: async () => { throw new Error('read failed'); } }, 'pan')).rejects.toThrow('read failed');
+    await advanceMergeQueue(deps, 'pan');
+
+    expect(triggered).toEqual([['PAN-1', undefined]]);
   });
 });
 

@@ -2305,7 +2305,8 @@ conflicting) passes through the free checks (policy, Deft hold, latest row)
 and is then skipped with a reason naming the head it judged, for example
 "checks pending in the PR listing at 697a05f8". A journaled `review.verdict`
 APPROVED drops that repo's cached listing (`invalidatePullRequestListingOnApproval`
-in `issue-pr-refresh.ts`), so the next pass reads fresh checks.
+in `issue-pr-refresh.ts`), or every GitHub member repo's for a polyrepo project
+(PAN-6816), so the next pass reads fresh checks.
 Auto-merge eligibility applies the same rule. Nothing is stored; each input is
 read when the question is asked. The PR is merge-ready when, in order:
 

@@ -7,9 +7,10 @@
  * submit as a multi-step task that they sometimes drop partway.
  *
  * Conflict handling:
- *   - `.pan/*` files: auto-resolved with `--ours` (local workspace state wins
- *     since these are workspace-local artifacts, never shared in main).
- *   - Legacy `.planning/*` files are treated the same during transition.
+ *   - `.pan/*` and legacy `.planning/*` files: auto-resolved to the feature
+ *     commit's copy, so the branch's planning edits survive (PAN-6007).
+ *   - Project-level `.pan/` paths (`TARGET_OWNED_PAN_PATHS`), which are
+ *     committed on the target branch: auto-resolved to the target's copy.
  *   - Any other conflicts: abort rebase, surface error, agent resolves manually.
  *
  * PAN-5754: `pan done` runs outside the agent's sandbox, and the workspace's rebase state is
@@ -272,11 +273,16 @@ async function rebaseOneRepo(
   return { repoKey, outcome: alreadyRebased ? 'already-current' : 'rebased' };
 }
 
+/** Plan artifacts committed directly on the target branch (docs/XBRIEF.md, "Canonical plan state"). */
+const TARGET_OWNED_PAN_PATHS = ['.pan/orders/', '.pan/notes/', '.pan/backlog/', '.pan/flywheel/', '.pan/skill-overrides/', '.pan/parked.md'];
+
 /**
- * Auto-resolve rebase conflicts if they are limited to workspace-local
- * orchestration artifacts in `.pan/*` or legacy `.planning/*`.
- * Uses `--ours` (local wins) because these files should never collide with
- * upstream main in practice.
+ * Auto-resolve rebase conflicts if they are limited to planning artifacts in
+ * `.pan/*` or legacy `.planning/*`, one whole side per file (line merging would
+ * corrupt the JSON files).
+ *
+ * In a rebase git's sides are the reverse of a merge: `--ours` is the target
+ * branch and `--theirs` is the feature commit being replayed (PAN-6007).
  */
 async function tryResolvePlanningConflicts(
   repoPath: string,
@@ -291,10 +297,11 @@ async function tryResolvePlanningConflicts(
       env: gitEnv,
     });
 
-    const conflictFiles = stdout
+    const conflicts = stdout
       .split('\n')
       .filter(l => l.startsWith('UU ') || l.startsWith('AA ') || l.startsWith('DU ') || l.startsWith('UD '))
-      .map(l => l.substring(3).trim());
+      .map(l => ({ status: l.substring(0, 2), file: l.substring(3).trim() }));
+    const conflictFiles = conflicts.map(({ file }) => file);
 
     if (conflictFiles.length === 0) {
       return { resolved: false, remainingConflicts: [] };
@@ -310,8 +317,14 @@ async function tryResolvePlanningConflicts(
     const notOurs = await rebaseStateMismatch(repoPath, gitEnv, started);
     if (notOurs) return { resolved: false, remainingConflicts: [], refused: notOurs };
 
-    for (const file of conflictFiles) {
-      await execFileAsync('git', ['checkout', '--ours', '--', file], { cwd: repoPath, encoding: 'utf-8', timeout: 10000, env: gitEnv });
+    for (const { status, file } of conflicts) {
+      const keepTarget = TARGET_OWNED_PAN_PATHS.some((path) => file.startsWith(path));
+      // DU: the target deleted the file; UD: the feature commit did. A deleted side has no copy to check out.
+      if (status === (keepTarget ? 'DU' : 'UD')) {
+        await execFileAsync('git', ['rm', '--quiet', '--', file], { cwd: repoPath, encoding: 'utf-8', timeout: 10000, env: gitEnv });
+        continue;
+      }
+      await execFileAsync('git', ['checkout', keepTarget ? '--ours' : '--theirs', '--', file], { cwd: repoPath, encoding: 'utf-8', timeout: 10000, env: gitEnv });
       await execFileAsync('git', ['add', '--', file], { cwd: repoPath, encoding: 'utf-8', timeout: 10000, env: gitEnv });
     }
 
