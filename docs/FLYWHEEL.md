@@ -75,6 +75,8 @@ flywheel-tick: tick=3 pick=PAN-3964 phase=watch in-flight=PAN-3964,PAN-3920 need
 
 `formatTickMarker` and `parseTickMarker` live in `src/lib/flywheel/tick-marker.ts`. When a message contains more than one marker, the last one wins. User messages are ignored: the stop and report requests contain a marker template, and the skill's own example appears in a user turn when the slash command expands.
 
+The conversation timeline hides marker lines in assistant messages: `stripFlywheelTickLines` (`src/dashboard/frontend/src/lib/flywheelTickLine.ts`, PAN-6814) removes any line that starts with `flywheel-tick:` before the message reaches Markdown rendering. A message that has no other text renders `tick <n> · <phase>` instead of an empty body. The transcript itself keeps the line unchanged, since the status above is parsed from it.
+
 The marker is the only status the loop reports. There is no `POST /api/flywheel/status`.
 
 ## Watchdog
