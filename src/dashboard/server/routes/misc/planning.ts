@@ -369,6 +369,7 @@ Continue the PLANNING session. Do NOT implement anything.
             role: 'plan',
             workingDir: agentCwd,
             baseCommand: msgCmdWithArgs,
+            overdeckEnv: { agentId: sessionName, issueId, sessionType: 'plan' },
             extraEnvExports: [harnessLaunch.pathExport],
             appendSystemPromptFiles: await claudePlanningSystemPromptFiles(agentCwd),
             promptInline: `Please read the continuation prompt at ${continuationPromptPath} and continue the planning session.`,

@@ -432,8 +432,11 @@ per request — a stdio server serves one caller for its whole life.
 
 ## The `gh` shim's polling limits (PAN-6698)
 
-Every managed session, isolated or not, runs `gh` through a shim in its guard directory
+Every managed session on this machine, isolated or not, runs `gh` through a shim in its guard directory
 (`buildGhShimLines` in `src/lib/launcher-git-guard.ts`; the rules are in `src/lib/launcher-gh-shim-limits.ts`).
+A launcher gets the agent shims from its agent id, so `overdeckEnv` is required in `generateLauncherScript`: a caller
+passes `agentId`, or `noAgentShims` with the reason it has none (`src/lib/launcher-identity.ts`, PAN-6869). Remote (Fly)
+agents run without the shims, because the guard directory is a path on the spawning host.
 After the grant-label and destructive refusals, and before the ledger line, it refuses two kinds of polling with
 exit 1. A refused call never reaches GitHub and is not counted.
 

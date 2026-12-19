@@ -699,6 +699,7 @@ async function spawnRemoteAgentWithoutConsentClaim(
     const launcherContent = generateLauncherScript({
       role: 'work',
       spawnMode: 'remote',
+      overdeckEnv: { noAgentShims: 'the guard directory is a path on this host, not on the remote VM' },
       workingDir: '/workspace',
       changeDir: false,
       setRemotePath: true,

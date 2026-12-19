@@ -11,6 +11,7 @@ import { colorFgBgForTheme, getUiThemeSync } from './ui-theme.js';
 import { getOverdeckHome, packageRoot } from './paths.js';
 import { buildConversationShimLines, buildGitGuardLines, type GitGuardMode } from './launcher-git-guard.js';
 import { resolveCommitTrailerOptOut } from './projects/commit-trailers.js';
+import type { LauncherIdentity } from './launcher-identity.js';
 import { buildCodexCommand, type CodexNativeEndpointOption } from './launcher-codex-command.js';
 import { shellQuote } from './shell-quote.js';
 import { overdeckMcpArgs } from './mcp/overdeck-mcp-args.js';
@@ -201,7 +202,7 @@ export interface LauncherConfig extends CodexNativeEndpointOption {
   /** Provider env names `unsetProviderEnv` keeps: their values come from the pane's launch env. */
   preserveProviderEnv?: string[];
   cavemanExports?: string;
-  overdeckEnv?: { agentId?: string; issueId?: string; sessionType?: string };
+  overdeckEnv: LauncherIdentity; // PAN-6869: an agent id, or a stated reason for having no agent shims
   /**
    * Stable Overdeck-private state identity for launch/relaunch continuity.
    * Unlike overdeckEnv.agentId, this does not export workflow identity or

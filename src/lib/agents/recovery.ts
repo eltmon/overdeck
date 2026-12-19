@@ -839,6 +839,7 @@ export async function recoverAgent(
     changeDir: false,
     setTerminalEnv: true,
     providerExports: (await getProviderExportsForModel(state.model, recoveryHarness)).trimEnd(),
+    overdeckEnv: { agentId: normalizedId, issueId: state.issueId, sessionType: recoveryRole },
     extraEnvExports: [harnessLaunch.pathExport],
     baseCommand: await getRoleRuntimeBaseCommand(state.model, normalizedId, recoveryRole, recoveryHarness, undefined, relaunchEffort.effort),
     appendSystemPromptFiles: await claudeSystemPromptFiles(state.workspace, recoveryHarness),
