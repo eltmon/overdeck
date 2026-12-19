@@ -4,17 +4,17 @@
     "created": "2026-12-18T22:29:56Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6682: Needs-You drops a hook-denied AskUserQuestion once later non-operator turns push it out of the 512 KB transcript tail",
-    "updated": "2026-12-18T22:37:32.809Z"
+    "updated": "2026-12-18T23:09:48.150Z"
   },
   "plan": {
     "id": "pan-6682",
     "title": "Needs-You drops a hook-denied AskUserQuestion once later non-operator turns push it out of the 512 KB transcript tail",
-    "status": "proposed",
+    "status": "running",
     "uid": "0a9e8a04-a4d4-445c-bd97-1582fc2699d9",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-18T22:29:56Z",
-    "updated": "2026-12-18T22:37:32.809Z",
+    "updated": "2026-12-18T23:09:48.150Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6682",
@@ -584,5 +584,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
