@@ -5518,6 +5518,16 @@ the `FileViewer` host (images, PDF, audio, fonts, archives, large text); a text
 file a viewer can show (CSV, TSV, SVG) opens in Preview with an Edit tab that
 switches to Monaco, and the preview shows the live draft.
 
+**Layout containment (PAN-6718).** The deck pane (`.pane` in `Stage/stage.module.css`) is
+`overflow: auto`, and Monaco's `automaticLayout` keeps its DOM at the last measured pixel
+size until its ResizeObserver runs. The code pane's root is therefore `min-w-0
+overflow-clip`: no stale editor size can give the deck pane a scrollbar. Without it, a
+scrollbar's width rewraps the editor bar, Monaco relayouts, the scrollbar goes away, and
+the pane flickers forever at some widths. The Monaco wrapper is deliberately not clipped,
+so hovers on line 1 still paint over the editor bar.
+`tests/pan-6718-code-pane-flicker.spec.ts` sweeps two main-checkout panes 1 px at a time
+with real scrollbars (`--hide-scrollbars` dropped) to guard it.
+
 **Preview tabs.** Every caller opens files through `openCodePane(deck,
 { rootId, path, line?, column?, preview? })`. A single click on a file row in
 the tree passes `preview: true`: it reuses the root's one preview pane

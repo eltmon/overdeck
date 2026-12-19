@@ -353,8 +353,12 @@ function CodePaneForFile({
   // Compare shows the disk text only while the banner reports it.
   const diskDiff = diff === 'disk' && externalState.kind === 'changed' ? externalState.diskText : undefined
 
+  // PAN-6718: the deck pane (.pane) is overflow:auto. Monaco's automaticLayout leaves its DOM at the
+  // last measured pixel size for a frame, and the editor bar rewraps when a scrollbar takes width, so
+  // any overflow here toggles the deck pane's scrollbars forever. Clip at the root, never at the
+  // Monaco wrapper: Monaco hovers on line 1 paint above the wrapper, over the editor bar.
   return (
-    <div className="flex h-full min-h-0 flex-col" data-testid="code-pane" onKeyDown={onPaneKeyDown}>
+    <div className="flex h-full min-h-0 min-w-0 flex-col overflow-clip" data-testid="code-pane" onKeyDown={onPaneKeyDown}>
       <CodePaneHeader
         path={path}
         rootLabel={rootLabel}
