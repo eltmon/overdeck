@@ -9,7 +9,7 @@ import { readForgeApprovalAtHead, type GitHubReviewsAtHead, type PrFacts } from 
 import { readGitHubMemberReadyFacts } from '../../cloister/github-member-pr-facts.js';
 import type { IssuePullRequestData } from '../pull-requests.js';
 import type { ProjectConfig } from '../../projects.js';
-import { fetchRepoMergeRequests, type GlabMrRow } from '../derived-issue-state.js';
+import { fetchOpenMergeRequests, type GlabMrRow } from '../derived-issue-state.js';
 import type { GhPrRow } from '../pr-listing.js';
 import {
   _resetReadySetCacheForTests,
@@ -606,27 +606,24 @@ describe('mergedIssueIdsForProject', () => {
   });
 });
 
-describe('fetchRepoMergeRequests (the GitLab listing)', () => {
+describe('fetchOpenMergeRequests (the GitLab listing)', () => {
   const page = (n: number, start: number) => Array.from({ length: n }, (_, i) => mr(`feature/min-${start + i}`, start + i));
 
-  it('reads every open page, then the newest merged page', async () => {
+  it('reads every open page', async () => {
     const queries: string[] = [];
-    const rows = await fetchRepoMergeRequests(async (query) => {
+    const rows = await fetchOpenMergeRequests(async (query) => {
       queries.push(query);
-      if (query.startsWith('state=opened') && query.endsWith('page=1')) return page(100, 1);
-      if (query.startsWith('state=opened') && query.endsWith('page=2')) return page(3, 101);
-      return [mr('feature/min-900', 900, { state: 'merged', merged_at: '2026-11-14T10:00:00Z' })];
+      return query.endsWith('page=1') ? page(100, 1) : page(3, 101);
     });
     expect(queries).toEqual([
       'state=opened&per_page=100&page=1',
       'state=opened&per_page=100&page=2',
-      'state=merged&order_by=updated_at&per_page=100',
     ]);
-    expect(rows).toHaveLength(104);
+    expect(rows).toHaveLength(103);
   });
 
   it('fails the whole listing when any page fails', async () => {
-    await expect(fetchRepoMergeRequests(async (query) => {
+    await expect(fetchOpenMergeRequests(async (query) => {
       if (query.includes('page=2')) throw new Error('502');
       return page(100, 1);
     })).rejects.toThrow('502');

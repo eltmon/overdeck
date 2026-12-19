@@ -19,7 +19,8 @@
 import { NON_ESSENTIAL_GITHUB_CALLERS } from '@overdeck/contracts';
 import { createSettledTtlPromiseCache } from '../concurrency.js';
 import { isGitHubAppConfigured } from '../github-app.js';
-import { currentGitHubCaller } from '../github-quota/caller-context.js';
+import { currentGitHubCaller, withDefaultGitHubCaller } from '../github-quota/caller-context.js';
+import { isWaitingForGitLab } from '../gitlab-quota/gate.js';
 import { appCoversRepo } from '../github-app-installations.js';
 import { listOpenGitLabMergeRequests, type GitLabMergeRequestRow } from '../gitlab-merge-requests.js';
 import { bumpIssuePrTabCacheGeneration } from '../../dashboard/server/services/pr-tab-cache.js';
@@ -532,9 +533,11 @@ export async function getPrFacts(
   const cacheable = Object.keys(deps).length === 0 && !options.preferBranch;
   if (!cacheable) return readPrFacts(issueId, deps, options);
   const issue = issueId.toUpperCase();
-  const tier = NON_ESSENTIAL_GITHUB_CALLERS.has(currentGitHubCaller() ?? 'other') ? 'deferrable' : 'essential';
+  // PAN-5824: a read that waits out a GitLab rate limit is not shared with readers that must answer now.
+  const tier = isWaitingForGitLab() ? 'waiting'
+    : NON_ESSENTIAL_GITHUB_CALLERS.has(currentGitHubCaller() ?? 'other') ? 'deferrable' : 'essential';
   if (options.fresh) {
-    for (const t of ['essential', 'deferrable']) prFactsCache.invalidate(`${t}:${issue}`, { includeInFlight: true });
+    for (const t of ['waiting', 'essential', 'deferrable']) prFactsCache.invalidate(`${t}:${issue}`, { includeInFlight: true });
   }
   return prFactsCache(`${tier}:${issue}`, async () => {
     const facts = await readPrFacts(issueId, deps, options);
@@ -681,7 +684,7 @@ async function readPrFacts(issueId: string, deps: PrFactsDeps, options: PrFactsO
   const listGitLabMrs = deps.listGitLabMrs ?? listOpenGitLabMergeRequests;
   for (const repo of repos) {
     try {
-      const rows = await listGitLabMrs(repo.repoPath);
+      const rows = await withDefaultGitHubCaller('pr-facts', () => listGitLabMrs(repo.repoPath));
       const branch = repo.sourceBranch;
       const row = rows.find((candidate) => candidate.source_branch === branch);
       if (row?.iid) return withMemberCi(await readGitLabMrFacts(issueId, row, deps), repo);

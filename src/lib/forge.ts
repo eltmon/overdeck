@@ -1,4 +1,4 @@
-import { exec } from 'node:child_process';
+import { exec, type ExecOptionsWithStringEncoding } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -15,6 +15,7 @@ import {
 import { appCoversRepo } from './github-app-installations.js';
 import { retryTransientForgeOp } from './forge-transient.js';
 import { runGh } from './github-quota/run-gh.js';
+import { gitLabCall, GitLabRateLimitedError } from './gitlab-quota/gate.js';
 import { selectPullRequestForHead } from './github-pr-selection.js';
 import {
   cancelGitLabAutoMerge,
@@ -281,6 +282,11 @@ async function getExistingGitHubArtifact(
   };
 }
 
+/** PAN-5824: run one `glab` command line through the GitLab rate-limit gate. */
+function glabExec(command: string, options: ExecOptionsWithStringEncoding): Promise<{ stdout: string; stderr: string }> {
+  return gitLabCall({ op: command.split(' ').slice(1, 3).join(' ') }, () => execAsync(command, options));
+}
+
 async function getExistingGitLabArtifact(
   branchName: string,
   cwd?: string,
@@ -290,11 +296,12 @@ async function getExistingGitLabArtifact(
   // PAN-4263: a glab failure is not "no MR"; absence is an empty list.
   let stdout: string;
   try {
-    ({ stdout } = await execAsync(
+    ({ stdout } = await glabExec(
       `glab mr list --source-branch ${branchName}${buildRepositoryFlag(repository)} --output json`,
       { cwd, encoding: 'utf-8', timeout: FORGE_OBSERVATION_TIMEOUT_MS, ...(env ? { env } : {}) },
     ));
   } catch (err: any) {
+    if (err instanceof GitLabRateLimitedError) throw err;
     if (err?.killed) throw new Error(`glab mr list timed out after ${FORGE_OBSERVATION_TIMEOUT_MS}ms`);
     throw new Error(`glab mr list failed: ${String(err?.stderr ?? '').trim() || err?.message || String(err)}`);
   }
@@ -429,7 +436,7 @@ async function findMergedGitLabArtifact(
   const command = target
     ? `glab mr view ${target}${buildRepositoryFlag(input.repository)} --output json`
     : `glab mr list --source-branch ${input.sourceBranch}${buildRepositoryFlag(input.repository)} --all --output json`;
-  const { stdout } = await execAsync(command, {
+  const { stdout } = await glabExec(command, {
     cwd: input.cwd,
     encoding: 'utf-8',
     timeout: FORGE_OBSERVATION_TIMEOUT_MS,
@@ -659,7 +666,7 @@ const gitlabForgeAdapter: ForgeAdapter = {
     const bodyFlag = input.body ? ' --description "$PAN_MR_BODY"' : '';
     let stdout: string;
     try {
-      ({ stdout } = await execAsync(
+      ({ stdout } = await glabExec(
         `glab mr create --source-branch ${input.sourceBranch} --target-branch ${input.targetBranch} --title "$PAN_MR_TITLE"${bodyFlag}${buildRepositoryFlag(input.repository)}`,
         { cwd: input.cwd, encoding: 'utf-8', env: { ...(input.env ?? process.env), ...bodyEnv, PAN_MR_TITLE: input.title }, shell: '/bin/bash' }
       ));
@@ -707,7 +714,7 @@ const gitlabForgeAdapter: ForgeAdapter = {
     const target = buildGitLabReviewTarget(input);
     await withBodyFile(input.body, 'pan-gl-mr-comment', async (bodyFile) => {
       const bodyFlag = bodyFile ? ` --message-file "${bodyFile}"` : ` --message "${input.body.replace(/"/g, '\\"')}"`;
-      await execAsync(
+      await glabExec(
         `glab mr note ${target}${buildRepositoryFlag(input.repository)}${bodyFlag}`,
         { cwd: input.cwd, encoding: 'utf-8', ...(input.env ? { env: input.env } : {}) }
       );
@@ -716,7 +723,7 @@ const gitlabForgeAdapter: ForgeAdapter = {
 
   async approveReviewArtifact(input) {
     const target = buildGitLabReviewTarget(input);
-    await execAsync(
+    await glabExec(
       `glab mr approve ${target}${buildRepositoryFlag(input.repository)}`,
       { cwd: input.cwd, encoding: 'utf-8', ...(input.env ? { env: input.env } : {}) }
     );

@@ -18,6 +18,7 @@
  */
 import type { PrFacts } from '../cloister/pr-facts.js';
 import { createSettledTtlPromiseCache } from '../concurrency.js';
+import { withDefaultGitHubCaller } from '../github-quota/caller-context.js';
 import type { GitLabMergeRequestRow } from '../gitlab-merge-requests.js';
 
 /** The listing-row fields a facts read needs (`GlabMrRow` is one). */
@@ -37,7 +38,8 @@ export type GitLabMrFactsReader = (issueId: string, row: MrFactsRow) => Promise<
 
 export const defaultGitLabMrFactsReader: GitLabMrFactsReader = async (issueId, row) => {
   const { readGitLabMrFacts } = await import('../cloister/pr-facts.js');
-  return readGitLabMrFacts(issueId, { ...row, source_branch: row.source_branch ?? '' });
+  // PAN-5824: the boards and the ready set read here; the merge gate reads the MR itself.
+  return withDefaultGitHubCaller('pr-cache', () => readGitLabMrFacts(issueId, { ...row, source_branch: row.source_branch ?? '' }));
 };
 
 /** The MR's facts at the row's head, from the shared cache. */

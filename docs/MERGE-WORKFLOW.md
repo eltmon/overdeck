@@ -619,6 +619,9 @@ close are in [AGENT-ISOLATION.md](AGENT-ISOLATION.md#what-the-gh-shim-refuses-an
      --auto-merge=false --yes` and reads the MR back: only `merged` counts.
      An armed auto-merge found on the way is cancelled
      (`cancel_merge_when_pipeline_succeeds`) before the error is reported.
+     When GitLab refuses a call for its rate limit, the merge waits for the
+     limit to end and reads the MR again before it goes on (PAN-5824, "GitLab
+     rate limit" in [PIPELINE-GATES.md](PIPELINE-GATES.md)).
      A manual polyrepo merge waits, with the same bound, until every member can
      merge now before it merges any member; an automatic one that pushed no
      target merge checks once and defers when a member is still pending, so it

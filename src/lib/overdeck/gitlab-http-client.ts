@@ -27,6 +27,8 @@
  *   runs) and falls back. A transport failure (connecting, or reading the body)
  *   falls back and skips direct reads to that host for 60 s. Any other non-2xx throws `GitLab API <status> <text>`
  *   without the response body, so a token or body never reaches a log.
+ * - Every request goes through the rate-limit gate (PAN-5824): a 429, or an active
+ *   pause, throws `GitLabRateLimitedError` and never falls back to `glab`.
  */
 import { execFile } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
@@ -35,6 +37,8 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 
 import { parse } from 'yaml';
+
+import { gitLabCall, GitLabRateLimitedError, recordGitLabBudget, recordGitLabRefusal } from '../gitlab-quota/gate.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -229,12 +233,20 @@ async function requestDirect<T>(
 
   let res: Response;
   try {
-    res = await fetch(url, {
-      headers: { Authorization: `Bearer ${auth.token}`, Accept: 'application/json' },
-      redirect: 'manual',
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    const op = `GET ${url.pathname.replace(/^\/api\/v4\/projects\/[^/]+\//, '').replace(/\/\d+/g, '/:iid')}`;
+    res = await gitLabCall({ op, host: boundHost }, async () => {
+      const response = await fetch(url, {
+        headers: { Authorization: `Bearer ${auth.token}`, Accept: 'application/json' },
+        redirect: 'manual',
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+      if (response.status === 429) throw recordGitLabRefusal(boundHost, response.headers);
+      recordGitLabBudget(boundHost, response.headers);
+      return response;
     });
-  } catch {
+  } catch (error) {
+    // PAN-5824: asking again through glab would spend the same exhausted budget.
+    if (error instanceof GitLabRateLimitedError) throw error;
     transportBackoffUntil.set(boundHost, Date.now() + TRANSPORT_BACKOFF_MS);
     return { used: false };
   }

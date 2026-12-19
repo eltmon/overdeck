@@ -99,11 +99,16 @@ ready set, which it would treat as authoritative and use to invalidate the live
 batch. The queue route reports the project's error instead.
 
 The listing read is `readRepoMergeRequests` (`src/lib/overdeck/gitlab-mr-listing.ts`, re-exported from `derived-issue-state.ts`),
-cached for 30 seconds per repo path. It calls `glab api
+cached for 30 seconds per repo path. The open side is the one listing every
+reader shares (`src/lib/overdeck/gitlab-mr-rows.ts`, PAN-5824): the ready set,
+the derived state, the merge gate's PR facts, pipeline membership and agent GC.
+The newest 100 merged MRs are read again only when an MR leaves the open
+listing, and otherwise every five minutes. It calls `glab api
 projects/:fullpath/merge_requests`, never `projects/:id`: glab expands `:id`
 with an extra API request, and GitLab.com limits each user to a burst of 100
 requests a minute on the free plan, shared with every agent's `glab`. Over that
-limit glab exits with `glab: HTTP 429`. The first failure of a streak logs
+limit glab exits with `glab: HTTP 429`, and every GitLab call pauses (see
+"GitLab rate limit" in [PIPELINE-GATES.md](PIPELINE-GATES.md)). The first failure of a streak logs
 `[mr-listing] <repo>: GitLab MR listing failed: <glab's error>`, and the first
 success after it logs `[mr-listing] <repo>: GitLab MR listing read again`
 (PAN-5680). The derived state reads a polyrepo issue's MR from its member

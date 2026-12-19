@@ -29,6 +29,7 @@ import {
   mergeGitLabMrNow,
   type GitLabMrView,
 } from '../../../src/lib/forge-gitlab-merge.js';
+import { _resetGitLabGateForTests } from '../../../src/lib/gitlab-quota/gate.js';
 
 const HEAD = '386ef34631e5c136644b7ee54e1d178852f016df';
 const OLD = 'eea38c4657948869742cf0f38c68bde2c54b97c2';
@@ -248,5 +249,82 @@ describe('cancelGitLabAutoMerge (PAN-5826)', () => {
     });
 
     await expect(cancelGitLabAutoMerge(MR)).resolves.toBe('merged');
+  });
+});
+
+describe('mergeGitLabMrNow under GitLab\'s rate limit (PAN-5824)', () => {
+  const limited = () => Object.assign(new Error('Command failed: glab mr'), { stderr: 'glab: HTTP 429\n' });
+
+  /** Answer `glab mr view` from `views` in order (the last repeats); an Error is thrown. */
+  function forgeWith(views: Array<GitLabMrView | Error>, merges: Array<Error | null> = [null]) {
+    execMock.mockImplementation(async (command) => {
+      const queue = command.startsWith('glab mr view') ? views : command.startsWith('glab mr merge') ? merges : null;
+      if (!queue) throw new Error(`unexpected command: ${command}`);
+      const next = queue.length > 1 ? queue.shift()! : queue[0]!;
+      if (next instanceof Error) throw next;
+      return { stdout: next ? JSON.stringify(next) : '', stderr: '' };
+    });
+  }
+
+  beforeEach(async () => {
+    await _resetGitLabGateForTests();
+    vi.useFakeTimers();
+    execMock.mockReset();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('waits out a refused read, sending nothing meanwhile, then merges', async () => {
+    forgeWith([limited(), view(), view({ state: 'merged' })]);
+
+    const result = mergeGitLabMrNow(MR, { squash: true, pin: HEAD });
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(execMock).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    await expect(result).resolves.toBeUndefined();
+
+    expect(commands('glab mr merge')).toHaveLength(1);
+  });
+
+  it('never merges while GitLab keeps refusing the read, and fails at the limit', async () => {
+    forgeWith([limited()]);
+
+    const settled = expect(mergeGitLabMrNow(MR, { squash: true, pin: HEAD })).rejects.toThrow('GitLab rate limit (HTTP 429)');
+    await vi.advanceTimersByTimeAsync(GITLAB_MERGE_TIMEOUT_MS + 60_000);
+    await settled;
+
+    expect(commands('glab mr merge')).toEqual([]);
+  });
+
+  it('reads the MR again after a refused merge, and merges when it is still ready', async () => {
+    forgeWith([view(), view(), view({ state: 'merged' })], [limited(), null]);
+
+    const result = mergeGitLabMrNow(MR, { squash: true, pin: HEAD });
+    await vi.advanceTimersByTimeAsync(60_000);
+    await expect(result).resolves.toBeUndefined();
+
+    expect(commands('glab mr')).toHaveLength(5);
+    expect(commands('glab mr merge')).toHaveLength(2);
+  });
+
+  it('does not merge a head that moved while it waited', async () => {
+    forgeWith([view(), view({ state: 'closed', sha: OLD })], [limited()]);
+
+    const settled = expect(mergeGitLabMrNow(MR, { squash: true, pin: HEAD })).rejects.toThrow('is closed, not open');
+    await vi.advanceTimersByTimeAsync(60_000);
+    await settled;
+
+    expect(commands('glab mr merge')).toHaveLength(1);
+  });
+
+  it('reports a merge that landed as merged when the read-back is refused first', async () => {
+    forgeWith([view(), limited(), view({ state: 'merged' })]);
+
+    const result = mergeGitLabMrNow(MR, { squash: true, pin: HEAD });
+    await vi.advanceTimersByTimeAsync(60_000);
+    await expect(result).resolves.toBeUndefined();
+
+    expect(commands('glab mr merge')).toHaveLength(1);
   });
 });

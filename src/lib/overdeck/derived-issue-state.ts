@@ -109,7 +109,7 @@ export {
 } from './pr-listing.js';
 
 export {
-  fetchRepoMergeRequests,
+  fetchOpenMergeRequests,
   gitLabMrSources,
   type GlabMrListingApi,
   type GlabMrRow,

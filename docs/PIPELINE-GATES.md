@@ -3453,6 +3453,35 @@ is deleted, pruned or moved; the operator judges from the list.
 serves the current `DiskAlertSnapshot`, scoped `read:state`, so a paired
 phone's Needs-you can read it.
 
+## GitLab rate limit (PAN-5824)
+
+GitLab.com's free plan allows one user 100 API requests a minute. The
+dashboard, every `pan` command and every agent's `glab` share them. Each GitLab
+call Overdeck makes, direct or through `glab`, goes through `gitLabCall`
+(`src/lib/gitlab-quota/gate.ts`):
+
+- **A 429 pauses the host.** The pause lasts for `Retry-After`, else until
+  `RateLimit-Reset`, else 60 seconds (a `glab` exec never shows the headers),
+  and never longer than 10 minutes. Until it ends, calls to that host fail with
+  `GitLabRateLimitedError` and send nothing. Other processes read the pause
+  from `~/.overdeck/gitlab-quota/pause.json`. A direct 429 never falls back to
+  `glab`, which would spend the same budget.
+- **Merges and verdicts come first.** When a direct response reports less than
+  30 % of the budget left, background callers stop until it resets. The caller
+  names and the essential set are the GitHub quota's. An unnamed MR listing or
+  boards' facts read counts as the background caller `pr-cache`.
+- **Only the merge door and verdict recording wait.** Inside `waitForGitLab` an
+  essential call waits for the pause to end and tries again, for at most three
+  minutes in all (a merge that is under way: its own 15-minute limit). A pause
+  that ends later refuses with the reason. The automatic polyrepo merge's
+  single readiness check never waits; it reads `pending` and defers.
+- **A refused read is never an answer.** It is an error, not "no MR", and it is
+  not cached as a listing. After a refused `glab mr merge`, the MR is read
+  again and merges only if it is still ready at the pinned head.
+
+The dashboard log has one `[gitlab-calls]` line for each minute with calls,
+naming the requests by caller and operation.
+
 ## GitHub quota policy (PAN-4264)
 
 GitHub limits each identity to 5,000 points per hour per bucket (GraphQL and

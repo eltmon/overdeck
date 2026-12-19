@@ -25,6 +25,7 @@ import {
   type ForgeType,
 } from '../../../lib/forge.js';
 import { isTransientForgeError } from '../../../lib/forge-transient.js';
+import { waitForGitLab } from '../../../lib/gitlab-quota/gate.js';
 import { deferReviewVerdict } from '../../../lib/cloister/deferred-verdict.js';
 import { forgeApprovalAtHead, getPrFacts, resetPrFactsCache, type PrFacts } from '../../../lib/cloister/pr-facts.js';
 import { getAgentState } from '../../../lib/agents/agent-state-read.js';
@@ -325,9 +326,10 @@ export async function doneCommand(
   for (const target of targets) {
     let discovered: CreateReviewArtifactResult | null;
     try {
-      discovered = await Effect.runPromise(
+      // PAN-5824: wait out a GitLab rate limit before saving the verdict for later.
+      discovered = await waitForGitLab(() => Effect.runPromise(
         discoverArtifact(target.forge, { sourceBranch: target.sourceBranch, cwd: target.cwd, ...(target.env ? { env: target.env } : {}) }),
-      );
+      ));
     } catch (err) {
       // A failed lookup is not an absent PR: say which, so nobody opens a second PR.
       const reason = err instanceof Error ? err.message : String(err);
@@ -391,7 +393,7 @@ export async function doneCommand(
     // verdict only as the issue's review session, and never reverses an
     // approval proven to stand on the exact head, unless the operator asked
     // for this run. Unproven means the verdict goes through.
-    const facts = caller.kind === 'agent' ? await getPrFacts(normalizedIssueId, {}, prRead) : undefined;
+    const facts = caller.kind === 'agent' ? await waitForGitLab(() => getPrFacts(normalizedIssueId, {}, prRead)) : undefined;
     let guardFacts: Pick<PrFacts, 'approved' | 'approvedAtHead' | 'headSha'> | null = facts ?? null;
     let operatorRequested = false;
     if (caller.kind === 'agent' && options.status !== 'passed' && facts?.approved === true) {
@@ -418,7 +420,7 @@ export async function doneCommand(
     });
     if (refusal) return refuseReviewVerdict(refusal, artifact.url);
     const reviewedHead = reviewedHeadFromRunId(runId, normalizedIssueId);
-    const verdictFacts = facts ?? (strike ? await getPrFacts(normalizedIssueId, {}, prRead) : undefined);
+    const verdictFacts = facts ?? (strike ? await waitForGitLab(() => getPrFacts(normalizedIssueId, {}, prRead)) : undefined);
     // A strike approval is what lets the strike auto-merge, so it must land on
     // the commit this run reviewed. A push since then gets its own review.
     let pinHead: string | undefined;
@@ -563,7 +565,7 @@ export async function doneCommand(
     bumpIssuePrTabCacheGeneration(normalizedIssueId);
     const rejectionVisible = resolved.polyrepo && !strike
       ? await polyrepoRejectionVisible(normalizedIssueId, found)
-      : rejectionVisibleIn(await getPrFacts(normalizedIssueId));
+      : rejectionVisibleIn(await waitForGitLab(() => getPrFacts(normalizedIssueId)));
     if (!rejectionVisible) {
       // PAN-5819: nothing re-runs this verdict, so the operator is told. On
       // GitLab this is an approval the reviewer could not revoke (another
