@@ -182,7 +182,13 @@ per request — a stdio server serves one caller for its whole life.
   approve route and the merge train (`TrainIo.gitEnvFor`) resolve it the same way, so a polyrepo wrapper, which
   is no worktree of the registered checkout, is refused there. The forge-merge route runs `gh`/`glab` in the
   registered checkout. A polyrepo wrapper is git-initialised when the workspace is created
-  (`initPolyrepoWorkspaceGitAsync`), before any launch, so the sandbox write-denies its whole git dir. Residual:
+  (`initPolyrepoWorkspaceGitAsync`), before any launch, so the sandbox write-denies its whole git dir; a failed
+  init fails the creation. Planning completion (`resolvePlanningWorkspaceGit`, `planning-workspace-git.ts`)
+  runs git at a workspace that is a repository root through its trusted environment, at a polyrepo wrapper only
+  when every member resolves to a worktree of its registered checkout, and refuses any other `.git`, such as one
+  an isolated planning agent made in a pre-worktree metadata directory; the plan-artifact commit and the branch
+  push (`pushFeatureBranch`'s `env`) use the same environment. A wrapper `.git` in a workspace created before
+  this change may still be the agent's. Residual:
   the verification runner and the start gate still run git in workspace repositories
   ([#6772](https://github.com/eltmon/overdeck/issues/6772)).
 - **Token fence.** `isolatedAgentFence` (`src/dashboard/server/isolated-agent-fence.ts`) runs beside

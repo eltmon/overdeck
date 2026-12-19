@@ -272,8 +272,8 @@ dashboard, which runs `git push` on the host with your credentials, so ssh remot
 registered checkout and never read the workspace's `.git` file, so a replaced `.git` cannot make the host run a
 filter or diff command of the agent's choosing. A workspace repository that is not a worktree of the project's
 registered checkout is refused, even with `pan done --force`, and the message names the repository and the
-reason. Merging (the merge button, automatic merges and the server rebase), approving and the merge train do the
-same, and `gh`/`glab` run with that git dir too. A polyrepo workspace's wrapper becomes a git repository when the
+reason. Merging (the merge button, automatic merges and the server rebase), approving, the merge train and planning
+completion do the same, and `gh`/`glab` run with that git dir too. A polyrepo workspace's wrapper becomes a git repository when the
 workspace is created, so the sandbox makes its git dir read-only from the first launch.
 
 A plain `git push` inside the sandbox still works only over https through a git credential helper. The sandbox
