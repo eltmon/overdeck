@@ -11,6 +11,10 @@ import { dispatchLauncherIntent } from './HomePane/launcherActions'
 import { readLastUsedAgent, writeLastUsedAgent } from './HomePane/launcherOrdering'
 import type { TimelineConversation } from './HomePane/timeline-utils'
 import type { StageApi } from './types'
+import { toast } from 'sonner'
+import { EMPTY_IMPACT_INPUTS } from '@overdeck/contracts'
+import { archMapPaneSpec } from '../arch-map/archMapPaneSpec'
+import { useDeckProjectKey } from '../arch-map/useDeckProjectKey'
 
 export interface IssueOverviewProps {
   issueId: string
@@ -51,6 +55,7 @@ export function IssueOverview({
 }: IssueOverviewProps) {
   const [launchBusy, setLaunchBusy] = useState(false)
   const [launchError, setLaunchError] = useState<string | null>(null)
+  const archMapProjectKey = useDeckProjectKey(api.deckKey)
   const issueConversations = useMemo(
     () =>
       conversations.filter((c) => (c.issueId ?? '').toUpperCase() === issueId.toUpperCase()),
@@ -91,6 +96,13 @@ export function IssueOverview({
   }
   const onAction = (t: PaneType) => {
     if (t === 'terminal') return api.toggleTerminal()
+    // PAN-6725 FR-9: the project's default architecture map with this issue as the only input.
+    if (t === 'arch-map') {
+      if (!archMapProjectKey) return toast.error("Couldn't find this issue's project")
+      return api.openPane(
+        archMapPaneSpec({ projectKey: archMapProjectKey, mapName: null, inputs: { ...EMPTY_IMPACT_INPUTS, issues: [issueId.toUpperCase()] } }),
+      )
+    }
     // PAN-6038 D-13: the issue's own browser tab (one pane per issue).
     if (t === 'browser') return api.openPane({ paneType: 'browser', label: 'Browser', browserOwner: { kind: 'issue', issueId } })
     // PAN-5289: Files opens the work dock, which follows this issue tab.

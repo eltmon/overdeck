@@ -1,0 +1,332 @@
+{
+  "version": "1",
+  "issueId": "PAN-6725",
+  "created": "2026-12-19T04:44:14.549Z",
+  "updated": "2026-12-19T06:15:34.082Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-19T06:14Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-19T06:14:20.323Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-19T06:15Z] verification-gate → FAILED — seq 2",
+      "timestamp": "2026-12-19T06:15:34.082Z"
+    }
+  ],
+  "items": {
+    "contracts-view-codec": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6725",
+      "claimedAt": "2026-12-19T04:44:14.549Z",
+      "doneAt": "2026-12-19T04:46:26.520Z"
+    },
+    "contracts-view-codec.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:46:26.520Z"
+    },
+    "contracts-view-codec.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:46:26.520Z"
+    },
+    "contracts-view-codec.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:46:26.520Z"
+    },
+    "contracts-view-codec.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:46:26.520Z"
+    },
+    "cli-view-url": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6725",
+      "claimedAt": "2026-12-19T04:46:30.943Z",
+      "doneAt": "2026-12-19T04:48:55.310Z"
+    },
+    "cli-view-url.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:48:55.310Z"
+    },
+    "cli-view-url.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:48:55.310Z"
+    },
+    "cli-view-url.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:48:55.310Z"
+    },
+    "cli-view-url.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:48:55.310Z"
+    },
+    "pane-kind": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6725",
+      "claimedAt": "2026-12-19T04:48:56.419Z",
+      "doneAt": "2026-12-19T04:52:08.651Z"
+    },
+    "pane-kind.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:52:08.651Z"
+    },
+    "pane-kind.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:52:08.651Z"
+    },
+    "pane-kind.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:52:08.651Z"
+    },
+    "pane-kind.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:52:08.651Z"
+    },
+    "layout": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6725",
+      "claimedAt": "2026-12-19T04:52:09.660Z",
+      "doneAt": "2026-12-19T04:54:18.477Z"
+    },
+    "layout.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:54:18.477Z"
+    },
+    "layout.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:54:18.477Z"
+    },
+    "layout.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:54:18.477Z"
+    },
+    "layout.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:54:18.477Z"
+    },
+    "canvas": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6725",
+      "claimedAt": "2026-12-19T04:54:23.088Z",
+      "doneAt": "2026-12-19T04:59:09.876Z"
+    },
+    "canvas.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:59:09.876Z"
+    },
+    "canvas.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:59:09.876Z"
+    },
+    "canvas.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:59:09.876Z"
+    },
+    "canvas.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:59:09.876Z"
+    },
+    "pane-view": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6725",
+      "claimedAt": "2026-12-19T04:59:15.155Z",
+      "doneAt": "2026-12-19T05:03:52.304Z"
+    },
+    "pane-view.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:03:52.304Z"
+    },
+    "pane-view.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:03:52.304Z"
+    },
+    "pane-view.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:03:52.304Z"
+    },
+    "pane-view.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:03:52.304Z"
+    },
+    "pane-view.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:03:52.304Z"
+    },
+    "toolbar": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6725",
+      "claimedAt": "2026-12-19T05:03:56.925Z",
+      "doneAt": "2026-12-19T05:07:52.257Z"
+    },
+    "toolbar.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:07:52.257Z"
+    },
+    "toolbar.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:07:52.257Z"
+    },
+    "toolbar.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:07:52.257Z"
+    },
+    "toolbar.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:07:52.257Z"
+    },
+    "box-panel": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6725",
+      "claimedAt": "2026-12-19T05:07:53.276Z",
+      "doneAt": "2026-12-19T05:13:57.250Z"
+    },
+    "box-panel.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:13:57.250Z"
+    },
+    "box-panel.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:13:57.250Z"
+    },
+    "box-panel.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:13:57.250Z"
+    },
+    "box-panel.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:13:57.250Z"
+    },
+    "home-card": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6725",
+      "claimedAt": "2026-12-19T05:13:58.856Z",
+      "doneAt": "2026-12-19T05:17:30.919Z"
+    },
+    "issue-action": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6725",
+      "claimedAt": "2026-12-19T05:16:51.756Z",
+      "doneAt": "2026-12-19T05:22:21.797Z"
+    },
+    "home-card.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:17:30.919Z"
+    },
+    "home-card.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:17:30.919Z"
+    },
+    "home-card.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:17:30.919Z"
+    },
+    "home-card.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:17:30.919Z"
+    },
+    "issue-action.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:22:21.797Z"
+    },
+    "issue-action.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:22:21.797Z"
+    },
+    "conversation-item": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6725",
+      "claimedAt": "2026-12-19T05:22:23.102Z",
+      "doneAt": "2026-12-19T05:24:59.233Z"
+    },
+    "conversation-item.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:24:59.233Z"
+    },
+    "conversation-item.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:24:59.233Z"
+    },
+    "conversation-item.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:24:59.233Z"
+    },
+    "link-host": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6725",
+      "claimedAt": "2026-12-19T05:25:00.597Z",
+      "doneAt": "2026-12-19T05:29:14.851Z"
+    },
+    "link-host.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:29:14.851Z"
+    },
+    "link-host.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:29:14.851Z"
+    },
+    "link-host.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:29:14.851Z"
+    },
+    "link-host.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:29:14.851Z"
+    },
+    "ci-test-list": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6725",
+      "claimedAt": "2026-12-19T05:29:20.780Z",
+      "doneAt": "2026-12-19T05:32:15.219Z"
+    },
+    "ci-test-list.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:32:15.219Z"
+    },
+    "ci-test-list.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:32:15.219Z"
+    },
+    "ci-test-list.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:32:15.219Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6725",
+      "claimedAt": "2026-12-19T05:32:16.459Z",
+      "doneAt": "2026-12-19T05:34:52.323Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:34:52.323Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:34:52.323Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:34:52.323Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-19T06:14:20Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6725\n\nPull request: https://github.com/eltmon/overdeck/pull/6785 (head `f010b3be`)\n\nSource: check_run:test-browser\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-browser\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/155673841898/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/50452574649/job/155673841898  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/e2e/browser/styleguide-conformance.slow.test.ts\u001b[2m > \u001b[22mstyleguide rendered surface conformance\u001b[2m > \u001b[22mrenders shared primitives on the Command Deck route\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/e2e/browser/styleguide-conformance.slow.test.ts\u001b[2m > \u001b[22mstyleguide rendered surface conformance\u001b[2m > \u001b[22mrenders shared primitives on the Command Deck route\n\u001b[31m\u001b[1mTimeoutError\u001b[22m: locator.click: Timeout 30000ms exceeded.\nCall log:\n  - waiting for getByText('Overdeck', { exact: true }).nth(1)\n\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m tests/e2e/browser/styleguide-conformance.slow.test.ts:\u001b[2m470:74\u001b[22m\u001b[39m\n    \u001b[90m468|\u001b[39m   it('renders shared primitives on the Command Deck route', async () =…\n\n    \u001b[90m469|\u001b[39m     \u001b[35mconst\u001b[39m commandDeck \u001b[33m=\u001b[39m \u001b[35mawait\u001b[39m \u001b[34mopenRoute\u001b[39m(\u001b[32m'/command-deck'\u001b[39m)\u001b[33m;\u001b[39m\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m11 passed\u001b[39m\u001b[22m\u001b[90m (12)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-19T06:15:34Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-6725 (attempt 1/3):\n\nFailed check: test\n\nVerification FAILED at test (0ms).\n\nFull gate output: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6725/.overdeck/verification/2026-12-19T06-08-01-710Z-f010b3be.json\n\n## REQUIRED: Fix the failing check, push, and request a new review\n\n1. Read the complete gate output at `/home/eltmon/Projects/overdeck/workspaces/feature-pan-6725/.overdeck/verification/2026-12-19T06-08-01-710Z-f010b3be.json` carefully\n2. Fix the code causing the failure\n3. Run the failing check locally to verify it passes\n4. Commit every change\n5. Invoke the /rebase-and-submit skill for PAN-6725 — this is an atomic task. Because verification already ran once (a PR exists), the skill will push your branch and run `pan review request PAN-6725 -m \"Fixed test\"` for you. NEVER curl `/api/review/...` or any dashboard endpoint — `pan review request` is the only supported re-entry point.\n\n`pan review request` returns as soon as the request is accepted. When it exits 0 you are done: end your turn and wait. Do not poll `pan show`, files, or terminals — Overdeck will message you when verification passes or fails and when reviewers request changes. If it exits non-zero, reconcile the failure and try again."
+    }
+  ]
+}

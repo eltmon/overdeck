@@ -9,6 +9,7 @@ import { EditorPane } from './panes/EditorPane'
 import { CodePaneSlot } from '../explorer/code/CodePaneSlot'
 import { WikiPaneSlot } from '../wiki/WikiPaneSlot'
 import { TimelapsePaneSlot } from '../timelapse/TimelapsePaneSlot'
+import { ArchMapPaneSlot } from '../arch-map/ArchMapPaneSlot'
 import type { StageContext, PaneWrapperProps } from './types'
 import styles from './stage.module.css'
 
@@ -49,6 +50,8 @@ export function renderPane(pane: WorkspacePane, ctx: StageContext) {
       return <WikiPaneSlot pane={pane} ctx={ctx} />
     case 'timelapse':
       return <TimelapsePaneSlot pane={pane} ctx={ctx} />
+    case 'arch-map':
+      return <ArchMapPaneSlot pane={pane} ctx={ctx} />
     default:
       return <PanePlaceholder pane={pane} ctx={ctx} />
   }

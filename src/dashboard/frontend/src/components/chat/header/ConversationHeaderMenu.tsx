@@ -26,6 +26,7 @@ import { useAcceptanceProject } from '../../factory-results';
 import { useFeedbackEnabledProjects } from '../../feedback/feedbackApi';
 import { useSharedProjectKeys } from '../../team-social/teamSocialApi';
 import styles from '../../CommandDeck/styles/command-deck.module.css';
+import { ArchMapMenuItem } from '../../arch-map/ArchMapMenuItem';
 
 type DeliveryMethod = 'auto' | 'channels' | 'tmux';
 
@@ -372,6 +373,7 @@ export function ConversationHeaderMenu({
             <AcceptanceResultsMenuItem conversation={conversation} onDone={onClose} />
             <TeamNotesMenuItem conversation={conversation} onDone={onClose} />
             <DeliveryMetricsMenuItem conversation={conversation} onDone={onClose} />
+            <ArchMapMenuItem conversation={conversation} onDone={onClose} />
             <FeedbackMenuItem conversation={conversation} onDone={onClose} />
           </>
         )}

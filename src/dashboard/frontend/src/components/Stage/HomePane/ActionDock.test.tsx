@@ -16,6 +16,18 @@ describe('ActionDock', () => {
     expect(onOpen).toHaveBeenCalledWith('commits')
   })
 
+  it('shows Architecture map by default and opens the arch-map pane (PAN-6725 FR-9)', () => {
+    const onOpen = vi.fn()
+    render(<ActionDock onOpen={onOpen} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Architecture map' }))
+    expect(onOpen).toHaveBeenCalledWith('arch-map')
+  })
+
+  it('hides Architecture map when the actions list leaves it out', () => {
+    render(<ActionDock onOpen={vi.fn()} actions={['terminal', 'files', 'browser']} />)
+    expect(screen.queryByRole('button', { name: 'Architecture map' })).toBeNull()
+  })
+
   it('"+ Actions" overflow exposes Plan and Docs', () => {
     const onOpen = vi.fn()
     render(<ActionDock onOpen={onOpen} />)
