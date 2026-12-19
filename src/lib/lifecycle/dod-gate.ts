@@ -12,6 +12,7 @@ import {
 } from '../overdeck/issue-projects.js';
 import type { ProjectConfig } from '../projects.js';
 import { DEPLOY_PROBE_TIMEOUT_MS, readHealthWithRetry } from './dod-deploy-probe.js';
+import { checksOutcome } from './dod-checks-outcome.js';
 import { PullRequestReadError, readPullRequestWithRetry } from './dod-pr-read.js';
 import {
   evaluateAllChecksMainVerify,
@@ -63,7 +64,7 @@ import {
   type DodRowId,
   type DodRowResult,
 } from './dod.js';
-import { readClosingPullRequest, type ClosingPullRequest } from './dod-closing-pr.js';
+import { applyClosingPullRequest, readClosingPullRequest, type ClosingPullRequest } from './dod-closing-pr.js';
 import { checkPostMergeRow } from './dod-post-merge-row.js';
 
 export { checkPostMergeRow, readPullRequestMergedAt } from './dod-post-merge-row.js';
@@ -352,19 +353,6 @@ const defaultDeps: DodStatusRowDeps = {
   readReviewFacts: readReviewFactsFromPr,
 };
 
-/** The PR's check-run rollup, collapsed to the one question row 2 asks. */
-function checksOutcome(pr: IssuePullRequestData): { state: 'green' | 'red' | 'pending' | 'none'; detail: string } {
-  const runs = pr.statusCheckRollup ?? [];
-  if (runs.length === 0) return { state: 'none', detail: 'no checks reported on the pull request' };
-  const verdict = (run: { conclusion?: string | null; status?: string | null; state?: string | null }) =>
-    (run.conclusion ?? run.state ?? run.status ?? '').toUpperCase();
-  const failed = runs.filter(run => ['FAILURE', 'ERROR', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED'].includes(verdict(run)));
-  if (failed.length > 0) return { state: 'red', detail: `${failed.length} of ${runs.length} check(s) not green` };
-  const pending = runs.filter(run => !['SUCCESS', 'NEUTRAL', 'SKIPPED'].includes(verdict(run)));
-  if (pending.length > 0) return { state: 'pending', detail: `${pending.length} of ${runs.length} check(s) still running` };
-  return { state: 'green', detail: `all ${runs.length} check(s) green` };
-}
-
 /**
  * PAN-3180: a strike dispatches neither a review nor a test specialist — that
  * bypass is the whole point of the path. So for a strike-landed issue these rows
@@ -644,15 +632,12 @@ export async function checkMergedRow(
   }
 
   let pullRequestState: string | undefined;
+  let ownPullRequestAbsent = false;
   if (ctx.github) {
     try {
       const branchName = `feature/${ctx.issueId.toLowerCase()}`;
-      let pullRequest = await deps.readPullRequest(ctx, branchName);
-      if (!pullRequest.number && !pullRequest.state && deps.readClosingPullRequest) {
-        const closing = merged.closing = await deps.readClosingPullRequest(ctx);
-        pullRequest = closing.pr ?? pullRequest;
-        if (closing.note ?? closing.readError) merged.observed += `; ${closing.note ?? closing.readError}`;
-      }
+      const pullRequest = await deps.readPullRequest(ctx, branchName);
+      ownPullRequestAbsent = !pullRequest.number && !pullRequest.state;
       pullRequestState = pullRequest.state;
       merged.mergedAt = pullRequest.mergedAt;
       merged.mergeCommit = typeof pullRequest.mergeCommit === 'string'
@@ -698,7 +683,12 @@ export async function checkMergedRow(
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       merged.observed = `${merged.observed}; branch containment evidence unavailable: ${message}`;
+      return merged; // A landing without a PR was not ruled out, so no closing PR may stand in (PAN-6837).
     }
+  }
+
+  if (ownPullRequestAbsent && !merged.evidence && deps.readClosingPullRequest) {
+    await applyClosingPullRequest(ctx, merged, branchAbsent, deps.readClosingPullRequest);
   }
 
   return merged;
@@ -928,6 +918,7 @@ export async function evaluateDodGate(
     // PAN-5209: a non-GitHub-tracked issue falls back to merged forge artifacts for rows 1/2.
     ...(ctx.github ? {} : { forgeMerge: memoizeOnce(() => readForgeMerge(ctx.issueId)) }),
   };
+  delete merged.closing; // The row is serialized; a whole PR is not part of it.
   const [review, tests, verification, postMerge, ship, deploy] = await Promise.all([
     deps.review(ctx.issueId, settlement, landing),
     deps.tests(ctx.issueId, settlement, landing),
