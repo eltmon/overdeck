@@ -17,6 +17,7 @@ import {
   recordConversationHandoff,
   type LegacyConversation,
 } from '../../../../src/lib/overdeck/conversations.js';
+import type { ConversationStartOrigin } from '../../../../src/lib/overdeck/conversation-started-by.js';
 import { setupOverdeckTestDb, teardownOverdeckTestDb, type OverdeckTestDb } from '../../../helpers/overdeck-test-db.js';
 
 let nextId = 1;
@@ -46,6 +47,8 @@ interface Scenario {
   ended?: Record<string, boolean>;
   waiting?: Record<string, boolean>;
   missingFile?: string[];
+  /** Row name to its recorded starter's name (`started_by_conversation_id`). */
+  starters?: Record<string, string>;
   current?: string | null;
 }
 
@@ -56,6 +59,7 @@ function harness(scenario: Scenario) {
     listCandidateNames: vi.fn(() => scenario.candidates),
     getByName: vi.fn((name: string) => byName.get(name) ?? null),
     getById: vi.fn((id: number) => byId.get(id) ?? null),
+    getStarter: vi.fn((row: LegacyConversation) => byName.get(scenario.starters?.[row.name] ?? '') ?? null),
     runtimeState: vi.fn(async (session: string) => {
       const state = scenario.mirror?.[session.replace(/^conv-/, '')];
       return state ? ({ state, lastActivity: '' } as AgentRuntimeState) : null;
@@ -203,6 +207,76 @@ describe('archiveIssueHandoffSuccessors (PAN-5853 WI-5)', () => {
     expect(details(result)).toEqual(['Kept orphan: not a Flywheel handoff (root unknown)']);
   });
 
+  it('archives a --fresh handoff the Flywheel started, directly or through another conversation (PAN-6840)', async () => {
+    const retired = conv('conv-flywheel~0d0028ec', null, { issueId: null });
+    const fresh = conv('fresh', null, { startedBy: 'agent' });
+    const second = conv('second', null, { startedBy: 'agent' });
+    const child = conv('child', second);
+    const deps = harness({
+      rows: [flywheel, retired, fresh, second, child],
+      candidates: ['fresh', 'second', 'child'],
+      starters: { fresh: 'conv-flywheel~0d0028ec', second: 'fresh' },
+    });
+
+    const result = await archiveIssueHandoffSuccessors('PAN-1', deps);
+
+    expect(result.archived.map((row) => row.name)).toEqual(['fresh', 'second', 'child']);
+    expect(deps.archive).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps a --fresh handoff that is still working', async () => {
+    const fresh = conv('fresh', null, { startedBy: 'agent' });
+    const deps = harness({ rows: [flywheel, fresh], candidates: ['fresh'], starters: { fresh: 'conv-flywheel' }, ended: { fresh: false } });
+
+    expect(details(await archiveIssueHandoffSuccessors('PAN-1', deps))).toEqual(['Kept fresh: turn not finished']);
+    expect(deps.archive).not.toHaveBeenCalled();
+  });
+
+  it('keeps a --fresh conversation whose starter chain does not reach the Flywheel', async () => {
+    const other = conv('other', null, { startedBy: 'operator' });
+    const byOperator = conv('by-operator', null, { startedBy: 'operator' });
+    const byOther = conv('by-other', null, { startedBy: 'agent' });
+    const noStarter = conv('no-starter', null, { startedBy: 'agent' });
+    const loopA = conv('loop-a', null, { startedBy: 'agent' });
+    const loopB = conv('loop-b', null, { startedBy: 'agent' });
+    const lostParent = conv('lost-parent', null, { startedBy: 'agent', originalParentConversationUuid: 'lost' });
+    const deps = harness({
+      rows: [flywheel, other, byOperator, byOther, noStarter, loopA, loopB, lostParent],
+      candidates: ['by-operator', 'by-other', 'no-starter', 'loop-a', 'lost-parent'],
+      starters: { 'by-operator': 'conv-flywheel', 'by-other': 'other', 'loop-a': 'loop-b', 'loop-b': 'loop-a', 'lost-parent': 'conv-flywheel' },
+    });
+
+    const result = await archiveIssueHandoffSuccessors('PAN-1', deps);
+
+    expect(deps.archive).not.toHaveBeenCalled();
+    expect(details(result)).toEqual([
+      'Kept by-operator: not a Flywheel handoff (root by-operator)',
+      'Kept by-other: not a Flywheel handoff (root other)',
+      'Kept no-starter: not a Flywheel handoff (root no-starter)',
+      'Kept loop-a: not a Flywheel handoff (root unknown)',
+      'Kept lost-parent: not a Flywheel handoff (root unknown)',
+    ]);
+  });
+
+  it('follows the parent before the starter, and never walks past the Flywheel to whoever started it', async () => {
+    const operatorRoot = conv('operator-root', null, { startedBy: 'operator' });
+    const operatorChild = conv('operator-child', operatorRoot, { startedBy: 'agent' });
+    const launched = conv('conv-flywheel~launched', null, { issueId: null, startedBy: 'agent' });
+    const successor = conv('successor', launched, { startedBy: 'agent' });
+    const deps = harness({
+      rows: [flywheel, operatorRoot, operatorChild, launched, successor],
+      candidates: ['operator-child', 'successor'],
+      starters: { 'operator-child': 'conv-flywheel', 'conv-flywheel~launched': 'operator-root', successor: 'conv-flywheel~launched' },
+    });
+
+    const result = await archiveIssueHandoffSuccessors('PAN-1', deps);
+
+    expect(details(result)).toEqual([
+      'Kept operator-child: not a Flywheel handoff (root operator-root)',
+      'Archived successor "PAN-1 work successor"',
+    ]);
+  });
+
   it('reports an already-archived successor and returns it in archived, without reading its activity', async () => {
     const old = conv('old', flywheel, { archivedAt: '2026-12-01T00:00:00.000Z' });
     const deps = harness({ rows: [flywheel, old], candidates: ['old'] });
@@ -283,5 +357,41 @@ describe('listHandoffSuccessorNames (PAN-5853 D2, D3)', () => {
     createConversation({ name: 'root', tmuxSession: 'conv-root', cwd: '/tmp', issueId: 'PAN-4753' });
 
     expect(listHandoffSuccessorNames('PAN-4753').sort()).toEqual(['archived', 'by-issue', 'by-title']);
+  });
+
+  it('selects agent-started rows with no parent and archives only the Flywheel\'s (PAN-6840)', async () => {
+    const fresh = (name: string, startOrigin: ConversationStartOrigin, opts: { issueId?: string; title?: string } = { issueId: 'PAN-6840' }) =>
+      createConversation({ name, tmuxSession: `conv-${name}`, cwd: '/tmp', startOrigin, ...opts });
+    createConversation({ name: 'conv-flywheel', tmuxSession: 'conv-flywheel', cwd: '/tmp' });
+    fresh('operator-chat', { startedBy: 'operator' });
+    fresh('by-flywheel', { startedBy: 'agent', callerName: 'conv-flywheel' });
+    fresh('by-flywheel-title', { startedBy: 'agent', callerName: 'conv-flywheel' }, { title: 'PAN-6840 supervised fix' });
+    fresh('by-chat', { startedBy: 'agent', callerName: 'operator-chat' });
+    fresh('no-starter', { startedBy: 'agent' });
+    fresh('other-issue', { startedBy: 'agent', callerName: 'conv-flywheel' }, { issueId: 'PAN-1', title: 'PAN-6840 mention' });
+    createConversation({
+      name: 'plain-fork', tmuxSession: 'conv-plain-fork', cwd: '/tmp', issueId: 'PAN-6840',
+      parentName: 'conv-flywheel', startOrigin: { startedBy: 'agent', callerName: 'conv-flywheel' },
+    });
+    createConversation({
+      name: 'lane', tmuxSession: 'conv-lane', cwd: '/tmp', issueId: 'PAN-6840',
+      remoteLaunch: true, lane: { run: 'run', key: 'lane', role: 'builder' }, startOrigin: { startedBy: 'agent', callerName: 'conv-flywheel' },
+    });
+
+    expect(listHandoffSuccessorNames('PAN-6840').sort()).toEqual(['by-chat', 'by-flywheel', 'by-flywheel-title']);
+
+    const archive = vi.fn(async () => ({ body: { success: true } }));
+    const result = await archiveIssueHandoffSuccessors('PAN-6840', {
+      runtimeState: async () => null,
+      sessionFile: async (row) => `/t/${row.name}.jsonl`,
+      transcriptTurnEnded: async () => true,
+      transcriptWaiting: async () => false,
+      currentSession: async () => null,
+      archive,
+      invalidateList: () => {},
+    });
+
+    expect(result.archived.map((row) => row.name).sort()).toEqual(['by-flywheel', 'by-flywheel-title']);
+    expect(details(result)).toContain('Kept by-chat: not a Flywheel handoff (root operator-chat)');
   });
 });

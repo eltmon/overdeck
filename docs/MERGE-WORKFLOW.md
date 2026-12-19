@@ -1115,7 +1115,10 @@ verifies the network is gone, completes the xBRIEF, archives planning
 artifacts, and closes the tracker issue per `close_out` config. It then
 archives the issue's Claude Code Flywheel handoff successors whose last turn ended
 (successors on other harnesses are kept)
-(`close-out:archive-handoff-successor`) and removes their clean, pushed handoff
+(`close-out:archive-handoff-successor`). A `pan handoff --fresh` conversation has no
+parent or handoff document, so it counts as a Flywheel successor when the conversation
+that started it, followed back, is the Flywheel (PAN-6840); one with no recorded
+starter is kept. Close-out then removes their clean, pushed handoff
 worktrees that hold no ignored files beyond rebuildable build and dependency
 folders, the root `.pan/handoff-*.md` brief, `apps/mobile/android/build/` and
 `apps/mobile/android/.gradle/` (`close-out:remove-handoff-worktree`, PAN-6828).

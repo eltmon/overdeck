@@ -86,7 +86,7 @@ from the PR, checks, and git, never a stored field. Merge puts the issue in the 
 planning artifacts, applies final cleanup, and closes the tracker issue.
 
 Close-out also archives the issue's Claude Code Flywheel handoff successors whose last turn ended
-(other harnesses are kept)
+(other harnesses are kept; a `pan handoff --fresh` conversation counts when the Flywheel started it)
 (`close-out:archive-handoff-successor`) and removes each one's handoff worktree when it is
 clean, pushed and holds no ignored files beyond rebuildable folders and the handoff brief
 (`close-out:remove-handoff-worktree`). Those lines report what was kept and
