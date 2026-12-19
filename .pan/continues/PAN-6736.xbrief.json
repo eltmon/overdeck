@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6736",
   "created": "2026-12-19T00:40:36.939Z",
-  "updated": "2026-12-19T14:29:03.461Z",
+  "updated": "2026-12-19T14:29:07.139Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -107,6 +107,11 @@
     "retrospective-navigation.ac4": {
       "status": "completed",
       "doneAt": "2026-12-19T14:29:03.460Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6736",
+      "claimedAt": "2026-12-19T14:29:07.139Z"
     }
   }
 }
