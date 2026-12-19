@@ -451,14 +451,14 @@ describe('IssueDrawerDetails', () => {
     expect(onOpenAgentConversation).toHaveBeenCalledWith('agent-pan-1-review-security');
   });
 
-  it('renders live activity with a link to the Activity tab', () => {
-    useDashboardStore.setState({
-      recentActivity: [
-        { id: 'a1', timestamp: '2026-05-18T00:05:00.000Z', source: 'work', level: 'info', message: 'Work started', issueId: 'PAN-1' },
-      ],
-    } as Parameters<typeof useDashboardStore.setState>[0]);
+  it('renders live activity with a link to the Activity tab', async () => {
+    stubWorkspace({
+      exists: true, path: '/tmp/pan-1', containers: {},
+      issueId: 'PAN-1', title: null, trail: [],
+      items: [{ id: 'a1', at: '2026-05-18T00:05:00.000Z', kind: 'stage', stage: 'working', text: 'Work started', details: null, level: 'info', source: null, link: null }],
+    });
     const { onOpenTab } = renderDetails();
-    expect(screen.getByTestId('drawer-details-activity')).toHaveTextContent('Work started');
+    await waitFor(() => expect(screen.getByTestId('drawer-details-activity')).toHaveTextContent('Work started'));
     fireEvent.click(screen.getByTestId('drawer-details-all-activity'));
     expect(onOpenTab).toHaveBeenCalledWith('activity');
   });

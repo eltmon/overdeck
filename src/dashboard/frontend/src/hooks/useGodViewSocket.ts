@@ -7,7 +7,7 @@
  * Data sources:
  *   - agent output → DashboardStore.agentOutputById (dedicated subscribeAgentOutput streams)
  *   - agent status → DashboardStore.agentsById (from agent.status_changed events)
- *   - activity → DashboardStore.recentActivity (from activity.entry / activity.updated events)
+ *   - activity → DashboardStore.recentActivity (feed and timeline rows; diagnostic rows are kept apart)
  *   - system health → REST polling /api/godview/system-health (unchanged)
  */
 

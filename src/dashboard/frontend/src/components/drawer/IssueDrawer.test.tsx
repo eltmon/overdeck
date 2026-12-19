@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { WS_METHODS, type DashboardSnapshot } from '@overdeck/contracts';
+import { WS_METHODS, type DashboardSnapshot, type IssueTimelineItem } from '@overdeck/contracts';
 
 const wsTransportMock = vi.hoisted(() => ({
   subscribe: vi.fn(() => vi.fn()),
@@ -65,10 +65,16 @@ const activitySection = (type: 'review' | 'reviewer', role: string | undefined, 
   status,
 });
 
+/** The items `GET /api/issues/PAN-1/activity` answers, newest first (PAN-6732). */
+let timelineItems: IssueTimelineItem[] = [];
+const timelineItem = (id: string, at: string, source: string, level: string, text: string): IssueTimelineItem =>
+  ({ id, at, kind: 'activity', stage: null, text, details: null, level, source, link: null });
+
 function mockFetch(workspaceOverride?: Record<string, unknown>) {
   return vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
     if (url.includes('/api/command-deck/activity/')) return Response.json({ sections: activitySections });
+    if (url === '/api/issues/PAN-1/activity') return Response.json({ issueId: 'PAN-1', title: null, trail: [], items: timelineItems });
     if (url.includes('/api/issues/') && url.endsWith('/costs')) return Response.json({ sessions: [] });
     const currentIssue = useDashboardStore.getState().issuesRaw.find((candidate) => candidate.identifier === 'PAN-1');
     if (url.endsWith('/artifacts')) return Response.json({ artifacts: [] });
@@ -157,6 +163,7 @@ describe('IssueDrawer', () => {
     resetDrawerIssueSubscriptionForTest();
     vi.restoreAllMocks();
     activitySections = [];
+    timelineItems = [];
     vi.stubGlobal('fetch', mockFetch());
     wsTransportMock.subscribe.mockReset();
     wsTransportMock.subscribe.mockReturnValue(vi.fn());
@@ -590,22 +597,26 @@ describe('IssueDrawer', () => {
   });
 
   it('renders most-recent-first activity rail items with phase dots and scroll reset', async () => {
+    timelineItems = [
+      timelineItem('new', '2026-05-18T00:05:00.000Z', 'ship', 'success', 'Merged branch'),
+      timelineItem('old', '2026-05-18T00:00:00.000Z', 'work', 'info', 'Work started'),
+    ];
+    // PAN-6732: the rail reads the server's timeline, so a store row of another issue, or a
+    // diagnostic one, has no way in.
     useDashboardStore.setState({
       recentActivity: [
-        { id: 'old', timestamp: '2026-05-18T00:00:00.000Z', source: 'work', level: 'info', message: 'Work started', issueId: 'PAN-1' },
-        { id: 'new', timestamp: '2026-05-18T00:05:00.000Z', source: 'ship', level: 'success', message: 'Merged branch', issueId: 'PAN-1' },
         { id: 'other', timestamp: '2026-05-18T00:10:00.000Z', source: 'review', level: 'info', message: 'Other issue', issueId: 'PAN-2' },
       ],
     } as Parameters<typeof useDashboardStore.setState>[0]);
     useDashboardStore.getState().openIssue('PAN-1', 'overview');
 
-    const { queryClient, rerender } = renderDrawer();
+    renderDrawer();
     const rail = screen.getByTestId('drawer-activity-rail');
     const scrollArea = screen.getByTestId('drawer-activity-rail-scroll');
 
     // PAN-5244: the rail is the compact Live activity list in Details.
     expect(rail).toHaveClass('w-full');
-    expect(within(rail).getByText('Merged branch')).toBeInTheDocument();
+    expect(await within(rail).findByText('Merged branch')).toBeInTheDocument();
     expect(within(rail).getByText('Work started')).toBeInTheDocument();
     expect(within(rail).queryByText('Other issue')).not.toBeInTheDocument();
     expect(within(rail).getByText('Merged branch').compareDocumentPosition(within(rail).getByText('Work started'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
@@ -613,56 +624,13 @@ describe('IssueDrawer', () => {
     expect(within(rail).getByTestId('drawer-activity-dot-work')).toHaveClass('bg-primary');
 
     scrollArea.scrollTop = 120;
-    useDashboardStore.setState({
-      recentActivity: [
-        { id: 'latest', timestamp: '2026-05-18T00:06:00.000Z', source: 'review', level: 'info', message: 'Review updated', issueId: 'PAN-1' },
-        ...useDashboardStore.getState().recentActivity,
-      ],
-    } as Parameters<typeof useDashboardStore.setState>[0]);
-    rerender(drawerUi(queryClient));
+    timelineItems = [timelineItem('latest', '2026-05-18T00:06:00.000Z', 'review', 'info', 'Review updated'), ...timelineItems];
+    act(() => useDashboardStore.setState({
+      recentActivity: [{ id: 'latest', timestamp: '2026-05-18T00:06:00.000Z', source: 'review', level: 'info', message: 'Review updated', issueId: 'PAN-1' }],
+    } as Parameters<typeof useDashboardStore.setState>[0]));
 
-    await waitFor(() => expect(scrollArea.scrollTop).toBe(0));
-    expect(within(rail).getByTestId('drawer-activity-dot-review')).toHaveClass('bg-signal-review');
-  });
-
-  it('matches activity rail agent events through store agent issue ownership', () => {
-    useDashboardStore.setState({
-      agentsById: {
-        'agent-pan-1-review-security': {
-          id: 'agent-pan-1-review-security',
-          issueId: 'PAN-1',
-          role: 'review',
-          status: 'running',
-          runtime: 'claude-code',
-          model: 'claude-opus-4-7',
-          startedAt: '2026-05-18T00:00:00.000Z',
-          consecutiveFailures: 0,
-          killCount: 0,
-        },
-        'agent-pan-2-review-security': {
-          id: 'agent-pan-2-review-security',
-          issueId: 'PAN-2',
-          role: 'review',
-          status: 'running',
-          runtime: 'claude-code',
-          model: 'claude-opus-4-7',
-          startedAt: '2026-05-18T00:00:00.000Z',
-          consecutiveFailures: 0,
-          killCount: 0,
-        },
-      },
-      recentActivity: [
-        { id: 'keep', timestamp: '2026-05-18T00:00:00.000Z', source: 'review', level: 'info', message: 'Security reviewer active', agentId: 'agent-pan-1-review-security' },
-        { id: 'drop', timestamp: '2026-05-18T00:01:00.000Z', source: 'review', level: 'info', message: 'Other reviewer active', agentId: 'agent-pan-2-review-security' },
-      ],
-    } as Parameters<typeof useDashboardStore.setState>[0]);
-    useDashboardStore.getState().openIssue('PAN-1', 'activity');
-
-    renderDrawer();
-    const rail = screen.getByTestId('drawer-tab-panel-activity');
-
-    expect(within(rail).getByText('Security reviewer active')).toBeInTheDocument();
-    expect(within(rail).queryByText('Other reviewer active')).not.toBeInTheDocument();
+    expect(await within(rail).findByTestId('drawer-activity-dot-review')).toHaveClass('bg-signal-review');
+    expect(scrollArea.scrollTop).toBe(0);
   });
 
   it('renders phase timeline from drawer data with done current and upcoming states', () => {

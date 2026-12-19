@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { AgentRuntimeSnapshot, AgentSnapshot, DomainEvent } from '@overdeck/contracts';
+import type { AgentRuntimeSnapshot, AgentSnapshot, DomainEvent, FeedRow } from '@overdeck/contracts';
 import { useGodViewStore } from '../../../hooks/useGodViewSocket';
 import {
   subscribeDashboardDomainEvents,
@@ -790,14 +790,13 @@ async function fetchVelocity(): Promise<VelocityResponse> {
   return response.json() as Promise<VelocityResponse>;
 }
 
-function isMergeActivityToday(entry: unknown, midnight: number): boolean {
-  if (!entry || typeof entry !== 'object') return false;
-  const record = entry as Record<string, unknown>;
-  const timestamp = Date.parse(String(record['timestamp'] ?? ''));
-  if (!Number.isFinite(timestamp) || timestamp < midnight) return false;
-  const type = String(record['type'] ?? record['source'] ?? '').toLowerCase();
-  const message = String(record['message'] ?? '').toLowerCase();
-  return type.includes('merge') && (message.includes('merged') || type.includes('complete'));
+/** Issues merged since midnight (PAN-6732). The trail counts one that was closed after its merge. */
+export function countMergesToday(rows: Iterable<FeedRow>, midnight: number): number {
+  let merges = 0;
+  for (const row of rows) {
+    if (row.kind === 'issue' && row.trail.some((step) => step.stage === 'merged' && Date.parse(step.at) >= midnight)) merges += 1;
+  }
+  return merges;
 }
 
 export function useConfluenceMeta(
@@ -808,7 +807,7 @@ export function useConfluenceMeta(
   const agentRuntimeById = useDashboardStore((state) => state.agentRuntimeById);
   const derivedIssueStateByIssueId = useDashboardStore((state) => state.derivedIssueStateByIssueId);
   const backendPanesById = useDashboardStore((state) => state.backendPanesById);
-  const recentActivity = useDashboardStore((state) => state.recentActivity);
+  const activityFeedByKey = useDashboardStore((state) => state.activityFeedByKey);
   const system = useGodViewStore((state) => state.systemHealth);
   const { data: costSummary } = useQuery({
     queryKey: ['agents-fleet-cost-summary'],
@@ -855,7 +854,7 @@ export function useConfluenceMeta(
     const costEvents = hookStream.costEvents.filter((event) => event.ts >= nowTick - EVENT_WINDOW_MS);
 
     return {
-      mergesToday: recentActivity.filter((entry) => isMergeActivityToday(entry, midnight)).length,
+      mergesToday: countMergesToday(Object.values(activityFeedByKey), midnight),
       tokensToday: costSummary?.today?.totalTokens ?? null,
       costPerMin: costEvents.length > 0
         ? costEvents.reduce((total, event) => total + event.cost, 0)
@@ -881,7 +880,7 @@ export function useConfluenceMeta(
         ? { transitionsPerHour: velocity.transitionsPerHour, byStage: velocity.byStage ?? {} }
         : null,
     };
-  }, [agentsById, agentRuntimeById, backendPanesById, conversations, costSummary, hookStream.costEvents, orbs, recentActivity, derivedIssueStateByIssueId, system, parked, velocity, nowTick, flywheel]);
+  }, [agentsById, agentRuntimeById, backendPanesById, conversations, costSummary, hookStream.costEvents, orbs, activityFeedByKey, derivedIssueStateByIssueId, system, parked, velocity, nowTick, flywheel]);
 }
 
 export function useConfluenceData(): ConfluenceData {

@@ -368,6 +368,7 @@ describe('buildNeedsYouItems usage-limit hold (PAN-5856)', () => {
     const [item] = buildNeedsYouItems(sources({ decisions: [decision('usage-limit-hold', { kinds: ['usageLimit'], usageLimitHold: snapshot })] }))
     item!.open()
     expect(window.location.pathname).toBe('/activity')
+    expect(window.location.search).toBe('?view=feed')
     expect(navigateToDecisionSubject).not.toHaveBeenCalled()
   })
 

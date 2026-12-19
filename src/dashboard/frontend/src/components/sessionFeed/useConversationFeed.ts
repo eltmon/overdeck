@@ -30,7 +30,7 @@ export function mapConversationToFeedEntry(conversation: ConversationFeedRow): C
   // PAN-4301 FR-1: `timestamp` records a lifecycle fact (started / ended), never
   // the transcript mtime, so a working conversation does not jump back to
   // "Just Now" on every poll. The recency timestamp (PAN-1556 precedence) is kept
-  // separately; the Chats tab re-dates by it.
+  // separately.
   const recencyAt = conversation.lastActivityAt ?? conversation.lastAttachedAt ?? conversation.createdAt;
   const endedAt = conversation.status === 'ended' ? conversation.endedAt ?? null : null;
   const sessionAlive = conversation.sessionAlive === true;

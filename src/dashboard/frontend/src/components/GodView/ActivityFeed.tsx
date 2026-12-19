@@ -8,10 +8,14 @@ import { useDashboardStore } from '../../lib/store';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { FeedTooltip, type FeedTooltipAnchor } from './confluence/FeedTooltip';
 
+/** News only (PAN-6732): an unfiltered read is mostly diagnostic rows, which recentActivity leaves out too. */
 async function fetchActivityREST(): Promise<GodViewActivityEvent[]> {
-  const res = await fetch('/api/activity');
-  if (!res.ok) throw new Error('Failed to fetch activity');
-  return res.json() as Promise<GodViewActivityEvent[]>;
+  const lists = await Promise.all(['feed', 'timeline'].map(async (audience) => {
+    const res = await fetch(`/api/activity?audience=${audience}`);
+    if (!res.ok) throw new Error('Failed to fetch activity');
+    return res.json() as Promise<GodViewActivityEvent[]>;
+  }));
+  return lists.flat();
 }
 
 const EVENT_ICONS: Record<GodViewActivityEvent['level'], React.ReactNode> = {

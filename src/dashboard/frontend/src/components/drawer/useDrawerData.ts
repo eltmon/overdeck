@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react';
 
-import { type DomainEvent, WS_METHODS } from '@overdeck/contracts';
+import { type DomainEvent, type FeedStage, WS_METHODS } from '@overdeck/contracts';
 import { Stream } from 'effect';
 
 import { getTransport, type PanRpcProtocolClient } from '../../lib/wsTransport';
@@ -8,6 +8,7 @@ import { taskStatusBucket } from '../../lib/taskStatus';
 import { useDashboardStore, selectAgents, selectBackendPanes, selectDerivedIssueState } from '../../lib/store';
 import { useTasksQuery } from '../Stage/cockpit/TasksRail';
 import { useIssueRecord, type IssueRecordStatus } from '../issue-view/useIssueRecord';
+import { useIssueTimeline, type TimelineEntry } from '../activityFeed/useIssueTimeline';
 import type { Agent, BackendPane, DerivedIssueState, Issue } from '../../types';
 import { sortIssueAgents } from '../../lib/agentConversation';
 
@@ -56,18 +57,6 @@ export type DrawerPhaseTimelineStep = {
   when: string;
 };
 
-type ActivityEntry = {
-  id?: string;
-  timestamp?: string;
-  source?: string;
-  level?: string;
-  message?: string;
-  issueId?: string | null;
-  agentId?: string | null;
-  category?: string | null;
-  triggeringEvent?: string | null;
-};
-
 type TaskTask = {
   id?: string;
   title?: string;
@@ -109,38 +98,30 @@ export type DrawerData = {
   reviewSpecialists: DrawerReviewSpecialist[];
   verificationGates: DrawerVerificationGate[];
   phaseTimeline: DrawerPhaseTimelineStep[];
-  /** Capped (100 items) activity feed shown in the side rail. */
+  /** The newest 100 timeline entries, shown in the side rail. */
   activityRail: DrawerActivityItem[];
-  /** Full activity feed for the Activity tab — same filter, no slice cap. */
+  /** The issue's whole timeline, for the Activity tab. */
   activityFull: DrawerActivityItem[];
 };
 
-function buildAgentIssueLookup(agents: Agent[]) {
-  const lookup = new Map<string, string>();
-  for (const agent of agents) {
-    if (agent.issueId) lookup.set(agent.id.toLowerCase(), agent.issueId.toLowerCase());
+function phaseForStage(stage: FeedStage): DrawerActivityPhase {
+  switch (stage) {
+    case 'working': case 'fixing-checks': return 'work';
+    case 'in-review': return 'review';
+    case 'approved': case 'merged': case 'closed': return 'done';
+    default: return 'info';
   }
-  return lookup;
 }
 
-function activityMatchesIssue(entry: ActivityEntry, issueId: string, agentIssueLookup: ReadonlyMap<string, string>) {
-  const target = issueId.toLowerCase();
-  if (entry.issueId) return entry.issueId.toLowerCase() === target;
-  if (!entry.agentId) return false;
-  return agentIssueLookup.get(entry.agentId.toLowerCase()) === target;
-}
-
-function phaseForActivity(entry: ActivityEntry): DrawerActivityPhase {
-  const source = `${entry.source ?? ''} ${entry.category ?? ''} ${entry.triggeringEvent ?? ''}`.toLowerCase();
+function phaseForActivity(entry: TimelineEntry): DrawerActivityPhase {
+  if (entry.stage) return phaseForStage(entry.stage);
+  if (entry.kind !== 'activity') return 'info';
+  const source = (entry.source ?? '').toLowerCase();
   if (entry.level === 'success' || source.includes('done') || source.includes('merge')) return 'done';
   if (source.includes('ship')) return 'ship';
   if (source.includes('review') || source.includes('test')) return 'review';
   if (source.includes('work') || source.includes('agent')) return 'work';
   return 'info';
-}
-
-function activityId(entry: ActivityEntry, index: number) {
-  return entry.id ?? `${entry.timestamp ?? 'activity'}-${index}`;
 }
 
 /** PAN-3917: the reviewer roster is the backend's review panes, not a record. */
@@ -310,8 +291,8 @@ export function useIssueData(issueIdArg: string | null): DrawerData {
   const drawerIssueId = issueIdArg;
   const record = useIssueRecord(drawerIssueId);
   const agents = useDashboardStore(selectAgents) as Agent[];
-  const recentActivity = useDashboardStore((state) => state.recentActivity) as ActivityEntry[];
-  const detailedActivity = useDashboardStore((state) => state.detailedActivity) as ActivityEntry[];
+  // PAN-6732 FR-13: the issue's history comes from the server; the store's activity lists drop old rows.
+  const { entries: timeline } = useIssueTimeline(drawerIssueId);
   const derived = useDashboardStore(selectDerivedIssueState(drawerIssueId ?? ''));
   const panes = useDashboardStore(selectBackendPanes(drawerIssueId ?? ''));
   // Live-fetched, not derived from the Issue store snapshot — the server
@@ -366,25 +347,12 @@ export function useIssueData(issueIdArg: string | null): DrawerData {
     const issueAgents = sortIssueAgents(
       agents.filter((agent) => agent.issueId?.toLowerCase() === drawerIssueId.toLowerCase()),
     );
-    const agentIssueLookup = buildAgentIssueLookup(agents);
-    const byId = new Map<string, ActivityEntry>();
-    for (const entry of [...recentActivity, ...detailedActivity]) {
-      if (activityMatchesIssue(entry, drawerIssueId, agentIssueLookup)) byId.set(activityId(entry, byId.size), entry);
-    }
-
-    const activityFull = Array.from(byId.entries())
-      .map(([id, entry]) => {
-        const when = entry.timestamp ?? '';
-        const time = when ? new Date(when).getTime() : 0;
-        return {
-          id,
-          phase: phaseForActivity(entry),
-          message: entry.message ?? 'Activity update',
-          when,
-          time: Number.isNaN(time) ? 0 : time,
-        };
-      })
-      .sort((a, b) => b.time - a.time);
+    const activityFull = timeline.map((entry): DrawerActivityItem => ({
+      id: entry.id,
+      phase: phaseForActivity(entry),
+      message: entry.text,
+      when: entry.at,
+    }));
 
     const activityRail = activityFull.slice(0, 100);
 
@@ -401,7 +369,7 @@ export function useIssueData(issueIdArg: string | null): DrawerData {
       activityRail,
       activityFull,
     };
-  }, [agents, detailedActivity, drawerIssueId, record.issue, record.status, recentActivity, derived, panes, tasksQuery.data]);
+  }, [agents, timeline, drawerIssueId, record.issue, record.status, derived, panes, tasksQuery.data]);
 }
 
 /**

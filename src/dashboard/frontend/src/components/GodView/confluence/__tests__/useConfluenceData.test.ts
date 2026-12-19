@@ -1,11 +1,12 @@
 import { act, renderHook } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createElement, type ReactNode } from 'react';
-import type { AgentSnapshot, BackendPane, DomainEvent } from '@overdeck/contracts';
+import type { AgentSnapshot, BackendPane, DomainEvent, FeedRow, FeedStage } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useDashboardStore } from '../../../../lib/store';
 import { CLOSE_OUT_PAUSE_REASON, orbIdleMinutes } from '../model';
 import {
+  countMergesToday,
   useConfluenceData,
   useConfluenceMeta,
   useConfluenceOrbs,
@@ -78,6 +79,7 @@ beforeEach(() => {
     issuesRaw: [],
     derivedIssueStateByIssueId: {},
     recentActivity: [],
+    activityFeedByKey: {},
   });
   hostEveryAgent = true;
   stopHostingAgents = useDashboardStore.subscribe((state, previous) => {
@@ -677,6 +679,35 @@ describe('ages are computed at read time (PAN-5131 FR-3)', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(5 * 60_000); });
 
     expect(result.current.oldestIdle).toBeCloseTo(before + 5, 1);
+  });
+});
+
+describe('merges today (PAN-6732)', () => {
+  const midnight = Date.parse('2026-08-02T00:00:00.000Z');
+  const row = (issueId: string, trail: Array<[FeedStage, string]>): FeedRow => ({
+    kind: 'issue', key: `issue:${issueId}`, issueId, projectKey: null, title: null, stage: trail[trail.length - 1]![0], summary: '', at: trail[trail.length - 1]![1],
+    trail: trail.map(([stage, at]) => ({ stage, at })), needsYou: false, prNumber: null, retry: null, link: null,
+  });
+
+  it('counts each issue merged since midnight, also when it was closed afterwards', () => {
+    expect(countMergesToday([
+      row('PAN-1', [['merged', '2026-08-02T09:00:00.000Z']]),
+      row('PAN-2', [['merged', '2026-08-02T10:00:00.000Z'], ['closed', '2026-08-02T11:00:00.000Z']]),
+      row('PAN-3', [['merged', '2026-08-01T23:00:00.000Z'], ['closed', '2026-08-02T01:00:00.000Z']]),
+      row('PAN-4', [['closed', '2026-08-02T11:00:00.000Z']]),
+      row('PAN-5', [['approved', '2026-08-02T11:00:00.000Z']]),
+    ], midnight)).toBe(2);
+  });
+
+  it('shows the count from the feed rows in the store', async () => {
+    const merged = row('PAN-1', [['merged', NOW.toISOString()]]);
+    useDashboardStore.setState({ activityFeedByKey: { [merged.key]: merged } });
+    const client = queryClient();
+    client.setQueryData(['agents-fleet-cost-summary'], {});
+    client.setQueryData(['conversations', 'local'], []);
+    const { result } = renderHook(() => useConfluenceData(), { wrapper: wrapper(client) });
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(result.current.meta.mergesToday).toBe(1);
   });
 });
 

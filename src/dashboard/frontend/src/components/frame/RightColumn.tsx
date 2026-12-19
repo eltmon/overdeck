@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from 'react';
 import { SessionFeedSidebar } from '../sessionFeed/SessionFeedSidebar';
-import { isRealProjectKey } from '../CommandDeck/projectsData';
-import { useProjectScope } from './deck/useProjectScope';
 
 export const SESSION_FEED_SIDEBAR_OPEN_STORAGE_KEY = 'overdeck.ui.sessionFeedSidebarOpen';
 export const SESSION_FEED_SIDEBAR_WIDTH_STORAGE_KEY = 'overdeck.ui.sessionFeedSidebarWidth';
@@ -43,8 +41,6 @@ function isDrawer(): boolean {
 }
 
 export function RightColumn({ selectedProjectKey, onClose }: { selectedProjectKey: string | null; onClose: () => void }) {
-  const scoped = isRealProjectKey(selectedProjectKey);
-  const { projectIssueIds, projectConvIdSet } = useProjectScope(scoped ? selectedProjectKey : null);
   const drawer = useSyncExternalStore(subscribeDrawer, isDrawer, () => false);
   const [width, setWidth] = useState(readWidth);
   const widthRef = useRef(width);
@@ -99,14 +95,7 @@ export function RightColumn({ selectedProjectKey, onClose }: { selectedProjectKe
         style={{ width, maxWidth: drawer ? '100vw' : undefined }}
       >
         {!drawer && <div role="separator" aria-orientation="vertical" aria-label="Resize activity feed" data-testid="right-column-resize" className="absolute inset-y-0 -left-1 z-10 w-2 cursor-col-resize" onPointerDown={startResize} />}
-        <SessionFeedSidebar
-          embedded
-          scopeSwitcher
-          onClose={onClose}
-          projectScopeAvailable={scoped}
-          projectIssueIds={scoped ? projectIssueIds : undefined}
-          projectConversationIds={scoped ? projectConvIdSet : undefined}
-        />
+        <SessionFeedSidebar selectedProjectKey={selectedProjectKey} onClose={onClose} />
       </aside>
     </>
   );

@@ -14,6 +14,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 
 import { useNeedsYouItems, type NeedsYouItem } from '../../lib/selectors/needsYou';
+import { openActivityFeed } from '../../lib/activityFeedRoute';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { useNow } from '../../hooks/useNow';
 import { fetchRegisteredProjects } from '../CommandDeck/UnknownProjectState';
@@ -52,11 +53,6 @@ function NeedsYouRowSubline({ item }: { item: NeedsYouItem }) {
       {waiting && ` · waiting ${waiting}`}
     </span>
   );
-}
-
-function navigateToActivity(): void {
-  if (window.location.pathname !== '/activity') window.history.pushState({}, '', '/activity');
-  window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
 export function NeedsYouIndicator() {
@@ -151,7 +147,7 @@ export function NeedsYouIndicator() {
           <MenuItemButton
             onClick={() => {
               setOpen(false);
-              navigateToActivity();
+              openActivityFeed();
             }}
           >
             Open Activity

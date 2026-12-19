@@ -16,6 +16,7 @@ import { useMemo } from 'react'
 import { needsYouTick, type DerivedIssueState } from '@overdeck/contracts'
 import { useDashboardStore, selectIssues, type PendingInputSubject } from '../store'
 import { usePendingInputSubjects, useDecisions, type Decision } from '../useDecisions'
+import { openActivityFeed } from '../activityFeedRoute'
 import { useAskUserQuestionUiStore } from '../askUserQuestionUiStore'
 import { navigateToDecisionSubject, openPendingInputSubject } from '../navigateToDecision'
 import { openAgentRequestDialog } from '../agentRequestDialogStore'
@@ -279,12 +280,6 @@ export function useFlywheelNeedsYouRows(opts: { poll?: boolean } = {}): NeedsYou
 /** PAN-6057: the plan-usage widget's drill-in for a provider (the event PlanUsageWidget listens to). */
 function openPlanUsageDetails(provider: string): void {
   window.dispatchEvent(new CustomEvent('overdeck:open-plan-usage', { detail: { provider } }))
-}
-
-/** PAN-5856: the Activity page, whose Needs you list holds the usage-limit hold card. */
-function openActivityFeed(): void {
-  if (window.location.pathname !== '/activity') window.history.pushState({}, '', '/activity')
-  window.dispatchEvent(new PopStateEvent('popstate'))
 }
 
 /** The needs-you items from the shared pending-input, store, flywheel and decision sources. */
