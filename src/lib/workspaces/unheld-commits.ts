@@ -19,7 +19,9 @@
  *   hold anything, and every local branch and the stash are judged too.
  * - The polyrepo wrapper has no remote, target or feature branch: Overdeck
  *   commits its `.gitignore` and pipeline records there. Any commit on any of
- *   its branches or in its stash that touches another path keeps it.
+ *   its branches or in its stash that touches another path keeps it. A merge
+ *   commit (every stash entry is one) is judged by what it changed against its
+ *   first parent (PAN-6006).
  *
  * Fail closed: a git call that fails or times out is a reason to keep.
  */
@@ -140,7 +142,14 @@ async function memberUnheldReason(git: Git, dir: string, role: Extract<CheckoutR
 async function wrapperUnheldReason(git: Git, dir: string): Promise<string | null> {
   // `--format=%x00%H` marks each commit; the paths it touches follow it.
   // `--all` covers every branch and the stash, which die with the folder.
-  const log = await git(dir, ['log', '--no-renames', '--format=%x00%H', '--name-only', '--all', ...await stashEntries(git, dir), '--not', '--remotes']);
+  // PAN-6006: by default `git log` lists no paths for a merge commit, and every
+  // stash entry is one; `--diff-merges=first-parent` lists what it changed
+  // against its first parent. `--root` lists a root commit's paths even when
+  // `log.showRoot` is off.
+  const log = await git(dir, [
+    'log', '--no-renames', '--format=%x00%H', '--name-only', '--diff-merges=first-parent', '--root',
+    '--all', ...await stashEntries(git, dir), '--not', '--remotes',
+  ]);
   const commits: string[] = [];
   for (const block of log.split('\0').filter((entry) => entry.trim())) {
     const [sha, ...paths] = lines(block);

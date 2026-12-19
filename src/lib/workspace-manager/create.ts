@@ -45,6 +45,7 @@ import {
   isWorkspaceSetupIncomplete,
   markWorkspaceSetupIncomplete,
 } from './setup-marker.js';
+import { recordWorkspaceSetupFiles } from '../workspaces/overdeck-written-paths.js';
 import { getProjectByPath, getWorkspaceForIssue } from '../workspaces/resolver.js';
 import { createWorkspace as createWorkspaceRow, deleteWorkspace, upsertProjectFromConfig } from '../workspaces/writer.js';
 import { listProjectsSync } from '../projects.js';
@@ -585,6 +586,14 @@ async function createWorkspaceHoldingReservation(
     const envContent = replacePlaceholders(workspaceConfig.env.template, placeholders);
     writeWorkspaceEnvFile(workspacePath, envContent);
     result.steps.push('Created .env file');
+  }
+
+  // PAN-6006: the closed-issue reaper treats what the template and `.env`
+  // steps wrote as regenerable only while each file keeps this hash.
+  try {
+    await recordWorkspaceSetupFiles(workspacePath, projectConfig.path, workspaceConfig);
+  } catch (err) {
+    result.errors.push(`Failed to record the files setup wrote: ${err instanceof Error ? err.message : String(err)}`);
   }
 
   // Render the workspace's `.devcontainer/` from the project's compose
