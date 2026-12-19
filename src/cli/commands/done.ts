@@ -269,7 +269,7 @@ export async function openOrUpdatePullRequests(
 export async function recordTestWaiver(
   workspacePath: string,
   reason: string,
-  gitRoots: readonly TrustedWorkspaceRepoRoot[] = [],
+  gitRoots: readonly TrustedWorkspaceRepoRoot[],
 ): Promise<void> {
   const issueId = workspacePath.match(/feature-([a-z]+-\d+)$/i)?.[1]?.toUpperCase();
   if (!issueId) return;
@@ -281,12 +281,14 @@ export async function recordTestWaiver(
       { id: 'D-test-waived', summary: `Test gate waived: ${reason}`, recordedAt: new Date().toISOString() },
     ],
   }));
-  const env = await gitEnvForWorkspaceDir(planHome, workspacePath, gitRoots);
+  // PAN-6702: a polyrepo wrapper plan home keeps the decision uncommitted; no git runs there.
+  const git = await gitEnvForWorkspaceDir(planHome, workspacePath, gitRoots);
+  if (!git.run) return;
   await commitPlanArtifacts({
     cwd: planHome,
     paths: [join('.pan', 'continues')],
     message: planArtifactCommitMessage(issueId),
-    ...(env ? { env } : {}),
+    ...(git.env ? { env: git.env } : {}),
   });
 }
 

@@ -83,22 +83,30 @@ async function real(path: string): Promise<string> {
   return realpath(path).catch(() => resolve(path));
 }
 
+/** How host git may run in a directory a workspace operation names indirectly. */
+export type WorkspaceDirGit =
+  | { readonly run: true; readonly env?: NodeJS.ProcessEnv }
+  | { readonly run: false; readonly reason: string };
+
 /**
- * The git environment for a checkout `dir` that a workspace operation names indirectly (the plan
- * home, `resolvePlanHome`): the trusted environment of the root at `dir`. Plain git (undefined) only
- * for the workspace directory itself (a polyrepo wrapper, whose `.git` the agent cannot replace) or a
- * directory outside the workspace. A directory inside the workspace that is no repository root is
- * refused rather than run through its own `.git`.
+ * How host git may run in `dir`, a checkout a workspace operation names indirectly (the plan home,
+ * `resolvePlanHome`). A repository root runs with its trusted environment, and a directory outside
+ * the workspace with plain git. The workspace directory itself, when it is no root (a polyrepo
+ * wrapper), runs no git: the sandbox write-denies its `.git` only when one existed at launch, so the
+ * agent may have created it. Any other directory inside the workspace is refused.
  */
 export async function gitEnvForWorkspaceDir(
   dir: string,
   workspacePath: string,
   roots: ReadonlyArray<{ readonly dir: string; readonly gitEnv: NodeJS.ProcessEnv }>,
-): Promise<NodeJS.ProcessEnv | undefined> {
+): Promise<WorkspaceDirGit> {
   const target = await real(dir);
-  for (const root of roots) if ((await real(root.dir)) === target) return root.gitEnv;
+  for (const root of roots) if ((await real(root.dir)) === target) return { run: true, env: root.gitEnv };
   const top = await real(workspacePath);
+  if (target === top) {
+    return { run: false, reason: `${dir} is a polyrepo workspace wrapper, whose .git the agent may have created` };
+  }
   const inside = relative(top, target);
-  if (target === top || inside.startsWith(`..${sep}`) || inside === '..') return undefined;
+  if (inside === '..' || inside.startsWith(`..${sep}`)) return { run: true };
   throw new Error(`Refused to run git in ${dir}: it is inside the workspace but is no repository root the project registers.`);
 }

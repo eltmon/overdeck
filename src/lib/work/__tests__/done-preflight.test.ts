@@ -30,7 +30,10 @@ vi.mock('../../xbrief/io.js', async () => {
 });
 
 vi.mock('child_process', () => ({
-  exec: vi.fn(),
+  // `git status` in each root: a clean repository.
+  exec: vi.fn((_command: string, _options: unknown, callback: unknown) => {
+    (callback as (err: Error | null, out: { stdout: string; stderr: string }) => void)(null, { stdout: '', stderr: '' });
+  }),
   execFile: vi.fn((_file: string, _args: string[], _options: unknown, callback: unknown) => {
     const cb = callback as (err: Error | null, stdout: { stdout: string }, stderr: string) => void;
     cb(null, { stdout: '[]' }, '');
@@ -66,7 +69,7 @@ describe('runPreflightChecks', () => {
     );
 
     await runPreflightChecks('/workspace', 'PAN-1501', 'waived reason');
-    expect(runTestRequirementCheck).toHaveBeenCalledWith('/workspace', 'PAN-1501', 'waived reason', TRUSTED_ENV);
+    expect(runTestRequirementCheck).toHaveBeenCalledWith('/workspace', 'PAN-1501', 'waived reason', [expect.objectContaining({ dir: '/workspace', gitEnv: TRUSTED_ENV })]);
   });
 
   it('appends test-requirement failure lines after the AC-status check (AC2)', async () => {

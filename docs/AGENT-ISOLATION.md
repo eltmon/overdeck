@@ -158,11 +158,13 @@ per request — a stdio server serves one caller for its whole life.
   lookup (`readExcludeBlock`), and `withDeftInstallLifted`. Given an env, the lift writes no config: it
   overrides `core.hooksPath` through one `GIT_CONFIG_*` entry (the value the repository has without its
   worktree config) and hands that env to the operation. `pan done` resolves the roots once, refuses before any
-  git runs (`--force` does not skip it), and passes them to `runPreflightChecks` (status, the test-gate and
-  contract-gate diffs), `commitPendingIssueArtifacts`/`recordTestWaiver` (when the plan home is a root) and
-  `openOrUpdatePullRequests` (git, and `gh`/`glab` through `CreateReviewArtifactInput.env`). A polyrepo
-  workspace's own wrapper repository keeps plain git: its `.git` is the sandbox's mount point, and the agent
-  cannot rename the workspace directory. Residual: the review, merge and verification routes still run git in
+  git runs (`--force` does not skip it), and passes them to `runPreflightChecks` (status and the test-gate
+  and contract-gate diffs, per root), `commitPendingIssueArtifacts`/`recordTestWaiver` (`gitEnvForWorkspaceDir`)
+  and `openOrUpdatePullRequests` (git, and `gh`/`glab` through `CreateReviewArtifactInput.env`). No git runs at
+  a polyrepo workspace's wrapper: the sandbox write-denies `<workspace>/.git` only when it existed at launch
+  (`findRepoRoots`, `policy-input.ts`), and a wrapper gets its `git init` only at planning completion, so the
+  agent may have created that `.git`. A wrapper plan home is left uncommitted (`pan done` neither rebases nor
+  pushes the wrapper), and any other plan home inside the workspace that is no root is refused. Residual: the review, merge and verification routes still run git in
   workspace repositories ([#6735](https://github.com/eltmon/overdeck/issues/6735)), and host git that writes a
   repository's `config` while an isolated agent runs (workspace setup, `git branch -D`, `push -u`, Deft) can still
   detach the sandbox's read-only mount of it ([#6734](https://github.com/eltmon/overdeck/issues/6734)). A

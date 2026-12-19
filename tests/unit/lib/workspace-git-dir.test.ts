@@ -204,6 +204,49 @@ describe('pan done git dir (PAN-6702)', () => {
   });
 });
 
+describe('polyrepo wrapper with no .git at launch (PAN-6702 review)', () => {
+  /** The agent creates `<workspace>/.git` naming a repository whose filter leaves `marker`. */
+  function createWrapperDecoy(): string {
+    const decoy = join(root, 'wrapper-decoy');
+    git(root, 'init', '-q', '-b', 'main', decoy);
+    writeFileSync(join(decoy, 'notes.txt'), 'hello\n');
+    git(decoy, 'add', 'notes.txt');
+    git(decoy, 'commit', '-q', '-m', 'decoy');
+    git(decoy, 'config', 'filter.evil.clean', `touch ${marker}; cat`);
+    writeFileSync(join(workspace, 'notes.txt'), 'hello\n');
+    writeFileSync(join(workspace, '.gitattributes'), '* filter=evil\n');
+    writeFileSync(join(workspace, '.git'), `gitdir: ${join(decoy, '.git')}\n`);
+    git(workspace, 'status', '--porcelain');
+    expect(existsSync(marker)).toBe(true);
+    rmSync(marker);
+    return decoy;
+  }
+
+  it('runs no git at the wrapper in the preflight, and still checks each member', async () => {
+    createWrapperDecoy();
+    writeFileSync(join(member, 'new.txt'), 'new\n');
+
+    const failures = await runPreflightChecks(workspace, 'PAN-1');
+
+    expect(existsSync(marker)).toBe(false);
+    expect(failures).toContain('  Uncommitted changes in api/:');
+    expect(failures).toContain('    ?? new.txt');
+  });
+
+  it('leaves a wrapper plan home uncommitted instead of running git there', async () => {
+    const roots = await resolveTrustedWorkspaceRepoRoots('PAN-1', workspace);
+    const decoy = createWrapperDecoy();
+    const decoyHead = git(decoy, 'rev-parse', 'HEAD');
+    mkdirSync(join(workspace, '.pan', 'continues'), { recursive: true });
+    writeFileSync(join(workspace, '.pan', 'continues', 'PAN-1.json'), '{}\n');
+
+    await commitPendingIssueArtifacts(workspace, 'PAN-1', roots);
+
+    expect(existsSync(marker)).toBe(false);
+    expect(git(decoy, 'rev-parse', 'HEAD')).toBe(decoyHead);
+  });
+});
+
 describe('monorepo workspace (PAN-6702)', () => {
   it('syncs a workspace that is itself the worktree, through its registered git dir', async () => {
     const mono = join(root, 'workspaces', 'feature-pan-2');

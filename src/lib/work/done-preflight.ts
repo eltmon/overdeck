@@ -1,6 +1,5 @@
 import { exec } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
 import { Cause, Effect, Exit } from 'effect';
@@ -79,26 +78,20 @@ async function uncommittedLines(dir: string, gitEnv?: NodeJS.ProcessEnv): Promis
 }
 
 /**
- * PAN-6702: each registered repository root runs git through its trusted git environment, never
- * the workspace's `.git` file. The workspace root of a polyrepo workspace (the wrapper repository,
- * no registered root) keeps plain git: the agent cannot replace its `.git`, the sandbox's mount
- * point, because it cannot rename the workspace directory itself.
+ * PAN-6702: git runs only in the registered repository roots, each through its trusted git
+ * environment, never through a `.git` the workspace holds. A monorepo workspace is its own root. A
+ * polyrepo workspace's wrapper is checked by no git at all: the sandbox write-denies its `.git` only
+ * when one existed at launch, so the agent may have created it.
  */
 async function checkUncommittedChanges(workspacePath: string, roots: readonly TrustedWorkspaceRepoRoot[]): Promise<string[]> {
   const top = resolve(workspacePath);
-  if (existsSync(join(workspacePath, '.git'))) {
-    try {
-      const lines = await uncommittedLines(workspacePath, roots.find((root) => resolve(root.dir) === top)?.gitEnv);
-      return lines.length === 0 ? [] : ['  Uncommitted changes:', ...lines.map((line) => `    ${line}`)];
-    } catch { return []; }
-  }
   const failures: string[] = [];
   for (const root of roots) {
-    if (resolve(root.dir) === top) continue;
     try {
       const lines = await uncommittedLines(root.dir, root.gitEnv);
-      if (lines.length > 0) failures.push(`  Uncommitted changes in ${relative(top, root.dir)}/:`, ...lines.map((line) => `    ${line}`));
-    } catch { /* ignore unreadable sub-repositories */ }
+      if (lines.length === 0) continue;
+      failures.push(resolve(root.dir) === top ? '  Uncommitted changes:' : `  Uncommitted changes in ${relative(top, root.dir)}/:`, ...lines.map((line) => `    ${line}`));
+    } catch { /* ignore an unreadable repository */ }
   }
   return failures;
 }
@@ -115,11 +108,10 @@ export async function runPreflightChecks(
   gitRoots?: readonly TrustedWorkspaceRepoRoot[],
 ): Promise<string[]> {
   const roots = gitRoots ?? await resolveTrustedWorkspaceRepoRoots(issueId, workspacePath);
-  const top = resolve(workspacePath);
   const failures = [
     ...await checkIncompletePlanItems(workspacePath, issueId),
     ...await checkUncommittedChanges(workspacePath, roots),
-    ...await Effect.runPromise(runTestRequirementCheck(workspacePath, issueId, testWaived, roots.find((root) => resolve(root.dir) === top)?.gitEnv)),
+    ...await Effect.runPromise(runTestRequirementCheck(workspacePath, issueId, testWaived, roots)),
   ];
   // PAN-6299: contract gates judge the committed tree, so they run only once the cheaper checks pass.
   if (failures.length > 0) return failures;

@@ -94,8 +94,10 @@ export async function commitPlanArtifacts(
  * not: it rebases the reviewed PR head in its own worktree (PAN-5776).
  * `gitRoots` (PAN-6702): the workspace's repository roots with their trusted git
  * environments. Given them, git runs with the plan home's environment
- * (`gitEnvForWorkspaceDir`), and a plan home inside the workspace that is no
- * root is refused. The approve route's rebase does not pass them yet (#6735).
+ * (`gitEnvForWorkspaceDir`): a polyrepo wrapper plan home is left uncommitted
+ * (no git runs there, and no rebase or push touches it), and any other plan home
+ * inside the workspace that is no root is refused. The approve route's rebase
+ * does not pass them yet (#6735).
  */
 export async function commitPendingIssueArtifacts(
   workspacePath: string,
@@ -106,12 +108,13 @@ export async function commitPendingIssueArtifacts(
   const paths = [join('.pan', 'continues'), join('.pan', 'specs')].filter((p) => existsSync(join(planHome, p)));
   if (paths.length === 0) return;
 
-  const env = gitRoots ? await gitEnvForWorkspaceDir(planHome, workspacePath, gitRoots) : undefined;
+  const git = gitRoots ? await gitEnvForWorkspaceDir(planHome, workspacePath, gitRoots) : { run: true as const };
+  if (!git.run) return;
   const result = await commitPlanArtifacts({
     cwd: planHome,
     paths,
     message: planArtifactCommitMessage(issueId),
-    ...(env ? { env } : {}),
+    ...(git.env ? { env: git.env } : {}),
   });
   if (!result.committed && result.reason !== 'nothing to commit') {
     throw new Error(`Could not commit pending plan artifacts for ${issueId}: ${result.reason}`);
