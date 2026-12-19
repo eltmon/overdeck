@@ -6,7 +6,7 @@
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { readFile, realpath } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { promisify } from 'node:util';
 
 import { gitEnvForWorkspaceDir, resolveTrustedWorkspaceRepoRoots, type WorkspaceDirGit } from '../git/trusted-git-env.js';
@@ -35,6 +35,8 @@ export interface PlanningWorkspaceGit {
   readonly env?: NodeJS.ProcessEnv;
   /** How git may run in another repository the spec lives in (`gitEnvForWorkspaceDir`). */
   readonly gitFor: (dir: string) => Promise<WorkspaceDirGit>;
+  /** The workspace's repository roots, each a worktree of its registered checkout. */
+  readonly repoDirs: readonly string[];
 }
 
 /**
@@ -49,7 +51,11 @@ export interface PlanningWorkspaceGit {
 export async function resolvePlanningWorkspaceGit(gitRoot: string, issueId: string): Promise<PlanningWorkspaceGit> {
   const roots = await resolveTrustedWorkspaceRepoRoots(issueId, gitRoot);
   const top = roots.find((root) => root.dir === gitRoot);
-  return { ...(top ? { env: top.gitEnv } : {}), gitFor: (dir) => gitEnvForWorkspaceDir(dir, gitRoot, roots) };
+  return {
+    ...(top ? { env: top.gitEnv } : {}),
+    gitFor: (dir) => gitEnvForWorkspaceDir(dir, gitRoot, roots),
+    repoDirs: roots.map((root) => root.dir),
+  };
 }
 
 /**
@@ -98,7 +104,7 @@ export async function commitCompletePlanningWorkspaceGit(
   }
 
   const subject = `chore(plan): complete planning for ${issueId}`;
-  const finalized = await planFinalizedTarget(gitRoot, issueId, specPath, execImpl);
+  const finalized = await planFinalizedTarget(gitRoot, issueId, specPath, execImpl, git.repoDirs);
   try {
     await execImpl('git', ['diff', '--cached', '--quiet'], inRoot);
   } catch {
@@ -125,19 +131,35 @@ async function realpathOrSelf(path: string): Promise<string> {
   return realpath(path).catch(() => path);
 }
 
-/** PAN-1728: the spec's `Plan-Finalized` trailer and the repo that holds it; null when the spec is in no repo. */
+/**
+ * PAN-1728: the spec's `Plan-Finalized` trailer and the repo that holds it; null when the spec is in no repo.
+ * PAN-6735: a spec inside the workspace belongs to the deepest registered root that holds it, else to
+ * the workspace itself; git discovery is used only outside the workspace, because a replaced `.git`
+ * (`core.worktree`) would point it at a repository of the agent's choosing.
+ */
 async function planFinalizedTarget(
   gitRoot: string,
   issueId: string,
   specPath: string | undefined,
   execImpl: typeof execFileAsync,
+  repoDirs: readonly string[],
 ): Promise<{ trailer: string; specRepo: string; inGitRoot: boolean } | null> {
   if (!specPath) return null;
   try {
     const trailer = formatPlanFinalizedTrailer(planFinalizedHash(await readFile(specPath)));
+    const [spec, top] = [await realpathOrSelf(specPath), await realpathOrSelf(gitRoot)];
+    if (spec.startsWith(top + sep)) {
+      let specRepo = gitRoot;
+      let depth = top.length;
+      for (const dir of repoDirs) {
+        const real = await realpathOrSelf(dir);
+        if (real.length > depth && spec.startsWith(real + sep)) [specRepo, depth] = [dir, real.length];
+      }
+      return { trailer, specRepo, inGitRoot: specRepo === gitRoot };
+    }
     const { stdout } = await execImpl('git', ['rev-parse', '--show-toplevel'], { cwd: dirname(specPath), encoding: 'utf-8' });
     const specRepo = stdout.trim();
-    return { trailer, specRepo, inGitRoot: (await realpathOrSelf(specRepo)) === (await realpathOrSelf(gitRoot)) };
+    return { trailer, specRepo, inGitRoot: (await realpathOrSelf(specRepo)) === top };
   } catch (error) {
     console.warn(`[complete-planning] No Plan-Finalized trailer for ${issueId}: ${error instanceof Error ? error.message : String(error)}`);
     return null;

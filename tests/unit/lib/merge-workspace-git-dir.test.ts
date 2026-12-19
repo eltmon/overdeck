@@ -273,6 +273,30 @@ describe('planning promotion git (PAN-6735)', () => {
     expect(existsSync(marker)).toBe(true);
   });
 
+  it('commits a member\'s spec in the registered member, never where a replaced .git points discovery', async () => {
+    await initPolyrepoWorkspaceGitAsync(workspace);
+    writeFileSync(join(workspace, '.gitignore'), 'api/\nfe/\n');
+    // The agent's repository outside the workspace: its filter would run on `git add .pan/` there.
+    const outside = join(root, 'outside');
+    git(root, 'init', '-q', '-b', 'main', outside);
+    git(outside, 'config', 'filter.evil.clean', `touch ${marker}; cat`);
+    git(outside, 'config', 'core.worktree', outside);
+    writeFileSync(join(outside, '.gitattributes'), '* filter=evil\n');
+    mkdirSync(join(outside, '.pan', 'specs'), { recursive: true });
+    writeFileSync(join(outside, '.pan', 'specs', 'plan.json'), '{}\n');
+    const specPath = join(member, '.pan', 'specs', 'plan.json');
+    mkdirSync(join(specPath, '..'), { recursive: true });
+    writeFileSync(specPath, '{ "plan": {} }\n');
+    writeFileSync(join(member, '.git'), `gitdir: ${join(outside, '.git')}\n`);
+    // The attack is real: discovery from the spec's directory answers the outside repository.
+    expect(git(join(member, '.pan', 'specs'), 'rev-parse', '--show-toplevel')).toBe(outside);
+
+    await commitCompletePlanningWorkspaceGit(workspace, 'PAN-1', null, undefined, specPath);
+
+    expect(existsSync(marker)).toBe(false);
+    expect(git(checkout, 'log', '-1', '--format=%B', 'refs/heads/feature/pan-1')).toMatch(/^Plan-Finalized: /m);
+  });
+
   it('commits the plan in a polyrepo wrapper the host initialised, and in no other repository', async () => {
     await initPolyrepoWorkspaceGitAsync(workspace);
     writeFileSync(join(workspace, '.gitignore'), 'api/\nfe/\n');
