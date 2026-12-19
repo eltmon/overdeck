@@ -980,6 +980,13 @@ For each live work or planning agent whose PR merged after the agent started or
 last resumed, it runs the handoff again. An agent started after the merge (a
 reopened issue) is left alone.
 
+An issue tracked outside GitHub has no webhook to report a hand merge, so the
+dashboard also runs the
+[out-of-band merge sweep](PIPELINE-GATES.md#out-of-band-merge-sweep-pan-5967)
+every 5 minutes (PAN-5967). For each such issue whose journal reached review
+and has no `merge.completed`, it asks the merge oracle and runs the handoff on a
+confirmed merge.
+
 A merged **strike** also cleans up after itself (PAN-3981). When the
 `pull_request` webhook reports a `strike/<issue>` PR merged, it runs
 `finishStrike`

@@ -2713,6 +2713,31 @@ Needs-you once through `surfaceIssueFeedbackNeedsYou` and journals
 `blocked.woken` with `outcome: 'unreachable'`, so the next tick never retries
 that declaration. There is no escalation for blockers that never merge.
 
+## Out-of-band merge sweep (PAN-5967)
+
+A merge that does not go through Overdeck's merge door reaches the post-merge
+lifecycle through the GitHub `pull_request` webhook. An issue tracked outside
+GitHub (a Linear `MIN-` issue, say) has no such trigger: when its member repos
+are merged by hand on GitLab, no webhook fires, and boot recovery
+(`merged-agent-recovery.ts`) finds no PR to read. The issue then stayed In
+Review with its agent running and no `merge.completed` (MIN-1142).
+
+`startOutOfBandMergePatrol`
+(`dashboard/server/services/out-of-band-merge-patrol.ts`) runs
+`tickOutOfBandMerges` (`cloister/out-of-band-merge-sweep.ts`) every 5 minutes
+in the dashboard process, where `postMergeLifecycle` and its single-flight
+guards live. A tick checks an issue only when it has an issue workspace, its
+tracker is not GitHub, it resolves to a project, and its journal has a
+`review.requested` entry and no `merge.completed`. The `review.requested`
+condition keeps a recreated workspace of a reopened issue from matching the old
+merge. For each candidate, one at a time, it asks `verifyMergedBeforeLifecycle`.
+On a merged verdict it runs `postMergeLifecycle`, which checks again, journals
+`merge.completed`, frees the agents and moves the tracker issue. An issue handed
+to the lifecycle is not checked again in that process. Nothing is stored, and
+an unmerged answer is asked again next tick. The patrol does nothing while the
+Deacon is frozen or on a peer dashboard, skips an overlapping tick, and one
+issue's failure never stops the rest.
+
 ## Review Convergence Gate (PAN-3151)
 
 When a review round comes back with blocking findings, the finding count is
@@ -3535,7 +3560,7 @@ One piece of stored pipeline state came back, and it is not a status.
 | `review.dispatch-failed` | `cloister/review-dispatch-failure.ts` `recordReviewDispatchFailure`, when the terminal backend rejected a review kickoff outright (`invalid_request`, e.g. a lone surrogate on the wire); the issue needs you (`data.reviewer`, `data.error`) — there was never a reviewer to recover, so no deacon-lite routine re-dispatches it. Also `recordReviewPipelineFailure` (source `request-review`, PAN-5619), when the background review-request pipeline (verify, push, dispatch) throws (`data.error`, `data.head`); deacon-lite re-requests it once, and a second failure with the same error at the same head needs you and is not retried. Also `conflict-gate.ts` (source `conflict-gate`, PAN-5619), when a confirmed conflict has no resolver because the workspace has no xBRIEF; never retried |
 | `merge.attempted` | the MERGE door in `routes/workspaces/merge-ops.ts`, once the merge holds the project's merge slot |
 | `merge.failed` | merge-ops' own `setStatus`, the single funnel every failing exit of `triggerMerge` passes through |
-| `merge.completed` | `cloister/merge-agent.ts` `postMergeLifecycle`, right after the forge answers "merged" |
+| `merge.completed` | `cloister/merge-agent.ts` `postMergeLifecycle`, right after the forge answers "merged" (for a non-GitHub-tracked issue merged by hand, the lifecycle is started by the out-of-band merge sweep, PAN-5967) |
 | `review.stale-approval-rerequested` | `dashboard/server/services/stale-approval-rereview.ts`, when the auto-merge scheduler asked the guarded review door for a head whose approval is stale, once per head, written only when the door answered `started` or `already-running` (`data.head`, `data.outcome`, PAN-4772) |
 | `feedback.held` | `cloister/coderabbit-feedback.ts` holds a review during verification or review (`data.kind` = `coderabbit`, `dedupKey`, `reason`, `repo`, `prNumber`, `reviewId`, `reviewUrl`, `threads`). This is not a pipeline step. `lastPipelineStep` and `lastPipelineEntry` skip it. |
 | `feedback.delivered` / `feedback.skipped` | `cloister/feedback-delivery-record.ts`, from the review and UAT relays (kind `review`, `uat`) and the CodeRabbit relay `cloister/coderabbit-feedback.ts` (kind `coderabbit`, keyed per CodeRabbit review; it writes `feedback.delivered`, carrying `stage`, `repo`, `prNumber`, `reviewId`, `reviewUrl` and `threads`) (`data.kind`, `dedupKey`, `agentId`) |
