@@ -14,7 +14,8 @@ import {
   IssueRoutingRule,
   getIssuePrefix,
 } from '../../lib/projects.js';
-import { registerProjectFromPath, installGitHooksInDir, DuplicateProjectError } from '../../lib/project-registration.js';
+import { registerProjectFromPath, DuplicateProjectError } from '../../lib/project-registration.js';
+import { installGitHooksForRepo } from '../../lib/git-hooks.js';
 import { addProjectTarget, upsertProjectFromConfig } from '../../lib/workspaces/writer.js';
 import {
   resolveProjectCreateIntent,
@@ -115,6 +116,14 @@ function printCiWarnings(warnings: readonly string[] | undefined): void {
   for (const warning of warnings ?? []) console.log(chalk.yellow(`⚠ ${warning}`));
 }
 
+/** PAN-6652: say why a linked worktree got no hooks. */
+function reportSharedHooks(sharedHooksDir: string | null | undefined): void {
+  if (!sharedHooksDir) return;
+  console.log(chalk.dim(
+    `  Git hooks: not installed. This is a linked worktree; it shares ${sharedHooksDir} with its main checkout, and Overdeck's branch guard only acts in a main checkout.`,
+  ));
+}
+
 /** Report a completed creation, including the metadata registration produced. */
 function reportCreated(
   verb: string,
@@ -124,6 +133,7 @@ function reportCreated(
     path: string;
     seededContextLayer: boolean;
     hooksInstalled: number;
+    sharedHooksDir?: string | null;
     ciWarnings?: string[];
   },
 ): void {
@@ -133,6 +143,7 @@ function reportCreated(
   if (result.hooksInstalled > 0) {
     console.log(chalk.dim(`  Installed ${result.hooksInstalled} git hook(s) for branch protection`));
   }
+  reportSharedHooks(result.sharedHooksDir);
   if (result.seededContextLayer) {
     console.log(chalk.dim('  Context layer: .overdeck/context/project.md (commit this)'));
   }
@@ -242,6 +253,7 @@ export async function projectAddCommand(
       config: written ?? { name: result.name, path: result.path },
       hooksInstalled: result.hooksInstalled,
       seededContextLayer: result.seededContextLayer,
+      sharedHooksDir: result.sharedHooksDir,
     };
     ciWarnings = result.ciWarnings;
   } catch (err) {
@@ -329,7 +341,7 @@ export async function projectAddCommand(
   let hooksInstalled = regResult.hooksInstalled;
   if (isPolyrepo) {
     for (const repo of subRepos) {
-      hooksInstalled += installGitHooksInDir(join(projectRoot, repo, '.git'));
+      hooksInstalled += (await installGitHooksForRepo(join(projectRoot, repo))).installed;
     }
   }
 
@@ -342,6 +354,8 @@ export async function projectAddCommand(
     console.log(chalk.dim('  (Prevents agents from checking out branches in main project)'));
     console.log('');
   }
+  reportSharedHooks(regResult.sharedHooksDir);
+  if (regResult.sharedHooksDir) console.log('');
 
   console.log(chalk.bold('Next Steps:\n'));
 
@@ -491,6 +505,7 @@ export async function projectFinishSetupCommand(
     console.log(chalk.dim(`  Key: ${result.key}`));
     console.log(chalk.dim(`  Path: ${result.path}`));
     console.log(chalk.dim(`  Main workspace: ${result.mainWorkspaceId}`));
+    reportSharedHooks(result.sharedHooksDir);
     printCiWarnings(result.ciWarnings);
     console.log('');
   } catch (err) {

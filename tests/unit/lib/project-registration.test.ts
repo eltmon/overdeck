@@ -7,8 +7,9 @@
  *  - duplicate key throws DuplicateProjectError and does NOT write a second time
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { mkdirSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { lstatSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 
 // ─── Isolate OVERDECK_HOME so tests don't pollute real state ────────────────
@@ -140,6 +141,43 @@ describe('registerProjectFromPath', () => {
       issue_prefix: 'OR',
       workspace: { default_branch: 'main' },
     });
+  });
+
+  it('registers a linked git worktree without touching the main checkout\'s hooks (PAN-6652)', async () => {
+    const main = join(TEST_HOME, 'wt-main');
+    mkdirSync(main, { recursive: true });
+    const git = (args: string[]) => execFileSync('git', args, { cwd: main, encoding: 'utf-8' }).trim();
+    git(['init', '--quiet']);
+    git(['config', 'user.email', 'test@example.com']);
+    git(['config', 'user.name', 'Test User']);
+    writeFileSync(join(main, 'README.md'), '# repo\n');
+    git(['add', 'README.md']);
+    git(['commit', '--quiet', '-m', 'initial']);
+
+    const worktree = join(TEST_HOME, 'wt-linked');
+    git(['worktree', 'add', worktree, '-b', 'feature/x']);
+
+    const result = await registerProjectFromPath({ path: worktree, name: 'wt-linked' });
+
+    expect(getProjectSync(result.key)!.path).toBe(worktree);
+    expect(resolve(result.sharedHooksDir!)).toBe(resolve(join(main, '.git', 'hooks')));
+    let isLink = false;
+    try {
+      isLink = lstatSync(join(main, '.git', 'hooks', 'post-checkout')).isSymbolicLink();
+    } catch { /* missing entirely is also fine */ }
+    expect(isLink).toBe(false);
+  });
+
+  it('reports sharedHooksDir null and installs hooks for a main checkout (PAN-6652)', async () => {
+    const dir = join(TEST_HOME, 'wt-main-checkout');
+    mkdirSync(dir, { recursive: true });
+    execFileSync('git', ['init', '--quiet'], { cwd: dir });
+
+    const result = await registerProjectFromPath({ path: dir, name: 'wt-main-checkout' });
+
+    expect(result.sharedHooksDir).toBeNull();
+    expect(result.hooksInstalled).toBe(1);
+    expect(lstatSync(join(dir, '.git', 'hooks', 'post-checkout')).isSymbolicLink()).toBe(true);
   });
 
   it('maintains backward compatibility: no extras means exactly { name, path }', async () => {
