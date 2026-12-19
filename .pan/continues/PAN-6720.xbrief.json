@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6720",
   "created": "2026-12-19T00:42:48.343Z",
-  "updated": "2026-12-19T02:09:57.370Z",
+  "updated": "2026-12-19T02:12:30.816Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -136,7 +136,7 @@
     "wi7-docs": {
       "status": "in_progress",
       "claimedBy": "agent-pan-6720",
-      "claimedAt": "2026-12-19T02:09:57.370Z"
+      "claimedAt": "2026-12-19T02:12:30.816Z"
     }
   }
 }
