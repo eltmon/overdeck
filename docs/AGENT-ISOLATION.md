@@ -165,7 +165,9 @@ per request — a stdio server serves one caller for its whole life.
   cannot rename the workspace directory. Residual: the review, merge and verification routes still run git in
   workspace repositories ([#6735](https://github.com/eltmon/overdeck/issues/6735)), and host git that writes a
   repository's `config` while an isolated agent runs (workspace setup, `git branch -D`, `push -u`, Deft) can still
-  detach the sandbox's read-only mount of it ([#6734](https://github.com/eltmon/overdeck/issues/6734)).
+  detach the sandbox's read-only mount of it ([#6734](https://github.com/eltmon/overdeck/issues/6734)). A
+  nested repository the agent commits as a gitlink still runs its own config: git enters it with its own `.git`
+  during `git status` and `git add -A` ([#6747](https://github.com/eltmon/overdeck/issues/6747)).
 - **Token fence.** `isolatedAgentFence` (`src/dashboard/server/isolated-agent-fence.ts`) runs beside
   `linkActorFence` in the remote request gate and the `/ws/terminal` upgrade. While isolation is on, an
   isolated-role token (or an agent token with no role) is refused on `/ws/terminal` and `/ws/forward`, on
