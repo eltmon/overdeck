@@ -1146,3 +1146,13 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - **What happened:** at 03:25 UTC seven `main` CI runs were queued and none running, behind ~10 PR runs. `ci.yml` gives every main push its own concurrency group and never cancels, so a merge burst queues a full 22-job, 113-runner-minute run per merge, and the free tier runs about one CI run at a time. Deploys waited over an hour.
 - **What the Flywheel did:** cancelled the six older queued main runs (`gh run cancel <id>`), kept the newest, and deployed every pending merge from that one run with a single `deploy-close.sh <newest-sha> <all issues>`. Deploys only use the newest run, and close-out accepts green CI on a descendant commit (PAN-6591).
 - **Until PAN-6765 lands:** after a merge burst, cancel queued main runs that a newer queued main run supersedes, and batch deploys onto the newest commit. Never cancel the newest main run or a running one.
+
+## 2026-12-19 — release 0.97.0
+
+- **Merge approved PRs independently.** One watcher that lists all open PRs every 30 s and merges each when approved and green replaced a one-at-a-time queue that polled every 2 to 3 minutes.
+- **Prepare the release while the last `main` CI runs.** Commit and tag `release stable` in a clean clone, push only after CI passes on the same code. This saves the build time and gives time to proofread `changelog.mdx` before it is public.
+- **Release from a clean clone, not the primary checkout.** `release stable` needs a clean tree, and other sessions leave edits in the primary checkout.
+- **npm's automated review held `@overdeck/core` for 56 minutes** (54 to 56 minutes is normal, not a failure). GitHub runners are idle then, so next-release PRs can use them.
+- **`pan tell` takes a conversation name (`conv-…`), not its number.** A bare number finds an issue agent first.
+- **Never-cleaned handoff worktrees** were the cause of the full disk: the handoff brief counted as a file to keep (#6828), and `--fresh` handoffs had no parent link (#6840). Both are fixed.
+- **An issue fixed in another issue's PR does not close through `pan close`** (canonical state `todo`). Close it with `gh issue close` and evidence.
