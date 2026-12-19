@@ -159,9 +159,12 @@ per-issue merge route reads; see "Polyrepo reviewed heads" in
   once per member and reason. The other members proceed.
 
   An accepted head is the reviewed head, or (PAN-5926) the reviewed head
-  followed only by what the per-issue merge door accepts: bookkeeping-only
-  commits (`.pan/**`, `.overdeck/memory/**`, such as a continue-file commit)
-  and clean merges of the target. The check is the door's own
+  followed only by what the per-issue merge door accepts: commits that touch
+  only review-free bookkeeping paths (`.pan/**` such as a continue-file
+  commit, but not `.pan/skills/`, `.pan/skill-overrides/`, `.pan/context/` or
+  `.overdeck/memory/`, which `REVIEW_REQUIRED_BOOKKEEPING_PREFIXES` in
+  `src/lib/cloister/bookkeeping-paths.ts` still sends to review) and clean
+  merges of the target. The check is the door's own
   (`doorMergeChainCheck` in
   `src/dashboard/server/routes/workspaces/polyrepo-member-update.ts`), run in
   the project's member checkout. A git failure during the check skips the
@@ -711,9 +714,11 @@ member before anything merges (PAN-5680):
   commits and clean merges of the target (PAN-5926, the same chain check as at
   build). A repo that moved otherwise, a member with no record, or a member
   the batch recorded no repo head for is ineligible with a `needs re-review: …`
-  reason. A head the check cannot read makes the member's state unreadable.
-  The reconciler then rebuilds the batch without that member, and the rest
-  promote.
+  reason, and the reconciler then rebuilds the batch without that member, so
+  the rest promote. A head the check cannot read makes the member's state
+  unreadable instead: the promote stays blocked, the reconciler skips its
+  ticks while the read keeps failing, and the promote can be retried once git
+  reads recover.
 - All of these reads share one deadline, `PROMOTE_MEMBER_READ_DEADLINE_MS`
   (60 seconds). A member whose read fails or runs past it is ineligible with
   the reason `state could not be read (<error>)`.

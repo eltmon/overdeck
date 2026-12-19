@@ -16,8 +16,9 @@
  *
  * PAN-5926: an accepted head is the reviewed head, or the reviewed head plus
  * only what the per-issue merge door accepts (`doorMergeChainCheck`):
- * bookkeeping-only commits (`.pan/**`, `.overdeck/memory/**`) and clean
- * merges of the target. The pin is the pushed head, never the reviewed SHA:
+ * commits touching only review-free bookkeeping paths (`pathsNeedingReview`:
+ * `.pan/**` minus the instruction-bearing prefixes) and clean merges of the
+ * target. The pin is the pushed head, never the reviewed SHA:
  * the reconciler compares the member anchor assembly stores with the branch
  * head it reads live, so a reviewed-SHA pin under a moved branch would read
  * stale on every tick and rebuild the batch forever.
