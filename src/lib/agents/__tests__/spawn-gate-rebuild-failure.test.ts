@@ -1,16 +1,16 @@
 /**
  * PAN-6748: a planned issue whose workspace stack has no containers is
  * rebuilt before its work agent spawns. When Docker's bridge network pool is
- * full that rebuild cannot create the stack's network, so the gate holds
- * instead (counting no rebuild attempt), and every refusal carries the real
- * cause as the Error's `cause` for the spawn route's 422. Before this, the
- * deferred hand-off journaled only "No Docker containers found".
+ * full that rebuild fails creating the stack's network. The refusal then
+ * carries the daemon's reason as the Error's `cause` (the spawn route's 422
+ * used to say only "No Docker containers found"), and the failure spends no
+ * rebuild attempt and starts no cooldown, so the first retry after a network
+ * frees rebuilds instead of finding the three attempts spent.
  */
 import { Effect } from 'effect';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  resolveBridgePoolHold: vi.fn(),
   rebuildWorkspaceStack: vi.fn(),
 }));
 
@@ -26,16 +26,6 @@ vi.mock('../../workspace/stack-health.js', async (importOriginal) => ({
 vi.mock('../../workspace/stack-restore.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../workspace/stack-restore.js')>()),
   restoreReclaimedStackForSpawn: vi.fn(async () => undefined),
-}));
-
-vi.mock('../../docker-bridge-pool.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../docker-bridge-pool.js')>()),
-  resolveBridgePoolHold: mocks.resolveBridgePoolHold,
-}));
-
-vi.mock('../../projects.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../projects.js')>()),
-  resolveProjectFromIssueSync: vi.fn(() => null),
 }));
 
 vi.mock('../../workspace/disk-cost.js', async (importOriginal) => ({
@@ -59,9 +49,6 @@ vi.mock('../../activity-logger.js', async (importOriginal) => ({
 
 import { assertWorkspaceStackHealthyForSpawn, stackSpawnRefusalDetail } from '../spawn-prep.js';
 
-const POOL_HOLD = "Docker's bridge network pool is full (31 of ~31 networks: overdeck-feature-* 19, other 12), "
-  + 'so the workspace docker stack overdeck-feature-pan-1 cannot create its network.';
-
 const COMPOSE_FAILURE = [
   'Command failed: docker compose -f /w/.devcontainer/docker-compose.devcontainer.yml -p overdeck-feature-pan-1 up -d --build',
   ' Image overdeck-feature-pan-1-dev Building ',
@@ -77,8 +64,6 @@ async function refusal(issueId: string): Promise<unknown> {
 beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(console, 'log').mockImplementation(() => {});
-  mocks.resolveBridgePoolHold.mockReset();
-  mocks.resolveBridgePoolHold.mockResolvedValue(null);
   mocks.rebuildWorkspaceStack.mockReset();
   mocks.rebuildWorkspaceStack.mockReturnValue(Effect.succeed({ success: true }));
 });
@@ -89,58 +74,54 @@ describe('assertWorkspaceStackHealthyForSpawn on a stack with no containers (PAN
     expect(mocks.rebuildWorkspaceStack).toHaveBeenCalledTimes(1);
   });
 
-  it('holds a work spawn on a full bridge pool without rebuilding, and names the pool as the cause', async () => {
-    mocks.resolveBridgePoolHold.mockResolvedValue(POOL_HOLD);
+  it('a pool-exhausted rebuild carries the daemon refusal and the fix, not only the health reasons', async () => {
+    mocks.rebuildWorkspaceStack.mockReturnValue(Effect.succeed({ success: false, error: COMPOSE_FAILURE }));
 
     const err = await refusal('PAN-67482');
 
-    expect(err).toBeInstanceOf(Error);
-    expect((err as Error).message).toContain(POOL_HOLD);
-    expect(stackSpawnRefusalDetail(err)).toBe(POOL_HOLD);
-    expect(mocks.rebuildWorkspaceStack).not.toHaveBeenCalled();
-  });
-
-  it('counts no rebuild attempt while held, so the first call after a network frees rebuilds at once', async () => {
-    mocks.resolveBridgePoolHold
-      .mockResolvedValueOnce(POOL_HOLD)
-      .mockResolvedValueOnce(POOL_HOLD)
-      .mockResolvedValueOnce(POOL_HOLD)
-      .mockResolvedValueOnce(POOL_HOLD)
-      .mockResolvedValue(null);
-
-    for (let i = 0; i < 4; i += 1) {
-      expect(stackSpawnRefusalDetail(await refusal('PAN-67483'))).toBe(POOL_HOLD);
-    }
-    await expect(assertWorkspaceStackHealthyForSpawn('PAN-67483', 'work')).resolves.toBeUndefined();
-    expect(mocks.rebuildWorkspaceStack).toHaveBeenCalledTimes(1);
-  });
-
-  it('a held review-class spawn falls back to the host without rebuilding', async () => {
-    mocks.resolveBridgePoolHold.mockResolvedValue(POOL_HOLD);
-
-    await expect(assertWorkspaceStackHealthyForSpawn('PAN-67484', 'test')).resolves.toBeUndefined();
-    expect(mocks.rebuildWorkspaceStack).not.toHaveBeenCalled();
-  });
-
-  it('a failed rebuild carries the daemon refusal, not only the health reasons', async () => {
-    mocks.rebuildWorkspaceStack.mockReturnValue(Effect.succeed({ success: false, error: COMPOSE_FAILURE }));
-
-    const err = await refusal('PAN-67485');
-
-    expect(stackSpawnRefusalDetail(err)).toBe(
+    const detail = stackSpawnRefusalDetail(err);
+    expect(detail).toContain(
       'Automatic rebuild failed: failed to create network overdeck-feature-pan-1_devnet: '
       + 'Error response from daemon: all predefined address pools have been fully subnetted',
     );
+    expect(detail).toContain("Docker's bridge network pool is full");
+    expect(detail).toContain('default-address-pools');
     expect((err as Error).message).toContain('all predefined address pools have been fully subnetted');
   });
 
-  it('a refusal on the rebuild cooldown repeats the last rebuild failure', async () => {
+  it('a pool-exhausted rebuild spends no attempt and no cooldown, so the call after a network frees rebuilds', async () => {
+    mocks.rebuildWorkspaceStack
+      .mockReturnValueOnce(Effect.succeed({ success: false, error: COMPOSE_FAILURE }))
+      .mockReturnValueOnce(Effect.succeed({ success: false, error: COMPOSE_FAILURE }))
+      .mockReturnValueOnce(Effect.succeed({ success: false, error: COMPOSE_FAILURE }))
+      .mockReturnValueOnce(Effect.succeed({ success: false, error: COMPOSE_FAILURE }))
+      .mockReturnValue(Effect.succeed({ success: true }));
+
+    for (let i = 0; i < 4; i += 1) {
+      expect(stackSpawnRefusalDetail(await refusal('PAN-67483'))).toContain('fully subnetted');
+    }
+    await expect(assertWorkspaceStackHealthyForSpawn('PAN-67483', 'work')).resolves.toBeUndefined();
+    expect(mocks.rebuildWorkspaceStack).toHaveBeenCalledTimes(5);
+  });
+
+  it('a pool-exhausted rebuild still lets a ship spawn fall back to the host', async () => {
     mocks.rebuildWorkspaceStack.mockReturnValue(Effect.succeed({ success: false, error: COMPOSE_FAILURE }));
+
+    await expect(assertWorkspaceStackHealthyForSpawn('PAN-67484', 'ship')).resolves.toBeUndefined();
+  });
+
+  it('any other failed rebuild starts the cooldown, and a refusal on it repeats the last failure', async () => {
+    mocks.rebuildWorkspaceStack.mockReturnValue(Effect.succeed({
+      success: false,
+      error: 'Command failed: docker compose up -d --build\nfailed to solve: process "/bin/sh -c npm ci" did not complete successfully: exit code: 1',
+    }));
 
     await refusal('PAN-67486');
     const err = await refusal('PAN-67486');
 
     expect(mocks.rebuildWorkspaceStack).toHaveBeenCalledTimes(1);
-    expect(stackSpawnRefusalDetail(err)).toContain('The last automatic rebuild failed with: failed to create network');
+    expect(stackSpawnRefusalDetail(err)).toBe(
+      'The last automatic rebuild failed with: failed to solve: process "/bin/sh -c npm ci" did not complete successfully: exit code: 1',
+    );
   });
 });

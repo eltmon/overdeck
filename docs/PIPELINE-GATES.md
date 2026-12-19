@@ -3168,23 +3168,23 @@ Auto-resume is intentionally suppressible:
   the rebuild still happens, just from one call path instead of two. A stack
   with no containers at all is rebuilt the same way; the 422 only comes back
   when that rebuild could not bring it up.
-- **Rebuild failure in the refusal, and the bridge-pool hold (PAN-6748):** the
+- **Rebuild failure in the refusal, and a full bridge pool (PAN-6748):** the
   422 `error` (and so `handoff.deferred.error` and every `handoff.retried.error`)
   ends with why the spawn-time rebuild could not bring the stack up: the
   failing line of `docker compose` ("Automatic rebuild failed: failed to create
-  network …: all predefined address pools have been fully subnetted"), the
-  same failure repeated on a cooldown or exhausted refusal, or a hold. Before
-  PAN-6748 the route dropped it and every retry read "No Docker containers
-  found". The spawn gate also holds the rebuild, counting no attempt, while
-  Docker's bridge network pool is exhausted and the stack has no network of
-  its own to recreate (`resolveBridgePoolHold`, `src/lib/docker-bridge-pool.ts`,
-  same limit as the PAN-3053 patrol and `pan doctor`). Such a rebuild can only
-  fail at network creation, and three failures used to spend the attempt cap
-  until the dashboard restarted. The hold refuses a work spawn with the pool
-  count and the fix, and lets test and ship fall back to the host as before.
-  The first retry after a network frees rebuilds at once. Nothing evicts
-  another workspace's stopped stack to make room: free a network by hand or
-  widen `default-address-pools` in `/etc/docker/daemon.json`.
+  network …: all predefined address pools have been fully subnetted"), repeated
+  on a cooldown or attempts-exhausted refusal. Before PAN-6748 the route dropped
+  it and every retry read "No Docker containers found". A rebuild that Docker
+  refused for a full bridge network pool spends no attempt and starts no
+  cooldown (`workspace-stack-spawn-gate.ts`), and its refusal adds the fix: free
+  a network by bringing down an idle workspace stack, or widen
+  `default-address-pools` in `/etc/docker/daemon.json`. Three such failures used
+  to spend the attempt cap until the dashboard restarted; now the first retry
+  after a network frees rebuilds and starts the work agent. The gate reads the
+  daemon's error rather than counting networks: Docker skips subnets that
+  overlap host routes, so it refused at 30 bridges while the PAN-3053 patrol
+  still counted one free slot. Nothing evicts another workspace's stopped stack
+  to make room.
 - **Host override on auto-start (PAN-5498):** `pan start <id> --plan auto
   --host` sends `host: true` with the confirmation phrase to start-planning,
   which records `hostOverride: true` on the auto-start consent record. A
@@ -3528,7 +3528,9 @@ the one tunable: a `handoff.deferred`/`.retried` entry reads as
 `status: 'retrying'`, except a `handoff.retried` with `reason:
 'stack-unhealthy'`, which reads as `status: 'not-started'` (Needs-you, "auto-start
 failed: <error>, retrying at HH:MM") after the first failed retry instead of
-after the two-hour window (PAN-6748), while the retries go on; a `handoff.abandoned` with `outcome: 'gave-up'` always
+after the two-hour window (PAN-6748), while the retries go on (a retry's own
+`skipReason: 'stack-unhealthy'` counts too, for a hand-off that began
+`interrupted`); a `handoff.abandoned` with `outcome: 'gave-up'` always
 reads as `status: 'not-started'`; and an accepted `handoff.started` reads as
 `not-started` only once it is older than the grace window with still no live
 work agent — inside the window it reads as nothing at all, since the spawn

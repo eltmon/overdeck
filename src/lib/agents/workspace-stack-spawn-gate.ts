@@ -2,17 +2,10 @@ import { existsSync } from 'fs';
 import { Effect } from 'effect';
 import { emitActivityEntry } from '../activity-logger.js';
 import { recordDockerContainerLifecycleSnapshot } from '../docker-stats.js';
-import {
-  collectDockerContainerLifecycleSnapshot,
-  defaultWorkspacePath,
-  getWorkspaceStackHealth,
-  tryComposeProjectNameForWorkspace,
-  type DockerContainerLifecycle,
-} from '../workspace/stack-health.js';
+import { collectDockerContainerLifecycleSnapshot, getWorkspaceStackHealth, type DockerContainerLifecycle } from '../workspace/stack-health.js';
 import { ensureUiContainersRunning, restoreReclaimedStackForSpawn } from '../workspace/stack-restore.js';
 import { resolveIssueStackDiskHold } from '../workspace/disk-cost.js';
-import { resolveBridgePoolHold } from '../docker-bridge-pool.js';
-import { getProjectSync, resolveProjectFromIssueSync } from '../projects.js';
+import { DOCKER_DAEMON_JSON_PATH } from '../docker-bridge-pool.js';
 import { getPrFacts } from '../cloister/pr-facts.js';
 import { wipeVolumesHint } from '../cloister/deferred-verification.js';
 import type { Role } from './role.js';
@@ -80,7 +73,7 @@ const SPAWN_STACK_REBUILD_MAX_ATTEMPTS = 3;
 
 /**
  * PAN-6748: a refused work spawn carries why the stack could not be brought
- * up (a failed rebuild's error, or a hold) as the Error's `cause`, so the
+ * up (the failed rebuild's error) as the Error's `cause`, so the
  * spawn route can put it in its 422 instead of only the health reasons. A
  * full Docker bridge pool otherwise read as "No Docker containers found".
  */
@@ -96,12 +89,14 @@ function summarizeRebuildError(error: string): string {
     ?? error;
 }
 
-/** PAN-6748: the bridge-pool hold for this issue's stack, resolving the compose project like the health read. */
-async function resolveIssueBridgePoolHold(issueId: string, workspacePath: string | undefined): Promise<string | null> {
-  const resolved = resolveProjectFromIssueSync(issueId);
-  const path = workspacePath ?? defaultWorkspacePath(issueId, resolved ? getProjectSync(resolved.projectKey) : null);
-  return resolveBridgePoolHold(tryComposeProjectNameForWorkspace(path, issueId));
-}
+/**
+ * PAN-6748: Docker refused the stack's network because its bridge pool is
+ * full. Only the daemon knows: subnets that overlap host routes are skipped,
+ * so a host refused at 30 networks while the PAN-3053 count said one was free.
+ */
+const BRIDGE_POOL_EXHAUSTED_RE = /all predefined address pools have been fully subnetted/i;
+const BRIDGE_POOL_FIX = 'Docker\'s bridge network pool is full: free a network by bringing down an idle workspace stack '
+  + `('docker compose -p <project> down'), or add default-address-pools to ${DOCKER_DAEMON_JSON_PATH} and restart Docker (see 'pan doctor').`;
 
 /**
  * Spawn a role-based Overdeck run. Work delegates to the existing work-agent
@@ -243,15 +238,6 @@ export async function assertWorkspaceStackHealthyForSpawn(
     throw new Error(thrown, cause ? { cause } : undefined);
   };
 
-  // PAN-6748: a full Docker bridge pool fails every rebuild at network
-  // creation. Hold instead, counting no attempt, so the first retry after a
-  // network frees rebuilds at once rather than finding the attempts spent.
-  const poolHold = await resolveIssueBridgePoolHold(issueId, workspacePath);
-  if (poolHold) {
-    if (hostFallbackEligible) { fallbackToHost(poolHold); return; }
-    throw new Error(`${message} ${poolHold}`, { cause: poolHold });
-  }
-
   if (record.attempts >= SPAWN_STACK_REBUILD_MAX_ATTEMPTS) {
     if (hostFallbackEligible) {
       fallbackToHost(`rebuild exhausted after ${record.attempts} attempts`);
@@ -315,6 +301,14 @@ export async function assertWorkspaceStackHealthyForSpawn(
 
   console.warn(`[agents] Workspace stack rebuild failed for ${normalizedIssue}: ${result.error}`);
   record.lastRebuildError = summarizeRebuildError(result.error ?? 'unknown error');
+  if (BRIDGE_POOL_EXHAUSTED_RE.test(result.error ?? '')) {
+    // PAN-6748: the stack is not broken; the host is out of networks. Give the
+    // attempt back and skip the cooldown, so the first retry after a network
+    // frees rebuilds instead of finding the three attempts spent.
+    record.attempts -= 1;
+    record.lastAttempt = 0;
+    record.lastRebuildError = `${record.lastRebuildError}. ${BRIDGE_POOL_FIX}`;
+  }
   spawnStackRebuildState.set(normalizedIssue, record);
   if (hostFallbackEligible) {
     fallbackToHost(`rebuild failed: ${result.error ?? 'unknown'}`);

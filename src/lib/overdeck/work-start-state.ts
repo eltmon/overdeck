@@ -77,8 +77,11 @@ export function deriveWorkStart(facts: WorkStartFacts, now: number): DerivedWork
 
   // PAN-6748: a stack that still refuses after a retry needs the operator now
   // (a full Docker bridge pool, a broken compose file); waiting out the
-  // two-hour window first only hid it. The retries keep going meanwhile.
-  if (lastHandoff.type === 'handoff.retried' && data['reason'] === 'stack-unhealthy') {
+  // two-hour window first only hid it. The retries keep going meanwhile. A
+  // hand-off that began `interrupted` keeps that reason, so the retry's own
+  // skipReason counts too.
+  if (lastHandoff.type === 'handoff.retried'
+    && (data['reason'] === 'stack-unhealthy' || data['skipReason'] === 'stack-unhealthy')) {
     return { status: 'not-started', at: lastHandoff.at, ...(error ? { error } : {}), ...(nextRetryAt ? { nextRetryAt } : {}), ...held };
   }
   if (lastHandoff.type === 'handoff.deferred' || lastHandoff.type === 'handoff.retried') {

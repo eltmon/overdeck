@@ -47,6 +47,13 @@ describe('deriveWorkStart', () => {
     expect(result).toEqual({ status: 'not-started', at: AT, error, nextRetryAt: '2026-09-29T10:00:00.000Z' });
   });
 
+  it('pan-6748: an interrupted hand-off whose retry the stack refused also reads as not-started', () => {
+    const result = deriveWorkStart(facts({
+      lastHandoff: { type: 'handoff.retried', at: AT, data: { reason: 'interrupted', skipReason: 'stack-unhealthy', error: 'stack unhealthy', nextRetryAt: '2026-09-29T10:00:00.000Z' } },
+    }), NOW);
+    expect(result).toEqual({ status: 'not-started', at: AT, error: 'stack unhealthy', nextRetryAt: '2026-09-29T10:00:00.000Z' });
+  });
+
   it('pan-6748: the first stack-unhealthy deferral still reads as retrying', () => {
     const result = deriveWorkStart(facts({
       lastHandoff: { type: 'handoff.deferred', at: AT, data: { reason: 'stack-unhealthy', error: 'stack unhealthy', nextRetryAt: '2026-09-29T10:00:00.000Z' } },
