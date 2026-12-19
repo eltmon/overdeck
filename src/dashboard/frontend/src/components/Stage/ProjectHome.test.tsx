@@ -130,6 +130,20 @@ describe('ProjectHome', () => {
     expect(onNewConversation).toHaveBeenCalledWith('overdeck')
   })
 
+  it('creates an unscoped conversation from No project even after visiting a project', async () => {
+    const onNewConversation = vi.fn().mockResolvedValue({ name: 'conv-new' })
+    localStorage.setItem('overdeck.ui.lastProjectKey', 'overdeck')
+    try {
+      render(<ProjectHome projectName="No project" onNewConversation={onNewConversation} api={api({ deckKey: '__no-project__' })} />)
+      const button = screen.getByRole('button', { name: 'New conversation' })
+      fireEvent.click(button)
+      await waitFor(() => expect(button).toBeEnabled())
+      expect(onNewConversation).toHaveBeenCalledWith(undefined)
+    } finally {
+      localStorage.removeItem('overdeck.ui.lastProjectKey')
+    }
+  })
+
   it('renders with no DeckNavigationProvider (PAN-6404: Home runs in a pane window)', () => {
     expect(() => render(<ProjectHome projectName="Overdeck" projectKey="overdeck" api={api({ deckKey: 'overdeck' })} />)).not.toThrow()
     expect(screen.getByRole('button', { name: 'New conversation' })).toBeInTheDocument()

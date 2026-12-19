@@ -283,6 +283,17 @@ describe('PaneWindowDeckBody: the real Home (PAN-6404)', () => {
     mocks.realHome = true
   })
 
+  it('quick creation in a detached Home asks the dashboard to open exactly one conversation', async () => {
+    const { post } = mount()
+    fireEvent.click(await screen.findByRole('button', { name: 'New conversation' }))
+
+    await waitFor(() => expect(posted(post).filter((m) => m.kind === 'created-conversation')).toEqual([
+      expect.objectContaining({ deckKey: DECK, paneId: 'p1', name: 'conv-new', viewMode: undefined }),
+    ]))
+    expect(posted(post).some((m) => m.kind === 'stage-api')).toBe(false)
+    expect(localStorage.getItem(`pan-panes:${DECK}`)).toBe(STORED)
+  })
+
   it('the real Home renders with no navigation provider and its Files, Changes, Terminal and Browser actions post stage-api messages', async () => {
     const { post } = mount()
     fireEvent.click(await screen.findByRole('button', { name: /^Files/ }))
