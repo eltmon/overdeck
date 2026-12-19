@@ -1,0 +1,93 @@
+{
+  "version": "1",
+  "issueId": "PAN-6770",
+  "created": "2026-12-19T05:11:46.649Z",
+  "updated": "2026-12-19T05:30:40.445Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "banner-env-key-guidance": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6770",
+      "claimedAt": "2026-12-19T05:11:46.649Z",
+      "doneAt": "2026-12-19T05:15:47.533Z"
+    },
+    "banner-env-key-guidance.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:15:47.533Z"
+    },
+    "banner-env-key-guidance.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:15:47.533Z"
+    },
+    "banner-env-key-guidance.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:15:47.533Z"
+    },
+    "settings-intent-consume": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6770",
+      "claimedAt": "2026-12-19T05:15:50.119Z",
+      "doneAt": "2026-12-19T05:20:41.195Z"
+    },
+    "settings-intent-consume.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:20:41.195Z"
+    },
+    "settings-intent-consume.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:20:41.195Z"
+    },
+    "settings-intent-consume.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:20:41.195Z"
+    },
+    "settings-intent-consume.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:20:41.195Z"
+    },
+    "watcher-sync-serialize": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6770",
+      "claimedAt": "2026-12-19T05:20:44.011Z",
+      "doneAt": "2026-12-19T05:28:01.772Z"
+    },
+    "watcher-sync-serialize.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:28:01.772Z"
+    },
+    "watcher-sync-serialize.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:28:01.772Z"
+    },
+    "watcher-sync-serialize.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:28:01.772Z"
+    },
+    "watcher-sync-serialize.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:28:01.772Z"
+    },
+    "docs-and-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6770",
+      "claimedAt": "2026-12-19T05:28:04.375Z",
+      "doneAt": "2026-12-19T05:30:40.444Z"
+    },
+    "docs-and-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:30:40.444Z"
+    },
+    "docs-and-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:30:40.444Z"
+    },
+    "docs-and-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:30:40.444Z"
+    }
+  }
+}

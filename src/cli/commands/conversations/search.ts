@@ -71,7 +71,7 @@ function summaryEmptyLines(
   const { total, embedded } = describeSearchScope(filter);
   return [
     'No sessions matched.',
-    `${embedded} of ${total} sessions have a session embedding. Run pan conversations enrich, then pan conversations embed, to create them.`,
+    `${embedded} of ${total} sessions in scope have a session embedding. Run pan conversations enrich, then pan conversations embed, to create them.`,
   ];
 }
 
