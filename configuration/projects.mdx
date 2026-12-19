@@ -217,6 +217,9 @@ pan project remove myproject
 # Add a secondary target path (--primary makes it the primary target)
 pan project add-target <project> --path <p> [--primary]
 
+# Remove a target (the directory need not exist; --primary is required for the primary target)
+pan project remove-target <project> --path <p> [--primary]
+
 # Rename a project
 pan project rename <key> <newName>
 
@@ -227,6 +230,8 @@ pan project rename myn "Mind Your Now"
 pan project rename-key <oldKey> <newKey> --dry-run
 pan project rename-key <oldKey> <newKey>
 ```
+
+`pan project list` lists each project's targets and marks a target whose directory no longer exists with ✗ and the command that drops it; `pan doctor` reports the same under **Project Targets**. Neither removes anything automatically — a stale row stays until you run `pan project remove-target`.
 
 Files under a secondary target open read-only in the dashboard with `pan open <path>` or its `/open` link, under a `Folder <name> · read-only` header — there is no New file, rename, delete or git staging there, and a worktree of the project (detected by its common `.git` directory) gets the `pan project add-target` command suggested automatically when `pan open` or `/open` sees a path inside it that is not yet registered. See [File explorer: read-only targets](/features/file-explorer#read-only-targets) and [Open in Overdeck](/features/open-in-overdeck#paths-overdeck-cannot-open).
 

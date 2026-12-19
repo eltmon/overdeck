@@ -102,6 +102,7 @@ Encoding rules:
 - `unpack()` omits `author` when the author is `""` and omits `commit` when the hash is `""`. So `unpack(pack(x))` deep-equals `x`, except that an explicit empty-string `author` or `commit` reads back as absent.
 - `meta`, `milestones`, `tracks` and `attributes` are copied unchanged.
 - `unpack()` throws a `RangeError` when an author index or a change points outside the tables.
+- `mount()` checks the envelope before decoding: `schemaVersion` must be `1`, and `paths`, `authors` and `commits` must be arrays (empty arrays are valid). Otherwise it throws `TimelapseDataError` with paths `schemaVersion`, `paths`, `authors` or `commits`.
 
 Example: two commits, the second renaming a file.
 

@@ -50,6 +50,7 @@
     "backlog": "Lifecycle",
     "staffing": "Lifecycle",
     "show": "Observation",
+    "map": "Observation",
     "open": "Observation",
     "monitor": "Observation",
     "inbox": "Observation",

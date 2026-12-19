@@ -60,7 +60,10 @@ export function colorKeyFor(file: ColorableFile, colorBy: string, attributes: At
   if (colorBy === 'extension') return extensionOf(file.path);
   if (colorBy === 'author') return file.lastAuthor ?? null;
   if (file.lastCommit === undefined) return null;
-  return attributes?.[file.lastCommit]?.[colorBy] ?? null;
+  if (!attributes || !Object.hasOwn(attributes, file.lastCommit)) return null;
+  const row = attributes[file.lastCommit];
+  if (!Object.hasOwn(row, colorBy)) return null;
+  return row[colorBy] ?? null;
 }
 
 /** The color of a category key; null (no value) gets the muted text color. */

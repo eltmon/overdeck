@@ -118,15 +118,17 @@ export class Timeline {
   }
 
   /**
-   * Adds events. Events at or after the current end are appended in place.
-   * Any event older than the end is merged into sorted position (ties keep
-   * existing events first) and the alive set is rebuilt at the current t;
-   * `rebuilt: true` tells the caller to rebuild its layout too.
+   * Adds events. Events after the current end and after the applied time
+   * are appended in place; anything else is merged into sorted position
+   * (ties keep existing events first) and the alive set is rebuilt at the
+   * current t; `rebuilt: true` tells the caller to rebuild its layout too.
    */
   append(events: readonly TimelapseEvent[]): { rebuilt: boolean } {
     if (events.length === 0) return { rebuilt: false };
     const incoming = stableSortByT(events);
-    if (this.list.length === 0 || incoming[0].t >= this.endT) {
+    // Fast path only for events after both the end and the applied time: an event at the
+    // time the alive set already reflects would otherwise stay unapplied while paused.
+    if (this.list.length === 0 || (incoming[0].t >= this.endT && incoming[0].t > this.time)) {
       for (const event of incoming) this.list.push(event);
       return { rebuilt: false };
     }

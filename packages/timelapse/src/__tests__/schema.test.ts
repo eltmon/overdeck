@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_VALIDATION_ERRORS, validateTimelapseData, type TimelapseData } from '../core/schema.js';
-import { isPacked, pack, unpack } from '../core/packed.js';
+import { MAX_VALIDATION_ERRORS, TimelapseDataError, validateTimelapseData, type TimelapseData } from '../core/schema.js';
+import { isPacked, pack, packedEnvelopeErrors, unpack } from '../core/packed.js';
+import { normalizeData } from '../core/mount.js';
 
 function fixture(): TimelapseData {
   return {
@@ -144,5 +145,32 @@ describe('pack and unpack', () => {
     expect(isPacked(pack(fixture()))).toBe(true);
     expect(isPacked(fixture())).toBe(false);
     expect(isPacked(null)).toBe(false);
+  });
+});
+
+describe('packed envelope', () => {
+  it('flags a wrong schemaVersion', () => {
+    const packed = { ...pack(fixture()), schemaVersion: 2 } as any;
+    expect(packedEnvelopeErrors(packed)).toEqual([{ path: 'schemaVersion', message: 'must be 1' }]);
+  });
+
+  it('flags a non-array table', () => {
+    const packed = { ...pack(fixture()), commits: {} } as any;
+    expect(packedEnvelopeErrors(packed)).toEqual([{ path: 'commits', message: 'must be an array' }]);
+  });
+
+  it('accepts empty tables', () => {
+    expect(packedEnvelopeErrors(pack({ schemaVersion: 1, events: [] }))).toEqual([]);
+  });
+
+  it('makes normalizeData throw TimelapseDataError for both invalid payloads', () => {
+    const wrongVersion = { ...pack(fixture()), schemaVersion: 2 } as any;
+    const nonArrayTable = { ...pack(fixture()), commits: {} } as any;
+    expect(() => normalizeData(wrongVersion)).toThrow(TimelapseDataError);
+    expect(() => normalizeData(nonArrayTable)).toThrow(TimelapseDataError);
+  });
+
+  it('lets normalizeData accept a packed envelope with empty tables', () => {
+    expect(normalizeData(pack({ schemaVersion: 1, events: [] }))).toEqual({ schemaVersion: 1, events: [] });
   });
 });
