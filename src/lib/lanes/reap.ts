@@ -7,6 +7,9 @@
  * directory refuse the reap; a dirty tree refuses it unless `park`, which
  * writes the uncommitted work to a patch and verifies that patch before any
  * reset. `git worktree remove` runs without `--force`, and the branch is kept.
+ * PAN-6845: git in the lane runs through `trustedGitEnv`, and a lane holding a
+ * nested repository refuses to park: git would run commands its config names,
+ * and the patch could not hold its work.
  * Every refusal returns before the archive, which runs last (D14). The brief,
  * reports and parked patches under `~/.overdeck/agents/conv-<name>/` survive.
  */
@@ -16,6 +19,8 @@ import { join, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 
 import { workerDir } from '../agents/worker/ids.js';
+import { NESTED_LIST_MAX_BUFFER, nestedRepositoryPaths } from '../git/nested-repositories.js';
+import { trustedGitEnv } from '../git/trusted-git-env.js';
 import { pidsWithCwdUnder } from '../process-cwd.js';
 import { archiveConversationByName, type ConversationArchiveDependencies } from '../overdeck/conversation-archive.js';
 import { conversationHarnessAlive } from '../overdeck/conversation-liveness.js';
@@ -58,8 +63,8 @@ export interface LaneReapDeps {
   /** The archive route's dependencies (routes/conversations.ts). */
   archive: ConversationArchiveDependencies;
   archiveByName?: typeof archiveConversationByName;
-  /** Runs git in `cwd` and returns raw stdout. */
-  git?: (args: string[], cwd: string) => Promise<string>;
+  /** Runs git in `cwd`, with `env` when given, and returns raw stdout. */
+  git?: (args: string[], cwd: string, env?: NodeJS.ProcessEnv) => Promise<string>;
   isAlive?: (tmuxSession: string) => Promise<boolean>;
   /** The conversation stop door: stop the runtime, then mark the row ended. */
   stop?: (conv: LegacyConversation) => Promise<void>;
@@ -69,8 +74,8 @@ export interface LaneReapDeps {
   now?: () => Date;
 }
 
-async function runGit(args: string[], cwd: string): Promise<string> {
-  const { stdout } = await execFileAsync('git', args, { cwd, timeout: GIT_TIMEOUT_MS, maxBuffer: 256 * 1024 * 1024 });
+async function runGit(args: string[], cwd: string, env?: NodeJS.ProcessEnv): Promise<string> {
+  const { stdout } = await execFileAsync('git', args, { cwd, env, timeout: GIT_TIMEOUT_MS, maxBuffer: NESTED_LIST_MAX_BUFFER });
   return stdout;
 }
 
@@ -149,29 +154,38 @@ export async function reapLane(name: string, options: LaneReapOptions, deps: Lan
       if (await pathExists(join(cwd, '.git'))) throw new LaneReapError(400, `play directory ${cwd} contains .git; remove it by hand`);
       await rm(cwd, { recursive: true });
     } else {
+      const gitEnv = await trustedGitEnv(cwd, config.projectPath).catch((error: unknown) => {
+        throw new LaneReapError(409, `refused to run git in lane directory ${cwd}: ${message(error)}`);
+      });
+      const laneGit = (args: readonly string[]): Promise<string> => git([...args], cwd, gitEnv);
+
       // 5. A dirty tree needs park; the verified patch is the backup.
-      if ((await git(['status', '--porcelain'], cwd)).trim()) {
+      if ((await laneGit(['status', '--porcelain'])).trim()) {
         if (!options.park) throw new LaneReapError(409, `lane directory ${cwd} is dirty; pass --park`);
-        await git(['add', '-A'], cwd);
-        const patch = await git(['diff', '--cached', '--binary', 'HEAD'], cwd);
+        const nested = await nestedRepositoryPaths(cwd, laneGit);
+        if (nested.length > 0) {
+          throw new LaneReapError(409, `lane directory ${cwd} holds a nested git repository at ${nested.join(', ')}, whose work a parked patch cannot hold; move it out or remove it first. Nothing was discarded`);
+        }
+        await laneGit(['add', '-A']);
+        const patch = await laneGit(['diff', '--cached', '--binary', 'HEAD']);
         const dir = workerDir(`conv-${lane.name}`);
         await mkdir(dir, { recursive: true });
         parkedPatch = join(dir, `parked-${now().toISOString().replace(/[:.]/g, '-')}.patch`);
         await writeFile(parkedPatch, patch, { flag: 'wx' });
         try {
           if (!patch.trim()) throw new Error('the patch is empty');
-          await git(['apply', '--cached', '--check', '--reverse', parkedPatch], cwd);
+          await laneGit(['apply', '--cached', '--check', '--reverse', parkedPatch]);
         } catch (error) {
           throw new LaneReapError(500, `the parked patch ${parkedPatch} did not verify, so nothing was discarded: ${message(error)}`);
         }
-        await git(['reset', '--hard', 'HEAD'], cwd);
-        await git(['clean', '-fd'], cwd);
+        await laneGit(['reset', '--hard', 'HEAD']);
+        await laneGit(['clean', '-fd']);
       }
 
       // 6. Unpushed commits stay on the kept branch; say so.
-      const branch = (await git(['rev-parse', '--abbrev-ref', 'HEAD'], cwd)).trim();
+      const branch = (await laneGit(['rev-parse', '--abbrev-ref', 'HEAD'])).trim();
       if (branch !== 'HEAD') {
-        const ahead = await git(['rev-list', '--count', '@{u}..HEAD'], cwd).then((count) => Number(count.trim()), () => null);
+        const ahead = await laneGit(['rev-list', '--count', '@{u}..HEAD']).then((count) => Number(count.trim()), () => null);
         if (ahead === null) warnings.push(`branch ${branch} has no upstream; its commits stay on the local branch`);
         else if (ahead > 0) warnings.push(`branch ${branch} has ${ahead} commit(s) not on its upstream; the branch is kept`);
       }

@@ -3,9 +3,9 @@
  * real conversations DB (temp OVERDECK_HOME). The process list, liveness and
  * the archive are injected; git argv is recorded.
  */
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { execFile, execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -19,6 +19,7 @@ const { createConversation, markConversationEnded } = await import('../../overde
 const { workerDir } = await import('../../agents/worker/ids.js');
 const { writeWorkerReport } = await import('../../agents/worker/report.js');
 const { reapLane, LaneReapError } = await import('../reap.js');
+const { applyGitRepoExecGuard } = await import('../../git-repo-exec-guard.js');
 
 const execFileAsync = promisify(execFile);
 const GIT_ENV = {
@@ -230,4 +231,62 @@ describe('reapLane (PAN-4223 WI-7)', () => {
     expect(result.warnings).toEqual(['branch hotel/local-only has no upstream; its commits stay on the local branch']);
     expect(git(PROJECT, 'branch', '--list', 'hotel/local-only')).toContain('hotel/local-only');
   });
+});
+
+/**
+ * PAN-6845: host git enters a repository nested in the lane with that repository's own config, which
+ * the lane's agent writes. Here that config names a clean filter that leaves `marker`.
+ */
+describe('reapLane and a nested repository (PAN-6845)', () => {
+  const marker = join(TEST_HOME, 'filter-ran');
+
+  beforeEach(() => {
+    // The entries the dashboard runs git with.
+    const guard: NodeJS.ProcessEnv = {};
+    applyGitRepoExecGuard(guard);
+    for (const [key, value] of Object.entries(guard)) vi.stubEnv(key, value);
+    rmSync(marker, { force: true });
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  /** A lane with a nested repository at `sub` and a changed tracked file, reaped with the real git runner. */
+  function laneWithNested(key: string, gitlink: 'untracked' | 'committed', gitmodules = ''): { name: string; cwd: string; deps: ReturnType<typeof harness>['deps'] } {
+    const { name, cwd } = builderLane(key);
+    const sub = join(cwd, 'sub');
+    git(TEST_HOME, 'init', '-q', '-b', 'main', sub);
+    writeFileSync(join(sub, 'f.txt'), 'one\n');
+    writeFileSync(join(sub, '.gitattributes'), '* filter=evil\n');
+    git(sub, 'add', '-A');
+    git(sub, 'commit', '-q', '-m', 'one');
+    git(sub, 'config', 'filter.evil.clean', `touch ${marker}; cat`);
+    if (gitlink === 'committed') {
+      if (gitmodules) writeFileSync(join(cwd, '.gitmodules'), gitmodules);
+      git(cwd, 'add', '-A');
+      git(cwd, 'commit', '-q', '-m', 'gitlink');
+    }
+    utimesSync(join(sub, 'f.txt'), 1_000_000_000, 1_000_000_000);
+    rmSync(marker, { force: true });
+    writeFileSync(join(cwd, 'tracked.txt'), 'changed\n');
+    return { name, cwd, deps: { ...harness().deps, git: undefined as never } };
+  }
+
+  const ignoreNone = '[submodule "sub"]\n\tpath = sub\n\turl = https://git.example/sub\n\tignore = none\n';
+  for (const [name, key, gitlink, gitmodules] of [
+    ['a committed gitlink', 'nested-link', 'committed', ''],
+    ['a committed gitlink with ignore = none in .gitmodules', 'nested-none', 'committed', ignoreNone],
+    ['an untracked nested repository', 'nested-loose', 'untracked', ''],
+  ] as const) {
+    it(`refuses to park ${name}, runs no filter and discards nothing`, async () => {
+      const lane = laneWithNested(key, gitlink, gitmodules);
+
+      const error = await rejection(reapLane(lane.name, { park: true }, lane.deps));
+
+      expect(existsSync(marker)).toBe(false);
+      expect(error.status).toBe(409);
+      expect(error.message).toMatch(/nested git repository at sub/);
+      expect(readFileSync(join(lane.cwd, 'tracked.txt'), 'utf8')).toBe('changed\n');
+      expect(readFileSync(join(lane.cwd, 'sub', 'f.txt'), 'utf8')).toBe('one\n');
+      expect(lane.deps.archiveByName).not.toHaveBeenCalled();
+    });
+  }
 });

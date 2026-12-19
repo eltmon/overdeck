@@ -42,7 +42,8 @@ agent cannot reach" below for the full list.
 | Host git in `pan sync-main` and `pan done` read the workspace's `.git` file | [#6702](https://github.com/eltmon/overdeck/issues/6702) | fixed: both find each repository's git dir from the registered checkout ([#6692](https://github.com/eltmon/overdeck/issues/6692) fixed the rebase and push) |
 | The review, merge and verification routes still run host git through the workspace's `.git` file | [#6735](https://github.com/eltmon/overdeck/issues/6735) | fixed for merging, approving, the server rebase and the merge train; a polyrepo wrapper is a git repository from workspace creation |
 | The verification runner, the start gate, the review context, the closed-issue reaper, head snapshots and the swarm slot checks ran host git through the workspace's `.git` file | [#6772](https://github.com/eltmon/overdeck/issues/6772) | fixed: they find each repository's git dir from the registered checkout; the verification gate's own commands still run agent-edited files on the host ([#6004](https://github.com/eltmon/overdeck/issues/6004)) |
-| A nested repository committed as a submodule makes host `git status` use that repository's own config | [#6747](https://github.com/eltmon/overdeck/issues/6747) | fixed for `pan sync-main`, `pan done`, verification, review and merging, which refuse a workspace holding one the registered checkout does not have as a submodule; conversation snapshots, vault captures and lane parking still enter it ([#6845](https://github.com/eltmon/overdeck/issues/6845)) |
+| A nested repository committed as a submodule makes host `git status` use that repository's own config | [#6747](https://github.com/eltmon/overdeck/issues/6747) | fixed for `pan sync-main`, `pan done`, verification, review and merging, which refuse a workspace holding one the registered checkout does not have as a submodule |
+| Conversation snapshots, vault captures, lane parking and edit workspaces ran a nested repository's filter commands on the host | [#6845](https://github.com/eltmon/overdeck/issues/6845) | fixed: they leave nested repositories out, and `pan lane reap --park` refuses a lane that holds one |
 | A host write to a repository's git `config` (workspace setup, branch deletion, `push -u`) can undo the sandbox's read-only mount of it | [#6734](https://github.com/eltmon/overdeck/issues/6734) | fixed: Overdeck writes git config in place (same file), deletes branches without `git branch -D`, and never sets an upstream by push or tracking; `npm run lint:git-config-writes` blocks the old forms |
 | Recording a review, test or UAT verdict found the single-repo PR or MR with `gh`/`glab` reading the workspace's `.git` file | [#6782](https://github.com/eltmon/overdeck/issues/6782) | fixed: the lookup, the verdict comment and the forge's remote read use the git dir the registered checkout records for the workspace |
 | A setting change reaches new launches only; running agents keep their launch policy until restarted | by design | — |
@@ -291,6 +292,10 @@ set `ignore` to `none` or `untracked`. For a submodule the branch itself adds, t
 `git submodule deinit <path>` before `pan done`; the branch still carries it. `pan sync-main` commits an agent's
 leftover changes before it merges, but not a moved submodule pointer. The agent commits that itself, and `pan done`
 lists it as an uncommitted change until then.
+
+Conversation snapshots, the Session Vault's code snapshots and the pull request of an edit workspace leave nested
+repositories out: they carry no submodule pointer you or an agent moved but did not commit, and no untracked
+repository. `pan lane reap --park` refuses a lane that holds one, because a patch cannot hold its work.
 
 A plain `git push` inside the sandbox still works only over https through a git credential helper. The sandbox
 denies `~/.ssh` and every socket, so the ssh agent, `libsecret` (D-Bus) and `git credential-cache` do not work

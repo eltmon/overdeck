@@ -278,8 +278,9 @@ and deletes one temporary `refs/overdeck/wip/<vaultId>-<pid>` ref. A checkout wi
 uncommitted and nothing unpushed records `clean` and uploads nothing.
 
 **What is excluded.** Files matched by `.gitignore` (unless already tracked), the
-staged-versus-unstaged split (everything arrives unstaged), submodule internals, and LFS or
-filter content beyond its git-clean form. Sessions outside a git checkout carry no snapshot.
+staged-versus-unstaged split (everything arrives unstaged), submodule internals, a submodule
+pointer moved but not committed and any other nested git repository (PAN-6845: `git add` would
+run the filter commands its config names), and LFS or filter content beyond its git-clean form. Sessions outside a git checkout carry no snapshot.
 
 **When.** Only the machine that owns the record captures. The Stop hook and `pan vault save`
 capture every time (`force`); `pan vault sync` captures at most once per 5 minutes and skips

@@ -3,7 +3,8 @@
  * between its working tree (untracked files included) and its merge base
  * with `origin/<default branch>`, with +/− per file, plus the paths that are
  * still uncommitted. Create PR commits all of it (`commitAll`, `git add -A`),
- * so this is exactly what the PR will carry.
+ * so this is exactly what the PR will carry, except a nested repository,
+ * which `commitAll` leaves out (PAN-6845).
  *
  * It never calls `gh`, so the client may refetch it on every watch batch of
  * the edit root. Git runs through `runGit` only (async, NFR-1).

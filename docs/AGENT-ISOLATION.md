@@ -186,13 +186,22 @@ per request — a stdio server serves one caller for its whole life.
     moved submodule pointer is therefore no longer picked up by the pre-sync commit**; the agent commits it. The
     sync continues with the pointer uncommitted, and `pan done` reports it as an uncommitted change. An untracked
     nested repository stays untracked.
+  - Other host `git add -A` (PAN-6845). `git add` enters a nested repository with `-A` and with `-u`, and no
+    setting stops it, so each caller passes the pathspec from `nestedRepositoryExcludes`, listed from the index
+    that the `git add` writes: conversation snapshots (`checkpoint-manager.ts`, both passes), vault WIP capture
+    (`wip-capture.ts`) and edit workspaces (`edit-workspace-git.ts`). The paths are relative to the folder git
+    runs in, because a conversation's folder can lie below the top of its repository. So a snapshot or an edit
+    workspace's PR never carries a moved submodule pointer or an untracked nested repository. `pan lane reap`
+    runs git in the lane through `trustedGitEnv` and refuses to park a lane that holds a nested repository: a
+    patch cannot hold its work, and `git worktree remove` would refuse it after the tree was already reset.
+  - Which of these callers find the git dir from the registered checkout: only the lane reap, which knows it
+    (`LaneConfig.projectPath`). The other three know a folder, not a project, and use the folder's own `.git`.
+    The sandbox write-denies that `.git` when it exists at launch (`findRepoRoots`).
   - Residual: both checks run before the git command they protect. An agent that commits a gitlink with an
     `ignore = none` setting after the environment is resolved can still reach a later `git status` that passes no
     explicit `--ignore-submodules` (the pre-sync commit and the `pan done` check pass it), and one created after
-    `preSyncPathspec` lists can still be entered by that `git add -A`. Host git that runs without `trustedGitEnv`
-    has only the guard entries, so its `git add -A` still enters a nested repository: conversation snapshots
-    (`checkpoint-manager.ts`), vault WIP capture (`wip-capture.ts`), parking a lane (`lanes/reap.ts`) and edit
-    workspaces (`edit-workspace-git.ts`) ([#6845](https://github.com/eltmon/overdeck/issues/6845)).
+    an exclude list is made can still be entered by the `git add` that uses it. Host git that runs without
+    `trustedGitEnv` has only the guard entries, which `ignore = none` in `.gitmodules` outranks.
 - **Merge door, approve route, server rebase and merge train (PAN-6735).** The polyrepo merge door resolves each
   member's `workspaceRootGitEnv` before it runs any git in that member, refuses the merge when one cannot be
   resolved, and runs the member's git (with `DOOR_GIT_ENV` on top) and its `gh`/`glab` readiness, merge and
