@@ -19,6 +19,7 @@ const player = vi.hoisted(() => {
     appendEvents: vi.fn(),
     destroy: vi.fn(),
     getStats: vi.fn(() => ({ frames: 0, elapsedMs: 0, p95FrameMs: 0, playing: false, t: 0, endT: 0, startT: 0, speed: 1 })),
+    getPlayback: vi.fn(() => ({ playing: false, t: 0, endT: 0, startT: 0, speed: 1 })),
     getLegend: vi.fn(() => []),
     startCapture: vi.fn(),
   }
@@ -79,5 +80,15 @@ describe('SharedTimelapseView', () => {
     expect(screen.queryByRole('button', { name: /Export/ })).toBeNull()
     expect(screen.queryByRole('button', { name: /Share/ })).toBeNull()
     expect(screen.queryByRole('button', { name: /Open file/ })).toBeNull()
+  })
+
+  it('shows a notice instead of failing the page when the player rejects the data', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    player.mount.mockImplementationOnce(() => {
+      throw new Error('invalid timelapse data')
+    })
+    render(<SharedTimelapseView timelapse={{ ...READY, data: {} }} />)
+    expect(await screen.findByText('This timelapse could not be shown.')).toBeTruthy()
+    error.mockRestore()
   })
 })

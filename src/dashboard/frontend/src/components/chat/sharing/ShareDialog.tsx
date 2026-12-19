@@ -294,7 +294,7 @@ export function ShareDialog({ target, onClose }: { target: ShareTarget; onClose:
     body = timelapse ? (
       <p className="text-xs">
         Create a link that people can use to ask to join. You admit each person. Viewers see this history, its merged PRs and its daily
-        token spend.
+        token spend, with the agent or conversation, model, harness and issue behind each change and the commit authors&apos; names.
       </p>
     ) : (
       <p className="text-xs">Create a link that people can use to ask to join. You admit each person.</p>

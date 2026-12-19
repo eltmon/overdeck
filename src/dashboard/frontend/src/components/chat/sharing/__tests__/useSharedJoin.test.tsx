@@ -590,6 +590,9 @@ describe('useSharedJoin timelapse shares (PAN-6708 WI-16)', () => {
     act(() => peer.callbacks.onScope?.(TIMELAPSE));
     act(() => peer.callbacks.onTimelapse?.({ kind: 'building', phase: 'git' }));
     expect(result.current.timelapse.status).toBe('ready');
+    const ready = result.current.timelapse;
+    act(() => peer.callbacks.onTimelapse?.({ ...DATA, data: { schemaVersion: 1, events: [] } }));
+    expect(result.current.timelapse).toBe(ready);
     act(() => peer.callbacks.onTimelapse?.({ ...DATA, headSha: 'abcdef2' }));
     expect(result.current.timelapse).toMatchObject({ status: 'ready', headSha: 'abcdef2' });
     act(() => peer.callbacks.onTimelapse?.({ kind: 'unavailable', reason: 'target_not_found' }));

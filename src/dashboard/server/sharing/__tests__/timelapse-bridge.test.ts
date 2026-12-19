@@ -154,4 +154,50 @@ describe('TimelapseBridge', () => {
     await flush();
     expect(s.payloads).toEqual([{ kind: 'unavailable', reason: 'build_failed' }]);
   });
+
+  it('answers build_failed at the deadline even while a build-service call hangs', async () => {
+    const d = deps([]);
+    d.get.mockImplementation(() => new Promise<TimelapseBuildResult>(() => {}));
+    const s = sink();
+    await new TimelapseBridge('project:alpha', d).attach(s);
+    await vi.advanceTimersByTimeAsync(TIMELAPSE_MAX_WAIT_MS - 1);
+    expect(s.payloads).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(s.payloads).toEqual([{ kind: 'unavailable', reason: 'build_failed' }]);
+  });
+
+  it('gives a viewer that joins late its own full wait', async () => {
+    const d = deps([], building('git'));
+    const bridge = new TimelapseBridge('project:alpha', d);
+    const early = sink();
+    await bridge.attach(early);
+    await vi.advanceTimersByTimeAsync(200_000);
+    const late = sink();
+    await bridge.attach(late);
+    await vi.advanceTimersByTimeAsync(100_000);
+    expect(early.payloads.at(-1)).toEqual({ kind: 'unavailable', reason: 'build_failed' });
+    expect(late.payloads).toEqual([{ kind: 'building', phase: 'git' }]);
+    await vi.advanceTimersByTimeAsync(200_000);
+    expect(late.payloads.at(-1)).toEqual({ kind: 'unavailable', reason: 'build_failed' });
+  });
+
+  it('sanitizes a fresher result at the same head again', async () => {
+    const fresher: TimelapseBuildResult = { ...READY, data: { ...DATA } as never };
+    const d = deps([READY, fresher]);
+    const bridge = new TimelapseBridge('project:alpha', d);
+    await bridge.attach(sink());
+    await flush();
+    await bridge.attach(sink());
+    await flush();
+    expect(d.exportData).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the title within the 200 characters a viewer accepts', async () => {
+    const d = deps([]);
+    d.title.mockResolvedValueOnce(`Timelapse · ${'n'.repeat(250)}`);
+    const s = sink();
+    await new TimelapseBridge('project:alpha', d).attach(s);
+    await flush();
+    expect((s.payloads[0] as { title: string }).title).toHaveLength(200);
+  });
 });

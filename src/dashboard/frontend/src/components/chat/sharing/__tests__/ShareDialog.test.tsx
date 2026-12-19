@@ -275,7 +275,7 @@ describe('ShareDialog timelapse target (PAN-6708 WI-18)', () => {
   it('creates a timelapse share and says what viewers see', async () => {
     wrap(<ShareDialog target={TARGET} onClose={vi.fn()} />);
     expect(screen.getByRole('dialog', { name: 'Share timelapse' })).toBeTruthy();
-    expect(screen.getByText(/Viewers see this history, its merged PRs and its daily token spend\./)).toBeTruthy();
+    expect(screen.getByText(/Viewers see this history, its merged PRs and its daily token spend, with the agent or conversation, model, harness and issue/)).toBeTruthy();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Create link' })); });
     expect(api.createShare).toHaveBeenCalledWith({ timelapseTarget: 'project:alpha' });
   });

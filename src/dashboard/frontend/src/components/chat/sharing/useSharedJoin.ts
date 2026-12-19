@@ -21,8 +21,8 @@
  *
  * Timelapse (PAN-6708 WI-16): `scope` is the negotiated share scope, and `timelapse` follows the
  * host's `timelapse` payloads: waiting, building, ready or unavailable. A ready timelapse survives a
- * renegotiation (a later `building` does not hide it; a new `data` replaces it). Leaving the live
- * states resets both.
+ * renegotiation (a later `building` does not hide it, and a `data` for the same head keeps it, so the
+ * player does not restart); a `data` for another head replaces it. Leaving the live states resets both.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -75,6 +75,8 @@ export function nextTimelapseState(current: SharedTimelapseState, payload: Timel
     case 'building':
       return current.status === 'ready' ? current : { status: 'building', phase: payload.phase };
     case 'data':
+      // A renegotiation resends the same head: keep the state, so the player does not restart.
+      if (current.status === 'ready' && current.headSha === payload.headSha) return current;
       return { status: 'ready', title: payload.title, headSha: payload.headSha, forkT: payload.forkT, data: payload.data };
     case 'unavailable':
       return { status: 'unavailable', reason: payload.reason };

@@ -8,10 +8,12 @@
  * and no file action, and click-through links never arrive (the host strips them, as the HTML
  * export does).
  *
- * The player is loaded lazily, so the shared route does not pull it into the main bundle.
+ * The player is loaded lazily, so the shared route does not pull it into the main bundle. Data the
+ * player rejects (for example a newer packed format from a newer host) shows a notice here instead of
+ * taking down the page.
  */
 import type { TimelapseController } from '@overdeck/timelapse'
-import { lazy, Suspense, useRef, useState } from 'react'
+import { Component, lazy, Suspense, useRef, useState, type ReactNode } from 'react'
 
 import { COLOR_BY_OPTIONS, type ColorByKey } from '../../timelapse/colorByOptions'
 import styles from '../../timelapse/timelapse.module.css'
@@ -27,6 +29,20 @@ const UNAVAILABLE_TEXT = {
 } as const
 
 const NOTE = 'px-4 py-6 text-sm text-muted-foreground'
+
+/** Contains a player mount error (invalid data) to this view. Keyed by head sha, so new data retries. */
+class PlayerBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  override state = { failed: false }
+
+  static getDerivedStateFromError(): { failed: boolean } {
+    return { failed: true }
+  }
+
+  override render(): ReactNode {
+    if (this.state.failed) return <p className={NOTE}>This timelapse could not be shown.</p>
+    return this.props.children
+  }
+}
 
 export function SharedTimelapseView({ timelapse }: { timelapse: SharedTimelapseState }) {
   const [colorBy, setColorBy] = useState<ColorByKey>('extension')
@@ -57,18 +73,20 @@ export function SharedTimelapseView({ timelapse }: { timelapse: SharedTimelapseS
           </select>
         </label>
       </div>
-      <Suspense fallback={<p className={NOTE}>Loading the player…</p>}>
-        <TimelapsePlayer
-          className={styles.host}
-          data={timelapse.data}
-          forkT={timelapse.forkT}
-          colorBy={colorBy}
-          onController={(controller) => {
-            controllerRef.current = controller
-          }}
-          onTrackClick={(point) => controllerRef.current?.seek(point.t)}
-        />
-      </Suspense>
+      <PlayerBoundary key={timelapse.headSha}>
+        <Suspense fallback={<p className={NOTE}>Loading the player…</p>}>
+          <TimelapsePlayer
+            className={styles.host}
+            data={timelapse.data}
+            forkT={timelapse.forkT}
+            colorBy={colorBy}
+            onController={(controller) => {
+              controllerRef.current = controller
+            }}
+            onTrackClick={(point) => controllerRef.current?.seek(point.t)}
+          />
+        </Suspense>
+      </PlayerBoundary>
     </div>
   )
 }

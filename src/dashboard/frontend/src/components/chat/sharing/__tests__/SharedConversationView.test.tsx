@@ -529,4 +529,19 @@ describe('SharedConversationView timelapse scope (PAN-6708)', () => {
     render(<SharedConversationView {...p} />);
     expect(screen.getByTestId('shared-timelapse-view')).toBeTruthy();
   });
+
+  it('gives a viewer handed control the room controls, without contributor actions or prompts', () => {
+    const presence = {
+      ...PRESENCE,
+      controllerGithubId: 100,
+      streams: [{ streamId: 'project:alpha', label: 'Timelapse · Alpha', kind: 'timelapse' as const }],
+    };
+    const p = live('admitted', { scope: TIMELAPSE, timelapse: READY, peerPhase: 'connected', presence, selfGithubId: 100, isController: true });
+    render(<SharedConversationView {...p} />);
+    expect(screen.getByRole('heading', { name: 'You have control' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Hand control back to @owner' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Admit @bob' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Admit @bob as contributor' })).toBeNull();
+    expect(screen.queryByRole('textbox')).toBeNull();
+  });
 });

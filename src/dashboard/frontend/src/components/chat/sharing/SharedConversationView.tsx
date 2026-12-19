@@ -23,8 +23,9 @@
  * Every viewer's header says who has control while a viewer holds it.
  *
  * Timelapse shares (PAN-6708 WI-17): when the negotiated scope is a timelapse, the admitted screen
- * shows only the banner, the notices and `SharedTimelapseView`, the read-only player. There is no
- * Conversation/Terminal toggle, no timeline, no controller prompts and no composer.
+ * shows only the banner, the notices, `SharedTimelapseView` (the read-only player) and, for a viewer
+ * handed control, the room controls without contributor actions. There is no Conversation/Terminal
+ * toggle, no timeline, no prompt box and no composer.
  */
 import {
   sharedPromptRefusal,
@@ -133,6 +134,7 @@ function SharedControllerPanel(props: SharedJoin) {
         canAct
         disabled={pending}
         onCommand={run}
+        allowContributors={props.scope?.kind !== 'timelapse'}
       />
     </div>
   );
@@ -378,6 +380,7 @@ function AdmittedScreen(props: SharedJoin) {
           <p key={notice.kind} className="border-b border-border px-4 py-1.5 text-xs text-muted-foreground">{noticeText(notice)}</p>
         ))}
         <SharedTimelapseView timelapse={props.timelapse} />
+        <SharedControllerPanel {...props} />
       </>
     );
   }
