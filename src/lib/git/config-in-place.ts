@@ -177,7 +177,7 @@ export async function gitConfigFiles(root: string, env?: NodeJS.ProcessEnv): Pro
 }
 
 export interface EditGitConfigOptions extends ConfigInPlaceOptions {
-  /** `worktree` turns `extensions.worktreeConfig` on in the shared config first. Default `local`. */
+  /** `worktree` edits `config.worktree`, turning `extensions.worktreeConfig` on first when an edit sets a value. Default `local`. */
   scope?: 'local' | 'worktree';
   env?: NodeJS.ProcessEnv;
 }
@@ -193,6 +193,8 @@ export async function editGitConfig(
 ): Promise<boolean> {
   const files = await gitConfigFiles(root, options.env);
   if (options.scope !== 'worktree') return editGitConfigFileInPlace(files.local, edits, options);
-  const extension = await editGitConfigFileInPlace(files.local, [{ op: 'set', key: 'extensions.worktreeConfig', value: 'true' }], options);
+  // Only a value needs the extension on; removing one from config.worktree does not.
+  const extension = edits.some((edit) => edit.op === 'set')
+    && await editGitConfigFileInPlace(files.local, [{ op: 'set', key: 'extensions.worktreeConfig', value: 'true' }], options);
   return (await editGitConfigFileInPlace(files.worktree, edits, options)) || extension;
 }

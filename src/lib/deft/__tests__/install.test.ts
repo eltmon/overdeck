@@ -7,7 +7,7 @@
  * way older Directive releases did. Git runs with an isolated global config.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -48,6 +48,16 @@ async function fakeInstall(worktree: string): Promise<DeftInstallRun> {
   write(worktree, 'node_modules/@deftai/directive-runtime/package.json', '{}\n');
   git(worktree, 'add', '-A');
   git(worktree, 'config', 'core.hooksPath', '.githooks');
+  return { exitCode: 0, stdout: 'installed', stderr: '' };
+}
+
+/** `fakeInstall` without its `git config` write. */
+async function fakeInstallWithoutConfig(worktree: string): Promise<DeftInstallRun> {
+  write(worktree, 'AGENTS.md', '<!-- deft:managed-section v3 -->\nDeft\n<!-- /deft:managed-section -->\n');
+  write(worktree, '.claude/settings.json', '{"hooks":{"SessionStart":[]}}\n');
+  write(worktree, '.githooks/pre-push', '#!/bin/sh\nexit 0\n');
+  write(worktree, 'package.json', '{"name":"probe","devDependencies":{"@deftai/directive-runtime":"0.127.0"}}\n');
+  git(worktree, 'add', '-A');
   return { exitCode: 0, stdout: 'installed', stderr: '' };
 }
 
@@ -123,6 +133,28 @@ describe('installDeftIntoWorktree', () => {
     expect(git(main, 'config', '--local', '--get', 'core.hooksPath').trim()).toBe('.husky/_');
     expect(git(sibling, 'config', '--get', 'core.hooksPath').trim()).toBe('.husky/_');
     expect(result.ok && result.mode === 'installed' && result.snapshot.sharedHooksPathBefore).toBe('.husky/_');
+  });
+
+  it('writes the shared config and config.worktree in place, never replacing them (PAN-6734)', async () => {
+    const shared = join(main, '.git', 'config');
+    const own = join(main, '.git', 'worktrees', 'wt', 'config.worktree');
+    writeFileSync(own, ''); // the isolation launch creates it empty so its deny holds
+    const pins = mkdtempSync(join(scratch, 'pins-'));
+    linkSync(shared, join(pins, 'config'));
+    linkSync(own, join(pins, 'config.worktree'));
+    // An installer that sets the shared hooks path without renaming the file, so only Overdeck's writes are measured.
+    const install = async (worktree: string): Promise<DeftInstallRun> => {
+      const run = await fakeInstallWithoutConfig(worktree);
+      appendFileSync(shared, '[core]\n\thooksPath = .githooks\n');
+      return run;
+    };
+
+    expect(await installDeftIntoWorktree(wt, 'TST-1', { runInstall: install })).toMatchObject({ ok: true, mode: 'installed' });
+
+    expect(gitTry(wt, 'config', '--local', '--get', 'core.hooksPath').code).toBe(1);
+    expect(git(wt, 'config', '--worktree', '--get', 'core.hooksPath').trim()).toBe('.githooks');
+    expect(statSync(shared).ino).toBe(statSync(join(pins, 'config')).ino);
+    expect(statSync(own).ino).toBe(statSync(join(pins, 'config.worktree')).ino);
   });
 
   it('records created paths, modified files with their pre-install bytes, and touched directories', async () => {

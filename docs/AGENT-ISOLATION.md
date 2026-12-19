@@ -165,11 +165,27 @@ per request — a stdio server serves one caller for its whole life.
   (`findRepoRoots`, `policy-input.ts`), and a wrapper gets its `git init` only at planning completion, so the
   agent may have created that `.git`. A wrapper plan home is left uncommitted (`pan done` neither rebases nor
   pushes the wrapper), and any other plan home inside the workspace that is no root is refused. Residual: the review, merge and verification routes still run git in
-  workspace repositories ([#6735](https://github.com/eltmon/overdeck/issues/6735)), and host git that writes a
-  repository's `config` while an isolated agent runs (workspace setup, `git branch -D`, `push -u`, Deft) can still
-  detach the sandbox's read-only mount of it ([#6734](https://github.com/eltmon/overdeck/issues/6734)). A
+  workspace repositories ([#6735](https://github.com/eltmon/overdeck/issues/6735)). A
   nested repository the agent commits as a gitlink still runs its own config: git enters it with its own `.git`
   during `git status` and `git add -A` ([#6747](https://github.com/eltmon/overdeck/issues/6747)).
+- **Host git never replaces a repository's config (PAN-6734).** Git writes `config` and `config.worktree` by
+  renaming `config.lock` over them, and the shared `config` is one file for every worktree, so a host write from
+  any worktree detached the running sandbox's read-only mount of it. `editGitConfig`
+  (`src/lib/git/config-in-place.ts`) is the one writer: it takes git's own `config.lock` (`O_EXCL`, bounded
+  retry), applies the edits to a private copy with `git config --file`, and writes the result into the original
+  file (same inode) padded with newlines to the old length, then truncates. It writes nothing when the bytes are
+  unchanged, and a `--worktree` edit that sets a value turns `extensions.worktreeConfig` on the same way. Bot
+  workspace setup (`configureWorkspaceForBot`: identity, HTTPS origin, credential helper in one write), the
+  feature-branch upstream repair, Deft install/lift/uninstall and the worktree exclude file use it.
+  `deleteLocalBranch` (`src/lib/git/branch-delete.ts`) replaces `git branch -d/-D`, which rewrites `config` on
+  every call: it refuses a branch checked out in a worktree (and, without `force`, one not merged into its
+  upstream or HEAD), runs `git update-ref -d refs/heads/<b> <sha>`, and removes a `branch.<b>` section in place.
+  `renameLocalBranch` does the same for `git branch -m`. Every `git worktree add`, `checkout -b` and
+  `switch -c` passes `--no-track` (a tracking start point or a branch found only on `origin` writes
+  `branch.<b>.*`), and host pushes never pass `-u`/`--set-upstream`; an upstream that is needed is set through
+  `editGitConfig`. `npm run lint:git-config-writes` (`scripts/guard-git-config-writes.mjs`) refuses these forms in
+  `src/`; a line that is not git on a project repository (a remote Fly shell, a private clone, message text)
+  carries `git-config-write-ok: <reason>`.
 - **Token fence.** `isolatedAgentFence` (`src/dashboard/server/isolated-agent-fence.ts`) runs beside
   `linkActorFence` in the remote request gate and the `/ws/terminal` upgrade. While isolation is on, an
   isolated-role token (or an agent token with no role) is refused on `/ws/terminal` and `/ws/forward`, on

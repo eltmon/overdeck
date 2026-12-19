@@ -26,6 +26,7 @@ import { execFile } from 'node:child_process';
 import { lstat, mkdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
+import { editGitConfig } from '../git/config-in-place.js';
 import { readExcludeBlock, removeExcludeBlock } from '../git/worktree-exclude.js';
 import { installPreRebaseHook } from '../workspace-manager/worktree-ops.js';
 import {
@@ -99,13 +100,9 @@ async function git(worktree: string, args: string[]): Promise<string> {
   return (await execFileAsync('git', args, { cwd: worktree })).stdout;
 }
 
-/** `git config --worktree --unset <key>`; exit 5 means the key was not set. */
+/** `git config --worktree --unset <key>`, in place (PAN-6734); nothing when the key is not set. */
 async function unsetWorktreeConfig(worktree: string, key: string): Promise<void> {
-  try {
-    await git(worktree, ['config', '--worktree', '--unset', key]);
-  } catch (error) {
-    if ((error as { code?: unknown }).code !== 5) throw error;
-  }
+  await editGitConfig(worktree, [{ op: 'unset', key }], { scope: 'worktree' });
 }
 
 async function worktreeConfig(worktree: string, key: string): Promise<string | null> {

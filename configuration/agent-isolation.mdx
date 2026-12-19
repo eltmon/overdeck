@@ -42,7 +42,7 @@ agent cannot reach" below for the full list.
 | Host git in `pan sync-main` and `pan done` read the workspace's `.git` file | [#6702](https://github.com/eltmon/overdeck/issues/6702) | fixed: both find each repository's git dir from the registered checkout ([#6692](https://github.com/eltmon/overdeck/issues/6692) fixed the rebase and push) |
 | The review, merge and verification routes still run host git through the workspace's `.git` file | [#6735](https://github.com/eltmon/overdeck/issues/6735) | open |
 | A nested repository committed as a submodule makes host `git status` use that repository's own config | [#6747](https://github.com/eltmon/overdeck/issues/6747) | open |
-| A host write to a repository's git `config` (workspace setup, branch deletion, `push -u`) can undo the sandbox's read-only mount of it | [#6734](https://github.com/eltmon/overdeck/issues/6734) | open; `pan sync-main` no longer writes `config.worktree` for a Deft install |
+| A host write to a repository's git `config` (workspace setup, branch deletion, `push -u`) can undo the sandbox's read-only mount of it | [#6734](https://github.com/eltmon/overdeck/issues/6734) | fixed: Overdeck writes git config in place (same file), deletes branches without `git branch -D`, and never sets an upstream by push or tracking; `npm run lint:git-config-writes` blocks the old forms |
 | A setting change reaches new launches only; running agents keep their launch policy until restarted | by design | — |
 
 ### Who is isolated

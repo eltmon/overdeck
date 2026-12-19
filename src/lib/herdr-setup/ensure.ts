@@ -294,6 +294,7 @@ export async function ensureHerdr(options: EnsureHerdrOptions): Promise<EnsureHe
   // `herdr status` can time out under load, so an unreadable status is
   // re-probed; still unreadable is reported as unknown, never as "down".
   let server: EnsureHerdrRunReport['server'];
+  // git-config-write-ok: herdr's own config verb, not git
   const herdrAccepts = async () => (await exec(binary, ['config', 'check']).catch(() => null))?.exitCode === 0;
   let unsafeToStart = config.error !== undefined
     && !serverRunningBefore

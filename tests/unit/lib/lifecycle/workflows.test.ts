@@ -85,6 +85,11 @@ vi.mock('../../../../src/lib/telemetry/pipeline.js', () => ({
   resolvePipelineTelemetryContext: mockResolvePipelineTelemetryContext,
 }));
 
+// PAN-6734: teardown deletes local branches through deleteLocalBranch; keep it off mockExecAsync's queue.
+vi.mock('../../../../src/lib/git/branch-delete.js', () => ({
+  deleteLocalBranch: vi.fn(async () => 'deleted'),
+}));
+
 vi.mock('child_process', () => ({
   exec: vi.fn(),
   execFile: vi.fn(),

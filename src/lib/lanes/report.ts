@@ -99,6 +99,7 @@ async function builderDoneRefusal(cwd: string, allowUnpushed: boolean): Promise<
   try {
     ahead = await git(cwd, ['rev-list', '--count', '@{u}..HEAD']);
   } catch {
+    // git-config-write-ok: advice text returned to the operator
     return 'the branch has no upstream; push it with git push -u origin HEAD, or pass --allow-unpushed';
   }
   if (Number(ahead) > 0) return `the branch has ${ahead} commit(s) not on its upstream; push first, or pass --allow-unpushed`;

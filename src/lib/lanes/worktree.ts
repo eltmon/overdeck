@@ -48,9 +48,10 @@ async function localBranchExists(projectPath: string, branch: string): Promise<b
 /** Adds a worktree on `branch`, cutting the branch from `base` when it does not exist locally. */
 export async function addBranchWorktree(projectPath: string, path: string, branch: string, base: string): Promise<void> {
   if (await localBranchExists(projectPath, branch)) {
+    // git-config-write-ok: an existing local branch; git sets no upstream and rejects --no-track
     await git(['worktree', 'add', path, branch], projectPath);
   } else {
-    await git(['worktree', 'add', '-b', branch, path, base], projectPath);
+    await git(['worktree', 'add', '--no-track', '-b', branch, path, base], projectPath);
   }
 }
 

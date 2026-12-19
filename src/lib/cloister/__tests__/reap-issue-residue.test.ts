@@ -6,6 +6,7 @@ import { Effect } from 'effect';
 
 const mocks = vi.hoisted(() => ({
   exec: vi.fn(),
+  deleteLocalBranch: vi.fn(async (..._args: unknown[]) => 'deleted' as const),
   verifyBranchMergedImpl: vi.fn(),
   killSession: vi.fn(() => Effect.void),
   listSessionNames: vi.fn(() => Effect.succeed([])),
@@ -18,6 +19,11 @@ const mocks = vi.hoisted(() => ({
   archiveWorkspace: vi.fn(async () => {}),
   removeWorkspaceDirectory: vi.fn(async (_path: string) => {}),
   checkWorkspaceUncommittedWork: vi.fn(async (): Promise<{ clean: true; checked: string[] } | { clean: false; reason: string }> => ({ clean: true, checked: [] })),
+}));
+
+// PAN-6734: the local branch goes through deleteLocalBranch, never `git branch -D`.
+vi.mock('../../git/branch-delete.js', () => ({
+  deleteLocalBranch: mocks.deleteLocalBranch,
 }));
 
 vi.mock('../../workspaces/uncommitted-work.js', () => ({
@@ -142,7 +148,8 @@ describe('reapIssueResidue', () => {
     expect(actions.length).toBeGreaterThan(0);
     expect(existsSync(workspacePath)).toBe(false);
     expect(existsSync(agentDir)).toBe(true);
-    expect(mocks.exec.mock.calls.some((call) => String(call[0]) === 'git branch -D "feature/pan-2054"')).toBe(true);
+    expect(mocks.deleteLocalBranch).toHaveBeenCalledWith(projectPath, 'feature/pan-2054', { force: true });
+    expect(actions).toContain('deleted local branch feature/pan-2054');
     expect(mocks.exec.mock.calls.some((call) => String(call[0]) === 'git push origin --delete "feature/pan-2054"')).toBe(true);
     expect(mocks.killSession).toHaveBeenCalledTimes(4);
   });
@@ -173,11 +180,7 @@ describe('reapIssueResidue', () => {
     expect(actions.some((action) => action.includes('skipped disk reap') && action.includes('merge not proven'))).toBe(true);
     expect(existsSync(workspacePath)).toBe(true);
     expect(existsSync(agentDir)).toBe(true);
-    expect(mocks.exec).not.toHaveBeenCalledWith(
-      'git branch -D "feature/pan-2054"',
-      expect.anything(),
-      expect.anything(),
-    );
+    expect(mocks.deleteLocalBranch).not.toHaveBeenCalled();
   });
 
   it('is idempotent when residue is already gone', async () => {
@@ -256,7 +259,7 @@ describe('reapIssueResidue', () => {
     expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('pan-2054', { wipeVolumes: false });
     expect(existsSync(workspacePath)).toBe(true);
     expect(mocks.reapWorkerWorktrees).not.toHaveBeenCalled();
-    expect(mocks.exec.mock.calls.some((call) => String(call[0]).startsWith('git branch -D'))).toBe(false);
+    expect(mocks.deleteLocalBranch).not.toHaveBeenCalled();
     expect(mocks.exec.mock.calls.some((call) => String(call[0]).startsWith('git push origin --delete'))).toBe(false);
     expect(actions.some((action) => action.includes('work kept') && action.includes('src/wip.ts'))).toBe(true);
   });
@@ -332,8 +335,9 @@ describe('reapIssueResidue', () => {
     // The stale worktree entry is pruned before the branch delete, which git
     // would otherwise refuse ("used by worktree").
     const commands = mocks.exec.mock.calls.map((call) => String(call[0]));
-    expect(commands.indexOf('git worktree prune')).toBeGreaterThan(-1);
-    expect(commands.indexOf('git worktree prune')).toBeLessThan(commands.indexOf('git branch -D "feature/pan-2054"'));
+    const prune = commands.indexOf('git worktree prune');
+    expect(prune).toBeGreaterThan(-1);
+    expect(mocks.exec.mock.invocationCallOrder[prune]).toBeLessThan(mocks.deleteLocalBranch.mock.invocationCallOrder[0]!);
   });
 
   it('reports a workspace the removal door cannot remove and keeps its row (PAN-5959)', async () => {

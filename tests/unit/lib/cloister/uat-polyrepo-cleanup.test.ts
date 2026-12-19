@@ -17,6 +17,7 @@ import {
 import {
   ALREADY_GONE,
   buildPolyrepoCleanupGit,
+  deleteLocalBranchOrGone,
   buildUatGenerationCleanupGit,
   isSafeResidueRepoKey,
   removeOrAlreadyGone,
@@ -449,5 +450,24 @@ describe('PAN-5995: the residue sweep refuses repo keys that could leave the gen
     ], PROJECT_ROOT);
     await expect(git.removeGenerationResidue({ name: GEN_NAME, worktreePath: GEN_FOLDER }, []))
       .rejects.toThrow('unsafe repo key');
+  });
+});
+
+describe('PAN-6734: a generation branch is deleted without git branch -D', () => {
+  it('treats a deleted or absent branch as done', async () => {
+    for (const outcome of ['deleted', 'absent'] as const) {
+      const remove = vi.fn(async () => outcome);
+      await expect(deleteLocalBranchOrGone('/repo', 'uat/x-1', remove)).resolves.toBeUndefined();
+      expect(remove).toHaveBeenCalledWith('/repo', 'uat/x-1', { force: true });
+    }
+  });
+
+  it('rejects while a worktree has the branch checked out, so the next tick retries', async () => {
+    await expect(deleteLocalBranchOrGone('/repo', 'uat/x-1', async () => 'checked-out')).rejects.toThrow('checked out');
+  });
+
+  it('rejects when the deletion itself fails', async () => {
+    await expect(deleteLocalBranchOrGone('/repo', 'uat/x-1', async () => { throw new Error('cannot lock ref'); }))
+      .rejects.toThrow('cannot lock ref');
   });
 });

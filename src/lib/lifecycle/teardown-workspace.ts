@@ -26,6 +26,7 @@ import { findAllWorkspacePaths, findWorkspacePath } from './archive-planning.js'
 import { getContainersReferencingWorkspacePath } from '../workspace-manager.js';
 import { DEVCONTAINER_DIRNAME } from '../workspace/devcontainer-renderer.js';
 import { pruneAgentStateDir } from '../agents/state-dir-removal.js';
+import { deleteLocalBranch } from '../git/branch-delete.js';
 import { reapWorkerWorktrees } from '../workspaces/worker-worktrees.js';
 import { listAgentStatesSync, saveAgentStateSync } from '../agents/agent-state.js';
 import { revokeAgentMcpTokensForIssue } from '../mcp/agent-token.js';
@@ -429,19 +430,17 @@ async function deleteBranchesImpl(
   const remoteSlots = await execFileAsync('git', ['ls-remote', '--heads', 'origin', `feature/${issueLower}-slot-*`], { cwd: projectPath, encoding: 'utf-8' })
     .then(({ stdout }) => stdout.trim().split('\n').map(line => line.split('refs/heads/')[1]).filter((name): name is string => Boolean(name))).catch(() => [] as string[]);
 
-  // Delete local branch
-  try {
-    await execFileAsync('git', ['branch', '-D', branchName], { cwd: projectPath, encoding: 'utf-8' });
+  // Delete local branch (PAN-6734: deleteLocalBranch, since `git branch -D` replaces the shared config file)
+  const deleted = (branch: string) => deleteLocalBranch(projectPath, branch, { force: true }).then((outcome) => outcome === 'deleted', () => false);
+  if (await deleted(branchName)) {
     details.push(`Deleted local branch ${branchName}`);
-  } catch {
+  } else {
     details.push(`Local branch ${branchName} not found (already deleted)`);
   }
 
   for (const slotBranch of localSlots) {
-    try {
-      await execFileAsync('git', ['branch', '-D', slotBranch], { cwd: projectPath, encoding: 'utf-8' });
-      details.push(`Deleted local branch ${codeSpan(slotBranch)}`);
-    } catch { details.push(`Failed to delete local branch ${codeSpan(slotBranch)}`); }
+    if (await deleted(slotBranch)) details.push(`Deleted local branch ${codeSpan(slotBranch)}`);
+    else details.push(`Failed to delete local branch ${codeSpan(slotBranch)}`);
   }
 
   // Delete remote branch
@@ -518,7 +517,9 @@ async function deleteStrikeBranchImpl(
   if (local.exists) {
     if (local.merged) {
       try {
-        await execAsync(`git branch -D "${branchName}"`, { cwd: projectPath, encoding: 'utf-8' });
+        // PAN-6734: deleteLocalBranch, since `git branch -D` replaces the shared config file.
+        const outcome = await deleteLocalBranch(projectPath, branchName, { force: true });
+        if (outcome !== 'deleted') throw new Error(`branch ${outcome}`);
         details.push(`Deleted local branch ${branchName}`);
       } catch (err) {
         details.push(`Failed to delete local branch ${branchName}: ${(err as Error).message}`);

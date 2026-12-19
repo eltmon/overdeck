@@ -9,6 +9,11 @@ const mocks = vi.hoisted(() => ({
   listProjectsAsync: vi.fn(),
   ensureProjectSeeded: vi.fn(),
   createWorkspace: vi.fn(),
+  editGitConfig: vi.fn(),
+}));
+
+vi.mock('../../../../src/lib/git/config-in-place.js', () => ({
+  editGitConfig: mocks.editGitConfig,
 }));
 
 vi.mock('child_process', async (importOriginal) => {
@@ -68,7 +73,16 @@ describe('performWorkspaceCreate — branch provenance (PAN-3847)', () => {
     expect(fetchIdx).toBeGreaterThanOrEqual(0);
     expect(calls[fetchIdx]).toEqual(['fetch', 'origin', 'main']);
     expect(addIdx).toBeGreaterThan(fetchIdx);
-    expect(calls[addIdx]).toEqual(['worktree', 'add', '-b', 'scratch/scratch-x', '--', '/project/workspaces/scratch-x', 'origin/main']);
+    expect(calls[addIdx]).toEqual(['worktree', 'add', '--no-track', '-b', 'scratch/scratch-x', '--', '/project/workspaces/scratch-x', 'origin/main']);
+  });
+
+  it('sets the origin/<parent> upstream in place instead of through a tracking worktree add (PAN-6734)', async () => {
+    await performWorkspaceCreate(intent({ parentBranch: 'release/1.2' }));
+
+    expect(mocks.editGitConfig).toHaveBeenCalledWith('/project', [
+      { op: 'set', key: 'branch.scratch/scratch-x.remote', value: 'origin' },
+      { op: 'set', key: 'branch.scratch/scratch-x.merge', value: 'refs/heads/release/1.2' },
+    ]);
   });
 
   it('cuts from origin/<parent> when a parent branch is given', async () => {

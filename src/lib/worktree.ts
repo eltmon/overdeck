@@ -95,9 +95,10 @@ export function createWorktree(
     );
 
     if (branchExists) {
+      // git-config-write-ok: an existing local branch; git sets no upstream and rejects --no-track
       yield* gitRun(['worktree', 'add', targetPath, branchName], repoPath);
     } else {
-      yield* gitRun(['worktree', 'add', '-b', branchName, targetPath], repoPath);
+      yield* gitRun(['worktree', 'add', '--no-track', '-b', branchName, targetPath], repoPath);
     }
   });
 }

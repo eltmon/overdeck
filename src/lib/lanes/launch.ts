@@ -359,6 +359,7 @@ async function answeredVerdict(
 
 export function gitFailure(error: unknown): LaneLaunchError {
   const message = error instanceof Error ? error.message : String(error);
+  // git-config-write-ok: error message text
   return new LaneLaunchError(400, `git worktree add failed: ${message.trim()}`);
 }
 

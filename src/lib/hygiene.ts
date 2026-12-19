@@ -5,6 +5,7 @@ import { statSync } from 'fs';
 import { join } from 'path';
 import type { HygieneReport } from '@overdeck/contracts';
 import { listAgentStates } from './agents.js';
+import { deleteLocalBranch } from './git/branch-delete.js';
 import { listSessionsSync } from './tmux.js';
 import { getOverdeckHome } from './paths.js';
 
@@ -196,7 +197,11 @@ export async function collectHygieneReport(
       const local = branchRows.some((row) => row.name === branch && !row.remote);
       const remote = branchRows.some((row) => row.name === branch && row.remote);
       try {
-        if (local) await runner.run('git', ['branch', '-d', branch], root);
+        if (local) {
+          // PAN-6734: `git branch -d` semantics (merged only) without replacing the shared config file.
+          const outcome = await deleteLocalBranch(root, branch);
+          if (outcome !== 'deleted') throw new Error(`local branch not deleted: ${outcome}`);
+        }
         if (remote) await runner.run('git', ['push', 'origin', '--delete', branch], root);
         fixes.branchesDeleted.push(branch);
       } catch (error) {
