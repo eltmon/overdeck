@@ -44,6 +44,34 @@ beforeEach(() => {
   mocks.listProjectsSync.mockReturnValue([{ key: 'overdeck', config: PROJECT_CONFIG }]);
 });
 
+describe('a polyrepo project (PAN-6816)', () => {
+  it.each([
+    ['the review door', () => refreshIssuePullRequestStateNow('bot-7')],
+    ['an approval', () => invalidatePullRequestListingOnApproval({ type: 'review.verdict', issueId: 'BOT-7', data: { verdict: 'APPROVED' } })],
+    ['a completed merge', () => invalidatePullRequestListingOnApproval({ type: 'merge.completed', issueId: 'BOT-7' })],
+  ])('%s drops every GitHub member listing, never the wrapper root', (_name, act) => {
+    mocks.listProjectsSync.mockReturnValue([{
+      key: 'botland',
+      config: {
+        name: 'botland', path: '/repos/botland', github_repo: 'o/bot-land',
+        workspace: {
+          type: 'polyrepo',
+          repos: [
+            { name: 'game', path: 'bot-land' },
+            { name: 'docs', path: 'docs', readonly: true },
+            { name: 'api', path: 'api', forge: 'gitlab' },
+          ],
+        },
+      },
+    }]);
+    mocks.resolveProjectFromIssueSync.mockReturnValue({ projectKey: 'botland', projectPath: '/repos/botland' });
+
+    act();
+
+    expect(mocks.invalidateRepoPullRequests.mock.calls).toEqual([['/repos/botland/bot-land'], ['/repos/botland/docs']]);
+  });
+});
+
 describe('refreshIssuePullRequestStateNow', () => {
   it('invalidates the listing and membership snapshot, and enqueues review-door (ac3)', () => {
     mocks.resolveProjectFromIssueSync.mockReturnValue({ projectKey: 'overdeck', projectPath: '/repos/overdeck' });
@@ -89,7 +117,7 @@ describe('refreshIssuePullRequestStateNow', () => {
 
 describe('invalidatePullRequestListingOnApproval (PAN-5036)', () => {
   it('drops the repo listing when an APPROVED review verdict is journaled', () => {
-    mocks.resolveProjectFromIssueSync.mockReturnValue({ projectPath: '/repos/overdeck' });
+    mocks.resolveProjectFromIssueSync.mockReturnValue({ projectKey: 'overdeck', projectPath: '/repos/overdeck' });
 
     invalidatePullRequestListingOnApproval({ type: 'review.verdict', issueId: 'PAN-7', data: { verdict: 'APPROVED' } });
 
@@ -100,7 +128,7 @@ describe('invalidatePullRequestListingOnApproval (PAN-5036)', () => {
   });
 
   it('leaves the listing alone for any other review.verdict entry (ac4)', () => {
-    mocks.resolveProjectFromIssueSync.mockReturnValue({ projectPath: '/repos/overdeck' });
+    mocks.resolveProjectFromIssueSync.mockReturnValue({ projectKey: 'overdeck', projectPath: '/repos/overdeck' });
 
     invalidatePullRequestListingOnApproval({ type: 'review.verdict', issueId: 'PAN-7', data: { verdict: 'CHANGES_REQUESTED' } });
     invalidatePullRequestListingOnApproval({ type: 'review.requested', issueId: 'PAN-7', data: { verdict: 'APPROVED' } });

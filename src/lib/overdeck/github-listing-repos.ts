@@ -5,12 +5,16 @@
  * fork checkout with an `upstream` remote and no `gh repo set-default` it
  * picks the parent, so the listing held the upstream's PRs and none of the
  * project's. Every listing in `pr-listing.ts` passes the answer as `--repo`.
+ *
+ * It also answers the reverse question for cache invalidation (PAN-6816):
+ * which checkouts' listings hold a project's, or a repository's, PRs.
  */
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 import { createSettledTtlPromiseCache } from '../concurrency.js';
-import { findProjectByPath } from '../projects.js';
+import { resolveConfiguredRepos } from '../project-repos.js';
+import { findProjectByPath, listProjectsAsync, type ProjectConfig } from '../projects.js';
 import { githubRepoFromRemoteUrl } from '../projects/infer-tracker.js';
 
 const execFileAsync = promisify(execFile);
@@ -50,4 +54,32 @@ export async function gitHubRepoForListing(checkout: string): Promise<string | n
   const project = findProjectByPath(checkout);
   if (project?.github_repo && project.workspace?.type !== 'polyrepo') return project.github_repo;
   return readOriginRepo(checkout);
+}
+
+/**
+ * The checkouts whose GitHub listings a project's PRs are read from, with the
+ * project rooted at `projectPath`: a polyrepo project's GitHub member repos,
+ * read-only ones included because the derived issue state reads those too, and
+ * never its wrapper root; otherwise `projectPath` itself.
+ */
+export function gitHubListingPaths(projectPath: string, config: ProjectConfig | null | undefined): string[] {
+  if (config?.workspace?.type !== 'polyrepo') return [projectPath];
+  // Only the paths are read, so any issue id does.
+  return resolveConfiguredRepos(config.name ?? '', projectPath, config, 'listing-0')
+    .filter((repo) => repo.forge === 'github' && repo.repoPath !== projectPath)
+    .map((repo) => repo.repoPath);
+}
+
+/**
+ * The polyrepo member checkouts whose listing reads `repoFullName`. The config
+ * names no member's GitHub repository, so each member's `origin` answers. A
+ * member whose origin cannot be read is skipped; its listing expires by TTL.
+ */
+export async function polyrepoMemberPathsForRepo(repoFullName: string): Promise<string[]> {
+  const wanted = repoFullName.toLowerCase();
+  const members = (await listProjectsAsync())
+    .filter(({ config }) => config.workspace?.type === 'polyrepo')
+    .flatMap(({ config }) => gitHubListingPaths(config.path, config));
+  const repos = await Promise.all(members.map((path) => readOriginRepo(path).catch(() => null)));
+  return members.filter((_, index) => repos[index]?.toLowerCase() === wanted);
 }

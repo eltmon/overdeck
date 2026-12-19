@@ -907,7 +907,7 @@ door that does not exist; a real record read door would be a separate change.
   (`routes/workspaces/review-pipeline.ts`) calls
   `refreshIssuePullRequestStateNow` (`services/issue-pr-refresh.ts`) right
   after journalling an accepted review request, which invalidates the repo's
-  cached PR listing and schedules a derived-state refresh for the issue, so
+  cached PR listing (every GitHub member repo's for a polyrepo project, PAN-6816) and schedules a derived-state refresh for the issue, so
   the badge appears within seconds of `pan done` opening the PR. Other reads,
   all in `routes/conversation-pull-requests.ts`: `POST …/pull-requests/sync`
   (forced `gh pr view` refresh of every live, unmerged link), `GET
