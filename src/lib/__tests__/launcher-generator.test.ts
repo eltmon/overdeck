@@ -817,9 +817,23 @@ describe('generateLauncherScript', () => {
       chmod 0755 '<OVERDECK_HOME>/agents/plan-abc/git-guard/git'
       _OVERDECK_REAL_GH="$(command -v gh 2>/dev/null || true)"
       if [ -n "$_OVERDECK_REAL_GH" ]; then
+      mkdir -p '<OVERDECK_HOME>/agents/plan-abc/git-guard/gh-stamps'
       cat > '<OVERDECK_HOME>/agents/plan-abc/git-guard/gh' <<EOF
       #!/bin/sh
       _OVERDECK_REAL_GH="$_OVERDECK_REAL_GH"
+      _overdeck_gh_cmd=""; _overdeck_gh_sub=""; _ogs_skip=0
+      for _ogs_arg in "\\$@"; do
+        if [ "\\$_ogs_skip" = 1 ]; then _ogs_skip=0; continue; fi
+        case "\\$_ogs_arg" in
+          -R|--repo|--hostname) _ogs_skip=1 ;;
+          -H|--header|-f|--raw-field|-F|--field|-q|--jq|-t|--template|-X|--method|--input|--cache|-p|--preview)
+            if [ "\\$_overdeck_gh_cmd" = api ]; then _ogs_skip=1; fi ;;
+          -*) ;;
+          *)
+            if [ -n "\\$_overdeck_gh_cmd" ]; then _overdeck_gh_sub="\\$_ogs_arg"; break; fi
+            _overdeck_gh_cmd="\\$_ogs_arg" ;;
+        esac
+      done
       _overdeck_gh_api_method() {
         _ogm_method=""; _ogm_fields=0; _ogm_next=0
         for _ogm_arg in "\\$@"; do
@@ -910,11 +924,99 @@ describe('generateLauncherScript', () => {
         repo) [ "\\$(_overdeck_gh_sub "\\$@")" = delete ] && _overdeck_gh_refuse_op "repo delete" "delete repositories" ;;
         api) [ "\\$(_overdeck_gh_api_method "\\$@")" = DELETE ] && _overdeck_gh_refuse_op "api DELETE" "send DELETE requests to the GitHub API" ;;
       esac
-      _overdeck_gh_bucket=graphql
-      if [ "\\$1" = "run" ] || { [ "\\$1" = "api" ] && [ "\\$2" != "graphql" ]; }; then _overdeck_gh_bucket=rest; fi
+      _overdeck_gh_refuse_watch() {
+        echo "Overdeck: gh \\$1 polls GitHub every few seconds and is refused. Use: pan pr wait <pr> --until checks   (or: pan ci wait <branch> --commit <sha>). It waits on webhooks without polling." >&2
+        exit 1
+      }
+      case "\\$_overdeck_gh_cmd \\$_overdeck_gh_sub" in
+        "run watch") _overdeck_gh_refuse_watch "run watch" ;;
+        "pr checks")
+          for _ogw_arg in "\\$@"; do
+            case "\\$_ogw_arg" in --watch|--watch=*) _overdeck_gh_refuse_watch "pr checks --watch" ;; esac
+          done ;;
+      esac
+      _overdeck_gh_is_read() {
+        case "\\$_overdeck_gh_cmd \\$_overdeck_gh_sub" in
+          "pr view"|"pr checks"|"pr list"|"pr status"|"run list") return 0 ;;
+          "run view")
+            for _ogr_arg in "\\$@"; do
+              case "\\$_ogr_arg" in --log|--log=*|--log-failed|--log-failed=*) return 1 ;; esac
+            done
+            return 0 ;;
+          "api graphql"|"api /graphql")
+            _ogr_query=0; _ogr_next=0
+            for _ogr_arg in "\\$@"; do
+              if [ "\\$_ogr_next" = 1 ]; then
+                _ogr_next=0; _ogr_field="\\$_ogr_arg"
+              else
+                case "\\$_ogr_arg" in
+                  -f|-F|--field|--raw-field) _ogr_next=1; continue ;;
+                  -f?*|-F?*) _ogr_field="\\\${_ogr_arg#-?}"; _ogr_field="\\\${_ogr_field#=}" ;;
+                  --field=*|--raw-field=*) _ogr_field="\\\${_ogr_arg#*=}" ;;
+                  *) continue ;;
+                esac
+              fi
+              case "\\$_ogr_field" in
+                query=@*|query=*mutation*) return 1 ;;
+                query=?*) _ogr_query=1 ;;
+              esac
+            done
+            [ "\\$_ogr_query" = 1 ] ;;
+          "api "*/logs|"api "*/logs[?]*) return 1 ;;
+          "api "?*) [ "\\$(_overdeck_gh_api_method "\\$@")" = GET ] ;;
+          *) return 1 ;;
+        esac
+      }
+      if [ "\\$OVERDECK_GH_METERED" != "1" ] && _overdeck_gh_is_read "\\$@"; then
+        _ogr_key="\\$(printf '%s\\0' "\\$PWD" "\\$@" | cksum 2>/dev/null | cut -d' ' -f1)"
+        _ogr_now="\\$(date +%s 2>/dev/null)"
+        case "\\$_ogr_key:\\$_ogr_now" in
+          :*|*:|*[!0-9:]*) ;;
+          *)
+            for _ogr_dir in '<OVERDECK_HOME>/agents/plan-abc/git-guard/gh-stamps' '<OVERDECK_HOME>/tmp/gh-stamps/plan-abc'; do
+              _ogr_last="\\$(cat "\\$_ogr_dir/\\$_ogr_key" 2>/dev/null)"
+              case "\\$_ogr_last" in ''|0*|*[!0-9]*) _ogr_last=0 ;; esac
+              _ogr_age=\\$((_ogr_now - _ogr_last))
+              if [ "\\$_ogr_age" -ge 0 ] && [ "\\$_ogr_age" -lt 30 ]; then
+                echo "Overdeck: the same gh read ran less than 30 s ago. To wait for a PR, run: pan pr wait <pr> --until checks|review|merged|mergeable. For CI: pan ci wait <branch> --commit <sha>." >&2
+                exit 1
+              fi
+              [ -d "\\$_ogr_dir" ] || mkdir -p "\\$_ogr_dir" 2>/dev/null
+              { printf '%s\\n' "\\$_ogr_now" > "\\$_ogr_dir/\\$_ogr_key"; } 2>/dev/null && break
+            done ;;
+        esac
+      fi
+      _overdeck_gh_op="\\$_overdeck_gh_cmd"
+      case "\\$_overdeck_gh_cmd:\\$_overdeck_gh_sub" in
+        api:*|*:) ;;
+        *)
+          case "\\$_overdeck_gh_sub" in
+            *[!A-Za-z0-9_-]*) ;;
+            *) _overdeck_gh_op="\\$_overdeck_gh_cmd \\$_overdeck_gh_sub" ;;
+          esac ;;
+      esac
+      case "\\$_overdeck_gh_cmd" in *[!A-Za-z0-9_-]*) _overdeck_gh_op="" ;; esac
+      _overdeck_gh_family=other
+      case "\\$_overdeck_gh_cmd" in
+        run|workflow) _overdeck_gh_family=actions ;;
+        search) _overdeck_gh_family=search ;;
+        pr|issue|repo|release) _overdeck_gh_family=graphql ;;
+        api)
+          _ogf_path="\\\${_overdeck_gh_sub%%[?#]*}"
+          case "\\$_ogf_path" in http://*|https://*) _ogf_path="\\\${_ogf_path#*://}"; _ogf_path="\\\${_ogf_path#*/}" ;; esac
+          case "/\\\${_ogf_path#/}" in
+            /) ;;
+            /graphql) _overdeck_gh_family=graphql ;;
+            */actions|*/actions/*) _overdeck_gh_family=actions ;;
+            */check-runs|*/check-runs/*|*/check-suites|*/check-suites/*|*/status|*/status/*|*/statuses|*/statuses/*) _overdeck_gh_family=checks ;;
+            /search/*) _overdeck_gh_family=search ;;
+            *) _overdeck_gh_family=core ;;
+          esac ;;
+      esac
+      case "\\$_overdeck_gh_family" in graphql|other) _overdeck_gh_bucket=graphql ;; *) _overdeck_gh_bucket=rest ;; esac
       if [ "\\$OVERDECK_GH_METERED" != "1" ]; then
       mkdir -p '<OVERDECK_HOME>/github-quota' 2>/dev/null
-      printf '{"ts":"%s","pid":%s,"kind":"call","caller":"agent","agent":"%s","pool":"user","bucket":"%s","cost":1,"estimated":true,"outcome":"unknown"}\\n' "\\$(date -u +%Y-%m-%dT%H:%M:%SZ)" "\\$\\$" 'plan-abc' "\\$_overdeck_gh_bucket" >> '<OVERDECK_HOME>/github-quota'/ledger-"\\$(date -u +%Y%m%d%H)".jsonl 2>/dev/null || true
+      printf '{"ts":"%s","pid":%s,"kind":"call","caller":"agent","agent":"%s","pool":"user","bucket":"%s","cost":1,"estimated":true,"outcome":"unknown","op":"%s","family":"%s"}\\n' "\\$(date -u +%Y-%m-%dT%H:%M:%SZ)" "\\$\\$" 'plan-abc' "\\$_overdeck_gh_bucket" "\\$_overdeck_gh_op" "\\$_overdeck_gh_family" >> '<OVERDECK_HOME>/github-quota'/ledger-"\\$(date -u +%Y%m%d%H)".jsonl 2>/dev/null || true
       fi
       exec "\\$_OVERDECK_REAL_GH" "\\$@"
       EOF
@@ -1400,9 +1502,23 @@ describe('generateLauncherScript', () => {
       chmod 0755 '<OVERDECK_HOME>/agents/spec-123/git-guard/git'
       _OVERDECK_REAL_GH="$(command -v gh 2>/dev/null || true)"
       if [ -n "$_OVERDECK_REAL_GH" ]; then
+      mkdir -p '<OVERDECK_HOME>/agents/spec-123/git-guard/gh-stamps'
       cat > '<OVERDECK_HOME>/agents/spec-123/git-guard/gh' <<EOF
       #!/bin/sh
       _OVERDECK_REAL_GH="$_OVERDECK_REAL_GH"
+      _overdeck_gh_cmd=""; _overdeck_gh_sub=""; _ogs_skip=0
+      for _ogs_arg in "\\$@"; do
+        if [ "\\$_ogs_skip" = 1 ]; then _ogs_skip=0; continue; fi
+        case "\\$_ogs_arg" in
+          -R|--repo|--hostname) _ogs_skip=1 ;;
+          -H|--header|-f|--raw-field|-F|--field|-q|--jq|-t|--template|-X|--method|--input|--cache|-p|--preview)
+            if [ "\\$_overdeck_gh_cmd" = api ]; then _ogs_skip=1; fi ;;
+          -*) ;;
+          *)
+            if [ -n "\\$_overdeck_gh_cmd" ]; then _overdeck_gh_sub="\\$_ogs_arg"; break; fi
+            _overdeck_gh_cmd="\\$_ogs_arg" ;;
+        esac
+      done
       _overdeck_gh_api_method() {
         _ogm_method=""; _ogm_fields=0; _ogm_next=0
         for _ogm_arg in "\\$@"; do
@@ -1493,11 +1609,99 @@ describe('generateLauncherScript', () => {
         repo) [ "\\$(_overdeck_gh_sub "\\$@")" = delete ] && _overdeck_gh_refuse_op "repo delete" "delete repositories" ;;
         api) [ "\\$(_overdeck_gh_api_method "\\$@")" = DELETE ] && _overdeck_gh_refuse_op "api DELETE" "send DELETE requests to the GitHub API" ;;
       esac
-      _overdeck_gh_bucket=graphql
-      if [ "\\$1" = "run" ] || { [ "\\$1" = "api" ] && [ "\\$2" != "graphql" ]; }; then _overdeck_gh_bucket=rest; fi
+      _overdeck_gh_refuse_watch() {
+        echo "Overdeck: gh \\$1 polls GitHub every few seconds and is refused. Use: pan pr wait <pr> --until checks   (or: pan ci wait <branch> --commit <sha>). It waits on webhooks without polling." >&2
+        exit 1
+      }
+      case "\\$_overdeck_gh_cmd \\$_overdeck_gh_sub" in
+        "run watch") _overdeck_gh_refuse_watch "run watch" ;;
+        "pr checks")
+          for _ogw_arg in "\\$@"; do
+            case "\\$_ogw_arg" in --watch|--watch=*) _overdeck_gh_refuse_watch "pr checks --watch" ;; esac
+          done ;;
+      esac
+      _overdeck_gh_is_read() {
+        case "\\$_overdeck_gh_cmd \\$_overdeck_gh_sub" in
+          "pr view"|"pr checks"|"pr list"|"pr status"|"run list") return 0 ;;
+          "run view")
+            for _ogr_arg in "\\$@"; do
+              case "\\$_ogr_arg" in --log|--log=*|--log-failed|--log-failed=*) return 1 ;; esac
+            done
+            return 0 ;;
+          "api graphql"|"api /graphql")
+            _ogr_query=0; _ogr_next=0
+            for _ogr_arg in "\\$@"; do
+              if [ "\\$_ogr_next" = 1 ]; then
+                _ogr_next=0; _ogr_field="\\$_ogr_arg"
+              else
+                case "\\$_ogr_arg" in
+                  -f|-F|--field|--raw-field) _ogr_next=1; continue ;;
+                  -f?*|-F?*) _ogr_field="\\\${_ogr_arg#-?}"; _ogr_field="\\\${_ogr_field#=}" ;;
+                  --field=*|--raw-field=*) _ogr_field="\\\${_ogr_arg#*=}" ;;
+                  *) continue ;;
+                esac
+              fi
+              case "\\$_ogr_field" in
+                query=@*|query=*mutation*) return 1 ;;
+                query=?*) _ogr_query=1 ;;
+              esac
+            done
+            [ "\\$_ogr_query" = 1 ] ;;
+          "api "*/logs|"api "*/logs[?]*) return 1 ;;
+          "api "?*) [ "\\$(_overdeck_gh_api_method "\\$@")" = GET ] ;;
+          *) return 1 ;;
+        esac
+      }
+      if [ "\\$OVERDECK_GH_METERED" != "1" ] && _overdeck_gh_is_read "\\$@"; then
+        _ogr_key="\\$(printf '%s\\0' "\\$PWD" "\\$@" | cksum 2>/dev/null | cut -d' ' -f1)"
+        _ogr_now="\\$(date +%s 2>/dev/null)"
+        case "\\$_ogr_key:\\$_ogr_now" in
+          :*|*:|*[!0-9:]*) ;;
+          *)
+            for _ogr_dir in '<OVERDECK_HOME>/agents/spec-123/git-guard/gh-stamps' '<OVERDECK_HOME>/tmp/gh-stamps/spec-123'; do
+              _ogr_last="\\$(cat "\\$_ogr_dir/\\$_ogr_key" 2>/dev/null)"
+              case "\\$_ogr_last" in ''|0*|*[!0-9]*) _ogr_last=0 ;; esac
+              _ogr_age=\\$((_ogr_now - _ogr_last))
+              if [ "\\$_ogr_age" -ge 0 ] && [ "\\$_ogr_age" -lt 30 ]; then
+                echo "Overdeck: the same gh read ran less than 30 s ago. To wait for a PR, run: pan pr wait <pr> --until checks|review|merged|mergeable. For CI: pan ci wait <branch> --commit <sha>." >&2
+                exit 1
+              fi
+              [ -d "\\$_ogr_dir" ] || mkdir -p "\\$_ogr_dir" 2>/dev/null
+              { printf '%s\\n' "\\$_ogr_now" > "\\$_ogr_dir/\\$_ogr_key"; } 2>/dev/null && break
+            done ;;
+        esac
+      fi
+      _overdeck_gh_op="\\$_overdeck_gh_cmd"
+      case "\\$_overdeck_gh_cmd:\\$_overdeck_gh_sub" in
+        api:*|*:) ;;
+        *)
+          case "\\$_overdeck_gh_sub" in
+            *[!A-Za-z0-9_-]*) ;;
+            *) _overdeck_gh_op="\\$_overdeck_gh_cmd \\$_overdeck_gh_sub" ;;
+          esac ;;
+      esac
+      case "\\$_overdeck_gh_cmd" in *[!A-Za-z0-9_-]*) _overdeck_gh_op="" ;; esac
+      _overdeck_gh_family=other
+      case "\\$_overdeck_gh_cmd" in
+        run|workflow) _overdeck_gh_family=actions ;;
+        search) _overdeck_gh_family=search ;;
+        pr|issue|repo|release) _overdeck_gh_family=graphql ;;
+        api)
+          _ogf_path="\\\${_overdeck_gh_sub%%[?#]*}"
+          case "\\$_ogf_path" in http://*|https://*) _ogf_path="\\\${_ogf_path#*://}"; _ogf_path="\\\${_ogf_path#*/}" ;; esac
+          case "/\\\${_ogf_path#/}" in
+            /) ;;
+            /graphql) _overdeck_gh_family=graphql ;;
+            */actions|*/actions/*) _overdeck_gh_family=actions ;;
+            */check-runs|*/check-runs/*|*/check-suites|*/check-suites/*|*/status|*/status/*|*/statuses|*/statuses/*) _overdeck_gh_family=checks ;;
+            /search/*) _overdeck_gh_family=search ;;
+            *) _overdeck_gh_family=core ;;
+          esac ;;
+      esac
+      case "\\$_overdeck_gh_family" in graphql|other) _overdeck_gh_bucket=graphql ;; *) _overdeck_gh_bucket=rest ;; esac
       if [ "\\$OVERDECK_GH_METERED" != "1" ]; then
       mkdir -p '<OVERDECK_HOME>/github-quota' 2>/dev/null
-      printf '{"ts":"%s","pid":%s,"kind":"call","caller":"agent","agent":"%s","pool":"user","bucket":"%s","cost":1,"estimated":true,"outcome":"unknown"}\\n' "\\$(date -u +%Y-%m-%dT%H:%M:%SZ)" "\\$\\$" 'spec-123' "\\$_overdeck_gh_bucket" >> '<OVERDECK_HOME>/github-quota'/ledger-"\\$(date -u +%Y%m%d%H)".jsonl 2>/dev/null || true
+      printf '{"ts":"%s","pid":%s,"kind":"call","caller":"agent","agent":"%s","pool":"user","bucket":"%s","cost":1,"estimated":true,"outcome":"unknown","op":"%s","family":"%s"}\\n' "\\$(date -u +%Y-%m-%dT%H:%M:%SZ)" "\\$\\$" 'spec-123' "\\$_overdeck_gh_bucket" "\\$_overdeck_gh_op" "\\$_overdeck_gh_family" >> '<OVERDECK_HOME>/github-quota'/ledger-"\\$(date -u +%Y%m%d%H)".jsonl 2>/dev/null || true
       fi
       exec "\\$_OVERDECK_REAL_GH" "\\$@"
       EOF
