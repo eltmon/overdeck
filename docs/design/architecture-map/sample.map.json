@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "name": "architecture",
+  "title": "Overdeck",
+  "description": "A sample map of Overdeck for the PAN-6711 mockup. It is not committed to .pan/maps/.",
+  "groups": [
+    { "id": "surfaces", "label": "Surfaces" },
+    { "id": "dashboard", "label": "Dashboard" },
+    { "id": "engine", "label": "Engine" },
+    { "id": "outside", "label": "Outside" }
+  ],
+  "boxes": [
+    { "id": "cli", "label": "CLI", "group": "surfaces", "kind": "module", "description": "The pan command.", "paths": [{ "globs": ["src/cli/**"] }] },
+    { "id": "docs", "label": "Docs", "group": "surfaces", "kind": "other", "description": "Developer docs and the published site pages.", "paths": [{ "globs": ["docs/**", "features/**", "configuration/**", "reference/**"] }] },
+    { "id": "dashboard-server", "label": "Dashboard server", "group": "dashboard", "kind": "service", "description": "Effect HTTP routes and the WebSocket planes.", "paths": [{ "globs": ["src/dashboard/server/**"] }] },
+    { "id": "dashboard-frontend", "label": "Dashboard frontend", "group": "dashboard", "kind": "module", "description": "The React app.", "paths": [{ "globs": ["src/dashboard/frontend/**"] }] },
+    { "id": "contracts", "label": "Contracts", "group": "dashboard", "kind": "package", "description": "Types shared by the server, the frontend and the CLI.", "paths": [{ "globs": ["packages/contracts/**"] }] },
+    { "id": "arch-map", "label": "Arch-map engine", "group": "engine", "kind": "library", "description": "Maps, validation and the impact engine.", "paths": [{ "globs": ["src/lib/arch-map/**"] }] },
+    { "id": "cloister", "label": "Pipeline (Cloister)", "group": "engine", "kind": "library", "description": "Verification, review and merge gates.", "paths": [{ "globs": ["src/lib/cloister/**"] }] },
+    { "id": "xbrief", "label": "xBRIEF plans", "group": "engine", "kind": "library", "description": "Plans, items and continue files.", "paths": [{ "globs": ["src/lib/xbrief/**", "src/lib/pan-dir/**"] }] },
+    { "id": "terminal", "label": "Terminal backends", "group": "engine", "kind": "library", "description": "Herdr and tmux.", "paths": [{ "globs": ["src/lib/terminal-backends/**", "src/lib/tmux.ts"] }] },
+    { "id": "forge", "label": "Forge and tracker", "group": "engine", "kind": "library", "description": "GitHub, GitLab and issue trackers.", "paths": [{ "globs": ["src/lib/forge*.ts", "src/lib/tracker/**"] }] },
+    { "id": "projects", "label": "Projects and repos", "group": "engine", "kind": "library", "description": "projects.yaml, repos and workspaces.", "paths": [{ "globs": ["src/lib/projects.ts", "src/lib/projects/**", "src/lib/project-repos.ts", "src/lib/overdeck/**"] }] },
+    { "id": "github", "label": "GitHub", "group": "outside", "kind": "external", "description": "Pull requests, issues and checks.", "paths": [] },
+    { "id": "git", "label": "Git", "group": "outside", "kind": "external", "description": "Local checkouts and worktrees.", "paths": [] }
+  ],
+  "edges": [
+    { "from": "cli", "to": "arch-map", "label": "pan map" },
+    { "from": "cli", "to": "dashboard-server", "label": "HTTP" },
+    { "from": "cli", "to": "xbrief", "label": "pan task" },
+    { "from": "dashboard-frontend", "to": "dashboard-server", "label": "/ws/rpc + REST" },
+    { "from": "dashboard-frontend", "to": "contracts", "label": "types" },
+    { "from": "dashboard-server", "to": "contracts", "label": "types" },
+    { "from": "dashboard-server", "to": "arch-map", "label": "map routes" },
+    { "from": "dashboard-server", "to": "cloister", "label": "gates" },
+    { "from": "dashboard-server", "to": "terminal", "label": "PTY" },
+    { "from": "arch-map", "to": "xbrief", "label": "files_scope" },
+    { "from": "arch-map", "to": "forge", "label": "PRs" },
+    { "from": "arch-map", "to": "projects", "label": "repos" },
+    { "from": "cloister", "to": "forge", "label": "merge" },
+    { "from": "forge", "to": "github", "label": "gh API" },
+    { "from": "projects", "to": "git", "label": "worktrees" }
+  ]
+}

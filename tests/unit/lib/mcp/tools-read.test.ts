@@ -120,6 +120,54 @@ describe('MCP read tools (PAN-4649 W-5)', () => {
     expect(hits.some((hit) => 'projectRegistrationKey' in hit)).toBe(false);
   });
 
+  it('PAN-3771: zero hits with a conversationIndex adds a reason block naming the indexed chunk and transcript counts', async () => {
+    const api = fakeApi({
+      'GET /api/palette/search?q=flywheel&limit=20': {
+        status: 200,
+        json: {
+          conversations: [],
+          conversationIndex: {
+            enabled: true,
+            available: true,
+            unavailableReason: null,
+            chunkCount: 10,
+            indexedFileCount: 2,
+            lastIndexedAt: null,
+            recentFailure: null,
+          },
+        },
+      },
+      'GET /api/fleet/search?q=flywheel&limit=20': { status: 200, json: { machines: [] } },
+    });
+    const client = await connectClient(api, SCOPES);
+    const result = await callTool(client, 'search_conversations', { query: 'flywheel' });
+    expect(result.content).toHaveLength(2);
+    expect(JSON.parse(resultText(result))).toEqual([]);
+    expect(result.content[1]).toMatchObject({ type: 'text' });
+    expect((result.content[1] as { text: string }).text).toContain('in 10 indexed transcript chunks from 2 transcripts');
+  });
+
+  it('PAN-3771: zero hits with no conversationIndex gives the bare no-match sentence', async () => {
+    const api = fakeApi({
+      'GET /api/palette/search?q=zzqqxx&limit=20': { status: 200, json: { conversations: [] } },
+      'GET /api/fleet/search?q=zzqqxx&limit=20': { status: 200, json: { machines: [] } },
+    });
+    const client = await connectClient(api, SCOPES);
+    const result = await callTool(client, 'search_conversations', { query: 'zzqqxx' });
+    expect(result.content).toHaveLength(2);
+    expect((result.content[1] as { text: string }).text).toBe('No conversations matched "zzqqxx".');
+  });
+
+  it('PAN-3771: at least one hit still returns exactly one content block', async () => {
+    const api = fakeApi({
+      'GET /api/palette/search?q=deploy&limit=20': { status: 200, json: { conversations: [{ name: 'conv-b' }] } },
+    });
+    const client = await connectClient(api, SCOPES);
+    const result = await callTool(client, 'search_conversations', { query: 'deploy' });
+    expect(result.content).toHaveLength(1);
+    expect(resultJson(result)).toEqual([{ name: 'conv-b', projectName: null, projectKey: null }]);
+  });
+
   it('search_conversations requires a query', async () => {
     const api = fakeApi({});
     const client = await connectClient(api, SCOPES);

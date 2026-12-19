@@ -62,8 +62,24 @@ function isTagged(value: unknown, tag: string): value is TaggedLike {
 /**
  * Describes an `EmbedHttpError` or `ConfigError` for a provider in plain
  * words, or `null` for any other error. See the PAN-6730 decision table.
+ *
+ * `settingsUrl`, when given, is inserted after "Settings → Providers →
+ * OpenAI" in an OpenAI key fix (PAN-6733) — the CLI layer resolves it
+ * (`providerKeySettingsUrl`, `@overdeck/contracts`); this module stays pure
+ * and never reads the dashboard URL itself.
  */
 export function describeEmbeddingFailure(
+  error: unknown,
+  provider: EmbeddingProviderName,
+  settingsUrl?: string,
+): EmbeddingFailureDescription | null {
+  const description = describeEmbeddingFailureUnlinked(error, provider);
+  if (!description || !settingsUrl) return description;
+  const fix = description.fix.replace('Settings → Providers → OpenAI', `Settings → Providers → OpenAI (${settingsUrl})`);
+  return fix === description.fix ? description : { ...description, fix };
+}
+
+function describeEmbeddingFailureUnlinked(
   error: unknown,
   provider: EmbeddingProviderName,
 ): EmbeddingFailureDescription | null {

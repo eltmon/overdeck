@@ -78,9 +78,10 @@ describe("explorer contract surface", () => {
     expect(EXPLORER_ERROR_CODES).toContain("INVALID_TARGET")
   })
 
-  it("adds 14 pan.explorer* methods to WS_METHODS and PanRpcGroup", () => {
+  it("adds 15 pan.explorer* methods to WS_METHODS and PanRpcGroup", () => {
     const methods = Object.values(WS_METHODS).filter((v) => v.startsWith("pan.explorer"))
-    expect(methods).toHaveLength(14)
+    expect(methods).toHaveLength(15)
+    expect(methods).toContain("pan.explorerCodeLink")
     const groupTags = new Set(PanRpcGroup.requests.keys())
     for (const method of methods) expect(groupTags.has(method)).toBe(true)
   })

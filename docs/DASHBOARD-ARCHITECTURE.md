@@ -4998,6 +4998,44 @@ Tests: `src/lib/cloister/__tests__/delivery-facts.test.ts`, `factory-release-git
 `src/dashboard/frontend/tests/pan-6519-delivery-metrics.spec.ts` (stubbed route; it proves
 rendering, never a live measurement).
 
+## Architecture map routes (PAN-6711)
+
+The dashboard serves PAN-6658's architecture maps and impact results for the map view that
+PAN-6725 builds (design: `docs/design/architecture-map/`). Routes:
+`src/dashboard/server/routes/arch-maps.ts`. Each runs the per-route dashboard guard before any
+read, and a failed read logs only `[arch-maps] <route> failed for <projectKey>`. None is on the
+isolated GET allowlist, so an isolated agent token is refused (it runs `pan map impact` locally).
+
+| Route | Scope | Answers |
+| --- | --- | --- |
+| `GET /api/projects/:projectKey/maps` | `read:state` | `ArchMapListResponse`: `listArchMaps` summaries and `defaultMap` from `loadArchMap(planHome, null)`. `404 unknown-project`, `500 maps-list-failed`. |
+| `GET /api/projects/:projectKey/maps/:mapName` | `read:state` | `ArchMapShowResponse`: the validated map and its file. `404 unknown-project`, `404 map-unavailable` with `errors` (the name is checked before it becomes a path), `500 map-show-failed`. |
+| `GET /api/projects/:projectKey/map-impact?map=&issue=&plan=&range=&repo=&since=` | `read:state` | `MapImpactResponse`: the impact result with `open` on every change. `issue`, `plan`, `range` repeat; `map`, `repo`, `since` are single; an empty value is absent. At most 10 issues, 5 plans, 5 ranges, 1024 characters a value. `400 invalid-input` with `errors`, `404 unknown-project`, `404 map-unavailable`, `500 map-impact-failed`. |
+
+**Plan home.** The routes read maps from `resolvePlanHome(project.path)`: the project's primary
+checkout. A map on a feature branch is not visible until it merges. (`pan map` uses the cwd's
+checkout when the cwd is inside the project.)
+
+**One request builder.** `buildImpactRequest` (`src/lib/arch-map/request.ts`) turns raw inputs
+into the `ImpactRequest` that `computeImpact` takes: project lookup, repo keys, issue ids and
+their project ownership, ranges, the repo key, `since`, and the map load, collecting every input
+error. `pan map impact` and the route both call it, so the route's boxes, states and counts equal
+the CLI's for the same map and inputs. The route adds only its own checks: `resolvePlanParam`
+requires each `plan` to resolve, after symlinks, to a regular file of at most 2 MiB inside the
+project directory, and the input caps.
+
+**Open targets.** `attachOpenTargets` (`src/lib/arch-map/open-targets.ts`) gives every change an
+`open: { rootId, path } | null`, first match wins: a glob path is `null`; a workspace, plan-item or
+open-PR change of a requested issue whose file exists in that issue's workspace opens from
+`issue:<ID>`; a canonical `absolutePath` inside the project root opens from `project:<key>`; else
+`null`. The roots come from the explorer's own `resolveExplorerRoot`, and the per-repo directories
+inside an issue root from `computeWorkspaceRepoRoots`, so a code pane opened from a target shows
+the directory the explorer shows. Merged-PR and commit changes skip the workspace copy.
+
+Tests: `src/lib/arch-map/__tests__/request.test.ts`, `open-targets.test.ts`,
+`src/dashboard/server/__tests__/arch-maps-route.test.ts` (including parity with `pan map impact`
+over a two-repo git fixture) and `isolated-agent-fence.test.ts`.
+
 ## Customer feedback proposals (PAN-6522)
 
 An opted-in project (`feedback.enabled: true`) collects operator-selected customer feedback, groups
@@ -5135,7 +5173,8 @@ resubscribes never receives a command published before it subscribed.
 - **Stream:** `pan.subscribeUiCommands` (`WS_METHODS.subscribeUiCommands`,
   payload `{}`, success `UiCommand` from `packages/contracts/src/ui-commands.ts`),
   scope `read:events`. The only command type today is `open-path`, carrying a
-  `UiOpenResolution` (`projectKey`, `deckKey`, `rootId`, `relPath`, `kind`, `line?`, `column?`).
+  `UiOpenResolution` (`projectKey`, `deckKey`, `rootId`, `relPath`, `kind`, `line?`, `column?`,
+  `refNotice?`).
   `projectKey` and `rootId` use the registered key; `deckKey` is the project's name, or its key
   when it has none (`projectDeckKey`), because the dashboard keys decks by name (PAN-5398).
 - **Route:** `POST /api/ui/open { path, line?, column?, dryRun? }`
@@ -5154,6 +5193,24 @@ resubscribes never receives a command published before it subscribed.
   matches a registered project's, because the folder is a git worktree of a
   project Overdeck already knows). It never lists a directory or reads file
   contents.
+- **Repo form (PAN-6657):** `POST /api/ui/open { repo, path?, line?, column?, ref?, dryRun? }`
+  opens a portable code link. `parseRepoForm` in
+  `src/dashboard/server/services/ui-open-repo.ts` validates `repo`, `path` and `ref`
+  with the `isSafe*` checks in `packages/contracts/src/code-link.ts` before any git
+  call; a bad field answers 400 `{ error: 'invalid-link', field }`. `locateRepoLink`
+  reads the git top level and `origin` repo key of each project path and each
+  polyrepo `join(path, repo.path)` (`readRepoIdentity` in `src/lib/code-links.ts`),
+  keeps the matches, and returns the first checkout whose real path holds the
+  repo-relative path: matching primaries in registry order, then each match's
+  `workspaces/feature-*` dirs in ascending order. No match answers 404
+  `{ error: 'repo-not-found', repo }`; a match without the path, or a path outside
+  every explorer root, answers 404 `{ error: 'not-in-checkout', repo, path,
+  projectKey }`. With `ref`, `checkLinkRef` (`git rev-parse` and
+  `git diff --quiet <ref> -- <path>`) adds `refNotice` (`state: 'missing' | 'changed'`)
+  when the commit is absent or the file differs from it; `openPathInDeck` shows it as
+  a warning toast with `refNoticeText`. `pan open --link` and the code pane's
+  **Copy link** build these links locally with `codeLinkForPath`; the link base is
+  `PORTABLE_LINK_BASE` (`http://localhost:3011`).
 - **Leader tab:** `src/dashboard/frontend/src/lib/uiCommands/leaderTab.ts` records the most recently
   focused tab in `localStorage['overdeck.ui.leaderTab']`. `useUiCommands`
   (mounted once by `UiCommandsHost` inside `DeckNavigationProvider`) acts at
@@ -5163,15 +5220,18 @@ resubscribes never receives a command published before it subscribed.
   `openPathInDeck`, focuses the window and calls the desktop bridge's
   `raiseWindow`. The toast and the CLI success line after an open are both
   `uiOpenSummary(resolution)` (PAN-5398).
-- **Link:** `/open?path=…` is handled by `OpenPathHost`, which resolves with
+- **Link:** `/open?path=…` and `/open?repo=…` are handled by `OpenPathHost`, which resolves with
   `dryRun: true` so other tabs do not act too, then replaces the URL with
-  `/command-deck/<deckKey>`. `pan open` opens this link when `delivered` is 0 or
+  `/command-deck/<deckKey>`. A `repo-not-found` answer shows `MissingRepoDialog`
+  (clone with the HTTPS URL prefilled, then retry; or open the file on its forge). `pan open` opens this link when `delivered` is 0 or
   with `--new-tab`.
 
 ## File explorer server (PAN-5183)
 
 The file explorer's server half lives in `src/dashboard/server/services/explorer/`
-and is reached only through the 14 `pan.explorer*` RPC methods on `/ws/rpc`. Their
+and is reached only through the 15 `pan.explorer*` RPC methods on `/ws/rpc`, the newest
+being `pan.explorerCodeLink` (PAN-6657), which returns a file's portable code link
+through `codeLinkForPath`. Their
 handlers are in `src/dashboard/server/ws-rpc-explorer.ts`, which ws-rpc.ts spreads
 into `PanRpcGroup.of`. Schemas are in `packages/contracts/src/explorer.ts`. The
 methods have no `RPC_METHOD_SCOPES` entry, so they default to the `admin` scope.
@@ -5495,6 +5555,16 @@ PAN-5188's `pickViewer` how to show a file: a binary or large-text read renders
 the `FileViewer` host (images, PDF, audio, fonts, archives, large text); a text
 file a viewer can show (CSV, TSV, SVG) opens in Preview with an Edit tab that
 switches to Monaco, and the preview shows the live draft.
+
+**Layout containment (PAN-6718).** The deck pane (`.pane` in `Stage/stage.module.css`) is
+`overflow: auto`, and Monaco's `automaticLayout` keeps its DOM at the last measured pixel
+size until its ResizeObserver runs. The code pane's root is therefore `min-w-0
+overflow-clip`: no stale editor size can give the deck pane a scrollbar. Without it, a
+scrollbar's width rewraps the editor bar, Monaco relayouts, the scrollbar goes away, and
+the pane flickers forever at some widths. The Monaco wrapper is deliberately not clipped,
+so hovers on line 1 still paint over the editor bar.
+`tests/pan-6718-code-pane-flicker.spec.ts` sweeps two main-checkout panes 1 px at a time
+with real scrollbars (`--hide-scrollbars` dropped) to guard it.
 
 **Preview tabs.** Every caller opens files through `openCodePane(deck,
 { rootId, path, line?, column?, preview? })`. A single click on a file row in

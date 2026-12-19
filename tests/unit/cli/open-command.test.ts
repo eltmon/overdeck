@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DashboardUnreachableError } from '../../../src/cli/commands/dashboard-call.js';
 import { runOpen, type OpenDeps } from '../../../src/cli/commands/open.js';
+import type { CodeLinkResult } from '../../../src/lib/code-links.js';
 
 class ExitError extends Error {
   constructor(readonly code: number) {
@@ -19,8 +20,14 @@ function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 }
 
-function makeDeps(response: Response | Error): OpenDeps & { callDashboard: ReturnType<typeof vi.fn>; openBrowser: ReturnType<typeof vi.fn>; openInEditor: ReturnType<typeof vi.fn> } {
+const LINK = 'http://localhost:3011/open?repo=github.com%2Facme%2Fwidget&path=README.md&ref=abc';
+
+function makeDeps(
+  response: Response | Error,
+  link: CodeLinkResult = { ok: true, url: LINK, repo: 'github.com/acme/widget', path: 'README.md', ref: 'abc', kind: 'file', warnings: [] },
+): OpenDeps & { callDashboard: ReturnType<typeof vi.fn>; openBrowser: ReturnType<typeof vi.fn>; openInEditor: ReturnType<typeof vi.fn>; buildCodeLink: ReturnType<typeof vi.fn> } {
   return {
+    buildCodeLink: vi.fn(async () => link),
     callDashboard: vi.fn(async () => {
       if (response instanceof Error) throw response;
       return response;
@@ -129,5 +136,58 @@ describe('pan open', () => {
     await expect(runOpen('no-such-thing-xyz', {}, deps)).rejects.toMatchObject({ code: 1 });
     expect(errors).toEqual(['Not a file, folder or issue: no-such-thing-xyz']);
     expect(deps.callDashboard).not.toHaveBeenCalled();
+  });
+});
+
+describe('pan open --link', () => {
+  it('prints only the portable link and never calls the dashboard or a browser', async () => {
+    const deps = makeDeps(new Error('unused'));
+    await runOpen('README.md', { link: true }, deps);
+    expect(logs).toEqual([LINK]);
+    expect(errors).toEqual([]);
+    expect(deps.buildCodeLink).toHaveBeenCalledWith(join(dir, 'README.md'), { line: undefined, column: undefined });
+    expect(deps.callDashboard).not.toHaveBeenCalled();
+    expect(deps.openBrowser).not.toHaveBeenCalled();
+  });
+
+  it('passes the line from a path suffix', async () => {
+    const deps = makeDeps(new Error('unused'));
+    await runOpen('README.md:12', { link: true }, deps);
+    expect(deps.buildCodeLink).toHaveBeenCalledWith(join(dir, 'README.md'), { line: 12, column: undefined });
+  });
+
+  it('refuses --editor and --new-tab with --link', async () => {
+    for (const options of [{ link: true, editor: true as const }, { link: true, newTab: true }]) {
+      errors = [];
+      const deps = makeDeps(new Error('unused'));
+      await expect(runOpen('README.md', options, deps)).rejects.toMatchObject({ code: 1 });
+      expect(errors).toEqual(["--link prints a link; it can't be combined with --editor or --new-tab"]);
+      expect(deps.buildCodeLink).not.toHaveBeenCalled();
+    }
+  });
+
+  it('refuses an issue target', async () => {
+    const deps = makeDeps(new Error('unused'));
+    await expect(runOpen('PAN-5295', { link: true }, deps)).rejects.toMatchObject({ code: 1 });
+    expect(errors).toEqual(['--link needs a file or folder, not an issue']);
+  });
+
+  it('prints the failure message and exits 1 when no link can be built', async () => {
+    const deps = makeDeps(new Error('unused'), { ok: false, reason: 'no-origin' });
+    await expect(runOpen('README.md', { link: true }, deps)).rejects.toMatchObject({ code: 1 });
+    expect(errors).toEqual([`${join(dir, 'README.md')} is in a repository with no origin remote, so it has no portable link`]);
+    expect(logs).toEqual([]);
+  });
+
+  it('prints warnings to stderr and the link to stdout', async () => {
+    const deps = makeDeps(new Error('unused'), {
+      ok: true, url: LINK, repo: 'github.com/acme/widget', path: 'README.md', ref: '0123456789abcdef', kind: 'file', warnings: ['untracked', 'unpushed'],
+    });
+    await runOpen('README.md', { link: true }, deps);
+    expect(errors).toEqual([
+      "warning: README.md isn't committed, so the link opens only where the file exists",
+      "warning: commit 0123456 isn't on any remote branch, so other checkouts may not have it",
+    ]);
+    expect(logs).toEqual([LINK]);
   });
 });

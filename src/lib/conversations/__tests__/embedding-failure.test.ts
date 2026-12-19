@@ -174,6 +174,27 @@ describe('describeEmbeddingFailure (PAN-6730 decision table)', () => {
     expect(d?.reason.length).toBe(`the OpenAI API returned HTTP 500: `.length + 160);
   });
 
+  it('PAN-6733: a settingsUrl is inserted only into an OpenAI Settings fix, never into a Voyage one', () => {
+    const settingsUrl = 'http://127.0.0.1:3011/settings#provider-openai';
+
+    const openaiExpired = describeEmbeddingFailure(
+      new EmbedHttpError({ provider: 'openai', status: 401, message: 'x', providerCode: 'expired_secret_key' }),
+      'openai',
+      settingsUrl,
+    );
+    expect(openaiExpired?.fix).toBe(`replace it in Settings → Providers → OpenAI (${settingsUrl})`);
+
+    const openaiMissingKey = describeEmbeddingFailure(new ConfigError({ message: 'OPENAI_API_KEY is not set' }), 'openai', settingsUrl);
+    expect(openaiMissingKey?.fix).toBe(`add one in Settings → Providers → OpenAI (${settingsUrl}) or set OPENAI_API_KEY`);
+
+    const voyageExpired = describeEmbeddingFailure(
+      new EmbedHttpError({ provider: 'voyage', status: 401, message: 'x', providerMessage: 'This key has Expired.' }),
+      'voyage',
+      settingsUrl,
+    );
+    expect(voyageExpired?.fix).toBe('replace VOYAGE_API_KEY or api_keys.voyage in ~/.overdeck/config.yaml');
+  });
+
   it('NFR-1: a 401 whose providerMessage contains the key fixture never leaks it in reason or fix', () => {
     const d = describeEmbeddingFailure(
       new EmbedHttpError({ provider: 'openai', status: 401, message: 'nope', providerMessage: `key ${KEY_FIXTURE} rejected` }),

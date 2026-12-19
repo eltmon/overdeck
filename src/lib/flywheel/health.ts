@@ -137,6 +137,9 @@ const PR_MERGE_RE = /\(#(\d+)\)\s*$/;
 const ISSUE_ID_RE = /\b[A-Z]+-\d+\b/;
 const SEP = '\x1f';
 
+/** Completed main CI runs read to find the newest decisive one (PAN-6765). */
+const MAIN_CI_RUN_WINDOW = 20;
+
 interface WorkflowRunsResponse {
   workflow_runs?: Array<{ conclusion?: string | null; head_sha?: string; html_url?: string; updated_at?: string }>;
 }
@@ -152,9 +155,14 @@ async function readMainCi(
   if (cached && nowMs - cached.at < FLYWHEEL_MAIN_CI_MEMO_MS) return cached.value;
   const value = (async () => {
     const response = await ghApi(
-      `repos/${repo}/actions/workflows/ci.yml/runs?branch=${encodeURIComponent(branch)}&event=push&status=completed&per_page=1`,
+      `repos/${repo}/actions/workflows/ci.yml/runs?branch=${encodeURIComponent(branch)}&event=push&status=completed&per_page=${MAIN_CI_RUN_WINDOW}`,
     ) as WorkflowRunsResponse;
-    const run = response.workflow_runs?.[0];
+    // PAN-6765: main runs share one concurrency group, so a newer push replaces
+    // a pending run and that run completes as `cancelled` while an older run is
+    // still going. The verdict is the newest decisive run, as the Flywheel's
+    // red-main rule reads it; the newest completed run is only the fallback.
+    const runs = response.workflow_runs ?? [];
+    const run = runs.find((candidate) => candidate.conclusion === 'success' || candidate.conclusion === 'failure') ?? runs[0];
     if (!run?.head_sha) return null;
     return {
       conclusion: run.conclusion ?? 'unknown',
