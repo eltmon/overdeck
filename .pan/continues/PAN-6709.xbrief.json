@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6709",
   "created": "2026-12-19T05:17:30.859Z",
-  "updated": "2026-12-19T05:49:19.401Z",
+  "updated": "2026-12-19T05:49:21.061Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -170,6 +170,11 @@
     "e2e-phone.ac5": {
       "status": "completed",
       "doneAt": "2026-12-19T05:49:19.400Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6709",
+      "claimedAt": "2026-12-19T05:49:21.061Z"
     }
   }
 }
