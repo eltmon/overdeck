@@ -118,6 +118,11 @@ describe('HomeActions (PAN-5294 G-D4)', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('harness unavailable')
   })
 
+  it('shows No project first on the New conversation second line with no project key (PAN-6825)', () => {
+    renderActions({ projectKey: undefined })
+    expect(screen.getByTestId('new-conversation-summary')).toHaveTextContent(/^No project/)
+  })
+
   it('hides the project-only actions without a project key', () => {
     renderActions({ projectKey: undefined })
 

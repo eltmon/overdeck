@@ -13,6 +13,11 @@
  *
  * PAN-5343 H-D13: in the All projects deck it creates in the last real
  * project, and the second line starts with that project's name.
+ *
+ * PAN-6825: when `projectKey` is undefined — no project selected, or the No
+ * project deck — the second line and the title both say No project first.
+ * Project Home needs no change of its own: it already passes
+ * `newConversationProjectKey(api.deckKey)`, which is undefined there.
  */
 
 import { useCallback, useMemo, useRef, useState } from 'react';
@@ -80,7 +85,7 @@ export function NewConversationControl({ projectKey, allProjects, collapsed, bus
     () => newConversationSummary({ model: defaults.model, harness: defaults.harness, effort: defaults.effort, groups }),
     [defaults.model, defaults.harness, defaults.effort, groups],
   );
-  const title = newConversationTitle(summary);
+  const title = newConversationTitle(summary, !projectKey);
 
   if (collapsed) {
     return (
@@ -116,7 +121,7 @@ export function NewConversationControl({ projectKey, allProjects, collapsed, bus
         <span data-testid="new-conversation-summary" className="flex min-w-0 items-center gap-1 pl-6 text-[11px] text-muted-foreground">
           {summary.provider && <ProviderIcon provider={summary.provider} label={summary.providerLabel} className="h-3 w-3 shrink-0" />}
           <span className="truncate">
-            {[allProjects ? projectKey ?? NO_PROJECT_LABEL : null, summary.shortName, summary.harnessLabel, summary.effortLabel].filter(Boolean).join(' · ')}
+            {[projectKey ? (allProjects ? projectKey : null) : NO_PROJECT_LABEL, summary.shortName, summary.harnessLabel, summary.effortLabel].filter(Boolean).join(' · ')}
           </span>
         </span>
       </button>
