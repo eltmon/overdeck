@@ -19,6 +19,7 @@ import {
   routeResult,
   type OverdeckTool,
 } from './tool.js';
+import { describeEmptyConversationSearch, isConversationIndexState } from '../conversation-search/index-state.js';
 
 /** The conversation-row keys `list_conversations` returns. */
 const CONVERSATION_KEYS = [
@@ -114,7 +115,15 @@ const searchConversations: OverdeckTool = {
         hits.push({ ...(hit as Record<string, unknown>), machineLabel: machine.label });
       }
     }
-    return jsonResult(hits.map(projectSearchHit));
+    if (hits.length > 0) return jsonResult(hits.map(projectSearchHit));
+    // PAN-3771: block 1 stays the (empty) array; block 2 says why nothing matched.
+    const index = isConversationIndexState(localBody['conversationIndex']) ? localBody['conversationIndex'] : null;
+    return {
+      content: [
+        { type: 'text', text: JSON.stringify(hits.map(projectSearchHit), null, 2) },
+        { type: 'text', text: describeEmptyConversationSearch(query.value, index) },
+      ],
+    };
   },
 };
 
