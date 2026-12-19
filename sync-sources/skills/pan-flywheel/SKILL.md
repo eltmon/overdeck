@@ -367,8 +367,22 @@ git commit -m "chore(workspace): flywheel report"
 git push
 ```
 
-When stopping, print the tick marker with `phase=stopping` and end the loop.
-When only asked for a report, print it with `phase=watch` and continue.
+`git commit` exits non-zero with "nothing to commit" when the report did not
+change. That is not a failure: run `git push` anyway. If `git commit` fails
+for any other reason, or `git push` fails, the report is not on the remote.
+Do not retry in a loop, and do not rebase or force-push. Add the needs-you
+item `report not pushed: <reason>`, where `<reason>` is the first line of
+git's error with every `;` replaced by `,`. Separate it from other items
+with `; `, for example `needs-you=pipeline idle — nothing pickable; report
+not pushed: ! [rejected] main -> main (fetch first)`. A later run carries the
+item forward like any other and drops it once `git push` succeeds and
+`git log @{u}..HEAD -- .pan/flywheel/report.md` prints nothing.
+
+When stopping, print the tick marker with `phase=stopping` and end the loop,
+whether or not the push succeeded: any other phase brings back the
+watchdog's 20-minute `/pan-flywheel` nudges. When only asked for a report,
+print it with `phase=watch` and continue, with the same needs-you item if
+the push failed.
 
 ## Guardrails
 
