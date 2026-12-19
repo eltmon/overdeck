@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6706",
   "created": "2026-12-19T04:13:26.967Z",
-  "updated": "2026-12-19T04:34:25.864Z",
+  "updated": "2026-12-19T04:38:35.196Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -68,9 +68,22 @@
       "doneAt": "2026-12-19T04:34:16.793Z"
     },
     "ref-pane-isolation": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6706",
-      "claimedAt": "2026-12-19T04:34:25.864Z"
+      "claimedAt": "2026-12-19T04:34:25.864Z",
+      "doneAt": "2026-12-19T04:38:35.196Z"
+    },
+    "ref-pane-isolation.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:38:35.196Z"
+    },
+    "ref-pane-isolation.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:38:35.196Z"
+    },
+    "ref-pane-isolation.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T04:38:35.196Z"
     }
   }
 }
