@@ -7,7 +7,7 @@ import type { Camera } from './camera.js';
 import type { LegendEntry } from './colors.js';
 import type { PlayerDom } from './dom.js';
 import type { Layout } from './layout.js';
-import type { TimelapseData, TimelapseEvent, Track, TrackPoint } from './schema.js';
+import type { Attributes, TimelapseData, TimelapseEvent, Track, TrackPoint } from './schema.js';
 import type { ThemeTokens } from './theme.js';
 import type { Timeline } from './timeline.js';
 
@@ -66,7 +66,8 @@ export interface TimelapseController {
   setSpeed(x: number): void;
   focus(path: string | null): void;
   setColorBy(key: string): void;
-  appendEvents(events: TimelapseEvent[]): void;
+  /** Adds events and, optionally, the attribute values of their commits (merged before the events apply). */
+  appendEvents(events: TimelapseEvent[], attributes?: Attributes): void;
   destroy(): void;
   getStats(): PlayerStats;
   getLegend(): LegendEntry[];

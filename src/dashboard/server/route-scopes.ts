@@ -48,6 +48,11 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/projects/:projectKey/delivery-metrics', scope: 'read:costs' },
   // PAN-6519 D-12: only a person adds human review minutes; agent tokens never carry `approve`.
   { method: 'POST', path: '/api/projects/:projectKey/delivery-metrics/review-activity', scope: 'approve' },
+  // PAN-6669 D7: timelapse data carries daily spend.
+  { method: 'GET', path: '/api/projects/:projectKey/timelapse', scope: 'read:costs' },
+  { method: 'GET', path: '/api/workspace-registry/:id/timelapse', scope: 'read:costs' },
+  { method: 'GET', path: '/api/projects/:projectKey/timelapse/export.html', scope: 'read:costs' },
+  { method: 'GET', path: '/api/workspace-registry/:id/timelapse/export.html', scope: 'read:costs' },
   // PAN-6711: architecture maps and their impact overlay.
   { method: 'GET', path: '/api/projects/:projectKey/maps', scope: 'read:state' },
   { method: 'GET', path: '/api/projects/:projectKey/maps/:mapName', scope: 'read:state' },
