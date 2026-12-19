@@ -68,7 +68,7 @@ import { join } from 'node:path';
 import { getOverdeckHome } from './paths.js';
 import { getGitHubQuotaDir } from './github-quota/ledger.js';
 import type { Role } from './agents/role.js';
-import { ghApiMethodShimLines, ghDestructiveDenyShimLines, pushGuardShimLines } from './launcher-git-guard-destructive.js';
+import { ghAliasDenyShimLines, ghApiMethodShimLines, ghDestructiveDenyShimLines, pushGuardShimLines } from './launcher-git-guard-destructive.js';
 import { ghLedgerFieldsShimLines, ghRepeatLimitShimLines, ghSubcommandShimLines, ghWatchDenyShimLines } from './launcher-gh-shim-limits.js';
 
 function shellQuote(value: string): string {
@@ -429,21 +429,33 @@ function trailerProbeLines(optOut: TrailerOptOut): string[] {
 /**
  * PAN-4343: the `gh` shim's grant-label deny. `released`, `auto-merge`,
  * `hold-for-uat` and `vetoed` (PAN-5325) carry operator decisions, so adding
- * or removing one is refused: `gh issue|pr edit|create` label flags (comma
- * lists, `=` and attached forms, any case), and `gh api` calls whose effective method is not
- * GET with a label carrier (a `labels…=` field or an `issues/<n>/labels/<name>`
- * path) naming a grant label. The implied method follows `gh api`: POST when a
- * field or `--input` is given, else GET. A refusal exits 1 before the ledger
- * append, so it is never counted. Plain POSIX sh; every `$` is a runtime
- * expansion, escaped by `grantLabelDenyShimLines`.
+ * or removing one is refused:
+ *   - `gh issue|pr edit|create|new` label flags: repeated, comma and quoted
+ *     lists, `=`, attached and clustered (`-fl`) forms, any case. `--recover`
+ *     is refused whole, because its file can carry labels;
+ *   - `gh label edit|delete` naming one, which changes it on every issue;
+ *   - `gh api` calls whose effective method is not GET, with a label carrier (a
+ *     `labels…=` or `new_name=` field, a `labels/<name>` path, or a body file
+ *     sent to an issue or label endpoint) naming one;
+ *   - GraphQL label writes, whatever the label: they name labels by id, so the
+ *     shim cannot tell which one is meant;
+ *   - a body it cannot read (stdin, a pipe) sent to one of those endpoints.
+ * A refusal exits 1 before the ledger append, so it is never counted. Plain
+ * POSIX sh; every `$` is a runtime expansion, escaped by
+ * `grantLabelDenyShimLines`.
  */
 const GRANT_LABEL_DENY_SH = [
   '_overdeck_gh_refuse() {',
   '  echo "Overdeck refused gh: \'$1\' is an operator grant label (released, auto-merge, hold-for-uat, vetoed). Only the operator adds or removes it. Ask the operator instead of changing it." >&2',
   '  exit 1',
   '}',
+  '_overdeck_gh_refuse_unseen() {',
+  '  echo "Overdeck refused gh: $1, so it could change an operator grant label (released, auto-merge, hold-for-uat, vetoed). $2" >&2',
+  '  exit 1',
+  '}',
   '_overdeck_gh_grant_in() {',
-  '  _og_list="$(printf \'%s\' "$1" | tr -d \'[:space:]\' | tr \'[:upper:]\' \'[:lower:]\')"',
+  // gh reads a label list as CSV, so a quoted item is the bare label.
+  '  _og_list="$(printf \'%s\' "$1" | tr -d \'[:space:]\\042\' | tr \'[:upper:]\' \'[:lower:]\')"',
   '  _og_ifs="$IFS"; IFS=\',\'',
   '  for _og_v in $_og_list; do',
   '    case "$_og_v" in',
@@ -453,8 +465,8 @@ const GRANT_LABEL_DENY_SH = [
   '  IFS="$_og_ifs"',
   '  return 1',
   '}',
-  'case "$1:$2" in',
-  '  issue:edit|issue:create|pr:edit|pr:create)',
+  'case "$_overdeck_gh_cmd:$_overdeck_gh_sub" in',
+  '  issue:edit|issue:create|issue:new|pr:edit|pr:create|pr:new)',
   '    _og_next=0',
   '    for _og_arg in "$@"; do',
   '      if [ "$_og_next" = 1 ]; then',
@@ -462,6 +474,8 @@ const GRANT_LABEL_DENY_SH = [
   '        _og_hit="$(_overdeck_gh_grant_in "$_og_arg")" && _overdeck_gh_refuse "$_og_hit"',
   '        continue',
   '      fi',
+  // -d, -e, -f and -w take no value, so -l can follow them in one cluster.
+  '      while :; do case "$_og_arg" in -[defw]?*) _og_arg="-${_og_arg#-?}" ;; *) break ;; esac; done',
   '      case "$_og_arg" in',
   '        --add-label|--remove-label|--label|-l) _og_next=1 ;;',
   '        --add-label=*|--remove-label=*|--label=*)',
@@ -469,26 +483,64 @@ const GRANT_LABEL_DENY_SH = [
   '        -l?*)',
   '          _og_v="${_og_arg#-l}"; _og_v="${_og_v#=}"',
   '          _og_hit="$(_overdeck_gh_grant_in "$_og_v")" && _overdeck_gh_refuse "$_og_hit" ;;',
+  '        --recover|--recover=*)',
+  '          _overdeck_gh_refuse_unseen "a --recover file can carry labels" "Pass the title, body and labels as flags instead." ;;',
   '      esac',
   '    done',
   '    ;;',
-  '  api:*)',
-  '    _og_hit=""',
+  '  label:edit|label:delete)',
   '    for _og_arg in "$@"; do',
-  '      _og_low="$(printf \'%s\' "$_og_arg" | tr \'[:upper:]\' \'[:lower:]\')"',
-  '      case "$_og_low" in',
-  '        *labels*=*|*issues/*/labels/*)',
-  '          case "$_og_low" in',
-  '            *released*) _og_hit=released ;;',
-  '            *auto-merge*) _og_hit=auto-merge ;;',
-  '            *hold-for-uat*) _og_hit=hold-for-uat ;;',
-  '            *vetoed*) _og_hit=vetoed ;;',
-  '          esac',
-  '          ;;',
+  '      case "$_og_arg" in',
+  '        --name=*) _og_arg="${_og_arg#--name=}" ;;',
+  '        -n?*) _og_arg="${_og_arg#-n}"; _og_arg="${_og_arg#=}" ;;',
   '      esac',
+  '      _og_hit="$(_overdeck_gh_grant_in "$_og_arg")" && _overdeck_gh_refuse "$_og_hit"',
   '    done',
-  '    if [ -n "$_og_hit" ] && [ "$(_overdeck_gh_api_method "$@")" != GET ]; then',
-  '      _overdeck_gh_refuse "$_og_hit"',
+  '    ;;',
+  '  api:*)',
+  '    if [ "$(_overdeck_gh_api_method "$@")" != GET ]; then',
+  '      _og_hit=""',
+  '      for _og_arg in "$@"; do',
+  '        _og_low="$(printf \'%s\' "$_og_arg" | tr \'[:upper:]\' \'[:lower:]\')"',
+  '        case "$_og_low" in',
+  '          *labels*=*|*new_name=*|*labels/*)',
+  '            case "$_og_low" in',
+  '              *released*) _og_hit=released ;;',
+  '              *auto-merge*) _og_hit=auto-merge ;;',
+  '              *hold-for-uat*) _og_hit=hold-for-uat ;;',
+  '              *vetoed*) _og_hit=vetoed ;;',
+  '            esac',
+  '            ;;',
+  '        esac',
+  '      done',
+  '      [ -z "$_og_hit" ] || _overdeck_gh_refuse "$_og_hit"',
+  '      _og_kind=""',
+  '      case "$(_overdeck_gh_api_path)" in',
+  '        */graphql/) _og_kind=graphql ;;',
+  '        */labels/*) _og_kind=rest ;;',
+  '        */issues/*/?*/) ;;',
+  '        */issues/*) _og_kind=rest ;;',
+  '      esac',
+  '      if [ -n "$_og_kind" ]; then',
+  '        _og_files="$(_overdeck_gh_api_files "$@")"',
+  '        case "$_og_files" in',
+  '          *overdeck-unreadable-body*)',
+  '            _overdeck_gh_refuse_unseen "the shim cannot read this request\'s body" "Pass it as fields, or with --input and a regular file." ;;',
+  '        esac',
+  '        if [ "$_og_kind" = graphql ]; then',
+  '          case "$*$_og_files" in',
+  '            *addLabelsToLabelable*|*removeLabelsFromLabelable*|*clearLabelsFromLabelable*|*updateLabel*|*deleteLabel*|*labelIds*)',
+  '              _overdeck_gh_refuse_unseen "a GraphQL label write names the label by id" "Use gh issue edit or gh pr edit with --add-label or --remove-label." ;;',
+  '          esac',
+  '        else',
+  '          case "$(printf \'%s\' "$_og_files" | tr \'[:upper:]\' \'[:lower:]\')" in',
+  '            *\'"released"\'*) _overdeck_gh_refuse released ;;',
+  '            *\'"auto-merge"\'*) _overdeck_gh_refuse auto-merge ;;',
+  '            *\'"hold-for-uat"\'*) _overdeck_gh_refuse hold-for-uat ;;',
+  '            *\'"vetoed"\'*) _overdeck_gh_refuse vetoed ;;',
+  '          esac',
+  '        fi',
+  '      fi',
   '    fi',
   '    ;;',
   'esac',
@@ -740,8 +792,8 @@ function heredocShellQuote(value: string): string {
  * arguments, so stdout, stderr and the exit code pass through untouched.
  *
  * With `denyGrantLabels` (every agent pane and the Flywheel conversation,
- * PAN-4343) the shim first refuses grant-label writes (`GRANT_LABEL_DENY_SH`)
- * and exits 1 before counting; `OVERDECK_GH_METERED` does not skip that
+ * PAN-4343) the shim first refuses `gh` aliases (PAN-6861) and grant-label
+ * writes (`GRANT_LABEL_DENY_SH`) and exits 1 before counting; `OVERDECK_GH_METERED` does not skip that
  * check. It is a PATH shim: an absolute `/usr/bin/gh` bypasses it.
  *
  * Every shim, an operator conversation's included, then refuses watch modes and
@@ -768,7 +820,7 @@ function buildGhShimLines(agentId: string, guardDir: string, denyGrantLabels: bo
     ...ghSubcommandShimLines(),
     // Refuse before counting: a refused call never reached GitHub.
     ...ghApiMethodShimLines(),
-    ...(denyGrantLabels ? grantLabelDenyShimLines() : []),
+    ...(denyGrantLabels ? [...ghAliasDenyShimLines(), ...grantLabelDenyShimLines()] : []),
     ...(denyDestructive ? ghDestructiveDenyShimLines() : []),
     ...ghWatchDenyShimLines(),
     ...ghRepeatLimitShimLines(stampDirs.map(heredocShellQuote)),
