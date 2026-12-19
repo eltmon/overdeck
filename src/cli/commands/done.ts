@@ -19,7 +19,7 @@
 import { exec, execFile } from 'child_process';
 import { existsSync, readFileSync } from 'fs';
 import { homedir } from 'os';
-import { join, resolve } from 'path';
+import { join } from 'path';
 import { promisify } from 'util';
 
 import chalk from 'chalk';
@@ -34,7 +34,7 @@ import { extractNumber, resolveIssueId } from '../../lib/issue-id.js';
 import { findWorkspacePath } from '../../lib/lifecycle/archive-planning.js';
 import { buildMergeSetForIssue } from '../../lib/merge-set.js';
 import { resolvePlanHome } from '../../lib/pan-dir/paths.js';
-import { resolveTrustedWorkspaceRepoRoots, type TrustedWorkspaceRepoRoot } from '../../lib/git/trusted-git-env.js';
+import { gitEnvForWorkspaceDir, resolveTrustedWorkspaceRepoRoots, type TrustedWorkspaceRepoRoot } from '../../lib/git/trusted-git-env.js';
 import { resolveProjectReposForIssue } from '../../lib/project-repos.js';
 import { resolveProjectFromIssueSync } from '../../lib/projects.js';
 import { getLinearApiKey } from '../../lib/shadow-utils.js';
@@ -281,7 +281,7 @@ export async function recordTestWaiver(
       { id: 'D-test-waived', summary: `Test gate waived: ${reason}`, recordedAt: new Date().toISOString() },
     ],
   }));
-  const env = gitRoots.find((root) => resolve(root.dir) === resolve(planHome))?.gitEnv;
+  const env = await gitEnvForWorkspaceDir(planHome, workspacePath, gitRoots);
   await commitPlanArtifacts({
     cwd: planHome,
     paths: [join('.pan', 'continues')],

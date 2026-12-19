@@ -21,6 +21,7 @@ import { existsSync } from 'node:fs';
 import { access, mkdir, rename, rm, rmdir, writeFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { dirname, join, relative, resolve } from 'node:path';
+import { gitEnvForWorkspaceDir } from '../git/trusted-git-env.js';
 import { resolvePlanHome } from '../pan-dir/paths.js';
 
 const execFileAsync = promisify(execFile);
@@ -92,18 +93,20 @@ export async function commitPlanArtifacts(
  * route's in-place pre-review rebase call this first. A merge's rebase does
  * not: it rebases the reviewed PR head in its own worktree (PAN-5776).
  * `gitRoots` (PAN-6702): the workspace's repository roots with their trusted git
- * environments; when the plan home is one of them, git runs with its environment.
+ * environments. Given them, git runs with the plan home's environment
+ * (`gitEnvForWorkspaceDir`), and a plan home inside the workspace that is no
+ * root is refused. The approve route's rebase does not pass them yet (#6735).
  */
 export async function commitPendingIssueArtifacts(
   workspacePath: string,
   issueId: string,
-  gitRoots: ReadonlyArray<{ readonly dir: string; readonly gitEnv: NodeJS.ProcessEnv }> = [],
+  gitRoots?: ReadonlyArray<{ readonly dir: string; readonly gitEnv: NodeJS.ProcessEnv }>,
 ): Promise<void> {
   const planHome = resolvePlanHome(workspacePath);
   const paths = [join('.pan', 'continues'), join('.pan', 'specs')].filter((p) => existsSync(join(planHome, p)));
   if (paths.length === 0) return;
 
-  const env = gitRoots.find((root) => resolve(root.dir) === resolve(planHome))?.gitEnv;
+  const env = gitRoots ? await gitEnvForWorkspaceDir(planHome, workspacePath, gitRoots) : undefined;
   const result = await commitPlanArtifacts({
     cwd: planHome,
     paths,

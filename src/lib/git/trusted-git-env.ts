@@ -13,7 +13,8 @@
  * applies. A repository that is not a worktree of the registered checkout is refused: there is no
  * fallback to discovery from the working directory.
  */
-import { resolve } from 'node:path';
+import { realpath } from 'node:fs/promises';
+import { relative, resolve, sep } from 'node:path';
 
 import {
   computeWorkspaceRepoRoots,
@@ -76,4 +77,28 @@ export async function resolveTrustedWorkspaceRepoRoots(
   const trusted: TrustedWorkspaceRepoRoot[] = [];
   for (const root of roots) trusted.push({ ...root, gitEnv: await workspaceRootGitEnv(issueId, root, resolveGitDir) });
   return trusted;
+}
+
+async function real(path: string): Promise<string> {
+  return realpath(path).catch(() => resolve(path));
+}
+
+/**
+ * The git environment for a checkout `dir` that a workspace operation names indirectly (the plan
+ * home, `resolvePlanHome`): the trusted environment of the root at `dir`. Plain git (undefined) only
+ * for the workspace directory itself (a polyrepo wrapper, whose `.git` the agent cannot replace) or a
+ * directory outside the workspace. A directory inside the workspace that is no repository root is
+ * refused rather than run through its own `.git`.
+ */
+export async function gitEnvForWorkspaceDir(
+  dir: string,
+  workspacePath: string,
+  roots: ReadonlyArray<{ readonly dir: string; readonly gitEnv: NodeJS.ProcessEnv }>,
+): Promise<NodeJS.ProcessEnv | undefined> {
+  const target = await real(dir);
+  for (const root of roots) if ((await real(root.dir)) === target) return root.gitEnv;
+  const top = await real(workspacePath);
+  const inside = relative(top, target);
+  if (target === top || inside.startsWith(`..${sep}`) || inside === '..') return undefined;
+  throw new Error(`Refused to run git in ${dir}: it is inside the workspace but is no repository root the project registers.`);
 }

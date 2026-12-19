@@ -28,11 +28,19 @@ vi.mock('../../../src/lib/project-repos.js', async (importOriginal) => {
 });
 // The test-requirement gate reads the issue body from the tracker; it is not under test here.
 vi.mock('../../../src/lib/work/test-requirement-gate.js', () => ({ runTestRequirementCheck: () => Effect.succeed([]) }));
+// The PR step's forge call is recorded, never run; `gitlab` skips the follow-up `gh pr ready`.
+const createReviewArtifact = vi.hoisted(() => vi.fn());
+vi.mock('../../../src/lib/forge.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/lib/forge.js')>()),
+  getForgeAdapter: () => ({ forge: 'gitlab', createReviewArtifact }),
+}));
+vi.mock('../../../src/lib/overdeck/conversation-pull-requests.js', () => ({ linkCreatedPullRequestToIssueConversations: () => {} }));
 
 const { syncMainIntoWorkspace } = await import('../../../src/lib/cloister/merge-agent.js');
 const { runPreflightChecks } = await import('../../../src/lib/work/done-preflight.js');
 const { commitPendingIssueArtifacts } = await import('../../../src/lib/overdeck/plan-artifact-commit.js');
 const { resolveTrustedWorkspaceRepoRoots } = await import('../../../src/lib/git/trusted-git-env.js');
+const { openOrUpdatePullRequests } = await import('../../../src/cli/commands/done.js');
 
 const GIT_ENV_KEYS = ['GIT_CONFIG_NOSYSTEM', 'GIT_CONFIG_GLOBAL', 'GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL'] as const;
 
@@ -180,4 +188,35 @@ describe('pan done git dir (PAN-6702)', () => {
     expect(git(checkout, 'log', '-1', '--format=%s', 'refs/heads/feature/pan-1')).toBe('chore(workspace): plan artifacts for PAN-1');
     expect(git(decoy, 'rev-parse', 'HEAD')).toBe(decoyHead);
   });
+
+  it('opens the PR from the registered branch: through the decoy there is nothing to open', async () => {
+    pointMemberAtDecoy();
+    createReviewArtifact.mockReset().mockResolvedValue({ forge: 'gitlab', created: true, url: 'https://gitlab.example/mr/1' });
+
+    const opened = await openOrUpdatePullRequests('PAN-1', workspace);
+
+    // The decoy sits on main's base commit, so only the registered branch has commits main lacks.
+    expect(opened).toEqual([expect.objectContaining({ repoKey: 'api', created: true })]);
+    expect(createReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({
+      cwd: member,
+      env: expect.objectContaining({ GIT_DIR: adminDir, GIT_WORK_TREE: member }),
+    }));
+  });
 });
+
+describe('monorepo workspace (PAN-6702)', () => {
+  it('syncs a workspace that is itself the worktree, through its registered git dir', async () => {
+    const mono = join(root, 'workspaces', 'feature-pan-2');
+    git(checkout, 'worktree', 'add', '-q', '--no-track', '-b', 'feature/pan-2', mono, 'origin/main');
+    repos.value = [{ ...repo('p', checkout), sourceBranch: 'feature/pan-2' }];
+
+    const roots = await resolveTrustedWorkspaceRepoRoots('PAN-2', mono);
+    expect(roots.map((r) => [r.dir, r.gitEnv.GIT_DIR])).toEqual([[mono, git(mono, 'rev-parse', '--absolute-git-dir')]]);
+
+    const result = await syncMainIntoWorkspace(mono, 'PAN-2');
+
+    expect(result.success, result.reason).toBe(true);
+    expect(git(checkout, 'log', '-1', '--format=%s', 'refs/heads/feature/pan-2')).toBe('upstream change');
+  });
+});
+
