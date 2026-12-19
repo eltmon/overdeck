@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-6669",
   "created": "2026-12-18T22:56:58.874Z",
-  "updated": "2026-12-19T01:39:13.667Z",
+  "updated": "2026-12-19T03:55:34.492Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-19T03:55Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-19T03:55:34.491Z"
+    }
+  ],
   "items": {
     "deps-wiring": {
       "status": "completed",
@@ -385,5 +391,14 @@
       "status": "completed",
       "doneAt": "2026-12-19T01:39:13.666Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-19T03:55:34Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6669\n\nPull request: https://github.com/eltmon/overdeck/pull/6766 (head `12141281`)\n\nSource: check_run:lint-group (state)\n\n## Failing checks (1)\n\n### lint-group (state)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/155633535205/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/50439943951/job/155633535205  \n```\n]Environment details\nnode: v22.24.0\nnpm: 10.9.9\nyarn: 1.22.22\n##[endgroup]\n##[group]Run oven-sh/setup-bun@v2\nwith:\n  bun-version: latest\n  no-cache: false\n  token: ***\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\nDownloading a new version of Bun: https://github.com/oven-sh/bun/releases/download/bun-v1.5.0/bun-linux-x64.zip\n##[error]Error: Unexpected HTTP response: 403\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/79fd98eb-06d9-4a1e-8e3a-ff167d21ccb2' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
 }
