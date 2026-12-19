@@ -32,7 +32,7 @@ vi.mock('../config-yaml.js', async (importOriginal) => {
   };
 });
 
-import { listAllPaneRecords, listPaneValues } from '../tmux.js';
+import { listAllPaneRecords, listPaneValues, listSessions } from '../tmux.js';
 import { TmuxError } from '../errors.js';
 
 /** The tmux global flags of a call: everything before the command name. */
@@ -93,5 +93,36 @@ describe('PAN-6476: listAllPaneRecords is bounded', () => {
     expect(error).toBeInstanceOf(TmuxError);
     expect(error.command).toBe('list-all-pane-records');
     expect((error.cause as { killed?: unknown })?.killed).toBe(true);
+  });
+});
+
+describe('PAN-6476: listSessions opt-in bounded read', () => {
+  it('listSessions() keeps its unbounded, swallow-all-errors default', async () => {
+    h.error = Object.assign(new Error('Command failed'), { killed: true, signal: 'SIGKILL', code: null });
+
+    const sessions = await Effect.runPromise(listSessions());
+
+    expect(sessions).toEqual([]);
+    expect(optionsFor('list-sessions')).not.toHaveProperty('timeout');
+  });
+
+  it('listSessions({ bounded: true }) is killed at 10 s and fails on the kill', async () => {
+    h.stdout = 's1|1|0|1\n';
+
+    await Effect.runPromise(listSessions({ bounded: true }));
+    expect(optionsFor('list-sessions')).toMatchObject({ timeout: 10000, killSignal: 'SIGKILL' });
+
+    h.error = Object.assign(new Error('Command failed'), { killed: true, signal: 'SIGKILL', code: null });
+    const error = await Effect.runPromise(Effect.flip(listSessions({ bounded: true })));
+    expect(error).toBeInstanceOf(TmuxError);
+    expect(error.command).toBe('list-sessions');
+  });
+
+  it('listSessions({ bounded: true }) still reads a non-timeout failure as no sessions', async () => {
+    h.error = Object.assign(new Error('no server running'), { code: 1 });
+
+    const sessions = await Effect.runPromise(listSessions({ bounded: true }));
+
+    expect(sessions).toEqual([]);
   });
 });

@@ -526,13 +526,18 @@ const toTmuxError = (op: string, cause: unknown): TmuxError =>
     cause,
   });
 
-export const listSessions = (): Effect.Effect<readonly TmuxSession[], TmuxError> =>
+/**
+ * Every session on the socket; any failure reads as no sessions. PAN-6476: with
+ * `bounded`, the read is killed after 10 s and that kill fails the Effect instead
+ * (the inventory's tmux probe must tell "no answer" from "no sessions").
+ */
+export const listSessions = (options?: { bounded?: boolean }): Effect.Effect<readonly TmuxSession[], TmuxError> =>
   Effect.tryPromise({
     try: async () => {
       try {
         const { stdout } = await tmuxExecAsync(
           ['list-sessions', '-F', '#{session_name}|#{session_created}|#{session_attached}|#{session_windows}'],
-          { encoding: 'utf8' },
+          options?.bounded ? { encoding: 'utf8', ...BOUNDED_TMUX_CHILD } : { encoding: 'utf8' },
         );
         return String(stdout).trim().split('\n').filter(Boolean).map((line: string) => {
           const [name, created, attached, windows] = line.split('|');
@@ -543,7 +548,8 @@ export const listSessions = (): Effect.Effect<readonly TmuxSession[], TmuxError>
             windows: parseInt(windows),
           };
         });
-      } catch {
+      } catch (error) {
+        if (options?.bounded && (error as { killed?: unknown } | null)?.killed === true) throw error;
         return [];
       }
     },
