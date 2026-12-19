@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-19T06:33:08.106018Z · model: claude-opus-5-5 · open: 825_
+_Last sequenced: 2026-12-19T06:57:12.578887Z · model: claude-opus-5-5 · open: 824_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -8,6 +8,7 @@ _Last sequenced: 2026-12-19T06:33:08.106018Z · model: claude-opus-5-5 · open: 
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
 | 1 | PAN-6663 | S | medium | ok |  |  | PR-link right-click shows only Link to conversation; add Open in new tab and Copy link, rename to Attach/Detach PR. |
 | 1 | PAN-6778 | S | high | ok |  |  | 5 CodeRabbit findings on merged PAN-6735 PR #6775, one Critical (injection in planning-workspace-git) and one Major git-trust recheck. |
+| 1 | PAN-6788 | S | high | ok |  |  | 3 CodeRabbit findings on merged PAN-6772 PR #6777: two Major git-trust gaps (worktree repair, trusted env validation), one test. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
 | 9 | PAN-6476 | M | critical | ok |  |  | Hung tmux/ps/inotify leaf reads pin health single-flights; after PAN-6177's 120s fallback ages out, starts get 503. Add leaf timeouts. |
 | 10 | PAN-3522 | S | critical | ok |  |  | Supervisor watchdog restart-churns under CPU storm; recurred 2026-12-05 and delayed post-planning starts by up to 17.5 h. |
@@ -110,8 +111,8 @@ _Last sequenced: 2026-12-19T06:33:08.106018Z · model: claude-opus-5-5 · open: 
 | 27 | PAN-6623 | S | medium | ok |  |  | PAN-6621 excluded the left-column divider spec from CI; fix its geometry/pointer flakes over 40 runs and remove the exclusion marker. |
 | 28 | PAN-4217 | S | critical | ok |  |  | vbrief-ac gate reads AC statuses nothing writes; plans with nested ACs fail verification and pan done with no verb to clear it |
 | 28 | PAN-6747 | S | high | ok |  |  | Nested repo committed as a gitlink still runs agent-written git filters on host git status/add; follow-up gap to #6702. |
-| 28 | PAN-6772 | L | high | ok |  |  | Verification runner, start gate, review context and head reads still run host git via an agent-replaceable .git; use the trusted env. |
-| 29 | PAN-6782 | S | high | ok |  | PAN-6772 | verify-merged and specialists done run gh/glab/git via an agent-replaceable .git; pass workspaceRootGitEnv. Needs PR #6777 (PAN-6772). |
+| 28 | PAN-6772 | L | high | ok |  |  | Merged via PR #6777 (host git now runs through the trusted env); awaiting close-out. PAN-6788 holds its CodeRabbit follow-ups. |
+| 29 | PAN-6782 | S | high | ok |  |  | verify-merged and specialists done run gh/glab/git via an agent-replaceable .git; pass workspaceRootGitEnv. Needs PR #6777 (PAN-6772). |
 | 30 | PAN-4708 | M | high | needs-refinement |  |  | docs.json nav is a hot file: concurrent docs PRs conflict, each costing a merge-main and re-review. Pick a fix option first. |
 | 30 | PAN-6124 | M | high | ok |  |  | Low-severity browser-stream follow-ups after PAN-6038: prompt focus, unbounded input, viewer caps. Item 6 must land before P6 agent access. |
 | 30 | PAN-6288 | M | high | ok |  |  | Grouped low-severity hardening: side-effecting GET, usage fan-out as operator, guard path normalising, viewer cookie SameSite. |
@@ -515,8 +516,6 @@ _Last sequenced: 2026-12-19T06:33:08.106018Z · model: claude-opus-5-5 · open: 
 | 455 | PAN-6216 | XS | medium | ok |  |  | 2 Minor CodeRabbit findings on merged PAN-6212 reconciler fix: eventsImported undercount, oversized unterminated last line unreported. |
 | 455 | PAN-6323 | S | medium | ok |  |  | 7 Minor CodeRabbit findings on merged PAN-6315 PR #6322: trace coverage may read a different PRD, AC-failure text omits trailers. |
 | 455 | PAN-6757 | XS | medium | ok |  |  | 2 Minor CodeRabbit findings on merged PAN-6689 CI warning: read all workflow pages before reporting absence, normalize repo identity. |
-| 455 | PAN-6770 | XS | medium | ok |  |  | 4 Minor CodeRabbit findings on merged PAN-6733 PR #6763: search watcher sync race, stale Settings intents, env key wording. |
-| 455 | PAN-6774 | S | medium | ok |  |  | 6 Minor CodeRabbit findings on merged PAN-3771 PR #6767: embedding count scope, excerpt bolding, body-failure fallback, accents. |
 | 456 | PAN-5560 | S | medium | ok |  |  | pan docs reindex ignores docs.* config and, from an npm install, silently overwrites a full index with a partial corpus. |
 | 456 | PAN-5903 | M | medium | ok |  |  | Resources: close one agentless pane or all idle ones via the action door; bulk close skips unknown-children panes. |
 | 457 | PAN-2976 | L | medium | ok |  |  | Generalize the ACP harness to any capability-passing ACP CLI: named adapters plus a config-declared custom-agent escape hatch. |
@@ -845,6 +844,10 @@ New in-pipeline issue with no prior rank, so it is pinned at rank 1; a contained
 
 New in-pipeline issue with no prior rank, so it is pinned at rank 1 like other new in-pipeline work; it carries a Critical injection finding on the isolation git path that just merged.
 
+### PAN-6788 (rank 1)
+
+New in-pipeline issue with no prior rank, so it is pinned at rank 1 like PAN-6778; two Major findings sit on the isolation trusted-git path that just merged.
+
 ### PAN-6133 (rank 8)
 
 Rank held but condition set to needs-refinement and score lowered: PAN-6134 merged as #6191 on 2026-12-06 and implements this issue's first proposed fix (host-side upstream at workspace creation plus pre-launch repair), so the remaining work is to confirm a sandboxed agent can close items and then close this issue.
@@ -1149,10 +1152,6 @@ New this run. Isolated-token and auth hardening finding from the PAN-6231 second
 
 New this run. Isolated-token and auth hardening finding from the PAN-6231 second security pass; substrate label sets a high floor, so it ranks with the earlier audit follow-ups (PAN-6255..6258).
 
-### PAN-6332 (rank 20)
-
-New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the sign-in or OAuth flow could act for the operator, so it ranks beside the other isolation fence fixes from PAN-6231.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1160,10 +1159,10 @@ New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-19T06:33:08.106018Z",
+  "generatedAt": "2026-12-19T06:57:12.578887Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 825,
+  "openCount": 824,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -1202,6 +1201,19 @@ New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the
       "dependsOn": [],
       "why": "5 CodeRabbit findings on merged PAN-6735 PR #6775, one Critical (injection in planning-workspace-git) and one Major git-trust recheck.",
       "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1 like other new in-pipeline work; it carries a Critical injection finding on the isolation git path that just merged.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6788",
+      "rank": 1,
+      "size": "S",
+      "importance": "high",
+      "score": 60,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "3 CodeRabbit findings on merged PAN-6772 PR #6777: two Major git-trust gaps (worktree repair, trusted env validation), one test.",
+      "rationale": "New in-pipeline issue with no prior rank, so it is pinned at rank 1 like PAN-6778; two Major findings sit on the isolation trusted-git path that just merged.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2539,8 +2551,8 @@ New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the
       "score": 56,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Verification runner, start gate, review context and head reads still run host git via an agent-replaceable .git; use the trusted env.",
-      "rationale": "Rank kept; a new comment widened the audit to review-context, uncommitted-work, swarm completion, head snapshots and forge artifact discovery, so size moves from M to L.",
+      "why": "Merged via PR #6777 (host git now runs through the trusted env); awaiting close-out. PAN-6788 holds its CodeRabbit follow-ups.",
+      "rationale": "Rank kept; the work merged in PR #6777 and the issue is verifying on main, so it only awaits close-out while PAN-6788 carries the unsettled review findings.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2551,9 +2563,7 @@ New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the
       "importance": "high",
       "score": 54,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6772"
-      ],
+      "dependsOn": [],
       "why": "verify-merged and specialists done run gh/glab/git via an agent-replaceable .git; pass workspaceRootGitEnv. Needs PR #6777 (PAN-6772).",
       "rationale": "New isolation follow-up from the PAN-6772 review; it closes the last read-only gh/glab lookups that a decoy .git could steer to a false merge, so it ranks right behind its PAN-6735/PAN-6772 siblings and waits on PR #6777, which adds the env field it uses.",
       "gate": "auto",
@@ -7706,32 +7716,6 @@ New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the
       "dependsOn": [],
       "why": "2 Minor CodeRabbit findings on merged PAN-6689 CI warning: read all workflow pages before reporting absence, normalize repo identity.",
       "rationale": "New auto-filed CodeRabbit follow-up with two Minor findings on the CI-presence warning; ranked with the other small Minor follow-ups at 455. Dependency PAN-6689 closed on 2026-12-19, so this is no longer waiting on it; rank held.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6770",
-      "rank": 455,
-      "size": "XS",
-      "importance": "medium",
-      "score": 44,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "4 Minor CodeRabbit findings on merged PAN-6733 PR #6763: search watcher sync race, stale Settings intents, env key wording.",
-      "rationale": "New auto-filed CodeRabbit follow-up to the merged PAN-6733 expired-key banner; four Minor findings, one a real watcher overlap race, so it joins the minor follow-up band at 455.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6774",
-      "rank": 455,
-      "size": "S",
-      "importance": "medium",
-      "score": 44,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "6 Minor CodeRabbit findings on merged PAN-3771 PR #6767: embedding count scope, excerpt bolding, body-failure fallback, accents.",
-      "rationale": "New issue; ranked with the other Minor-only CodeRabbit follow-ups on merged PRs.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12925,10 +12909,10 @@ New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the
     },
     {
       "from": "PAN-6772",
-      "to": "PAN-6782",
-      "type": "unblocks",
+      "to": "PAN-6788",
+      "type": "informs",
       "source": "github-ref",
-      "confidence": 0.9
+      "confidence": 1
     },
     {
       "from": "PAN-750",
