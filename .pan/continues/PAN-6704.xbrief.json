@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6704",
   "created": "2026-12-19T00:38:00.668Z",
-  "updated": "2026-12-19T01:07:07.287Z",
+  "updated": "2026-12-19T01:07:10.982Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -74,6 +74,11 @@
     "popout-compare-without-summaries.ac3": {
       "status": "completed",
       "doneAt": "2026-12-19T01:07:07.287Z"
+    },
+    "docs-diff-window-and-conv-id": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6704",
+      "claimedAt": "2026-12-19T01:07:10.982Z"
     }
   }
 }
