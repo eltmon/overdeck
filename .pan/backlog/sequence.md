@@ -1,19 +1,17 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-19T12:31:40.654280Z · model: claude-opus-5-5 · open: 805_
+_Last sequenced: 2026-12-19T13:02:59.139444Z · model: claude-opus-5-5 · open: 803_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
 | 1 | PAN-6663 | S | medium | ok |  |  | PR-link right-click shows only Link to conversation; add Open in new tab and Copy link, rename to Attach/Detach PR. |
+| 1 | PAN-6809 | S | high | ok |  |  | CodeRabbit on merged PR #6806: recheck operator hold before auto close-out, validate delay, document merge-time fallback. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
-| 10 | PAN-6579 | XS | high | ok |  |  | oauth-service eviction test (51 real file-store writes) times out at 5 s on CI. Covered by PAN-6580; take alone only if 6580 stalls. |
 | 10 | PAN-6698 | L | critical | ok |  |  | GitHub secondary rate limit stalled merges and deploys 2026-12-18; PRD for one webhook-fed reader per machine and a pan wait API. |
 | 14 | PAN-4554 | S | high | ok |  |  | pan start --plan auto finalizes planning but never spawns the work agent; re-test now that likely root cause PAN-5526 merged. |
 | 14 | PAN-5527 | M | high | needs-refinement |  |  | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
-| 14 | PAN-5529 | M | high | ok |  | PAN-4554 | Fixed by PR #6808 (PAN-4554, in review), which closes it; don't pick up separately. Auto-start recovery gaps. |
-| 14 | PAN-5983 | M | high | ok |  | PAN-4554 | Fixed by PR #6808 (PAN-4554, in review), which closes it; don't pick up separately. Leaked start claim abandoned retries. |
 | 14 | PAN-5994 | S | high | ok |  |  | Deleted-branch MR lookup can count an older merged MR on the same branch name; require reviewed head as ancestor of merged head. |
 | 14 | PAN-6006 | M | high | ok |  |  | Reaper keep rules: see stash merge commits, hash-check edited Overdeck-written files, inspect .devcontainer, find ignored nested clones. |
 | 15 | PAN-4547 | M | high | ok |  |  | Restore automatic close-out for verifying-on-main issues whose DoD fully passes; close_out.auto inert since PAN-3917 |
@@ -821,13 +819,13 @@ New in-pipeline epic with a live workspace, so it is pinned at rank 1 beside PAN
 
 New in-pipeline issue with no prior rank, so it is pinned at rank 1; a contained TranscriptPullRequestLink menu fix with the cause and fix named.
 
+### PAN-6809 (rank 1)
+
+New in-pipeline CodeRabbit follow-up to PAN-4547; pinned at rank 1 per the in-pipeline rule. Two Major findings guard the new close-out patrol against closing operator-held issues.
+
 ### PAN-6133 (rank 8)
 
 Rank held but condition set to needs-refinement and score lowered: PAN-6134 merged as #6191 on 2026-12-06 and implements this issue's first proposed fix (host-side upstream at workspace creation plus pre-launch repair), so the remaining work is to confirm a sandboxed agent can close items and then close this issue.
-
-### PAN-6579 (rank 10)
-
-New flaky-test issue: a one-test fix (explicit timeout or seeded store) for a CI red that hit PR #6555; PAN-6580 lists the same test in its acceptance, so it ranks just after that root-cause issue to avoid duplicate work.
 
 ### PAN-6698 (rank 10)
 
@@ -840,14 +838,6 @@ New issue, ranked into the open rank-7 slot beside PAN-4553. The paved road (pan
 ### PAN-5527 (rank 14)
 
 Rank unchanged; PAN-5526 merged, so that dependency is removed and the remaining scope (resuming an interrupted promotion) can now be refined.
-
-### PAN-5529 (rank 14)
-
-Rank unchanged. PR #6808 for PAN-4554 fixes all five recovery gaps with tests and closes this issue on merge, so it now depends on PAN-4554.
-
-### PAN-5983 (rank 14)
-
-Rank unchanged. PR #6808 for PAN-4554 names this as its root cause and closes it on merge, so it now depends on PAN-4554 instead of needing its own pickup.
 
 ### PAN-5994 (rank 14)
 
@@ -1133,6 +1123,14 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
 
 New since the prior pass. A latent race in the PAN-4546 admission test fails whole CI shards with an unhandled ENOENT on PRs that never touch it (seen on #4703), costing verification attempts pipeline-wide. It sits beside PAN-4680, the sibling flake fix, because both keep CI verification honest; the fix is small and scoped to one test file or publishExclusive.
 
+### PAN-6093 (rank 24)
+
+New substrate scope-leak issue: the read:costs restriction is bypassed by cost fields on the event stream, and PAN-832 (#6092) adds another. The fix is small once the policy is chosen, but the issue leaves allow-vs-redact open, so it stays needs-refinement and sits just below the PAN-6077 token-scope follow-up.
+
+### PAN-6117 (rank 24)
+
+New substrate issue: tiny observability change that makes admission-queue cost measurable for PAN-6115 and PAN-6116 follow-up tuning.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1140,10 +1138,10 @@ New since the prior pass. A latent race in the PAN-4546 admission test fails who
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-19T12:31:40.654280Z",
+  "generatedAt": "2026-12-19T13:02:59.139444Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 805,
+  "openCount": 803,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -1173,6 +1171,19 @@ New since the prior pass. A latent race in the PAN-4546 admission test fails who
       "planning": "auto"
     },
     {
+      "issue": "PAN-6809",
+      "rank": 1,
+      "size": "S",
+      "importance": "high",
+      "score": 70,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "CodeRabbit on merged PR #6806: recheck operator hold before auto close-out, validate delay, document merge-time fallback.",
+      "rationale": "New in-pipeline CodeRabbit follow-up to PAN-4547; pinned at rank 1 per the in-pipeline rule. Two Major findings guard the new close-out patrol against closing operator-held issues.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-6133",
       "rank": 8,
       "size": "S",
@@ -1182,19 +1193,6 @@ New since the prior pass. A latent race in the PAN-4546 admission test fails who
       "dependsOn": [],
       "why": "PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close.",
       "rationale": "Rank held but condition set to needs-refinement and score lowered: PAN-6134 merged as #6191 on 2026-12-06 and implements this issue's first proposed fix (host-side upstream at workspace creation plus pre-launch repair), so the remaining work is to confirm a sandboxed agent can close items and then close this issue.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6579",
-      "rank": 10,
-      "size": "XS",
-      "importance": "high",
-      "score": 70,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "oauth-service eviction test (51 real file-store writes) times out at 5 s on CI. Covered by PAN-6580; take alone only if 6580 stalls.",
-      "rationale": "New flaky-test issue: a one-test fix (explicit timeout or seeded store) for a CI red that hit PR #6555; PAN-6580 lists the same test in its acceptance, so it ranks just after that root-cause issue to avoid duplicate work.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1234,36 +1232,6 @@ New since the prior pass. A latent race in the PAN-4546 admission test fails who
       "dependsOn": [],
       "why": "Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death.",
       "rationale": "Rank unchanged; PAN-5526 merged, so that dependency is removed and the remaining scope (resuming an interrupted promotion) can now be refined.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5529",
-      "rank": 14,
-      "size": "M",
-      "importance": "high",
-      "score": 74,
-      "condition": "ok",
-      "dependsOn": [
-        "PAN-4554"
-      ],
-      "why": "Fixed by PR #6808 (PAN-4554, in review), which closes it; don't pick up separately. Auto-start recovery gaps.",
-      "rationale": "Rank unchanged. PR #6808 for PAN-4554 fixes all five recovery gaps with tests and closes this issue on merge, so it now depends on PAN-4554.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5983",
-      "rank": 14,
-      "size": "M",
-      "importance": "high",
-      "score": 72,
-      "condition": "ok",
-      "dependsOn": [
-        "PAN-4554"
-      ],
-      "why": "Fixed by PR #6808 (PAN-4554, in review), which closes it; don't pick up separately. Leaked start claim abandoned retries.",
-      "rationale": "Rank unchanged. PR #6808 for PAN-4554 names this as its root cause and closes it on merge, so it now depends on PAN-4554 instead of needing its own pickup.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11921,6 +11889,13 @@ New since the prior pass. A latent race in the PAN-4546 admission test fails who
       "confidence": 0.4
     },
     {
+      "from": "PAN-4547",
+      "to": "PAN-6809",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
       "from": "PAN-4552",
       "to": "PAN-2416",
       "type": "informs",
@@ -11933,20 +11908,6 @@ New since the prior pass. A latent race in the PAN-4546 admission test fails who
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.35
-    },
-    {
-      "from": "PAN-4554",
-      "to": "PAN-5529",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-4554",
-      "to": "PAN-5983",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
     },
     {
       "from": "PAN-4629",
@@ -12248,20 +12209,6 @@ New since the prior pass. A latent race in the PAN-4546 admission test fails who
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.4
-    },
-    {
-      "from": "PAN-5982",
-      "to": "PAN-5983",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
-    },
-    {
-      "from": "PAN-5983",
-      "to": "PAN-5529",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
     },
     {
       "from": "PAN-5999",
