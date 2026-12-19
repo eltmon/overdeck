@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6711",
   "created": "2026-12-19T02:06:59.601Z",
-  "updated": "2026-12-19T03:00:19.188Z",
+  "updated": "2026-12-19T03:00:24.674Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -148,6 +148,11 @@
     "mockup.ac5": {
       "status": "completed",
       "doneAt": "2026-12-19T03:00:19.187Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6711",
+      "claimedAt": "2026-12-19T03:00:24.674Z"
     }
   }
 }
