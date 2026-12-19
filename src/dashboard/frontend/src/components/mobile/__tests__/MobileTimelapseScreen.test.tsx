@@ -4,7 +4,7 @@
  * fork point, color by, error texts, Retry, PR track clicks, Back and teardown.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -27,6 +27,10 @@ const player = vi.hoisted(() => {
 });
 
 vi.mock('@overdeck/timelapse', () => ({ mount: player.mount }));
+
+// The player's theme as the screen reads it; a test changes `current` to simulate an appearance switch.
+const theme = vi.hoisted(() => ({ current: { background: 'rgba(255,255,255,1)' } as Record<string, string> }));
+vi.mock('../../timelapse/timelapseTheme', () => ({ timelapseTheme: () => ({ ...theme.current }) }));
 
 const DATA = {
   format: 'overdeck-timelapse-packed',
@@ -66,9 +70,12 @@ beforeEach(() => {
   player.mount.mockClear();
   for (const fn of Object.values(player.controller)) fn.mockClear();
   window.history.replaceState({}, '', '/m/timelapse?project=alpha');
+  theme.current = { background: 'rgba(255,255,255,1)' };
 });
 afterEach(() => {
   cleanup();
+  document.documentElement.removeAttribute('style');
+  document.documentElement.removeAttribute('data-theme');
   vi.unstubAllGlobals();
 });
 
@@ -152,5 +159,31 @@ describe('MobileTimelapseScreen', () => {
     expect(onBack).toHaveBeenCalledTimes(1);
     view.unmount();
     expect(player.controller.destroy).toHaveBeenCalledTimes(1);
+  });
+  it('keeps the player when a viewport-only style write leaves the theme unchanged', async () => {
+    respond(200, { status: 'ready', headSha: 'h1', forkT: null, data: DATA });
+    renderScreen();
+    await waitFor(() => expect(player.mount).toHaveBeenCalledTimes(1));
+    // The /m shell's useVisualViewportVars writes these on every visual-viewport resize.
+    await act(async () => {
+      document.documentElement.style.setProperty('--app-height', '700px');
+      // Let the MutationObserver callback run, and React flush any state it sets.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(player.mount).toHaveBeenCalledTimes(1);
+    expect(player.controller.destroy).not.toHaveBeenCalled();
+  });
+
+  it('remounts at the same time when the theme changes', async () => {
+    respond(200, { status: 'ready', headSha: 'h1', forkT: null, data: DATA });
+    player.controller.getStats.mockReturnValue({ frames: 0, elapsedMs: 0, p95FrameMs: 0, playing: true, t: 42, endT: 100 });
+    renderScreen();
+    await waitFor(() => expect(player.mount).toHaveBeenCalledTimes(1));
+    theme.current = { background: 'rgba(0,0,0,1)' };
+    document.documentElement.setAttribute('data-theme', 'dark');
+    await waitFor(() => expect(player.mount).toHaveBeenCalledTimes(2));
+    expect(player.controller.destroy).toHaveBeenCalledTimes(1);
+    expect(player.controller.seek).toHaveBeenCalledWith(42);
+    expect(player.controller.play).toHaveBeenCalled();
   });
 });

@@ -11,7 +11,10 @@
  *   touch: one finger pans, two fingers pinch-zoom (D9).
  * - It mounts once per ready head sha and stays mounted while a later fetch
  *   answers 202; it remounts on a theme change, keeping time, color-by and the
- *   playing state (D12).
+ *   playing state (D12). A `<html>` mutation counts as a theme change only when
+ *   the player's theme differs: the `/m` shell writes `--app-height` to `<html
+ *   style>` on every visual-viewport resize, and a rotation must not reset the
+ *   user's zoom.
  * - The control bar's buttons get 44 px tap targets from the host's arbitrary
  *   variants, scoped to `.tl-controls` so the rail's milestone ticks keep their
  *   size (D10, D11).
@@ -100,9 +103,15 @@ export default function MobileTimelapseScreen({
   const [colorBy, setColorBy] = useState<ColorByKey>('extension');
   const [themeVersion, setThemeVersion] = useState(0);
 
-  // D12: follow appearance switches without a reload.
+  // D12: follow appearance switches without a reload, but not viewport-only style writes.
   useEffect(() => {
-    const observer = new MutationObserver(() => setThemeVersion((v) => v + 1));
+    let themeKey = JSON.stringify(timelapseTheme());
+    const observer = new MutationObserver(() => {
+      const next = JSON.stringify(timelapseTheme());
+      if (next === themeKey) return;
+      themeKey = next;
+      setThemeVersion((v) => v + 1);
+    });
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'style'] });
     return () => observer.disconnect();
   }, []);
