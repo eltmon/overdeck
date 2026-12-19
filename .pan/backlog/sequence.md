@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-19T08:59:35.665600Z · model: claude-opus-5-5 · open: 816_
+_Last sequenced: 2026-12-19T09:34:15.361766Z · model: claude-opus-5-5 · open: 815_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -102,7 +102,6 @@ _Last sequenced: 2026-12-19T08:59:35.665600Z · model: claude-opus-5-5 · open: 
 | 25 | PAN-6561 | XS | high | ok |  |  | Flaky admission test misses its 4 s real-time drive budget under load; reddens unrelated PRs' CI shards. Small budget/fake-time fix. |
 | 25 | PAN-6586 | M | high | ok |  |  | Convert 17 sleep-then-assert waits in 12 test files to eventually()/fake timers; each is a CI flake. Needs PAN-6580 helper. |
 | 25 | PAN-6587 | M | high | ok |  |  | Move 13 elapsed-time assertions (11 files) out of the 5 s unit run or onto fake time; flake source. Needs PAN-6580 ratchet. |
-| 25 | PAN-6759 | XS | high | ok |  |  | Flaky e2e pan-6611-successors:56 clicks 'Move to main list' before the menu settles; hit PRs #6754 and #6780. Wait for the menu. |
 | 26 | PAN-4555 | XS | medium | ok |  |  | Date gate passed 2026-12-01: raise gemini-4-argon and gemini-4-carbon pricing rows to list rates; costs read at half today. |
 | 26 | PAN-4572 | M | medium | ok |  |  | Residual re-render offenders PAN-4560 profiled but left: unmemoized deck rows, App 5 s poll, clock/selector identity bugs. |
 | 26 | PAN-6340 | S | medium | ok |  |  | Superseded review runs leave a review.md with a Verdict line the journal never recorded; mark superseded runs and stamp verdicts. |
@@ -1151,10 +1150,10 @@ New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-19T08:59:35.665600Z",
+  "generatedAt": "2026-12-19T09:34:15.361766Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 816,
+  "openCount": 815,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -2415,19 +2414,6 @@ New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the
       "dependsOn": [],
       "why": "Move 13 elapsed-time assertions (11 files) out of the 5 s unit run or onto fake time; flake source. Needs PAN-6580 ratchet.",
       "rationale": "Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the dependsOn link was removed. New follow-up of PAN-6580. Assertions on real elapsed time fail under shard load, so they share the flake class of PAN-6561; ranked beside it. Needs the wall-clock lint baseline PAN-6580 adds.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6759",
-      "rank": 25,
-      "size": "XS",
-      "importance": "high",
-      "score": 66,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Flaky e2e pan-6611-successors:56 clicks 'Move to main list' before the menu settles; hit PRs #6754 and #6780. Wait for the menu.",
-      "rationale": "A second CI failure on unrelated PR #6780 confirms the flake keeps reddening other PRs, so its score rises from 62 to 66 while its rank 25 holds.",
       "gate": "auto",
       "planning": "auto"
     },

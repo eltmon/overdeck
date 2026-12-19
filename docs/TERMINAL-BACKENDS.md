@@ -726,7 +726,11 @@ session count: one `tmux -u list-panes -a` for every pane, then one
 each pane's subtree in memory with `evaluateTmuxSessionPanes`, which applies `isAliveOnTmux`'s
 rules. Panes are read before the process table, so a pane created mid-sweep never reads as dead.
 No tmux server (or no tmux binary) is an empty list; any other `list-panes` failure fails `list()`,
-so the inventory is unreadable (`null`), never empty. `liveAgentInventory()` shares one read across
+so the inventory is unreadable (`null`), never empty. Both subprocesses are killed after 10 s with
+SIGKILL (PAN-6476): a killed `list-panes` fails `list()`, and a killed `ps` reads as no process
+table, so every pane is `unknown`, not exited. The dashboard inventory's tmux fallback probe
+(`probeTmuxPanes`) bounds its `list-sessions` and `list-panes` the same way and rejects on a kill.
+`liveAgentInventory()` shares one read across
 concurrent callers and keeps a readable result for 2.5 s (`OVERDECK_INVENTORY_CACHE_MS`; `0` turns
 it off). An unreadable result is never kept. The cache lives in the import-free
 `src/lib/terminal-backends/inventory-cache.ts`: `createSession`, `killSession`,
