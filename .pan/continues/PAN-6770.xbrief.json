@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6770",
   "created": "2026-12-19T05:11:46.649Z",
-  "updated": "2026-12-19T05:28:01.772Z",
+  "updated": "2026-12-19T05:28:04.375Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -70,6 +70,11 @@
     "watcher-sync-serialize.ac4": {
       "status": "completed",
       "doneAt": "2026-12-19T05:28:01.772Z"
+    },
+    "docs-and-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6770",
+      "claimedAt": "2026-12-19T05:28:04.375Z"
     }
   }
 }
