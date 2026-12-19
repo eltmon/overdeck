@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6718",
   "created": "2026-12-18T23:56:23.277Z",
-  "updated": "2026-12-19T00:01:55.311Z",
+  "updated": "2026-12-19T00:34:54.448Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -28,9 +28,26 @@
       "doneAt": "2026-12-19T00:01:38.678Z"
     },
     "flicker-regression-spec": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6718",
-      "claimedAt": "2026-12-19T00:01:55.311Z"
+      "claimedAt": "2026-12-19T00:01:55.311Z",
+      "doneAt": "2026-12-19T00:34:54.447Z"
+    },
+    "flicker-regression-spec.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:34:54.447Z"
+    },
+    "flicker-regression-spec.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:34:54.447Z"
+    },
+    "flicker-regression-spec.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:34:54.447Z"
+    },
+    "flicker-regression-spec.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T00:34:54.447Z"
     }
   }
 }
