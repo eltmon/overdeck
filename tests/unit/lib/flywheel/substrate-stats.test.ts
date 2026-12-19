@@ -1,4 +1,19 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+import type { ProjectConfig } from '../../../../src/lib/projects.js';
+
+const forge = vi.hoisted(() => ({
+  readRepoPullRequests: vi.fn<(repoPath: string) => Promise<Array<{ number: number; mergedAt: string }> | null>>(),
+  findProjectByPath: vi.fn<(projectPath: string) => ProjectConfig | null>(() => null),
+}));
+vi.mock('../../../../src/lib/overdeck/pr-listing.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/lib/overdeck/pr-listing.js')>()),
+  readRepoPullRequests: forge.readRepoPullRequests,
+}));
+vi.mock('../../../../src/lib/projects.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/lib/projects.js')>()),
+  findProjectByPath: forge.findProjectByPath,
+}));
 
 import {
   bugRateStatus,
@@ -95,5 +110,29 @@ describe('computeSubstrateStats (PAN-3964 FR-4)', () => {
     expect(result.window.days).toBe(7);
     expect(result.criteria.c1_bugRate.count).toBe(1);
     expect(result.criteria.c1_bugRate.denominator).toBe(6);
+  });
+});
+
+describe('the default merged-PR reader (PAN-5791)', () => {
+  it('counts a polyrepo project\'s merged PRs from its GitHub member repos, never from its wrapper root', async () => {
+    forge.findProjectByPath.mockImplementation((path) => (path === '/repos/botland'
+      ? {
+          name: 'botland', path: '/repos/botland', github_repo: 'eltmon/bot-land',
+          workspace: { type: 'polyrepo', repos: [{ name: 'web', path: 'web' }, { name: 'infra', path: 'infra' }] },
+        } as unknown as ProjectConfig
+      : null));
+    forge.readRepoPullRequests.mockImplementation(async (repoPath) => (
+      repoPath === '/repos/botland/web'
+        ? Array.from({ length: 3 }, (_, i) => ({ number: i + 1, mergedAt: daysAgo(2) }))
+        : Array.from({ length: 2 }, (_, i) => ({ number: i + 1, mergedAt: daysAgo(3) }))
+    ));
+
+    const result = await computeSubstrateStats({
+      projectPath: '/repos/botland', now: () => NOW, listSubstrateIssues: async () => [issue(1, 1)],
+    });
+
+    expect(forge.readRepoPullRequests.mock.calls.map(([repoPath]) => repoPath).sort())
+      .toEqual(['/repos/botland/infra', '/repos/botland/web']);
+    expect(result.criteria.c1_bugRate.denominator).toBe(5);
   });
 });

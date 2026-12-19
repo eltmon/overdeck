@@ -24,13 +24,20 @@ vi.mock('../../../../lib/overdeck/control-settings.js', () => ({
   setFlywheelRequireUatBeforeMerge: vi.fn(),
   setMergeTrainEnabled: vi.fn(),
 }));
+interface TestProjectConfig {
+  name: string;
+  path: string;
+  github_repo?: string;
+  workspace?: { type: 'polyrepo'; repos: Array<{ name: string; path: string; forge?: string; readonly?: boolean }> };
+}
 const projects = vi.hoisted(() => ({
-  list: [{ key: 'overdeck', config: { name: 'Overdeck', path: '/repos/overdeck' } }] as Array<{ key: string; config: { name: string; path: string } }>,
+  list: [{ key: 'overdeck', config: { name: 'Overdeck', path: '/repos/overdeck' } }] as Array<{ key: string; config: TestProjectConfig }>,
 }));
 vi.mock('../../../../lib/projects.js', () => ({
   getProjectSync: vi.fn(() => null),
   listProjectsSync: vi.fn(() => projects.list),
   resolveProjectFromIssueSync: vi.fn(() => null),
+  findProjectByPath: vi.fn((path: string) => projects.list.find((project) => project.config.path === path)?.config ?? null),
 }));
 vi.mock('../../../../lib/cloister/auto-merge-policy.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../lib/cloister/auto-merge-policy.js')>()),
@@ -67,6 +74,7 @@ describe('GET /api/merge-train/auto-merge (PAN-3932)', () => {
     for (const key of Object.keys(projectDefaultByIssue)) delete projectDefaultByIssue[key];
     globalRequireUat = true;
     projects.list = [{ key: 'overdeck', config: { name: 'Overdeck', path: '/repos/overdeck' } }];
+    vi.mocked(derivedStateModule.listRepoPullRequestsStaleOk).mockImplementation(async () => openPrRows as never);
   });
 
   it('derives the projects concurrently and skips only a failing one (PAN-3925)', async () => {
@@ -102,6 +110,39 @@ describe('GET /api/merge-train/auto-merge (PAN-3932)', () => {
     warn.mockRestore();
     load.mockImplementation(async (_path: string, ids: string[]) =>
       new Map(ids.map((id) => [id, { issueId: id, state: 'in-review' }])) as never);
+  });
+
+  it('lists a polyrepo project at its GitHub member repos, never at its wrapper root (PAN-5791)', async () => {
+    projects.list = [{
+      key: 'botland',
+      config: {
+        name: 'botland', path: '/repos/botland', github_repo: 'eltmon/bot-land',
+        workspace: {
+          type: 'polyrepo',
+          repos: [
+            { name: 'web', path: 'web' },
+            { name: 'api', path: 'api', forge: 'gitlab' },
+            { name: 'docs', path: 'docs', readonly: true },
+            { name: 'infra', path: 'infra' },
+          ],
+        },
+      },
+    }];
+    const listing = vi.mocked(derivedStateModule.listRepoPullRequestsStaleOk);
+    listing.mockClear();
+    listing.mockImplementation(async (repoPath: string) => (
+      repoPath === '/repos/botland/web' ? [{ headRefName: 'feature/bot-1' }]
+        : repoPath === '/repos/botland/infra' ? [{ headRefName: 'feature/bot-2' }]
+          : []
+    ) as never);
+    const load = vi.mocked(derivedStateModule.loadIssueStatesForProject);
+    load.mockClear();
+
+    const { issues } = await getAutoMergePolicyPayload();
+
+    expect(listing.mock.calls.map(([repoPath]) => repoPath).sort()).toEqual(['/repos/botland/infra', '/repos/botland/web']);
+    expect(load.mock.calls).toEqual([['/repos/botland', ['BOT-1', 'BOT-2']]]);
+    expect(issues.map((entry) => entry.issueId)).toEqual(['BOT-1', 'BOT-2']);
   });
 
   it('lets the issue label beat the project default and the global setting', async () => {
