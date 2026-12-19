@@ -272,6 +272,14 @@
         "wrangler": "4.146.0",
       },
     },
+    "services/links": {
+      "name": "@overdeck/links-service",
+      "version": "0.0.0",
+      "devDependencies": {
+        "esbuild": "0.28.1",
+        "wrangler": "4.146.0",
+      },
+    },
     "services/mcp-relay": {
       "name": "@overdeck/mcp-relay-service",
       "version": "0.0.0",
@@ -1070,6 +1078,8 @@
     "@overdeck/desktop": ["@overdeck/desktop@workspace:apps/desktop"],
 
     "@overdeck/frontend": ["@overdeck/frontend@workspace:src/dashboard/frontend"],
+
+    "@overdeck/links-service": ["@overdeck/links-service@workspace:services/links"],
 
     "@overdeck/mcp-relay-service": ["@overdeck/mcp-relay-service@workspace:services/mcp-relay"],
 
