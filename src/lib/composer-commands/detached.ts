@@ -1,5 +1,6 @@
 import type { ChildProcess } from 'node:child_process';
-import { appendFile, mkdir, open } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { appendFile, mkdir, open, readFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
 
 import type { ComposerCommandResult } from '@overdeck/contracts';
@@ -33,6 +34,10 @@ export interface DetachedPanCommandDependencies {
   overdeckHome?: string;
   spawnPanCli?: typeof spawnPanCli;
   emitActivity?: (options: EmitActivityOptions) => Promise<void>;
+  /** PAN-6800 seams for the spawn-scope decision; default to this process. */
+  platform?: NodeJS.Platform;
+  hostEnv?: NodeJS.ProcessEnv;
+  readSelfCgroup?: () => Promise<string>;
 }
 
 const DETACHED_TRUNCATION_MESSAGE = '\n\nOutput was truncated after 65,536 bytes.';
@@ -86,16 +91,88 @@ export async function appendAgentLifecycleLog(
   await appendFile(join(agentDir, 'lifecycle.log'), `${logLine}\n`);
 }
 
+/** A process running directly in a systemd user-manager service (cgroup v2). */
+const USER_SERVICE_CGROUP = /^0::\/.*\/user@\d+\.service\/.+\.service$/m;
+
+/**
+ * PAN-6800: decide whether a detached pan child needs its own systemd scope.
+ * `detached: true` gives the child a new session but leaves it in the parent's
+ * cgroup. The dashboard runs as a transient `systemd-run --user` service with
+ * KillMode=control-group, so a reload that stops that unit SIGKILLs every
+ * `pan start` still in flight. Scope only where that applies: Linux, inside a
+ * user-manager service. `OVERDECK_SPAWN_SYSTEMD_SCOPE=0` turns it off and `=1`
+ * forces it; under Vitest it is off unless forced.
+ */
+export function detachedSpawnNeedsScope(
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform,
+  selfCgroup: string,
+): boolean {
+  if (platform !== 'linux') return false;
+  const flag = env.OVERDECK_SPAWN_SYSTEMD_SCOPE;
+  if (flag === '0') return false;
+  if (flag === '1') return true;
+  if (env.VITEST) return false;
+  return USER_SERVICE_CGROUP.test(selfCgroup);
+}
+
+/** A unique transient scope name; a duplicate name makes systemd-run fail. */
+export function detachedSpawnScopeUnit(agentSessionName: string, activityId: string, nonce = randomUUID().slice(0, 8)): string {
+  const safe = (value: string) => value.replace(/[^A-Za-z0-9_.-]/g, '-');
+  return `overdeck-spawn-${safe(agentSessionName)}-${safe(activityId)}-${safe(nonce)}.scope`;
+}
+
+async function resolveSpawnScope(
+  agentSessionName: string,
+  activityId: string,
+  dependencies: DetachedPanCommandDependencies,
+): Promise<string | undefined> {
+  const env = dependencies.hostEnv ?? process.env;
+  const platform = dependencies.platform ?? process.platform;
+  if (platform !== 'linux' || env.OVERDECK_SPAWN_SYSTEMD_SCOPE === '0') return undefined;
+  const readSelfCgroup = dependencies.readSelfCgroup ?? (() => readFile('/proc/self/cgroup', 'utf8'));
+  const cgroup = await readSelfCgroup().catch(() => '');
+  return detachedSpawnNeedsScope(env, platform, cgroup)
+    ? detachedSpawnScopeUnit(agentSessionName, activityId)
+    : undefined;
+}
+
 export async function launchPanCommandDetached(
   input: DetachedPanCommandInput,
   dependencies: DetachedPanCommandDependencies = {},
 ): Promise<DetachedPanCommandLaunch> {
-  const { agentSessionName, issueId, role, workspacePath, args } = input;
-  const cwd = input.cwd ?? workspacePath;
+  const { agentSessionName } = input;
   const overdeckHome = dependencies.overdeckHome ?? getOverdeckHome();
   const activityId = input.activityId ?? `activity-${(dependencies.now ?? Date.now)()}`;
   const agentDir = resolveAgentDirectory(overdeckHome, agentSessionName);
   await mkdir(agentDir, { recursive: true });
+  const systemdScope = await resolveSpawnScope(agentSessionName, activityId, dependencies);
+  if (!systemdScope) return launchOnce(input, dependencies, overdeckHome, activityId, agentDir);
+  try {
+    return await launchOnce(input, dependencies, overdeckHome, activityId, agentDir, systemdScope);
+  } catch (error) {
+    // systemd-run could not be started at all (missing binary): an agent start
+    // without the scope beats no agent start.
+    await appendAgentLifecycleLog(agentSessionName, 'agent.work_spawn_scope_unavailable', {
+      issueId: input.issueId,
+      activityId,
+      systemdScope,
+      error: error instanceof Error ? error.message : String(error),
+    }, overdeckHome).catch(() => undefined);
+    return launchOnce(input, dependencies, overdeckHome, activityId, agentDir);
+  }
+}
+
+async function launchOnce(
+  input: DetachedPanCommandInput,
+  dependencies: DetachedPanCommandDependencies,
+  overdeckHome: string,
+  activityId: string,
+  agentDir: string,
+  systemdScope?: string,
+): Promise<DetachedPanCommandLaunch> {
+  const { agentSessionName, issueId, role, workspacePath, args } = input;
+  const cwd = input.cwd ?? workspacePath;
   const spawnLogPath = join(agentDir, 'spawn.log');
   const spawnLogHandle = await open(spawnLogPath, 'a');
   const spawnLogStart = (await spawnLogHandle.stat()).size;
@@ -109,12 +186,15 @@ export async function launchPanCommandDetached(
     delete childEnv.DASHBOARD_URL;
     childEnv.OVERDECK_DASHBOARD_URL = getDashboardLoopbackApiUrl();
   }
-  const child = spawnCommand(args, {
+  const spawnOptions = {
     cwd,
     detached: true,
-    stdio: ['ignore', spawnLogHandle.fd, spawnLogHandle.fd],
+    stdio: ['ignore', spawnLogHandle.fd, spawnLogHandle.fd] as ['ignore', number, number],
     env: childEnv,
-  });
+  };
+  const child = systemdScope
+    ? spawnCommand(args, spawnOptions, { systemdScope })
+    : spawnCommand(args, spawnOptions);
 
   let spawned = false;
   let settleSpawn: (() => void) | undefined;
@@ -135,6 +215,7 @@ export async function launchPanCommandDetached(
     spawnLogStart,
     spawnLogHandle,
     overdeckHome,
+    systemdScope,
     onSpawn: () => {
       spawned = true;
       settleSpawn?.();
@@ -162,6 +243,7 @@ interface CompletionContext {
   spawnLogStart: number;
   spawnLogHandle: Awaited<ReturnType<typeof open>>;
   overdeckHome: string;
+  systemdScope?: string;
   onSpawn(): void;
   onError(error: Error): void;
 }
@@ -177,6 +259,7 @@ function commandCompletion(child: ChildProcess, context: CompletionContext): Pro
       args: context.args,
       cwd: context.cwd,
       spawnLogPath: context.spawnLogPath,
+      ...(context.systemdScope ? { systemdScope: context.systemdScope } : {}),
     }, context.overdeckHome)
       .catch(() => undefined)
       .finally(context.onSpawn);
