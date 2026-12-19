@@ -228,6 +228,35 @@ describe('checkWorkspaceUncommittedWork beyond git status (PAN-5990)', () => {
         git(wrapper, ['switch', '-q', 'master']);
         expect((await verdict(wrapper)).reason).toContain('holds 1 local commit(s)');
       });
+
+      it('keeps a stash entry that touches another path (PAN-6006: a stash entry is a merge commit)', async () => {
+        // What `git stash` records: a merge of HEAD and an index commit whose tree is HEAD's.
+        write(join(wrapper, 'notes.md'), 'notes\n');
+        git(wrapper, ['add', '-f', 'notes.md']);
+        const stashedTree = git(wrapper, ['write-tree']);
+        git(wrapper, ['rm', '-q', '-f', '--cached', 'notes.md']);
+        rmSync(join(wrapper, 'notes.md'));
+        const index = git(wrapper, ['commit-tree', git(wrapper, ['rev-parse', 'HEAD^{tree}']), '-p', 'HEAD', '-m', 'index on master']);
+        const entry = git(wrapper, ['commit-tree', stashedTree, '-p', 'HEAD', '-p', index, '-m', 'WIP on master']);
+        git(wrapper, ['update-ref', '--create-reflog', 'refs/stash', entry]);
+        expect(git(wrapper, ['status', '--porcelain'])).toBe('');
+
+        const result = await verdict(wrapper);
+
+        expect(result.reason).toContain('holds 1 local commit(s)');
+        expect(result.reason).toContain(entry.slice(0, 12));
+      });
+
+      it('keeps a root commit of another path when log.showRoot is off (PAN-6006)', async () => {
+        git(wrapper, ['switch', '-q', '--orphan', 'scratch']);
+        git(wrapper, ['rm', '-q', '-r', '-f', '--cached', '--ignore-unmatch', '.']);
+        commitFile(wrapper, 'notes.md', 'notes\n', 'notes');
+        git(wrapper, ['switch', '-q', 'master']);
+        git(wrapper, ['config', 'log.showRoot', 'false']);
+        expect(git(wrapper, ['status', '--porcelain'])).toBe('');
+
+        expect((await verdict(wrapper)).reason).toContain('holds 1 local commit(s)');
+      });
     });
   });
 
