@@ -7,7 +7,7 @@
 import { EventEmitter } from 'node:events';
 import { Effect, Layer, Option } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -23,7 +23,17 @@ import { _resetDashboardSessionTokenForTests } from '../../../../../src/dashboar
 import { ShareManager, setShareManagerForTests, type ShareManagerDeps, type ShareSocket } from '../../../../../src/dashboard/server/services/share-host.js';
 import type { HostHub, PeerHubContext } from '../../../../../src/dashboard/server/sharing/peer-hub.js';
 
-const mocks = vi.hoisted(() => ({ byName: vi.fn() }));
+const mocks = vi.hoisted(() => ({ byName: vi.fn(), project: vi.fn(), workspace: vi.fn() }));
+
+vi.mock('../../../../../src/lib/projects.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getProjectSync: mocks.project,
+}));
+
+vi.mock('../../../../../src/lib/workspaces/resolver.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getWorkspaceById: mocks.workspace,
+}));
 
 vi.mock('../../../../../src/lib/overdeck/conversations.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -304,5 +314,59 @@ describe('POST /api/shares/:code/prompts (PAN-4476)', () => {
     const gated = Layer.mergeAll(remoteRequestGateLayer, sharesRouteLayer);
     const lan = { credential: false, peer: '192.0.2.44', layer: gated };
     expect((await call('POST', '/api/shares/BCDFGHJK/prompts', { text: 'Go' }, lan)).status).toBe(401);
+  });
+});
+
+describe('/api/shares timelapse targets (PAN-6708)', () => {
+  let gitRepo: string;
+  let plainDir: string;
+
+  beforeEach(async () => {
+    gitRepo = join(home, 'alpha');
+    plainDir = join(home, 'plain');
+    await mkdir(join(gitRepo, '.git'), { recursive: true });
+    await mkdir(plainDir, { recursive: true });
+    mocks.project.mockReset().mockImplementation((key: string) => {
+      if (key === 'alpha') return { name: 'Alpha', path: gitRepo };
+      if (key === 'plain') return { name: 'Plain', path: plainDir };
+      return null;
+    });
+    mocks.workspace.mockReset().mockImplementation((id: string) => {
+      if (id === 'ws-1') return { id, name: 'ws one', isGitRepository: true };
+      if (id === 'ws-plain') return { id, name: 'plain', isGitRepository: false };
+      return null;
+    });
+  });
+
+  it('creates a timelapse share for a registered git project', async () => {
+    const created = await call('POST', '/api/shares', { timelapseTarget: 'project:alpha' });
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({ shortCode: 'BCDFGHJK', scope: { kind: 'timelapse', targetId: 'project:alpha' } });
+    expect(store.BCDFGHJK).toMatchObject({ scopeKind: 'timelapse', scopeId: 'project:alpha' });
+  });
+
+  it('creates a timelapse share for a git workspace', async () => {
+    const created = await call('POST', '/api/shares', { timelapseTarget: 'workspace:ws-1' });
+    expect(created.status).toBe(201);
+    expect(created.body?.scope).toEqual({ kind: 'timelapse', targetId: 'workspace:ws-1' });
+  });
+
+  it('answers 404 for an unknown target and 409 for a target that is not a git repository', async () => {
+    expect(await call('POST', '/api/shares', { timelapseTarget: 'project:nope' })).toMatchObject({ status: 404, body: { error: 'timelapse_target_not_found' } });
+    expect(await call('POST', '/api/shares', { timelapseTarget: 'workspace:gone' })).toMatchObject({ status: 404, body: { error: 'timelapse_target_not_found' } });
+    expect(await call('POST', '/api/shares', { timelapseTarget: 'project:plain' })).toMatchObject({ status: 409, body: { error: 'not_a_git_repo' } });
+    expect(await call('POST', '/api/shares', { timelapseTarget: 'workspace:ws-plain' })).toMatchObject({ status: 409, body: { error: 'not_a_git_repo' } });
+    expect(sockets).toHaveLength(0);
+  });
+
+  it('answers 400 for a malformed target or both keys', async () => {
+    expect(await call('POST', '/api/shares', { timelapseTarget: 'project:' })).toMatchObject({ status: 400, body: { error: 'invalid_request' } });
+    expect(await call('POST', '/api/shares', { timelapseTarget: 'issue:PAN-1' })).toMatchObject({ status: 400 });
+    expect(await call('POST', '/api/shares', { timelapseTarget: 7 })).toMatchObject({ status: 400 });
+    expect(await call('POST', '/api/shares', { conversationName: 'conv-a', timelapseTarget: 'project:alpha' })).toMatchObject({
+      status: 400,
+      body: { error: 'invalid_request' },
+    });
+    expect(sockets).toHaveLength(0);
   });
 });

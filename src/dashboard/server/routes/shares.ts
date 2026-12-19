@@ -3,6 +3,9 @@
  *
  * GET    /api/shares                 → 200 { shares: ShareView[] } | 500 share_record_unreadable
  * POST   /api/shares                 → 201 ShareView (new room) | 200 ShareView (already live) | 400 | 404 | 409 | 412 | 429 | 500 | 502
+ *                                       Body `{ conversationName }` or (PAN-6708) `{ timelapseTarget }`: a
+ *                                       `project:<key>` / `workspace:<id>` target id; 404 timelapse_target_not_found,
+ *                                       409 not_a_git_repo, 502 share_service_outdated (an older share service)
  * POST   /api/shares/:code/commands  → 202 { ok: true } | 400 invalid_command | 404 | 409 share_not_connected
  *                                       | 409 not_controller | unknown_participant (PAN-4478)
  * POST   /api/shares/:code/prompts   → 202 { ok: true, position } | 400 invalid_request | invalid_prompt | too_long
@@ -14,13 +17,17 @@
  * never appears in a response. These stay behind the remote request gate at the default `admin`
  * scope, and every response is `Cache-Control: no-store`.
  */
-import type { SendSharePromptRequest, ShareCommand } from '@overdeck/contracts';
+import { parseTimelapseTargetId, type SendSharePromptRequest, type ShareCommand } from '@overdeck/contracts';
 import { Effect, Layer } from 'effect';
+import { stat } from 'node:fs/promises';
+import { join } from 'node:path';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
 
 import { conversationWriteRefusalBody } from '../../../lib/overdeck/conversation-release.js';
 import { getConversationByName } from '../../../lib/overdeck/conversations.js';
+import { getProjectSync } from '../../../lib/projects.js';
 import { normalizeShareCode } from '../../../lib/sharing/share-code.js';
+import { getWorkspaceById } from '../../../lib/workspaces/resolver.js';
 import { jsonResponse } from '../http-helpers.js';
 import { getShareManager } from '../services/share-host.js';
 import { rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
@@ -92,7 +99,41 @@ export async function listSharesResponse(): Promise<Answer> {
   }
 }
 
+/** True when `path` holds a `.git` entry (a directory, or a worktree's `.git` file). */
+async function hasGitDir(path: string): Promise<boolean> {
+  return stat(join(path, '.git')).then(
+    () => true,
+    () => false,
+  );
+}
+
+/** PAN-6708 D21: a timelapse target id that names a registered project or workspace that is a git repository. */
+async function createTimelapseShare(targetId: unknown): Promise<Answer> {
+  const target = typeof targetId === 'string' ? parseTimelapseTargetId(targetId) : null;
+  if (!target) {
+    return { status: 400, json: { error: 'invalid_request', message: 'timelapseTarget must be project:<key> or workspace:<id>' } };
+  }
+  if (target.kind === 'project') {
+    const project = getProjectSync(target.projectKey);
+    if (!project) return { status: 404, json: { error: 'timelapse_target_not_found' } };
+    if (!(await hasGitDir(project.path))) return { status: 409, json: { error: 'not_a_git_repo' } };
+  } else {
+    const workspace = getWorkspaceById(target.workspaceId);
+    if (!workspace) return { status: 404, json: { error: 'timelapse_target_not_found' } };
+    if (workspace.isGitRepository === false) return { status: 409, json: { error: 'not_a_git_repo' } };
+  }
+  const outcome = await getShareManager().create({ kind: 'timelapse', targetId: targetId as string });
+  if (outcome.kind === 'error') return { status: outcome.status, json: outcome.body };
+  return { status: outcome.kind === 'created' ? 201 : 200, json: outcome.view };
+}
+
 export async function createShareFromBody(body: Record<string, unknown> | null): Promise<Answer> {
+  if (body && body.timelapseTarget !== undefined) {
+    if (body.conversationName !== undefined) {
+      return { status: 400, json: { error: 'invalid_request', message: 'send conversationName or timelapseTarget, not both' } };
+    }
+    return createTimelapseShare(body.timelapseTarget);
+  }
   const name = body?.conversationName;
   if (typeof name !== 'string' || name.length === 0 || name.length > MAX_CONVERSATION_NAME) {
     return { status: 400, json: { error: 'invalid_request', message: 'conversationName must be a non-empty string' } };
