@@ -1,6 +1,8 @@
-import { mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PanRpcError, type ExplorerEntry } from '@overdeck/contracts';
 import { listDir, readFile as readExplorerFile } from '../read.js';
@@ -182,5 +184,51 @@ describe('readFile at a commit ref (PAN-6706)', () => {
     expect(error.code).toBe('NOT_FOUND');
     expect(error.message).toContain("doesn't exist at");
     expect(error.message).toContain(secondSha.slice(0, 7));
+  });
+});
+
+describe('readFile at a commit ref in a polyrepo sub-repo (PAN-6706 review)', () => {
+  const execFileAsync = promisify(execFile);
+  const wrappers: string[] = [];
+
+  afterAll(async () => {
+    while (wrappers.length > 0) await rm(wrappers.pop()!, { recursive: true, force: true });
+  });
+
+  /** A wrapper directory (a git repo itself, or a plain directory) holding an unrelated nested repo `sub/`. */
+  async function makeWrapperWithSubRepo(wrapperIsGitRepo: boolean): Promise<{ wrapper: string; subFirstSha: string }> {
+    const wrapper = await realpath(await mkdtemp(join(tmpdir(), 'explorer-polyrepo-')));
+    wrappers.push(wrapper);
+    if (wrapperIsGitRepo) await execFileAsync('git', ['init', '-q', '-b', 'main'], { cwd: wrapper });
+    const sub = join(wrapper, 'sub');
+    await mkdir(sub, { recursive: true });
+    const git = async (...args: string[]) => execFileAsync('git', args, { cwd: sub });
+    await git('init', '-q', '-b', 'main');
+    await git('config', 'user.name', 't');
+    await git('config', 'user.email', 't@example.com');
+    await git('config', 'commit.gpgsign', 'false');
+    await writeFile(join(sub, 'a.txt'), 'alpha\n');
+    await git('add', '-A');
+    await git('commit', '-q', '-m', 'init');
+    const { stdout } = await git('rev-parse', 'HEAD');
+    const subFirstSha = stdout.trim();
+    await writeFile(join(sub, 'a.txt'), 'beta\n');
+    await git('commit', '-q', '-am', 'second');
+    return { wrapper, subFirstSha };
+  }
+
+  it.each([
+    ['the wrapper is not a git repository', false],
+    ['the wrapper is its own unrelated git repository', true],
+  ])('reads the sub-repo file at its own commit when %s', async (_label, wrapperIsGitRepo) => {
+    const { wrapper, subFirstSha } = await makeWrapperWithSubRepo(wrapperIsGitRepo);
+    const result = await readExplorerFile(rootAt(wrapper), 'sub/a.txt', { ref: subFirstSha });
+    expect(result).toMatchObject({ kind: 'text', text: 'alpha\n', writable: false, mtimeMs: 0 });
+  });
+
+  it('reads the sub-repo file at HEAD too, not the wrapper', async () => {
+    const { wrapper } = await makeWrapperWithSubRepo(false);
+    const result = await readExplorerFile(rootAt(wrapper), 'sub/a.txt', { ref: 'HEAD' });
+    expect(result).toMatchObject({ kind: 'text', text: 'beta\n' });
   });
 });

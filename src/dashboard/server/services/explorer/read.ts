@@ -4,11 +4,14 @@
  * `listDir` lists one directory lazily (no recursion, no sort) and flags
  * git-ignored entries. `readFile` reads a file from disk, or its version at
  * `ref: 'HEAD'` or a full commit id, and classifies it as text, binary or
- * large-text. Both resolve paths through `resolveInsideRoot`.
+ * large-text. Both resolve paths through `resolveInsideRoot`. A committed
+ * read runs git in the repository that actually owns the path (`gitOwnerOf`,
+ * PAN-6706), not blindly in the explorer root, so it still works when the
+ * root is a polyrepo wrapper and the file lives in a nested sub-repo.
  */
 import { constants, type Stats } from 'node:fs';
 import { lstat, open, opendir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { isFullCommitId, shortCommitId, type ExplorerEntry, type ExplorerListDirResult, type ExplorerReadFileResult } from '@overdeck/contracts';
 import { languageForPath } from '../read-workspace-file.js';
 import { explorerError, toExplorerRpcError } from './errors.js';
@@ -116,13 +119,44 @@ function classify(
 }
 
 /**
- * Reads `rel` as it exists at `rev` (`HEAD` or a full commit id). `missing`
- * governs the absent-or-non-blob case: `'empty'` answers an empty text file
- * (the HEAD behavior untracked files have always had), `'throw'` raises
- * NOT_FOUND naming the path and `rev`'s short form.
+ * The git repository that actually owns `abs`: the explorer root for a plain
+ * checkout, or a nested sub-repo when the root is a polyrepo wrapper (a
+ * project's `repos[]` entry, or a feature workspace of one). Walks up from
+ * the nearest existing ancestor directory of `abs` and asks git for its
+ * toplevel, so a committed read never runs git with its cwd in a repository
+ * that doesn't hold the commit. Falls back to the explorer root when nothing
+ * above `abs` is a git repository at all.
+ */
+async function gitOwnerOf(root: ExplorerRoot, abs: string): Promise<{ cwd: string; rel: string }> {
+  let dir = dirname(abs);
+  for (;;) {
+    try {
+      if ((await lstat(dir)).isDirectory()) break;
+    } catch {
+      // missing; keep walking up to find an existing ancestor
+    }
+    const parent = dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  const top = await runGit(dir, ['rev-parse', '--show-toplevel']);
+  if (top.code !== 0) return { cwd: root.absPath, rel: relative(root.absPath, abs) };
+  const toplevel = top.stdout.toString('utf8').trim();
+  return { cwd: toplevel, rel: relative(toplevel, abs) };
+}
+
+/**
+ * Reads `rel` (the explorer root-relative path, used only in messages) as it
+ * exists at `rev` (`HEAD` or a full commit id), running every git command in
+ * `gitCwd` against `gitRel` — the path relative to the repository that owns
+ * it (`gitOwnerOf`), which differs from `rel` in a polyrepo sub-repo.
+ * `missing` governs the absent-or-non-blob case: `'empty'` answers an empty
+ * text file (the HEAD behavior untracked files have always had), `'throw'`
+ * raises NOT_FOUND naming the path and `rev`'s short form.
  */
 async function readCommittedFile(
-  root: ExplorerRoot,
+  gitCwd: string,
+  gitRel: string,
   rel: string,
   abs: string,
   largeTextBytes: number,
@@ -130,8 +164,8 @@ async function readCommittedFile(
   missing: 'empty' | 'throw',
 ): Promise<ExplorerReadFileResult> {
   const lang = languageForPath(abs);
-  const spec = `${rev}:./${rel}`;
-  const typed = await runGit(root.absPath, ['cat-file', '-t', spec], NO_LAZY_FETCH);
+  const spec = `${rev}:./${gitRel}`;
+  const typed = await runGit(gitCwd, ['cat-file', '-t', spec], NO_LAZY_FETCH);
   const isBlob = typed.code === 0 && typed.stdout.toString('utf8').trim() === 'blob';
   if (!isBlob) {
     if (missing === 'empty') {
@@ -139,7 +173,7 @@ async function readCommittedFile(
     }
     throw explorerError('NOT_FOUND', `${JSON.stringify(rel)} doesn't exist at ${shortCommitId(rev)}`);
   }
-  const sized = await runGit(root.absPath, ['cat-file', '-s', spec], NO_LAZY_FETCH);
+  const sized = await runGit(gitCwd, ['cat-file', '-s', spec], NO_LAZY_FETCH);
   if (sized.code !== 0) {
     throw explorerError('EXPLORER_FAILED', `git cat-file -s ${spec} failed: ${sized.stderr.trim()}`);
   }
@@ -147,7 +181,7 @@ async function readCommittedFile(
   if (size > largeTextBytes) {
     return { kind: 'large-text', size, mtimeMs: 0, signature: '', lang, writable: false };
   }
-  const shown = await runGit(root.absPath, ['show', spec], { maxBytes: largeTextBytes + 1, ...NO_LAZY_FETCH });
+  const shown = await runGit(gitCwd, ['show', spec], { maxBytes: largeTextBytes + 1, ...NO_LAZY_FETCH });
   if (shown.code !== 0) {
     throw explorerError('EXPLORER_FAILED', `git show ${spec} failed: ${shown.stderr.trim()}`);
   }
@@ -165,15 +199,19 @@ export async function readFile(
 ): Promise<ExplorerReadFileResult> {
   const largeTextBytes = opts.largeTextBytes ?? DEFAULT_LARGE_TEXT_BYTES;
   const abs = await resolveInsideRoot(root, rel, { forWrite: false });
-  if (opts.ref === 'HEAD') return readCommittedFile(root, rel, abs, largeTextBytes, 'HEAD', 'empty');
+  if (opts.ref === 'HEAD') {
+    const owner = await gitOwnerOf(root, abs);
+    return readCommittedFile(owner.cwd, owner.rel, rel, abs, largeTextBytes, 'HEAD', 'empty');
+  }
   if (opts.ref !== undefined) {
     if (!isFullCommitId(opts.ref)) throw explorerError('INVALID_TARGET', `${JSON.stringify(opts.ref)} is not a full commit id`);
-    const resolved = await runGit(root.absPath, ['rev-parse', '--verify', '--quiet', `${opts.ref}^{commit}`], NO_LAZY_FETCH);
+    const owner = await gitOwnerOf(root, abs);
+    const resolved = await runGit(owner.cwd, ['rev-parse', '--verify', '--quiet', `${opts.ref}^{commit}`], NO_LAZY_FETCH);
     if (resolved.code !== 0) {
       throw explorerError('REF_NOT_FOUND', `This checkout doesn't have commit ${shortCommitId(opts.ref)}`);
     }
     const sha = resolved.stdout.toString('utf8').trim();
-    return readCommittedFile(root, rel, abs, largeTextBytes, sha, 'throw');
+    return readCommittedFile(owner.cwd, owner.rel, rel, abs, largeTextBytes, sha, 'throw');
   }
 
   let handle;
