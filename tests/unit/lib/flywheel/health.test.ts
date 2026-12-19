@@ -64,7 +64,7 @@ const logLine = (sha: string, when: string, subject: string) => [sha, when, subj
 beforeEach(() => resetFlywheelHealthMemo());
 
 describe('deriveFlywheelHealth (PAN-5283 WI-8)', () => {
-  it('mainCi takes the newest completed CI run', async () => {
+  it('mainCi takes the newest decisive completed CI run', async () => {
     const ghApi = fakeGh();
     const { health } = await deriveFlywheelHealth({ projectRoot: '/repo', deps: deps({ ghApi }) });
     expect(health.mainCi).toEqual({ conclusion: 'success', sha: VERDICT, url: 'https://github.com/o/r/actions/runs/1', at: at(13) });
