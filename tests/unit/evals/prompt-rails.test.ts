@@ -72,5 +72,10 @@ describe('prompt load-bearing rails', () => {
     it('documents require_uat_before_merge', () => {
       expect(prompt).toContain('require_uat_before_merge');
     });
+
+    it('names a failed report push in needs-you and still stops', () => {
+      expect(prompt).toContain('report not pushed: <reason>');
+      expect(prompt).toContain('whether or not the push succeeded');
+    });
   });
 });
