@@ -3168,7 +3168,7 @@ Auto-resume is intentionally suppressible:
   retried, until the freeze thaws — the warn activity line, `pan plan
   finalize`/`pan plan done`'s output, and `pan show` all say so (PAN-4210).
   See "Deacon-lite" below for the schedule and stop conditions.
-- **Health snapshot after a restart (PAN-6151, PAN-6177):** the health sampler takes
+- **Health snapshot after a restart (PAN-6151, PAN-6177, PAN-6476):** the health sampler takes
   three collections 1 s apart before the spawn gate reads `fresh`; until then
   every agent start is refused as "System health is still measuring". A
   collection never waits for issue-state, git or forge reads: specialist
@@ -3194,9 +3194,11 @@ Auto-resume is intentionally suppressible:
   that falls back logs `[system-health] <phase> phase did not finish within
   10000ms; reporting it as unknown`, and an abandoned specialist read logs
   `[system-health] specialist lifecycle read did not finish within 60000ms; …`.
-  The tmux and `ps` leaf reads get their own timeouts in
-  [#6476](https://github.com/eltmon/overdeck/issues/6476); the inotify scan
-  is bounded at 5 s and single-flight since PAN-6482.
+  Since PAN-6476 the tmux and `ps` reads under the phases are killed after
+  10 s, so a hung tmux or `ps` no longer keeps the inventory or census stuck
+  on its fallback: the next collection asks again. A wedged tmux reads as an
+  unknown work-agent count, never as 0. The inotify scan is bounded at 5 s
+  and single-flight since PAN-6482.
 - **Stack-unhealthy deferral (PAN-4399):** a 422 answer that carries a
   `stackHealth` verdict is deferred exactly like a guardrail refusal, with
   `reason: 'stack-unhealthy'` on the `handoff.deferred`/`.retried` journal

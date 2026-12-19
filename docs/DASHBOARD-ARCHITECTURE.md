@@ -4398,9 +4398,21 @@ restart. PRD: `.pan/drafts/PAN-6151.md`.
   sample, and publishes transitions without blocking the next collection.
   Signals the newest collection could not measure are `null` in the
   compatibility admission at once, whatever the hysteresis state, so the
-  spawn guardrail refuses with 503. Timeouts on the tmux and `ps` leaf reads
-  are [#6476](https://github.com/eltmon/overdeck/issues/6476); the inotify
-  scan's bound is PAN-6482 (above).
+  spawn guardrail refuses with 503. The leaf reads under those phases are
+  killed after 10 s with SIGKILL (PAN-6476): `tmux list-panes -a`
+  (`listAllPaneRecords`), every child of the managed tmux preflight
+  (`BOUNDED_TMUX_CHILD` in `src/lib/tmux-managed-server.ts`), the process-tree
+  `ps` (`readProcessTreeSnapshot`) and both reads of the inventory's tmux
+  fallback probe (`listSessions({ bounded: true })` and `list-panes`). A
+  killed read settles its single-flight, so the next collection reads fresh.
+  A `list-sessions` that times out means a wedged server, so the preflight
+  gives up instead of founding a second one, and the first tmux command runs
+  10 s after it started. A killed probe read rejects the inventory, which
+  PAN-6177 treats as unanswered, never as zero agents. Under a tmux policy
+  that rejection comes at about 20 s (the adapter's read, then the probe's),
+  or about 30 s on the first tmux call after a restart, which also waits for
+  the preflight. The runtime census's own `ps` is killed with SIGKILL at 10 s
+  too. The inotify scan's bound is PAN-6482 (above).
 - **Metrics stuck set is single-flight.** `getStuckIssueIdsCached`
   (`routes/metrics.ts`) shares one in-flight computation across concurrent
   requests and dates its 5 s cache from when the reads settle.
