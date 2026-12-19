@@ -162,14 +162,29 @@ per request — a stdio server serves one caller for its whole life.
   and contract-gate diffs, per root), `commitPendingIssueArtifacts`/`recordTestWaiver` (`gitEnvForWorkspaceDir`)
   and `openOrUpdatePullRequests` (git, and `gh`/`glab` through `CreateReviewArtifactInput.env`). No git runs at
   a polyrepo workspace's wrapper: the sandbox write-denies `<workspace>/.git` only when it existed at launch
-  (`findRepoRoots`, `policy-input.ts`), and a wrapper gets its `git init` only at planning completion, so the
-  agent may have created that `.git`. A wrapper plan home is left uncommitted (`pan done` neither rebases nor
-  pushes the wrapper), and any other plan home inside the workspace that is no root is refused. Residual: the review, merge and verification routes still run git in
-  workspace repositories ([#6735](https://github.com/eltmon/overdeck/issues/6735)), and host git that writes a
+  (`findRepoRoots`, `policy-input.ts`), and a workspace created before PAN-6735 got its wrapper `git init` only
+  at planning completion, so the agent may have created that `.git`. A wrapper plan home is left uncommitted
+  (`pan done` neither rebases nor pushes the wrapper), and any other plan home inside the workspace that is no
+  root is refused. Residual: host git that writes a
   repository's `config` while an isolated agent runs (workspace setup, `git branch -D`, `push -u`, Deft) can still
   detach the sandbox's read-only mount of it ([#6734](https://github.com/eltmon/overdeck/issues/6734)). A
   nested repository the agent commits as a gitlink still runs its own config: git enters it with its own `.git`
   during `git status` and `git add -A` ([#6747](https://github.com/eltmon/overdeck/issues/6747)).
+- **Merge door, approve route, server rebase and merge train (PAN-6735).** The polyrepo merge door resolves each
+  member's `workspaceRootGitEnv` before it runs any git in that member, refuses the merge when one cannot be
+  resolved, and runs the member's git (with `DOOR_GIT_ENV` on top) and its `gh`/`glab` readiness, merge and
+  cleanup calls with it (`MergeReviewArtifactInput.env`, `PolyrepoMember.env`, `GitLabMrTarget.env`). The
+  monorepo path resolves the workspace's environment once (`workspaceGitEnvFor`) and passes it to the PR lookup
+  (`ensurePRExists`), the start checks, `isBranchAlreadyRebased`, `rebaseWithAgentFallback`, the `.planning/`
+  strip, and the forge merge and comments. `rebaseFeatureBranch` takes `gitEnvFor`: it resolves the workspace's
+  environment before the Deft lift, and the approved-head rebase's temporary worktree gets its own git dir from
+  the registered checkout (the workspace's `GIT_DIR` would make the rebase act on the agent's worktree). The
+  approve route and the merge train (`TrainIo.gitEnvFor`) resolve it the same way, so a polyrepo wrapper, which
+  is no worktree of the registered checkout, is refused there. The forge-merge route runs `gh`/`glab` in the
+  registered checkout. A polyrepo wrapper is git-initialised when the workspace is created
+  (`initPolyrepoWorkspaceGitAsync`), before any launch, so the sandbox write-denies its whole git dir. Residual:
+  the verification runner and the start gate still run git in workspace repositories
+  ([#6772](https://github.com/eltmon/overdeck/issues/6772)).
 - **Token fence.** `isolatedAgentFence` (`src/dashboard/server/isolated-agent-fence.ts`) runs beside
   `linkActorFence` in the remote request gate and the `/ws/terminal` upgrade. While isolation is on, an
   isolated-role token (or an agent token with no role) is refused on `/ws/terminal` and `/ws/forward`, on

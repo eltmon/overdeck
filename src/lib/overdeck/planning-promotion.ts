@@ -244,9 +244,10 @@ export function completePlanningWorkspaceGitAddCommands(gitRoot: string): string
  * and/or `.overdeck/`): git-init'ing those leaves a staged `.git` that makes
  * `pan workspace create` refuse with "Workspace already exists" — and the
  * canonical spec was already committed on the state branch by the time this
- * runs. The `git init` stays for every other shape: PAN-2386 polyrepo
- * scaffolds are not git repos until this commit lands (see the comment on
- * completePlanningWorkspaceGitAddCommands).
+ * runs. The `git init` stays for every other shape: a PAN-2386 polyrepo
+ * scaffold created before PAN-6735 is not a git repo until this commit lands
+ * (see the comment on completePlanningWorkspaceGitAddCommands); workspace
+ * creation now initialises the wrapper before any launch.
  *
  * PAN-1728: with `specPath`, the commit holding the spec carries
  * `Plan-Finalized: <sha256>` — the reference the plan-integrity gate reads.
