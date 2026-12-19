@@ -450,6 +450,8 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/projects/:projectKey/feedback/proposals/:proposalId/split",
   "/api/projects/:projectKey/feedback/sources/:sourceId/preview",
   "/api/projects/:projectKey/feedback/sources/:sourceId/purge",
+  "/api/projects/:projectKey/maps",
+  "/api/projects/:projectKey/maps/:mapName",
   "/api/projects/feedback-enabled",
   "/api/pull-requests",
   "/api/pull-requests/conversations",
