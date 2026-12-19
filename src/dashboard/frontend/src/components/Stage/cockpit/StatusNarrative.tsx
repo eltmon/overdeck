@@ -81,13 +81,13 @@ export function deriveNarrative(args: {
     next = 'The crew fixes the checks before anything ships.'
   } else if (issue?.state === 'in-review' && issue.prOutsidePipeline) {
     // PAN-6824: the PR is open, but no pipeline workspace ever picked it up.
-    headline = issue.prOutsidePipeline.conversation
-      ? 'A conversation still has this work open'
+    headline = issue.prOutsidePipeline.workingConversation
+      ? 'A conversation is still working on this'
       : 'The pull request is open, but review never started'
-    next = issue.prOutsidePipeline.conversation
+    next = issue.prOutsidePipeline.workingConversation
       ? 'Review starts after the conversation finishes and requests it.'
       : 'Waiting on you: request a review to start it.'
-    needsYou = !issue.prOutsidePipeline.conversation
+    needsYou = !issue.prOutsidePipeline.workingConversation
   } else if (issue?.state === 'in-review') {
     headline = 'The reviewer is checking the finished work'
     next = 'If it passes, it lines up to ship.'

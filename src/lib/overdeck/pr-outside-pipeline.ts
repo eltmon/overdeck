@@ -15,6 +15,7 @@
  * derived-state loader and the adoption core can both import it.
  */
 import { existsSync } from 'node:fs';
+import { stat } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 
 import type { DerivedPrOutsidePipeline } from '@overdeck/contracts';
@@ -23,14 +24,23 @@ import { lastPipelineEntry } from '../cloister/pipeline-journal.js';
 import { loadWorkspaceMetadata } from '../remote/workspace-metadata.js';
 import { getWorkspaceForIssue } from '../workspaces/resolver.js';
 
+/** A live conversation whose transcript is this old is idle: the operator must look. */
+const CONVERSATION_IDLE_MS = 30 * 60_000;
+
+/** A live conversation in the worktree that holds the branch (PAN-6824). */
+export interface WorktreeConversation {
+  readonly name: string;
+  readonly working: boolean;
+}
+
 /** Test seam for `pipelineWorkspacePath`. */
 export interface PipelineWorkspaceDeps {
   /** The registry row path for an issue, or null. Default: `getWorkspaceForIssue(ID)?.path`. */
   readonly registryPath?: (issueId: string) => string | null;
   /** Non-null when the issue's workspace is remote. Default: `loadWorkspaceMetadata(ID)` with `location: 'remote'`. */
   readonly remoteMetadata?: (issueId: string) => { vmName?: string } | null;
-  /** The live conversation working in a worktree, or null. Default: `liveWorktreeConversation`. */
-  readonly liveConversation?: (issueId: string, worktreePath: string) => Promise<string | null>;
+  /** The live conversation in a worktree, or null. Default: `liveWorktreeConversation`. */
+  readonly liveConversation?: (issueId: string, worktreePath: string) => Promise<WorktreeConversation | null>;
 }
 
 /** The canonical pipeline branch for an issue. */
@@ -68,17 +78,18 @@ export function prOutsidePipelineFix(input: {
   prNumber: number;
   projectPath: string;
   worktreePath?: string;
-  conversation?: string;
+  conversation?: WorktreeConversation;
 }): string {
   const id = input.issueId.toUpperCase();
   const branch = pipelineBranchFor(input.issueId);
-  if (input.worktreePath && input.conversation) {
-    // PAN-6824: detaching the worktree under a live session strands its next commits.
-    return `Conversation ${input.conversation} still has PR #${input.prNumber} (${branch}) open in ${input.worktreePath}, so nothing has verified or reviewed it. Do not detach that worktree while the conversation is working. When its work is finished, ask it to push its commits, run \`git switch --detach\` there, then \`pan review request ${id}\`.`;
+  if (input.worktreePath && input.conversation?.working) {
+    // PAN-6824: detaching the worktree under a working session strands its next commits.
+    return `Conversation ${input.conversation.name} is still working on PR #${input.prNumber} (${branch}) in ${input.worktreePath}, so nothing has verified or reviewed it yet. Let it finish, and do not detach that worktree. When it is done, it must push its commits, run \`git switch --detach\` there, then \`pan review request ${id}\`.`;
   }
   if (input.worktreePath) {
+    const idle = input.conversation ? `Conversation ${input.conversation.name} is open there but idle: check that it has finished. ` : '';
     // PAN-4785: detaching releases the branch and keeps the worktree and its files.
-    return `PR #${input.prNumber} (${branch}) is checked out in ${input.worktreePath}, so Overdeck cannot create the pipeline workspace and nothing has verified or reviewed it. Push any unpushed commits on ${branch}, run \`git -C ${input.worktreePath} switch --detach\` (the branch and the worktree stay), then \`pan review request ${id}\`.`;
+    return `PR #${input.prNumber} (${branch}) is checked out in ${input.worktreePath}, so Overdeck cannot create the pipeline workspace and nothing has verified or reviewed it. ${idle}Push any unpushed commits on ${branch}, run \`git -C ${input.worktreePath} switch --detach\` (the branch and the worktree stay), then \`pan review request ${id}\`.`;
   }
   return `PR #${input.prNumber} (${branch}) was opened outside a pipeline workspace and nothing has verified or reviewed it. Run \`pan review request ${id}\` to adopt the branch into a workspace and start verification.`;
 }
@@ -119,14 +130,20 @@ export function pipelineWorkspacePath(
 }
 
 /**
- * PAN-6824: the newest live conversation linked to the issue that runs in
- * `worktreePath`, or null. A failed read answers null, so the caller keeps the
- * plain fix. Lazy imports keep this module light (see the header).
+ * PAN-6824: the live conversation linked to the issue that runs in
+ * `worktreePath`: a working one, else the newest idle one, else null. An open
+ * session is not proof of work, so `working` needs the terminal backend's
+ * `working` state or a recent transcript write. Both are readable from a CLI
+ * process (`pan show`), unlike `idleAgeMs`, whose mirror lives in the dashboard.
+ * A failed read answers null, so the caller keeps the plain fix. Lazy imports
+ * keep this module light (see the header).
  */
-async function liveWorktreeConversation(issueId: string, worktreePath: string): Promise<string | null> {
+async function liveWorktreeConversation(issueId: string, worktreePath: string): Promise<WorktreeConversation | null> {
+  let idle: WorktreeConversation | null = null;
   try {
-    const [{ listIssueConversations }, { isAlive }] = await Promise.all([
+    const [{ listIssueConversations }, { resolveJsonlPath }, { isAlive }] = await Promise.all([
       import('./conversations.js'),
+      import('../agents/transcript-resolver.js'),
       import('../agents/liveness.js'),
     ]);
     const root = resolve(worktreePath);
@@ -136,12 +153,19 @@ async function liveWorktreeConversation(issueId: string, worktreePath: string): 
       // A conversation has no agent state, so the probe takes its harness from the row (PAN-3879).
       const harness = conversation.harness ?? 'claude-code';
       const session = conversation.tmuxSession || `conv-${conversation.name}`;
-      if ((await isAlive(session, { readHarness: () => harness })).alive) return conversation.name;
+      const verdict = await isAlive(session, { readHarness: () => harness });
+      if (!verdict.alive) continue;
+      const transcript = await resolveJsonlPath(session, conversation.cwd);
+      const writtenAt = transcript ? await stat(transcript).then((file) => file.mtimeMs, () => 0) : 0;
+      if (verdict.backendState === 'working' || Date.now() - writtenAt < CONVERSATION_IDLE_MS) {
+        return { name: conversation.name, working: true };
+      }
+      idle ??= { name: conversation.name, working: false };
     }
   } catch (err) {
     console.warn(`[pr-outside-pipeline] Could not check conversations for ${issueId}: ${err instanceof Error ? err.message : String(err)}`);
   }
-  return null;
+  return idle;
 }
 
 /**
@@ -173,8 +197,14 @@ export async function readPrOutsidePipeline(input: {
     const conversation = worktreePath
       ? await (input.deps?.liveConversation ?? liveWorktreeConversation)(issueId, worktreePath)
       : null;
-    const where = { ...(worktreePath ? { worktreePath } : {}), ...(conversation ? { conversation } : {}) };
-    return { prNumber, fix: prOutsidePipelineFix({ issueId, prNumber, projectPath, ...where }), ...where };
+    return {
+      prNumber,
+      fix: prOutsidePipelineFix({
+        issueId, prNumber, projectPath, ...(worktreePath ? { worktreePath } : {}), ...(conversation ? { conversation } : {}),
+      }),
+      ...(worktreePath ? { worktreePath } : {}),
+      ...(conversation?.working ? { workingConversation: conversation.name } : {}),
+    };
   } catch {
     return { prNumber, fix: prOutsidePipelineFix({ issueId, prNumber, projectPath }) };
   }

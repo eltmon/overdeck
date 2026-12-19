@@ -129,9 +129,9 @@ describe('deriveNarrative for a PR the pipeline never picked up (PAN-6824)', () 
     workRunning: false,
   })
 
-  it('names the conversation that still has the work open', () => {
-    const model = narrative({ prNumber: 7, fix: 'x', worktreePath: '/hoff', conversation: '20261219-6193' })
-    expect(model.headline).toBe('A conversation still has this work open')
+  it('says a conversation is still working on it', () => {
+    const model = narrative({ prNumber: 7, fix: 'x', worktreePath: '/hoff', workingConversation: '20261219-6193' })
+    expect(model.headline).toBe('A conversation is still working on this')
     expect(model.needsYou).toBe(false)
   })
 

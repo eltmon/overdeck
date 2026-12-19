@@ -24,8 +24,8 @@ export function noAgentPrNotice(derived: DerivedIssueState | undefined, issueId:
   }
   if (derived.prOutsidePipeline) {
     return {
-      heading: derived.prOutsidePipeline.conversation
-        ? `PR #${n} is open, and a conversation is still using its branch`
+      heading: derived.prOutsidePipeline.workingConversation
+        ? `PR #${n} is open, and a conversation is still working on it`
         : `PR #${n} is open, but the pipeline never picked it up`,
       body: derived.prOutsidePipeline.fix,
       prUrl: pr.url,

@@ -91,6 +91,15 @@ describe('resolveFeatureStateBadge', () => {
     });
   });
 
+  it('shows In a conversation while a conversation works on the outside PR (PAN-6824)', () => {
+    expect(resolveFeatureStateBadge({ restState: 'in-review', prOutsidePipeline: { prNumber: 7, fix: 'wait', workingConversation: '20261219-6193' } })).toEqual({
+      key: 'pr-in-conversation',
+      label: 'In a conversation',
+      tone: 'machine',
+      title: 'wait',
+    });
+  });
+
   // PAN-4399: a work-start read overrides the plain state badge, since the
   // operator needs to know the auto-start itself is the story, not "Working".
   it('shows Work agent not started for a not-started workStart', () => {
