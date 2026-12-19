@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6720",
   "created": "2026-12-19T00:42:48.343Z",
-  "updated": "2026-12-19T01:54:09.790Z",
+  "updated": "2026-12-19T01:54:15.696Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -96,6 +96,11 @@
     "wi4-full-query-refresh.ac3": {
       "status": "completed",
       "doneAt": "2026-12-19T01:54:09.790Z"
+    },
+    "wi5-commanddeck-reconnect-hook": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6720",
+      "claimedAt": "2026-12-19T01:54:15.696Z"
     }
   }
 }
