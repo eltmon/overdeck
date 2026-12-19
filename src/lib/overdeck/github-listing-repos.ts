@@ -22,8 +22,11 @@ const execFileAsync = promisify(execFile);
 /** How long a checkout's origin repository is trusted. */
 const ORIGIN_REPO_TTL_MS = 10 * 60_000;
 
-/** `git remote get-url` exits 2 when the named remote does not exist. */
-const NO_SUCH_REMOTE_EXIT_CODE = 2;
+/** `git remote get-url` exits 2 when the named remote does not exist; before git 2.30 it exited 128. */
+function isNoSuchRemote(error: unknown): boolean {
+  const { code, stderr } = (error ?? {}) as { code?: unknown; stderr?: unknown };
+  return code === 2 || (typeof stderr === 'string' && stderr.includes('No such remote'));
+}
 
 const cachedOriginRepo = createSettledTtlPromiseCache<string, string | null>(ORIGIN_REPO_TTL_MS);
 
@@ -38,7 +41,7 @@ function readOriginRepo(checkout: string): Promise<string | null> {
       const { stdout } = await execFileAsync('git', ['remote', 'get-url', 'origin'], { cwd: checkout, timeout: 5_000 });
       return githubRepoFromRemoteUrl(stdout);
     } catch (error) {
-      if ((error as { code?: unknown } | null)?.code === NO_SUCH_REMOTE_EXIT_CODE) return null;
+      if (isNoSuchRemote(error)) return null;
       throw error;
     }
   });

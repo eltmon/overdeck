@@ -80,17 +80,20 @@ describe('PR listing repository (PAN-6813)', () => {
     expect(repoArgs()).toEqual(['eltmon/krux']);
   });
 
-  it('leaves the choice to gh for a checkout with no origin or a non-GitHub origin', async () => {
-    origin = Object.assign(new Error("error: No such remote 'origin'"), { code: 2 });
-    await readOpenRepoPullRequests(checkout);
-    origin = 'git@git.example.com:team/app.git';
-    await readOpenRepoPullRequests(`${checkout}-ghe`);
+  it.each([
+    ['no origin', Object.assign(new Error('Command failed'), { code: 2, stderr: "error: No such remote 'origin'\n" })],
+    ['no origin on git before 2.30', Object.assign(new Error('Command failed'), { code: 128, stderr: "fatal: No such remote 'origin'\n" })],
+    ['a non-GitHub origin', 'git@git.example.com:team/app.git'],
+  ])('leaves the choice to gh for a checkout with %s', async (_name, answer) => {
+    origin = answer;
 
-    expect(repoArgs()).toEqual([undefined, undefined]);
+    await readOpenRepoPullRequests(checkout);
+
+    expect(repoArgs()).toEqual([undefined]);
   });
 
   it('fails the read, instead of listing whatever gh picks, when the origin cannot be read', async () => {
-    origin = Object.assign(new Error('fatal: timed out'), { code: 128 });
+    origin = Object.assign(new Error('Command failed'), { code: 128, stderr: 'fatal: not a git repository\n' });
 
     await expect(readOpenRepoPullRequests(checkout)).resolves.toBeNull();
 
