@@ -1695,6 +1695,17 @@ and tells a dead dashboard from a starved one.
   watchdog logs the dashboard as starved and waits until the timeout streak
   has lasted `OVERDECK_SUPERVISOR_STARVED_MAX_MS` (15 min). A pressure reading
   that fails counts as not saturated.
+- **Timeout restarts back off (PAN-3522).** The first successor after a
+  timeout restart gets the 5 min grace. Each further timeout restart without
+  sustained health doubles it (10, 20, 40 min) up to
+  `OVERDECK_SUPERVISOR_BACKOFF_CAP_MS` (60 min), and the watchdog logs a
+  `NEEDS YOU` line when a restart reaches the cap. Without this, a successor
+  that never answered was restarted every grace window forever: the restart
+  cap (`maxRestarts` within `windowMs`) never trips, because `windowMs` is as
+  long as the grace. Only 5 min of uninterrupted healthy answers reset the
+  backoff, because a fresh server can answer once before its boot work starts.
+  The backoff holds only timeouts: a refused or non-OK probe still restarts
+  as described above.
 - **A spawned restart resets the failure streak**, also when `pan restart`
   then fails its own health wait, because that path leaves the new server
   running. A spawn that never started a child keeps the streak and the grace
