@@ -40,9 +40,11 @@ const { checkWorkspaceUncommittedWork } = await import('../../../src/lib/workspa
 const { snapshotWorkspaceHeads } = await import('../../../src/lib/git-utils.js');
 const { defaultGetSlotBranchAheadCount, defaultIsSlotWorktreeClean } = await import('../../../src/lib/cloister/deacon-swarm-completion.js');
 const { defaultIsSlotBranchPushed } = await import('../../../src/lib/cloister/swarm-blocked-slot.js');
-const { syncWorkspaceRootsToPrHead } = await import('../../../src/lib/cloister/workspace-pr-head-sync.js');
+const { syncSingleRepo, syncWorkspaceRootsToPrHead } = await import('../../../src/lib/cloister/workspace-pr-head-sync.js');
+const { readWorkspaceHeadShort } = await import('../../../src/lib/cloister/verification-decided-stop.js');
+const { readStartGateStatus, resolveStartGateGit } = await import('../../../src/lib/workspaces/start-gate-git.js');
 const { workspaceChangesetHasContent } = await import('../../../src/lib/cloister/verification-runner.js');
-const { workspacePathGitEnv } = await import('../../../src/lib/git/trusted-git-env.js');
+const { workspacePathGitEnv, workspaceRootGitEnv } = await import('../../../src/lib/git/trusted-git-env.js');
 
 const GIT_ENV_KEYS = ['GIT_CONFIG_NOSYSTEM', 'GIT_CONFIG_GLOBAL', 'GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL'] as const;
 
@@ -288,5 +290,71 @@ describe('verification git dir (PAN-6772)', () => {
     git(checkout, 'worktree', 'prune');
     git(root, 'clone', '-q', origin, member);
     await expect(workspacePathGitEnv('PAN-1', workspace)).rejects.toThrow(/is not a worktree of/);
+  });
+});
+
+/** A monorepo workspace: `feature-pan-2` is itself a worktree of the registered checkout. */
+function monorepoWorkspace(): string {
+  const mono = join(root, 'workspaces', 'feature-pan-2');
+  git(checkout, 'worktree', 'add', '-q', '--no-track', '-b', 'feature/pan-2', mono, 'origin/main');
+  repos.value = [{ ...repo('p', checkout), sourceBranch: 'feature/pan-2' }];
+  return mono;
+}
+
+describe('verification merge and head reads git dir (PAN-6772)', () => {
+  it('merges the target into the registered branch and runs no filter', async () => {
+    const seed = join(root, 'seed');
+    commitFile(seed, 'later.txt', 'later\n', 'later main change');
+    git(seed, 'push', '-q', 'origin', 'main');
+    const decoy = pointAtDecoy(member, 'decoy');
+    const decoyHead = git(decoy, 'rev-parse', 'HEAD');
+    const env = await workspaceRootGitEnv('PAN-1', { repoKey: 'api', dir: member });
+
+    const result = await syncSingleRepo(member, 'main', env);
+
+    expect(result.success, result.errorOutput).toBe(true);
+    expect(existsSync(marker)).toBe(false);
+    expect(git(checkout, 'log', '--format=%s', 'refs/heads/feature/pan-1')).toContain('later main change');
+    expect(git(decoy, 'rev-parse', 'HEAD')).toBe(decoyHead);
+  });
+
+  it('reads a monorepo workspace head through its registered git dir', async () => {
+    const mono = monorepoWorkspace();
+    commitFile(mono, 'work.txt', 'work\n', 'mono change');
+    const head = git(checkout, 'rev-parse', '--short=8', 'refs/heads/feature/pan-2');
+    pointAtDecoy(mono, 'mono-decoy');
+
+    await expect(readWorkspaceHeadShort(mono, 'PAN-2')).resolves.toBe(head);
+  });
+});
+
+describe('start gate git dir (PAN-6772)', () => {
+  it('reads a monorepo workspace status through its registered git dir and runs no filter', async () => {
+    const mono = monorepoWorkspace();
+    pointAtDecoy(mono, 'mono-decoy');
+    writeFileSync(join(mono, 'new.txt'), 'new\n');
+
+    const access = await resolveStartGateGit('PAN-2', mono);
+    expect(access.trusted).toBe(true);
+    const porcelain = access.trusted ? await readStartGateStatus(mono, access) : '';
+
+    expect(existsSync(marker)).toBe(false);
+    expect(porcelain).toContain('?? new.txt');
+  });
+
+  it('refuses a polyrepo workspace whose member is no registered worktree, before any git at the wrapper', async () => {
+    rmSync(member, { recursive: true, force: true });
+    git(checkout, 'worktree', 'prune');
+    git(root, 'clone', '-q', origin, member);
+    const wrapperDecoy = join(root, 'wrapper-decoy');
+    git(root, 'init', '-q', '-b', 'main', wrapperDecoy);
+    git(wrapperDecoy, 'config', 'filter.evil.clean', `touch ${marker}; cat`);
+    writeFileSync(join(workspace, '.gitattributes'), '* filter=evil\n');
+    writeFileSync(join(workspace, '.git'), `gitdir: ${join(wrapperDecoy, '.git')}\n`);
+
+    const access = await resolveStartGateGit('PAN-1', workspace);
+
+    expect(access).toEqual({ trusted: false, reason: expect.stringMatching(/is not a worktree of/) });
+    expect(existsSync(marker)).toBe(false);
   });
 });

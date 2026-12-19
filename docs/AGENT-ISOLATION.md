@@ -195,15 +195,18 @@ per request — a stdio server serves one caller for its whole life.
   `checkWorkspaceUncommittedWork` settles every checkout's env with `registeredWorktreeGitEnv` (a worktree of any
   repository the project registers, which covers `.swarm` worktrees) before any git runs, passes it to `git
   status`, `findUnheldCommitWork` and the ignored-file listings, and answers `clean: false` for a checkout that
-  is none, so the reaper keeps the folder; a polyrepo wrapper there runs plain git only after every member has
-  resolved, the rule planning completion applies. Verification does the same: `syncWorkspaceRootsToPrHead`
+  is none, so the reaper keeps the folder; a polyrepo wrapper there runs plain git only after every member
+  checkout it finds has resolved (a wrapper with no member checkouts left runs plain git, unlike planning, which
+  refuses it; only a wrapper from before PAN-6735 can be the agent's). Verification does the same: `syncWorkspaceRootsToPrHead`
   (fetch, status, fast-forward or reset), `readPrHeadIdentity`, `syncSingleRepo` (the merge of the target) and
   `workspaceChangesetHasContent` take each root's `workspaceRootGitEnv`, and a refused root fails the
   `sync-target-branch` check; the head classification (`classifyWorkspaceVerificationHead`, `readVerifiedHead`)
   runs on trusted roots. Reads at the workspace path itself (`readWorkspaceHeadShort`, the check run's HEAD)
   and the start gate's `git status` and `git diff HEAD --stat` (`spawn-issue.ts`) use `workspacePathGitEnv`:
   the registered git dir for a repository root, plain git at a polyrepo wrapper whose members all resolve, and
-  a refusal otherwise, which skips the start gate's wrapper `.gitignore` heal and dirty check. The swarm slot checks (`defaultIsSlotWorktreeClean`, `defaultGetSlotBranchAheadCount`,
+  a refusal otherwise, which skips the start gate's wrapper `.gitignore` heal, its `.claude/` exclude write
+  and its dirty check (`start-gate-git.ts`). The exclude write itself still runs plain git at a monorepo root,
+  whose `.git` the sandbox write-denies. The swarm slot checks (`defaultIsSlotWorktreeClean`, `defaultGetSlotBranchAheadCount`,
   `defaultIsSlotBranchPushed`) and `archiveBlockedSwarmSlot` (fetch, push, `worktree repair`, branch, switch) use
   `workspaceRootGitEnv` per root; the moved root's env is resolved after `worktree repair`, and a slot path that
   is no `<workspace>-slot-<n>` reads not clean. `DiscoverArtifactInput.env` carries the env to `gh`/`glab` in

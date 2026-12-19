@@ -34,7 +34,7 @@ import { emitActivityEntry } from '../../../../lib/activity-logger.js';
 import { extractPrefix, parseIssueId } from '../../../../lib/issue-id.js';
 import { workspaceNeedsSetup } from '../../../../lib/workspace-manager/setup-marker.js';
 import { healPolyrepoWorkspaceGitignoreAsync } from '../../../../lib/workspace-manager/polyrepo-gitignore.js';
-import { workspacePathGitEnv } from '../../../../lib/git/trusted-git-env.js';
+import { readStartGateDiffStat, readStartGateStatus, resolveStartGateGit } from '../../../../lib/workspaces/start-gate-git.js';
 import { ensureWorkspaceSyncExclude } from '../../../../lib/workspace-manager/sync-exclude.js';
 import { PAN_CONTINUE_FILENAME, PAN_DIRNAME } from '../../../../lib/pan-dir/types.js';
 import { loadWorkspaceMetadata as loadWorkspaceMetadataFn } from '../../../../lib/remote/workspace-metadata.js';
@@ -708,20 +708,16 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
     }).pipe(Effect.catch(() => Effect.void));
 
     // PAN-6772: host git at the workspace runs only where Overdeck trusts the git dir
-    // (`workspacePathGitEnv`): the registered one for a repository root, plain git at a
-    // polyrepo wrapper whose members all resolve. A refusal skips the heal and the
-    // status gate below, so no git runs through a `.git` the agent may have made.
+    // (`resolveStartGateGit`): the registered one for a repository root, plain git at a
+    // polyrepo wrapper whose members all resolve. A refusal skips the heal, the exclude
+    // write and the status gate below, so no git runs through a `.git` the agent may have made.
     const workspaceGit = existsSync(workspacePath)
-      ? yield* Effect.promise(() => workspacePathGitEnv(issueId, workspacePath).then(
-        (env) => ({ trusted: true as const, env }),
-        (err: unknown) => ({ trusted: false as const, reason: err instanceof Error ? err.message : String(err) }),
-      ))
+      ? yield* Effect.promise(() => resolveStartGateGit(issueId, workspacePath))
       : null;
     if (workspaceGit && !workspaceGit.trusted) {
       console.warn(`[start-agent] Skipping the workspace git checks for ${issueId}: ${workspaceGit.reason}`);
       yield* Effect.promise(() => appendAgentLifecycleLog(agentSessionName, 'agent.workspace_git_refused', { issueId, workspacePath, reason: workspaceGit.reason }));
     }
-    const workspaceGitEnv = workspaceGit?.trusted && workspaceGit.env ? { env: workspaceGit.env } : {};
 
     // PAN-5199: heal a polyrepo wrapper created before its .gitignore carried
     // Overdeck's sync output, so the gate below reads the healed tree.
@@ -731,7 +727,7 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
       if (heal.added.length > 0 || heal.warning) {
         yield* Effect.promise(() => appendAgentLifecycleLog(agentSessionName, 'agent.polyrepo_gitignore_heal', { issueId, workspacePath, ...heal }));
       }
-    } else if (!polyrepoWorkspace && existsSync(workspacePath)) {
+    } else if (!polyrepoWorkspace && workspaceGit?.trusted) {
       // PAN-5395: hide single-repo .claude/ sync output (worktree exclude) so workspaces made before the fix start.
       const syncExclude = yield* Effect.promise(() => ensureWorkspaceSyncExclude(workspacePath));
       if (syncExclude.status === 'written' || syncExclude.warning) {
@@ -750,17 +746,10 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
     // PAN-4683: uncommitted changes never reach a remote VM, so the check stays when the local workspace exists.
     if (!acknowledgeDirtyWorkspace && (!remoteRequested || existsSync(workspacePath)) && workspaceGit?.trusted !== false) {
       try {
-        const { stdout: statusOut } = yield* Effect.promise(() => execAsync('git status --porcelain --untracked-files=all', {
-          cwd: workspacePath,
-          encoding: 'utf-8',
-          ...workspaceGitEnv,
-        }));
+        const gateGit = workspaceGit?.trusted ? workspaceGit : { trusted: true as const };
+        const statusOut = yield* Effect.promise(() => readStartGateStatus(workspacePath, gateGit));
         if (statusOut.trim() && !isOnlyOverdeckRuntimeWorkspaceChanges(statusOut, { polyrepoWrapper: Boolean(polyrepoWorkspace) })) {
-          const { stdout: diffOut } = yield* Effect.promise(() => execAsync('git diff HEAD --stat', {
-            cwd: workspacePath,
-            encoding: 'utf-8',
-            ...workspaceGitEnv,
-          }).catch(() => ({ stdout: '' })));
+          const diffOut = yield* Effect.promise(() => readStartGateDiffStat(workspacePath, gateGit));
           yield* Effect.promise(() => appendAgentLifecycleLog(agentSessionName, 'agent.start_refused_dirty_workspace', {
             issueId,
             workspacePath,
