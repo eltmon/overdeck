@@ -128,6 +128,7 @@
               "features/cloister",
               "features/safe-shutdown",
               "features/open-in-overdeck",
+              "features/branch-review",
               "features/desktop-app",
               "features/keyboard-shortcuts"
             ]
