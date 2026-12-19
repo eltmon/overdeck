@@ -115,7 +115,10 @@ describe('pan done refuses a cleanly paused rebase (PAN-6007)', () => {
     const published = git(origin, 'rev-parse', 'refs/heads/feature/pan-1');
     git(clone, 'fetch', '-q', 'origin', 'main');
     // Stop on the target commit, before any feature commit is replayed: the tree is clean.
-    git(clone, '-c', "sequence.editor=sed -i.bak '1i break'", 'rebase', '-i', 'origin/main');
+    // The variable, not `sequence.editor`: agent shells set GIT_SEQUENCE_EDITOR=false, which beats config.
+    execFileSync('git', ['rebase', '-i', 'origin/main'], {
+      cwd: clone, stdio: 'pipe', env: { ...process.env, GIT_SEQUENCE_EDITOR: "sed -i.bak '1i break'" },
+    });
     expect(git(clone, 'status', '--porcelain')).toBe('');
     expect(git(clone, 'rev-parse', 'HEAD')).toBe(git(clone, 'rev-parse', 'origin/main'));
 
