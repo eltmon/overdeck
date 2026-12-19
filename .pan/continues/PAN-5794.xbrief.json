@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-5794",
+  "created": "2026-12-19T11:59:24.458Z",
+  "updated": "2026-12-19T11:59:24.458Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "answers-per-pr": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5794",
+      "claimedAt": "2026-12-19T11:59:24.458Z"
+    }
+  }
+}
