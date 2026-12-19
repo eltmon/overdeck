@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6708",
   "created": "2026-12-19T05:16:20.334Z",
-  "updated": "2026-12-19T06:07:36.258Z",
+  "updated": "2026-12-19T06:12:53.192Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -162,6 +162,11 @@
     "scope-contracts.ac5": {
       "status": "completed",
       "doneAt": "2026-12-19T06:07:36.258Z"
+    },
+    "worker-scope": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6708",
+      "claimedAt": "2026-12-19T06:12:53.192Z"
     }
   }
 }
