@@ -9,9 +9,10 @@
  *      webhooks instead.
  *   2. The same read-only call is refused within 30 s of the last one, from the
  *      same directory (`gh pr view` with no argument names a different PR in
- *      another checkout). Writes, log reads and anything whose effect cannot be
- *      told from its arguments (`-F query=@file`, `--input`) are never limited,
- *      and neither is a call `runGh` made (`OVERDECK_GH_METERED=1`).
+ *      another checkout). Writes, log reads (an agent greps the same log more
+ *      than once) and anything whose effect cannot be told from its arguments
+ *      (`-F query=@file`, `--input`) are never limited, and neither is a call
+ *      `runGh` made (`OVERDECK_GH_METERED=1`).
  *
  * The limit fails open: when the stamp cannot be read, computed or written, the
  * call runs. Stamps live in the guard directory. A sandboxed agent (PAN-5754)
@@ -110,6 +111,7 @@ const GH_IS_READ_SH = [
   '        esac',
   '      done',
   '      [ "$_ogr_query" = 1 ] ;;',
+  '    "api "*/logs|"api "*/logs[?]*) return 1 ;;',
   '    "api "?*) [ "$(_overdeck_gh_api_method "$@")" = GET ] ;;',
   '    *) return 1 ;;',
   '  esac',

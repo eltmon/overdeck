@@ -330,6 +330,7 @@ describe('polling limits (PAN-6698 Phase 3)', () => {
     [['run', 'rerun', '123']],
     [['run', 'view', '123', '--log']],
     [['run', 'view', '123', '--log-failed']],
+    [['api', 'repos/o/r/actions/jobs/123/logs']],
     [['api', '-X', 'POST', 'repos/o/r/issues/5/comments', '-f', 'body=hi']],
     [['api', 'repos/o/r/issues/5/comments', '-f', 'body=hi']],
     [['api', '--method=PATCH', 'repos/o/r/issues/5']],

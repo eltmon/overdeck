@@ -962,6 +962,7 @@ describe('generateLauncherScript', () => {
               esac
             done
             [ "\\$_ogr_query" = 1 ] ;;
+          "api "*/logs|"api "*/logs[?]*) return 1 ;;
           "api "?*) [ "\\$(_overdeck_gh_api_method "\\$@")" = GET ] ;;
           *) return 1 ;;
         esac
@@ -1646,6 +1647,7 @@ describe('generateLauncherScript', () => {
               esac
             done
             [ "\\$_ogr_query" = 1 ] ;;
+          "api "*/logs|"api "*/logs[?]*) return 1 ;;
           "api "?*) [ "\\$(_overdeck_gh_api_method "\\$@")" = GET ] ;;
           *) return 1 ;;
         esac

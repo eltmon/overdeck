@@ -167,6 +167,9 @@ would add or remove one of these labels, in any case or list form, whether throu
 PR create, or a non-GET `gh api` call that writes a label, and it tells the agent to ask the operator instead. The
 dashboard routes that write these labels also need `admin` access, which no agent token holds.
 
+The same shim refuses to poll GitHub: `gh run watch`, `gh pr checks --watch`, and the same read repeated within 30
+seconds. See [Waiting on GitHub](/configuration/agent-isolation#waiting-on-github).
+
 This is a `PATH` shim that stops accidents, not a sandbox: an absolute `/usr/bin/gh` bypasses it.
 
 ## The agent git shim

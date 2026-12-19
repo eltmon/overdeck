@@ -408,7 +408,7 @@ exit 1. A refused call never reaches GitHub and is not counted.
 | The same read-only call within 30 seconds | `Overdeck: the same gh read ran less than 30 s ago. To wait for a PR, run: pan pr wait <pr> --until checks\|review\|merged\|mergeable. For CI: pan ci wait <branch> --commit <sha>.` |
 
 - **Which reads.** `gh pr view`, `pr checks`, `pr list`, `pr status`, `run list`, `run view` without `--log` or
-  `--log-failed`, a `gh api` call whose effective method is GET, and `gh api graphql` with an inline query that
+  `--log-failed`, a `gh api` call whose effective method is GET and whose path does not end in `/logs`, and `gh api graphql` with an inline query that
   does not contain `mutation`. Anything else is never limited, and neither is a query read from a file or
   `--input`, because the shim cannot tell it from a write. `gh -R owner/repo …` is classified the same way.
 - **What counts as the same.** The `cksum` of the working directory and every argument, per agent. The directory
