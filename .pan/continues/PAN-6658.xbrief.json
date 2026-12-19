@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6658",
   "created": "2026-12-19T00:05:23.316Z",
-  "updated": "2026-12-19T00:12:19.632Z",
+  "updated": "2026-12-19T00:12:49.778Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -22,6 +22,11 @@
     "contracts.ac2": {
       "status": "completed",
       "doneAt": "2026-12-19T00:12:19.631Z"
+    },
+    "validate": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6658",
+      "claimedAt": "2026-12-19T00:12:49.778Z"
     }
   }
 }
