@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5794",
   "created": "2026-12-19T11:59:24.458Z",
-  "updated": "2026-12-19T12:04:51.434Z",
+  "updated": "2026-12-19T12:05:07.602Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "answers-per-pr.ac5": {
       "status": "completed",
       "doneAt": "2026-12-19T12:04:51.434Z"
+    },
+    "member-gate-read": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5794",
+      "claimedAt": "2026-12-19T12:05:07.602Z"
     }
   }
 }
