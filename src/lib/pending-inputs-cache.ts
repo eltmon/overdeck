@@ -3,6 +3,8 @@
  * The enrichment poller rescans the same transcripts every few seconds, and each scan parses up to
  * 512 KB. Values are stored and returned as structured clones, so a caller can change its copy.
  * Generic, so it imports nothing from agent-enrichment.ts. At most 512 entries (LRU).
+ * PAN-6682: carry state for AskUserQuestions from before the scan window lives in its own
+ * (path, ino, offset) memo in src/lib/pending-input-window.ts, not here.
  */
 const MAX_ENTRIES = 512;
 interface Entry { size: number; mtimeMs: number; value: unknown }

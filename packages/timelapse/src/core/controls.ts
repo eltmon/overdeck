@@ -52,6 +52,7 @@ function speedText(speed: number): string {
 export function attachControls(ctx: PlayerContext): () => void {
   const { dom, controller, camera, timeline, layout, state } = ctx;
   const doc = dom.root.ownerDocument;
+  const realm = doc.defaultView;
   ensureStyle(doc);
   const id = ++instances;
 
@@ -164,7 +165,8 @@ export function attachControls(ctx: PlayerContext): () => void {
     controller.focus(path === '' ? null : path);
   };
 
-  const isTextInput = (target: EventTarget | null): boolean => target instanceof HTMLInputElement && target.type === 'text';
+  const isTextInput = (target: EventTarget | null): boolean =>
+    realm !== null && target instanceof realm.HTMLInputElement && target.type === 'text';
   const onKey = (event: KeyboardEvent): void => {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
     const target = event.target;
@@ -173,7 +175,7 @@ export function attachControls(ctx: PlayerContext): () => void {
       return;
     }
     if (isTextInput(target)) return;
-    const onButton = target instanceof HTMLButtonElement;
+    const onButton = realm !== null && target instanceof realm.HTMLButtonElement;
     const onRail = target === rail;
     switch (event.key) {
       case ' ':

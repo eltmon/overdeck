@@ -1431,6 +1431,43 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   // ── claude-code.ts (PAN-4359) ─────────────────────────────────────────────
   { surface: 'GET /api/claude-code/status',   kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'getClaudeCodeStatus (PAN-4359); host tool version check, outside 8 remodel domains' },
   { surface: 'POST /api/claude-code/upgrade', kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'Claude Code upgrade terminal session (PAN-4359); outside 8 remodel domains' },
+
+  // ── Nested route modules (PAN-6344: the scanner walks routes/ recursively) ──
+  // agents/lifecycle-restart.ts
+  { surface: 'GET /api/agents/restart-with-current-config',               kind: 'http', disposition: 'READ',         door: 'buildRestartConfigChangeList: running agents with their configured and current model and harness' },
+  { surface: 'POST /api/agents/restart-with-current-config',              kind: 'http', disposition: 'WRITE',        door: 'restartAgent ×N with the currently resolved staffing (model and harness); ineligible agents are skipped' },
+  // agents/lifecycle.ts
+  { surface: 'POST /api/agents/:id/lifecycle',                            kind: 'http', disposition: 'WRITE',        door: 'applyAgentLifecycleEvent (PAN-3849 W33, PAN-3962): PTY supervisor session-started, turn-started and exited events, pty-token auth' },
+  // agents/permissions.ts
+  { surface: 'GET /api/agents/:id/pane-choice',                           kind: 'http', disposition: 'RELOCATE',     door: 'handleGetAgentPaneChoice: the open choice menu in an agent pane' },
+  { surface: 'POST /api/agents/:id/pane-choice',                          kind: 'http', disposition: 'RELOCATE',     door: 'answerSessionPaneChoice: the operator answer to an agent pane menu, with an activity entry' },
+  // misc/meta.ts
+  { surface: 'GET /api/prerequisites',                                    kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'Host-tool setup checklist (PAN-774, buildPrerequisitesReport); outside 8 remodel domains' },
+  { surface: 'GET /api/diagnostics/setup',                                kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'Setup diagnostics (collectSetupDiagnostics); outside 8 remodel domains' },
+  { surface: 'GET /api/sync-status',                                      kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'Context sync status (getSyncStatus); outside 8 remodel domains' },
+  { surface: 'POST /api/system/sync',                                     kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'One-click context sync repair (runSyncNow manual); outside 8 remodel domains' },
+  // resources/containers.ts
+  { surface: 'POST /api/resources/docker/container/:id/stop',             kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'Docker resource management; outside 8 remodel domains' },
+  { surface: 'POST /api/resources/docker/container/:id/pause',            kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'Docker resource management; outside 8 remodel domains' },
+  { surface: 'POST /api/resources/docker/container/:id/unpause',          kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'Docker resource management; outside 8 remodel domains' },
+  // resources/history.ts
+  { surface: 'GET /api/resources/history/:range',                         kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'Resource history store (PAN-5847): 1h, 24h and 7d aggregated samples; outside 8 remodel domains' },
+  // resources/reclaim.ts
+  { surface: 'DELETE /api/resources/venvs/:issue',                        kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'Workspace .venv reclaim for a finished issue (409 while open); outside 8 remodel domains' },
+  // resources/stack-verbs.ts
+  { surface: 'POST /api/resources/stacks/:issueId/start',                 kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'Docker stack verb (dockerStackVerbEffect); outside 8 remodel domains' },
+  { surface: 'POST /api/resources/stacks/:issueId/stop',                  kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'Docker stack verb (dockerStackVerbEffect); outside 8 remodel domains' },
+  { surface: 'POST /api/resources/stacks/:issueId/pause',                 kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'Docker stack verb (dockerStackVerbEffect); outside 8 remodel domains' },
+  // resources/teardown.ts
+  { surface: 'GET /api/resources/stacks/:issueId/teardown-estimate',      kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'Stack teardown estimate; mints a single-use confirm token; outside 8 remodel domains' },
+  { surface: 'POST /api/resources/stacks/:issueId/teardown',              kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'Stack teardown behind the estimate confirm token and typed text; outside 8 remodel domains' },
+  // workspaces/review-pipeline.ts
+  { surface: 'GET /api/workspaces/:issueId/release',                      kind: 'http', disposition: 'READ',         door: 'getReleaseSet (lib/release-set): the release set of an issue' },
+  // workspaces/uat-stack-actions.ts
+  { surface: 'POST /api/workspaces/:issueId/stack/:action',               kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'Workspace stack start, stop or restart; Docker ops, outside 8 remodel domains' },
+  { surface: 'GET /api/workspaces/:issueId/stack-logs',                   kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'Workspace stack logs; Docker ops, outside 8 remodel domains' },
+  { surface: 'GET /api/workspaces/:issueId/state-dir',                    kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'Workspace path and compose project name lookup; outside 8 remodel domains' },
+  { surface: 'POST /api/workspaces/:issueId/reap',                        kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'teardownWorkspace without branch deletion (reap-workspace activity); outside 8 remodel domains' },
 ];
 
 /** PAN-2648 Beads-removal surface lock. */

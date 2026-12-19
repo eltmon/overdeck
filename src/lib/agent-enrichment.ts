@@ -4,7 +4,7 @@
  * consumer observes the same harness-aware session authority.
  */
 import { existsSync, readFileSync } from 'fs'
-import { readdir, readFile, stat } from 'fs/promises'
+import { readdir, stat } from 'fs/promises'
 import { homedir } from 'os'
 import { basename, join } from 'path'
 import { claudeProjectDir } from './runtimes/storage/claude-code.js'
@@ -32,6 +32,8 @@ import {
   readOpenOperatorDecision,
   type OperatorDecision,
 } from './cloister/operator-decision.js'
+import { isAskUserQuestionHookDenyToolResult, isUserTextEntry } from './ask-user-question-signals.js'
+import { carriedAsksBefore, noteOperatorTurnInWindow, readPendingInputWindow, type CarriedAsk } from './pending-input-window.js'
 
 const execFileAsync = promisify(execFile)
 
@@ -47,9 +49,8 @@ const execFileAsync = promisify(execFile)
  */
 export interface TurnEndAssessment { kind: string; confidence: number; needsAnswer: boolean; model: string }
 
-export interface QuestionOption { label: string; description: string }
-export interface Question { question: string; context?: string; header: string; options: QuestionOption[]; multiSelect: boolean }
-export interface PendingQuestion { toolId: string; timestamp: string; questions: Question[] }
+import type { QuestionOption, Question, PendingQuestion } from './ask-user-question-signals.js'
+export type { QuestionOption, Question, PendingQuestion }
 
 /**
  * PAN-1520 — every "agent is blocked waiting on operator" surface we detect.
@@ -340,60 +341,6 @@ export async function countPendingAskUserQuestionsForCurrentAgentSession(
 
 // ─── JSONL scanning ───────────────────────────────────────────────────────────
 
-/**
- * Read the last `maxBytes` from a file. Efficient for large JSONL files where
- * only recent entries (at the end) are relevant.
- */
-async function readFileTail(filePath: string, maxBytes: number): Promise<string> {
-  // PAN-6440: a failed read throws into scanPendingInputs' catch, so it is never cached as empty.
-  const fileStat = await stat(filePath)
-  const start = Math.max(0, fileStat.size - maxBytes)
-  // For fs/promises readFile we can't specify start offset directly,
-  // so use a stream approach for large files.
-  if (start === 0) {
-    return readFile(filePath, 'utf-8')
-  }
-  const { createReadStream } = await import('node:fs')
-  return new Promise((resolve, reject) => {
-    const stream = createReadStream(filePath, { start, encoding: 'utf-8' })
-    let data = ''
-    stream.on('data', chunk => { data += chunk })
-    stream.on('end', () => resolve(data))
-    stream.on('error', reject)
-  })
-}/**
- * PAN-1520 — the hook (`sync-sources/hooks/ask-user-question-hook`) returns a
- * deny verdict with this reason string. When we see a tool_result whose content
- * matches this, treat it as a "still pending" — the operator has NOT actually
- * answered; the upstream tool was denied to force a plain-text restate.
- */
-const ASK_USER_QUESTION_HOOK_DENY_MARKER = 'PAN-1520'
-const ASK_USER_QUESTION_HOOK_DENY_PHRASE = 'surfaced to the operator'
-
-function askUserQuestionDenySignalPresent(content: unknown): boolean {
-  const checkString = (text: string) =>
-    text.includes(ASK_USER_QUESTION_HOOK_DENY_MARKER) ||
-    text.includes(ASK_USER_QUESTION_HOOK_DENY_PHRASE)
-
-  if (typeof content === 'string') return checkString(content)
-  if (Array.isArray(content)) {
-    return content.some((part: unknown) => {
-      if (typeof part === 'string') return checkString(part)
-      if (part && typeof part === 'object' && 'text' in part) {
-        const text = (part as { text?: unknown }).text
-        return typeof text === 'string' && checkString(text)
-      }
-      return false
-    })
-  }
-  return false
-}
-
-function isAskUserQuestionHookDenyToolResult(item: { content?: unknown; is_error?: unknown }): boolean {
-  if (item.is_error !== true) return false
-  return askUserQuestionDenySignalPresent(item.content)
-}
-
 /** Parse pending questions from a JSONL session file. */
 export async function getPendingQuestions(jsonlPath: string): Promise<PendingQuestion[]> {
   const detection = await scanPendingInputs(jsonlPath)
@@ -416,63 +363,6 @@ export interface PendingInputsScan {
   readonly pendingProposedPlan?: { toolUseId: string; askedAt: string; plan: string }
   /** PAN-4515 — timestamp of the last `user`/`assistant` record in the scanned tail; absent when none parses. */
   readonly lastRecordAt?: string
-}
-
-/** PAN-5802 — content prefixes of origin-less user turns that Claude Code injected. */
-const INJECTED_USER_TEXT_PREFIXES = ['<task-notification>', '<system-reminder>', '<local-command'] as const
-
-function isInjectedUserText(text: string): boolean {
-  const trimmed = text.trimStart()
-  return INJECTED_USER_TEXT_PREFIXES.some((prefix) => trimmed.startsWith(prefix))
-}
-
-/**
- * PAN-1520 — does this user-message entry carry operator text (i.e. an answer)
- * rather than just being a wrapper for a tool_result? When the hook denies an
- * AskUserQuestion the agent restates the question as plain text; the operator's
- * next user message — whether typed in the terminal, sent from the conversation
- * composer, or delivered by the answer-question route — is the actual answer.
- * The presence of that user-text turn after the deny is what resolves the AUQ.
- * Only a turn Claude Code marks `origin.kind: 'human'` counts; records without
- * `origin` fall back to the content rule (PAN-5802).
- */
-function isUserTextEntry(entry: unknown): boolean {
-  if (!entry || typeof entry !== 'object') return false
-  const e = entry as {
-    type?: unknown
-    origin?: unknown
-    isMeta?: unknown
-    isCompactSummary?: unknown
-    message?: { content?: unknown }
-  }
-  if (e.type !== 'user') return false
-  // PAN-5802 — Claude Code stamps who produced a user turn in `origin.kind`.
-  // Only 'human' is the operator; task notifications, coordinator and peer
-  // messages are injected by the harness and never answer a question.
-  const hasOrigin = !!e.origin && typeof e.origin === 'object'
-  if (hasOrigin && (e.origin as { kind?: unknown }).kind !== 'human') return false
-  // Older transcripts carry no origin: drop meta and compaction-summary turns,
-  // and text that starts with a known injected-turn prefix.
-  if (!hasOrigin && (e.isMeta === true || e.isCompactSummary === true)) return false
-  const content = e.message?.content
-  if (typeof content === 'string') {
-    if (content.trim().length === 0) return false
-    return hasOrigin || !isInjectedUserText(content)
-  }
-  if (Array.isArray(content)) {
-    return content.some((item: unknown) => {
-      if (!item || typeof item !== 'object') return false
-      const block = item as { type?: unknown; text?: unknown }
-      // Anything that's not a tool_result counts as operator text (text blocks,
-      // image blocks pasted by the operator, etc.).
-      if (block.type === 'tool_result') return false
-      if (!hasOrigin && block.type === 'text' && typeof block.text === 'string') {
-        return !isInjectedUserText(block.text)
-      }
-      return true
-    })
-  }
-  return false
 }
 
 // ─── ohmypi transcript shapes (PAN-3766) ─────────────────────────────────────
@@ -577,19 +467,25 @@ function turnRecordTimestamp(entry: unknown): string | undefined {
  */
 export async function scanPendingInputs(jsonlPath: string): Promise<PendingInputsScan> {
   // PAN-6440: async stat, and a cached result while the transcript's (size, mtimeMs) hold.
-  let info: { size: number; mtimeMs: number }
+  let info: { size: number; mtimeMs: number; ino: number }
   try { info = await stat(jsonlPath) } catch { return { askUserQuestions: [], enterPlanModeOpen: false, exitPlanModePending: false } }
   const hit = getCachedScan<PendingInputsScan>(jsonlPath, info.size, info.mtimeMs)
   if (hit) return hit
   try {
     // Only read the last 512KB — pending inputs are always recent.
-    const content = await readFileTail(jsonlPath, 512_000)
+    const window = await readPendingInputWindow(jsonlPath, info.size)
+    const content = window.text
     const lines = content.split('\n').filter(line => line.trim())
     const askToolCalls = new Map<string, PendingQuestion>()
     const askAnswered = new Set<string>()
     // PAN-1520 — AUQs the hook denied but the operator hasn't yet answered as
     // plain text. The next user-text turn resolves all of them.
     const askDeniedAwaitingUser = new Set<string>()
+    // PAN-6682 — a hook-deny tool_result inside the window for a toolId whose
+    // AskUserQuestion tool_use fell just before the window: the carried scan's
+    // own view of this id may still show it as unanswered.
+    const orphanDenyIds = new Set<string>()
+    let sawOperatorTurn = false
     const exitPlanModeIds = new Set<string>()
     const exitPlanModeAnswered = new Set<string>()
     const exitPlanModeCalls = new Map<string, { timestamp: string; plan: string }>()
@@ -615,6 +511,7 @@ export async function scanPendingInputs(jsonlPath: string): Promise<PendingInput
         // that was hook-denied and then answered via the dashboard modal (or
         // by the operator typing in the terminal) would appear pending forever.
         if (isUserTextEntry(entry)) {
+          sawOperatorTurn = true
           for (const id of askDeniedAwaitingUser) askAnswered.add(id)
           askDeniedAwaitingUser.clear()
         }
@@ -656,6 +553,8 @@ export async function scanPendingInputs(jsonlPath: string): Promise<PendingInput
                 askAnswered.add(item.tool_use_id)
                 askDeniedAwaitingUser.delete(item.tool_use_id)
               }
+            } else if (isAskUserQuestionHookDenyToolResult(item)) {
+              orphanDenyIds.add(item.tool_use_id)
             }
             if (exitPlanModeIds.has(item.tool_use_id)) {
               exitPlanModeAnswered.add(item.tool_use_id)
@@ -665,9 +564,24 @@ export async function scanPendingInputs(jsonlPath: string): Promise<PendingInput
       } catch { /* malformed JSONL line — skip */ }
     }
 
-    const askUserQuestions = Array.from(askToolCalls.entries())
+    const windowAskUserQuestions = Array.from(askToolCalls.entries())
       .filter(([id]) => !askAnswered.has(id))
       .map(([, question]) => question)
+
+    // PAN-6682 — a hook-denied AskUserQuestion whose tool_use fell out of the
+    // window stays pending until an operator turn resolves it. An operator
+    // turn inside this window resolves everything before it too, so nothing
+    // needs carrying forward; otherwise pull it from the cold-carry scan.
+    let carried: CarriedAsk[] = []
+    if (sawOperatorTurn) {
+      noteOperatorTurnInWindow(jsonlPath, info.ino, window.start)
+    } else if (window.start > 0) {
+      carried = await carriedAsksBefore(jsonlPath, info.ino, window.start)
+    }
+    const carriedPending = carried
+      .filter((c) => c.denied || orphanDenyIds.has(c.question.toolId))
+      .map((c) => c.question)
+    const askUserQuestions = [...carriedPending, ...windowAskUserQuestions]
 
     const exitPlanModePending = Array.from(exitPlanModeIds).some(id => !exitPlanModeAnswered.has(id))
 

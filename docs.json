@@ -108,6 +108,7 @@
             "pages": [
               "features/issue-pipeline",
               "features/planning",
+              "features/architecture-maps",
               "features/flywheel",
               "features/conversations",
               "features/file-explorer",

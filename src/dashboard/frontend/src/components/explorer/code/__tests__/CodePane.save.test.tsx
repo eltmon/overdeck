@@ -222,6 +222,25 @@ describe('CodePane saving', () => {
     expect(mocks.writeFile).not.toHaveBeenCalled()
   })
 
+  it('renders a target root read-only and never writes typed text (PAN-6653)', async () => {
+    mocks.readFile.mockResolvedValue(textRead({ writable: false }))
+    const pane = usePanesStore.getState().addPane(WS, {
+      paneType: 'code',
+      label: path.split('/').pop() ?? path,
+      explorerRootId: 'target:demo:%2Fa%2Fb',
+      explorerPath: path,
+      explorerPreview: false,
+    })
+    render(<CodePane pane={currentPane(pane)} ctx={ctx} />)
+    await flush()
+    expect((screen.getByTestId('monaco') as HTMLTextAreaElement).readOnly).toBe(true)
+    type('two\n')
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000)
+    })
+    expect(mocks.writeFile).not.toHaveBeenCalled()
+  })
+
   it('Keep open makes a preview pane permanent', async () => {
     const { pane } = await renderPane(true)
     fireEvent.click(screen.getByRole('button', { name: 'Keep open' }))

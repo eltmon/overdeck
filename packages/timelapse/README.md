@@ -10,7 +10,7 @@ It is written from scratch for Overdeck and released under the [MIT license](LIC
 
 ## Install
 
-The package is not on npm yet; publishing is tracked in [#6672](https://github.com/eltmon/overdeck/issues/6672). Until then, run it from an Overdeck checkout after `npm run build:timelapse` (the root `npm run build` runs it too):
+Run it with `npx @overdeck/timelapse build <repo> --out <dir>` (or `npm i -g @overdeck/timelapse`, then `overdeck-timelapse build ...`). The package publishes with each Overdeck release. Inside an Overdeck checkout you can still run it after `npm run build:timelapse` (the root `npm run build` runs it too):
 
 ```bash
 node packages/timelapse/bin/overdeck-timelapse.mjs build <repo> --out <dir>
@@ -40,7 +40,7 @@ It writes `<dir>/timelapse.json` (packed timelapse data) and `<dir>/index.html`,
 
 Exit codes: 0 on success, 2 on a usage error, 1 on any other error (for example, a path that is not a git repository or a ref that does not exist).
 
-History follows the first-parent chain (`git log --first-parent -m`), so replaying the events ends exactly at the ref's tree. A rename becomes a delete of the old path and an add of the new one. Authors are names only: the builder never reads email addresses.
+History follows the first-parent chain (`git log --first-parent -m`), so replaying the events ends exactly at the ref's tree. A rename becomes a delete of the old path and an add of the new one. Authors are names only: the builder never reads email addresses. When a commit is dated earlier than the commit before it, its events play at that earlier commit's time, so the order and the final tree are kept. File names may contain any byte except NUL.
 
 ## mount()
 
@@ -80,7 +80,7 @@ From a bundler, import it instead: `import { mount } from '@overdeck/timelapse';
 | `onSelectFile` | | `(path, { x, y, lastTouchedT, lastCommit?, lastAuthor? })` when a file is clicked. The player does nothing else. |
 | `onSelectDirectory` | | `(path)` when a directory is clicked. The player then focuses it unless the callback returns `false`. |
 | `onSeek` | | `(t)` after a user scrub, a milestone click or `controller.seek`. |
-| `onTrackClick` | | `(point, track)` when a track point is clicked on the strip above the timeline. |
+| `onTrackClick` | | `(point, track)` when a track point is clicked on the strip above the timeline. Each track point is also a button in a single Tab stop: arrow keys, Home and End move between points; Enter or Space calls `onTrackClick`. |
 | `wheelZoom` | `'modifier'` | `'modifier'`: a plain wheel scrolls the page until the player is clicked or focused; Ctrl or ⌘ + wheel always zooms, and a hint says so. `'always'`: every wheel zooms (the standalone page uses this). |
 | `debug` | `false` | Sets `window.__tl` to the controller and `window.__tlDebug` to test hooks (`directoryScreenPos`, `fileScreenPos`, `drawAndRead`, `frameCounts`, `labels`, `captions`). |
 
@@ -94,9 +94,9 @@ From a bundler, import it instead: `import { mount } from '@overdeck/timelapse';
 | `setSpeed(x)` | Set the speed multiplier. |
 | `focus(path)` | Zoom to a directory's subtree; `focus(null)` returns to the whole tree. |
 | `setColorBy(key)` | Recolor by `'extension'`, `'author'` or an attribute key. A legend appears for anything but `'extension'`. |
-| `appendEvents(events, attributes?)` | Add events (live history) and, optionally, the attribute values of their commits. If the player stopped at the end by playing, it resumes into the new events. |
+| `appendEvents(events, attributes?)` | Add events (live history) and, optionally, the attribute values of their commits. If the player stopped at the end by playing, it resumes into the new events. A seek that lands on the end stops playback, and later appends do not resume it. |
 | `destroy()` | Stop and remove the player from the element. |
-| `getStats()` | `{ frames, elapsedMs, p95FrameMs, playing, t, endT }`; frames and time count only while playing, since the last seek. |
+| `getStats()` | `{ frames, elapsedMs, p95FrameMs, playing, t, endT }`; frames and time count only while playing, since the last seek. `elapsedMs` and `p95FrameMs` are wall-clock frame intervals; a long frame counts at its real length even though history advances at most 250 ms per frame. |
 | `getLegend()` | `[{ label, color, count }]` for the current `colorBy`: the top 12 plus "Other". |
 
 ### Overlays
@@ -135,12 +135,13 @@ While focus is inside the player:
 | Arrow keys | Pan (when the canvas has focus) |
 | Home / End | Jump to the start / end |
 | Escape | Reset the view |
+| Arrow keys, Home / End | Move between track points (when a track point has focus) |
 
 With a mouse or touch screen: drag to pan, pinch, or Ctrl/⌘ + wheel, to zoom; after you click the player, the wheel alone zooms. A plain wheel scrolls the page until the player is clicked. On a touch screen, a one-finger swipe scrolls the page until you tap the player. Double-click to zoom in, and click a directory to focus it. Every control is a labelled native button or input reachable by Tab, and the timeline slider announces the month.
 
 ## Browser support
 
-The player needs WebGL2, which every current desktop and mobile browser has. Without it, the player shows the `messages.noWebGL` text and draws nothing. The IIFE bundle is about 62 kB minified.
+The player needs WebGL2, which every current desktop and mobile browser has. Without it, the player shows the `messages.noWebGL` text and draws nothing. Play stays paused while WebGL2 is missing or its context is lost. The IIFE bundle is about 62 kB minified.
 
 ## Data format
 

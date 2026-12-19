@@ -58,4 +58,11 @@ describe('OverdeckKeysWeb', () => {
   it('reports the sandbox APNs environment', async () => {
     await expect(new OverdeckKeysWeb().pushEnvironment()).resolves.toEqual({ apsEnvironment: 'sandbox' });
   });
+
+  it('mirrorNotificationPrefs resolves and stores nothing (no extension in a browser)', async () => {
+    const keys = new OverdeckKeysWeb();
+    const before = localStorage.length;
+    await expect(keys.mirrorNotificationPrefs({ prefs: '{"v":1,"pause":null,"muted":[]}' })).resolves.toBeUndefined();
+    expect(localStorage.length).toBe(before);
+  });
 });

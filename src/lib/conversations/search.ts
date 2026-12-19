@@ -181,6 +181,14 @@ export function cosineSimilarity(a: Float32Array, b: Float32Array): number {
 
 // ─── Search strategies ────────────────────────────────────────────────────────
 
+/** The embedding provider a semantic query uses (PAN-6730: shared with the CLI's failure line). */
+export function resolveSemanticProvider(
+  config: Pick<RuntimeConversationsConfig, 'embeddingProvider'>,
+  override?: EmbeddingProviderName,
+): EmbeddingProviderName {
+  return (override ?? config.embeddingProvider ?? 'openai') as EmbeddingProviderName;
+}
+
 // ─── Main search entry point ──────────────────────────────────────────────────
 
 /**
@@ -202,7 +210,7 @@ export async function searchSessions(query: SearchQuery): Promise<SearchResult> 
 
   // ── Semantic free-text query path ─────────────────────────────────────────
   if (query.semanticQuery?.trim()) {
-    const provider = (query.semanticProvider ?? config.embeddingProvider ?? 'openai') as EmbeddingProviderName;
+    const provider = resolveSemanticProvider(config, query.semanticProvider);
     const embedResult = await Effect.runPromise(embed(provider, {
       text: query.semanticQuery.trim(),
       model: embeddingModel,

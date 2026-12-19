@@ -1,0 +1,81 @@
+{
+  "version": "1",
+  "issueId": "PAN-6721",
+  "created": "2026-12-18T23:17:52.872Z",
+  "updated": "2026-12-18T23:41:22.087Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "zero-repo-url-accept": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6721",
+      "claimedAt": "2026-12-18T23:17:52.872Z",
+      "doneAt": "2026-12-18T23:22:27.624Z"
+    },
+    "zero-repo-url-accept.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:22:27.624Z"
+    },
+    "zero-repo-url-accept.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:22:27.624Z"
+    },
+    "zero-repo-url-accept.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:22:27.624Z"
+    },
+    "short-ref-setting-message": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6721",
+      "claimedAt": "2026-12-18T23:22:42.412Z",
+      "doneAt": "2026-12-18T23:31:37.484Z"
+    },
+    "short-ref-setting-message.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:31:37.484Z"
+    },
+    "short-ref-setting-message.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:31:37.484Z"
+    },
+    "short-ref-setting-message.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:31:37.484Z"
+    },
+    "toast-server-message-pin": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6721",
+      "claimedAt": "2026-12-18T23:31:45.890Z",
+      "doneAt": "2026-12-18T23:38:12.778Z"
+    },
+    "toast-server-message-pin.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:38:12.778Z"
+    },
+    "toast-server-message-pin.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:38:12.778Z"
+    },
+    "docs-zero-repo-rule": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6721",
+      "claimedAt": "2026-12-18T23:38:18.722Z",
+      "doneAt": "2026-12-18T23:41:22.086Z"
+    },
+    "docs-zero-repo-rule.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:41:22.086Z"
+    },
+    "docs-zero-repo-rule.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:41:22.086Z"
+    },
+    "docs-zero-repo-rule.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:41:22.086Z"
+    }
+  }
+}

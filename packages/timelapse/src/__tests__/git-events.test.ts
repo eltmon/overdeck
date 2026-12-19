@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { TimelapseEvent } from '../core/schema.js';
-import { readGitEvents } from '../node/git-events.js';
+import { GitLogParser, readGitEvents } from '../node/git-events.js';
 import { TempRepo } from './helpers/temp-repo.js';
 
 const repos: TempRepo[] = [];
@@ -161,5 +161,80 @@ describe('readGitEvents', () => {
     expect(replay(events)).toEqual(tree);
     // The merge contributes the branch's net changes in one commit, after main's own work.
     for (let i = 1; i < events.length; i++) expect(events[i].t).toBeGreaterThanOrEqual(events[i - 1].t);
+  });
+
+  it('reads a path that contains the 0x1e byte', async () => {
+    const repo = newRepo();
+    repo.write('bad\x1ename.txt', BODY);
+    repo.write('ok.txt', BODY);
+    repo.commit('add');
+    const { events } = await readGitEvents({ repo: repo.dir });
+    expect(events.map((e) => ({ path: e.path, action: e.action }))).toEqual(
+      expect.arrayContaining([
+        { path: 'bad\x1ename.txt', action: 'A' },
+        { path: 'ok.txt', action: 'A' },
+      ]),
+    );
+    expect(events).toHaveLength(2);
+  });
+
+  it('keeps commit order and the final tree when commit dates go backward', async () => {
+    const repo = newRepo();
+    repo.write('a.txt', BODY);
+    const c1 = repo.commit('add');
+    const t1 = repo.now;
+    repo.git('rm', '-q', 'a.txt');
+    const c2 = repo.commit('delete', { seconds: -100 });
+
+    const { events } = await readGitEvents({ repo: repo.dir });
+    expect(events.map((e) => ({ path: e.path, action: e.action, commit: e.commit }))).toEqual([
+      { path: 'a.txt', action: 'A', commit: c1 },
+      { path: 'a.txt', action: 'D', commit: c2 },
+    ]);
+    expect(events.every((e) => e.t === t1)).toBe(true);
+    expect(replay(events)).toEqual([]);
+    const tree = repo.git('ls-tree', '-r', '--name-only', 'HEAD').trim().split('\n').filter((line) => line !== '').sort();
+    expect(replay(events)).toEqual(tree);
+  });
+});
+
+describe('GitLogParser', () => {
+  const RS = '\x1e';
+  const FS = '\x1f';
+  const hash1 = 'a'.repeat(40);
+  const hash2 = 'b'.repeat(40);
+  const hash3 = 'c'.repeat(40);
+  const header = (ct: number, hash: string): string => `${RS}C${FS}${ct}${FS}Test Author${FS}${hash}`;
+  // Three commits: two adds (one path containing RECORD_SEPARATOR), an empty commit
+  // (header only), then a delete.
+  const stream =
+    `${header(100, hash1)}\0\nA\0bad${RS}name.txt\0A\0ok.txt\0` + `${header(200, hash2)}\0` + `${header(300, hash3)}\0\nD\0ok.txt\0`;
+
+  function parse(chunks: string[]): TimelapseEvent[] {
+    const events: TimelapseEvent[] = [];
+    const parser = new GitLogParser({ excludes: [], authorMap: {}, events });
+    for (const chunk of chunks) parser.push(chunk);
+    parser.end();
+    return events;
+  }
+
+  it('gives the same events wherever the stream is split', () => {
+    const whole = parse([stream]);
+    expect(whole).toEqual([
+      { t: 100, path: `bad${RS}name.txt`, action: 'A', commit: hash1, author: 'Test Author' },
+      { t: 100, path: 'ok.txt', action: 'A', commit: hash1, author: 'Test Author' },
+      { t: 300, path: 'ok.txt', action: 'D', commit: hash3, author: 'Test Author' },
+    ]);
+    for (let i = 0; i <= stream.length; i++) {
+      expect(parse([stream.slice(0, i), stream.slice(i)])).toEqual(whole);
+    }
+  });
+
+  it('rejects a truncated rename', () => {
+    const hash = 'd'.repeat(40);
+    const truncated = `${header(1, hash)}\0\nR100\0old\0`;
+    const parser = new GitLogParser({ excludes: [], authorMap: {}, events: [] });
+    parser.push(truncated);
+    expect(() => parser.end()).toThrow(/truncated R100 entry/);
   });
 });

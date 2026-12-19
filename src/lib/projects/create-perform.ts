@@ -28,7 +28,9 @@ import { join, dirname } from 'path';
 import { promisify } from 'util';
 
 import { getProjectSync, listProjectsSync, type ProjectConfig } from '../projects.js';
-import { registerProjectFromPath, installGitHooksInDir } from '../project-registration.js';
+import { registerProjectFromPath } from '../project-registration.js';
+import { installGitHooksForRepo } from '../git-hooks.js';
+import { readGitDirs } from '../git/git-dir-fs.js';
 import { ensureProjectLayer } from '../context-layers/index.js';
 import { resolveWorkspaceCreateIntent, performWorkspaceCreate } from '../workspaces/create.js';
 import { getMainWorkspace } from '../workspaces/resolver.js';
@@ -48,6 +50,7 @@ import {
   MAX_DETAIL_BYTES,
 } from './create-errors.js';
 import { inferProjectGithubRepo } from './infer-tracker.js';
+import { collectProjectCiWarnings } from './ci-warning.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -117,23 +120,24 @@ function buildExtras(intent: ResolvedProjectIntent): ProjectRegistrationExtras {
 }
 
 /**
- * Add the workspaces directory to `.git/info/exclude`, idempotently (D-8).
+ * Add the workspaces directory to the repository's `info/exclude`, idempotently (D-8).
  *
  * Never the tracked `.gitignore`: a freshly cloned repository must not come back
- * dirty because Overdeck decided to edit a file the project owns. A `.git` file
- * means a linked worktree, whose gitdir lives elsewhere; rather than improvise a
- * second resolver for it, skip.
+ * dirty because Overdeck decided to edit a file the project owns. The file lives in
+ * the common git dir, which is where git reads it for every worktree, so a linked
+ * worktree's line also applies to its main checkout (PAN-6652).
  */
 async function excludeWorkspacesDir(root: string, dir: string): Promise<void> {
-  const gitDir = join(root, '.git');
+  const dirs = await readGitDirs(root);
+  if (!dirs) return; // No readable .git, skip
   try {
-    const gitStats = await stat(gitDir);
-    if (!gitStats.isDirectory()) return;
+    // A `.git` file pointing at a pruned worktree: never recreate its git dir.
+    if (!(await stat(dirs.commonDir)).isDirectory()) return;
   } catch {
-    return; // No .git, skip
+    return;
   }
 
-  const infoDir = join(gitDir, 'info');
+  const infoDir = join(dirs.commonDir, 'info');
   const excludeFile = join(infoDir, 'exclude');
 
   try {
@@ -307,24 +311,15 @@ export async function finishProjectSetup(args: {
     // Non-fatal: trust is a convenience, not a correctness requirement.
   }
 
-  let hooksInstalled = 0;
-  const rootGit = join(canonicalRegistered, '.git');
-  try {
-    await stat(rootGit);
-    hooksInstalled = installGitHooksInDir(rootGit);
-  } catch {
-    // Not a git repository (a plain folder added as a project): nothing to hook.
-  }
+  // A plain folder installs nothing; a linked worktree installs nothing and
+  // reports the main checkout's hooks dir it shares (PAN-6652).
+  const rootHooks = await installGitHooksForRepo(canonicalRegistered);
+  let hooksInstalled = rootHooks.installed;
   // A multi-repo project's root is a plain folder, so its member repositories
   // are what agents could check out in; hook each one, as `pan project add` does.
   if (config.workspace?.type === 'polyrepo') {
     for (const repo of config.workspace.repos ?? []) {
-      const repoGit = join(canonicalRegistered, repo.path, '.git');
-      try {
-        if ((await stat(repoGit)).isDirectory()) hooksInstalled += installGitHooksInDir(repoGit);
-      } catch {
-        // Member repository missing: nothing to hook.
-      }
+      hooksInstalled += (await installGitHooksForRepo(join(canonicalRegistered, repo.path))).installed;
     }
   }
 
@@ -337,6 +332,9 @@ export async function finishProjectSetup(args: {
   } catch {
     // Non-fatal: the dashboard and `pan sync` retry the same detection.
   }
+
+  // PAN-6689: say once, at registration, when the forge shows no CI.
+  const ciWarnings = await collectProjectCiWarnings(args.key, getProjectSync(args.key) ?? config);
 
   const existingMain = getMainWorkspace(args.key);
   if (existingMain) {
@@ -355,6 +353,8 @@ export async function finishProjectSetup(args: {
       mainWorkspaceId: existingMain.id,
       seededContextLayer,
       hooksInstalled,
+      sharedHooksDir: rootHooks.sharedHooksDir,
+      ...(ciWarnings.length > 0 ? { ciWarnings } : {}),
     };
   }
 
@@ -377,6 +377,8 @@ export async function finishProjectSetup(args: {
     mainWorkspaceId: mainWorkspace.id,
     seededContextLayer,
     hooksInstalled,
+    sharedHooksDir: rootHooks.sharedHooksDir,
+    ...(ciWarnings.length > 0 ? { ciWarnings } : {}),
   };
 }
 
