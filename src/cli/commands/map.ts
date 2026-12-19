@@ -13,11 +13,11 @@
  * Unrelated to the /pan-map skill, which writes codebase orientation files.
  */
 import { stat } from 'node:fs/promises';
-import { relative, resolve, isAbsolute } from 'node:path';
+import { relative, resolve, isAbsolute, sep } from 'node:path';
 
 import { Command } from 'commander';
 
-import { IMPACT_STATE_ORDER } from '@overdeck/contracts';
+import { IMPACT_STATE_ORDER, archMapViewUrl } from '@overdeck/contracts';
 import type { ArchMap, ImpactResult, ImpactState } from '@overdeck/contracts';
 
 import { computeImpact, projectRepoRefs } from '../../lib/arch-map/impact.js';
@@ -27,6 +27,7 @@ import type { ImpactQueryError } from '../../lib/arch-map/request.js';
 import { isValidRange } from '../../lib/arch-map/source-history.js';
 import { listArchMaps, loadArchMap, readArchMapFile } from '../../lib/arch-map/store.js';
 import type { ArchMapContext } from '../../lib/arch-map/validate.js';
+import { getDashboardApiUrl } from '../../lib/config.js';
 import { resolvePlanHome } from '../../lib/pan-dir/paths.js';
 import { resolveConfiguredRepos } from '../../lib/project-repos.js';
 import type { ResolvedProjectRepo } from '../../lib/project-repos.js';
@@ -216,6 +217,39 @@ export function impactErrorLines(error: ImpactQueryError, projectKey: string, op
   });
 }
 
+/** The dashboard impact route's caps (PAN-6711 NFR-3): a link over them would only fail. */
+const VIEW_MAX_ISSUES = 10;
+const VIEW_MAX_PLANS = 5;
+const VIEW_MAX_RANGES = 5;
+
+/**
+ * PAN-6725 D-3: the dashboard link that opens the architecture map tab with
+ * these inputs, or null when the dashboard cannot express them (`--map-file`,
+ * a plan file outside the project directory, or over the route's caps).
+ */
+export function impactViewUrl(
+  base: string,
+  project: { key: string; path: string },
+  options: MapImpactOptions,
+  inputs: { issues: string[]; plans: string[]; ranges: string[] },
+): string | null {
+  if (options.mapFile) return null;
+  if (inputs.issues.length > VIEW_MAX_ISSUES || inputs.plans.length > VIEW_MAX_PLANS || inputs.ranges.length > VIEW_MAX_RANGES) {
+    return null;
+  }
+  const plans: string[] = [];
+  for (const plan of inputs.plans) {
+    const rel = relative(resolve(project.path), resolve(plan));
+    if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) return null;
+    plans.push(rel.split(sep).join('/'));
+  }
+  return archMapViewUrl(base, {
+    projectKey: project.key,
+    map: options.map ?? null,
+    inputs: { issues: inputs.issues, plans, ranges: inputs.ranges, repo: options.repo ?? null, since: options.since ?? null },
+  });
+}
+
 export async function mapImpactCommand(targets: string[], options: MapImpactOptions): Promise<void> {
   const cwd = process.cwd();
   const issues: string[] = [];
@@ -267,12 +301,19 @@ export async function mapImpactCommand(targets: string[], options: MapImpactOpti
     return;
   }
 
+  const viewUrl = impactViewUrl(getDashboardApiUrl(), project, options, {
+    issues: built.request.issues,
+    plans,
+    ranges: built.request.ranges,
+  });
   if (options.summary) {
     for (const line of formatImpactSummary(result)) console.log(line);
+    if (viewUrl) console.log(`view: ${viewUrl}`);
     for (const warning of result.warnings) console.error(`warning: ${warning}`);
     return;
   }
-  console.log(JSON.stringify(result, null, 2));
+  const output: ImpactResult & { viewUrl: string | null } = { ...result, viewUrl };
+  console.log(JSON.stringify(output, null, 2));
 }
 
 export function registerMapCommands(program: Command): void {
