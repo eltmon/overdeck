@@ -85,4 +85,68 @@ describe('OpenPathHost', () => {
     expect(fetchMock).not.toHaveBeenCalled()
     expect(toastError).not.toHaveBeenCalled()
   })
+
+  describe('portable repo links (PAN-6657)', () => {
+    const repoUrl = '/open?repo=github.com%2Facme%2Fwidget&path=src%2Fa.ts&line=42&ref=abc'
+
+    it('posts the repo request with dryRun and opens the resolution', async () => {
+      const resolution = { projectKey: 'widget', deckKey: 'widget', rootId: 'project:widget', relPath: 'src/a.ts', kind: 'file', line: 42, delivered: 0 }
+      fetchMock.mockResolvedValue(json(resolution))
+      renderAt(repoUrl)
+      await waitFor(() => expect(openPathInDeck).toHaveBeenCalledTimes(1))
+      const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+      expect(JSON.parse(String(init.body))).toEqual({ repo: 'github.com/acme/widget', path: 'src/a.ts', line: 42, ref: 'abc', dryRun: true })
+      expect(window.location.pathname).toBe('/command-deck/widget')
+    })
+
+    it('offers to clone a missing repository and opens the link again once it is added', async () => {
+      const user = userEvent.setup()
+      fetchMock.mockResolvedValue(json({ error: 'repo-not-found', repo: 'github.com/acme/widget' }, 404))
+      renderAt(repoUrl)
+      expect(await screen.findByText('Open this repository?')).toBeInTheDocument()
+      expect(screen.getByText(/isn.t a project on this machine\. Clone it and add it as a project, or open the file on GitHub\./)).toBeInTheDocument()
+      const show = vi.spyOn(useAddProjectDialog.getState(), 'show')
+      await user.click(screen.getByRole('button', { name: 'Clone and add as a project' }))
+      expect(show).toHaveBeenCalledWith('clone', undefined, expect.objectContaining({ initialUrl: 'https://github.com/acme/widget.git' }))
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      const onCreated = (show.mock.calls[0]?.[2] as { onCreated: (project: unknown) => void }).onCreated
+      onCreated({})
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+      expect(JSON.parse(String((fetchMock.mock.calls[1] as [string, RequestInit])[1].body))).toMatchObject({ repo: 'github.com/acme/widget', path: 'src/a.ts' })
+      show.mockRestore()
+    })
+
+    it('opens the file on GitHub from the missing-repository dialog', async () => {
+      const user = userEvent.setup()
+      const open = vi.spyOn(window, 'open').mockReturnValue(null)
+      fetchMock.mockResolvedValue(json({ error: 'repo-not-found', repo: 'github.com/acme/widget' }, 404))
+      renderAt(repoUrl)
+      await user.click(await screen.findByRole('button', { name: 'Open on GitHub' }))
+      expect(open).toHaveBeenCalledWith('https://github.com/acme/widget/blob/abc/src/a.ts#L42', '_blank', 'noopener,noreferrer')
+      open.mockRestore()
+    })
+
+    it('shows an error toast with an Open on GitHub action when the checkout lacks the file', async () => {
+      fetchMock.mockResolvedValue(json({ error: 'not-in-checkout', repo: 'github.com/acme/widget', path: 'src/a.ts', projectKey: 'widget' }, 404))
+      renderAt(repoUrl)
+      await waitFor(() =>
+        expect(toastError).toHaveBeenCalledWith("src/a.ts isn't in widget on this machine", {
+          action: { label: 'Open on GitHub', onClick: expect.any(Function) },
+        }),
+      )
+    })
+
+    it('names the invalid field', async () => {
+      fetchMock.mockResolvedValue(json({ error: 'invalid-link', field: 'ref' }, 400))
+      renderAt(repoUrl)
+      await waitFor(() => expect(toastError).toHaveBeenCalledWith("This link can't be opened: its ref isn't valid"))
+    })
+
+    it('answers any other error on a repo link with the repo-relative path', async () => {
+      fetchMock.mockResolvedValue(json({ error: 'not-found', path: '/home/x/widget/src/a.ts' }, 404))
+      renderAt(repoUrl)
+      await waitFor(() => expect(toastError).toHaveBeenCalledWith("Couldn't open src/a.ts"))
+    })
+  })
 })
+
