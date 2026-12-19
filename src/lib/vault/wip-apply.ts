@@ -173,7 +173,7 @@ async function checkoutBase(workCwd: string, wip: CapturedWip): Promise<string |
   if (branch === null) return detach();
   const tip = (await tryGit(workCwd, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]))?.trim();
   if (!tip) {
-    await git(workCwd, ['switch', '--quiet', '-c', branch, base], `cannot create branch ${branch}`);
+    await git(workCwd, ['switch', '--quiet', '--no-track', '-c', branch, base], `cannot create branch ${branch}`);
     return undefined;
   }
   const elsewhere = await branchCheckedOutElsewhere(workCwd, branch);

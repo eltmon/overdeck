@@ -4,6 +4,7 @@ import { exec } from 'node:child_process';
 import { promisify } from 'node:util';
 import { Effect } from 'effect';
 
+import { deleteLocalBranch } from '../git/branch-delete.js';
 import { verifyBranchMergedImpl } from '../lifecycle/verify-merged.js';
 import { AGENTS_DIR } from '../paths.js';
 import { killSession, listSessionNames } from '../tmux.js';
@@ -206,11 +207,13 @@ export async function reapIssueResidue(
     }
   }
 
+  // PAN-6734: deleteLocalBranch, since `git branch -D` replaces the shared config file.
   try {
-    await execAsync(`git branch -D "${branchName}"`, { cwd: projectPath });
-    actions.push(`deleted local branch ${branchName}`);
+    if ((await deleteLocalBranch(projectPath, branchName, { force: true })) === 'deleted') {
+      actions.push(`deleted local branch ${branchName}`);
+    }
   } catch {
-    // Branch may not exist locally.
+    // Git unavailable; nothing to report.
   }
 
   try {

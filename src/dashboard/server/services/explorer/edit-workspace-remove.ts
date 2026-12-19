@@ -1,7 +1,8 @@
 /**
  * Removal of an edit workspace (PAN-5191 WI-F4, D-F9, D-F10).
  *
- * Order: `git worktree remove`, then `git branch -D <edit branch>`, then (when
+ * Order: `git worktree remove`, then a force delete of the edit branch (`deleteLocalBranch`, which
+ * never replaces the shared config file, PAN-6734), then (when
  * asked and the branch was pushed) `git push origin --delete <edit branch>`,
  * then the registry row. Only the worktree removal can fail the call: once
  * the worktree is gone, a failed branch or remote delete is logged and
@@ -14,6 +15,7 @@ import { EditWorkspaceError } from './edit-workspace-errors.js';
 import { tail } from './edit-workspace-git.js';
 import { EDIT_BRANCH } from './edit-workspace.js';
 import { runGit } from './git-exec.js';
+import { deleteLocalBranch } from '../../../../lib/git/branch-delete.js';
 
 const REMOVE_TIMEOUT_MS = 60_000;
 
@@ -43,8 +45,9 @@ export async function removeEditWorkspace(
     throw new EditWorkspaceError('REMOVE_FAILED', 409, `Removing edit workspace ${row.name} failed: ${reason}`);
   }
 
-  const deleteBranch = await git(primaryPath, ['branch', '-D', branch]);
-  if (deleteBranch.code !== 0) console.warn(`[explorer-edit] branch -D failed: ${tail(deleteBranch.stderr)}`);
+  const deleted = await deleteLocalBranch(primaryPath, branch, { force: true })
+    .catch((error: unknown) => (error instanceof Error ? error.message : String(error)));
+  if (deleted !== 'deleted') console.warn(`[explorer-edit] deleting ${branch} failed: ${tail(deleted)}`);
 
   if (opts.deleteRemoteBranch) {
     const pushed = await git(primaryPath, ['rev-parse', '--verify', '--quiet', `refs/remotes/origin/${branch}`]);

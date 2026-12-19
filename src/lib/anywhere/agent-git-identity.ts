@@ -5,4 +5,5 @@
  * (`remote-workspace.ts`). Leaf module: imports nothing.
  */
 export const AGENT_GIT_IDENTITY =
+  // git-config-write-ok: runs on a remote Fly machine, not a host repository
   'git config user.email "overdeck-agent[bot]@users.noreply.github.com" && git config user.name "overdeck-agent[bot]"';

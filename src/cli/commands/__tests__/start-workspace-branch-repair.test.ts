@@ -30,7 +30,7 @@ describe('pan start workspace branch repair', () => {
         cb(null, { stdout: '', stderr: '' });
         return;
       }
-      if (args.join(' ') === 'switch -c feature/pan-2044') {
+      if (args.join(' ') === 'switch --no-track -c feature/pan-2044') {
         cb(null, { stdout: '', stderr: '' });
         return;
       }
@@ -42,7 +42,7 @@ describe('pan start workspace branch repair', () => {
     await expect(__testInternals.repairMainBranchWorkspace(workspace, 'pan-2044')).resolves.toBe('feature/pan-2044');
     expect(execFileMock).toHaveBeenCalledWith(
       'git',
-      ['switch', '-c', 'feature/pan-2044'],
+      ['switch', '--no-track', '-c', 'feature/pan-2044'],
       expect.objectContaining({ cwd: workspace }),
       expect.any(Function),
     );

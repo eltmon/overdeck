@@ -17,6 +17,13 @@ import { analyzeSwarmReadiness } from '../../src/lib/xbrief/swarm-readiness.js';
 import type { XBriefDocument, XBriefItem } from '../../src/lib/xbrief/types.js';
 import { cleanupGitRecordRoot, initGitRecordRoot, removeGitRecordRemote } from '../helpers/git-record-fixture.js';
 
+// PAN-6734: archiving a failed slot renames its branch through renameLocalBranch (real git); the
+// reclaim deps fake git, as `runGitCommand` once covered the `git branch -m`.
+vi.mock('../../src/lib/git/branch-delete.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../src/lib/git/branch-delete.js')>(),
+  renameLocalBranch: vi.fn(async () => undefined),
+}));
+
 const issueId = 'PAN-3680';
 const gitEnv = {
   ...process.env,

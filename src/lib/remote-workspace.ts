@@ -227,6 +227,7 @@ export async function createRemoteWorkspace(
     await Effect.runPromise(
       fly.ssh(
         vmName,
+        // git-config-write-ok: runs on a remote Fly machine, not a host repository
         `cd /workspace && (git fetch origin ${branchName} && git checkout ${branchName}) || git checkout -b ${branchName}`
       )
     );

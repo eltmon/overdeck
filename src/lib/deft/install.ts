@@ -26,6 +26,7 @@ import { createHash } from 'node:crypto';
 import { access, lstat, readFile, readlink, realpath } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
+import { editGitConfig } from '../git/config-in-place.js';
 import { setExcludeBlock } from '../git/worktree-exclude.js';
 import { installPreRebaseHook } from '../workspace-manager/worktree-ops.js';
 import { isNativeDirectiveProject } from './archive.js';
@@ -331,8 +332,8 @@ async function computeChanges(worktree: string, before: BeforeState): Promise<In
 async function restoreSharedHooksPath(worktree: string, before: string | null): Promise<void> {
   const now = (await git(worktree, ['config', '--local', '--get', 'core.hooksPath'])).stdout.trim() || null;
   if (now === before) return;
-  if (before === null) await git(worktree, ['config', '--local', '--unset', 'core.hooksPath']);
-  else await gitOut(worktree, ['config', '--local', 'core.hooksPath', before]);
+  // In place (PAN-6734): a rename would detach a running agent sandbox's read-only mount.
+  await editGitConfig(worktree, [before === null ? { op: 'unset', key: 'core.hooksPath' } : { op: 'set', key: 'core.hooksPath', value: before }]);
 }
 
 /**
@@ -405,8 +406,7 @@ export async function installDeftIntoWorktree(
   // else could undo it later.
   let snapshotWritten = false;
   try {
-    await gitOut(worktree, ['config', 'extensions.worktreeConfig', 'true']);
-    await gitOut(worktree, ['config', '--worktree', 'core.hooksPath', HOOKS_PATH]);
+    await editGitConfig(worktree, [{ op: 'set', key: 'core.hooksPath', value: HOOKS_PATH }], { scope: 'worktree' });
 
     // 3. Run the install.
     const installRun = await runInstall(worktree);
@@ -422,7 +422,7 @@ export async function installDeftIntoWorktree(
     // stop before the rebase guard writes into `.githooks/`.
     let changes = await computeChanges(worktree, before);
     if (installRun.exitCode !== 0 && !hasChanges(changes)) {
-      await git(worktree, ['config', '--worktree', '--unset', 'core.hooksPath']);
+      await editGitConfig(worktree, [{ op: 'unset', key: 'core.hooksPath' }], { scope: 'worktree' }).catch(() => false);
       return { ok: false, error: `directive install failed: ${tail(installRun.stderr || installRun.stdout, 20)}` };
     }
     // Re-point the rebase guard at the new hooks path, then diff again so its files are hidden too.

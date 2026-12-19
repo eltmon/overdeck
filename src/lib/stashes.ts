@@ -255,7 +255,7 @@ export async function createRecoveryBranchFromStash(
   const operationRef = await resolveStashOperationRef(repoPath, stashRef, stackRef);
   const normalizedIssueId = validateIssueId(issueId);
   const branchName = `recovery/${normalizedIssueId}-${sanitizeShortDescription(shortDescription)}`;
-  await execFileAsync('git', ['branch', branchName, operationRef], {
+  await execFileAsync('git', ['branch', '--no-track', branchName, operationRef], {
     cwd: repoPath,
     encoding: 'utf-8',
   });

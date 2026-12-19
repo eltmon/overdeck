@@ -288,7 +288,9 @@ export async function adoptPrWorkspace(pr: AdoptablePr, deps: Partial<AdoptionDe
 
     const localSha = await git(['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], projectPath).catch(() => null);
     if (!localSha) {
-      await git(['branch', '--track', branch, `refs/remotes/origin/${branch}`], projectPath);
+      // PAN-6734: `--no-track`; `--track` replaces the shared config file. createWorkspace below
+      // sets the same upstream in place (configureFeatureBranchUpstream).
+      await git(['branch', '--no-track', branch, `refs/remotes/origin/${branch}`], projectPath);
     } else if (localSha !== headSha) {
       const isAncestor = await git(['merge-base', '--is-ancestor', localSha, headSha], projectPath).then(() => true, () => false);
       if (!isAncestor) {

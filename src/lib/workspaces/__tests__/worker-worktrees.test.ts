@@ -6,7 +6,7 @@
  * worktrees go only when the caller deletes the workspace.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -63,8 +63,11 @@ afterEach(() => {
 
 describe('reapWorkerWorktrees', () => {
   it('deletes merged worker branches and keeps an unmerged one, naming its commit count', async () => {
+    // PAN-6734: deleting the branches keeps the shared config file (same inode).
+    const configInode = statSync(join(project, '.git', 'config')).ino;
     const actions = await reapWorkerWorktrees(project, 'PAN-7', { removeWorktrees: true });
 
+    expect(statSync(join(project, '.git', 'config')).ino).toBe(configInode);
     for (const n of [1, 2, 3]) expect(existsSync(join(workspace, '.swarm', `worker-${n}`))).toBe(false);
     expect(existsSync(join(workspace, '.swarm', 'item-a'))).toBe(true);
     expect(git(project, 'worktree', 'list')).not.toContain('.swarm/worker-');

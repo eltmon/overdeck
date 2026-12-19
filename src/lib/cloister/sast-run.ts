@@ -316,6 +316,7 @@ export async function createSemgrepPlatformClone(input: PlatformCloneInput): Pro
     await input.git(cloneDir, ['checkout', '--detach', input.head]);
     const originUrl = input.originUrl?.trim()
       ?? await input.git(input.root.dir, ['remote', 'get-url', 'origin']).then((value) => value.trim()).catch(() => '');
+    // git-config-write-ok: Overdeck's private scan clone, never mounted by an agent sandbox
     if (originUrl) await input.git(cloneDir, ['remote', 'set-url', 'origin', originUrl]);
     for (const target of input.targets) {
       const source = targetPath(input.root.dir, target);
