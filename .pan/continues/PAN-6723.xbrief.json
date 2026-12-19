@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6723",
   "created": "2026-12-19T04:15:12.622Z",
-  "updated": "2026-12-19T05:26:11.744Z",
+  "updated": "2026-12-19T05:29:23.477Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -16,9 +16,10 @@
       "doneAt": "2026-12-19T05:26:03.539Z"
     },
     "desktop-code-link-inbox": {
-      "status": "pending",
+      "status": "completed",
       "claimedBy": "agent-pan-6723",
-      "claimedAt": "2026-12-19T05:26:11.743Z"
+      "claimedAt": "2026-12-19T05:26:11.743Z",
+      "doneAt": "2026-12-19T05:29:23.476Z"
     },
     "desktop-code-link-wiring": {
       "status": "pending"
@@ -49,6 +50,26 @@
     "desktop-link-contract.ac3": {
       "status": "completed",
       "doneAt": "2026-12-19T05:26:03.539Z"
+    },
+    "desktop-code-link-inbox.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:29:23.476Z"
+    },
+    "desktop-code-link-inbox.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:29:23.476Z"
+    },
+    "desktop-code-link-inbox.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:29:23.476Z"
+    },
+    "desktop-code-link-inbox.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:29:23.476Z"
+    },
+    "desktop-code-link-inbox.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-19T05:29:23.476Z"
     }
   }
 }
