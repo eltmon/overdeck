@@ -642,6 +642,39 @@ describe('App activity feed column (PAN-6612)', () => {
     expect(screen.getByTestId('right-column')).toBeInTheDocument();
   });
 
+  it('starts closed in drawer mode with no saved preference (PAN-6648)', () => {
+    const spy = vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({
+      matches: query === '(max-width: 899px)', media: query, onchange: null,
+      addEventListener: () => {}, removeEventListener: () => {},
+      addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
+    }) as unknown as MediaQueryList);
+    try {
+      renderApp();
+      expect(screen.getByRole('button', { name: 'Toggle activity feed' })).toHaveAttribute('aria-pressed', 'false');
+      expect(screen.queryByTestId('right-column')).toBeNull();
+      expect(screen.queryByTestId('right-column-overlay')).toBeNull();
+      expect(localStorage.getItem('overdeck.ui.sessionFeedSidebarOpen')).toBeNull();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('a saved true still opens the drawer below 900 px (PAN-6648)', () => {
+    const spy = vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({
+      matches: query === '(max-width: 899px)', media: query, onchange: null,
+      addEventListener: () => {}, removeEventListener: () => {},
+      addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
+    }) as unknown as MediaQueryList);
+    try {
+      localStorage.setItem('overdeck.ui.sessionFeedSidebarOpen', 'true');
+      renderApp();
+      expect(screen.getByRole('button', { name: 'Toggle activity feed' })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByTestId('right-column-overlay')).toBeInTheDocument();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it.each(['true', 'false'])('restores saved %s, then persists toggle and close across remount', (saved) => {
     localStorage.setItem('overdeck.ui.sessionFeedSidebarOpen', saved);
     const first = renderApp();

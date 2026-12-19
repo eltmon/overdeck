@@ -58,10 +58,17 @@ export function panesAllowReclaim(
   return { ok: true };
 }
 
-/** FR-5 turn trigger: any non-`review` pane is working or mid-turn. */
+/**
+ * PAN-5864: only these roles use the workspace stack during a turn. `plan`
+ * and `conversation` panes, and role-less restored Herdr shells, never touch
+ * it; `review` is excluded because review reads only the committed diff.
+ */
+export const STACK_TURN_ROLES: ReadonlySet<string> = new Set(['work', 'strike', 'test', 'uat']);
+
+/** FR-5 turn trigger: a `STACK_TURN_ROLES` pane is working or mid-turn. */
 export function panesNeedStack(panes: readonly BackendPane[], turnState: (agentId: string) => TurnState): boolean {
   return panes.some((pane) =>
-    pane.role !== 'review'
+    pane.role !== undefined && STACK_TURN_ROLES.has(pane.role)
     && (pane.state === 'working' || (pane.agentId !== undefined && turnState(pane.agentId) === 'in-turn')));
 }
 

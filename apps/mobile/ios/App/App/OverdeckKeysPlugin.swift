@@ -5,8 +5,9 @@ import OverdeckPush
 
 /// The `OverdeckKeys` plugin on iOS (PAN-4837 FR-3, C-3, C-5): the install's client id and push key
 /// pair, and the named secrets `account` and `machines`, all in the Keychain. The push secret key is
-/// stored but never returned to JavaScript. The push key pair lives in the shared access group the
-/// NotificationService extension reads; everything else stays in the app's private group (PAN-4838 FR-7).
+/// stored but never returned to JavaScript. The push key pair and the mirrored notification
+/// preferences (PAN-6649 D-8) live in the shared access group the NotificationService extension
+/// reads; everything else stays in the app's private group (PAN-4838 FR-7).
 @objc(OverdeckKeysPlugin)
 public class OverdeckKeysPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "OverdeckKeysPlugin"
@@ -18,6 +19,7 @@ public class OverdeckKeysPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "removeSecret", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "reset", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "pushEnvironment", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "mirrorNotificationPrefs", returnType: CAPPluginReturnPromise),
     ]
 
     private static let clientIdKey = "clientId"
@@ -104,6 +106,23 @@ public class OverdeckKeysPlugin: CAPPlugin, CAPBridgedPlugin {
         #else
         call.resolve(["apsEnvironment": "production"])
         #endif
+    }
+
+    /// Copies the notification preferences JSON into the shared group for the extension (PAN-6649 D-8).
+    @objc func mirrorNotificationPrefs(_ call: CAPPluginCall) {
+        guard let json = call.getString("prefs"), NotificationPrefs.decode(json) != nil else {
+            call.reject("invalid preferences")
+            return
+        }
+        run(call) {
+            guard let group = PushKeys.sharedGroup() else { return call.resolve() }
+            do {
+                try NotificationPrefsStore.store(json, group: group)
+            } catch let failure as KeychainStore.Failure where failure.status == errSecMissingEntitlement {
+                NSLog("[OverdeckKeys] shared keychain group unavailable; notification filtering is off")
+            }
+            call.resolve()
+        }
     }
 
     /// The secret name, or nil after rejecting the call for any name but `account` and `machines`.
