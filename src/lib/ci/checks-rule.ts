@@ -57,8 +57,9 @@ const NO_VERDICT = new Set(['CANCELLED', 'STALE']);
 
 const upper = (value: string | null | undefined): string => (value ?? '').toUpperCase();
 
+/** GitHub may append the ref to a run's path: `.github/workflows/ci.yml@main`. */
 export function isCiWorkflow(path: string): boolean {
-  return path.endsWith(`/${MAIN_CI_WORKFLOW_FILE}`);
+  return path.split('@')[0]!.endsWith(`/${MAIN_CI_WORKFLOW_FILE}`);
 }
 
 /**

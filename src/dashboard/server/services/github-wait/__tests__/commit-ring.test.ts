@@ -170,6 +170,11 @@ describe('commit ring (PAN-6698 D-16)', () => {
     expect(commits.has(sha('c', 5))).toBe(true);
   });
 
+  it('counts a CI run whose workflow path carries a ref (PAN-6867)', async () => {
+    const from = source(fakeGh(() => [run({ sha: A, id: 1, path: `${CI}@main`, conclusion: 'success' })]));
+    expect((await from.readCi(REPO, 'main', A))?.suites).toMatchObject([{ isCi: true }]);
+  });
+
   it('wakes waits on a change and stays silent on a repeat', () => {
     const listener = vi.fn();
     githubStateChanges.on(repoChangeKey(REPO), listener);

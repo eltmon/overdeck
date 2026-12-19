@@ -211,7 +211,7 @@ export interface LauncherConfig extends CodexNativeEndpointOption {
    * context receipt identity across resume.
    */
   managedStateKey?: string;
-  ghShim?: { id: string; denyGrantLabels: boolean }; // PAN-4343: conversation gh shim (spawnMode 'conversation' only)
+  ghShim?: { id: string; denyGrantLabels: boolean; cacheOwner?: string }; // PAN-4343: conversation gh shim (spawnMode 'conversation' only)
   unsetOverdeckEnv?: boolean;
   extraEnvExports?: string[];
 
@@ -398,7 +398,7 @@ export function generateLauncherScript(config: LauncherConfig): string {
   }
 
   if (config.spawnMode === 'conversation') {
-    lines.push(...(config.ghShim ? buildConversationShimLines(config.ghShim.id, config.ghShim.denyGrantLabels, resolveCommitTrailerOptOut()) : []));
+    lines.push(...(config.ghShim ? buildConversationShimLines(config.ghShim.id, config.ghShim.denyGrantLabels, resolveCommitTrailerOptOut(), config.ghShim.cacheOwner) : []));
   } else if (config.overdeckEnv?.agentId) {
     lines.push(...buildGitGuardLines(config.overdeckEnv.agentId, config.workingDir, config.gitGuardMode, config.role, resolveCommitTrailerOptOut()));
   }

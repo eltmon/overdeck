@@ -931,11 +931,15 @@ orders` and `pan scope`, sets `OVERDECK_PAN_GIT_OP=1` on its pushes because it
 runs from agent panes too.
 
 In every role except `ship` (the merge-specialist identity; there is no
-release role), the `gh` shim refuses `gh pr merge` (also as
-`gh pr -R <repo> merge`), every `gh release` subcommand, `gh repo delete`, and
-`gh api` whose effective method is DELETE (`-X DELETE`, `-XDELETE`,
-`--method delete`, `--method=DELETE`). `OVERDECK_GH_METERED=1` does not skip
-the check. Conversations are operator sessions, so their `gh` shim refuses
+release role), the `gh` shim refuses `gh pr merge`, every `gh release`
+subcommand, `gh repo delete`, `gh api` whose effective method is DELETE
+(`-X DELETE`, `-XDELETE`, `--method delete`, `--method=DELETE`), and the `gh
+api` calls that merge or release by another route: `pulls/<n>/merge`, `merges`,
+`releases` and the GraphQL merge mutations. It finds the command the way `gh`
+does, so leading flags (`gh -R <repo> pr merge`) do not hide it, and it refuses
+`gh` aliases (PAN-6861). The full list, and the routes it cannot close, are in
+[AGENT-ISOLATION.md](AGENT-ISOLATION.md#what-the-gh-shim-refuses-and-what-it-cannot-pan-6861).
+`OVERDECK_GH_METERED=1` does not skip the check. Conversations are operator sessions, so their `gh` shim refuses
 none of these.
 
 In agent panes and conversations alike, the `gh` shim also refuses watch modes

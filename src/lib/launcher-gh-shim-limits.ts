@@ -33,25 +33,40 @@ function escapeForHeredoc(lines: readonly string[]): string[] {
 }
 
 /**
- * Sets `_overdeck_gh_cmd` and `_overdeck_gh_sub` to the first two arguments
- * that are not flags, skipping the values of global flags, so `gh -R o/r run
- * watch 1` reads as `run watch`. For `gh api` the second one is the endpoint,
- * found past the values of the `api` flags too. Mirrors `ghCommandTokens` and
- * `ghApiEndpoint` in `github-quota/family.ts`.
+ * Sets `_overdeck_gh_cmd` and `_overdeck_gh_sub` to the command and subcommand
+ * `gh` runs. Every deny and limit reads these, never `$1` and `$2` (PAN-6861).
+ *
+ * `gh` (cobra) looks for the command before it knows the command's flags, so up
+ * to the subcommand every `--flag` and two-character `-f` without `=` takes the
+ * next word, known or not: `gh -t x pr merge` runs `pr merge`. Only `--help` and
+ * `--version` take none. Empty words are skipped, and `--` ends the search.
+ *
+ * For `gh api` the second one is the endpoint, found past the values of the
+ * `api` flags; `-i` takes no value and may lead a cluster (`-iX DELETE`).
+ * `ghCommandTokens` and `ghApiEndpoint` in `github-quota/family.ts` read the
+ * same two words from the plain argument lists Overdeck itself builds.
  */
 const GH_SUBCOMMAND_SH = [
   '_overdeck_gh_cmd=""; _overdeck_gh_sub=""; _ogs_skip=0',
   'for _ogs_arg in "$@"; do',
   '  if [ "$_ogs_skip" = 1 ]; then _ogs_skip=0; continue; fi',
-  '  case "$_ogs_arg" in',
-  '    -R|--repo|--hostname) _ogs_skip=1 ;;',
-  '    -H|--header|-f|--raw-field|-F|--field|-q|--jq|-t|--template|-X|--method|--input|--cache|-p|--preview)',
-  '      if [ "$_overdeck_gh_cmd" = api ]; then _ogs_skip=1; fi ;;',
-  '    -*) ;;',
-  '    *)',
-  '      if [ -n "$_overdeck_gh_cmd" ]; then _overdeck_gh_sub="$_ogs_arg"; break; fi',
-  '      _overdeck_gh_cmd="$_ogs_arg" ;;',
-  '  esac',
+  '  if [ "$_overdeck_gh_cmd" = api ]; then',
+  '    while :; do case "$_ogs_arg" in -i?*) _ogs_arg="-${_ogs_arg#-i}" ;; *) break ;; esac; done',
+  '    case "$_ogs_arg" in',
+  '      -H|--header|-f|--raw-field|-F|--field|-q|--jq|-t|--template|-X|--method|--input|--cache|-p|--preview|--hostname)',
+  '        _ogs_skip=1; continue ;;',
+  "      ''|-*) continue ;;",
+  '    esac',
+  '  else',
+  '    case "$_ogs_arg" in',
+  '      --) break ;;',
+  "      ''|--help|--version|-*=*) continue ;;",
+  '      --*|-?) _ogs_skip=1; continue ;;',
+  '      -*) continue ;;',
+  '    esac',
+  '  fi',
+  '  if [ -n "$_overdeck_gh_cmd" ]; then _overdeck_gh_sub="$_ogs_arg"; break; fi',
+  '  _overdeck_gh_cmd="$_ogs_arg"',
   'done',
 ];
 

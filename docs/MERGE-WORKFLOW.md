@@ -259,11 +259,11 @@ assembly** bypasses the cutoff at once.
 
 **Grant labels are operator-only.** `released`, `auto-merge`, `hold-for-uat`
 and `vetoed` carry operator decisions. The agent `gh` shim refuses to add or
-remove them (`gh issue|pr edit|create` label flags and `gh api` writes on
-`issues/<n>/labels`) for every agent pane and the Flywheel conversation
-(PAN-4343, PAN-5325); operator conversations and the dashboard pass. It is a PATH shim,
-so an absolute `/usr/bin/gh`, or a GraphQL mutation by label node ID,
-bypasses it.
+remove them (`gh issue|pr edit|create` label flags, label renames and `gh api`
+REST or GraphQL label writes) for every agent pane and the Flywheel conversation
+(PAN-4343, PAN-5325, PAN-6861); operator conversations and the dashboard pass. It
+is a PATH shim, so an absolute `/usr/bin/gh` bypasses it; the routes it cannot
+close are in [AGENT-ISOLATION.md](AGENT-ISOLATION.md#what-the-gh-shim-refuses-and-what-it-cannot-pan-6861).
 
 ## Flow
 
