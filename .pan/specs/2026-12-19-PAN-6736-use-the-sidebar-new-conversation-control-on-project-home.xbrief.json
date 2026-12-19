@@ -4,17 +4,17 @@
     "created": "2026-12-19T14:01:55Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6736: Use the sidebar New conversation control on Project home",
-    "updated": "2026-12-19T14:04:48.825Z"
+    "updated": "2026-12-19T14:05:07.357Z"
   },
   "plan": {
     "id": "pan-6736",
     "title": "Use the sidebar New conversation control on Project home",
-    "status": "proposed",
+    "status": "running",
     "uid": "bfbb1d32-80f9-4e2b-97e8-b129ad8b8de9",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-19T14:01:55Z",
-    "updated": "2026-12-19T14:04:48.825Z",
+    "updated": "2026-12-19T14:05:07.357Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6736",
@@ -294,5 +294,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }

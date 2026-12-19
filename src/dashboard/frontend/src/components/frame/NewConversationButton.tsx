@@ -6,6 +6,11 @@
  * the model, harness and effort pickers, the Retrospective button and
  * "New conversation with options…". It owns the `N` shortcut.
  *
+ * NewConversationControl is the split button itself, which Project home also
+ * renders (PAN-6736). Home can run in a detached window, so the control
+ * registers no shortcut and uses no deck navigation: its caller creates the
+ * conversation.
+ *
  * PAN-5343 H-D13: in the All projects deck it creates in the last real
  * project, and the second line starts with that project's name.
  */
