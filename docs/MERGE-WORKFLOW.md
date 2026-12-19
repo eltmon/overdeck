@@ -1124,6 +1124,8 @@ reads; it never writes agent status (PAN-4324). For an issue not tracked on GitH
 canonical state and no PR `mergedAt` to read; complete forge landing evidence (the same memoized
 read rows 1/2 use, `src/lib/lifecycle/dod-forge-merge.ts`) stands in for `mergedAt`, so the row passes
 when no work/planning agent is live (PAN-5225, `src/lib/lifecycle/dod-post-merge-row.ts`).
+When a live or unprobeable agent makes the row miss, the observed text starts with that agent and the
+merge evidence follows: `pan close` prints only this text as its failure reason (PAN-5863).
 
 Close-out's DoD row 3 (verification) reads the workspace's `verification-latest.json`. A
 missing or non-terminal (`running`, `skipped`) artifact carries no verdict, so the row passes
