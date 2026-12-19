@@ -90,6 +90,19 @@ export function ensurePolyrepoWorkspaceGitignore(
 }
 
 /**
+ * PAN-6735: make the polyrepo wrapper a git repository when the workspace is created, before any
+ * agent launches. The sandbox write-denies `<workspace>/.git` only when it exists at launch (and the
+ * whole git dir of a plain repository), so a wrapper first initialised at planning completion left
+ * an isolated agent free to create the wrapper's `.git`, whose config host git would then read.
+ * Returns a step message when it initialised the wrapper, null when it already was a repository.
+ */
+export async function initPolyrepoWorkspaceGitAsync(workspacePath: string): Promise<string | null> {
+  if (existsSync(join(workspacePath, '.git'))) return null;
+  await execAsync('git init --quiet', { cwd: workspacePath });
+  return 'Initialised the polyrepo workspace git repository';
+}
+
+/**
  * PAN-2386: commit a freshly-written polyrepo workspace .gitignore so the file
  * itself does not show as untracked and block agent auto-start. Non-fatal: if
  * the commit cannot be made, the workspace is still usable and the caller can

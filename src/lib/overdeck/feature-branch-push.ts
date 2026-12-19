@@ -26,28 +26,32 @@ function firstStderrLine(error: unknown): string {
 export async function pushFeatureBranch(input: {
   cwd: string;
   branch: string;
+  /** PAN-6735: the workspace's trusted git environment (`resolvePlanningWorkspaceGit`). */
+  env?: NodeJS.ProcessEnv;
   execImpl?: typeof execFileAsync;
 }): Promise<FeatureBranchPushResult> {
-  const { cwd, branch } = input;
+  const { branch } = input;
   const exec = input.execImpl ?? execFileAsync;
+  const cwd = input.cwd;
+  const opts = input.env ? { cwd, env: input.env } : { cwd };
 
   let head: string;
   try {
-    head = (await exec('git', ['symbolic-ref', '--short', 'HEAD'], { cwd })).stdout.trim();
+    head = (await exec('git', ['symbolic-ref', '--short', 'HEAD'], opts)).stdout.trim();
   } catch {
     return { pushed: false, reason: 'HEAD is detached' };
   }
   if (head !== branch) return { pushed: false, reason: `HEAD is on ${head}, expected ${branch}` };
 
   try {
-    const { stdout } = await exec('git', ['remote'], { cwd });
+    const { stdout } = await exec('git', ['remote'], opts);
     if (!stdout.split('\n').some(line => line.trim() === 'origin')) return { pushed: false, reason: 'no origin remote' };
   } catch (error) {
     return { pushed: false, reason: firstStderrLine(error) };
   }
 
   try {
-    await exec('git', ['push', 'origin', `HEAD:refs/heads/${branch}`], { cwd, timeout: PUSH_TIMEOUT_MS });
+    await exec('git', ['push', 'origin', `HEAD:refs/heads/${branch}`], { ...opts, timeout: PUSH_TIMEOUT_MS });
     return { pushed: true };
   } catch (error) {
     return { pushed: false, reason: firstStderrLine(error) };

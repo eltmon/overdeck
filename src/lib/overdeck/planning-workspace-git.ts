@@ -1,0 +1,145 @@
+/**
+ * The planning workspace's git, split out of planning-promotion.ts (PAN-6735), which re-exports it:
+ * staging and committing the plan artifacts when planning completes, and how far host git may trust
+ * the workspace's `.git` (`resolvePlanningWorkspaceGit`).
+ */
+import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { readFile, realpath } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { promisify } from 'node:util';
+
+import { gitEnvForWorkspaceDir, resolveTrustedWorkspaceRepoRoots, type WorkspaceDirGit } from '../git/trusted-git-env.js';
+import { isPreWorktreeMetadataOnlyDir } from '../workspace-manager/worktree-ops.js';
+import { formatPlanFinalizedTrailer, planFinalizedHash } from '../xbrief/plan-finalized.js';
+
+const execFileAsync = promisify(execFile);
+
+export function completePlanningWorkspaceGitAddCommands(gitRoot: string): string[][] {
+  const commands: string[][] = [];
+  if (existsSync(join(gitRoot, '.pan'))) {
+    commands.push(['add', '.pan/']);
+  }
+  // PAN-2386: the polyrepo scaffold .gitignore is created during workspace setup
+  // but the workspace may not be a git repo yet, leaving it untracked. Stage it
+  // as part of the planning commit so auto-start sees a clean tree.
+  if (existsSync(join(gitRoot, '.gitignore'))) {
+    commands.push(['add', '.gitignore']);
+  }
+  return commands;
+}
+
+/** PAN-6735: how host git runs at a planning workspace (`resolvePlanningWorkspaceGit`). */
+export interface PlanningWorkspaceGit {
+  /** The environment for git at the workspace; none for a polyrepo wrapper, which the host initialised. */
+  readonly env?: NodeJS.ProcessEnv;
+  /** How git may run in another repository the spec lives in (`gitEnvForWorkspaceDir`). */
+  readonly gitFor: (dir: string) => Promise<WorkspaceDirGit>;
+}
+
+/**
+ * PAN-6735: host git at a planning workspace runs only where Overdeck can trust the git dir. A
+ * workspace that is itself a repository root runs through the git dir the registered checkout
+ * records for it. A polyrepo wrapper runs plain git only when each member resolves to a worktree of
+ * its registered checkout: the workspace was then created by Overdeck, which initialises the wrapper
+ * before any launch (`initPolyrepoWorkspaceGitAsync`), so the sandbox write-denies its git dir. Any
+ * other `.git` (one an isolated planning agent made in a pre-worktree metadata directory, say) is
+ * refused: this throws, naming the directory.
+ */
+export async function resolvePlanningWorkspaceGit(gitRoot: string, issueId: string): Promise<PlanningWorkspaceGit> {
+  const roots = await resolveTrustedWorkspaceRepoRoots(issueId, gitRoot);
+  const top = roots.find((root) => root.dir === gitRoot);
+  return { ...(top ? { env: top.gitEnv } : {}), gitFor: (dir) => gitEnvForWorkspaceDir(dir, gitRoot, roots) };
+}
+
+/**
+ * Git-init (when needed), stage, and commit the workspace planning artifacts,
+ * then push when a remote exists.
+ *
+ * Skipped entirely for pre-worktree metadata-only directories (only `.pan/`
+ * and/or `.overdeck/`): git-init'ing those leaves a staged `.git` that makes
+ * `pan workspace create` refuse with "Workspace already exists" — and the
+ * canonical spec was already committed on the state branch by the time this
+ * runs. The `git init` stays for every other shape: a PAN-2386 polyrepo
+ * scaffold created before PAN-6735 is not a git repo until this commit lands
+ * (see the comment on completePlanningWorkspaceGitAddCommands); workspace
+ * creation now initialises the wrapper before any launch.
+ *
+ * PAN-1728: with `specPath`, the commit holding the spec carries
+ * `Plan-Finalized: <sha256>` — the reference the plan-integrity gate reads.
+ * When the spec lives in a nested plan-home repo (polyrepo `pan_records.repo`),
+ * the wrapper commit stays as before and a second commit there carries it.
+ *
+ * PAN-6735: `access` (`resolvePlanningWorkspaceGit`, resolved here when omitted) gives the git
+ * environment of the workspace and of the spec's repository; an untrusted `.git` throws.
+ */
+export async function commitCompletePlanningWorkspaceGit(
+  gitRoot: string,
+  issueId: string,
+  taskWarning: string | null,
+  execImpl: typeof execFileAsync = execFileAsync,
+  specPath?: string,
+  access?: PlanningWorkspaceGit,
+): Promise<{ taskWarning: string | null }> {
+  if (isPreWorktreeMetadataOnlyDir(gitRoot)) {
+    console.log('[complete-planning] workspace ' + gitRoot + ' is a pre-worktree metadata dir; skipping workspace git init/commit');
+    return { taskWarning };
+  }
+  const git = access ?? await resolvePlanningWorkspaceGit(gitRoot, issueId);
+  const inRoot = { cwd: gitRoot, encoding: 'utf-8' as const, ...(git.env ? { env: git.env } : {}) };
+
+  const isGitRepo = existsSync(join(gitRoot, '.git'));
+  if (!isGitRepo) {
+    await execImpl('git', ['init'], inRoot);
+  }
+
+  for (const args of completePlanningWorkspaceGitAddCommands(gitRoot)) {
+    await execImpl('git', args, inRoot);
+  }
+
+  const subject = `chore(plan): complete planning for ${issueId}`;
+  const finalized = await planFinalizedTarget(gitRoot, issueId, specPath, execImpl);
+  try {
+    await execImpl('git', ['diff', '--cached', '--quiet'], inRoot);
+  } catch {
+    const trailerArgs = finalized?.inGitRoot ? ['-m', finalized.trailer] : [];
+    await execImpl('git', ['commit', '-m', subject, ...trailerArgs, '--no-verify'], inRoot);
+  }
+  if (finalized && !finalized.inGitRoot) {
+    try {
+      const specGit = await git.gitFor(finalized.specRepo);
+      if (!specGit.run) throw new Error(specGit.reason);
+      const inSpec = { cwd: finalized.specRepo, encoding: 'utf-8' as const, ...(specGit.env ? { env: specGit.env } : {}) };
+      await execImpl('git', ['add', '.pan/'], inSpec);
+      await execImpl('git', ['diff', '--cached', '--quiet'], inSpec).catch(async () => {
+        await execImpl('git', ['commit', '-m', subject, '-m', finalized.trailer, '--no-verify'], inSpec);
+      });
+    } catch (error) {
+      console.warn(`[complete-planning] Could not commit the ${issueId} spec in ${finalized.specRepo}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  return { taskWarning };
+}
+
+async function realpathOrSelf(path: string): Promise<string> {
+  return realpath(path).catch(() => path);
+}
+
+/** PAN-1728: the spec's `Plan-Finalized` trailer and the repo that holds it; null when the spec is in no repo. */
+async function planFinalizedTarget(
+  gitRoot: string,
+  issueId: string,
+  specPath: string | undefined,
+  execImpl: typeof execFileAsync,
+): Promise<{ trailer: string; specRepo: string; inGitRoot: boolean } | null> {
+  if (!specPath) return null;
+  try {
+    const trailer = formatPlanFinalizedTrailer(planFinalizedHash(await readFile(specPath)));
+    const { stdout } = await execImpl('git', ['rev-parse', '--show-toplevel'], { cwd: dirname(specPath), encoding: 'utf-8' });
+    const specRepo = stdout.trim();
+    return { trailer, specRepo, inGitRoot: (await realpathOrSelf(specRepo)) === (await realpathOrSelf(gitRoot)) };
+  } catch (error) {
+    console.warn(`[complete-planning] No Plan-Finalized trailer for ${issueId}: ${error instanceof Error ? error.message : String(error)}`);
+    return null;
+  }
+}

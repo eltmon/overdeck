@@ -137,6 +137,8 @@ export interface MergeReviewArtifactInput extends ReviewArtifactRef {
    * in `readMergeReadiness` and in the merge's own wait.
    */
   requirePipelineRun?: boolean;
+  /** PAN-6735: the environment for `gh`/`glab` (`CreateReviewArtifactInput.env`). */
+  env?: NodeJS.ProcessEnv;
 }
 
 /** The pinned head as a CLI-safe SHA, or null when none was asked for. */
@@ -152,11 +154,15 @@ export interface CommentOnArtifactInput extends ReviewArtifactRef {
   body: string;
   cwd?: string;
   repository?: string;
+  /** PAN-6735: the environment for `gh`/`glab` (`CreateReviewArtifactInput.env`). */
+  env?: NodeJS.ProcessEnv;
 }
 
 export interface ApproveReviewArtifactInput extends ReviewArtifactRef {
   cwd?: string;
   repository?: string;
+  /** PAN-6735: the environment for `gh`/`glab` (`CreateReviewArtifactInput.env`). */
+  env?: NodeJS.ProcessEnv;
 }
 
 export interface DiscoverArtifactInput {
@@ -211,8 +217,8 @@ function buildGitLabReviewTarget(input: Pick<MergeReviewArtifactInput | CommentO
   return input.id || input.url || '';
 }
 
-function gitLabMrTarget(input: ReviewArtifactRef & { cwd?: string; repository?: string }) {
-  return { target: buildGitLabReviewTarget(input), cwd: input.cwd, repository: input.repository };
+function gitLabMrTarget(input: ReviewArtifactRef & { cwd?: string; repository?: string; env?: NodeJS.ProcessEnv }) {
+  return { target: buildGitLabReviewTarget(input), cwd: input.cwd, repository: input.repository, ...(input.env ? { env: input.env } : {}) };
 }
 
 function parseRepository(repository: string | undefined): { owner: string; repo: string } | null {
@@ -510,7 +516,7 @@ const githubForgeAdapter: ForgeAdapter = {
         console.log(`[forge] gh pr merge: executing ${method} merge for ${target}`);
         await execAsync(
           `gh pr merge ${target}${buildRepositoryFlag(input.repository)} --${method}${pin ? ` --match-head-commit ${pin}` : ''}`,
-          { cwd: input.cwd, encoding: 'utf-8' }
+          { cwd: input.cwd, encoding: 'utf-8', ...(input.env ? { env: input.env } : {}) }
         );
         console.log(`[forge] gh pr merge: completed successfully for ${target}`);
         return;
@@ -605,7 +611,7 @@ const githubForgeAdapter: ForgeAdapter = {
   async cancelAutoMerge(input) {
     const { stdout } = await execAsync(
       `gh pr view ${buildGitHubReviewTarget(input)}${buildRepositoryFlag(input.repository)} --json state,mergedAt`,
-      { cwd: input.cwd, encoding: 'utf-8', timeout: FORGE_OBSERVATION_TIMEOUT_MS },
+      { cwd: input.cwd, encoding: 'utf-8', timeout: FORGE_OBSERVATION_TIMEOUT_MS, ...(input.env ? { env: input.env } : {}) },
     );
     const pr = JSON.parse(stdout.trim()) as { state?: string; mergedAt?: string | null };
     return pr.mergedAt || (pr.state ?? '').toUpperCase() === 'MERGED' ? 'merged' : 'not-armed';
@@ -617,7 +623,7 @@ const githubForgeAdapter: ForgeAdapter = {
       const bodyFlag = bodyFile ? ` --body-file "${bodyFile}"` : ` --body "${input.body.replace(/"/g, '\\"')}"`;
       await execAsync(
         `gh pr comment ${target}${buildRepositoryFlag(input.repository)}${bodyFlag}`,
-        { cwd: input.cwd, encoding: 'utf-8' }
+        { cwd: input.cwd, encoding: 'utf-8', ...(input.env ? { env: input.env } : {}) }
       );
     });
   },
@@ -626,7 +632,7 @@ const githubForgeAdapter: ForgeAdapter = {
     const target = buildGitHubReviewTarget(input);
     await execAsync(
       `gh pr review ${target} --approve${buildRepositoryFlag(input.repository)}`,
-      { cwd: input.cwd, encoding: 'utf-8' }
+      { cwd: input.cwd, encoding: 'utf-8', ...(input.env ? { env: input.env } : {}) }
     );
   },
 
@@ -700,7 +706,7 @@ const gitlabForgeAdapter: ForgeAdapter = {
       const bodyFlag = bodyFile ? ` --message-file "${bodyFile}"` : ` --message "${input.body.replace(/"/g, '\\"')}"`;
       await execAsync(
         `glab mr note ${target}${buildRepositoryFlag(input.repository)}${bodyFlag}`,
-        { cwd: input.cwd, encoding: 'utf-8' }
+        { cwd: input.cwd, encoding: 'utf-8', ...(input.env ? { env: input.env } : {}) }
       );
     });
   },
@@ -709,7 +715,7 @@ const gitlabForgeAdapter: ForgeAdapter = {
     const target = buildGitLabReviewTarget(input);
     await execAsync(
       `glab mr approve ${target}${buildRepositoryFlag(input.repository)}`,
-      { cwd: input.cwd, encoding: 'utf-8' }
+      { cwd: input.cwd, encoding: 'utf-8', ...(input.env ? { env: input.env } : {}) }
     );
   },
 
