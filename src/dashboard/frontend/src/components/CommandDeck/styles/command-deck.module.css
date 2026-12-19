@@ -4773,6 +4773,13 @@
   flex-shrink: 0;
 }
 
+/* PAN-6714 FR-2: below 720px of toolbar container width the readout's
+   "5h N% wk M%" text hides; its gauge icon (and the click panel) stay. The
+   button's title/aria-label still name every value. */
+@container conversation-composer (max-width: 719px) {
+  .composerReadoutSlot [data-limits-readout-text] { display: none; }
+}
+
 /* Provider icon inside picker trigger button */
 .pickerProviderIcon {
   width: 14px;
