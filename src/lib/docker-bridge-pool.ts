@@ -13,7 +13,11 @@
  * diagnostic detail on the message; the threshold is taken on the total.
  */
 
+import { exec } from 'child_process';
 import { promises as fsp } from 'fs';
+import { promisify } from 'util';
+
+const execAsync = promisify(exec);
 
 /**
  * Usable bridge networks under Docker's built-in default pools
@@ -136,4 +140,45 @@ export function assessBridgePoolPressure(
 /** `myn-feature-* 13, overdeck-feature-* 6, other 5` — empty when nothing to show. */
 export function formatBridgePoolBreakdown(groups: BridgePoolGroup[]): string {
   return groups.map((group) => `${group.label} ${group.count}`).join(', ');
+}
+
+export interface BridgePoolHoldDeps {
+  listBridgeNetworkNames?: () => Promise<string[]>;
+  readPools?: () => Promise<unknown[] | null>;
+}
+
+async function listHostBridgeNetworkNames(): Promise<string[]> {
+  const { stdout } = await execAsync(LIST_BRIDGE_NETWORKS_COMMAND, { timeout: 15000 });
+  return parseBridgeNetworkNames(stdout);
+}
+
+/**
+ * PAN-6748: the hold text when a stack rebuild would fail to create its
+ * network, else null. That is the case when the pool is exhausted and the
+ * compose project has no network of its own (`<project>_*`) to tear down and
+ * recreate. A rebuild then fails with "all predefined address pools have been
+ * fully subnetted", and each failure spent one of the spawn gate's three
+ * rebuild attempts. An unknown project or an unreadable docker holds nothing:
+ * the rebuild runs and reports its own error.
+ */
+export async function resolveBridgePoolHold(
+  composeProject: string | null,
+  deps: BridgePoolHoldDeps = {},
+): Promise<string | null> {
+  if (!composeProject) return null;
+  let names: string[];
+  try {
+    names = await (deps.listBridgeNetworkNames ?? listHostBridgeNetworkNames)();
+  } catch {
+    return null;
+  }
+  if (names.some((name) => name.startsWith(`${composeProject}_`))) return null;
+  const pools = await (deps.readPools ?? readDockerDaemonPools)().catch(() => null);
+  const pressure = assessBridgePoolPressure(names, bridgePoolLimitFromPools(pools) ?? DEFAULT_DOCKER_BRIDGE_POOL_LIMIT);
+  if (!pressure.exhausted) return null;
+  const breakdown = formatBridgePoolBreakdown(pressure.groups);
+  return `Docker's bridge network pool is full (${pressure.total} of ~${pressure.limit} networks${breakdown ? `: ${breakdown}` : ''}), `
+    + `so the workspace docker stack ${composeProject} cannot create its network. `
+    + `Free a network by bringing down an idle workspace stack ('docker compose -p <project> down'), `
+    + `or add default-address-pools to ${DOCKER_DAEMON_JSON_PATH} and restart Docker (see 'pan doctor').`;
 }

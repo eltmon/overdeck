@@ -931,4 +931,4 @@ export function runAgentId(issueId: string, role: Role, subRole?: string): strin
 
 // PAN-4690: the stack-health spawn gate lives in its own module; re-exported so
 // existing importers and vi.mock(spawn-prep) seams keep resolving.
-export { prepareWorkspaceForAgentSpawn, assertWorkspaceStackHealthyForSpawn } from './workspace-stack-spawn-gate.js';
+export { prepareWorkspaceForAgentSpawn, assertWorkspaceStackHealthyForSpawn, stackSpawnRefusalDetail } from './workspace-stack-spawn-gate.js';

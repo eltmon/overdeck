@@ -42,7 +42,7 @@ import { ProviderHealthError, validateProviderHealth } from '../../../../lib/pro
 import { getProjectSync, resolveProjectFromIssueSync } from '../../../../lib/projects.js';
 import { isGeneratedGitHookPath, isOverdeckWorkspaceRuntimePath, parsePorcelainStatusEntries } from '../../../../lib/state-plane.js';
 import { isOverdeckWorkspaceSyncPath } from '../../../../lib/workspace-sync-paths.js';
-import { assertWorkspaceStackHealthyForSpawn } from '../../../../lib/agents/spawn-prep.js';
+import { assertWorkspaceStackHealthyForSpawn, stackSpawnRefusalDetail } from '../../../../lib/agents/spawn-prep.js';
 import { resolveIssueStackDiskHold } from '../../../../lib/workspace/disk-cost.js';
 import { getWorkspaceStackHealth } from '../../../../lib/workspace/stack-health.js';
 import { restoreReclaimedStackForSpawn } from '../../../../lib/workspace/stack-restore.js';
@@ -518,6 +518,9 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
       // PAN-5623: start a reclaimed stack before the disk-floor hold can refuse the spawn.
       const restoredContainers = yield* Effect.promise(() => restoreReclaimedStackForSpawn(issueId, workspacePath));
       let stackHealth = yield* getWorkspaceStackHealth(issueId, { projectConfig, workspacePath, ...(restoredContainers ? { containers: restoredContainers } : {}) });
+      // PAN-6748: why the automatic rebuild could not bring the stack up, so
+      // the refusal names it instead of only "No Docker containers found".
+      let stackRefusal: string | undefined;
       if (!stackHealth.healthy && !allowHost) {
         // PAN-4961: a rebuild that would breach the disk floor is held, not attempted.
         const diskHold = yield* Effect.promise(() => resolveIssueStackDiskHold(issueId));
@@ -531,8 +534,11 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
           }, { status: 507 });
         }
         emitStartAgentPhase(issueId, 'stackHealthGate', 'start', 'stack unhealthy — attempting workspace stack rebuild', { workspacePath });
-        yield* Effect.promise(() =>
-          assertWorkspaceStackHealthyForSpawn(issueId, 'work', false, workspacePath).catch(() => undefined));
+        stackRefusal = yield* Effect.promise(() =>
+          assertWorkspaceStackHealthyForSpawn(issueId, 'work', false, workspacePath).then(
+            () => undefined,
+            (err: unknown) => stackSpawnRefusalDetail(err),
+          ));
         stackHealth = yield* getWorkspaceStackHealth(issueId, { projectConfig, workspacePath });
       }
       if (!stackHealth.healthy) {
@@ -551,13 +557,14 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
             level: 'error',
             issueId: issueId.toUpperCase(),
             message: `agent-spawn-blocked-stack-unhealthy: ${issueId.toUpperCase()}`,
-            details: stackHealth.reasons.join('; '),
+            details: [...stackHealth.reasons, ...(stackRefusal ? [stackRefusal] : [])].join('; '),
           });
           return jsonResponse({
             success: false,
             blocked: true,
             skipped: true,
-            error: `Workspace docker stack for ${issueId} is not healthy: ${stackHealth.reasons.join('; ')}`,
+            error: `Workspace docker stack for ${issueId} is not healthy: ${stackHealth.reasons.join('; ')}`
+              + (stackRefusal ? `. ${stackRefusal}` : ''),
             hint: `Run 'pan workspace rebuild ${issueId}' or use the CLI break-glass path: pan start ${issueId} --host.`,
             stackHealth,
           }, { status: 422 });
@@ -909,6 +916,7 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
       const output = String(error?.output ?? error?.message ?? '');
       if (output.includes(`Workspace docker stack for ${issueId}`) && output.includes('is not healthy')) {
         const failedStackHealth = yield* getWorkspaceStackHealth(issueId, { projectConfig, workspacePath });
+        const spawnRefusal = stackSpawnRefusalDetail(error);
         emitStartAgentPhase(issueId, 'stackHealthGate', 'failure', failedStackHealth.reasons.length > 0 ? failedStackHealth.reasons.join('; ') : output.trim(), {
           workspacePath,
           activityId: error?.activityId,
@@ -930,6 +938,7 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
           skipped: true,
           error: failedStackHealth.reasons.length > 0
             ? `Workspace docker stack for ${issueId} is not healthy: ${failedStackHealth.reasons.join('; ')}`
+              + (spawnRefusal ? `. ${spawnRefusal}` : '')
             : output.trim(),
           hint: `Run 'pan workspace rebuild ${issueId}' or use the CLI break-glass path: pan start ${issueId} --host.`,
           stackHealth: failedStackHealth,

@@ -38,6 +38,22 @@ describe('deriveWorkStart', () => {
     expect(result).toEqual({ status: 'retrying', at: AT, error: 'stack unhealthy', nextRetryAt: '2026-09-29T10:00:00.000Z' });
   });
 
+  it('pan-6748: a handoff.retried entry for an unhealthy stack reads as not-started at once, keeping the next retry', () => {
+    const error = 'Workspace docker stack for PAN-3771 is not healthy: No Docker containers found for workspace stack pan-3771. '
+      + 'Automatic rebuild failed: all predefined address pools have been fully subnetted';
+    const result = deriveWorkStart(facts({
+      lastHandoff: { type: 'handoff.retried', at: AT, data: { reason: 'stack-unhealthy', error, nextRetryAt: '2026-09-29T10:00:00.000Z' } },
+    }), NOW);
+    expect(result).toEqual({ status: 'not-started', at: AT, error, nextRetryAt: '2026-09-29T10:00:00.000Z' });
+  });
+
+  it('pan-6748: the first stack-unhealthy deferral still reads as retrying', () => {
+    const result = deriveWorkStart(facts({
+      lastHandoff: { type: 'handoff.deferred', at: AT, data: { reason: 'stack-unhealthy', error: 'stack unhealthy', nextRetryAt: '2026-09-29T10:00:00.000Z' } },
+    }), NOW);
+    expect(result).toEqual({ status: 'retrying', at: AT, error: 'stack unhealthy', nextRetryAt: '2026-09-29T10:00:00.000Z' });
+  });
+
   it('a gave-up handoff.abandoned entry reads as not-started with the recorded error', () => {
     const result = deriveWorkStart(facts({
       lastHandoff: { type: 'handoff.abandoned', at: AT, data: { outcome: 'gave-up', error: 'spawn guardrails still refused the work agent' } },

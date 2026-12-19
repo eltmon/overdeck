@@ -2,9 +2,17 @@ import { existsSync } from 'fs';
 import { Effect } from 'effect';
 import { emitActivityEntry } from '../activity-logger.js';
 import { recordDockerContainerLifecycleSnapshot } from '../docker-stats.js';
-import { collectDockerContainerLifecycleSnapshot, getWorkspaceStackHealth, type DockerContainerLifecycle } from '../workspace/stack-health.js';
+import {
+  collectDockerContainerLifecycleSnapshot,
+  defaultWorkspacePath,
+  getWorkspaceStackHealth,
+  tryComposeProjectNameForWorkspace,
+  type DockerContainerLifecycle,
+} from '../workspace/stack-health.js';
 import { ensureUiContainersRunning, restoreReclaimedStackForSpawn } from '../workspace/stack-restore.js';
 import { resolveIssueStackDiskHold } from '../workspace/disk-cost.js';
+import { resolveBridgePoolHold } from '../docker-bridge-pool.js';
+import { getProjectSync, resolveProjectFromIssueSync } from '../projects.js';
 import { getPrFacts } from '../cloister/pr-facts.js';
 import { wipeVolumesHint } from '../cloister/deferred-verification.js';
 import type { Role } from './role.js';
@@ -58,10 +66,42 @@ async function startUiForTestSpawn(
  * bounded by a cooldown + attempt cap so a stack that genuinely cannot be
  * rebuilt escalates to a human instead of looping `docker compose` forever.
  */
-const spawnStackRebuildState: Map<string, { lastAttempt: number; attempts: number; escalated: boolean; hostFallbackNoticed?: boolean }> =
-  new Map();
+const spawnStackRebuildState: Map<string, {
+  lastAttempt: number;
+  attempts: number;
+  escalated: boolean;
+  hostFallbackNoticed?: boolean;
+  /** PAN-6748: the last automatic rebuild's failure, repeated on cooldown and exhausted refusals. */
+  lastRebuildError?: string;
+}> = new Map();
+
 const SPAWN_STACK_REBUILD_COOLDOWN_MS = 15 * 60 * 1000;
 const SPAWN_STACK_REBUILD_MAX_ATTEMPTS = 3;
+
+/**
+ * PAN-6748: a refused work spawn carries why the stack could not be brought
+ * up (a failed rebuild's error, or a hold) as the Error's `cause`, so the
+ * spawn route can put it in its 422 instead of only the health reasons. A
+ * full Docker bridge pool otherwise read as "No Docker containers found".
+ */
+export function stackSpawnRefusalDetail(err: unknown): string | undefined {
+  return err instanceof Error && typeof err.cause === 'string' ? err.cause : undefined;
+}
+
+/** The line of a failed `docker compose` run that says why, e.g. the daemon's refusal. */
+function summarizeRebuildError(error: string): string {
+  const lines = error.split('\n').map((line) => line.trim()).filter(Boolean);
+  return lines.findLast((line) => /error|failed/i.test(line) && !line.startsWith('Command failed:'))
+    ?? lines[0]
+    ?? error;
+}
+
+/** PAN-6748: the bridge-pool hold for this issue's stack, resolving the compose project like the health read. */
+async function resolveIssueBridgePoolHold(issueId: string, workspacePath: string | undefined): Promise<string | null> {
+  const resolved = resolveProjectFromIssueSync(issueId);
+  const path = workspacePath ?? defaultWorkspacePath(issueId, resolved ? getProjectSync(resolved.projectKey) : null);
+  return resolveBridgePoolHold(tryComposeProjectNameForWorkspace(path, issueId));
+}
 
 /**
  * Spawn a role-based Overdeck run. Work delegates to the existing work-agent
@@ -188,7 +228,7 @@ export async function assertWorkspaceStackHealthyForSpawn(
     return;
   }
 
-  const blockWork = (markerMessage: string, errDetails: string, thrown = message): never => {
+  const blockWork = (markerMessage: string, errDetails: string, thrown = message, cause?: string): never => {
     if (!record.escalated) {
       record.escalated = true;
       spawnStackRebuildState.set(normalizedIssue, record);
@@ -200,8 +240,17 @@ export async function assertWorkspaceStackHealthyForSpawn(
         details: errDetails,
       });
     }
-    throw new Error(thrown);
+    throw new Error(thrown, cause ? { cause } : undefined);
   };
+
+  // PAN-6748: a full Docker bridge pool fails every rebuild at network
+  // creation. Hold instead, counting no attempt, so the first retry after a
+  // network frees rebuilds at once rather than finding the attempts spent.
+  const poolHold = await resolveIssueBridgePoolHold(issueId, workspacePath);
+  if (poolHold) {
+    if (hostFallbackEligible) { fallbackToHost(poolHold); return; }
+    throw new Error(`${message} ${poolHold}`, { cause: poolHold });
+  }
 
   if (record.attempts >= SPAWN_STACK_REBUILD_MAX_ATTEMPTS) {
     if (hostFallbackEligible) {
@@ -216,6 +265,7 @@ export async function assertWorkspaceStackHealthyForSpawn(
       `agent-spawn-stack-rebuild-exhausted: ${normalizedIssue}`,
       `Workspace docker stack still unhealthy after ${record.attempts} rebuild attempts: ${details}. Manual 'pan workspace rebuild ${normalizedIssue}' or retry with --host --yes needed. ${wipeVolumesHint(normalizedIssue)}`,
       `${message} Automatic rebuilds failed ${record.attempts} times. ${wipeVolumesHint(normalizedIssue)}`,
+      record.lastRebuildError ? `Automatic rebuilds failed ${record.attempts} times; the last failed with: ${record.lastRebuildError}` : undefined,
     );
   }
 
@@ -226,7 +276,12 @@ export async function assertWorkspaceStackHealthyForSpawn(
       fallbackToHost('rebuild on cooldown');
       return;
     }
-    blockWork(`agent-spawn-blocked-stack-unhealthy: ${normalizedIssue}`, details);
+    blockWork(
+      `agent-spawn-blocked-stack-unhealthy: ${normalizedIssue}`,
+      details,
+      message,
+      record.lastRebuildError ? `The last automatic rebuild failed with: ${record.lastRebuildError}` : undefined,
+    );
   }
 
   // PAN-4961: a rebuild that would breach the disk floor is held; it counts no attempt.
@@ -259,9 +314,16 @@ export async function assertWorkspaceStackHealthyForSpawn(
   }
 
   console.warn(`[agents] Workspace stack rebuild failed for ${normalizedIssue}: ${result.error}`);
+  record.lastRebuildError = summarizeRebuildError(result.error ?? 'unknown error');
+  spawnStackRebuildState.set(normalizedIssue, record);
   if (hostFallbackEligible) {
     fallbackToHost(`rebuild failed: ${result.error ?? 'unknown'}`);
     return;
   }
-  blockWork(`agent-spawn-stack-rebuild-failed: ${normalizedIssue}`, result.error ?? details);
+  blockWork(
+    `agent-spawn-stack-rebuild-failed: ${normalizedIssue}`,
+    result.error ?? details,
+    `${message} Automatic rebuild failed: ${record.lastRebuildError}`,
+    `Automatic rebuild failed: ${record.lastRebuildError}`,
+  );
 }
