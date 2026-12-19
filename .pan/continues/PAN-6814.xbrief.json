@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6814",
   "created": "2026-12-19T14:02:32.527Z",
-  "updated": "2026-12-19T14:07:43.435Z",
+  "updated": "2026-12-19T14:07:52.790Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "tick-line-helper.ac4": {
       "status": "completed",
       "doneAt": "2026-12-19T14:07:43.435Z"
+    },
+    "assistant-row-hides-marker": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6814",
+      "claimedAt": "2026-12-19T14:07:52.789Z"
     }
   }
 }
