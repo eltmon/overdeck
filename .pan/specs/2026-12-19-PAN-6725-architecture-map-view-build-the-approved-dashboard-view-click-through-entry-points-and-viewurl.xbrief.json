@@ -4,17 +4,17 @@
     "created": "2026-12-19T04:43:25Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6725: Architecture map view: build the approved dashboard view, click-through, entry points and viewUrl",
-    "updated": "2026-12-19T04:43:33.816Z"
+    "updated": "2026-12-19T04:44:02.130Z"
   },
   "plan": {
     "id": "pan-6725",
     "title": "Architecture map view: build the approved dashboard view, click-through, entry points and viewUrl",
-    "status": "proposed",
+    "status": "running",
     "uid": "aa895289-5d11-46c3-84b4-2c46474ba914",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-19T04:43:25Z",
-    "updated": "2026-12-19T04:43:33.816Z",
+    "updated": "2026-12-19T04:44:02.130Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6725",
@@ -1207,5 +1207,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
