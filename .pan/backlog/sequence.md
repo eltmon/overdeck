@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-19T23:10:30.884Z · model: claude-opus-5-5 · open: 788_
+_Last sequenced: 2026-12-19T23:40:27.000Z · model: claude-opus-5-5 · open: 790_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -33,13 +33,14 @@ _Last sequenced: 2026-12-19T23:10:30.884Z · model: claude-opus-5-5 · open: 788
 | 16 | PAN-6335 | S | high | ok |  |  | Prod sign-in confirm page hands off to the native app by meta-refresh; Android Custom Tabs may block it. Verify on a device now. |
 | 16 | PAN-6543 | M | high | ok |  |  | 15 unsettled CodeRabbit findings on merged PAN-630 ACLs, several Major (stale member streams, unchecked stop result). |
 | 16 | PAN-6861 | S | high | ok |  |  | gh -R o/r before the command skips the shim's grant-label and destructive denies; agents could add released or merge a PR. |
+| 16 | PAN-6874 | S | high | ok |  |  | On hosts where claude shares a directory with gh or git (Homebrew layout), every agent skips the shims and their refusals. |
 | 17 | PAN-5833 | M | high | ok |  |  | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
 | 18 | PAN-5899 | S | high | ok |  |  | Merged-PR guard gaps after #5861: /trigger route still refuses follow-ups, ancestor heads count as follow-ups, journal prefix. |
 | 18 | PAN-5913 | S | high | needs-refinement |  |  | Polyrepo merge run that finds no changed repos ends with no merge.completed or merge.failed; journal outcome undecided. |
 | 18 | PAN-6009 | S | high | ok |  |  | UAT promote follow-ups from the #6003 review: abandon/resume race (re-check then 409), two untested guards, no-head batches. |
 | 18 | PAN-6423 | S | high | ok |  |  | pan task done counts Item: trailers on main from other issues, so an item closes with no branch work; count origin/main..HEAD only. |
-| 18 | PAN-6872 | S | high | ok |  | PAN-6869 | A relaunched read-only worker falls back to the default git guard and can commit; pass gitGuardMode on three relaunch paths. |
+| 18 | PAN-6872 | S | high | ok |  |  | A relaunched read-only worker falls back to the default git guard and can commit; pass gitGuardMode on three relaunch paths. |
 | 19 | PAN-4544 | S | high | ok |  |  | /api/costs/stream blocks the event loop ~1.6 s per poll with a sync scan of a 386 MB events.jsonl |
 | 19 | PAN-5969 | S | high | ok |  |  | Hook heartbeats that time out stay buffered until the agent next fires a hook, so runtime state goes stale on a busy dashboard. |
 | 19 | PAN-5971 | S | high | ok |  |  | heartbeat-hook appends a sessions.json line per tool call (files up to 9 MB); dedupe while keeping the restart-recovery signal. |
@@ -74,7 +75,6 @@ _Last sequenced: 2026-12-19T23:10:30.884Z · model: claude-opus-5-5 · open: 788
 | 24 | PAN-6205 | S | high | ok |  |  | GPT/Kimi Claude Code cost events lack requestId and dedup on source_file: 1 event kept per transcript, 2,001 undercounted. |
 | 24 | PAN-6301 | S | high | ok |  |  | Invert the isolated-token /ws/rpc method restriction to default-deny, matching the HTTP fence, so new RPCs start closed. |
 | 24 | PAN-6302 | XS | high | ok |  |  | Pin ORDER_GET_PATH in the isolated-agent fence to the exact order-book read routes so a new /api/orders/<word> GET is not opened. |
-| 24 | PAN-6862 | S | high | ok |  |  | Sandboxed agents cannot append to the GitHub quota ledger, so doctor undercounts them; PR #6865 adds a per-agent ledger file. |
 | 25 | PAN-6561 | XS | high | ok |  |  | Flaky admission test misses its 4 s real-time drive budget under load; reddens unrelated PRs' CI shards. Small budget/fake-time fix. |
 | 25 | PAN-6586 | M | high | ok |  |  | Convert 17 sleep-then-assert waits in 12 test files to eventually()/fake timers; each is a CI flake. Needs PAN-6580 helper. |
 | 25 | PAN-6587 | M | high | ok |  |  | Move 13 elapsed-time assertions (11 files) out of the 5 s unit run or onto fake time; flake source. Needs PAN-6580 ratchet. |
@@ -90,6 +90,8 @@ _Last sequenced: 2026-12-19T23:10:30.884Z · model: claude-opus-5-5 · open: 788
 | 30 | PAN-6303 | S | high | ok |  |  | Order-book read tools pass ?project=, so an agent can read any project's order books; scope to the caller or document it. |
 | 30 | PAN-6333 | XS | medium | ok |  |  | Pin that the sign-in confirm endpoint rejects a request with no Origin header; behavior is correct today, only the test is missing. |
 | 30 | PAN-6860 | M | high | ok |  |  | trustedGitEnv accepts a forged record's config.worktree; host refs and terminal hooks are also open. #6856 has landed. |
+| 31 | PAN-6875 | M | high | needs-refinement |  | PAN-6860 | Workspace git card and other host readers run a filter from a record's config.worktree; polyrepo wrapper case is undecided. |
+| 31 | PAN-6876 | S | high | ok |  | PAN-6860 | UAT promotion merges and pushes from a predictable /tmp worktree that isolated agents can write; move it under host-git. |
 | 32 | PAN-3050 | S | high | ok |  |  | Reaper's full-stack tier never fires for any project: it JSON-parses Docker's label string, so compose project is always undefined. |
 | 32 | PAN-3566 | XS | critical | ok |  |  | Test-role launcher execs claude with no user prompt, so the role boots an idle REPL — the deterministic producer of zombie test agents. |
 | 32 | PAN-5537 | M | high | ok |  |  | Nothing emits review.approved, so the test role and browser UAT never run after review approval; re-emit it or retire the step. |
@@ -778,7 +780,7 @@ _Last sequenced: 2026-12-19T23:10:30.884Z · model: claude-opus-5-5 · open: 788
 | 873 | PAN-55 | M | low | stale |  |  | Track specialist costs with time period filtering |
 | 874 | PAN-44 | M | low | stale |  |  | Planning should fetch ALL issue context: comments, attachments, linked issues, discussions |
 | 882 | PAN-5908 | XS | low | needs-refinement |  |  | Auto-filed CodeRabbit follow-up for PR #5901; same finding as PAN-5909 item 1. Close as duplicate of PAN-5909. |
-| 882 | PAN-6866 | XS | low | needs-refinement |  |  | Auto-filed CodeRabbit follow-up for PR #6864; all 5 findings are PAN-6867 items 1, 3, 4, 5 and 6. Close as duplicate. |
+| 882 | PAN-6866 | XS | low | needs-refinement |  |  | Auto-filed CodeRabbit follow-up for PR #6864; PAN-6867, which covers all 5 findings, merged in #6873. Confirm, then close. |
 | 884 | PAN-2028 | M | low | needs-refinement |  |  | Subsumed by PAN-4003 (OMP harness removal): per-provider cost grouping keyed on omp |
 | 885 | PAN-2025 | M | low | needs-refinement |  |  | Operator decision drops Oh My Pi harness support (removal tracked in PAN-4003); close this ohmypi follow-up as won't-do. |
 | 889 | PAN-5449 | M | low | ok |  |  | Unblocked: PAN-4590 sast gate merged. A skipped sast scan renders as a green pass; add skipped state + findings list. |
@@ -908,6 +910,10 @@ New follow-up on the just-merged multi-tenant ACL work; several Major findings t
 
 Rank held: its prerequisite PAN-6858 merged in #6863, so the dependency is cleared and it can start now.
 
+### PAN-6874 (rank 16)
+
+New issue reproduced with the real launcher generator: the harness directory lands on PATH before the guard directory, so destructive refusals, grant-label refusals and quota limits are all missing on such hosts; the fix is small and specified, so it ranks with the other top guard gaps.
+
 ### PAN-5833 (rank 17)
 
 New follow-up to PAN-5803, which merged before its CodeRabbit review was settled. Six findings are major correctness bugs in substrate recovery code (a stop during startup can block later Resume all runs, boot recovery can replace a newer Herdr incident, a vanishing pause-state file aborts the boot scan), so it ranks directly after its parent.
@@ -934,7 +940,7 @@ New issue: the xBRIEF completion guard passes silently on reused item ids (seen 
 
 ### PAN-6872 (rank 18)
 
-New issue found while fixing PAN-6869: the read-only promise of pan worker run is lost on relaunch; the fix is small and specified, but it touches the same launchers as PR #6870, so it depends on PAN-6869 to avoid a conflict.
+Rank held: its prerequisite PAN-6869 merged in #6870, so the dependency is cleared and it can start now.
 
 ### PAN-4544 (rank 19)
 
@@ -1072,10 +1078,6 @@ New PAN-6231 follow-up with a substrate label, so the high floor applies. It is 
 
 New PAN-6231 follow-up with a substrate label; a one-pattern tightening that is non-blocking, so it joins the small-hardening band at 24.
 
-### PAN-6862 (rank 24)
-
-Rank held: PR #6865 (PAN-6861) also closes this issue and settles the open design question with a per-agent file, so it needs no refinement or separate pickup.
-
 ### PAN-6561 (rank 25)
 
 New issue. A flaky CI test fails unrelated PRs (seen on #6555 shard 2/4), which stalls the merge pipeline, so it ranks with the other quality-gate-admission test hardening (PAN-4705) near the top; the fix is a small change to the drive budget or to fake-time-only admission in one test file.
@@ -1123,10 +1125,10 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-19T23:10:30.884Z",
+  "generatedAt": "2026-12-19T23:40:27.000Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 788,
+  "openCount": 790,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -1495,6 +1497,19 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
       "planning": "auto"
     },
     {
+      "issue": "PAN-6874",
+      "rank": 16,
+      "size": "S",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "On hosts where claude shares a directory with gh or git (Homebrew layout), every agent skips the shims and their refusals.",
+      "rationale": "New issue reproduced with the real launcher generator: the harness directory lands on PATH before the guard directory, so destructive refusals, grant-label refusals and quota limits are all missing on such hosts; the fix is small and specified, so it ranks with the other top guard gaps.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-5833",
       "rank": 17,
       "size": "M",
@@ -1579,11 +1594,9 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
       "importance": "high",
       "score": 68,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6869"
-      ],
+      "dependsOn": [],
       "why": "A relaunched read-only worker falls back to the default git guard and can commit; pass gitGuardMode on three relaunch paths.",
-      "rationale": "New issue found while fixing PAN-6869: the read-only promise of pan worker run is lost on relaunch; the fix is small and specified, but it touches the same launchers as PR #6870, so it depends on PAN-6869 to avoid a conflict.",
+      "rationale": "Rank held: its prerequisite PAN-6869 merged in #6870, so the dependency is cleared and it can start now.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2030,19 +2043,6 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
       "planning": "auto"
     },
     {
-      "issue": "PAN-6862",
-      "rank": 24,
-      "size": "S",
-      "importance": "high",
-      "score": 60,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Sandboxed agents cannot append to the GitHub quota ledger, so doctor undercounts them; PR #6865 adds a per-agent ledger file.",
-      "rationale": "Rank held: PR #6865 (PAN-6861) also closes this issue and settles the open design question with a per-agent file, so it needs no refinement or separate pickup.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-6561",
       "rank": 25,
       "size": "XS",
@@ -2234,6 +2234,36 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
       "dependsOn": [],
       "why": "trustedGitEnv accepts a forged record's config.worktree; host refs and terminal hooks are also open. #6856 has landed.",
       "rationale": "Rank held: its prerequisite PAN-6850 merged in #6856, so the dependency is cleared and it can start now; the scope is unchanged.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6875",
+      "rank": 31,
+      "size": "M",
+      "importance": "high",
+      "score": 54,
+      "condition": "needs-refinement",
+      "dependsOn": [
+        "PAN-6860"
+      ],
+      "why": "Workspace git card and other host readers run a filter from a record's config.worktree; polyrepo wrapper case is undecided.",
+      "rationale": "New follow-up to PR #6871: one reader was reproduced and seven more are unchecked, so it ranks just after PAN-6860, waits for that PR to land, and needs a decision for polyrepo wrappers, which have no worktree record.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6876",
+      "rank": 31,
+      "size": "S",
+      "importance": "high",
+      "score": 55,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6860"
+      ],
+      "why": "UAT promotion merges and pushes from a predictable /tmp worktree that isolated agents can write; move it under host-git.",
+      "rationale": "New follow-up to PR #6871: the gap was read from the code and not run, and the fix uses withPrivateWorktree, which only exists on that branch, so it ranks just after PAN-6860 and waits for it to land.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10922,8 +10952,8 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
       "score": 15,
       "condition": "needs-refinement",
       "dependsOn": [],
-      "why": "Auto-filed CodeRabbit follow-up for PR #6864; all 5 findings are PAN-6867 items 1, 3, 4, 5 and 6. Close as duplicate.",
-      "rationale": "New auto-filed issue whose five findings are all covered by PAN-6867, so it is ranked with the other duplicate follow-ups and needs closing, not work.",
+      "why": "Auto-filed CodeRabbit follow-up for PR #6864; PAN-6867, which covers all 5 findings, merged in #6873. Confirm, then close.",
+      "rationale": "Rank held: PAN-6867, which lists the same five findings, merged in PR #6873, so this needs a check and a close, not work.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12310,6 +12340,13 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
       "confidence": 1
     },
     {
+      "from": "PAN-6855",
+      "to": "PAN-6876",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.9
+    },
+    {
       "from": "PAN-6860",
       "to": "PAN-6855",
       "type": "informs",
@@ -12317,11 +12354,18 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
       "confidence": 0.9
     },
     {
-      "from": "PAN-6861",
-      "to": "PAN-6862",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
+      "from": "PAN-6860",
+      "to": "PAN-6875",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.8
+    },
+    {
+      "from": "PAN-6860",
+      "to": "PAN-6876",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.8
     },
     {
       "from": "PAN-6867",
@@ -12333,9 +12377,16 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     {
       "from": "PAN-6869",
       "to": "PAN-6872",
-      "type": "unblocks",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6874",
+      "to": "PAN-6872",
+      "type": "informs",
       "source": "ai-inferred",
-      "confidence": 0.8
+      "confidence": 0.5
     },
     {
       "from": "PAN-750",
