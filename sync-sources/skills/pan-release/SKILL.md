@@ -106,15 +106,16 @@ version's block already exists (a retag).
 ## Publishing (how a pushed tag actually ships)
 
 Pushing a `vX.Y.Z` tag triggers `.github/workflows/release.yml`, which **publishes
-`@overdeck/core`, `@overdeck/contracts`, `@overdeck/desktop` and `@overdeck/okf`
-to npm (okf is skipped with a warning until its one-time bootstrap) and cuts
-the GitHub Release with desktop binaries — automatically**. There is **no manual
+`@overdeck/core`, `@overdeck/contracts`, `@overdeck/desktop`, `@overdeck/okf`
+and `@overdeck/timelapse` to npm (okf and timelapse are each skipped with a
+warning until their one-time bootstrap) and cuts the GitHub Release with
+desktop binaries — automatically**. There is **no manual
 `npm publish`, no token, and no OTP**:
 
 - CI authenticates via **npm Trusted Publishing (OIDC)** — the workflow's
   `id-token: write` plus a Trusted Publisher configured on each package. The
   publish steps are retry-safe (skip a package if that version already
-  exists) and publish all four packages first; one final step then waits
+  exists) and publish every package first; one final step then waits
   up to 75 minutes for npm to list every version and serve its tarball, so
   the reviews (about 30 to 55 minutes each) overlap instead of adding up,
   failing with recovery instructions otherwise (PAN-5595, PAN-6425, PAN-6593).

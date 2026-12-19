@@ -11,7 +11,7 @@ vi.mock('../../github-app-installations.js', () => ({
 }));
 
 import { readGitHubMemberPrFacts, readGitHubMemberReadyFacts } from '../github-member-pr-facts.js';
-import type { PrFacts } from '../pr-facts.js';
+import { readForgeApprovalAtHead, type PrFacts } from '../pr-facts.js';
 import type { IssuePullRequestData } from '../../overdeck/pull-requests.js';
 
 const HEAD = 'a7b64f7c0000000000000000000000000000abcd';
@@ -131,21 +131,21 @@ describe('readGitHubMemberReadyFacts', () => {
     return async () => ({ issueId: 'MIN-1142', pr: prFixture() });
   }
 
-  it('folds a standing review at head into approved when standingApproval resolves true', async () => {
-    const standingApproval = vi.fn(async (_facts: PrFacts) => true);
+  it('folds a standing review at head into approved when standingApproval resolves approved', async () => {
+    const standingApproval = vi.fn(async (_facts: PrFacts) => ({ kind: 'approved' as const }));
     const facts = await readGitHubMemberReadyFacts('MIN-1142', URL, { fetchPr: unapprovedFetchPr(), standingApproval });
     expect(facts.approved).toBe(true);
     expect(standingApproval).toHaveBeenCalledTimes(1);
   });
 
-  it('leaves approved false when standingApproval resolves undefined', async () => {
-    const standingApproval = vi.fn(async (_facts: PrFacts) => undefined);
+  it('leaves approved false when standingApproval resolves unproven', async () => {
+    const standingApproval = vi.fn(async (_facts: PrFacts) => ({ kind: 'unproven' as const }));
     const facts = await readGitHubMemberReadyFacts('MIN-1142', URL, { fetchPr: unapprovedFetchPr(), standingApproval });
     expect(facts.approved).toBe(false);
   });
 
   it('does not call standingApproval when a marker already approves', async () => {
-    const standingApproval = vi.fn(async (_facts: PrFacts) => true);
+    const standingApproval = vi.fn(async (_facts: PrFacts) => ({ kind: 'approved' as const }));
     const fetchPr = async () => ({
       issueId: 'MIN-1142',
       pr: prFixture({
@@ -159,5 +159,52 @@ describe('readGitHubMemberReadyFacts', () => {
     const facts = await readGitHubMemberReadyFacts('MIN-1142', URL, { fetchPr, standingApproval });
     expect(facts.approved).toBe(true);
     expect(standingApproval).not.toHaveBeenCalled();
+  });
+
+  // CodeRabbit r4982568842: a failed standing-review read must not read as
+  // "not approved" — the ready set needs to tell the two apart (PAN-6694, C3).
+  it('sets error, not approved, when the PR view succeeds and the reviews request fails', async () => {
+    const facts = await readGitHubMemberReadyFacts('MIN-1142', URL, {
+      fetchPr: unapprovedFetchPr(),
+      standingApproval: (f) => readForgeApprovalAtHead(f, async () => { throw new Error('gh: HTTP 502'); }),
+    });
+    expect(facts.error).toContain('GitHub reviews read failed');
+    expect(facts.approved).toBe(false);
+  });
+
+  it('sets error when the identity read fails beside a bot review of the head', async () => {
+    const facts = await readGitHubMemberReadyFacts('MIN-1142', URL, {
+      fetchPr: unapprovedFetchPr(),
+      standingApproval: (f) => readForgeApprovalAtHead(
+        f,
+        async () => ({
+          headRefOid: HEAD,
+          reviews: [{
+            state: 'APPROVED', authorAssociation: 'CONTRIBUTOR', commit: { oid: HEAD },
+            author: { login: 'overdeck-agent', __typename: 'Bot' },
+          }],
+        }),
+        async () => { throw new Error('gh api user failed'); },
+      ),
+    });
+    expect(facts.error).toContain('identities');
+  });
+
+  it('keeps a successfully read, non-approving review as approved: false with no error', async () => {
+    const facts = await readGitHubMemberReadyFacts('MIN-1142', URL, {
+      fetchPr: unapprovedFetchPr(),
+      standingApproval: (f) => readForgeApprovalAtHead(f, async () => ({ headRefOid: HEAD, reviews: [] })),
+    });
+    expect(facts.approved).toBe(false);
+    expect(facts.error).toBeUndefined();
+  });
+
+  it('keeps a moved head as approved: false with no error', async () => {
+    const facts = await readGitHubMemberReadyFacts('MIN-1142', URL, {
+      fetchPr: unapprovedFetchPr(),
+      standingApproval: (f) => readForgeApprovalAtHead(f, async () => ({ headRefOid: 'f'.repeat(40), reviews: [] })),
+    });
+    expect(facts.approved).toBe(false);
+    expect(facts.error).toBeUndefined();
   });
 });
