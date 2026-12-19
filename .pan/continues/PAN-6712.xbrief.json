@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6712",
   "created": "2026-12-19T00:11:41.668Z",
-  "updated": "2026-12-19T02:12:58.711Z",
+  "updated": "2026-12-19T02:13:37.860Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -49,9 +49,10 @@
       "doneAt": "2026-12-19T02:12:58.711Z"
     },
     "boxes": {
-      "status": "pending",
+      "status": "completed",
       "claimedBy": "agent-pan-6712",
-      "claimedAt": "2026-12-19T02:10:00.215Z"
+      "claimedAt": "2026-12-19T02:10:00.215Z",
+      "doneAt": "2026-12-19T02:13:37.860Z"
     },
     "generate": {
       "status": "pending"
@@ -149,6 +150,26 @@
     "edges-topics.ac5": {
       "status": "completed",
       "doneAt": "2026-12-19T02:12:58.711Z"
+    },
+    "boxes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:13:37.860Z"
+    },
+    "boxes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:13:37.860Z"
+    },
+    "boxes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:13:37.860Z"
+    },
+    "boxes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:13:37.860Z"
+    },
+    "boxes.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-19T02:13:37.860Z"
     }
   },
   "agentModel": "claude-opus-5-5"
