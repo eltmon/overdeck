@@ -4,17 +4,17 @@
     "created": "2026-12-18T23:40:34Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6709: Phone app: read-only codebase timelapse view",
-    "updated": "2026-12-18T23:46:03.339Z"
+    "updated": "2026-12-19T05:17:14.315Z"
   },
   "plan": {
     "id": "pan-6709",
     "title": "Phone app: read-only codebase timelapse view",
-    "status": "proposed",
+    "status": "running",
     "uid": "6de0e18a-f728-47a8-8e39-2a859cbd3965",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 4,
     "created": "2026-12-18T23:40:34Z",
-    "updated": "2026-12-18T23:46:03.339Z",
+    "updated": "2026-12-19T05:17:14.315Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6709",
@@ -763,5 +763,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
