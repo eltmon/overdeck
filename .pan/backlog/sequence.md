@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-19T23:08:57.000Z · model: claude-opus-5-5 · open: 790_
+_Last sequenced: 2026-12-19T23:10:30.884Z · model: claude-opus-5-5 · open: 788_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -12,7 +12,6 @@ _Last sequenced: 2026-12-19T23:08:57.000Z · model: claude-opus-5-5 · open: 790
 | 14 | PAN-5527 | M | high | needs-refinement |  |  | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
 | 15 | PAN-5824 | L | high | ok |  |  | GitLab free-plan 100/min limit exhausted by MR polling; merge door fails on HTTP 429. Measure, share cache, back off on Retry-After. |
 | 15 | PAN-5868 | S | high | ok |  |  | Follow-up PRs on a branch other than feature/<issue> still cannot be reviewed after #5861; make the convention explicit. |
-| 15 | PAN-6339 | S | high | ok |  |  | PR watch reports checks passed before CI creates its jobs and counts cancelled runs as failed; watchers act at the wrong time. |
 | 15 | PAN-6868 | L | high | ok |  |  | Phase 4 of PAN-6698: one webhook-fed GitHub state store in shadow mode; phases 5 and 6 wait on 48 h of clean divergence logs. |
 | 16 | PAN-6008 | S | high | ok |  |  | Refused pan tell (open dialog) is never redelivered and its backup is named .delivered; handoff reports to the Flywheel were lost. |
 | 16 | PAN-6012 | M | high | ok |  |  | Remote Fly kickoff pasted but never submitted after echo-confirm 502; machine billed idle 16h. Confirm turn start, read remote liveness. |
@@ -90,7 +89,6 @@ _Last sequenced: 2026-12-19T23:08:57.000Z · model: claude-opus-5-5 · open: 790
 | 30 | PAN-6288 | M | high | ok |  |  | Grouped low-severity hardening: side-effecting GET, usage fan-out as operator, guard path normalising, viewer cookie SameSite. |
 | 30 | PAN-6303 | S | high | ok |  |  | Order-book read tools pass ?project=, so an agent can read any project's order books; scope to the caller or document it. |
 | 30 | PAN-6333 | XS | medium | ok |  |  | Pin that the sign-in confirm endpoint rejects a request with no Origin header; behavior is correct today, only the test is missing. |
-| 30 | PAN-6850 | L | high | ok |  |  | Six gaps left after #6851: swarm merges, git status, late .git, migrate, partial clones, and lane reap deleting a nested repo's history. |
 | 30 | PAN-6860 | M | high | ok |  |  | trustedGitEnv accepts a forged record's config.worktree; host refs and terminal hooks are also open. #6856 has landed. |
 | 32 | PAN-3050 | S | high | ok |  |  | Reaper's full-stack tier never fires for any project: it JSON-parses Docker's label string, so compose project is always undefined. |
 | 32 | PAN-3566 | XS | critical | ok |  |  | Test-role launcher execs claude with no user prompt, so the role boots an idle REPL — the deterministic producer of zombie test agents. |
@@ -826,10 +824,6 @@ New substrate issue: unshared glab polling exhausts the GitLab rate limit and th
 
 Rank unchanged; dependency PAN-5851 merged (#5861), so it is dropped from dependsOn and this issue is now unblocked.
 
-### PAN-6339 (rank 15)
-
-New: toChecksState reads a partial rollup as green and CANCELLED as red, so Flywheel and agent watchers merge, celebrate or rework on false notices; cause and tests are specified, and the cancellation volume from PAN-6113 makes it frequent.
-
 ### PAN-6868 (rank 15)
 
 New child of PAN-6698: phases 1 to 3 are on main and the PRD specifies WI-12 to WI-15, so it can start now; it ranks with the top substrate work because the reader switch that relieves the shared GitHub quota cannot begin until shadow mode has run for 48 hours.
@@ -1118,6 +1112,10 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
 
 New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done preflight both count acceptance-criterion sub-items, but updateSubItemStatus has no production caller and the feedback names a nonexistent 'pan task close' verb, so every plan with nested ACs fails verification until an agent hand-writes a script. It blocks the pipeline's verification step directly, so it ranks critical in the free slot right after the other in-pipeline pickup blockers.
 
+### PAN-4708 (rank 30)
+
+New substrate-improvement issue, the second hot-file conflict source after in-pipeline PAN-4697; on 2026-11-01 it forced merge-main cycles and fresh head reviews on three PRs. It takes the free rank 27 beside its sibling so no other node moves, and it stays needs-refinement because the body asks for a decision among three fixes (frontmatter-generated nav, per-group fragments, JSON merge driver) before work starts.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1125,10 +1123,10 @@ New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-19T23:08:57.000Z",
+  "generatedAt": "2026-12-19T23:10:30.884Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 790,
+  "openCount": 788,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -1220,19 +1218,6 @@ New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done
       "dependsOn": [],
       "why": "Follow-up PRs on a branch other than feature/<issue> still cannot be reviewed after #5861; make the convention explicit.",
       "rationale": "Rank unchanged; dependency PAN-5851 merged (#5861), so it is dropped from dependsOn and this issue is now unblocked.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6339",
-      "rank": 15,
-      "size": "S",
-      "importance": "high",
-      "score": 74,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "PR watch reports checks passed before CI creates its jobs and counts cancelled runs as failed; watchers act at the wrong time.",
-      "rationale": "New: toChecksState reads a partial rollup as green and CANCELLED as red, so Flywheel and agent watchers merge, celebrate or rework on false notices; cause and tests are specified, and the cancellation volume from PAN-6113 makes it frequent.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2236,19 +2221,6 @@ New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done
       "dependsOn": [],
       "why": "Pin that the sign-in confirm endpoint rejects a request with no Origin header; behavior is correct today, only the test is missing.",
       "rationale": "New test-only follow-up from #6314: the behavior already holds, so it is a cheap regression guard ranked below the functional audit fixes.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6850",
-      "rank": 30,
-      "size": "L",
-      "importance": "high",
-      "score": 56,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Six gaps left after #6851: swarm merges, git status, late .git, migrate, partial clones, and lane reap deleting a nested repo's history.",
-      "rationale": "Rank held: PR #6851 merged, so the code this builds on is on main, and a new comment adds a sixth gap (pan lane reap can delete a repository made inside a tracked directory), but that gap is non-blocking lost history and isolation is still off by default.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12107,20 +12079,6 @@ New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done
       "confidence": 0.5
     },
     {
-      "from": "PAN-6339",
-      "to": "PAN-6866",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6339",
-      "to": "PAN-6867",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
       "from": "PAN-6393",
       "to": "PAN-6394",
       "type": "contains",
@@ -12346,29 +12304,8 @@ New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done
     },
     {
       "from": "PAN-6698",
-      "to": "PAN-6339",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
-    },
-    {
-      "from": "PAN-6698",
       "to": "PAN-6868",
       "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6850",
-      "to": "PAN-6855",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.5
-    },
-    {
-      "from": "PAN-6850",
-      "to": "PAN-6860",
-      "type": "informs",
       "source": "github-ref",
       "confidence": 1
     },
