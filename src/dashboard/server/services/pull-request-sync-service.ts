@@ -258,13 +258,17 @@ async function syncProject(
   livePanes: ReadonlySet<string> | null,
 ): Promise<PullRequestSyncResult> {
   const defaultBranch = getRepoTargetBranch(undefined, project);
-  const branches = await withConcurrencyLimit(
+  // PAN-5791: the listing spans every member repo, and a member may declare its
+  // own default branch. None of them is a branch to detect: a conversation on
+  // one member's default branch must not link another member's PR with that head.
+  const memberDefaultBranches = new Set((project.workspace?.repos ?? []).map((repo) => getRepoTargetBranch(repo, project)));
+  const branches = (await withConcurrencyLimit(
     conversations.map((conversation) => () => resolveConversationBranch(
       { ...conversation, live: livePanes ? livePanes.has(conversation.tmuxSession) : null },
       defaultBranch,
     )),
     BRANCH_READ_CONCURRENCY,
-  );
+  )).map((branch) => (branch && memberDefaultBranches.has(branch) ? null : branch));
   const links = listPullRequestLinksForConversations(conversations.map((conversation) => conversation.name));
   const linkList = [...links.values()].flat();
   // Nothing to detect and nothing due: skip the forge read entirely.

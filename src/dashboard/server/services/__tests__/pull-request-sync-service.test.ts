@@ -124,9 +124,9 @@ beforeAll(() => {
     [
       'projects:', '  overdeck:', '    name: Overdeck', `    path: ${REPO_PATH}`,
       '  botland:', '    name: botland', `    path: ${POLY_PATH}`, '    github_repo: eltmon/bot-land',
-      '    workspace:', '      type: polyrepo', '      repos:',
+      '    workspace:', '      type: polyrepo', '      default_branch: master', '      repos:',
       '        - name: web', '          path: web',
-      '        - name: infra', '          path: infra',
+      '        - name: infra', '          path: infra', '          default_branch: main',
       '',
     ].join('\n'),
     'utf-8',
@@ -294,10 +294,10 @@ describe('runPullRequestSyncOnce — branch detection', () => {
 });
 
 describe('runPullRequestSyncOnce — polyrepo project (PAN-5791)', () => {
-  function polyrepoConversation(branch: string): string {
+  function polyrepoConversation(branch: string, member = 'web'): string {
     seq += 1;
     const name = `pr-sync-poly-${seq}`;
-    const cwd = join(POLY_PATH, 'workspaces', `feature-bot-${seq}`, 'web');
+    const cwd = join(POLY_PATH, 'workspaces', `feature-bot-${seq}`, member);
     branchByCwd.set(cwd, branch);
     createConversation({ name, tmuxSession: `conv-${name}`, cwd, title: name });
     return name;
@@ -319,6 +319,20 @@ describe('runPullRequestSyncOnce — polyrepo project (PAN-5791)', () => {
       .toEqual([join(POLY_PATH, 'infra'), join(POLY_PATH, 'web')]);
     expect(result.inserted).toBe(1);
     expect(listConversationPullRequests(name)).toEqual([expect.objectContaining({ number: 7, source: 'branch' })]);
+  });
+
+  it('never links a conversation on a member\'s own default branch to another member\'s PR with that head', async () => {
+    const onInfraDefault = polyrepoConversation('main', 'infra');
+    const onProjectDefault = polyrepoConversation('master');
+    listRepoPullRequestsMock.mockImplementation(async (repoPath: string) => (
+      repoPath === join(POLY_PATH, 'web') ? [pr(70, 'main'), pr(71, 'master')] : []
+    ));
+
+    const result = await runPullRequestSyncOnce();
+
+    expect(result.inserted).toBe(0);
+    expect(listConversationPullRequests(onInfraDefault)).toEqual([]);
+    expect(listConversationPullRequests(onProjectDefault)).toEqual([]);
   });
 
   it('one failed member read fails the project listing: nothing is linked and no gh pr view runs', async () => {

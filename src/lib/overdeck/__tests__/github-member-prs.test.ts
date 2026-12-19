@@ -210,6 +210,29 @@ describe('a polyrepo GitHub issue with several open member PRs', () => {
     expect(unknown.get('BOT-7')?.mergeable).toBeNull();
   });
 
+  it('changes requested on any member wins, and the issue is approved only when every member PR is', async () => {
+    const approved = openRow(56, { reviewDecision: 'APPROVED' });
+    const rejected = await load({ '/poly/web': [approved], '/poly/infra': [openRow(57, { reviewDecision: 'CHANGES_REQUESTED' })] });
+    const undecided = await load({ '/poly/web': [approved], '/poly/infra': [openRow(57)] });
+    const all = await load({ '/poly/web': [approved], '/poly/infra': [openRow(57, { reviewDecision: 'APPROVED' })] });
+
+    expect(rejected.get('BOT-7')).toMatchObject({ number: 56, reviewState: 'changes-requested' });
+    expect(undecided.get('BOT-7')?.reviewState).toBe('none');
+    expect(all.get('BOT-7')?.reviewState).toBe('approved');
+  });
+
+  it('derives changes-requested, never ready, when a later member PR has changes requested', async () => {
+    const states = await loadIssueStatesForProject('/poly', ['BOT-7'], {
+      ...QUIET,
+      approvalAtHead: () => true,
+      readMemberPullRequests: async (repoPath) => (
+        repoPath === '/poly/web' ? [openRow(58, { reviewDecision: 'APPROVED' })] : [openRow(59, { reviewDecision: 'CHANGES_REQUESTED' })]
+      ),
+    });
+
+    expect(states.get('BOT-7')?.state).toBe('changes-requested');
+  });
+
   it('a member that declares ci: none passes with no checks, and one without it stays pending', async () => {
     const rows = { '/poly/web': [openRow(54)], '/poly/infra': [openRow(55, { statusCheckRollup: [] })] };
 
