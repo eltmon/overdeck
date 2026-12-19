@@ -13,6 +13,8 @@
  *     row itself (review decision, check rollup, mergeability). A row with no
  *     review decision at all (a repo without branch protection) is judged by
  *     the PR's own facts instead, like a polyrepo GitHub member (PAN-5625).
+ *     A failed reviews or identity read in those facts is an error, so the
+ *     set is unavailable rather than missing the PR (PAN-6694).
  *   - **GitLab monorepo**: the cached MR listing (every open MR, recent merged). It has
  *     no approval and no pipeline (GitLab's list endpoint omits `approved` and
  *     `head_pipeline`), so each open, non-draft, conflict-free MR is judged by

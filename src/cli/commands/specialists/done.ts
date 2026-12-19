@@ -137,7 +137,8 @@ async function postPolyrepoReviewVerdict(
   const members: Array<{ url: string; facts: PrFacts }> = [];
   for (const { target, artifact } of found) {
     const facts = await readMemberMrFacts(issueId, target.sourceBranch, artifact.url);
-    if (facts.error) return { ok: false, url: artifact.url, reason: facts.error };
+    // PAN-6710: an unknown earlier verdict leaves `approved` false, so this posts again rather than refusing.
+    if (facts.error && !facts.verdictUnknown) return { ok: false, url: artifact.url, reason: facts.error };
     members.push({ url: artifact.url, facts });
   }
   let last: Awaited<ReturnType<typeof postReviewVerdict>> | null = null;
@@ -619,6 +620,7 @@ export async function doneCommand(
             source: 'specialists-done-timeout',
             ...(options.runId ? { runId: options.runId } : {}),
           },
+          options.runId ? { id: `review-feedback-timeout:${normalizedIssueId}:${options.runId}` } : {},
         );
       }
       recordFeedbackUndelivered(workspacePath, {
@@ -675,6 +677,7 @@ export async function doneCommand(
           normalizedIssueId,
           `UAT failure feedback delivery exceeded the ${err.timeoutMs}ms advisory deadline; the verdict is on ${artifact.url} and the work agent may not have been told.`,
           { specialist: 'uat-agent', retryable: true, source: 'specialists-done-timeout' },
+          uatAnchor ? { id: `uat-feedback-timeout:${normalizedIssueId}:${uatAnchor}` } : {},
         );
       }
       console.warn(chalk.yellow(`Could not deliver UAT failure feedback: ${message}`));

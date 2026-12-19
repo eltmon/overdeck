@@ -12,7 +12,14 @@ let outsideDir: string;
 let rootPath: string;
 
 function root(kind: ExplorerRoot['kind'] = 'issue'): ExplorerRoot {
-  return { kind, id: `${kind}:x`, absPath: rootPath, writable: kind !== 'project' && kind !== 'knowledge', projectKey: 'p', defaultBranch: 'main' };
+  return {
+    kind,
+    id: `${kind}:x`,
+    absPath: rootPath,
+    writable: kind !== 'project' && kind !== 'knowledge' && kind !== 'target',
+    projectKey: 'p',
+    defaultBranch: 'main',
+  };
 }
 
 async function codeOf(promise: Promise<unknown>): Promise<string | undefined> {
@@ -78,6 +85,13 @@ describe('resolveInsideRoot', () => {
     expect(await codeOf(resolveInsideRoot(root('knowledge'), 'a/b.txt', { forWrite: true }))).toBe(
       'EDIT_WORKSPACE_REQUIRED',
     );
+  });
+
+  it('refuses a write under a target root with EDIT_WORKSPACE_REQUIRED, but allows a read', async () => {
+    expect(await codeOf(resolveInsideRoot(root('target'), 'a/b.txt', { forWrite: true }))).toBe(
+      'EDIT_WORKSPACE_REQUIRED',
+    );
+    expect(await resolveInsideRoot(root('target'), 'a/b.txt', { forWrite: false })).toBe(join(rootPath, 'a/b.txt'));
   });
 
   it('resolves existing and missing paths inside the root', async () => {

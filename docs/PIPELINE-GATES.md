@@ -829,7 +829,7 @@ already queued, without killing them:
   never deletes a lock another process now owns. The stack starts again
   (`restoreReclaimedStack`, `workspace/stack-restore.ts`) when the issue next
   needs it, through one of three triggers (`turn`, `spawn`, `verification`):
-  a non-review pane is working or mid-turn (the 5 s restore poll),
+  a `work`, `strike`, `test` or `uat` pane of the issue is working or mid-turn (the 5 s restore poll; a plan, review, worker, conversation or role-less pane never triggers it, PAN-5864),
   an agent is spawned for it (the spawn gate and the dashboard spawn route,
   before their health reads), or its verification starts. A failed
   `docker start` journals nothing, and the turn trigger retries it no sooner
@@ -2050,7 +2050,16 @@ forge that does not show the rejection yet, and a delivery that hit the
 `specialists done` deadline. A repeated verdict is skipped
 before its target is resolved, so it no longer revives a stopped agent; the
 feedback file written for the verdict stays in the workspace as the durable
-record the agent reads on its next start.
+record the agent reads on its next start. The relay's needs-you
+announcements (`surfaceIssueFeedbackNeedsYou`) go through
+`emitActivityEntryOncePortable`, because the CLI process has no activity
+store; with no store the entry is posted to the dashboard's
+`/api/internal/events/append-once` route. The `specialists done` deadline
+branches use the keys `review-feedback-timeout:<issue>:<run id>` and
+`uat-feedback-timeout:<issue>:<UAT anchor>` when those exist, so a
+re-recorded verdict shows one entry; other calls get a fresh key per call. A
+failed settled append falls back to the queued `emitActivityEntry` path with
+the same id (PAN-6687).
 
 **Keyed nudges to Codex app-server agents fall back to unkeyed (PAN-6190).**
 The relays send their nudge with a dedup key, and the keyed delivery cascade
@@ -2279,7 +2288,9 @@ read when the question is asked. The PR is merge-ready when, in order:
    approver in `approved_by` (what `glab mr approve` records); a `mergeable`
    merge status, or GitLab's own `approved` with zero approvals required, is
    not an approval. GitLab ties no approval to a commit, so a push after the
-   approval is caught only by GitLab's own approval-reset setting;
+   approval is caught only by GitLab's own approval-reset setting. If the
+   reviews, or the Overdeck identity a review needs, cannot be read, the
+   approval is unproven, never judged with fewer trusted authors (PAN-6694);
 2. its checks on the head are all green (`none` and `pending` are not green;
    a GitLab pipeline that `skipped` is green, as the board reads it);
 3. **the CI test job passed on the head** when the project runs

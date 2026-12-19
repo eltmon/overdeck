@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { colorForFile, extensionOf, hueFor, legendFor, LEGEND_LIMIT, type ColorableFile } from '../core/colors.js';
+import { colorForFile, colorForKey, colorKeyFor, extensionOf, hueFor, legendFor, LEGEND_LIMIT, type ColorableFile } from '../core/colors.js';
 import { DEFAULT_THEME, parseColor } from '../core/theme.js';
 
 const theme = DEFAULT_THEME;
@@ -45,6 +45,14 @@ describe('colorForFile', () => {
     expect(() => colorForFile({ path: 'a/x.constructor' }, 'extension', undefined, theme)).not.toThrow();
     expect(colorForFile({ path: 'a/x.__proto__' }, 'extension', undefined, theme)).toHaveLength(3);
     expect(() => colorForFile({ path: 'a.ts', lastAuthor: 'constructor' }, 'author', undefined, theme)).not.toThrow();
+  });
+
+  it('colorKeyFor looks up only own properties, never Object.prototype', () => {
+    const attrs = { c1: { constructor: 'A' }, c2: {} };
+    expect(colorKeyFor({ path: 'x.ts', lastCommit: 'c2' }, 'constructor', attrs)).toBeNull();
+    expect(colorKeyFor({ path: 'x.ts', lastCommit: 'c1' }, 'constructor', attrs)).toBe('A');
+    expect(colorKeyFor({ path: 'a.ts', lastCommit: '__proto__' }, 'model', attrs)).toBeNull();
+    expect(colorForFile({ path: 'x.ts', lastCommit: 'c2' }, 'constructor', attrs, theme)).toEqual(colorForKey(null, 'constructor', theme));
   });
 
   it('colors by author', () => {

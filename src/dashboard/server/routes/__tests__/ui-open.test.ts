@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpServerResponse } from 'effect/unstable/http';
+import { targetRootId } from '@overdeck/contracts';
 import { handleUiOpen, type UiOpenDeps } from '../ui-open.js';
 
 let base: string;
@@ -13,7 +14,9 @@ async function call(body: Record<string, unknown>, overrides: Partial<UiOpenDeps
   const response = await handleUiOpen(body, {
     listProjects: async () => [{ key: 'demo', path: project }],
     listScratch: async () => [],
+    listTargets: async () => [],
     resolveRoot: async (rootId) => ({ absPath: project, projectKey: rootId.slice('project:'.length) }),
+    suggestOutside: async (dir) => ({ folder: dir, suggestion: `pan project add ${dir}` }),
     publish,
     ...overrides,
   });
@@ -56,18 +59,34 @@ describe('POST /api/ui/open', () => {
     expect(result.publish).not.toHaveBeenCalled();
   });
 
-  it('answers outside-projects with a suggestion naming the folder, or a file’s parent', async () => {
-    const file = await call({ path: join(base, 'elsewhere', 'note.txt') });
+  it('answers outside-projects calling suggestOutside with the file’s parent folder', async () => {
+    const suggestOutside = vi.fn(async (dir: string) => ({ folder: dir, suggestion: `pan project add ${dir}` }));
+    const file = await call({ path: join(base, 'elsewhere', 'note.txt') }, { suggestOutside });
     expect(file.status).toBe(404);
     expect(file.body).toEqual({
       error: 'outside-projects',
       path: join(base, 'elsewhere', 'note.txt'),
       kind: 'file',
+      folder: join(base, 'elsewhere'),
       suggestion: `pan project add ${join(base, 'elsewhere')}`,
     });
-    const dir = await call({ path: join(base, 'elsewhere') });
-    expect(dir.body.suggestion).toBe(`pan project add ${join(base, 'elsewhere')}`);
+    expect(suggestOutside).toHaveBeenCalledWith(join(base, 'elsewhere'), [{ key: 'demo', path: project }]);
     expect(file.publish).not.toHaveBeenCalled();
+  });
+
+  it('includes worktreeOf when suggestOutside returns it', async () => {
+    const result = await call(
+      { path: join(base, 'elsewhere', 'note.txt') },
+      { suggestOutside: async () => ({ folder: base, suggestion: 'pan project add-target demo --path ' + base, worktreeOf: 'demo' }) },
+    );
+    expect(result.body).toEqual({
+      error: 'outside-projects',
+      path: join(base, 'elsewhere', 'note.txt'),
+      kind: 'file',
+      folder: base,
+      suggestion: 'pan project add-target demo --path ' + base,
+      worktreeOf: 'demo',
+    });
   });
 
   it('rejects a relative path and a bad position with 400', async () => {
@@ -110,7 +129,7 @@ describe('POST /api/ui/open', () => {
       { path: scratch },
       {
         listProjects: async () => [{ key: 'demo', path: project }, { key: 'gone', path: join(base, 'missing') }],
-        listScratch: async () => [{ id: 'ws-a', path: scratch }],
+        listScratch: async () => [{ id: 'ws-a', path: scratch, projectId: 'demo' }],
         resolveRoot: async () => ({ absPath: scratch, projectKey: 'demo' }),
       },
     );
@@ -121,7 +140,7 @@ describe('POST /api/ui/open', () => {
     const result = await call(
       { path: join(project, 'docs') },
       {
-        listScratch: async () => [{ id: 'ws-primary', path: project }],
+        listScratch: async () => [{ id: 'ws-primary', path: project, projectId: 'demo' }],
         resolveRoot: async (rootId) => {
           if (rootId.startsWith('workspace:')) throw new Error('ROOT_NOT_FOUND: workspace is the primary checkout');
           return { absPath: project, projectKey: 'demo' };
@@ -157,5 +176,59 @@ describe('POST /api/ui/open', () => {
   it('falls back to the key for deckKey when the project has no name', async () => {
     const result = await call({ path: join(project, 'docs') });
     expect(result.body).toMatchObject({ deckKey: 'demo' });
+  });
+
+  describe('target candidates (PAN-6653)', () => {
+    it('falls back to a target root when a scratch row outside the project is refused', async () => {
+      const worktree = join(base, 'repo-feature');
+      mkdirSync(join(worktree, 'pkg'), { recursive: true });
+      writeFileSync(join(worktree, 'pkg', 'file.go'), 'package pkg\n');
+      const result = await call(
+        { path: join(worktree, 'pkg', 'file.go') },
+        {
+          listScratch: async () => [{ id: 'ws-t', path: worktree, projectId: 'demo' }],
+          resolveRoot: async (rootId) => {
+            if (rootId.startsWith('workspace:')) throw new Error('ROOT_NOT_FOUND: outside workspaces/');
+            return { absPath: worktree, projectKey: 'demo' };
+          },
+        },
+      );
+      expect(result.status).toBe(200);
+      expect(result.body).toMatchObject({
+        rootId: targetRootId('demo', worktree),
+        relPath: 'pkg/file.go',
+        projectKey: 'demo',
+        deckKey: 'demo',
+      });
+    });
+
+    it('resolves a registered project target with no scratch rows', async () => {
+      const worktree = join(base, 'repo-feature');
+      mkdirSync(join(worktree, 'pkg'), { recursive: true });
+      writeFileSync(join(worktree, 'pkg', 'file.go'), 'package pkg\n');
+      const result = await call(
+        { path: join(worktree, 'pkg', 'file.go') },
+        {
+          listTargets: async () => [{ projectKey: 'demo', path: worktree }],
+          resolveRoot: async () => ({ absPath: worktree, projectKey: 'demo' }),
+        },
+      );
+      expect(result.status).toBe(200);
+      expect(result.body).toMatchObject({
+        rootId: targetRootId('demo', worktree),
+        relPath: 'pkg/file.go',
+        projectKey: 'demo',
+        deckKey: 'demo',
+      });
+    });
+
+    it('skips a target whose path does not resolve, without throwing', async () => {
+      const result = await call(
+        { path: join(project, 'docs') },
+        { listTargets: async () => [{ projectKey: 'demo', path: join(base, 'missing-target') }] },
+      );
+      expect(result.status).toBe(200);
+      expect(result.body).toMatchObject({ rootId: 'project:demo' });
+    });
   });
 });

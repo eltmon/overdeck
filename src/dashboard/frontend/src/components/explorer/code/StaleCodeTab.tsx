@@ -25,6 +25,7 @@ function staleSentence(rootId: string): string {
   if (kind === 'workspace') return 'This edit workspace was merged or discarded.'
   if (kind === 'issue') return "This issue's workspace no longer exists."
   if (kind === 'project') return 'This project is no longer registered on this machine.'
+  if (kind === 'target') return 'This folder is no longer a registered target of the project.'
   return "This tab's files no longer exist."
 }
 

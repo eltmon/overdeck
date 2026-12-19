@@ -16,8 +16,10 @@
  * - The restore poll (every `STACK_RESTORE_POLL_MS`) keeps an index of open
  *   reclaims, seeded from every workspace journal on its first tick so it
  *   survives a dashboard restart (FR-7), and restores a stack when one of its
- *   issue's non-review panes is working or mid-turn (FR-5 `turn` trigger).
- *   Spawn and verification restore through `restoreReclaimedStack` directly.
+ *   issue's `work`, `strike`, `test` or `uat` panes is working or mid-turn
+ *   (FR-5 `turn` trigger; PAN-5864: plan, review, worker, conversation and
+ *   role-less panes never trigger it). Spawn and verification restore through
+ *   `restoreReclaimedStack` directly.
  *
  * Runs in the primary dashboard only (main.ts): the runtime mirror that
  * answers "is this agent mid-turn" exists only there (NFR-4). A poll error is

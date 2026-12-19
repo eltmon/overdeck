@@ -1,0 +1,169 @@
+{
+  "version": "1",
+  "issueId": "PAN-6653",
+  "created": "2026-12-18T22:40:34.614Z",
+  "updated": "2026-12-18T23:59:57.594Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "path-root-target-rule": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6653",
+      "claimedAt": "2026-12-18T22:40:34.613Z",
+      "doneAt": "2026-12-18T22:45:29.394Z"
+    },
+    "path-root-target-rule.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:45:29.394Z"
+    },
+    "path-root-target-rule.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:45:29.394Z"
+    },
+    "path-root-target-rule.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:45:29.394Z"
+    },
+    "path-root-target-rule.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:45:29.394Z"
+    },
+    "server-target-root": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6653",
+      "claimedAt": "2026-12-18T22:45:42.573Z",
+      "doneAt": "2026-12-18T22:58:20.770Z"
+    },
+    "server-target-root.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:58:20.770Z"
+    },
+    "server-target-root.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:58:20.770Z"
+    },
+    "server-target-root.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:58:20.770Z"
+    },
+    "server-target-root.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:58:20.770Z"
+    },
+    "ui-open-target-candidates": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6653",
+      "claimedAt": "2026-12-18T22:58:26.051Z",
+      "doneAt": "2026-12-18T23:04:21.765Z"
+    },
+    "ui-open-target-candidates.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:04:21.765Z"
+    },
+    "ui-open-target-candidates.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:04:21.765Z"
+    },
+    "ui-open-target-candidates.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:04:21.765Z"
+    },
+    "ui-open-repo-root-suggestion": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6653",
+      "claimedAt": "2026-12-18T23:04:28.012Z",
+      "doneAt": "2026-12-18T23:12:56.020Z"
+    },
+    "ui-open-repo-root-suggestion.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:12:56.020Z"
+    },
+    "ui-open-repo-root-suggestion.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:12:56.020Z"
+    },
+    "ui-open-repo-root-suggestion.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:12:56.020Z"
+    },
+    "ui-open-repo-root-suggestion.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:12:56.020Z"
+    },
+    "open-link-folder-and-add-target": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6653",
+      "claimedAt": "2026-12-18T23:13:05.125Z",
+      "doneAt": "2026-12-18T23:20:07.639Z"
+    },
+    "open-link-folder-and-add-target.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:20:07.639Z"
+    },
+    "open-link-folder-and-add-target.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:20:07.639Z"
+    },
+    "open-link-folder-and-add-target.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:20:07.639Z"
+    },
+    "frontend-target-root-kind": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6653",
+      "claimedAt": "2026-12-18T23:20:15.453Z",
+      "doneAt": "2026-12-18T23:40:34.782Z"
+    },
+    "frontend-target-root-kind.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:40:34.782Z"
+    },
+    "frontend-target-root-kind.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:40:34.782Z"
+    },
+    "frontend-target-root-kind.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:40:34.782Z"
+    },
+    "frontend-explorer-readonly": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6653",
+      "claimedAt": "2026-12-18T23:40:40.369Z",
+      "doneAt": "2026-12-18T23:54:38.692Z"
+    },
+    "frontend-explorer-readonly.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:54:38.692Z"
+    },
+    "frontend-explorer-readonly.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:54:38.692Z"
+    },
+    "frontend-explorer-readonly.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:54:38.692Z"
+    },
+    "docs-changelog-map": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6653",
+      "claimedAt": "2026-12-18T23:54:46.127Z",
+      "doneAt": "2026-12-18T23:59:57.593Z"
+    },
+    "docs-changelog-map.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:59:57.593Z"
+    },
+    "docs-changelog-map.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:59:57.593Z"
+    },
+    "docs-changelog-map.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T23:59:57.593Z"
+    }
+  }
+}
