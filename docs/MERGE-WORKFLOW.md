@@ -787,6 +787,14 @@ refresher runs only in the primary dashboard process, and it tries each
 issue head at most once per refresh window, so a failing forge read is not
 retried every tick.
 
+For a polyrepo project, a GitHub member PR's answer is read from that PR
+by its own URL (`evaluateMemberPrApprovalAtHead` in `merge-gate.ts`),
+because the one-PR gate (`evaluateIssueMergeGate`) finds an issue's PR only
+through the project's single GitHub repo, never a member repo. Approval
+answers are kept per PR, so one issue's member PRs each keep their own
+(PAN-5794). Derived state starts reading a GitHub member head once
+[#5791](https://github.com/eltmon/overdeck/issues/5791) lands.
+
 **GitLab and polyrepo projects (PAN-3657).** The merge train's ready set
 reads every forge the project uses (`src/lib/overdeck/ready-set.ts`). A GitLab
 MR is ready when its own facts show a named approver, a green pipeline and

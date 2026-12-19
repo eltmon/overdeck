@@ -2389,9 +2389,13 @@ until the PR merges, its head moves, or a check goes red. For a polyrepo
 project the refresher's listing reads each writable member repo with its own
 forge and returns every open PR across them, never the (non-git) wrapper
 root (PAN-5789). It asks the gate at most once per issue per tick — a
-polyrepo issue can list more than one candidate row, one per member repo,
-and they all answer the same gate — and at most once per issue head per
-`GATE_ANSWER_REFRESH_AFTER_MS`. A GitLab MR's list row carries no `approved`
+polyrepo issue can list more than one candidate row, one per member repo —
+and at most once per issue head per `GATE_ANSWER_REFRESH_AFTER_MS`. A
+polyrepo GitHub member row is judged at its own PR URL by
+`evaluateMemberPrApprovalAtHead` instead of the one-PR gate, which finds an
+issue's PR only through the project's single GitHub repo; approval answers
+are kept per PR (PAN-5794), so an issue's member PRs do not evict each
+other's answer. A GitLab MR's list row carries no `approved`
 and no `head_pipeline`, so it can never look approved and green (#5792). A
 GitLab MR is a refresh candidate instead when it is open, not a draft, free
 of conflicts, and its own facts (`glab mr view` plus approvals, from the

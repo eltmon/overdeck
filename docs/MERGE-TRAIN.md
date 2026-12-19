@@ -120,7 +120,9 @@ way: through `src/lib/overdeck/project-pr-listing.ts`
 writable member repo with its own forge and branch prefix and never the
 wrapper root (PAN-5789). #5791 tracks the remaining GitHub callers that
 still read a project's root listing directly instead of going through that
-module.
+module. The refresher judges each GitHub member row by its own PR URL with
+`evaluateMemberPrApprovalAtHead`, not the one-PR merge gate, and answers are
+kept per PR (PAN-5794).
 
 A polyrepo GitHub member row is judged on the listing alone when GitHub
 reported a review decision (`approved` or `changes-requested`) — most member
