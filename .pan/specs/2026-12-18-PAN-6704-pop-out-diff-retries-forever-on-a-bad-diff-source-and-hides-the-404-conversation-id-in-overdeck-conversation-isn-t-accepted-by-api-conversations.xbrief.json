@@ -4,17 +4,17 @@
     "created": "2026-12-18T23:20:15Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6704: Pop-out diff: retries forever on a bad diff source and hides the 404; conversation id in OVERDECK_CONVERSATION isn't accepted by /api/conversations",
-    "updated": "2026-12-18T23:24:24.203Z"
+    "updated": "2026-12-19T00:37:27.392Z"
   },
   "plan": {
     "id": "pan-6704",
     "title": "Pop-out diff: retries forever on a bad diff source and hides the 404; conversation id in OVERDECK_CONVERSATION isn't accepted by /api/conversations",
-    "status": "proposed",
+    "status": "running",
     "uid": "60e74c53-378c-466b-907b-111ede45e376",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-18T23:20:15Z",
-    "updated": "2026-12-18T23:24:24.203Z",
+    "updated": "2026-12-19T00:37:27.392Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6704",
@@ -353,5 +353,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
