@@ -2388,9 +2388,10 @@ before the answer expires, so the button appears within about a minute and stays
 until the PR merges, its head moves, or a check goes red. For a polyrepo
 project the refresher's listing reads each writable member repo with its own
 forge and returns every open PR across them, never the (non-git) wrapper
-root (PAN-5789). It asks the gate at most once per issue per tick — a
-polyrepo issue can list more than one candidate row, one per member repo —
-and at most once per issue head per `GATE_ANSWER_REFRESH_AFTER_MS`. A
+root (PAN-5789). It asks the one-PR gate at most once per issue per tick, and
+judges each issue head at most once per `GATE_ANSWER_REFRESH_AFTER_MS`. Every
+polyrepo member row that is due is judged in the same tick, so an issue with
+many member PRs keeps an unexpired answer at each head (#6823). A
 polyrepo GitHub member row is judged at its own PR URL by
 `evaluateMemberPrApprovalAtHead` instead of the one-PR gate, which finds an
 issue's PR only through the project's single GitHub repo; approval answers
@@ -2407,7 +2408,7 @@ per-head cache the ready set shares) show a named approver, passing checks
 are read only after the cheaper checks pass, and only when the gate's answer
 needs refreshing. A polyrepo member MR's answer is recorded from those facts,
 not asked of the one-PR gate, which reads only the first member with an open
-MR; derived `ready` needs the answer at every open member MR's head (#6818). The derived state reads an open
+MR; derived `ready` needs the answer at every open writable member MR's head (#6818). The derived state reads an open
 GitLab MR's checks and mergeability from that same facts read
 (`readMrWithGlab`, sharing the per-head cache in `gitlab-mr-facts-cache.ts`),
 so the issue no longer shows "Checks running" for a finished pipeline. A

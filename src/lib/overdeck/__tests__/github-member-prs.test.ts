@@ -92,7 +92,7 @@ describe('gitHubPrSources', () => {
     expect(sources).toEqual([
       { repoPath: '/poly/web', branch: 'feature/bot-7' },
       { repoPath: '/poly/infra', branch: 'infra/bot-7', ciNone: true },
-      { repoPath: '/poly/docs', branch: 'feature/bot-7' },
+      { repoPath: '/poly/docs', branch: 'feature/bot-7', readOnly: true },
     ]);
   });
 });

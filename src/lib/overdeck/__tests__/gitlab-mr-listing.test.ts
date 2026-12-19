@@ -273,7 +273,7 @@ describe('gitLabMrSources (PAN-5680)', () => {
     expect(gitLabMrSources('MIN-7', '/proj', 'feature/min-7', () => repos)).toEqual([
       { repoPath: '/proj/fe', branch: 'feat/min-7' },
       { repoPath: '/proj/api', branch: 'feature/min-7' },
-      { repoPath: '/proj/docs', branch: 'feature/min-7' },
+      { repoPath: '/proj/docs', branch: 'feature/min-7', readOnly: true },
     ]);
   });
 });

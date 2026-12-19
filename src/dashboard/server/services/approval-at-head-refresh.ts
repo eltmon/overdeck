@@ -15,18 +15,19 @@
  * older than `GATE_ANSWER_REFRESH_AFTER_MS`. The gate records its answer and
  * the read model's `onApprovalAtHeadChanged` listener re-derives the issue.
  * The forge's review decision only picks the candidates; the gate's head-bound
- * rule (#3983) still decides `ready`. Limits (PAN-5789 WI-6): at most one gate
- * call per issue per tick — a polyrepo issue can list more than one candidate
- * row, one per member repo — and at most one attempt per issue head per
- * refresh window, so a PR whose read fails is not re-asked every tick.
+ * rule (#3983) still decides `ready`. Limits (PAN-5789 WI-6): at most one
+ * one-PR gate call per issue per tick, because that gate answers for the whole
+ * issue, and at most one attempt per issue head per refresh window, so a PR
+ * whose read fails is not re-asked every tick. A polyrepo member row judged on
+ * its own has only the second limit (#6823): one member per tick re-asked the
+ * first three before it reached the fourth, which never got an answer.
  *
  * PAN-5794: a polyrepo project's GitHub member row (its `repo.repoPath` is a
  * member repo, not the walked project path) cannot be judged by the one-PR
  * gate, which finds an issue's PR only through the project's single GitHub
  * repo. Such a row is instead judged by `evaluateMemberPrApprovalAtHead`, at
  * its own PR URL. Answers are kept per PR (`approval-at-head.ts`), so an
- * issue's member PRs do not evict each other's answer; the per-issue-per-tick
- * limit above still applies, whichever read a row uses.
+ * issue's member PRs do not evict each other's answer.
  *
  * #5792: a GitLab MR's listing row carries no approval and no pipeline, so it
  * can never look approved and green. A GitLab candidate is instead an open,
@@ -159,7 +160,7 @@ export async function runApprovalAtHeadRefreshTick(deps: ApprovalAtHeadRefreshDe
   }
   const askedThisTick = new Set<string>();
 
-  const refreshed: string[] = [];
+  const refreshed = new Set<string>();
   for (const projectPath of projectPaths) {
     let open: ReadonlyArray<RefreshRow>;
     try {
@@ -172,14 +173,16 @@ export async function runApprovalAtHeadRefreshTick(deps: ApprovalAtHeadRefreshDe
       const { issueId, pr } = row;
       if (!pr.headSha || !needsRefresh(issueId, pr.headSha)) continue;
       const key = issueId.toUpperCase();
-      if (askedThisTick.has(key)) continue;
-      const attemptKey = `${key}|${pr.headSha.toLowerCase()}`;
-      if (lastAttempt.has(attemptKey)) continue;
       // PAN-5794: the one-PR gate finds an issue's PR through the project's single
       // GitHub repo, never a member repo, so a polyrepo GitHub row is judged by its own URL.
-      const member = !row.glabRow && row.repo && row.repo.repoPath !== projectPath && pr.url
+      const isMemberRow = row.repo !== undefined && row.repo.repoPath !== projectPath;
+      const member = !row.glabRow && row.repo && isMemberRow && pr.url
         ? { repoPath: row.repo.repoPath, url: pr.url }
         : null;
+      const usesIssueGate = !member && !(row.glabRow && isMemberRow);
+      if (usesIssueGate && askedThisTick.has(key)) continue;
+      const attemptKey = `${key}|${pr.headSha.toLowerCase()}`;
+      if (lastAttempt.has(attemptKey)) continue;
       let candidate: boolean;
       let mrFacts: PrFacts | null = null;
       try {
@@ -194,17 +197,17 @@ export async function runApprovalAtHeadRefreshTick(deps: ApprovalAtHeadRefreshDe
         continue;
       }
       if (!candidate) continue;
-      askedThisTick.add(key);
+      if (usesIssueGate) askedThisTick.add(key);
       lastAttempt.set(attemptKey, { at: now() });
       try {
         if (member) await evaluateMemberGate(key, member.url);
-        else if (mrFacts && row.repo?.repoPath !== projectPath) recordApprovalAtHead({ ...mrFacts, issueId: key });
+        else if (mrFacts && isMemberRow) recordApprovalAtHead({ ...mrFacts, issueId: key });
         else await evaluateGate(key);
-        refreshed.push(key);
+        refreshed.add(key);
       } catch (err) {
         log(`[approval-refresh] merge gate for ${key} failed: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
   }
-  return refreshed;
+  return [...refreshed];
 }

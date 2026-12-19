@@ -36,8 +36,8 @@ export interface LoadedPr extends DerivedPrState {
   readonly isDraft?: boolean;
   /**
    * PAN-5791, #6818: set when this is an issue's open member PRs or MRs
-   * combined into one: every member's head, `headSha` (the first member's)
-   * included. The issue is approved at head only when every one of them is.
+   * combined into one: every writable member's head, `headSha` (the first
+   * member's) included. The issue is approved at head only when every one is.
    */
   readonly openHeadShas?: ReadonlyArray<string | null | undefined>;
 }
@@ -212,13 +212,26 @@ export function gitLabMrSources(
   projectPath: string,
   branch: string,
   resolveRepos: (issueId: string) => readonly ResolvedProjectRepo[] | null = resolveProjectReposForIssue,
-): Array<{ readonly repoPath: string; readonly branch: string; readonly ciNone?: boolean }> {
+): Array<{ readonly repoPath: string; readonly branch: string; readonly ciNone?: boolean; readonly readOnly?: boolean }> {
   if (findProjectByPath(projectPath)?.workspace?.type !== 'polyrepo') return [{ repoPath: projectPath, branch }];
   return gitLabReposInOrder(resolveRepos(issueId) ?? []).map((repo) => ({
     repoPath: repo.repoPath,
     branch: repo.sourceBranch,
     ...(repo.ciNone ? { ciNone: true } : {}),
+    ...(repo.required ? {} : { readOnly: true }),
   }));
+}
+
+/**
+ * The open member heads whose approval the issue's `ready` needs: the writable
+ * members', which are the ones the ready set and the approval refresher read.
+ * An issue open only in read-only members keeps those heads.
+ */
+export function approvalHeads(
+  open: ReadonlyArray<{ readonly headSha?: string | null; readonly readOnly?: boolean }>,
+): Array<string | null | undefined> {
+  const writable = open.filter((member) => !member.readOnly);
+  return (writable.length > 0 ? writable : open).map((member) => member.headSha);
 }
 
 /** An open MR from one source, with what its own facts read needs. */
@@ -227,6 +240,7 @@ interface OpenMr {
   readonly row: GlabMrRow;
   readonly repoPath: string;
   readonly ciNone?: boolean;
+  readonly readOnly?: boolean;
 }
 
 const CHECKS_RANK: Record<PrChecksState, number> = { green: 0, pending: 1, red: 2 };
@@ -261,9 +275,9 @@ async function withOwnFacts(issueId: string, mr: OpenMr, readFacts?: GitLabMrFac
  * The issue's open MRs as one PR: the first one's identity, the worst checks
  * across them, and mergeable only when every one is. A polyrepo issue is not
  * green until every member MR is (the ready set's rule, `ready-set.ts`).
- * `openHeadShas` carries every member's head (#6818): the merge gate's
- * approval answer is kept per head, so the first MR's says nothing about the
- * others.
+ * `openHeadShas` carries every writable member's head (#6818): the merge
+ * gate's approval answer is kept per head, so the first MR's says nothing
+ * about the others.
  */
 async function combineOpenMrs(issueId: string, open: readonly OpenMr[], readFacts?: GitLabMrFactsReader): Promise<LoadedPr> {
   const own = await Promise.all(open.map((mr) => withOwnFacts(issueId, mr, readFacts)));
@@ -271,7 +285,7 @@ async function combineOpenMrs(issueId: string, open: readonly OpenMr[], readFact
   const mergeable = own.some((next) => next.mergeable === false)
     ? false
     : own.some((next) => next.mergeable === null) ? null : true;
-  return { ...open[0]!.pr, checks, mergeable, openHeadShas: open.map((mr) => mr.pr.headSha) };
+  return { ...open[0]!.pr, checks, mergeable, openHeadShas: approvalHeads(open.map((mr) => ({ headSha: mr.pr.headSha, readOnly: mr.readOnly }))) };
 }
 
 /**
@@ -306,7 +320,7 @@ export async function readMrWithGlab(
       const mr = mrFromGlabRow(row);
       if (!mr) continue;
       if (!mr.merged) {
-        open.push({ pr: mr, row, repoPath: source.repoPath, ...(source.ciNone ? { ciNone: true } : {}) });
+        open.push({ pr: mr, row, repoPath: source.repoPath, ciNone: source.ciNone, readOnly: source.readOnly });
         break;
       }
       merged ??= mr;
@@ -371,7 +385,7 @@ export async function loadGitLabPrsForIssues(
         const mr = mrFromGlabRow(row);
         if (!mr) continue;
         if (!mr.merged) {
-          open.push({ pr: mr, row, repoPath: source.repoPath, ...(source.ciNone ? { ciNone: true } : {}) });
+          open.push({ pr: mr, row, repoPath: source.repoPath, ciNone: source.ciNone, readOnly: source.readOnly });
           break;
         }
         merged ??= mr;
