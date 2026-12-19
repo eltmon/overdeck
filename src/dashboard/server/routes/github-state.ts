@@ -25,7 +25,7 @@ import { jsonResponse } from '../http-helpers.js';
 import { isolatedCallerOf } from '../isolated-agent-fence.js';
 import { ciWaitOutcome, isPrWaitCondition, PR_WAIT_CONDITIONS, prWaitOutcome } from '../services/github-wait/predicates.js';
 import {
-  ciInterestKey, ciJudgementOf, GitHubStateUnavailable, githubStateSource, isRegisteredRepository, repoChangeKey,
+  ciInterestKey, ciJudgementOf, GitHubStateUnavailable, githubStateSource, isRegisteredRepository, prInterestKey, repoChangeKey,
   type CiStateView, type GitHubStateSource, type PrStateView,
 } from '../services/github-wait/sources.js';
 import { waitFor } from '../services/github-wait/wait-core.js';
@@ -138,6 +138,7 @@ export async function handlePrWait(request: GitHubStateRequest, deps: GitHubStat
     done: (pr) => prWaitOutcome(until, pr.snapshot),
     changeKey: repoChangeKey(target.key.repository),
     onChange: (key, listener) => source.onChange(key, listener),
+    holdInterest: () => source.holdInterest(prInterestKey(target.key)),
     timeoutMs: timeout.value,
     signal: stop.signal,
   });
