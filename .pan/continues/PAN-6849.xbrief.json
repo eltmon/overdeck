@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6849",
   "created": "2026-12-19T19:56:49.317Z",
-  "updated": "2026-12-19T19:59:31.863Z",
+  "updated": "2026-12-19T19:59:40.087Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "guard-cli-finisher.ac5": {
       "status": "completed",
       "doneAt": "2026-12-19T19:59:31.863Z"
+    },
+    "hidden-chunk-cli-test": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6849",
+      "claimedAt": "2026-12-19T19:59:40.087Z"
     }
   }
 }
