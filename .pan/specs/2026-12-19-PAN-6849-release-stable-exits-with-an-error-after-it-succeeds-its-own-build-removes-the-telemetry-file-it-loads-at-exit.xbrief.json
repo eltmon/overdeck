@@ -4,17 +4,17 @@
     "created": "2026-12-19T19:54:46Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6849: release stable exits with an error after it succeeds",
-    "updated": "2026-12-19T19:56:14.867Z"
+    "updated": "2026-12-19T19:56:33.719Z"
   },
   "plan": {
     "id": "pan-6849",
     "title": "release stable exits with an error after it succeeds: its own build removes the telemetry file it loads at exit",
-    "status": "proposed",
+    "status": "running",
     "uid": "626790fb-94c4-42cf-9237-19f82bf21fce",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-19T19:54:46Z",
-    "updated": "2026-12-19T19:56:14.867Z",
+    "updated": "2026-12-19T19:56:33.719Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6849",
@@ -268,5 +268,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
