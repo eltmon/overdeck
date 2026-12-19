@@ -9,14 +9,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   calls: [] as string[][],
+  options: [] as unknown[],
   stdout: '',
+  error: null as unknown,
 }));
 
 vi.mock('child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof import('child_process')>();
-  const execFile = vi.fn((_cmd: string, args: string[], _opts: unknown, cb: (err: unknown, out: unknown) => void) => {
+  const execFile = vi.fn((_cmd: string, args: string[], opts: unknown, cb: (err: unknown, out: unknown) => void) => {
     h.calls.push(args);
-    cb(null, { stdout: h.stdout, stderr: '' });
+    h.options.push(opts);
+    if (h.error) cb(h.error);
+    else cb(null, { stdout: h.stdout, stderr: '' });
   });
   return { ...actual, execFile };
 });
@@ -29,6 +33,7 @@ vi.mock('../config-yaml.js', async (importOriginal) => {
 });
 
 import { listAllPaneRecords, listPaneValues } from '../tmux.js';
+import { TmuxError } from '../errors.js';
 
 /** The tmux global flags of a call: everything before the command name. */
 function globalFlagsBefore(command: string): string[] {
@@ -39,8 +44,17 @@ function globalFlagsBefore(command: string): string[] {
 
 beforeEach(() => {
   h.calls = [];
+  h.options = [];
   h.stdout = '';
+  h.error = null;
 });
+
+/** The execFile options the given command was called with (first match). */
+function optionsFor(command: string): unknown {
+  const index = h.calls.findIndex((args) => args.includes(command));
+  if (index === -1) throw new Error(`no tmux ${command} call`);
+  return h.options[index];
+}
 
 describe('tmux pane readers force a UTF-8 client (PAN-4739)', () => {
   it('the runtime census read passes -u, so tab-separated records survive a locale-less shell', async () => {
@@ -59,5 +73,25 @@ describe('tmux pane readers force a UTF-8 client (PAN-4739)', () => {
 
     expect(globalFlagsBefore('list-panes')).toContain('-u');
     expect(values).toEqual(['565\t0']);
+  });
+});
+
+describe('PAN-6476: listAllPaneRecords is bounded', () => {
+  it('the census pane read is bounded at 10 s with SIGKILL', async () => {
+    h.stdout = '';
+
+    await Effect.runPromise(listAllPaneRecords());
+
+    expect(optionsFor('list-panes')).toMatchObject({ timeout: 10000, killSignal: 'SIGKILL' });
+  });
+
+  it('a timed-out pane read fails with a TmuxError carrying the kill', async () => {
+    h.error = Object.assign(new Error('Command failed'), { killed: true, signal: 'SIGKILL', code: null });
+
+    const error = await Effect.runPromise(Effect.flip(listAllPaneRecords()));
+
+    expect(error).toBeInstanceOf(TmuxError);
+    expect(error.command).toBe('list-all-pane-records');
+    expect((error.cause as { killed?: unknown })?.killed).toBe(true);
   });
 });

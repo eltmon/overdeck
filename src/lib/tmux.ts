@@ -587,7 +587,7 @@ export const listAllPaneRecords = (): Effect.Effect<readonly TmuxPaneRecord[], T
         '-a',
         '-F',
         '#{session_name}\t#{pane_pid}\t#{pane_dead}\t#{pane_dead_status}',
-      ], { encoding: 'utf-8' });
+      ], { encoding: 'utf-8', ...BOUNDED_TMUX_CHILD });
       return parseTmuxPaneRecords(String(stdout));
     },
     catch: (cause) => toTmuxError('list-all-pane-records', cause),
