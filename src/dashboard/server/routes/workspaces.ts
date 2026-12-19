@@ -91,6 +91,7 @@ import { loadConfigSync } from '../../../lib/config.js';
 import { extractPrefix, parseIssueId } from '../../../lib/issue-id.js';
 import { getContainersReferencingWorkspacePath } from '../../../lib/workspace-manager.js';
 import { collectDockerContainerLifecycleSnapshot, getWorkspaceStackHealth } from '../../../lib/workspace/stack-health.js';
+import { refreshRecordedFiles } from '../../../lib/workspaces/written-files-record.js';
 import { emitActivityEntry } from '../../../lib/activity-logger.js';
 import { createRecoveryBranchFromStash, dropStash, isSalvageableStash, listStashes } from '../../../lib/stashes.js';
 import { PAN_CONTINUE_FILENAME, PAN_DIRNAME } from '../../../lib/pan-dir/types.js';
@@ -1076,6 +1077,11 @@ const postWorkspaceStartRoute = HttpRouter.add(
             );
           }
           yield* Effect.promise(() => writeFile(envFilePath, envContent));
+          // PAN-6006: the closed-issue reaper judges the rewritten .env by its recorded hash.
+          // A refresh that fails only makes the reaper keep the workspace.
+          yield* Effect.promise(() => refreshRecordedFiles(workspacePath, ['.env']).catch((refreshErr: unknown) => {
+            console.warn(`[workspace/start] Could not record the repaired .env for ${issueId}: ${refreshErr}`);
+          }));
           console.log(
             `[workspace/start] Repaired: created .env with port assignments for ${issueId}`
           );

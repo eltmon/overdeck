@@ -21,6 +21,7 @@
  * - deft-install.json, deft-lift/, deft-run-summary.jsonl: `deft/` (the summary through `DEFT_RUN_SUMMARY_PATH`)
  * - plan-artifact-backups/: `overdeck/plan-artifact-commit.ts`
  * - config.yaml, projects.yaml, settings.json: `workspace-manager/migration.ts` (copies of `~/.overdeck`)
+ * - written-files.json: `workspaces/written-files-record.ts` (PAN-6006)
  * - feedback/NNN-<specialist>-<outcome>.md: `pan-dir/feedback.ts`
  * - context/workspace.md: the workspace context layer, assembled per workspace
  *   and never committed (`context-layers/layers.ts`, `workspace-create.ts`)
@@ -45,6 +46,7 @@ const RUNTIME_FILES = new Set([
   'config.yaml',
   'projects.yaml',
   'settings.json',
+  'written-files.json',
 ]);
 
 /** Temp files the atomic writers above leave behind when interrupted. */

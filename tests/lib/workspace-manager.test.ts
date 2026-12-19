@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { createHash } from 'crypto';
 import { existsSync, mkdtempSync, rmSync, writeFileSync, mkdirSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
@@ -466,6 +467,43 @@ describe('createWorkspace', () => {
       expect(mockExecAsync).toHaveBeenCalledWith('npm install', expect.objectContaining({ cwd: workspacePath }));
     } finally {
       unregisterProject('wm-test-monorepo-install');
+    }
+  });
+
+  it('records the hash of the .env and agent template files it writes (PAN-6006)', async () => {
+    const workspacePath = join(tempDir, 'workspaces', 'feature-pan-6006');
+    mkdirSync(join(tempDir, 'tpl', '.claude', 'commands'), { recursive: true });
+    writeFileSync(join(tempDir, 'tpl', '.mcp.json.template'), '{"name":"{{FEATURE_FOLDER}}"}\n', 'utf8');
+    writeFileSync(join(tempDir, 'tpl', '.claude', 'commands', 'work.md'), '# work in {{FEATURE_FOLDER}}\n', 'utf8');
+    const workspace = {
+      env: { template: 'NAME={{FEATURE_FOLDER}}\n' },
+      agent: { template_dir: 'tpl', copy_dirs: ['.claude/commands'] },
+    };
+
+    mockExecAsync.mockImplementation(async (command: string, args?: string[]) => {
+      if (isWorktreeAddCall(command, args)) mkdirSync(workspacePath, { recursive: true });
+      return { stdout: '', stderr: '' };
+    });
+
+    const { registerProject, unregisterProject } = await import('../../src/lib/projects.js');
+    registerProject('wm-test-written-files', { name: 'Test', path: tempDir, workspace });
+
+    try {
+      const { createWorkspace } = await import('../../src/lib/workspace-manager.js');
+      await createWorkspace({ projectConfig: { name: 'Test', path: tempDir, workspace }, featureName: 'pan-6006' });
+
+      const sha256 = (file: string) => `sha256:${createHash('sha256').update(readFileSync(join(workspacePath, file))).digest('hex')}`;
+      expect(readFileSync(join(workspacePath, '.env'), 'utf8')).toBe('NAME=feature-pan-6006\n');
+      expect(JSON.parse(readFileSync(join(workspacePath, '.overdeck', 'written-files.json'), 'utf8'))).toEqual({
+        version: 1,
+        files: {
+          '.env': sha256('.env'),
+          '.mcp.json': sha256('.mcp.json'),
+          '.claude/commands/work.md': sha256('.claude/commands/work.md'),
+        },
+      });
+    } finally {
+      unregisterProject('wm-test-written-files');
     }
   });
 
