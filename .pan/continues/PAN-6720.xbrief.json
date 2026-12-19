@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6720",
+  "created": "2026-12-19T00:42:48.343Z",
+  "updated": "2026-12-19T00:42:48.343Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "wi1-outage-log": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6720",
+      "claimedAt": "2026-12-19T00:42:48.343Z"
+    }
+  }
+}
