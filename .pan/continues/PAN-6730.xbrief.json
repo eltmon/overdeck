@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6730",
   "created": "2026-12-19T01:21:31.545Z",
-  "updated": "2026-12-19T01:36:23.633Z",
+  "updated": "2026-12-19T01:36:46.428Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "capture-provider-error-code.ac4": {
       "status": "completed",
       "doneAt": "2026-12-19T01:36:23.632Z"
+    },
+    "classify-embedding-failure": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6730",
+      "claimedAt": "2026-12-19T01:36:46.428Z"
     }
   }
 }
