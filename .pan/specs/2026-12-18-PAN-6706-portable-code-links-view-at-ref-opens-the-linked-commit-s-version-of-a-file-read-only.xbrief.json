@@ -4,17 +4,17 @@
     "created": "2026-12-18T23:28:20Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6706: Portable code links: 'View at <ref>' opens the linked commit's version of a file, read-only",
-    "updated": "2026-12-18T23:37:20.997Z"
+    "updated": "2026-12-19T04:12:51.173Z"
   },
   "plan": {
     "id": "pan-6706",
     "title": "Portable code links: 'View at <ref>' opens the linked commit's version of a file, read-only",
-    "status": "proposed",
+    "status": "running",
     "uid": "7626f3f7-405a-4767-8802-3efb8085050c",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 4,
     "created": "2026-12-18T23:28:20Z",
-    "updated": "2026-12-18T23:37:20.997Z",
+    "updated": "2026-12-19T04:12:51.173Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6706",
@@ -769,5 +769,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
