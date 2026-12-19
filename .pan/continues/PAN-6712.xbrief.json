@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6712",
   "created": "2026-12-19T00:11:41.668Z",
-  "updated": "2026-12-19T00:11:48.688Z",
+  "updated": "2026-12-19T00:11:51.045Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -19,6 +19,9 @@
       "status": "blocked"
     },
     "layout-maven": {
+      "status": "blocked"
+    },
+    "edges-imports": {
       "status": "blocked"
     }
   }
