@@ -189,7 +189,10 @@ describe('pan done planning-file conflicts (PAN-6007)', () => {
     expect(pushed('.pan/specs/pan-1.json')).toBeNull();
   });
 
-  it.each(['.pan/orders/book.md', '.pan/notes/n.md', '.pan/backlog/sequence.md', '.pan/flywheel/state.md'])(
+  it.each([
+    '.pan/orders/book.md', '.pan/notes/n.md', '.pan/backlog/sequence.md', '.pan/flywheel/state.md',
+    '.pan/skill-overrides/PAN-1.yaml', '.pan/parked.md',
+  ])(
     "keeps main's copy of the project-level file %s",
     async (file) => {
       seedShared(file);

@@ -9,7 +9,7 @@
  * Conflict handling:
  *   - `.pan/*` and legacy `.planning/*` files: auto-resolved to the feature
  *     commit's copy, so the branch's planning edits survive (PAN-6007).
- *   - Project-level `.pan/` directories (`TARGET_OWNED_PAN_DIRS`), which are
+ *   - Project-level `.pan/` paths (`TARGET_OWNED_PAN_PATHS`), which are
  *     committed on the target branch: auto-resolved to the target's copy.
  *   - Any other conflicts: abort rebase, surface error, agent resolves manually.
  *
@@ -273,8 +273,8 @@ async function rebaseOneRepo(
   return { repoKey, outcome: alreadyRebased ? 'already-current' : 'rebased' };
 }
 
-/** Project-level plan artifacts, committed on the target branch (docs/XBRIEF.md, "Canonical plan state"). */
-const TARGET_OWNED_PAN_DIRS = ['.pan/orders/', '.pan/notes/', '.pan/backlog/', '.pan/flywheel/'];
+/** Plan artifacts committed directly on the target branch (docs/XBRIEF.md, "Canonical plan state"). */
+const TARGET_OWNED_PAN_PATHS = ['.pan/orders/', '.pan/notes/', '.pan/backlog/', '.pan/flywheel/', '.pan/skill-overrides/', '.pan/parked.md'];
 
 /**
  * Auto-resolve rebase conflicts if they are limited to planning artifacts in
@@ -318,7 +318,7 @@ async function tryResolvePlanningConflicts(
     if (notOurs) return { resolved: false, remainingConflicts: [], refused: notOurs };
 
     for (const { status, file } of conflicts) {
-      const keepTarget = TARGET_OWNED_PAN_DIRS.some((dir) => file.startsWith(dir));
+      const keepTarget = TARGET_OWNED_PAN_PATHS.some((path) => file.startsWith(path));
       // DU: the target deleted the file; UD: the feature commit did. A deleted side has no copy to check out.
       if (status === (keepTarget ? 'DU' : 'UD')) {
         await execFileAsync('git', ['rm', '--quiet', '--', file], { cwd: repoPath, encoding: 'utf-8', timeout: 10000, env: gitEnv });

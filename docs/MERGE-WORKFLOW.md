@@ -283,8 +283,9 @@ bypasses it.
    so re-running `pan done` is never the fix.
    When the rebase conflicts only in `.pan/` files, `pan done` resolves them
    itself: the feature commit's edit or deletion wins, except under
-   `.pan/orders/`, `.pan/notes/`, `.pan/backlog/` and `.pan/flywheel/`, which
-   are committed on the target branch and keep its copy (PAN-6007).
+   `.pan/orders/`, `.pan/notes/`, `.pan/backlog/`, `.pan/flywheel/`,
+   `.pan/skill-overrides/` and `.pan/parked.md`, which are committed on the
+   target branch and keep its copy (PAN-6007).
 2. **A PR opened or readied by hand gets the same pipeline.** The GitHub
    webhook handler starts it on `opened` and `ready_for_review` when the PR is
    not a draft, the repository is tracked and the head branch maps to an issue
