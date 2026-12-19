@@ -26,7 +26,9 @@ import type { ConversationStartedBy } from '../../../lib/overdeck/conversation-s
 import type { ConversationSearchHit } from '../../../lib/conversation-search/ranker.js';
 import { groupConversationHits, type ConversationIdentity, type ConversationSearchSort, type GroupedConversationHit } from '../../../lib/conversation-search/group-hits.js';
 import { searchConversationChunks } from '../services/conversation-search-service.js';
+import { getConversationSearchStatus } from '../services/conversation-search-status.js';
 import type { ConversationSemanticStatus } from '../../../lib/conversation-search/ranker.js';
+import { toConversationIndexState, type ConversationIndexState } from '../../../lib/conversation-search/index-state.js';
 import { rejectUnauthorizedDashboardRequest } from './dashboard-auth.js';
 import { validateOrigin } from './origin-validation.js';
 
@@ -466,6 +468,16 @@ async function searchConversations(
   return { rows: grouped.map((row, index) => toPaletteConversationHit(row, index + 1, projectDirs, origins)), semantic };
 }
 
+/** PAN-3771: why a search found no conversation; null when the status cannot be read. */
+async function readConversationIndexState(): Promise<ConversationIndexState | null> {
+  try {
+    return toConversationIndexState(await getConversationSearchStatus());
+  } catch (error) {
+    console.warn('[palette] conversation index state unavailable:', error);
+    return null;
+  }
+}
+
 /** Palette result with nothing found and the semantic legs not run (PAN-5850). */
 function emptyPaletteSearch() {
   return {
@@ -578,12 +590,15 @@ export async function runPaletteSearch(
     else if (hit.kind === 'summary') summaries.push(hit);
     else memory.push(hit);
   }
+  const conversationIndex = conversations.length === 0 ? await readConversationIndexState() : null;
+  signal?.throwIfAborted();
   return {
     memory: memory.slice(0, limit),
     observations: observations.slice(0, limit),
     summaries: summaries.slice(0, limit),
     conversations,
     conversationSemantic,
+    ...(conversationIndex ? { conversationIndex } : {}),
   };
 }
 

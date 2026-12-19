@@ -279,7 +279,7 @@ describe('getPrFacts — with the GitHub App, only its bot approves by marker (#
     expect(facts.approvedAtHead).toBeUndefined();
   });
 
-  it("refuses the bot's APPROVED marker when its author's type cannot be read", async () => {
+  it("reads the bot's APPROVED marker as unknown, not approved, when its author's type cannot be read (PAN-6710)", async () => {
     resetPrFactsCache();
     const facts = await getPrFacts('PAN-3705', {
       fetchGitHubPr: async () => ({ issueId: 'PAN-3705', pr: prFixture({ comments: [botComment(approveHead)] }) }),
@@ -289,6 +289,8 @@ describe('getPrFacts — with the GitHub App, only its bot approves by marker (#
       readAuthorKinds: async () => { throw new Error('gh: rate limited'); },
     });
     expect(facts.approved).toBe(false);
+    expect(facts.error).toContain('gh: rate limited');
+    expect(evaluateMergeReadiness(facts).ready).toBe(false);
   });
 
   it('still blocks on an owner-authored CHANGES_REQUESTED marker when the App is configured', async () => {
@@ -320,6 +322,8 @@ describe('getPrFacts — with the GitHub App, only its bot approves by marker (#
       appCoversRepo: async () => true,
     });
     expect(facts.approved).toBe(false);
+    // PAN-6710: an owner's marker cannot be the bot's, so this is a known "no", not an unknown.
+    expect(facts.error).toBeUndefined();
   });
 });
 

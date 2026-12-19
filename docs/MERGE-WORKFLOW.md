@@ -323,7 +323,12 @@ bypasses it.
    passing UAT, at that head or a newer one, restores readiness. Verdict
    markers in PR comments (review approval, UAT pass or fail) count only
    from the repository's owners, members and collaborators, or from
-   Overdeck's own posting identity; anyone else's are ignored.
+   Overdeck's own posting identity; anyone else's are ignored. When a read
+   of that identity fails (the comment author's account type, the `gh`
+   user, or the GitHub App's bot login) and a marker the open PR's verdict
+   depends on hinges on it, the PR facts carry an `error` instead of reading
+   the marker as untrusted, so the merge gate and the ready set hold on an
+   unknown verdict rather than read it as "not approved" (PAN-6710).
 4. **Human clicks the dashboard Merge button** (or `gh pr merge`), or the
    auto-merge executor merges a scheduled entry. Both go through
    `triggerMerge`, which re-reads readiness from the merge gate alone and
@@ -998,6 +1003,16 @@ Docker cleanup happens at merge time because orphaned networks from merged
 workspaces accumulate and eventually block new workspace creation ("all
 predefined address pools have been fully subnetted" — Docker's default pool
 supports ~31 bridge networks). NEVER remove this cleanup step.
+
+The daemon can refuse below that count: Docker skips pool subnets that overlap
+host routes, so on the dev host it refused at 30 bridges (PAN-6752). A refused
+rebuild records the bridge count in
+`~/.overdeck/cache/docker-bridge-pool-refusal.json`, and the bridge-pool patrol
+and `pan doctor` then use that count as the limit while the record is valid:
+younger than 7 days, taken under the same daemon.json pools, and not
+contradicted by a higher bridge count (the patrol deletes it then). The refused
+rebuild also brings down one stopped workspace stack to free a network; see
+[Freeing a network for a new stack](WORKSPACES-AND-PROJECTS.md#freeing-a-network-for-a-new-stack-pan-6752).
 
 An Overdeck workspace stack creates one bridge network (`_devnet`); before
 PAN-4663 the template's `init-perms` service also created an empty `_default`

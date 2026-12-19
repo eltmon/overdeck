@@ -2,7 +2,7 @@ import { execFile } from 'child_process';
 import { existsSync, readdirSync, realpathSync, symlinkSync } from 'fs';
 import { join } from 'path';
 import { promisify } from 'util';
-import { installGitHooksInDir } from '../git-hooks.js';
+import { installGitHooksForRepo } from '../git-hooks.js';
 import { registerProject } from '../projects.js';
 import type { RepoConfig } from '../workspace-config.js';
 import type {
@@ -137,7 +137,7 @@ export async function addNewRepoToWorkspace(
     }
   }
 
-  installGitHooksInDir(join(sourcePath, '.git'));
+  await installGitHooksForRepo(sourcePath);
 
   if (existsSync(targetPath)) {
     const originError = await verifyRepoOrigin(targetPath, gitUrl, runGit);

@@ -55,7 +55,7 @@ allowed-tools:
    `.switch-track-locked` — and `src/dashboard/frontend/
    tailwind.config.js` (`boxShadow`, `fontFamily.mono-ui`, and the
    `safelist` entries for classes not yet consumed by any `.tsx` file).
-   Conformance is exercised by `tests/e2e/styleguide-conformance.spec.ts`.
+   Conformance is exercised by `tests/e2e/browser/styleguide-conformance.slow.test.ts`.
 
 ## Themes: Ledger (legacy) vs. Broadsheet (default)
 

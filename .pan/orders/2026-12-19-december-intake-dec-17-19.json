@@ -1,0 +1,465 @@
+{
+  "id": "2026-12-19-december-intake-dec-17-19",
+  "name": "December intake (Dec 17-19)",
+  "status": "ready",
+  "settings": {
+    "laneAConcurrency": 8,
+    "posture": "open"
+  },
+  "items": [
+    {
+      "issue": "PAN-3771",
+      "lane": "A",
+      "order": 1,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-19T00:19:01.316Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-4733",
+      "lane": "A",
+      "order": 2,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-19T00:19:01.316Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6476",
+      "lane": "A",
+      "order": 3,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-19T00:19:01.316Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6649",
+      "lane": "A",
+      "order": 4,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-19T00:19:01.316Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6652",
+      "lane": "A",
+      "order": 5,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-19T00:19:01.316Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6653",
+      "lane": "A",
+      "order": 6,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-19T00:19:01.316Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6657",
+      "lane": "A",
+      "order": 7,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-19T00:19:01.316Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6658",
+      "lane": "A",
+      "order": 8,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-19T00:19:01.316Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6669",
+      "lane": "A",
+      "order": 9,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-19T00:19:01.316Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6672",
+      "lane": "A",
+      "order": 10,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-19T00:19:01.316Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6682",
+      "lane": "A",
+      "order": 11,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-19T00:19:01.316Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6686",
+      "lane": "A",
+      "order": 12,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-19T00:19:01.316Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6687",
+      "lane": "A",
+      "order": 13,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-19T00:19:01.316Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6689",
+      "lane": "A",
+      "order": 14,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-19T00:19:01.316Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6694",
+      "lane": "A",
+      "order": 15,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-19T00:19:01.316Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6697",
+      "lane": "A",
+      "order": 16,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-19T00:19:01.316Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6698",
+      "lane": "A",
+      "order": 17,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-19T00:19:01.316Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6702",
+      "lane": "A",
+      "order": 18,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-19T00:19:01.316Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6703",
+      "lane": "A",
+      "order": 19,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-19T00:19:01.316Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6704",
+      "lane": "A",
+      "order": 20,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-19T00:19:01.316Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6710",
+      "lane": "A",
+      "order": 21,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-19T00:19:01.316Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6712",
+      "lane": "A",
+      "order": 22,
+      "prereqs": [
+        "PAN-6658"
+      ],
+      "reVerify": false,
+      "addedAt": "2026-12-19T00:19:01.316Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6714",
+      "lane": "A",
+      "order": 23,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-19T00:19:01.316Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6715",
+      "lane": "A",
+      "order": 24,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-19T00:19:01.316Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6718",
+      "lane": "A",
+      "order": 25,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-19T00:19:01.316Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6720",
+      "lane": "A",
+      "order": 26,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-19T00:19:01.316Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6721",
+      "lane": "A",
+      "order": 27,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-19T00:19:01.316Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6730",
+      "lane": "A",
+      "order": 28,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-19T00:19:01.316Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6731",
+      "lane": "A",
+      "order": 29,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-19T00:19:01.316Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6732",
+      "lane": "A",
+      "order": 30,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-19T00:19:01.316Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6733",
+      "lane": "A",
+      "order": 31,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-19T00:19:01.316Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6706",
+      "lane": "A",
+      "order": 32,
+      "prereqs": [
+        "PAN-6657"
+      ],
+      "reVerify": false,
+      "addedAt": "2026-12-19T00:19:54.829Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6707",
+      "lane": "A",
+      "order": 33,
+      "prereqs": [
+        "PAN-6657"
+      ],
+      "reVerify": false,
+      "addedAt": "2026-12-19T00:19:54.829Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6723",
+      "lane": "A",
+      "order": 34,
+      "prereqs": [
+        "PAN-6657"
+      ],
+      "reVerify": false,
+      "addedAt": "2026-12-19T00:19:54.829Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6708",
+      "lane": "A",
+      "order": 35,
+      "prereqs": [
+        "PAN-6669"
+      ],
+      "reVerify": false,
+      "addedAt": "2026-12-19T00:20:37.678Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6709",
+      "lane": "A",
+      "order": 36,
+      "prereqs": [
+        "PAN-6669"
+      ],
+      "reVerify": false,
+      "addedAt": "2026-12-19T00:20:37.678Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6711",
+      "lane": "A",
+      "order": 37,
+      "prereqs": [
+        "PAN-6658"
+      ],
+      "reVerify": false,
+      "addedAt": "2026-12-19T00:21:27.882Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6725",
+      "lane": "A",
+      "order": 38,
+      "prereqs": [
+        "PAN-6711"
+      ],
+      "reVerify": false,
+      "addedAt": "2026-12-19T00:22:18.035Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6734",
+      "lane": "A",
+      "order": 39,
+      "prereqs": [
+        "PAN-6702"
+      ],
+      "reVerify": false,
+      "addedAt": "2026-12-19T00:46:58.490Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6735",
+      "lane": "A",
+      "order": 40,
+      "prereqs": [
+        "PAN-6702"
+      ],
+      "reVerify": false,
+      "addedAt": "2026-12-19T00:46:58.490Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6736",
+      "lane": "A",
+      "order": 41,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-19T00:47:37.356Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6748",
+      "lane": "A",
+      "order": 42,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-19T01:22:37.658Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6752",
+      "lane": "A",
+      "order": 43,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-19T02:25:31.718Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6755",
+      "lane": "A",
+      "order": 44,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-19T02:25:31.718Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6765",
+      "lane": "A",
+      "order": 45,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-19T02:58:28.465Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6770",
+      "lane": "A",
+      "order": 46,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-19T04:54:24.219Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6772",
+      "lane": "A",
+      "order": 47,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-19T04:54:24.219Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6774",
+      "lane": "A",
+      "order": 48,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-19T04:54:24.219Z",
+      "addedBy": "conv-flywheel"
+    }
+  ],
+  "createdAt": "2026-12-19T00:17:20.937Z",
+  "updatedAt": "2026-12-19T04:54:24.220Z"
+}

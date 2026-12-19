@@ -36,6 +36,7 @@ export type PaneType =
   | 'editor'
   | 'code'
   | 'wiki'
+  | 'timelapse'
 
 export interface WorkspacePane {
   paneId: PaneId
@@ -106,6 +107,11 @@ export interface WorkspacePane {
   // heading to scroll to; the nonce re-triggers the same heading
   wikiFragment?: string
   wikiNonce?: number
+  // timelapse pane (PAN-6669): the target (a registered project key or a workspace
+  // registry id) and the explorer root its files open in
+  timelapseKind?: 'project' | 'workspace'
+  timelapseId?: string
+  timelapseRootId?: string
 }
 
 /** Fields a caller supplies when opening a pane; paneId/createdAt are generated. */
@@ -405,6 +411,7 @@ export const usePanesStore = create<PanesStore>((set, get) => ({
     // are exempt — several are legitimate.
     // Explorer panes key on their root, code panes on (root, path) (PAN-5186).
     // Wiki panes key on (root, base path): one tab per wiki (PAN-6388 D4).
+    // Timelapse panes key on their target (PAN-6669).
     const SINGLETON_TYPES: PaneType[] = ['commits', 'plan', 'docs']
     const existingPanes = get().panesByWorkspace[workspaceId] ?? []
     const dup = existingPanes.find(
@@ -416,6 +423,8 @@ export const usePanesStore = create<PanesStore>((set, get) => ({
           sameOwnedBrowser(spec.browserOwner, p.browserOwner)) ||
         (spec.paneType === 'wiki' && p.paneType === 'wiki' && !!spec.wikiRootId &&
           p.wikiRootId === spec.wikiRootId && (p.wikiBasePath ?? '') === (spec.wikiBasePath ?? '')) ||
+        (spec.paneType === 'timelapse' && p.paneType === 'timelapse' && !!spec.timelapseId &&
+          p.timelapseKind === spec.timelapseKind && p.timelapseId === spec.timelapseId) ||
         (spec.paneType === 'files' && p.paneType === 'files' && !!spec.explorerRootId && p.explorerRootId === spec.explorerRootId) ||
         (spec.paneType === 'code' && p.paneType === 'code' && !!spec.explorerRootId && !!spec.explorerPath &&
           p.explorerRootId === spec.explorerRootId && p.explorerPath === spec.explorerPath),

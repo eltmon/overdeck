@@ -21,6 +21,7 @@ import { existsSync } from 'fs';
 import { promisify } from 'util';
 import { Effect } from 'effect';
 import { emitActivityEntry } from '../activity-logger.js';
+import { deleteLocalBranch } from '../git/branch-delete.js';
 
 const execAsync = promisify(exec);
 
@@ -267,7 +268,9 @@ async function runFinishStrike(
       notes.push(`kept ${branch}: its worktree is still in place`);
     } else {
       try {
-        await execAsync(`git branch -D ${shellQuote(branch)}`, opts);
+        // PAN-6734: deleteLocalBranch, since `git branch -D` replaces the shared config file.
+        const outcome = await deleteLocalBranch(projectRoot, branch, { force: true });
+        if (outcome !== 'deleted') throw new Error(`branch ${outcome}`);
         branchDeleted = true;
       } catch (err) {
         notes.push(`could not delete ${branch}: ${err instanceof Error ? err.message.split('\n')[0] : String(err)}`);

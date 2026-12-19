@@ -71,8 +71,18 @@ function cacheDiffsResult(cacheKey: string, entry: DiffsCacheEntry): void {
   }
 }
 
+/**
+ * Resolves a conversation by exact name, numeric row id, or the
+ * `conv-<name>` session id managed sessions export as OVERDECK_CONVERSATION
+ * (PAN-6704). Never falls back to getConversationByTmuxSession: that could
+ * resolve a different row than the one the isolated-agent fence authorized.
+ */
 export function lookupConversation(name: string): Conversation | null {
-  return getConversationByName(name) ?? (/^\d+$/.test(name) ? getConversationById(parseInt(name, 10)) : null);
+  const exact = getConversationByName(name);
+  if (exact) return exact;
+  if (/^\d+$/.test(name)) return getConversationById(parseInt(name, 10));
+  if (name.startsWith('conv-')) return getConversationByName(name.slice('conv-'.length));
+  return null;
 }
 
 const REPO_ROOT_TTL_MS = 300_000;

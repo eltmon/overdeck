@@ -1,0 +1,107 @@
+{
+  "version": "1",
+  "issueId": "PAN-6648",
+  "created": "2026-12-18T22:23:27.563Z",
+  "updated": "2026-12-18T22:44:52.382Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "width-default": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6648",
+      "claimedAt": "2026-12-18T22:23:27.563Z",
+      "doneAt": "2026-12-18T22:27:49.465Z"
+    },
+    "width-default.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:27:49.465Z"
+    },
+    "width-default.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:27:49.465Z"
+    },
+    "width-default.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:27:49.465Z"
+    },
+    "width-default.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:27:49.465Z"
+    },
+    "app-drawer-default-test": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6648",
+      "claimedAt": "2026-12-18T22:27:56.510Z",
+      "doneAt": "2026-12-18T22:31:53.728Z"
+    },
+    "app-drawer-default-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:31:53.728Z"
+    },
+    "app-drawer-default-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:31:53.728Z"
+    },
+    "app-drawer-default-test.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:31:53.728Z"
+    },
+    "phone-width-browser-proof": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6648",
+      "claimedAt": "2026-12-18T22:31:58.908Z",
+      "doneAt": "2026-12-18T22:38:05.045Z"
+    },
+    "phone-width-browser-proof.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:38:05.045Z"
+    },
+    "phone-width-browser-proof.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:38:05.045Z"
+    },
+    "phone-width-browser-proof.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:38:05.045Z"
+    },
+    "phone-width-browser-proof.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:38:05.045Z"
+    },
+    "repair-6612-drawer-test": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6648",
+      "claimedAt": "2026-12-18T22:38:10.736Z",
+      "doneAt": "2026-12-18T22:41:26.510Z"
+    },
+    "repair-6612-drawer-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:41:26.510Z"
+    },
+    "repair-6612-drawer-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:41:26.510Z"
+    },
+    "docs-feed-default": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6648",
+      "claimedAt": "2026-12-18T22:41:32.590Z",
+      "doneAt": "2026-12-18T22:44:52.382Z"
+    },
+    "docs-feed-default.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:44:52.382Z"
+    },
+    "docs-feed-default.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:44:52.382Z"
+    },
+    "docs-feed-default.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-18T22:44:52.382Z"
+    }
+  }
+}

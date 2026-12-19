@@ -491,7 +491,8 @@ export function ExplorerFiles({ rootId, deckKey, changedPaths: scopeChangedPaths
 
   const creatingEdit = useEditWorkspaceStore((s) => (parsed?.kind === 'project' ? s.creating[parsed.key] === true : false))
   // PAN-5191: project roots are writable through an edit workspace; the Changed filter still hides write actions.
-  const writable = !changedOnly
+  // PAN-6653: a target root is always read-only.
+  const writable = !changedOnly && rootKind !== 'target'
   const actions = useExplorerActions({ rootId, writable, reloadDirs: reloadLoaded, refreshGit: git.refresh, openFile: openFileOnRoot })
   const inline = useInlineEdit({ rootId, root, rows, actions, treeRef })
   const clearSelection = useCallback(() => useExplorerStore.getState().clearSelection(rootId), [rootId])

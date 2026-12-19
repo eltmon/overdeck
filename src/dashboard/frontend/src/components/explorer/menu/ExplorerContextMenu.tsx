@@ -2,10 +2,11 @@
 // WI-B10; FR-5) and write actions (PAN-5190, FR-E1).
 //
 // Git actions write the index and the working tree, so they never render on a
-// `project` root: the primary checkout's index is never written (D-B7). Write
-// actions (New file, New folder, Rename, Duplicate, Delete) render in a
-// writable tree, which is every tree except under the Changed filter (D-E2).
-// On a `project` root they route through an edit workspace (PAN-5191).
+// `project` or `target` root: the primary checkout's index is never written
+// (D-B7), and a target is always read-only (PAN-6653). Write actions (New
+// file, New folder, Rename, Duplicate, Delete) render in a writable tree,
+// which is every tree except under the Changed filter (D-E2). On a `project`
+// root they route through an edit workspace (PAN-5191).
 // Download links the PAN-5188 route (D-B6).
 
 import { useRef, type ReactNode } from 'react'
@@ -195,7 +196,7 @@ export function ExplorerContextMenu({
         {single && (
           <ContextMenuItem onSelect={() => downloadViaAnchor(explorerDownloadUrl(rootId, single.path))}>Download</ContextMenuItem>
         )}
-        {rootKind !== 'project' && targets.length > 0 && (
+        {rootKind !== 'project' && rootKind !== 'target' && targets.length > 0 && (
           <>
             <ContextMenuSeparator />
             <ContextMenuItem disabled={!canStage} onSelect={() => void runGit('stage')}>

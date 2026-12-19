@@ -6,14 +6,17 @@
  * and path. Its menu renders every registered project through the shared
  * ProjectPickerList (PAN-6126 WI-2): owner groups (as the Sidebar did), each
  * row with its machine count and status word, then No project, projects on
- * other machines, Add a project and New workspace. PAN-5343 H-D2: the first
+ * other machines, Add a project, New workspace and, for a selected project,
+ * Review branches, which opens the branch review page in a new window
+ * (PAN-6703). PAN-5343 H-D2: the first
  * menu item selects the All projects deck. A filter input appears when there
  * are more than 8 projects.
  */
 
 import { useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronsUpDown, FolderPlus, Plus } from 'lucide-react';
+import { ChevronsUpDown, FolderPlus, GitCompare, Plus } from 'lucide-react';
+import { branchReviewPath } from '@overdeck/contracts';
 import { ALL_PROJECTS_KEY, ALL_PROJECTS_LABEL, NO_PROJECT_KEY, NO_PROJECT_LABEL } from '../CommandDeck/projectsData';
 import { fetchConversations, type Conversation } from '../CommandDeck/ConversationList';
 import { MenuOverlay, MenuSeparator, PopoverSurface } from '../shared/ContextMenu';
@@ -169,6 +172,21 @@ export function ProjectSwitcher({ selectedProject, onSelectProject, onNewProject
               <FolderPlus aria-hidden className="h-3.5 w-3.5 text-muted-foreground" />
               {selected ? `New workspace in ${selected.name}…` : 'New workspace…'}
             </button>
+            {selected && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  close();
+                  window.open(branchReviewPath({ project: selected.key }), '_blank', 'width=1200,height=850');
+                }}
+                data-testid="project-switcher-review-branches"
+                className="list-row flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm font-medium text-body-foreground"
+              >
+                <GitCompare aria-hidden className="h-3.5 w-3.5 text-muted-foreground" />
+                {`Review branches in ${selected.name}…`}
+              </button>
+            )}
           </PopoverSurface>
         </>
       )}

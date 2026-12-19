@@ -26,7 +26,7 @@ import type { ChildToSupervisor, SupervisorToChild } from './watch-protocol.js';
 export interface WatchSpec {
   id: string;
   absPath: string;
-  kind: 'project' | 'issue' | 'workspace' | 'knowledge';
+  kind: 'project' | 'issue' | 'workspace' | 'knowledge' | 'target';
 }
 
 export type WatchListener = (events: ExplorerWatchEvent[]) => void;

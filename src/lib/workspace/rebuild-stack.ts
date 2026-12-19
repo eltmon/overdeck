@@ -47,6 +47,7 @@ import {
 } from './stack-health.js';
 import { reconcileTraefikNetworks } from './traefik-connect.js';
 import { repairWorkspaceBindMounts } from './rebuild-bind-mounts.js';
+import { composeUpRecoveringBridgePool } from './bridge-pool-eviction.js';
 import { stackLockPath, withStackLock } from './stack-restore.js';
 import { workspaceComposeArgs } from '../workspace-manager/docker.js';
 
@@ -305,10 +306,13 @@ export const rebuildWorkspaceStack = (
     }
 
     progress('Starting workspace stack...');
-    yield* dockerCompose(
-      ['-f', composeFile, '-p', composeProjectName, 'up', '-d', '--build'],
-      dirname(composeFile),
-    ).pipe(
+    // PAN-6752: a full bridge pool brings down one stopped stack and retries once.
+    yield* composeUpRecoveringBridgePool({
+      up: dockerCompose(['-f', composeFile, '-p', composeProjectName, 'up', '-d', '--build'], dirname(composeFile)),
+      issueId: normalizedIssueId,
+      composeProject: composeProjectName,
+      onProgress: progress,
+    }).pipe(
       Effect.ensuring(Effect.promise(async () => {
         await admission.reservation.release();
         invalidateWorkspaceDiskCostMemo(projectConfig.path);

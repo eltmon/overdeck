@@ -25,6 +25,8 @@ import { RecentChanges } from './HomePane/RecentChanges'
 import { BrowserHomeCard } from './HomePane/BrowserHomeCard'
 import { KnowledgeHomeCard } from './HomePane/KnowledgeHomeCard'
 import { openWikiPane } from '../wiki/openWikiPane'
+import { TimelapseHomeCard } from './HomePane/TimelapseHomeCard'
+import { openTimelapsePane } from '../timelapse/openTimelapsePane'
 import { StartIssueDialog } from './HomePane/StartIssueDialog'
 import { useProjectChanges, useProjectSpend } from './HomePane/useHomeData'
 import type { StageApi } from './types'
@@ -255,6 +257,12 @@ export function ProjectHome({
           <KnowledgeHomeCard
             projectKey={projectKey}
             onBrowse={(wiki) => (onOpenWiki ? onOpenWiki(wiki) : openWikiPane(api.deckKey, wiki))}
+          />
+        )}
+
+        {projectKey && (
+          <TimelapseHomeCard
+            onOpen={() => openTimelapsePane(api.deckKey, { kind: 'project', projectKey }, `project:${projectKey}`, 'Timelapse')}
           />
         )}
 

@@ -1,7 +1,7 @@
 
 import { getConversationSearchConfig, type NormalizedConversationSearchConfig } from '../../../lib/config-yaml.js';
 import type { ChunkSearchJobResult } from '../../../lib/conversation-search/chunk-search-jobs.js';
-import { createConversationEmbeddingProvider } from '../../../lib/conversation-search/embedding-provider.js';
+import { conversationEmbeddingKeyFingerprint, createConversationEmbeddingProvider } from '../../../lib/conversation-search/embedding-provider.js';
 import {
   recordConversationSearchFailure,
   recordConversationSearchSuccess,
@@ -151,6 +151,7 @@ function watcherSignature(config: NormalizedConversationSearchConfig, roots: str
     apiKeyRef: config.apiKeyRef ?? null,
     dbPath: config.dbPath,
     roots,
+    keyFingerprint: conversationEmbeddingKeyFingerprint(config),
   });
 }
 

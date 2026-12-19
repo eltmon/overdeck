@@ -47,7 +47,7 @@ import { getUsageLedger, type UsageLedger } from './usage-ledger.js';
 const HEATMAP_DAYS = 42;
 
 /** Issue prefix and conversation session ⇒ project, from projects.yaml and the conversation list. */
-async function buildProjectResolver(): Promise<ProjectResolver> {
+export async function buildProjectResolver(): Promise<ProjectResolver> {
   const projects = await listProjectsAsync();
   const prefixToProject = new Map<string, string>();
   for (const { key, config } of projects) {

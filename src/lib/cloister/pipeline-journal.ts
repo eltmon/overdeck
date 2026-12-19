@@ -50,7 +50,7 @@ export type PipelineJournalEntryType =
   | 'handoff.requested' | 'handoff.deferred' | 'handoff.retried' | 'handoff.started' | 'handoff.abandoned' | 'planning.finalized'
   | 'workspace.adopted' | 'workspace.adoption-failed' | 'workspace.synced-to-pr-head'
   | 'operator.decision-requested' | 'operator.decision-answered' | 'operator.decision-withdrawn'
-  | 'stack.reclaimed' | 'stack.restored';
+  | 'stack.reclaimed' | 'stack.restored' | 'stack.evicted';
 
 export interface PipelineJournalEntry {
   /** ISO timestamp, stamped at append time. */
@@ -312,12 +312,14 @@ function recordedServicesOf(entry: PipelineJournalEntry): [string, string][] {
 /**
  * PAN-5623/PAN-5250: every `stack.reclaimed` entry after the newest `stack.restored`,
  * merged. Entries without a valid container name are skipped. Null when nothing is open.
+ * PAN-6752: a `stack.evicted` entry closes earlier reclaims too, because the
+ * eviction removed the reclaimed containers.
  */
 export function openStackReclaim(entries: readonly PipelineJournalEntry[]): OpenStackReclaim | null {
   const open: { entry: PipelineJournalEntry; containers: string[] }[] = [];
   for (let index = entries.length - 1; index >= 0; index -= 1) {
     const entry = entries[index];
-    if (entry.type === 'stack.restored') break;
+    if (entry.type === 'stack.restored' || entry.type === 'stack.evicted') break;
     if (entry.type !== 'stack.reclaimed') continue;
     const raw = entry.data?.containers;
     const containers = Array.isArray(raw) ? raw.filter((name): name is string => typeof name === 'string' && name.length > 0) : [];

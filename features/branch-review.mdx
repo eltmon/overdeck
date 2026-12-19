@@ -1,0 +1,58 @@
+---
+title: Branch review
+description: Review a local branch the way a pull request would show it, before you push it
+---
+
+# Branch review
+
+The branch review page shows the diff of any local branch of a registered project, the way a pull request would show it. You do not need a pull request, a push or a conversation. The page lists every local branch that is ahead of its base, so you can step through a stack of branches one at a time.
+
+## Open it
+
+- **Project switcher:** open the project menu at the top of the left column and choose **Review branches in &lt;project&gt;…**. The page opens in a new window.
+- **`pan review-branch`:** prints the page link for one branch and opens it in your browser.
+- **The URL:** `/review?project=<key>` lists a project's branches. The page keeps the whole selection in the URL (`repo`, `diffBase`, `diffHead`, `diffMode` and the selected file), so a reload or a copied link shows the same view.
+
+## The ready-to-PR list
+
+The left column lists, for each repository of the project, the local branches that have commits their base does not have. A polyrepo project gets one section per repository. Each row shows:
+
+- the branch name and the subject of its newest commit;
+- how many commits it is ahead of its base, for example `1 commit ahead of feat-a`;
+- `stacked on <branch>` when the branch is built on another local branch;
+- its push state: `not pushed` (no upstream), `upstream gone`, `N unpushed`, or `pushed`.
+
+Click a row to show its diff on the right. The icon at the end of the row opens the branch in its own window, so you can keep one window per branch. More than 8 branches show a filter box. The list reads the 200 most recently committed branches.
+
+The diff is three-dot by default: only the branch's own changes since it left its base, as a pull request shows them. The compare bar above the diff lets you pick any other base, head or the two-dot mode.
+
+## Base branch and stacked branches
+
+A branch's base is the branch its pull request would target. Overdeck uses the first of these that exists: the project's configured PR target (`pr_target`, then `default_branch`, per repository for a polyrepo), the branch `origin/HEAD` points at, `main`, then `master`. The remote branch (`origin/main`) wins over the local one, because a pull request targets the remote branch.
+
+When a branch is built on top of another local branch, the page reviews it against that branch instead. For a stack `main` → `feat-a` → `feat-b`, `feat-b` is compared with `feat-a`, so you see only the commits that `feat-b` adds.
+
+## `pan review-branch`
+
+```bash
+pan review-branch . feature/x                              # this repository, base picked for you
+pan review-branch myproj/api feature/y --base feature/x    # a polyrepo member, explicit base
+pan review-branch myproj feature/z --mode two-dot --no-open
+```
+
+The first argument is a repository path (absolute or relative to the current folder), a project key with one repository, or `<project>/<repo>` for a polyrepo member. The second is the branch, tag or commit to review.
+
+| Flag | What it does |
+| --- | --- |
+| `--base <ref>` | Compare against this ref. Default: the stack parent, else the base branch described above. |
+| `--mode <mode>` | `three-dot` (default, what a pull request shows) or `two-dot` (every difference). |
+| `--no-open` | Print the link without opening a browser. |
+| `--json` | Print `{ url, repoRoot, base, head, mode, files, stackedOn }` instead of text. |
+
+The command prints `<head> vs <base> (<mode>): N files changed`, the parent when the branch is stacked, and the link. It runs on your machine and does not need the dashboard's credentials, so an agent can run it and hand you the link. If no browser opens, the command still succeeds; open the printed link yourself.
+
+## Limits
+
+- The page shows only local repositories inside a registered project or its workspaces.
+- Markdown Preview and **Open file** are not available in this window, because it is not tied to a conversation's files.
+- The page does not take review notes, and it does not create, push or open pull requests.

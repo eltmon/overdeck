@@ -135,6 +135,16 @@ describe('CodePane', () => {
     expect(screen.getByTestId('editor-bar-sentence').textContent).toBe(MAIN_CHECKOUT_SENTENCE)
   })
 
+  it('clips the code-pane root so Monaco can never overflow the deck pane (PAN-6718)', async () => {
+    mocks.readFile.mockResolvedValue(textRead({ writable: false }))
+    render(<CodePane pane={pane({ explorerRootId: 'project:overdeck' })} ctx={ctx} />)
+    await screen.findByTestId('monaco')
+    expect(screen.getByTestId('code-pane')).toHaveClass('overflow-clip', 'min-w-0', 'h-full')
+    // The Monaco wrapper stays unclipped so line-1 hovers can paint over the editor bar.
+    expect(screen.getByTestId('monaco').parentElement).not.toHaveClass('overflow-hidden')
+    expect(screen.getByTestId('monaco').parentElement).not.toHaveClass('overflow-clip')
+  })
+
   it('reads "Creating edit workspace…" while beginEdit runs for the project', async () => {
     mocks.readFile.mockResolvedValue(textRead({ writable: false }))
     useEditWorkspaceStore.getState().setCreating('overdeck', true)

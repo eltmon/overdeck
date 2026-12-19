@@ -39,7 +39,10 @@ agent cannot reach" below for the full list.
 | The dashboard's peer check walked isolated process trees on every request and took the dashboard down | [#6136](https://github.com/eltmon/overdeck/issues/6136) | fixed |
 | SSH push is unavailable in the sandbox, so SSH-remote projects (all MYN repos) cannot deliver | [#6131](https://github.com/eltmon/overdeck/issues/6131) | fixed: agents push with `pan task push`, which the dashboard runs on the host; the ssh key stays out of the sandbox |
 | `npm run lint:skills` failed in the sandbox: forwarded verbs rejected `--help` | [#6197](https://github.com/eltmon/overdeck/issues/6197) | fixed: `--help` and `-h` never forward, so help prints inside the agent |
-| Host git in `pan sync-main` and parts of `pan done` still reads the workspace's `.git` file, and a host write to a repository's git `config` can undo the sandbox's read-only mount of it | [#6702](https://github.com/eltmon/overdeck/issues/6702) | open; `pan done`'s rebase and push are fixed ([#6692](https://github.com/eltmon/overdeck/issues/6692)) |
+| Host git in `pan sync-main` and `pan done` read the workspace's `.git` file | [#6702](https://github.com/eltmon/overdeck/issues/6702) | fixed: both find each repository's git dir from the registered checkout ([#6692](https://github.com/eltmon/overdeck/issues/6692) fixed the rebase and push) |
+| The review, merge and verification routes still run host git through the workspace's `.git` file | [#6735](https://github.com/eltmon/overdeck/issues/6735) | open |
+| A nested repository committed as a submodule makes host `git status` use that repository's own config | [#6747](https://github.com/eltmon/overdeck/issues/6747) | open |
+| A host write to a repository's git `config` (workspace setup, branch deletion, `push -u`) can undo the sandbox's read-only mount of it | [#6734](https://github.com/eltmon/overdeck/issues/6734) | fixed: Overdeck writes git config in place (same file), deletes branches without `git branch -D`, and never sets an upstream by push or tracking; `npm run lint:git-config-writes` blocks the old forms |
 | A setting change reaches new launches only; running agents keep their launch policy until restarted | by design | — |
 
 ### Who is isolated
@@ -264,9 +267,11 @@ dashboard, which runs `git push` on the host with your credentials, so ssh remot
 - It finds each repository's git dir from the project's registered checkout, never from the workspace's `.git`
   file, so an agent cannot point the host's git at a config of its own (`core.sshCommand`, a credential helper).
 
-`pan done` rebases and pushes the same way: it finds each repository's git dir from the registered checkout and
-never reads the workspace's `.git` file. A workspace repository that is not a worktree of the project's
-registered checkout is refused, and `pan done` names the repository and the reason.
+`pan done` and `pan sync-main` run all their git the same way: they find each repository's git dir from the
+registered checkout and never read the workspace's `.git` file, so a replaced `.git` cannot make the host run a
+filter or diff command of the agent's choosing. A workspace repository that is not a worktree of the project's
+registered checkout is refused, even with `pan done --force`, and the message names the repository and the
+reason.
 
 A plain `git push` inside the sandbox still works only over https through a git credential helper. The sandbox
 denies `~/.ssh` and every socket, so the ssh agent, `libsecret` (D-Bus) and `git credential-cache` do not work

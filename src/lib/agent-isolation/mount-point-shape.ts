@@ -14,7 +14,8 @@ function hasMountPointShape(path: string): boolean {
   return first.startsWith('.') && !path.endsWith('/');
 }
 
-export async function sandboxMountPointPaths(porcelain: string, repoRoot: string): Promise<string[]> {
+/** `gitEnv`: the repository's trusted git environment (PAN-6702), when the caller runs git with one. */
+export async function sandboxMountPointPaths(porcelain: string, repoRoot: string, gitEnv?: NodeJS.ProcessEnv): Promise<string[]> {
   try {
     const candidates = porcelain.split('\n')
       .map((line) => line.trimEnd())
@@ -22,7 +23,7 @@ export async function sandboxMountPointPaths(porcelain: string, repoRoot: string
       .map((line) => parsePorcelainStatusPaths(line)[0])
       .filter((path): path is string => path !== undefined && hasMountPointShape(path));
     if (candidates.length === 0) return [];
-    if ((await readExcludeBlock(repoRoot, 'isolation')) === null) return [];
+    if ((await readExcludeBlock(repoRoot, 'isolation', gitEnv)) === null) return [];
 
     const kept: string[] = [];
     for (const path of candidates) {

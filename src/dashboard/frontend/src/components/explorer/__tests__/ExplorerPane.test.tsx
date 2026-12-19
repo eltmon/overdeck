@@ -542,6 +542,18 @@ describe('ExplorerFiles', () => {
       expect(await screen.findByRole('menuitem', { name: 'New file' })).toBeInTheDocument()
       expect(screen.getByRole('menuitem', { name: 'New folder' })).toBeInTheDocument()
     })
+
+    it('hides write controls and the EditorBar on a target root, but a writable root still shows them (PAN-6653)', async () => {
+      renderPane({ rootId: 'target:overdeck:%2Fa%2Fb' })
+      await screen.findByText('README.md')
+      expect(screen.queryByRole('button', { name: 'New file' })).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'View options' }))
+      expect(within(screen.getByRole('menu', { name: 'View options' })).queryByText('New folder')).toBeNull()
+      expect(screen.queryByTestId('editor-bar')).toBeNull()
+
+      renderPane()
+      await waitFor(() => expect(screen.getAllByRole('button', { name: 'New file' }).length).toBeGreaterThan(0))
+    })
   })
 })
 

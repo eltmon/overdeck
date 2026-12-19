@@ -6,10 +6,13 @@ vi.mock('node:child_process', () => ({ execFile: mocks.execFile }));
 import { resetHostToolsForTests, setHostToolFinderForTests } from '../../host-tools.js';
 import {
   COMPOSE_PS_FORMAT,
+  composeDownProject,
   listComposeContainers,
   parseComposePs,
+  parseFinishedAt,
   parseStatsMemory,
   readContainerMemoryBytes,
+  readContainersFinishedAt,
   startComposeService,
   startContainer,
   stopContainer,
@@ -128,5 +131,50 @@ describe('docker wrappers (PAN-5623)', () => {
     dockerAnswers('x-api-1\t512MiB / 62GiB\n');
     await expect(readContainerMemoryBytes(['x-api-1', 'a;rm -rf /'])).resolves.toEqual(new Map([['x-api-1', 512 * 1024 ** 2]]));
     expect(mocks.execFile.mock.calls[0]?.[1]).toEqual(['stats', '--no-stream', '--format', '{{.Name}}\t{{.MemUsage}}', 'x-api-1']);
+  });
+});
+
+describe('eviction primitives (PAN-6752)', () => {
+  it('parseFinishedAt maps names to epoch ms and never-started containers to 0', () => {
+    const stdout = [
+      '/overdeck-feature-pan-6733-dev-1\t2026-12-19T01:12:05.226199601Z',
+      '/overdeck-feature-pan-6733-postgres-1\t0001-01-01T00:00:00Z',
+      '/overdeck-feature-pan-6733-init-1\tnot-a-time',
+      '',
+    ].join('\n');
+    expect(parseFinishedAt(stdout)).toEqual(new Map([
+      ['overdeck-feature-pan-6733-dev-1', Date.parse('2026-12-19T01:12:05.226199601Z')],
+      ['overdeck-feature-pan-6733-postgres-1', 0],
+      ['overdeck-feature-pan-6733-init-1', 0],
+    ]));
+  });
+
+  it('composeDownProject refuses an invalid project name without spawning', async () => {
+    expect(await composeDownProject('Bad Name')).toEqual({ ok: false, error: 'invalid compose project name' });
+    expect(mocks.execFile).not.toHaveBeenCalled();
+  });
+
+  it('composeDownProject runs compose down with --remove-orphans and never -v', async () => {
+    dockerAnswers('');
+    expect(await composeDownProject('myn-feature-min-1209')).toEqual({ ok: true });
+    const args = mocks.execFile.mock.calls[0][1] as string[];
+    expect(args).toEqual(['compose', '-p', 'myn-feature-min-1209', 'down', '--remove-orphans']);
+    expect(args).not.toContain('-v');
+  });
+
+  it('readContainersFinishedAt returns an empty map for no ids without spawning', async () => {
+    expect(await readContainersFinishedAt([])).toEqual(new Map());
+    expect(mocks.execFile).not.toHaveBeenCalled();
+  });
+
+  it('readContainersFinishedAt inspects the ids and returns null when docker fails', async () => {
+    dockerAnswers('/overdeck-feature-pan-6733-dev-1\t2026-12-19T01:12:05Z\n');
+    expect(await readContainersFinishedAt(['abc123'])).toEqual(
+      new Map([['overdeck-feature-pan-6733-dev-1', Date.parse('2026-12-19T01:12:05Z')]]),
+    );
+    expect(mocks.execFile.mock.calls[0][1]).toEqual(['inspect', '--format', '{{.Name}}\t{{.State.FinishedAt}}', 'abc123']);
+
+    dockerFails();
+    expect(await readContainersFinishedAt(['abc123'])).toBeNull();
   });
 });

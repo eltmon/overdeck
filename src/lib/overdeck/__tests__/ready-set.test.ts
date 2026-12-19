@@ -5,7 +5,9 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { PrFacts } from '../../cloister/pr-facts.js';
+import { readForgeApprovalAtHead, type GitHubReviewsAtHead, type PrFacts } from '../../cloister/pr-facts.js';
+import { readGitHubMemberReadyFacts } from '../../cloister/github-member-pr-facts.js';
+import type { IssuePullRequestData } from '../pull-requests.js';
 import type { ProjectConfig } from '../../projects.js';
 import { fetchRepoMergeRequests, type GlabMrRow } from '../derived-issue-state.js';
 import type { GhPrRow } from '../pr-listing.js';
@@ -180,6 +182,33 @@ describe('listReadyIssuesForProject — GitHub monorepo with no forge decision (
       [ghRow('feature/bt-1', 2, { reviewDecision: '' })],
       async (issueId) => ghFacts(issueId, { error: 'gh pr view failed' }),
     ))).rejects.toBeInstanceOf(ReadySetUnavailableError);
+  });
+
+  it('throws, and keeps nothing cached, when the standing-review read fails (PAN-6694)', async () => {
+    const row = ghRow('feature/bt-1', 2, { reviewDecision: '' });
+    const pr: IssuePullRequestData = {
+      number: row.number, title: `PR ${row.number}`, url: row.url!, state: 'OPEN', isDraft: false,
+      baseRefName: 'main', headRefName: row.headRefName, headRefOid: row.headRefOid, author: { login: 'eltmon' },
+      createdAt: '2026-11-23T09:00:00Z', updatedAt: '2026-11-23T10:00:00Z', reviewDecision: null,
+      reviewRequests: [], statusCheckRollup: [{ status: 'COMPLETED', conclusion: 'SUCCESS' }],
+      additions: 1, deletions: 0, changedFiles: 1, files: [], labels: [], mergeable: 'MERGEABLE', body: '',
+      comments: [],
+    };
+    const fetchPr = async (issueId: string) => ({ issueId, pr });
+    const reviews = vi.fn<() => Promise<GitHubReviewsAtHead>>()
+      .mockRejectedValueOnce(new Error('gh: HTTP 502'))
+      .mockResolvedValueOnce({
+        headRefOid: 'sha-2',
+        reviews: [{ state: 'APPROVED', authorAssociation: 'OWNER', author: { login: 'eltmon' }, commit: { oid: 'sha-2' } }],
+      });
+    const githubPrFacts: ReadySetDeps['githubPrFacts'] = (issueId, r) =>
+      readGitHubMemberReadyFacts(issueId, r.url!, { fetchPr, standingApproval: (f) => readForgeApprovalAtHead(f, reviews) });
+
+    await expect(listReadyIssuesForProject('/repos/bt', unprotected([row], githubPrFacts)))
+      .rejects.toBeInstanceOf(ReadySetUnavailableError);
+    await expect(listReadyIssuesForProject('/repos/bt', unprotected([row], githubPrFacts)))
+      .resolves.toEqual([{ issueId: 'BT-1', title: 'PR 2', pr: 2 }]);
+    expect(reviews).toHaveBeenCalledTimes(2);
   });
 });
 

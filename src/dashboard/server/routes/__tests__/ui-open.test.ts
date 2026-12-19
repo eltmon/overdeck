@@ -3,7 +3,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpServerResponse } from 'effect/unstable/http';
+import { targetRootId } from '@overdeck/contracts';
 import { handleUiOpen, type UiOpenDeps } from '../ui-open.js';
+import { locateRepoLink } from '../../services/ui-open-repo.js';
 
 let base: string;
 let project: string;
@@ -13,7 +15,9 @@ async function call(body: Record<string, unknown>, overrides: Partial<UiOpenDeps
   const response = await handleUiOpen(body, {
     listProjects: async () => [{ key: 'demo', path: project }],
     listScratch: async () => [],
+    listTargets: async () => [],
     resolveRoot: async (rootId) => ({ absPath: project, projectKey: rootId.slice('project:'.length) }),
+    suggestOutside: async (dir) => ({ folder: dir, suggestion: `pan project add ${dir}` }),
     publish,
     ...overrides,
   });
@@ -56,18 +60,34 @@ describe('POST /api/ui/open', () => {
     expect(result.publish).not.toHaveBeenCalled();
   });
 
-  it('answers outside-projects with a suggestion naming the folder, or a file’s parent', async () => {
-    const file = await call({ path: join(base, 'elsewhere', 'note.txt') });
+  it('answers outside-projects calling suggestOutside with the file’s parent folder', async () => {
+    const suggestOutside = vi.fn(async (dir: string) => ({ folder: dir, suggestion: `pan project add ${dir}` }));
+    const file = await call({ path: join(base, 'elsewhere', 'note.txt') }, { suggestOutside });
     expect(file.status).toBe(404);
     expect(file.body).toEqual({
       error: 'outside-projects',
       path: join(base, 'elsewhere', 'note.txt'),
       kind: 'file',
+      folder: join(base, 'elsewhere'),
       suggestion: `pan project add ${join(base, 'elsewhere')}`,
     });
-    const dir = await call({ path: join(base, 'elsewhere') });
-    expect(dir.body.suggestion).toBe(`pan project add ${join(base, 'elsewhere')}`);
+    expect(suggestOutside).toHaveBeenCalledWith(join(base, 'elsewhere'), [{ key: 'demo', path: project }]);
     expect(file.publish).not.toHaveBeenCalled();
+  });
+
+  it('includes worktreeOf when suggestOutside returns it', async () => {
+    const result = await call(
+      { path: join(base, 'elsewhere', 'note.txt') },
+      { suggestOutside: async () => ({ folder: base, suggestion: 'pan project add-target demo --path ' + base, worktreeOf: 'demo' }) },
+    );
+    expect(result.body).toEqual({
+      error: 'outside-projects',
+      path: join(base, 'elsewhere', 'note.txt'),
+      kind: 'file',
+      folder: base,
+      suggestion: 'pan project add-target demo --path ' + base,
+      worktreeOf: 'demo',
+    });
   });
 
   it('rejects a relative path and a bad position with 400', async () => {
@@ -110,7 +130,7 @@ describe('POST /api/ui/open', () => {
       { path: scratch },
       {
         listProjects: async () => [{ key: 'demo', path: project }, { key: 'gone', path: join(base, 'missing') }],
-        listScratch: async () => [{ id: 'ws-a', path: scratch }],
+        listScratch: async () => [{ id: 'ws-a', path: scratch, projectId: 'demo' }],
         resolveRoot: async () => ({ absPath: scratch, projectKey: 'demo' }),
       },
     );
@@ -121,7 +141,7 @@ describe('POST /api/ui/open', () => {
     const result = await call(
       { path: join(project, 'docs') },
       {
-        listScratch: async () => [{ id: 'ws-primary', path: project }],
+        listScratch: async () => [{ id: 'ws-primary', path: project, projectId: 'demo' }],
         resolveRoot: async (rootId) => {
           if (rootId.startsWith('workspace:')) throw new Error('ROOT_NOT_FOUND: workspace is the primary checkout');
           return { absPath: project, projectKey: 'demo' };
@@ -157,5 +177,126 @@ describe('POST /api/ui/open', () => {
   it('falls back to the key for deckKey when the project has no name', async () => {
     const result = await call({ path: join(project, 'docs') });
     expect(result.body).toMatchObject({ deckKey: 'demo' });
+  });
+
+  describe('target candidates (PAN-6653)', () => {
+    it('falls back to a target root when a scratch row outside the project is refused', async () => {
+      const worktree = join(base, 'repo-feature');
+      mkdirSync(join(worktree, 'pkg'), { recursive: true });
+      writeFileSync(join(worktree, 'pkg', 'file.go'), 'package pkg\n');
+      const result = await call(
+        { path: join(worktree, 'pkg', 'file.go') },
+        {
+          listScratch: async () => [{ id: 'ws-t', path: worktree, projectId: 'demo' }],
+          resolveRoot: async (rootId) => {
+            if (rootId.startsWith('workspace:')) throw new Error('ROOT_NOT_FOUND: outside workspaces/');
+            return { absPath: worktree, projectKey: 'demo' };
+          },
+        },
+      );
+      expect(result.status).toBe(200);
+      expect(result.body).toMatchObject({
+        rootId: targetRootId('demo', worktree),
+        relPath: 'pkg/file.go',
+        projectKey: 'demo',
+        deckKey: 'demo',
+      });
+    });
+
+    it('resolves a registered project target with no scratch rows', async () => {
+      const worktree = join(base, 'repo-feature');
+      mkdirSync(join(worktree, 'pkg'), { recursive: true });
+      writeFileSync(join(worktree, 'pkg', 'file.go'), 'package pkg\n');
+      const result = await call(
+        { path: join(worktree, 'pkg', 'file.go') },
+        {
+          listTargets: async () => [{ projectKey: 'demo', path: worktree }],
+          resolveRoot: async () => ({ absPath: worktree, projectKey: 'demo' }),
+        },
+      );
+      expect(result.status).toBe(200);
+      expect(result.body).toMatchObject({
+        rootId: targetRootId('demo', worktree),
+        relPath: 'pkg/file.go',
+        projectKey: 'demo',
+        deckKey: 'demo',
+      });
+    });
+
+    it('skips a target whose path does not resolve, without throwing', async () => {
+      const result = await call(
+        { path: join(project, 'docs') },
+        { listTargets: async () => [{ projectKey: 'demo', path: join(base, 'missing-target') }] },
+      );
+      expect(result.status).toBe(200);
+      expect(result.body).toMatchObject({ rootId: 'project:demo' });
+    });
+  });
+});
+
+describe('POST /api/ui/open repo form (PAN-6657)', () => {
+  const repo = 'github.com/acme/widget';
+
+  it('answers 400 invalid-link naming the bad field before locating anything', async () => {
+    const locate = vi.fn();
+    for (const [body, field] of [
+      [{ repo: 'not a repo' }, 'repo'],
+      [{ repo, path: '../x' }, 'path'],
+      [{ repo, path: '/abs' }, 'path'],
+      [{ repo, path: 'a.ts', ref: '-x' }, 'ref'],
+    ] as const) {
+      const result = await call(body, { locateRepoLink: locate });
+      expect(result.status).toBe(400);
+      expect(result.body).toEqual({ error: 'invalid-link', field });
+    }
+    expect(locate).not.toHaveBeenCalled();
+  });
+
+  it('answers 404 repo-not-found and not-in-checkout', async () => {
+    const missing = await call({ repo, path: 'a.ts' }, { locateRepoLink: async () => ({ kind: 'repo-not-found' }) });
+    expect(missing.status).toBe(404);
+    expect(missing.body).toEqual({ error: 'repo-not-found', repo });
+    const absent = await call({ repo, path: 'a.ts' }, { locateRepoLink: async () => ({ kind: 'not-in-checkout', projectKey: 'demo' }) });
+    expect(absent.status).toBe(404);
+    expect(absent.body).toEqual({ error: 'not-in-checkout', repo, path: 'a.ts', projectKey: 'demo' });
+  });
+
+  it('answers the same resolution the absolute form gives for a found file', async () => {
+    const abs = join(project, 'README.md');
+    const locate = vi.fn(async () => ({ kind: 'found' as const, abs, checkout: { projectKey: 'demo', dir: project, kind: 'primary' as const } }));
+    const viaRepo = await call({ repo: 'GitHub.com/acme/widget', path: 'README.md', line: 7 }, { locateRepoLink: locate });
+    const viaPath = await call({ path: abs, line: 7 });
+    expect(locate).toHaveBeenCalledWith(repo, 'README.md');
+    expect(viaRepo.status).toBe(200);
+    expect(viaRepo.body).toEqual(viaPath.body);
+    expect(viaRepo.body).toMatchObject({ projectKey: 'demo', rootId: 'project:demo', relPath: 'README.md', line: 7 });
+  });
+
+  it('answers not-in-checkout for a repo file outside the registered project folder', async () => {
+    const outside = join(base, 'elsewhere', 'note.txt');
+    const result = await call(
+      { repo, path: 'elsewhere/note.txt' },
+      { locateRepoLink: async () => ({ kind: 'found', abs: outside, checkout: { projectKey: 'demo', dir: base, kind: 'primary' } }) },
+    );
+    expect(result.status).toBe(404);
+    expect(result.body).toEqual({ error: 'not-in-checkout', repo, path: 'elsewhere/note.txt', projectKey: 'demo' });
+    expect(result.publish).not.toHaveBeenCalled();
+  });
+
+  it('opens a link in a project registered at a subfolder of its repository, and refuses a repo file outside it', async () => {
+    // The repository's top level is `base`; the project is registered at `base/demo`.
+    const locate = (r: string, p: string) =>
+      locateRepoLink(r, p, {
+        listProjects: async () => [{ key: 'demo', path: project, repos: [] }],
+        readRepoIdentity: async (d) => (d === project ? { top: base, repo } : null),
+        listFeatureWorkspaceDirs: async () => [],
+      });
+    const viaRepo = await call({ repo, path: 'demo/README.md', line: 7 }, { locateRepoLink: locate });
+    const viaPath = await call({ path: join(project, 'README.md'), line: 7 });
+    expect(viaRepo.status).toBe(200);
+    expect(viaRepo.body).toEqual(viaPath.body);
+    const outside = await call({ repo, path: 'elsewhere/note.txt' }, { locateRepoLink: locate });
+    expect(outside.status).toBe(404);
+    expect(outside.body).toEqual({ error: 'not-in-checkout', repo, path: 'elsewhere/note.txt', projectKey: 'demo' });
   });
 });

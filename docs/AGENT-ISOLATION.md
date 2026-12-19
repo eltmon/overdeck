@@ -147,9 +147,50 @@ per request — a stdio server serves one caller for its whole life.
   repository, so a replaced `.git` file is never read. The file is mounted read-only, but in a polyrepo workspace
   the agent can rename its repository directory and create a new `.git` beside the moved mount (probed with
   bubblewrap, 2026-12-18). A workspace repository that is not a worktree of the registered checkout is refused
-  before any git runs. Residual ([#6702](https://github.com/eltmon/overdeck/issues/6702)): `pan sync-main` and
-  `pan done`'s preflight, artifact commit and PR steps still run git through the workspace's `.git` file, and
-  host git that writes a repository's `config` while an isolated agent runs is not yet audited.
+  before any git runs.
+- **`pan sync-main` and the rest of `pan done` (PAN-6702).** `trustedGitEnv` (`src/lib/git/trusted-git-env.ts`)
+  returns `process.env` plus `GIT_DIR` (from `trustedGitDir`) and `GIT_WORK_TREE`, so the `GIT_CONFIG_*` guard
+  still applies; `workspaceRootGitEnv` and `resolveTrustedWorkspaceRepoRoots` find the registered checkout per
+  repository root and throw, naming the root, when the project is not registered or the root is not a worktree
+  of it (no fallback to discovery). `syncMainAcrossWorkspaceRepos` resolves it per root and every git process
+  on the sync path takes it: `runSyncGitCommand`'s `env`, `probeGitOperationHeads`, `ensureSyncGitQuiescent`,
+  `cleanupStaleLocks` (`gitDir`; a linked worktree's own git dir is skipped, as before), the mount-point exclude
+  lookup (`readExcludeBlock`), and `withDeftInstallLifted`. Given an env, the lift writes no config: it
+  overrides `core.hooksPath` through one `GIT_CONFIG_*` entry (the value the repository has without its
+  worktree config) and hands that env to the operation. `pan done` resolves the roots once, refuses before any
+  git runs (`--force` does not skip it), and passes them to `runPreflightChecks` (status and the test-gate
+  and contract-gate diffs, per root), `commitPendingIssueArtifacts`/`recordTestWaiver` (`gitEnvForWorkspaceDir`)
+  and `openOrUpdatePullRequests` (git, and `gh`/`glab` through `CreateReviewArtifactInput.env`). No git runs at
+  a polyrepo workspace's wrapper: the sandbox write-denies `<workspace>/.git` only when it existed at launch
+  (`findRepoRoots`, `policy-input.ts`), and a wrapper gets its `git init` only at planning completion, so the
+  agent may have created that `.git`. A wrapper plan home is left uncommitted (`pan done` neither rebases nor
+  pushes the wrapper), and any other plan home inside the workspace that is no root is refused. Residual: the review, merge and verification routes still run git in
+  workspace repositories ([#6735](https://github.com/eltmon/overdeck/issues/6735)). A
+  nested repository the agent commits as a gitlink still runs its own config: git enters it with its own `.git`
+  during `git status` and `git add -A` ([#6747](https://github.com/eltmon/overdeck/issues/6747)).
+- **Host git never replaces a repository's config (PAN-6734).** Git writes `config` and `config.worktree` by
+  renaming `config.lock` over them, and the shared `config` is one file for every worktree, so a host write from
+  any worktree detached the running sandbox's read-only mount of it. `editGitConfig`
+  (`src/lib/git/config-in-place.ts`) is the one writer: it takes git's own `config.lock` (`O_EXCL`, bounded
+  retry), applies the edits to a private copy with `git config --file`, and writes the result into the original
+  file (same inode) padded with newlines to the old length, then truncates. It writes nothing when the bytes are
+  unchanged, and a `--worktree` edit that sets a value turns `extensions.worktreeConfig` on the same way. Bot
+  workspace setup (`configureWorkspaceForBot`: identity, HTTPS origin, credential helper in one write), the
+  feature-branch upstream repair, Deft install/lift/uninstall and the worktree exclude file use it.
+  `deleteLocalBranch` (`src/lib/git/branch-delete.ts`) replaces `git branch -d/-D`, which rewrites `config` on
+  every call: it refuses a branch checked out in a worktree (and, without `force`, one not merged into its
+  upstream or HEAD), runs `git update-ref -d refs/heads/<b> <sha>`, and removes a `branch.<b>` section in place.
+  `renameLocalBranch` does the same for `git branch -m`. Every branch-creating `git worktree add -b/-B`,
+  `checkout -b`, `switch -c` and `git branch <name> <start>` passes `--no-track` (a tracking start point, or a
+  `worktree add <path> <b>` for a branch found only on `origin`, writes `branch.<b>.*`); `worktree add <path>
+  <b>` without it is used only after a `refs/heads/<b>` check, because git rejects `--no-track` for an
+  existing branch and sets no upstream for one. Host pushes never pass `-u`/`--set-upstream`; an upstream that
+  is needed is set through `editGitConfig`. A lane's `sparse-checkout set` turns `extensions.worktreeConfig` on
+  in place first, so git writes only the new lane's own `config.worktree`, before its agent starts. The
+  writer edits its private copy under `<OVERDECK_HOME>/git-config-scratch`, never `/tmp`, which an isolated
+  agent can write. `npm run lint:git-config-writes` (`scripts/guard-git-config-writes.mjs`) refuses these forms
+  in `src/`; a line that is not git on a project repository (a remote Fly shell, a private clone, message text,
+  a checked existing branch) carries `git-config-write-ok: <reason>`.
 - **Token fence.** `isolatedAgentFence` (`src/dashboard/server/isolated-agent-fence.ts`) runs beside
   `linkActorFence` in the remote request gate and the `/ws/terminal` upgrade. While isolation is on, an
   isolated-role token (or an agent token with no role) is refused on `/ws/terminal` and `/ws/forward`, on
@@ -313,6 +354,12 @@ browser must not become a way around isolation:
 
 Residual: a harness's own loopback server on an ephemeral port (for example OpenCode `serve`) is
 not named by any rule; `browser.agent_access.private_network: none` blocks all loopback.
+
+PAN-6755: the operator's claude.ai connectors (the claude.ai "Overdeck" connector among them) act with the
+operator's claude.ai OAuth grant, not the agent token, so the fence never sees them. `claudeLaunchEnv`
+(`src/lib/terminal-backends/launch.ts`) sets `ENABLE_CLAUDEAI_MCP_SERVERS=false` on every Claude Code pane whose
+role is not `conversation`, whatever the isolation switch says. That variable drops only the claude.ai connectors
+(Claude Code 2.1.353); `--strict-mcp-config` would also drop the user-scope servers.
 
 ## Residual risks
 

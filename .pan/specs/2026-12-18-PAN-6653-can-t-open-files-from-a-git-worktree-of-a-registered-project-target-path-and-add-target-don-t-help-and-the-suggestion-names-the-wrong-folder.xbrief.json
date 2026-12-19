@@ -1,0 +1,677 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-18T22:32:29Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6653: Can't open files from a git worktree of a registered project; --target-path and add-target don't help, and the suggestion names the wrong folder",
+    "updated": "2026-12-18T22:39:58.488Z"
+  },
+  "plan": {
+    "id": "pan-6653",
+    "title": "Can't open files from a git worktree of a registered project; --target-path and add-target don't help, and the suggestion names the wrong folder",
+    "status": "running",
+    "uid": "6b1daa00-85e3-4326-9b42-6dcc70676c8a",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-18T22:32:29Z",
+    "updated": "2026-12-18T22:39:58.488Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6653",
+        "label": "PAN-6653",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6653.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "explorer",
+      "pan-open",
+      "ui-open",
+      "project-targets",
+      "workspaces"
+    ],
+    "narratives": {
+      "Problem": "POST /api/ui/open (pan open, /open?path=) answers outside-projects for files in a --target-path scratch workspace (D-A4 refuses the row as a workspace: root and the fallback drops it) and for files in a project's secondary target (project_targets rows are never candidates and no explorer root kind can show them). The outside-projects suggestion names the file's parent folder instead of the repository root, and for a worktree of a registered project suggests pan project add instead of pan project add-target. Candidate lists are not cached; that hypothesis is cleared.",
+      "Proposal": "Add a read-only explorer root kind target:<projectKey>:<encodeURIComponent(realPath)>, authorized only for a registered project target or an active scratch row of that project, never the primary checkout. resolvePathRoot gains an optional targets list and a last rule before outside. ui-open feeds project targets plus scratch rows as target candidates, also on the refused-scratch fallback. The outside-projects answer runs git rev-parse --show-toplevel --git-common-dir (async runGit) to suggest the repo root, or pan project add-target <key> --path <root> for a worktree of a registered project, and returns folder and worktreeOf. The frontend parses the new kind, labels it, shows a read-only dock header and hides tree write actions; the /open link uses the server's folder and shows the add-target command for a worktree. Docs, changelog and the codebase map are updated. The test role verifies the headline flow by browser UAT in an isolated Playwright profile with a separate OVERDECK_HOME: a temp repo registered as a project, a git worktree added as a target, and /open?path=<worktree file> rendering the file read-only with the dock line 'Folder <name> · read-only'.",
+      "NonGoals": "- Opening an unregistered git worktree of a registered project without pan project add-target (it still answers outside-projects, with the add-target suggestion)\n- Making target roots writable, or adding an edit-workspace flow for them\n- Changing rule D-A4 or the workspace: root kind's acceptance rule\n- Fixing pan project add failing partway on a worktree (separate issue)\n- Fixing the conversation dock for a conversation whose workspace is a --target-path scratch row (rootIdForConversation still maps it to workspace:<id>)\n- Adding targets to the frontend explorerLocationForPath\n- A dashboard UI or HTTP route for adding a project target\n- Any change to the pan open CLI code (it prints the server's suggestion verbatim)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "One new read-only root kind target:<projectKey>:<encodeURIComponent(realPath)> covers both secondary targets and --target-path scratch rows",
+        "rationale": "Secondary targets have no row id so they need a path-based id anyway; reusing it for target-path scratch rows avoids weakening D-A4 for workspace: roots, which the frontend treats as editable edit workspaces with Create PR and Discard."
+      },
+      {
+        "summary": "Target roots are read-only; writes fail with the existing EDIT_WORKSPACE_REQUIRED code and a target-specific message",
+        "rationale": "The issue asks only to open files; read-only matches project and knowledge roots, keeps D-A4's guarantee that only workspaces/ scratch worktrees are writable, and reuses an existing code (the knowledge: root precedent) so no contract change is needed."
+      },
+      {
+        "summary": "A target root is authorized only for a real-path directory that is a registered project_targets row or an active scratch row of that project, and never the primary checkout",
+        "rationale": "Only operator-registered directories become roots; the realpath equality check keeps one canonical id per directory."
+      },
+      {
+        "summary": "Targets are the last rule in resolvePathRoot, after the project rule, through an optional 4th parameter",
+        "rationale": "Every path that resolves today keeps its result; the frontend caller passes no targets and is unaffected."
+      },
+      {
+        "summary": "Tie-break: dedupe target candidates by (projectKey, realPath); longest path wins; equal paths go to the alphabetically first project key",
+        "rationale": "Deterministic, and several scratch rows on one directory collapse to one candidate."
+      },
+      {
+        "summary": "The outside-projects suggestion uses git rev-parse --show-toplevel --git-common-dir through the async runGit; a worktree of a registered project gets pan project add-target, others pan project add <toplevel>, non-git folders keep today's folder",
+        "rationale": "Matches the issue's Expected (repo root) and suggests the remedy that now works; async spawn honors the no-execSync server rule and runs only on the outside path."
+      },
+      {
+        "summary": "No auto-open for an unregistered worktree",
+        "rationale": "Authorizing it would need a git call on every explorer RPC; the add-target suggestion closes the loop at low cost."
+      },
+      {
+        "summary": "The /open link shows the server's folder, and for a worktree toasts the add-target command instead of the Add-project dialog",
+        "rationale": "The Add-project dialog would register a worktree as a second project, which the issue reports fails partway."
+      },
+      {
+        "summary": "Keep the three defects in one issue with plan.metadata.sizeJustification instead of filing sibling issues",
+        "rationale": "Each slice alone leaves the reported flow broken (open a worktree file after add-target); the surface count is inflated by one-file doc subsystems."
+      },
+      {
+        "summary": "End-to-end check is a test-role browser UAT in an isolated Playwright profile against a separate OVERDECK_HOME, not a work-item AC",
+        "rationale": "The work agent must not register throwaway projects in the operator's live registry; the item ACs prove each layer mechanically."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One bug report whose user flow needs all three fixes: a new explorer root kind is usable only with its contract half (id format, matcher), server half (authorization, resolution) and frontend half (parsing, read-only UI), and splitting off the suggestion slice would leave pan open recommending the pan project add remedy the issue reports as failing. The subsystem count is inflated because the lint counts each top-level doc file (features/, docs/, configuration/, changelog.d/) as its own subsystem; code spans only packages/contracts and src/dashboard. Items stay small and parallel through the DAG.",
+      "canonicalFilename": "2026-12-18-PAN-6653-can-t-open-files-from-a-git-worktree-of-a-registered-project-target-path-and-add-target-don-t-help-and-the-suggestion-names-the-wrong-folder.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "path-root-target-rule",
+        "title": "resolvePathRoot target rule plus targetRootId / parseTargetRootValue helpers in contracts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T22:32:29Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6653",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "server-target-root",
+            "ui-open-target-candidates",
+            "frontend-target-root-kind"
+          ],
+          "files_scope": [
+            "packages/contracts/src/path-root.ts",
+            "packages/contracts/src/__tests__/path-root.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/path-root.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "path-root.test.ts passes including the new target cases",
+            "lint:changed reports no errors",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-1 in packages/contracts/src/path-root.ts: export PathRootTarget { projectKey, path }, targetRootId(projectKey, path) = `target:${projectKey}:${encodeURIComponent(trimSlash(path))}`, and parseTargetRootValue(value) which splits on the LAST ':', decodeURIComponent in try/catch, and returns null for a missing key, a URIError or a non-absolute path. Add an optional 4th parameter targets: readonly PathRootTarget[] = [] to resolvePathRoot and a new rule after the project rule: when no project contains the path, the longest target path at or under which the path lies wins (equal lengths: projectKey.localeCompare first) and returns { kind: 'root', projectKey, rootId: targetRootId(...) }; else outside. Update the doc comment rule list. The barrel (packages/contracts/src/index.ts line 75) already re-exports ./path-root. Add the PRD WI-1 test cases."
+        },
+        "items": [
+          {
+            "id": "path-root-target-rule.ac1",
+            "title": "Given a target outside every project, when resolvePathRoot runs on a file under it with that target passed, then it returns kind root with rootId targetRootId(key, targetPath) and the target's projectKey",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "path-root-target-rule.ac2",
+            "title": "Given a path inside a project and also under a target nested in that project, when resolvePathRoot runs, then it returns the project:<key> root (project rule wins), and every pre-existing test case keeps its old expectation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "path-root-target-rule.ac3",
+            "title": "Given two targets containing the path, when resolvePathRoot runs, then the longer path wins, and for the same path under two keys the alphabetically first key wins",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "path-root-target-rule.ac4",
+            "title": "parseTargetRootValue round-trips targetRootId('k','/a/b c:d') to { projectKey: 'k', path: '/a/b c:d' }, returns { projectKey: 'a:b', path: '/x' } for 'a:b:%2Fx', and returns null for 'k:%E0' and 'k:relative'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "server-target-root",
+        "title": "Server explorer root kind target: (read-only, registered targets and scratch rows only)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T22:32:29Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6653",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "ui-open-target-candidates",
+            "frontend-target-root-kind"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/explorer/roots.ts",
+            "src/dashboard/server/services/explorer/paths.ts",
+            "src/dashboard/server/services/explorer/watch-supervisor.ts",
+            "src/dashboard/server/services/explorer/__tests__/roots.test.ts",
+            "src/dashboard/server/services/explorer/__tests__/paths.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/explorer/__tests__/roots.test.ts src/dashboard/server/services/explorer/__tests__/paths.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "roots.test.ts and paths.test.ts pass including the target cases",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-2. Add 'target' to ExplorerRoot.kind (roots.ts:27) and WatchSpec.kind (watch-supervisor.ts:29). Add resolveTargetRoot(value) to roots.ts exactly as the PRD snippet: parseTargetRootValue from @overdeck/contracts; registered project required; realDirectory(path) must equal the decoded path; must not equal realpath(project.config.path); must equal the realpath of a listProjectTargets(projectKey) row or of a listWorkspaces({ projectId, kind: 'scratch' }) row (archived excluded by default); returns { kind: 'target', id: `target:${value}`, absPath, writable: false, projectKey, defaultBranch: defaultBranchForRepo(project.config, absPath) }. Add case 'target' to resolveExplorerRoot's switch and the header root list. In paths.ts add a branch after the project/knowledge refusal: forWrite on a target root throws EDIT_WORKSPACE_REQUIRED with message `${root.id} is a read-only project target; edit it in your own editor`; update the header comment. All writes (write.ts, trash.ts, git.ts gitStage) already pass through resolveInsideRoot with forWrite: true. Extend the roots.test.ts resolver mock with listProjectTargets and listWorkspaces and add the PRD WI-2 cases."
+        },
+        "items": [
+          {
+            "id": "server-target-root.ac1",
+            "title": "Given a registered project target directory outside the project, when resolveExplorerRoot('target:<key>:<enc realpath>') runs, then it returns kind 'target', writable false, and absPath equal to that realpath",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "server-target-root.ac2",
+            "title": "Given an active scratch row with branchName null whose path is outside workspaces/, when its directory is resolved as a target root, then it resolves; and a directory that is neither a target nor a scratch row rejects with ROOT_NOT_FOUND",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "server-target-root.ac3",
+            "title": "Given the primary checkout path, a symlink (non-real) path, an unknown project key, or the malformed id 'target:demo', when resolveExplorerRoot runs, then each rejects with ROOT_NOT_FOUND",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "server-target-root.ac4",
+            "title": "Given a target root, when resolveInsideRoot(root, 'a.txt', { forWrite: true }) runs, then it rejects with code EDIT_WORKSPACE_REQUIRED; with forWrite false it returns the joined absolute path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ui-open-target-candidates",
+        "title": "ui-open feeds project targets and scratch rows as target candidates, including on the refused-scratch fallback",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T22:32:29Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6653",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/ui-open.ts",
+            "src/dashboard/server/routes/__tests__/ui-open.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/ui-open.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ui-open.test.ts passes including the FR-1 and FR-2 cases",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-3. In UiOpenDeps, listScratch also returns projectId (default maps row.projectId), and a new listTargets() returns { projectKey, path } for every listProjectTargets(p.key) of every listProjectsAsync() project. In handleUiOpen build targets = realCandidates([...targetRows, ...scratchRows mapped to { projectKey: projectId, path }]) deduped by projectKey+path, and pass targets as the 4th argument to BOTH resolvePathRoot calls (the first call and the refused-scratch fallback). Update the file header. In ui-open.test.ts add listTargets: async () => [] to the call() defaults and projectId to the existing scratch fixtures, then add the PRD WI-3 cases."
+        },
+        "items": [
+          {
+            "id": "ui-open-target-candidates.ac1",
+            "title": "Given a scratch row at <base>/repo-feature outside the project whose workspace: root is refused, when POST /api/ui/open runs on <base>/repo-feature/pkg/file.go, then it answers 200 with rootId targetRootId('demo', <base>/repo-feature), relPath 'pkg/file.go' and projectKey 'demo'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ui-open-target-candidates.ac2",
+            "title": "Given a registered project target at <base>/repo-feature and no scratch rows, when POST /api/ui/open runs on a file under it, then it answers 200 with the same target: root id and deckKey 'demo'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ui-open-target-candidates.ac3",
+            "title": "Given a refused scratch row that points at the primary checkout, when POST /api/ui/open runs on a project file, then it still answers project:demo; and a target whose path does not resolve is skipped without an error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ui-open-repo-root-suggestion",
+        "title": "outside-projects suggestion names the git repository root and suggests add-target for a worktree of a registered project",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-18T22:32:29Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6653",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/open-path-suggestion.ts",
+            "src/dashboard/server/services/__tests__/open-path-suggestion.test.ts",
+            "src/dashboard/server/routes/ui-open.ts",
+            "src/dashboard/server/routes/__tests__/ui-open.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/open-path-suggestion.test.ts src/dashboard/server/routes/__tests__/ui-open.test.ts tests/unit/cli/open-command.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "open-path-suggestion.test.ts and ui-open.test.ts pass; open-command.test.ts still passes unchanged",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-4. Create src/dashboard/server/services/open-path-suggestion.ts with gitTopInfo(dir) (runGit(dir, ['rev-parse', '--show-toplevel', '--git-common-dir'], { timeoutMs: 5000 }) from ./explorer/git-exec.js; null on non-zero exit, spawn rejection or realpath failure; toplevel = realpath(line 1), commonDir = realpath(resolve(dir, line 2))) and suggestForOutsidePath(dir, projects, deps) returning { folder, suggestion, worktreeOf? }: folder = toplevel or dir; the first project in key order whose realpath(join(path, '.git')) equals commonDir gives worktreeOf and `pan project add-target <key> --path <folder>`, otherwise `pan project add <folder>`. Never use execSync/spawnSync. Add suggestOutside to UiOpenDeps (default suggestForOutsidePath with real deps) and use it in the outside branch; the 404 body becomes { error: 'outside-projects', path, kind, folder, suggestion, worktreeOf? }. Replace the header's 'only runs realpath and stat' sentence as the PRD states. Tests: a real temp git repo plus git worktree add (reuse explorer/__tests__/fixture-repo.ts if it fits), and replace the old 'file's parent' ui-open test with an injected suggestOutside assertion. The pan open CLI (src/cli/commands/open.ts) and its test need no change: it prints the suggestion verbatim. runGit is the only allowed way to spawn git here (see the PRD trust-boundary section)."
+        },
+        "items": [
+          {
+            "id": "ui-open-repo-root-suggestion.ac1",
+            "title": "Given a file in a subfolder of an unregistered git repo, when suggestForOutsidePath runs on the file's folder, then it returns folder = the repo root and suggestion 'pan project add <repo root>'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ui-open-repo-root-suggestion.ac2",
+            "title": "Given a git worktree of a registered project, when suggestForOutsidePath runs on <worktree>/pkg, then it returns folder = the worktree root, worktreeOf = the project key, and suggestion 'pan project add-target <key> --path <worktree root>'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ui-open-repo-root-suggestion.ac3",
+            "title": "Given a folder that is not in a git repository, when gitTopInfo runs, then it returns null and suggestForOutsidePath falls back to folder = that folder",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ui-open-repo-root-suggestion.ac4",
+            "title": "Given a path outside every project and target, when POST /api/ui/open runs, then it answers 404 with body { error: 'outside-projects', path, kind, folder, suggestion } (plus worktreeOf when set), calls suggestOutside with the file's parent folder, and publishes nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "open-link-folder-and-add-target",
+        "title": "/open link uses the server's folder and shows the add-target command for a worktree",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:32:29Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6653",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/open/OpenPathHost.tsx",
+            "src/dashboard/frontend/src/components/open/OpenPathHost.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/open/OpenPathHost.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "OpenPathHost.test.tsx passes",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-5 in OpenPathHost.tsx (lines 76-77): on outside-projects use body.folder when it is a string, else the existing folderOf(path, body.kind); when body.worktreeOf is a string call toast.error(`${folder} is a worktree of ${worktreeOf}. Register it with: ${suggestion}`) and do not open the Add-project dialog; otherwise setOutsideDir(folder). Add the three PRD WI-5 tests to OpenPathHost.test.tsx (already in scripts/frontend-test-subset.txt), mocking sonner as the file's existing tests do."
+        },
+        "items": [
+          {
+            "id": "open-link-folder-and-add-target.ac1",
+            "title": "Given a 404 outside-projects with folder '/x/repo' for path '/x/repo/pkg/notes.txt', when the /open link resolves, then the 'Add it as a project?' dialog renders with '/x/repo'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-link-folder-and-add-target.ac2",
+            "title": "Given a 404 outside-projects with worktreeOf 'repo', when the /open link resolves, then no Add-project dialog renders and toast.error receives text containing 'is a worktree of repo' and the add-target suggestion",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-link-folder-and-add-target.ac3",
+            "title": "Given a 404 outside-projects without a folder field (older server), when the /open link resolves, then the dialog falls back to the file's parent folder",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "frontend-target-root-kind",
+        "title": "Frontend parses target: root ids, labels them and shows a read-only dock header",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:32:29Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6653",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/explorer/explorer-rpc.ts",
+            "src/dashboard/frontend/src/components/explorer/rootForConversation.ts",
+            "src/dashboard/frontend/src/components/dock/dockScope.ts",
+            "src/dashboard/frontend/src/components/dock/WorkDock.tsx",
+            "src/dashboard/frontend/src/components/explorer/code/StaleCodeTab.tsx",
+            "src/dashboard/frontend/src/components/explorer/__tests__/explorer-rpc.test.ts",
+            "src/dashboard/frontend/src/components/explorer/__tests__/rootForConversation.test.ts",
+            "src/dashboard/frontend/src/components/dock/__tests__/dockScope.test.ts",
+            "src/dashboard/frontend/src/components/dock/__tests__/WorkDock.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/explorer/__tests__/explorer-rpc.test.ts src/components/explorer/__tests__/rootForConversation.test.ts src/components/dock/__tests__/dockScope.test.ts src/components/dock/__tests__/WorkDock.test.tsx",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the four frontend test files pass",
+            "lint:changed reports no errors",
+            "typecheck completes without errors (frontend union exhaustiveness)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-6. explorer-rpc.ts: ExplorerRootKind adds 'target'; parseRootId accepts kind 'target' (key = text after the first ':'); rootLabel for a target returns the last path segment of parseTargetRootValue(key).path (raw id when null). rootForConversation.ts rootLabelFor: target → `${project name || key} · ${last segment}`. dockScope.ts: DockHeader adds { kind: 'target' }; byRootKind maps target to { changes: { kind: 'root', rootId }, header: { kind: 'target' } }. WorkDock.tsx: HEADER_ICON.target = FolderTree; ScopeText case 'target' renders `Folder <b>{label}</b> · read-only`. StaleCodeTab.tsx staleSentence: target → 'This folder is no longer a registered target of the project.' Fix any exhaustiveness error the new union member causes without changing existing kinds. Add the PRD WI-6 tests."
+        },
+        "items": [
+          {
+            "id": "frontend-target-root-kind.ac1",
+            "title": "parseRootId('target:demo:%2Fa%2Fb') returns { kind: 'target', key: 'demo:%2Fa%2Fb' } and rootLabel of that id returns 'b'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frontend-target-root-kind.ac2",
+            "title": "Given project { key: 'demo', name: 'Demo' }, when rootLabelFor runs on 'target:demo:%2Fa%2Fb', then it returns 'Demo · b'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frontend-target-root-kind.ac3",
+            "title": "Given a target root override, when deriveDockScope runs, then it returns header { kind: 'target' } and changes { kind: 'root', rootId }, and WorkDock renders the text 'Folder' and 'read-only' for that scope",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "frontend-explorer-readonly",
+        "title": "Target roots show no write controls in the Files tree, context menu or code pane",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:32:29Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6653",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/explorer/ExplorerPane.tsx",
+            "src/dashboard/frontend/src/components/explorer/menu/ExplorerContextMenu.tsx",
+            "src/dashboard/frontend/src/components/explorer/__tests__/ExplorerPane.test.tsx",
+            "src/dashboard/frontend/src/components/explorer/menu/__tests__/ExplorerContextMenu.test.tsx",
+            "src/dashboard/frontend/src/components/explorer/code/__tests__/CodePane.save.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/explorer/__tests__/ExplorerPane.test.tsx src/components/explorer/menu/__tests__/ExplorerContextMenu.test.tsx src/components/explorer/code/__tests__/CodePane.save.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ExplorerPane.test.tsx, ExplorerContextMenu.test.tsx and CodePane.save.test.tsx pass including the target cases",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-7 (see its surface table). ExplorerPane.tsx line 494: `const writable = !changedOnly && rootKind !== 'target'` with a PAN-6653 comment line; context-menu write items follow `writable`. ExplorerContextMenu.tsx line 198: `{rootKind !== 'project' && rootKind !== 'target' && targets.length > 0 && (` so Stage / Unstage / Discard changes never render on a target root; update the header comment. EditorBar (workspace only), the edit banner (project only), the code pane (reads writable: false from the server) and the dock Changes list (no stage/discard controls) need no code change. Add the three PRD WI-7 tests."
+        },
+        "items": [
+          {
+            "id": "frontend-explorer-readonly.ac1",
+            "title": "Given ExplorerPane rendered on a target: root, when the tree loads, then the new-file and new-folder controls are absent and no EditorBar renders, while an existing writable-root test still shows its write controls",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frontend-explorer-readonly.ac2",
+            "title": "Given the context menu opened with rootKind 'target' and one selected path, then it renders no Stage, Unstage or Discard changes items; with rootKind 'issue' it still renders them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frontend-explorer-readonly.ac3",
+            "title": "Given a code pane on a target: root whose readFile returns writable false, when it renders, then the editor receives readOnly true and typing calls no writeFile",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog-map",
+        "title": "Document target roots, the repo-root suggestion and add-target; add the changelog entry and fix the codebase map",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-18T22:32:29Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6653",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/open-in-overdeck.mdx",
+            "features/file-explorer.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/WORKSPACES-AND-PROJECTS.md",
+            "configuration/projects.mdx",
+            "changelog.d/pan-6653.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n 'add-target' features/open-in-overdeck.mdx",
+            "grep -n 'target:' docs/DASHBOARD-ARCHITECTURE.md",
+            "test -f changelog.d/pan-6653.md"
+          ],
+          "expected_outputs": [
+            "each grep prints at least one line",
+            "changelog.d/pan-6653.md exists"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-8 exactly: features/open-in-overdeck.mdx 'Paths Overdeck cannot open' (line 49) describes the repo-root suggestion and the add-target suggestion/toast for a worktree, and a new sentence says files in a secondary target or a --target-path workspace open read-only in the project's deck; features/file-explorer.mdx (near line 22) says a target folder opens read-only with the header 'Folder <name> · read-only' and no file actions; docs/DASHBOARD-ARCHITECTURE.md 'Roots and path safety' adds the target:<projectKey>:<encodeURIComponent(realPath)> bullet with its authorization rule and EDIT_WORKSPACE_REQUIRED refusal, and the POST /api/ui/open bullet adds the target rule, the folder/worktreeOf body fields and the git rev-parse call; docs/WORKSPACES-AND-PROJECTS.md 'Targeting a directory' adds the read-only explorer paragraph; configuration/projects.mdx next to pan project add-target says files under a target open read-only with pan open; add changelog.d/pan-6653.md in the changelog.d/README.md format; .overdeck/context/codebase/architecture.md line 456 lists target: in the roots list (leave the last-verified line unchanged)."
+        },
+        "items": [
+          {
+            "id": "docs-changelog-map.ac1",
+            "title": "features/open-in-overdeck.mdx shows that the suggestion names the git repository root, prints 'pan project add-target <key> --path' for a worktree of a registered project, and that target folders open read-only",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog-map.ac2",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains a target: root bullet with its authorization rule and EDIT_WORKSPACE_REQUIRED refusal, and its /api/ui/open bullet contains the folder and worktreeOf response fields",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog-map.ac3",
+            "title": "changelog.d/pan-6653.md contains an entry that covers opening files in secondary targets and --target-path workspaces and the corrected suggestion",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "path-root-target-rule",
+        "to": "server-target-root",
+        "type": "blocks"
+      },
+      {
+        "from": "path-root-target-rule",
+        "to": "ui-open-target-candidates",
+        "type": "blocks"
+      },
+      {
+        "from": "path-root-target-rule",
+        "to": "frontend-target-root-kind",
+        "type": "blocks"
+      },
+      {
+        "from": "ui-open-target-candidates",
+        "to": "ui-open-repo-root-suggestion",
+        "type": "blocks"
+      },
+      {
+        "from": "frontend-target-root-kind",
+        "to": "frontend-explorer-readonly",
+        "type": "blocks"
+      },
+      {
+        "from": "ui-open-repo-root-suggestion",
+        "to": "open-link-folder-and-add-target",
+        "type": "informs"
+      }
+    ]
+  },
+  "status": "active"
+}

@@ -63,6 +63,7 @@
         "@napi-rs/canvas": "^1.0.9",
         "@overdeck/anywhere-channel": "workspace:*",
         "@overdeck/contracts": "workspace:*",
+        "@overdeck/timelapse": "workspace:*",
         "@posthog/cli": "0.8.4",
         "@total-typescript/ts-reset": "^0.6.1",
         "@types/inquirer": "^9.0.10",
@@ -313,6 +314,7 @@
         "@lexical/react": "^0.41.0",
         "@monaco-editor/react": "^4.7.0",
         "@overdeck/contracts": "workspace:*",
+        "@overdeck/timelapse": "workspace:*",
         "@pierre/diffs": "1.1.22",
         "@radix-ui/react-context-menu": "^2.3.7",
         "@radix-ui/react-tooltip": "^1.2.16",
@@ -396,6 +398,7 @@
         "@lydell/node-pty": "1.2.0-beta.15",
         "@overdeck/anywhere-channel": "workspace:*",
         "@overdeck/contracts": "workspace:*",
+        "@overdeck/timelapse": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {

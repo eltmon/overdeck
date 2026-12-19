@@ -1,0 +1,186 @@
+---
+title: "Architecture maps"
+description: "Describe a project as boxes in .pan/maps/, then use pan map impact to see which boxes a plan, an issue's workspace and pull requests, or recent commits touch."
+---
+
+# Architecture maps
+
+An architecture map describes a project as boxes: services, packages, modules and external systems. Each box lists the files it covers as globs, per repo. With a map in place, `pan map impact` shows which boxes a piece of work touches and how far along each change is: proposed by a plan, in progress in a workspace or open pull request, or already made on the target branch.
+
+The dashboard view of a map, with the overlay and click-through to files, is coming in [PAN-6725](https://github.com/eltmon/overdeck/issues/6725); its design is at `docs/design/architecture-map/`. The dashboard API it reads is already here (see [Dashboard API](#dashboard-api)). You can write a map by hand, or let `pan map generate` draft one from the project's packages, imports and message topics and then edit the draft (see [Generating a map](#generating-a-map)).
+
+## Where maps live
+
+A map is a JSON file at `.pan/maps/<name>.map.json` in the project's plan home: the project repo, or the configured plan-home repo of a polyrepo project. Commit it like any other `.pan/` file. Paths under `.pan/` are bookkeeping, so a commit that only adds or edits a map does not run CI.
+
+A project can hold several maps. When a command names no map, Overdeck uses `architecture.map.json` if it exists, otherwise the only map; with several maps and none named `architecture`, it stops and lists them.
+
+Inside an issue's workspace, `pan map` reads the maps on that workspace's branch, so a map edited on a feature branch is visible there before it merges.
+
+## The map format
+
+```json
+{
+  "version": 1,
+  "name": "architecture",
+  "title": "Mind Your Now: services",
+  "groups": [{ "id": "backend", "label": "Backend" }],
+  "boxes": [
+    {
+      "id": "notifications",
+      "label": "Notifications",
+      "group": "backend",
+      "kind": "service",
+      "paths": [
+        { "repo": "api", "globs": ["src/main/java/com/myn/services/Notification*.java"] }
+      ]
+    },
+    {
+      "id": "web-app",
+      "label": "Web app",
+      "kind": "service",
+      "paths": [{ "repo": "fe", "globs": ["src/**"] }]
+    }
+  ],
+  "edges": [{ "from": "web-app", "to": "notifications", "label": "REST" }]
+}
+```
+
+`pan map validate <file>` checks a map against these rules and prints one error per problem, each with its location (for example `boxes[3].paths[0].repo`):
+
+| Rule | What it checks |
+| --- | --- |
+| V1 | The file holds a JSON object whose `version` is `1`. |
+| V2 | `name` matches `^[a-z0-9][a-z0-9-]{0,63}$`; `title` is a non-empty string of at most 200 characters; `description`, if set, is a string. |
+| V3 | `boxes` has 1 to 500 entries. Each box `id` matches `^[a-z0-9][a-z0-9._-]{0,63}$` and is unique; `label` is a non-empty string of at most 120 characters. |
+| V4 | `groups`, if set, is an array of groups with unique ids (same pattern as box ids) and non-empty labels. A box's `group`, if set, names one of them. |
+| V5 | A box's `kind`, if set, is one of `service`, `package`, `module`, `library`, `external`, `other`. |
+| V6 | `paths` holds 0 to 20 path sets. Each has `globs`: 1 to 200 strings of 1 to 256 characters, relative to the repo (no leading `/`), with no `..` segment and no `\`. A box with no paths, such as an external system, never highlights. |
+| V7 | Repo keys: in a project with several repos, each path set names its `repo`, and the name must be one of the project's repos. In a single-repo project `repo` may be left out. |
+| V8 | `edges`, if set, holds at most 2000 edges whose `from` and `to` name boxes; `label`, if set, is a string of at most 120 characters. |
+| V9 | The file is at most 1 MiB and is valid JSON. |
+
+Keys the rules do not mention are ignored, so a later format version can add fields.
+
+### Globs
+
+Globs support `**`, `*`, `?` and `{a,b}`. `*` and `?` stay inside one path segment. A leading `**/` also matches files at the repo root, so `**/*.proto` matches `a.proto` and `x/y/a.proto`. A trailing `/**` also matches the directory itself. A file counts in every box whose globs match it, so nested boxes are allowed.
+
+### Repo keys
+
+A path set names its repo by the key Overdeck already uses for it. In a polyrepo project that is the repo's `name` under `workspace.repos` in `~/.overdeck/projects.yaml` (for example `fe` or `api`). In a single-repo project it is the project key, and you can leave `repo` out.
+
+## The three states
+
+`pan map impact` gives every change one of three states. The precedence is `made` > `in_progress` > `proposed`: when the same file of the same issue or plan shows up in several states, the highest one wins.
+
+| State | Comes from |
+| --- | --- |
+| `made` | A merged pull request's merge commit, or commits in a range or since a date on the target branch. |
+| `in_progress` | An issue's workspace: files committed on its branch and uncommitted edits, or an open pull request's files. |
+| `proposed` | `files_scope` of the items in a plan (xBRIEF). Every item that is not cancelled counts, finished ones included. |
+
+Each touched box reports its highest state, a count of distinct files per state, and the changes behind them. A changed file that no box covers is listed under `unmapped`. Problems that do not stop the computation, such as a forge lookup that failed, are listed under `warnings`. Bookkeeping files (`.pan/` and `.overdeck/`) never count.
+
+## What each input reads
+
+`pan map impact` takes any mix of these targets:
+
+- **An issue id** (`PAN-123`): the issue's plan, its workspace diff and its pull requests, per repo. An open pull request makes the branch's files `in_progress`. A merged one makes its merge commit's files `made`. Uncommitted workspace edits are always `in_progress`. The issue must belong to the project.
+- **A plan file** (`./plan.xbrief.json`): the `files_scope` of its items, as `proposed`. Workspace-relative paths in a polyrepo plan start with the repo key or path (`api/src/A.java`).
+- **A commit range** (`main..HEAD`): one `made` change per commit and file. With `--repo <key>` the range is read only in that repo; otherwise in every repo where both ends exist.
+- **`--since <when>`** (`7d`, `12h` or a date, at most 90 days back): first-parent commits on each repo's target branch since then, as `made`.
+
+`pan map` never fetches. It reads the refs your clones already have, so a merge that your clone has not fetched yet still shows as `in_progress`, and a range or `--since` reads only fetched commits. Run `git fetch` first when you need `made` to be current. A pull-request lookup that fails, for example inside an agent sandbox, adds a warning and the result falls back to local evidence.
+
+## Generating a map
+
+`pan map generate` drafts a map and writes it to `.pan/maps/architecture.map.json` in the plan home. The result is a starting point: rename boxes, merge them, add external systems and fix edges by hand, then check it with `pan map validate`.
+
+```bash
+pan map generate --project overdeck --dry-run     # print the draft, write nothing
+pan map generate --project mind-your-now --force  # replace an existing architecture.map.json
+```
+
+| Flag | What it does |
+| --- | --- |
+| `--project <key>` | The project; default: the project containing the current directory |
+| `--name <name>` | Writes `.pan/maps/<name>.map.json`; default `architecture` |
+| `--out <file>` | Writes to this file instead |
+| `--force` | Replaces an existing file; without it the command refuses and exits 1 |
+| `--dry-run` | Prints the map JSON and writes nothing |
+| `--no-imports` | Leaves out import and build-dependency edges |
+| `--no-topics` | Leaves out message-topic edges |
+
+The file is written but never committed; commit it yourself when it looks right.
+
+### What it reads
+
+For each repo of the project, the command reads the primary checkout (the project path, or each `workspace.repos[]` path in a polyrepo project), whatever directory you run it from. It lists only the files git tracks, so ignored directories such as `node_modules/` and `dist/` never produce boxes. File contents come from the working tree, so uncommitted edits in the primary checkout count. A repo whose directory is missing or is not a git checkout still gets one box covering `**`, plus a warning.
+
+### Boxes and groups
+
+- **Packages:** one box per npm, bun, yarn or pnpm workspace package (root `package.json` `workspaces`, or `pnpm-workspace.yaml` `packages:`), kind `package`, labelled with the package `name`. One box per Gradle subproject `include`d in `settings.gradle` or `settings.gradle.kts`, and per Maven module listed under `<modules>` (followed up to five levels deep), kind `module`.
+- **Root box:** one box per repo for the tracked files no package covers. Its globs leave out the package directories, so a file counts in exactly one generated box. A repo with no packages gets a single box covering `**`. `.pan/` and `.overdeck/` are never mapped.
+- **Groups:** in a polyrepo project every repo becomes a group, and every box carries its repo's group. Every path set names its repo key.
+
+### Edges
+
+- **Imports** (label `imports`): a JS or TS file in one box that imports a workspace package by name (`@scope/pkg` or `@scope/pkg/sub`), or a relative path that lands in another box. `import … from`, side-effect `import '…'`, `export … from`, dynamic `import()` and `require()` all count. Java and Kotlin `import` statements are not read.
+- **Build dependencies** (label `depends on`): a Gradle `project(':x')` in a subproject's build file, or a Maven `<dependency>` on another module's artifactId.
+- **Topics** (label `topic <name>`, or `topics <a>, <b>` when one pair shares several): a box that produces a topic and another box that consumes the same topic get an edge from producer to consumer.
+
+| Rule | Language | Producer or consumer | Pattern | Topic |
+| --- | --- | --- | --- | --- |
+| P1 | Java, Kotlin | Producer | `convertAndSend("/topic/x", …)` | `/topic/x` |
+| P2 | Java, Kotlin | Producer | `convertAndSendToUser(user, "/queue/x", …)` | `/user/queue/x` |
+| P3 | Java, Kotlin | Producer | `@SendTo("/topic/x")` | `/topic/x` |
+| P4 | Java, Kotlin | Producer | `@SendToUser("/queue/x")` | `/user/queue/x` |
+| P5 | Java, Kotlin | Producer | `kafkaTemplate.send("orders", …)` (the receiver's name contains `kafka`) | `orders` |
+| P6 | JS, TS | Producer | `producer.send({ topic: 'orders', … })` | `orders` |
+| C1 | Java, Kotlin | Consumer | `@KafkaListener(topics = "orders")` or `topics = {"a", "b"}` | each topic |
+| C2 | Java, Kotlin | Consumer | `@JmsListener(destination = "jobs")` | `jobs` |
+| C3 | JS, TS | Consumer | `subscribe('/topic/x', …)` or `subscribe({ topic: '/topic/x', … })` (also `topics:` and `destination:`) | `/topic/x` |
+
+Only string literals count. A destination held in a variable or a constant, or a template literal with `${…}`, is not read. Test files (`__tests__/`, `__mocks__/`, `test/`, `tests/`, `*.test.*`, `*.spec.*`) are never scanned.
+
+### Limits
+
+- A map holds at most 500 boxes; a project with more packages fails with exit 1 and nothing is written.
+- At most 2000 edges are kept, in sorted order, with a warning.
+- At most 20000 source files are scanned per repo, with a warning; files over 1 MiB are skipped.
+- A box that would need more than 200 globs covers its whole directory instead, with a warning.
+
+The same tracked files always give the same map, byte for byte.
+
+## Commands
+
+```bash
+pan map generate --dry-run                # draft a map from packages, imports and topics
+pan map list                              # the project's maps, as JSON
+pan map show                              # the default map, validated, as JSON
+pan map validate .pan/maps/architecture.map.json
+pan map impact PAN-123                    # plan, workspace and PRs of one issue
+pan map impact main..HEAD --repo api      # commits in a range, in one repo
+pan map impact --since 7d --summary       # one line per touched box
+```
+
+See [pan map](/cli/pipeline-commands#pan-map) for every flag.
+
+## Dashboard API
+
+The dashboard serves maps and their impact over three routes ([PAN-6711](https://github.com/eltmon/overdeck/issues/6711)). Each needs the `read:state` scope. The routes read maps from the project's plan home on its main checkout, so a map that exists only on a feature branch appears once it merges.
+
+| Route | Parameters | Answers |
+| --- | --- | --- |
+| `GET /api/projects/:projectKey/maps` | none | The project's map summaries and `defaultMap` (`architecture`, else the only map, else `null`). |
+| `GET /api/projects/:projectKey/maps/:mapName` | the map name | The validated map, repo keys filled in, and its file. |
+| `GET /api/projects/:projectKey/map-impact` | `issue`, `plan` and `range` (each may repeat); `map`, `repo` and `since` (once each) | The same result as `pan map impact`, with an `open` target on every change. |
+
+Errors: `404 unknown-project` for a project that is not registered, `400 invalid-input` with an `errors` list for any problem with the parameters, `404 map-unavailable` with `errors` when the map cannot be loaded, and `500 maps-list-failed`, `map-show-failed` or `map-impact-failed` when a read fails.
+
+Limits on `map-impact`: at most 10 `issue`, 5 `plan` and 5 `range` values, and at most 1024 characters a value. A `plan` is a path inside the project directory, absolute or relative to it. After symlinks it must still be inside the project, and it must be a regular file of at most 2 MiB. The route never takes a map file path; it takes a map name only.
+
+**`open`** says where the dashboard's file explorer opens a change's file: `{ rootId, path }`, an explorer root and a `/`-separated path inside it. A workspace, plan-item or open-PR change of a requested issue opens from that issue's workspace (`issue:<ID>`) when the file is there. Any other change opens from the project's main checkout (`project:<key>`). `open` is `null` for a glob from a plan's `files_scope` or a file that is on neither checkout.
+
+Isolated agents cannot call these routes; they run `pan map impact` instead.

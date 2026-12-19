@@ -21,7 +21,8 @@
  * first rebuild here carries that file's Deft patterns into a `deft` block, so
  * repointing `core.excludesFile` never un-hides them.
  *
- * Async only: every git call goes through execFile.
+ * Async only: every git call goes through execFile. Config writes go through `editGitConfig`, which
+ * keeps the config file's inode (PAN-6734).
  */
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -29,6 +30,8 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
+
+import { editGitConfig } from './config-in-place.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -48,8 +51,8 @@ const LEGACY_DEFT_HEADER = /^# overdeck:deft \S+$/;
 const GLOBAL_COPY_HEADER = '# overdeck: copy of the global excludes file';
 const BLOCK_LINE = /^# overdeck:([a-z]+) (begin|end)$/;
 
-async function git(root: string, args: string[]): Promise<string> {
-  return (await execFileAsync('git', args, { cwd: root })).stdout;
+async function git(root: string, args: string[], env?: NodeJS.ProcessEnv): Promise<string> {
+  return (await execFileAsync('git', args, { cwd: root, ...(env ? { env } : {}) })).stdout;
 }
 
 /** `git config <scope> --get <key>`, or null when unset. */
@@ -61,12 +64,13 @@ async function configGet(root: string, scope: string, key: string): Promise<stri
   }
 }
 
-export async function excludeTarget(root: string): Promise<ExcludeTarget> {
-  const [gitDirRaw = '', commonDirRaw = ''] = (await git(root, ['rev-parse', '--git-dir', '--git-common-dir'])).split('\n');
+/** `env`: PAN-6702's trusted git environment (`trustedGitEnv`) when the caller has one. */
+export async function excludeTarget(root: string, env?: NodeJS.ProcessEnv): Promise<ExcludeTarget> {
+  const [gitDirRaw = '', commonDirRaw = ''] = (await git(root, ['rev-parse', '--git-dir', '--git-common-dir'], env)).split('\n');
   const gitDir = resolve(root, gitDirRaw.trim());
   const commonDir = resolve(root, commonDirRaw.trim());
   if (gitDir !== commonDir) return { scope: 'worktree', file: join(gitDir, 'info', WORKTREE_EXCLUDE_NAME) };
-  return { scope: 'common', file: resolve(root, (await git(root, ['rev-parse', '--git-path', 'info/exclude'])).trim()) };
+  return { scope: 'common', file: resolve(root, (await git(root, ['rev-parse', '--git-path', 'info/exclude'], env)).trim()) };
 }
 
 // ── block text ───────────────────────────────────────────────────────────
@@ -207,7 +211,6 @@ export async function setExcludeBlock(root: string, owner: ExcludeOwner, pattern
     return target;
   }
 
-  await git(root, ['config', 'extensions.worktreeConfig', 'true']);
   const blocks = parsed.blocks.map(block => (block.owner === owner ? { owner, patterns: [...patterns] } : block));
   if (owner !== 'deft' && !blocks.some(block => block.owner === 'deft')) {
     const legacy = await legacyDeftPatterns(root, target.file);
@@ -220,13 +223,14 @@ export async function setExcludeBlock(root: string, owner: ExcludeOwner, pattern
     ...blocks.flatMap(block => blockLines(block.owner, block.patterns)),
   ];
   await writeAtomic(target.file, `${lines.join('\n')}\n`);
-  await git(root, ['config', '--worktree', 'core.excludesFile', target.file]);
+  // In place (PAN-6734); turns `extensions.worktreeConfig` on first.
+  await editGitConfig(root, [{ op: 'set', key: 'core.excludesFile', value: target.file }], { scope: 'worktree' });
   return target;
 }
 
 /** `owner`'s patterns, or null when its block is absent. */
-export async function readExcludeBlock(root: string, owner: ExcludeOwner): Promise<string[] | null> {
-  const target = await excludeTarget(root);
+export async function readExcludeBlock(root: string, owner: ExcludeOwner, env?: NodeJS.ProcessEnv): Promise<string[] | null> {
+  const target = await excludeTarget(root, env);
   const text = await readText(target.file);
   if (text === null) return null;
   return parse(text).blocks.find(block => block.owner === owner)?.patterns ?? null;
@@ -259,12 +263,7 @@ export async function removeExcludeBlock(root: string, owner: ExcludeOwner): Pro
   }
 
   if ((await configGet(root, '--worktree', 'core.excludesFile')) === target.file) {
-    try {
-      await git(root, ['config', '--worktree', '--unset', 'core.excludesFile']);
-    } catch (error) {
-      // Exit 5: the key was not set.
-      if ((error as { code?: unknown }).code !== 5) throw error;
-    }
+    await editGitConfig(root, [{ op: 'unset', key: 'core.excludesFile' }], { scope: 'worktree' });
   }
   await rm(target.file, { force: true });
   return present;

@@ -7,23 +7,11 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, Clock } from 'lucide-react';
 import type { HarnessSteerKind } from '@overdeck/contracts';
-import { currentPlatform } from '../../lib/shortcuts/keys';
 import { useFloatingPickerPosition } from './useFloatingPickerPosition';
+import { sendModeButtonLabel, sendModes, type DeliverAs } from './composerControlLabels';
 import styles from '../CommandDeck/styles/command-deck.module.css';
 
-export type DeliverAs = 'auto' | 'steer' | 'follow_up' | 'when_limit_resets';
-
-/** PAN-4292 D1: what Steer means for Claude Code. */
-const CLAUDE_STEER_TOOLTIP = 'Steer: interrupt the current turn and send now (Claude Code Ctrl+Enter). Auto queues the message for the running turn.';
-
-interface SendMode {
-  value: DeliverAs;
-  label: string;
-  short: string;
-  description: string;
-  keycap?: string;
-  title?: string;
-}
+export type { DeliverAs } from './composerControlLabels';
 
 interface SendModeMenuProps {
   value: DeliverAs;
@@ -42,30 +30,6 @@ interface SendModeMenuProps {
   collapsible?: boolean;
 }
 
-function sendModes(steerKind: HarnessSteerKind, scheduleAvailable: boolean, newConversation: boolean): SendMode[] {
-  const normally: SendMode = { value: 'auto', label: 'normally', short: 'normal', description: 'Delivered the usual way for this agent.' };
-  const whenLimitResets: SendMode = { value: 'when_limit_resets', label: 'when the limit resets', short: 'at reset', description: 'Holds the message on the server until the usage limit resets.' };
-  if (newConversation) return scheduleAvailable ? [normally, whenLimitResets] : [normally];
-  const modes: SendMode[] = [
-    normally,
-    {
-      value: 'steer',
-      label: 'interrupt now',
-      short: 'interrupt',
-      description: 'Stops the current turn and sends now.',
-      keycap: currentPlatform() === 'mac' ? '⌘ Enter' : 'Ctrl Enter',
-      title: CLAUDE_STEER_TOOLTIP,
-    },
-  ];
-  if (steerKind === 'control-channel') {
-    modes.push({ value: 'follow_up', label: 'after this turn', short: 'after turn', description: 'Waits until the current turn ends.' });
-  }
-  if (scheduleAvailable) {
-    modes.push(whenLimitResets);
-  }
-  return modes;
-}
-
 export function SendModeMenu({ value, onChange, steerKind, sessionAlive, scheduleAvailable = false, newConversation = false, collapsible = false }: SendModeMenuProps) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -73,6 +37,7 @@ export function SendModeMenu({ value, onChange, steerKind, sessionAlive, schedul
   const { style: dropdownStyle } = useFloatingPickerPosition(open, ref, dropdownRef, { preferredHeight: 240 });
   const modes = sendModes(steerKind, scheduleAvailable, newConversation);
   const selected = modes.find((mode) => mode.value === value) ?? modes[0]!;
+  const buttonLabel = sendModeButtonLabel({ value, steerKind, scheduleAvailable, newConversation });
 
   useEffect(() => {
     if (!open) return;
@@ -98,13 +63,13 @@ export function SendModeMenu({ value, onChange, steerKind, sessionAlive, schedul
         className={styles.pickerBtn}
         onClick={() => setOpen((o) => !o)}
         disabled={!sessionAlive && !newConversation}
-        title={collapsible ? `Send: ${selected.label} · How your message reaches a busy agent` : 'How your message reaches a busy agent'}
-        aria-label={collapsible ? `Send: ${selected.label}` : undefined}
+        title={collapsible ? `${buttonLabel} · How your message reaches a busy agent` : 'How your message reaches a busy agent'}
+        aria-label={collapsible ? buttonLabel : undefined}
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
       >
-        <span className={collapsible ? `${styles.pickerLabel} ${styles.pickerLabelFull}` : styles.pickerLabel}>Send: {selected.label}</span>
+        <span className={collapsible ? `${styles.pickerLabel} ${styles.pickerLabelFull}` : styles.pickerLabel}>{buttonLabel}</span>
         {collapsible && (
           <span className={styles.pickerLabelCompact} aria-hidden="true">
             <Clock size={12} className="shrink-0" />

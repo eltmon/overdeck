@@ -27,9 +27,9 @@ Representative exports:
   `getProjectByKey`, `getProjectByPath`, `listProjects`, `listProjectTargets`,
   `listPinnedDocs`, `resolveWorkspaceForCwd`.
 - **Writes** (`writer.ts`): `upsertProjectFromConfig`, `addProjectTarget`,
-  `createWorkspace`, `touchWorkspaceAccessed`, `updateWorkspaceLayout`,
-  `setWorkspaceFavorite`, `archiveWorkspace`, `unarchiveWorkspace`,
-  `deleteWorkspace`, `pinDoc`, `unpinDoc`.
+  `removeProjectTarget`, `createWorkspace`, `touchWorkspaceAccessed`,
+  `updateWorkspaceLayout`, `setWorkspaceFavorite`, `archiveWorkspace`,
+  `unarchiveWorkspace`, `deleteWorkspace`, `pinDoc`, `unpinDoc`.
 
 ## Tables
 
@@ -37,7 +37,7 @@ Representative exports:
 |---|---|---|
 | `projects` | `ProjectRow` (`id`, `name`, `primaryPath`, `createdAt`, `lastAccessedAt`, `isSystem`) | One row per registered `projects.yaml` entry, keyed by its YAML key. |
 | `workspaces` | `WorkspaceRow` (`id`, `projectId`, `kind`, `name`, `path`, `branchName`, `parentBranch`, `parentBranchGuessed`, `isGitRepository`, `issueId`, `layoutConfig`, `isFavorite`, `isArchived`, `title`, `createdAt`, `lastAccessedAt`) | One row per git worktree Overdeck knows about. |
-| `project_targets` | `ProjectTargetRow` (`projectId`, `path`, `isPrimary`, `createdAt`, `lastUsedAt`) | Secondary target paths for a project (e.g. a mirror or secondary checkout) — exactly one `isPrimary` at a time. |
+| `project_targets` | `ProjectTargetRow` (`projectId`, `path`, `isPrimary`, `createdAt`, `lastUsedAt`) | Secondary target paths for a project (e.g. a mirror or secondary checkout) — at most one `isPrimary` at a time; `pan project remove-target` deletes a row (PAN-6697). |
 | `pinned_docs` | `PinnedDocRow` (`id`, `scope`, `scopeId`, `docPath`, `createdAt`) | Docs injected under the knowledge budget at prompt time, pinned at `project` or `workspace` scope. |
 
 ## Kinds and cardinalities
@@ -117,6 +117,16 @@ every workspace under that project; `scope='workspace'` pins are deleted when
 their workspace is (`deleteWorkspace()` cascades workspace-scoped pins and
 nulls `conversations.workspace_id` for that workspace, but never touches
 project-scoped pins for the same project).
+
+**Explorer access (PAN-6653).** A `--target-path` scratch workspace whose
+directory is outside the project's own folder is refused as a writable
+`workspace:` root (D-A4: the project's `workspaces/` dir, not the primary
+checkout, is the only writable scratch location) — and the same applies to a
+project's secondary target (`pan project add-target <key> --path <dir>`,
+backed by `project_targets`). Both still open, read-only, under a
+`target:<projectKey>:<encodeURIComponent(realPath)>` explorer root: `pan open`
+and the `/open` link resolve a path under either one to that root instead of
+answering `outside-projects`. See [Roots and path safety](DASHBOARD-ARCHITECTURE.md#roots-and-path-safety).
 
 ## Creating and managing a workspace from the dashboard (PAN-3330)
 
@@ -319,6 +329,15 @@ repository is on disk. The repair is `pan project finish-setup <key>` or
 `POST /api/projects/:key/finish-setup` — never a second clone, which would
 either duplicate the repository or hit the duplicate guard forever.
 
+**Linked worktrees (PAN-6652).** A project root may be a linked worktree, whose `.git` is a
+`gitdir:` file. `finishProjectSetup` reads the layout with `readGitDirs`
+(`src/lib/git/git-dir-fs.ts`, no child process). It installs no hooks there, because the
+worktree shares the main checkout's hooks dir and the `post-checkout` guard exits early in
+a linked worktree; installing would only change the main checkout. The result carries
+`sharedHooksDir`, which the CLI prints. core.hooksPath is not followed: Overdeck installs
+into `<gitDir>/hooks`, never into a directory a hook manager such as husky owns. The
+`workspaces/` exclude line goes into the common dir's `info/exclude`.
+
 ### Cleanup ownership
 
 A clone target is claimed with a non-recursive `mkdir`, and its identity is
@@ -349,9 +368,29 @@ of their own, so they use `resolveThenCreateProject`, which posts to the same tw
 routes: `POST /api/projects/resolve`, then `POST /api/projects`. There is still
 one create core.
 
+**No-CI warning (PAN-6689).** `finishProjectSetup` checks each GitHub repo of
+the project — the project root for a single-repo project, each eligible
+`workspace.repos[]` member for a polyrepo project — against the forge:
+`detectGitHubRepoCi` (`src/lib/projects/ci-presence.ts`) reads the repo's
+workflow list, falling back to the default branch's check runs and commit
+statuses, and `collectProjectCiWarnings` (`src/lib/projects/ci-warning.ts`)
+turns an `'absent'` result into a warning. A repo with no repo-defined active
+workflow under `.github/workflows` and no check run or status on its default
+branch produces: "Project \<name\> (\<owner/repo\>) has no CI: GitHub lists no
+workflow under .github/workflows and its default branch reports no checks.
+PRs in this project report no checks, so the merge gate will not merge them
+automatically until a CI workflow runs on pull requests." `pan project add`,
+`pan project clone` and `pan project finish-setup` print each warning as a
+yellow `⚠ <warning>` line, and the activity feed shows it once per project and
+repo (source `dashboard`, no frontend change). A polyrepo member declaring
+`ci: 'none'`, a non-GitHub repo, and a repo with no `origin` remote are
+skipped. A project registered before this change gets the same check when the
+operator runs `pan project finish-setup <key>` (or the dashboard repair),
+because that door runs `finishProjectSetup` too.
+
 ### Maintainers' tests
 
-`tests/unit/lib/projects/{repo-url,create-intent,create-perform,create-recovery,create-errors}.test.ts`,
+`tests/unit/lib/projects/{repo-url,create-intent,create-perform,create-recovery,create-errors,ci-presence,ci-warning}.test.ts`,
 `tests/unit/dashboard/routes/{project-create-jobs,project-create-routes}.test.ts`,
 `tests/unit/lib/projects/create-scan.test.ts`,
 `tests/unit/cli/project-commands.test.ts`, and the frontend page/hook suites
@@ -903,7 +942,8 @@ the repository cannot be read (`src/cli/commands/doctor-branch-protection.ts`).
 ## Commit attribution (PAN-5281)
 
 Every `git commit` an Overdeck session makes ends with one trailer naming the
-session:
+session, unless the commit's repository belongs to a project with
+`commit_trailers: false` ([below](#turning-trailers-off-for-a-project-pan-6715)):
 
 - an agent commit carries `Overdeck-Agent: <agent id>` (the value exported as
   `OVERDECK_AGENT_ID`, for example `agent-pan-5185`);
@@ -937,6 +977,42 @@ are not attributed either.
 `listAttributedCommits` in `src/lib/git/attributed-commits.ts` reads the
 trailers back: it lists a session's non-merge commits reachable from `HEAD`,
 newest first, with each commit's files, status and line counts.
+
+### Turning trailers off for a project (PAN-6715)
+
+Set `commit_trailers: false` on a project in `projects.yaml` to stop both
+trailers for every one of its repositories:
+
+```yaml
+projects:
+  work-api:
+    name: Work API
+    path: ~/work/api
+    commit_trailers: false
+```
+
+- **Per target repository, at commit time.** The decision is made by the
+  shim from the commit's *target* repository (resolved through `-C`, a linked
+  worktree, or a subdirectory), not from the conversation's project or
+  working directory, because a conversation can commit in any repository.
+- **Launch-time list, commit-time match.** `projects.yaml` is read once when
+  the launcher is generated: the launcher turns each opted-out path into its
+  canonical common git dir, and the shim compares the commit's target against
+  that baked list at commit time. A running session keeps the list it was
+  launched (or resumed) with — a change to `commit_trailers` takes effect for
+  sessions started or resumed after the change, not for one already running.
+- **Both trailers.** The opt-out covers `Overdeck-Agent` and
+  `Overdeck-Conversation`, since both write Overdeck metadata into the
+  project's history.
+- **Fails closed.** When `projects.yaml` cannot be read, every repository is
+  treated as opted out for that launch (`'all'`), so a broken config never
+  widens trailer coverage.
+- **Not covered:** a repository that is not registered as an Overdeck project
+  (register it to opt out); secondary target paths added with
+  `pan project add-target`; trailers already in existing commit history; and
+  the `Item:` trailer `pan task done` writes, or the `Co-Authored-By` lines a
+  harness adds — neither is an Overdeck-Conversation/Overdeck-Agent trailer,
+  and this setting does not touch them.
 
 ## Wrapper-repo git posture (polyrepo projects)
 
@@ -1159,12 +1235,14 @@ merge queue, stops nothing.
 
 **Open reclaim is a union.** `openStackReclaim` merges every `stack.reclaimed`
 entry after the newest `stack.restored`, with their distinct reasons (an entry
-without `reason` is a memory reclaim, `gate-starvation`). The restore door
+without `reason` is a memory reclaim, `gate-starvation`). A `stack.evicted`
+entry (PAN-6752) closes every earlier open reclaim the same way, because the
+eviction removed the reclaimed containers. The restore door
 starts the whole union. Which trigger restores which reason:
 
 | Trigger | Restores |
 | --- | --- |
-| `turn` (an agent of the issue starts a turn, PAN-5623 restore poll) | only an open reclaim that includes `gate-starvation`; then the whole union |
+| `turn` (a `work`, `strike`, `test` or `uat` agent of the issue is working or mid-turn, PAN-5623 restore poll; plan, review, worker, conversation and role-less panes never trigger it, PAN-5864) | only an open reclaim that includes `gate-starvation`; then the whole union |
 | `spawn` (any role except review) | any open reclaim |
 | `verification` (verification start, polyrepo post-rebase merge verification) | any open reclaim |
 | `operator` (`pan workspace up`) | any open reclaim, then every other exited wakeable container; `--ui` also creates missing ui-profile containers (PAN-6449) |
@@ -1178,8 +1256,49 @@ idle-stop config, so changing the config never strands a stopped container.
 
 **Pins.** `pan workspace pin <issue>` writes
 `<workspace>/.overdeck/stack-pin.json`; `pan workspace unpin <issue>` removes
-it. A pin holds the idle stop, the PAN-5623 memory reclaim and the old
-reaper. Pinning does not start a stopped stack.
+it. A pin holds the idle stop, the PAN-5623 memory reclaim, the old reaper
+and bridge-pool eviction (PAN-6752). Pinning does not start a stopped stack.
+
+### Freeing a network for a new stack (PAN-6752)
+
+Every workspace stack owns one bridge network (`<project>_devnet`). The idle
+stop and the reaper use `docker stop`, which keeps that network, and
+`overdeck-traefik` stays attached to it, so stopped stacks hold Docker's
+bridge pool until Docker refuses new networks with "all predefined address
+pools have been fully subnetted".
+
+When `rebuildWorkspaceStack` (`src/lib/workspace/rebuild-stack.ts`; the spawn
+gate, `pan workspace rebuild`, verification and self-heal all use it) gets that
+refusal from `docker compose up`, it records the refusal in
+`~/.overdeck/cache/docker-bridge-pool-refusal.json` and brings down one stopped
+workspace stack of another issue (`src/lib/workspace/bridge-pool-eviction.ts`),
+then runs `up` once more. A stack qualifies only when all of these hold:
+
+- it is a workspace stack of any project, named `<prefix>-feature-<issue>`;
+  swarm slot stacks (`-slot-<n>`) and UAT stacks never qualify;
+- it owns a bridge network and has containers, none of them running,
+  restarting or paused;
+- its issue resolves to an existing workspace whose own compose project it is,
+  and that workspace is not pinned;
+- no live agent pane belongs to the issue, and the issue is not merging.
+
+Any fact that cannot be read means no eviction. The longest idle stack goes
+first: the one whose newest container `State.FinishedAt` is oldest. Eviction
+takes that stack's lock (5 s timeout), re-checks its containers and agent
+panes, runs `docker compose -p <project> down --remove-orphans` without `-v`
+(named volumes and their data are kept), and removes its networks. At most one
+stack is brought down per rebuild, and `up` runs again only when its network
+was removed.
+
+The evicted issue's journal gets a `stack.evicted` entry and the activity feed
+shows `stack-evicted: <ISSUE>`. Its next agent start rebuilds the stack;
+`pan workspace up <issue>` prints when and why it was brought down and names
+`pan workspace rebuild <issue>`; `pan workspace up --ui`, the browser wake and
+the dashboard start-app action recreate it. `pan workspace pin <issue>`
+protects one stack, and `OVERDECK_DISABLE_STACK_EVICTION=1` turns eviction off
+on the host. First-time workspace creation never evicts: when its `up` is
+refused, the issue's first work spawn rebuilds the stack, and that rebuild
+evicts.
 
 **`pan workspace up <issue>`** runs `wakeWorkspaceStack`
 (`src/lib/workspace/stack-restore.ts`): the restore door, then every exited
