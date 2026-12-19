@@ -6,6 +6,7 @@ export type RepoCiPresence = 'present' | 'absent' | 'unknown';
 export type CiPresenceGhApi = (path: string) => Promise<unknown>;
 
 const GH_TIMEOUT_MS = 10_000;
+const WORKFLOWS_PER_PAGE = 100;
 
 export const ciPresenceGhApi: CiPresenceGhApi = async (path) => {
   const { stdout } = await runGh(
@@ -45,16 +46,22 @@ export async function detectGitHubRepoCi(
   slug: string,
   ghApi: CiPresenceGhApi = ciPresenceGhApi,
 ): Promise<RepoCiPresence> {
-  let workflows: WorkflowsResponse;
   try {
-    workflows = await ghApi(`repos/${slug}/actions/workflows?per_page=100`) as WorkflowsResponse;
+    // PAN-6757: every page counts; an active workflow may follow 100 disabled ones.
+    for (let page = 1; ; page += 1) {
+      const response = await ghApi(
+        `repos/${slug}/actions/workflows?per_page=${WORKFLOWS_PER_PAGE}&page=${page}`,
+      ) as WorkflowsResponse;
+      const workflows = response.workflows ?? [];
+      const hasActive = workflows.some(
+        (workflow) => workflow.path?.startsWith('.github/workflows/') && workflow.state === 'active',
+      );
+      if (hasActive) return 'present';
+      if (workflows.length < WORKFLOWS_PER_PAGE) break;
+    }
   } catch {
     return 'unknown';
   }
-  const repoDefinedActive = (workflows.workflows ?? []).filter(
-    (workflow) => workflow.path?.startsWith('.github/workflows/') && workflow.state === 'active',
-  );
-  if (repoDefinedActive.length > 0) return 'present';
 
   const checkRuns = await countOrUnknown(ghApi, `repos/${slug}/commits/HEAD/check-runs?per_page=1`);
   if (checkRuns === 'unknown') return 'unknown';
