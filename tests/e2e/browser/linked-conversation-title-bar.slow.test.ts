@@ -7,7 +7,7 @@
  * test-results/linked-title-bar/<theme>-<mode>-<n>-<state>.png for review
  * against .tmp/pan-4646-mockup/shots/.
  *
- * Run: npm run build && npm run test:e2e -- linked-conversation-title-bar
+ * Run: VITEST_INCLUDE_SLOW=1 npx vitest run --configLoader runner tests/e2e/browser/linked-conversation-title-bar.slow.test.ts
  */
 import { mkdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -17,7 +17,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { chromium, type Browser, type Page } from 'playwright';
 
-import { createViteCacheDir, harnessTailwindConfig, pdfjsAssetsAlias, removeViteCacheDir } from './fixtures/vite-harness.js';
+import { createViteCacheDir, harnessTailwindConfig, pdfjsAssetsAlias, removeViteCacheDir } from '../fixtures/vite-harness.js';
 
 type ViteDevServer = {
   listen: () => Promise<void> | void;
