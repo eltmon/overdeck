@@ -798,6 +798,38 @@ describe('App REST quota metering (PAN-4264)', () => {
     expect(fetchMock.mock.calls.every(([url]) => String(url).includes('/access_tokens'))).toBe(true);
   });
 
+  it('records the merge PUT as merge even inside a read-model poller context, so a pause never skips it (PAN-6698)', async () => {
+    const { withGitHubCaller } = await import('../../../src/lib/github-quota/caller-context.js');
+    fetchMock
+      .mockResolvedValueOnce(tokenResponse())
+      .mockResolvedValueOnce(new Response(JSON.stringify({ merged: true }), { status: 200 }));
+
+    // `close-out` is a non-essential caller; only non-essential callers are skipped during a pause.
+    await expect(withGitHubCaller('close-out', () => mergePullRequestWithApp('eltmon', 'overdeck', 7, 'squash', 'abc123')))
+      .resolves.toEqual({ merged: true, message: undefined });
+
+    const merge = (await readLedgerLines()).find((l) => l.op === 'PUT repos/:o/:r/pulls/:n/merge');
+    expect(merge).toMatchObject({ caller: 'merge', pool: 'app', family: 'core', status: 200, outcome: 'ok' });
+  });
+
+  it('records a refused merge PUT and keeps the merge error the merge loop reads (PAN-6698)', async () => {
+    fetchMock
+      .mockResolvedValueOnce(tokenResponse())
+      .mockResolvedValueOnce(new Response('{"message":"You have exceeded a secondary rate limit."}', {
+        status: 403, headers: { 'retry-after': '30' },
+      }));
+
+    await expect(mergePullRequestWithApp('eltmon', 'overdeck', 7))
+      .rejects.toThrow('GitHub merge failed: 403 {"message":"You have exceeded a secondary rate limit."}');
+
+    const { readFile } = await import('fs/promises');
+    const { getGitHubQuotaDir } = await import('../../../src/lib/github-quota/ledger.js');
+    const pauseFile = JSON.parse(await readFile(`${getGitHubQuotaDir()}/pause.json`, 'utf8'));
+    expect(pauseFile.pauses['app:rest:core']).toMatchObject({ pool: 'app', bucket: 'rest', family: 'core', kind: 'secondary', caller: 'merge' });
+    const refused = (await readLedgerLines()).find((l) => l.outcome === 'secondary_limited');
+    expect(refused).toMatchObject({ caller: 'merge', op: 'PUT repos/:o/:r/pulls/:n/merge', status: 403, retryAfterSec: 30 });
+  });
+
   it('records the caller that named itself instead of the door default (PAN-6698)', async () => {
     const { withGitHubCaller } = await import('../../../src/lib/github-quota/caller-context.js');
     fetchMock

@@ -3359,8 +3359,9 @@ pools, and a family pause never stops the bucket's other families.
 during a pause: `pipeline-membership`, `pr-cache`, `pr-sync`, `ci-repair`,
 `issue-poller`, `close-out` (the deacon's closed-issue reaper, started
 every 60-second patrol tick), `github-state` (board-only reads) and `ui`
-(reads and writes a dashboard user asked for; the action fails at once with
-the pause end time).
+(reads a dashboard user asked for; the read fails at once with the pause end
+time). A write is never paused: it names an essential caller with
+`withGitHubCaller` or `opts.caller`, which no enclosing context overrides.
 Every other caller is essential and is never paused: `merge`, `review`,
 `ci-feedback`, `lifecycle`, `pr-facts`, `cli`, `mirror`, `plan-usage`,
 `tracker-client`, `pr-adoption`, `quota-sampler`, `agent`, and the unlabelled

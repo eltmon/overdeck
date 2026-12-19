@@ -24,7 +24,7 @@ import { GitHubApiError, ConfigError, FsError } from './errors.js';
 import { ensureBotCredentialFile, resolveWorkspaceRemote } from './github-credentials.js';
 import { withConcurrencyLimit } from './concurrency.js';
 import { isAdvisoryCheckName } from './advisory-checks.js';
-import { withDefaultGitHubCaller } from './github-quota/caller-context.js';
+import { withDefaultGitHubCaller, withGitHubCaller } from './github-quota/caller-context.js';
 import { appAuthFetch, appRestFetch, beginAppRestCall, finishAppRestCall } from './github-quota/rest-meter.js';
 import { runGh } from './github-quota/run-gh.js';
 import {
@@ -584,7 +584,7 @@ export async function createIssueWithApp(
   repo: string,
   input: { title: string; body: string; assignees?: readonly string[] },
 ): Promise<{ number: number; url: string }> {
-  const issue = await withDefaultGitHubCaller('review', () => githubApi<{ number: number; html_url: string }>(`/repos/${owner}/${repo}/issues`, {
+  const issue = await withGitHubCaller('review', () => githubApi<{ number: number; html_url: string }>(`/repos/${owner}/${repo}/issues`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -607,7 +607,7 @@ export async function mergePullRequestWithApp(
   const token = await installationTokenForApiPath(`/repos/${owner}/${repo}/pulls`);
   const path = `/repos/${owner}/${repo}/pulls/${number}/merge`;
   return withGitHubTimeout(`PUT ${path}`, async (signal) => {
-    const response = await withDefaultGitHubCaller('merge', () => appRestFetch(
+    const response = await withGitHubCaller('merge', () => appRestFetch(
       path,
       {
         method: 'PUT',
@@ -787,7 +787,7 @@ export async function reportCommitStatus(
 
   const path = `/repos/${owner}/${repo}/statuses/${sha}`;
   await withGitHubTimeout(`POST ${path}`, async (signal) => {
-    const response = await withDefaultGitHubCaller('review', () => appRestFetch(
+    const response = await withGitHubCaller('review', () => appRestFetch(
       path,
       {
         method: 'POST',

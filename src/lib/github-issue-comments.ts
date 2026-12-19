@@ -11,7 +11,7 @@
 import { generateAppJwt, loadGitHubAppConfig, withGitHubTimeout } from './github-app-auth.js';
 import type { GitHubQuotaCaller } from '@overdeck/contracts';
 import { githubApi, githubApiAllPages } from './github-app.js';
-import { withDefaultGitHubCaller } from './github-quota/caller-context.js';
+import { withGitHubCaller } from './github-quota/caller-context.js';
 import { appAuthFetch } from './github-quota/rest-meter.js';
 
 /** `transient`: try again later. `not_found`: the object is gone or hidden. `refused`: trying again does not help. */
@@ -36,11 +36,12 @@ function errorFor(operation: string, status: number | null): GitHubIssueApiError
 /**
  * Runs one App REST call. `githubApi` throws `GitHub API <method> <path> failed: <status> <text>`;
  * a network error, a timeout, a rate limit and a quota pause carry no status, so they are transient.
- * The call is recorded as `caller` unless the code that asked already named one (PAN-6698).
+ * The call is recorded as `caller` (PAN-6698). These callers are essential, so a comment write
+ * is never skipped during a quota pause, whatever context it runs in.
  */
 async function call<T>(operation: string, caller: GitHubQuotaCaller, run: () => Promise<T>): Promise<T> {
   try {
-    return await withDefaultGitHubCaller(caller, run);
+    return await withGitHubCaller(caller, run);
   } catch (error) {
     const match = / failed: (\d{3}) /.exec(error instanceof Error ? error.message : '');
     throw errorFor(operation, match ? Number(match[1]) : null);

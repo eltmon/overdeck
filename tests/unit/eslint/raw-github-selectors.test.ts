@@ -11,9 +11,11 @@ const repoRoot = resolve(__dirname, '../../..');
 describe('RAW_GITHUB_SELECTORS (PAN-6698)', () => {
   let eslint: ESLint;
 
-  beforeAll(() => {
+  // Loading ESLint, the parser and the config takes seconds on a cold CI worker; pay for it here, not in the first case.
+  beforeAll(async () => {
     eslint = new ESLint({ cwd: repoRoot });
-  });
+    await eslint.lintText('export {};\n', { filePath: resolve(repoRoot, 'src/lib/example.ts') });
+  }, 60_000);
 
   /** The PAN-6698 messages ESLint reports for `code` as if it were the file at `filePath`. */
   async function rawGitHubMessages(code: string, filePath = 'src/lib/example.ts'): Promise<string[]> {

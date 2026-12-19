@@ -18,7 +18,7 @@ import { EditWorkspaceError } from './edit-workspace-errors.js';
 
 export type GhRunner = (args: string[], opts: { cwd?: string; timeout?: number }) => Promise<{ stdout: string }>;
 
-export const defaultGh: GhRunner = (args, opts) => runGh(args, { caller: 'ui', ...opts });
+export const defaultGh: GhRunner = (args, opts) => runGh(args, { caller: 'lifecycle', ...opts });
 
 export type Sleep = (ms: number) => Promise<void>;
 

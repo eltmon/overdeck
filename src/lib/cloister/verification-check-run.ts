@@ -17,7 +17,7 @@
  */
 import { isGitHubAppConfigured } from '../github-app.js';
 import { getRepoInstallationToken } from '../github-app-installations.js';
-import { withDefaultGitHubCaller } from '../github-quota/caller-context.js';
+import { withGitHubCaller } from '../github-quota/caller-context.js';
 import { appRestFetch } from '../github-quota/rest-meter.js';
 
 export type CheckRunConclusion = 'success' | 'failure' | 'neutral' | 'skipped';
@@ -65,7 +65,8 @@ export async function postVerificationCheckRun(
   try {
     const token = await (deps.getToken ?? defaultGetToken)(input.owner, input.repo);
     if (!token) return false;
-    const response = await withDefaultGitHubCaller('review', () => appRestFetch(
+    // A write is never paused: it names its caller even inside a read-model poller's context.
+    const response = await withGitHubCaller('review', () => appRestFetch(
       `/repos/${input.owner}/${input.repo}/check-runs`,
       {
         method: 'POST',

@@ -8,7 +8,9 @@
  * PAN-6698: a door function that serves one subsystem names a default with
  * `withDefaultGitHubCaller`, which applies only when no enclosing context
  * named a caller. So a read-model poller that calls the door inside its own
- * `withGitHubCaller` keeps its name, and its pause gating.
+ * `withGitHubCaller` keeps its name, and its pause gating. A write (merge,
+ * commit status, check run) uses `withGitHubCaller` itself, so no enclosing
+ * poller context can make it skippable.
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks';
