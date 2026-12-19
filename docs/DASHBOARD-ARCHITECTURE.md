@@ -797,6 +797,11 @@ door that does not exist; a real record read door would be a separate change.
     instead of one pair per turn, and caches its result for 30 seconds keyed by the
     transcript's size and mtime (repo `HEAD` is not part of the key, since `git diff
     <base> -- <paths>` compares against the working tree either way).
+  - The diffs and changes routes' `:name` accepts the conversation's name, its numeric
+    row id, or its session id `conv-<name>` (the value of `$OVERDECK_CONVERSATION`): an
+    exact name match wins, and only then does a `conv-<name>` id resolve by the name
+    without `conv-` — the same two spellings the isolated-agent fence authorizes
+    (PAN-6704).
   - `/diffs/vs-main` (conversations and agents) diffs the repository three-dot
     (`<base>...HEAD`, committed changes only) against the project's configured default
     branch (`workspace.repos[].default_branch`, then `workspace.default_branch`, then
@@ -1530,7 +1535,12 @@ The helpers live in `src/lib/diffs/diff-output.ts` (`DiffOptions`,
 `diffHead` and `diffMode` (plus the usual `diffFilePath`). `DiffPanel` shows the
 "Compare…" chip only when it gets a `repoPath` prop: `ConversationPanel` passes
 the conversation cwd, and the `/popout/diff` route passes its `repo` param. The
-panel's pop-out button carries `repo` and the compare keys.
+panel's pop-out button carries `repo` and the compare keys. `/popout/diff`
+renders compare mode at once, without waiting for or requiring `prefix`, and
+shows a one-line "Turn list unavailable" notice when the summaries source
+failed or is missing; outside compare mode a 4xx from `prefix` shows the
+server's `error` text and stops the 5 s poll, while a 5xx or network error
+keeps polling (PAN-6704).
 
 ## Supervisor deployment (PAN-5729)
 

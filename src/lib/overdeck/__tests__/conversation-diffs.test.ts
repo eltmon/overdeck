@@ -42,7 +42,7 @@ vi.mock('../conversations.js', () => ({
 
 vi.mock('node:fs', () => ({ existsSync: vi.fn(() => true) }));
 
-import { __resetRepoRootCacheForTests, getConversationDiffs } from '../conversation-diffs.js';
+import { __resetRepoRootCacheForTests, getConversationDiffs, lookupConversation } from '../conversation-diffs.js';
 import type { LegacyConversation } from '../conversations.js';
 
 type ExecCallback = (error: Error | null, result: { stdout: string; stderr: string }) => void;
@@ -255,5 +255,50 @@ describe('getConversationDiffs result cache (PAN-4312)', () => {
 
     expect(counts.numstat).toBe(2);
     expect(second.body).not.toEqual(first.body);
+  });
+});
+
+describe('lookupConversation (PAN-6704)', () => {
+  beforeEach(() => {
+    conversationMocks.getConversationByName.mockReset();
+    conversationMocks.getConversationById.mockReset();
+  });
+
+  it('returns the exact-name match with one getConversationByName call', () => {
+    const conv = { id: 1, name: 'flywheel' } as unknown as LegacyConversation;
+    conversationMocks.getConversationByName.mockReturnValue(conv);
+
+    expect(lookupConversation('flywheel')).toBe(conv);
+    expect(conversationMocks.getConversationByName).toHaveBeenCalledTimes(1);
+    expect(conversationMocks.getConversationByName).toHaveBeenCalledWith('flywheel');
+    expect(conversationMocks.getConversationById).not.toHaveBeenCalled();
+  });
+
+  it('resolves a numeric row id', () => {
+    conversationMocks.getConversationByName.mockReturnValue(null);
+    const conv = { id: 42, name: 'flywheel' } as unknown as LegacyConversation;
+    conversationMocks.getConversationById.mockReturnValue(conv);
+
+    expect(lookupConversation('42')).toBe(conv);
+    expect(conversationMocks.getConversationById).toHaveBeenCalledWith(42);
+  });
+
+  it('falls back to the name with the conv- session prefix stripped', () => {
+    const conv = { id: 2, name: 'abc' } as unknown as LegacyConversation;
+    conversationMocks.getConversationByName.mockImplementation((name: string) =>
+      name === 'abc' ? conv : null,
+    );
+
+    expect(lookupConversation('conv-abc')).toBe(conv);
+    expect(conversationMocks.getConversationByName).toHaveBeenNthCalledWith(1, 'conv-abc');
+    expect(conversationMocks.getConversationByName).toHaveBeenNthCalledWith(2, 'abc');
+    expect(conversationMocks.getConversationByName).toHaveBeenCalledTimes(2);
+  });
+
+  it('returns null when nothing matches', () => {
+    conversationMocks.getConversationByName.mockReturnValue(null);
+    conversationMocks.getConversationById.mockReturnValue(null);
+
+    expect(lookupConversation('conv-does-not-exist')).toBeNull();
   });
 });
