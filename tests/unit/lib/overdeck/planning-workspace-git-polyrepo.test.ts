@@ -109,6 +109,41 @@ describe('commitCompletePlanningWorkspaceGit: polyrepo wrapper .gitignore repair
     expect(existsSync(join(root, 'outside-target'))).toBe(false);
   });
 
+  it('no .git, no .gitignore and no polyrepo members: leaves the root a plain directory', async () => {
+    const { commitCompletePlanningWorkspaceGit } = await import('../../../../src/lib/overdeck/planning-workspace-git.js');
+    const wrapper = join(root, 'workspaces', 'feature-pan-6135');
+    mkdirSync(join(wrapper, 'fe'), { recursive: true });
+    writeFileSync(join(wrapper, 'fe', 'fe.txt'), 'content\n');
+
+    await expect(
+      commitCompletePlanningWorkspaceGit(wrapper, 'PAN-6135', null, undefined, undefined, {
+        gitFor: async () => ({ run: true }),
+        repoDirs: [],
+      }),
+    ).resolves.not.toThrow();
+
+    expect(existsSync(join(wrapper, '.git'))).toBe(false);
+  });
+
+  it('a dangling .gitignore symlink and no .git: no repository is created', async () => {
+    const { commitCompletePlanningWorkspaceGit } = await import('../../../../src/lib/overdeck/planning-workspace-git.js');
+    const wrapper = join(root, 'workspaces', 'feature-pan-6135');
+    const fe = join(wrapper, 'fe');
+    const api = join(wrapper, 'api');
+    mkdirSync(wrapper, { recursive: true });
+    initMember(fe, 'fe.txt');
+    initMember(api, 'api.txt');
+    symlinkSync(join(root, 'outside-target'), join(wrapper, '.gitignore'));
+
+    await commitCompletePlanningWorkspaceGit(wrapper, 'PAN-6135', null, undefined, undefined, {
+      gitFor: async () => ({ run: true }),
+      repoDirs: [fe, api],
+      polyrepoMembers: [{ name: 'fe' }, { name: 'api' }],
+    });
+
+    expect(existsSync(join(wrapper, '.git'))).toBe(false);
+  });
+
   it("resolvePlanningWorkspaceGit reports a polyrepo project's members", async () => {
     vi.resetModules();
     vi.doMock('../../../../src/lib/projects.js', async (importOriginal) => ({

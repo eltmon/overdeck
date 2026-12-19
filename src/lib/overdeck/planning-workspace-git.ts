@@ -119,22 +119,28 @@ export async function commitCompletePlanningWorkspaceGit(
     ensurePolyrepoWorkspaceGitignore(gitRoot, git.polyrepoMembers);
   }
 
-  const isGitRepo = existsSync(join(gitRoot, '.git'));
-  if (!isGitRepo) {
-    await execImpl('git', ['init'], inRoot);
-  }
-
-  for (const args of completePlanningWorkspaceGitAddCommands(gitRoot)) {
-    await execImpl('git', args, inRoot);
-  }
-
   const subject = `chore(plan): complete planning for ${issueId}`;
   const finalized = await planFinalizedTarget(gitRoot, issueId, specPath, execImpl, git.repoDirs);
-  try {
-    await execImpl('git', ['diff', '--cached', '--quiet'], inRoot);
-  } catch {
-    const trailerArgs = finalized?.inGitRoot ? ['-m', finalized.trailer] : [];
-    await execImpl('git', ['commit', '-m', subject, ...trailerArgs, '--no-verify'], inRoot);
+  const isGitRepo = existsSync(join(gitRoot, '.git'));
+  // PAN-6135: a git init with no .gitignore leaves a repository with zero commits and every member
+  // untracked, and the work-agent start is refused as dirty. Leave such a root a plain directory.
+  if (!isGitRepo && !isRegularFile(join(gitRoot, '.gitignore'))) {
+    console.warn(`[complete-planning] ${gitRoot} has no .git and no regular .gitignore; skipped the workspace planning commit for ${issueId} (its .pan/, if any, stays uncommitted) rather than create a repository that would show every member untracked`);
+  } else {
+    if (!isGitRepo) {
+      await execImpl('git', ['init'], inRoot);
+    }
+
+    for (const args of completePlanningWorkspaceGitAddCommands(gitRoot)) {
+      await execImpl('git', args, inRoot);
+    }
+
+    try {
+      await execImpl('git', ['diff', '--cached', '--quiet'], inRoot);
+    } catch {
+      const trailerArgs = finalized?.inGitRoot ? ['-m', finalized.trailer] : [];
+      await execImpl('git', ['commit', '-m', subject, ...trailerArgs, '--no-verify'], inRoot);
+    }
   }
   if (finalized && !finalized.inGitRoot) {
     try {
@@ -157,6 +163,15 @@ function hasEntry(path: string): boolean {
   try {
     lstatSync(path);
     return true;
+  } catch {
+    return false;
+  }
+}
+
+/** PAN-6135: true only when `path` is a regular file; a symlink (dangling or not) is never one. */
+function isRegularFile(path: string): boolean {
+  try {
+    return lstatSync(path).isFile();
   } catch {
     return false;
   }
