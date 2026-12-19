@@ -1,0 +1,16 @@
+{
+  "version": "1",
+  "issueId": "PAN-6723",
+  "created": "2026-12-19T04:15:12.622Z",
+  "updated": "2026-12-19T04:15:12.622Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "desktop-link-contract": {
+      "status": "blocked"
+    }
+  }
+}
