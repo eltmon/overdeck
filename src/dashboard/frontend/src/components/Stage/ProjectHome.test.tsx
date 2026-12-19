@@ -7,6 +7,7 @@ import type { ProjectFeature } from '../CommandDeck/ProjectTree/ProjectNode'
 import type { AgentsWorking } from '../../lib/selectors/agentsWorking'
 import type { NeedsYouItem } from '../../lib/selectors/needsYou'
 import { useDashboardStore } from '../../lib/store'
+import { usePanesStore } from '../../lib/panesStore'
 
 const mocks = vi.hoisted(() => ({
   openMainCheckout: vi.fn<(projectKey: string) => Promise<void>>(),
@@ -300,6 +301,18 @@ describe('ProjectHome', () => {
     expect(screen.queryByRole('region', { name: 'Recent changes on main' })).toBeNull()
     expect(screen.queryByTestId('home-meta-line')).toBeNull()
     expect(screen.queryByRole('button', { name: /^Rename/ })).toBeNull()
+  })
+
+  it('shows the Timelapse card for a project key and opens its timelapse tab (PAN-6669)', () => {
+    render(<ProjectHome projectName="Overdeck" projectKey="overdeck" features={[]} onSelectFeature={vi.fn()} api={api({ deckKey: 'Overdeck' })} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open timelapse' }))
+    const pane = (usePanesStore.getState().panesByWorkspace.Overdeck ?? []).find((p) => p.paneType === 'timelapse')
+    expect(pane).toMatchObject({ timelapseKind: 'project', timelapseId: 'overdeck', timelapseRootId: 'project:overdeck' })
+  })
+
+  it('renders no Timelapse card without a project key', () => {
+    render(<ProjectHome projectName="Overdeck" features={[]} onSelectFeature={vi.fn()} api={api()} />)
+    expect(screen.queryByRole('region', { name: 'Timelapse' })).toBeNull()
   })
 
   it('shows facts and recent changes but no Pipeline for a registered project with no issues', () => {
