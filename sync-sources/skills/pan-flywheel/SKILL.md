@@ -191,8 +191,12 @@ parked on purpose.
 If nothing is pickable — every remaining item is blocked, parked, or the
 book/backlog is empty — do not invent work. If anything is still in flight,
 keep ticking and draining it (`phase=watch`). Only when nothing is pickable
-**and** nothing is in flight, say so plainly in the tick marker (`phase=idle
-needs-you=pipeline idle — nothing pickable`) and stop the loop.
+**and** nothing is in flight, stop the loop the way "Stop conditions" says:
+write, commit and push the report, then print the tick marker with
+`phase=stopping needs-you=pipeline idle — nothing pickable` and schedule no
+next tick. Do not end an idle stop with `phase=idle`: the Deacon's Flywheel
+watchdog treats only `phase=stopping` as a stopped loop, and it re-sends
+`/pan-flywheel` every 20 minutes after any other stale tick.
 
 ## Phase 3 — Launch
 

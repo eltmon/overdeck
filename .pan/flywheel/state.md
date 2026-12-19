@@ -86,9 +86,11 @@ learnings worth keeping. Append only. No pipeline status, run ids, or counters.
 ### Go idle when the pipeline is clear; stuck is not clear (2026-10-04, PAN-4530)
 
 - With auto-pickup off, when nothing is pickable and the pipeline is clear,
-  write and push `.pan/flywheel/report.md`, print `phase=idle needs-you=pipeline
-  clear — ready for operator close-out`, stop scheduling ticks, and keep the
-  conversation open. Only the operator ends the run.
+  write and push `.pan/flywheel/report.md`, print `phase=stopping
+  needs-you=pipeline clear — ready for operator close-out`, stop scheduling
+  ticks, and keep the conversation open. Only the operator ends the run. Use
+  `phase=stopping`, not `phase=idle`: the watchdog re-sends `/pan-flywheel`
+  after any other stale tick (PAN-6346).
 - Clear = every drained issue merged, deployed (`/api/health` `buildCommit`
   contains it) and closed out or waiting only on automatic verify-on-main.
   Not in flight: `needs-handoff` / operator-decision items, parked or vetoed
