@@ -38,7 +38,8 @@
  *      archives; agent conversations are skipped.
  *   7. Watches (PAN-4943): every watched PR's snapshot comes from this pass's
  *      listing or fallback rows, else one `gh pr view` under the same backoff;
- *      the notifier compares it with the watch's own baseline.
+ *      the notifier compares it with the watch's own baseline. `green` is
+ *      confirmed with the head's workflow runs first (PAN-6339).
  *
  * Boot +30 s, then every 60 s. Timers are unref()'d; a sweep never overlaps the
  * previous one. GitHub only; GitLab projects and MR links are skipped.
@@ -75,6 +76,7 @@ import { getRepoTargetBranch } from '../../../lib/project-repos.js';
 import { findProjectByPath, type ProjectConfig } from '../../../lib/projects.js';
 import { activeGitHubPause } from '../../../lib/github-quota/pause-gate.js';
 import { runGh } from '../../../lib/github-quota/run-gh.js';
+import { confirmChecks, type ConfirmChecks } from './pr-checks-confirm.js';
 import { listWatchedPullRequestKeys, notifyPullRequestWatches } from './pull-request-watch-notifier.js';
 
 export const PR_SYNC_BOOT_DELAY_MS = 30_000;
@@ -164,6 +166,8 @@ interface SweepContext {
   readonly openBefore: ReadonlyMap<string, ReadonlySet<string>>;
   /** PAN-4943: PR key → snapshot read this pass, reused by the watch pass so a covered key costs no extra read. */
   readonly snapshots: Map<string, PullRequestSnapshot>;
+  /** PR key → the row behind its `snapshots` entry, which the watch pass confirms `green` with. */
+  readonly rows: Map<string, GhPrRow>;
   /**
    * PAN-5042: keys whose `ctx.snapshots` entry came from a row with no
    * `statusCheckRollup` (the closed listing, or a carried-forward checks
@@ -207,6 +211,7 @@ function applySnapshot(link: PullRequestLink, row: GhPrRow, ctx: SweepContext): 
   lastReadAt.set(keyString(link), ctx.now);
   const snapshot = snapshotFromGhRow(row, ctx.syncedAt, link.snapshot);
   ctx.snapshots.set(keyString(link), snapshot);
+  ctx.rows.set(keyString(link), row);
   if (row.statusCheckRollup === undefined) ctx.unobserved.add(keyString(link));
   const changed = setPullRequestLinkSnapshot(link, snapshot);
   // Only an observed open → merged/closed transition counts (a first read of an
@@ -302,6 +307,7 @@ async function syncProject(
     const entry = { key, row };
     byKey.set(keyString(key), entry);
     ctx.snapshots.set(keyString(key), snapshotFromGhRow(row, ctx.syncedAt));
+    ctx.rows.set(keyString(key), row);
     if (row.statusCheckRollup === undefined) ctx.unobserved.add(keyString(key));
     if (row.headRefName) {
       const list = byHead.get(row.headRefName) ?? [];
@@ -413,6 +419,7 @@ export async function readGithubPullRequest(key: PullRequestKey): Promise<GhPrRo
 export interface WatchPassDeps {
   listKeys: () => Promise<ReadonlyArray<PullRequestKey & { url: string }>>;
   notify: (snapshots: ReadonlyMap<string, PullRequestSnapshot>) => Promise<unknown>;
+  confirmChecks?: ConfirmChecks;
 }
 
 const defaultWatchPassDeps: WatchPassDeps = {
@@ -448,20 +455,28 @@ async function runWatchPass(
     repoFailures.delete(repo);
     lastReadAt.set(id, ctx.now);
     ctx.snapshots.set(id, snapshotFromGhRow(row, ctx.syncedAt));
+    ctx.rows.set(id, row);
+  }
+  for (const key of keys) {
+    const id = keyString(key);
+    const snapshot = ctx.snapshots.get(id);
+    const row = ctx.rows.get(id);
+    if (snapshot && row) ctx.snapshots.set(id, await (watches.confirmChecks ?? confirmChecks)(key, row, snapshot));
   }
   await watches.notify(ctx.snapshots);
 }
 
-/** WI-6 uses this for a new watch's creation baseline. One read; writes no link. */
+/** WI-6 uses this for a new watch's creation baseline, with `green` confirmed (PAN-6339). Writes no link. */
 export async function readPullRequestSnapshotNow(
   key: PullRequestKey,
   readPullRequest: (key: PullRequestKey) => Promise<GhPrRow | null> = readGithubPullRequest,
   now: number = Date.now(),
+  confirm: ConfirmChecks = confirmChecks,
 ): Promise<PullRequestSnapshot | null> {
   const row = await readPullRequest(key);
   if (!row) return null;
   lastReadAt.set(keyString(key), now);
-  return snapshotFromGhRow(row, new Date(now).toISOString());
+  return confirm(key, row, snapshotFromGhRow(row, new Date(now).toISOString()));
 }
 
 /**
@@ -512,6 +527,7 @@ export async function runPullRequestSyncOnce(
     now, syncedAt: new Date(now).toISOString(), changedNames: new Set(), handled: new Set(), prFinished: new Set(),
     openBefore: openLinksByKey(listPullRequestLinksForConversations(conversations.map((conversation) => conversation.name))),
     snapshots: new Map(),
+    rows: new Map(),
     unobserved: new Set(),
   };
   const groups = new Map<string, { project: ProjectConfig; conversations: PullRequestSyncConversation[] }>();

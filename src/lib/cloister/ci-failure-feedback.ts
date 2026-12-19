@@ -34,6 +34,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { getAgentState, messageAgent } from '../agents.js';
+import { COUNTED_CHECK_CONCLUSIONS, failsOnlyOnUncountedChildren } from '../ci/checks-rule.js';
 import { findProjectByPath, resolveProjectFromIssueSync } from '../projects.js';
 import { writeFeedbackFile } from './feedback-writer.js';
 import { appendPipelineEntry } from './pipeline-journal.js';
@@ -161,29 +162,9 @@ function isFeatureHead(headRef: string | undefined): boolean {
   return (headRef ?? '').toLowerCase().startsWith('feature/');
 }
 
-/**
- * Review of #3993: conclusions that are a verdict on the code. CANCELLED,
- * TIMED_OUT, STARTUP_FAILURE, STALE and ACTION_REQUIRED say the runner or the
- * workflow did not finish, not that a test failed; they never use an attempt.
- */
-const COUNTED_TEST_CONCLUSIONS = new Set(['FAILURE', 'ERROR']);
-
-/**
- * PAN-6178: an aggregate test check (`test`, which needs `test-shard (N/4)`
- * and `test-e2e`) concludes FAILURE when the jobs it needs were cancelled, as
- * a cancelled or re-run workflow run does. That failure is no verdict on the
- * code when every same-prefix test check that failed with it (`test-…`,
- * `test (…)`, `test / …`) ended without one.
- */
-function failsOnlyOnUncountedChildren(check: FailedCheck, failures: readonly FailedCheck[]): boolean {
-  const prefixes = [`${check.name}-`, `${check.name} (`, `${check.name} / `];
-  const children = failures.filter((other) => other !== check && prefixes.some((prefix) => other.name.startsWith(prefix)));
-  return children.length > 0 && children.every((child) => !COUNTED_TEST_CONCLUSIONS.has(child.conclusion.toUpperCase()));
-}
-
 /** The failing test checks that are a verdict on the code (review of #3993, PAN-6178). */
 function countedTestFailures(failures: readonly FailedCheck[]): FailedCheck[] {
-  return failures.filter((check) => COUNTED_TEST_CONCLUSIONS.has(check.conclusion.toUpperCase())
+  return failures.filter((check) => COUNTED_CHECK_CONCLUSIONS.has(check.conclusion.toUpperCase())
     && !failsOnlyOnUncountedChildren(check, failures));
 }
 

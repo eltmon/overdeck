@@ -76,6 +76,7 @@ import type {
 import { isPaneStateLive } from '@overdeck/contracts';
 
 import { hasEpicLabel } from '../backlog/pickup.js';
+import { checksState, type CheckRow, type HeadRuns } from '../ci/checks-rule.js';
 import { isUnsupported } from '../terminal-backends/types.js';
 import type { BackendAgentSnapshot, TerminalBackend } from '../terminal-backends/types.js';
 import { getProjectPanPaths } from '../pan-dir/paths.js';
@@ -373,20 +374,13 @@ export function toReviewState(reviewDecision: string | null | undefined, reviewR
   }
 }
 
-/** `statusCheckRollup` rows → the aggregate check state. */
-export function toChecksState(
-  rollup: ReadonlyArray<{ status?: string; conclusion?: string | null; state?: string }> | undefined,
-): PrChecksState {
-  const rows = rollup ?? [];
-  if (rows.length === 0) return 'pending';
-  if (rows.some((row) => row.conclusion && !['SUCCESS', 'NEUTRAL', 'SKIPPED'].includes(row.conclusion.toUpperCase()))) {
-    return 'red';
-  }
-  // PAN-4589: a commit status (StatusContext) reports `state`, not status/conclusion.
-  if (rows.some((row) => ['FAILURE', 'ERROR'].includes((row.state ?? '').toUpperCase()))) return 'red';
-  if (rows.some((row) => row.status && row.status.toUpperCase() !== 'COMPLETED')) return 'pending';
-  if (rows.some((row) => ['PENDING', 'EXPECTED'].includes((row.state ?? '').toUpperCase()))) return 'pending';
-  return 'green';
+/**
+ * `statusCheckRollup` rows → the aggregate check state, by the shared rule
+ * (PAN-6339, `ci/checks-rule.ts`). Without `head`, `green` says only that no
+ * present check is failing or running; CI may not have created its jobs yet.
+ */
+export function toChecksState(rollup: readonly CheckRow[] | undefined, head?: HeadRuns): PrChecksState {
+  return checksState(rollup ?? [], head);
 }
 
 /**

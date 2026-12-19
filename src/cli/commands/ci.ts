@@ -6,6 +6,7 @@
 import type { Command } from 'commander';
 
 import { ciWaitOutcome } from '../../dashboard/server/services/github-wait/predicates.js';
+import { isCiWorkflow } from '../../lib/ci/checks-rule.js';
 import {
   DEFAULT_WAIT_TIMEOUT, defaultGitHubWaitCliDeps, exitWith, originRepository, parseWaitTimeout, runWaitLoop, WaitUsageError,
   type GitHubWaitCliDeps,
@@ -61,11 +62,11 @@ export async function ciWaitCommand(branch: string | undefined, options: CiWaitO
     fallback: async () => {
       // One read cannot show a newer head, so it never decides "superseded" or a cancelled run.
       if (!sha) return null;
-      const { MAIN_CI_WORKFLOW_FILE } = await import('../../lib/ci/project-ci-github.js');
       const runs = (JSON.parse(await deps.gh(['api', `repos/${repository}/actions/runs?head_sha=${sha}&per_page=20`])) as {
-        workflow_runs: Array<{ name: string; path: string; status: string; conclusion: string | null }>;
+        workflow_runs: Array<{ id: number; name: string; path: string; status: string; conclusion: string | null }>;
       }).workflow_runs;
-      const suites = runs.filter((run) => run.path.endsWith(`/${MAIN_CI_WORKFLOW_FILE}`)).map(({ name, status, conclusion }) => ({ name, status, conclusion, isCi: true }));
+      const suites = runs.filter((run) => isCiWorkflow(run.path))
+        .map(({ id, name, path, status, conclusion }) => ({ id, workflow: path, name, status, conclusion, isCi: true }));
       const outcome = ciWaitOutcome({ sha, ciSuites: suites, firstSeenAt: Date.now(), head: null, confirmed: false, hasCiWorkflow: true }, Date.now());
       return outcome ? { outcome, line: describeCi({ sha, suites }) } : null;
     },

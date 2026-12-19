@@ -1,6 +1,7 @@
 /** PAN-6698 WI-8: `pan pr wait` against a mocked dashboard. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { BEFORE_AGGREGATES } from '../../../lib/ci/__tests__/check-rows.fixture.js';
 import { exitWith, type GitHubWaitCliDeps } from '../github-wait-loop.js';
 import { prWaitCommand } from '../pr.js';
 
@@ -85,6 +86,23 @@ describe('pan pr wait (PAN-6698 WI-8)', () => {
 
     expect(await run('PAN-7', { until: 'mergeable' }, deps)).toBe(1);
     expect(deps.gh).toHaveBeenLastCalledWith(expect.arrayContaining(['pr', 'view', 'feature/pan-7']));
+  });
+
+  it.each([
+    ['the CI run finished', [{ id: 2, path: '.github/workflows/ci.yml', status: 'completed', conclusion: 'success' }], 0],
+    ['the CI run is still going', [{ id: 2, path: '.github/workflows/ci.yml', status: 'in_progress', conclusion: null }], 3],
+    ['the workflow runs cannot be read', null, 3],
+  ])('with no dashboard, green rows decide a checks wait only when %s (PAN-6339)', async (_name, runs, exit) => {
+    const { deps } = makeDeps([() => { throw new Error('ECONNREFUSED'); }]);
+    deps.gh.mockImplementation(async (args) => {
+      if (args[0] === 'pr') {
+        return JSON.stringify({ url: URL_42, state: 'OPEN', headRefOid: 'a', mergeable: 'MERGEABLE', reviewDecision: '', statusCheckRollup: BEFORE_AGGREGATES });
+      }
+      expect(args).toEqual(['api', 'repos/eltmon/overdeck/actions/runs?head_sha=a&per_page=100']);
+      if (!runs) throw new Error('HTTP 502');
+      return JSON.stringify({ workflow_runs: runs });
+    });
+    expect(await run(URL_42, { until: 'checks' }, deps)).toBe(exit);
   });
 
   it.each([

@@ -3,6 +3,8 @@ import { mkdirSync, rmSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
 import type { PullRequestSnapshot } from '@overdeck/contracts';
+import type { CheckRow } from '../../../../lib/ci/checks-rule.js';
+import { BEFORE_AGGREGATES, BEFORE_CI, CANCELLED_CI, CI_QUEUED, FINISHED_CI } from '../../../../lib/ci/__tests__/check-rows.fixture.js';
 
 // PAN-3822: the pull-request sync sweep links PRs to conversations by branch
 // and keeps their snapshots fresh. Real temp overdeck.db; the forge listing and
@@ -83,6 +85,7 @@ const {
   _resetPullRequestWatchStoreForTests,
   _settlePullRequestWatchWritesForTests,
 } = await import('../../../../lib/overdeck/pull-request-watches.js');
+const { createChecksConfirmer } = await import('../pr-checks-confirm.js');
 const { listWatchedPullRequestKeys, notifyPullRequestWatches } = await import('../pull-request-watch-notifier.js');
 
 function pr(number: number, headRefName: string, extra: Row = {}): Row {
@@ -880,6 +883,43 @@ describe('PR watch pass (PAN-4943 WI-5, epic AC-14)', () => {
     expect(await listPullRequestWatches()).toEqual([]);
   });
 
+  it('a push through to green: no notice until the CI run has finished on the head, then exactly one (PAN-6339)', async () => {
+    conversation('feature/unrelated');
+    await watch(99, { state: 'open', checks: 'green', reviewState: 'none', mergeable: true });
+    let ciRun: Row | null = null;
+    const ghApi = vi.fn(async (path: string) => (path.includes('/actions/runs')
+      ? { workflow_runs: ciRun ? [ciRun] : [] }
+      : { workflows: [{ path: '.github/workflows/ci.yml', state: 'active' }] }));
+    const deps = { ...watchDeps(), confirmChecks: createChecksConfirmer(() => ghApi) };
+    let at = T0;
+    const sweep = async (checks: readonly CheckRow[], run: { status: string; conclusion: string | null } | null) => {
+      ciRun = run && { id: 50543675642, path: '.github/workflows/ci.yml', ...run };
+      prRows = [pr(99, 'some-other-branch', { headRefOid: 'f2130dd978', statusCheckRollup: checks })];
+      vi.setSystemTime(at);
+      await runPullRequestSyncOnce(at, async () => null, undefined, deps);
+      at += 60_000;
+    };
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const running = { status: 'in_progress', conclusion: null };
+      await sweep(BEFORE_CI, null);
+      await sweep(CI_QUEUED, { status: 'queued', conclusion: null });
+      await sweep(CANCELLED_CI, { status: 'completed', conclusion: 'cancelled' });
+      await sweep(BEFORE_AGGREGATES, running);
+      expect(deliverToAgent).not.toHaveBeenCalled();
+
+      await sweep(FINISHED_CI, { status: 'completed', conclusion: 'success' });
+      expect(deliverToAgent).toHaveBeenCalledTimes(1);
+      expect(deliverToAgent).toHaveBeenCalledWith('agent-pan-1', expect.stringContaining('checks passed (was pending)'), expect.any(String));
+      const reads = ghApi.mock.calls.length;
+      await sweep(FINISHED_CI, { status: 'completed', conclusion: 'success' });
+      expect(deliverToAgent).toHaveBeenCalledTimes(1);
+      expect(ghApi).toHaveBeenCalledTimes(reads);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('an empty watch store adds no extra readPullRequest call', async () => {
     conversation('feature/plain');
     prRows = [pr(1, 'feature/plain')];
@@ -938,7 +978,7 @@ describe('PR watch pass (PAN-4943 WI-5, epic AC-14)', () => {
     await watch(90, { state: 'open', checks: 'pending', reviewState: 'none', mergeable: null });
     prRows = [pr(90, 'some-other-branch', { statusCheckRollup: [{ status: 'COMPLETED', conclusion: 'SUCCESS' }] })];
     const read = vi.fn(async () => null);
-    const deps = capturingWatchDeps();
+    const deps = { ...capturingWatchDeps(), confirmChecks: async (_key: unknown, _row: unknown, snapshot: PullRequestSnapshot) => snapshot };
 
     await runPullRequestSyncOnce(T0, read, undefined, deps);
 

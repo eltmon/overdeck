@@ -17,6 +17,7 @@ import { readRepoPullRequests, type GhPrRow } from '../../../../lib/overdeck/pr-
 import { readProjectGitHubRows } from '../../../../lib/overdeck/project-pr-listing.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../../../../lib/projects.js';
 import { githubPullRequestKeyFromUrl, readGithubPullRequest, readPullRequestSnapshotNow, snapshotFromGhRow } from '../pull-request-sync-service.js';
+import { confirmChecks, type ConfirmChecks } from '../pr-checks-confirm.js';
 import { githubStateChanges } from './changes.js';
 import { holdCi, needsConfirmation, refreshCi, type CiReaderDeps } from './ci-reader.js';
 import { ciHeadOf, ciSuitesOf, ciVerdictOf, commitRecord, readBranchRecord, type CiVerdict } from './commit-ring.js';
@@ -41,7 +42,7 @@ export interface CiStateView {
   headSha: string | null;
   /** The commit `suites` belong to: the one asked for, else the CI head. */
   sha: string | null;
-  suites: ReadonlyArray<{ name: string; status: string; conclusion: string | null; /** Decides the CI result. */ isCi: boolean }>;
+  suites: ReadonlyArray<{ id: string; workflowPath: string | null; name: string; status: string; conclusion: string | null; /** Decides the CI result. */ isCi: boolean }>;
   /** Whether the repository has the CI workflow; null until GitHub answered. */
   hasCiWorkflow: boolean | null;
   /** The newest decisive (`success` or `failure`) CI result on the branch. */
@@ -83,7 +84,10 @@ export function ciJudgementOf(view: CiStateView): CiJudgement | null {
   if (view.sha === null || view.hasCiWorkflow === null || view.firstSeenAt === null) return null;
   return {
     sha: view.sha,
-    ciSuites: view.suites.filter((suite) => suite.isCi),
+    ciSuites: view.suites.filter((suite) => suite.isCi).map(({ id, workflowPath, status, conclusion }) => (
+      // A suite no read has tied to a workflow supersedes nothing.
+      { id: Number(id), workflow: workflowPath ?? `suite:${id}`, status, conclusion }
+    )),
     firstSeenAt: Date.parse(view.firstSeenAt),
     head: view.headSha && view.headFirstSeenAt ? { sha: view.headSha, firstSeenAt: Date.parse(view.headFirstSeenAt) } : null,
     confirmed: view.confirmed,
@@ -98,6 +102,7 @@ export interface ExistingDataSourceDeps {
   readListing?: (projectPath: string) => Promise<readonly GhPrRow[] | null>;
   readUnlisted?: (key: PullRequestKey) => Promise<GhPrRow | null>;
   listingPath?: (repository: string) => Promise<string | null>;
+  confirmChecks?: ConfirmChecks;
   ci?: CiReaderDeps;
 }
 
@@ -118,6 +123,7 @@ export function existingDataSource(deps: ExistingDataSourceDeps = {}): GitHubSta
   const readListing = deps.readListing ?? readRepoPullRequests;
   const readUnlisted = deps.readUnlisted ?? readGithubPullRequest;
   const listingPath = deps.listingPath ?? defaultListingPath;
+  const confirm = deps.confirmChecks ?? confirmChecks;
   const views = new Map<string, { view: PrStateView; fingerprint: string }>();
   const unlisted = new Map<string, { at: number; read: Promise<PrStateView | null> }>();
 
@@ -138,7 +144,7 @@ export function existingDataSource(deps: ExistingDataSourceDeps = {}): GitHubSta
       const row = await readUnlisted(wanted);
       headSha = row?.headRefOid ?? null;
       return row;
-    });
+    }, undefined, confirm);
     if (snapshot) return observe(id, key, snapshot, headSha);
     // `gh` failed. Only a PR never seen, with GitHub readable, reads as unknown.
     const known = views.get(id)?.view;
@@ -156,7 +162,7 @@ export function existingDataSource(deps: ExistingDataSourceDeps = {}): GitHubSta
       const row = rows?.find((candidate) => candidate.number === key.number);
       if (row) {
         const previous = views.get(id)?.view.snapshot;
-        return observe(id, key, snapshotFromGhRow(row, new Date().toISOString(), previous), row.headRefOid ?? null);
+        return observe(id, key, await confirm(key, row, snapshotFromGhRow(row, new Date().toISOString(), previous)), row.headRefOid ?? null);
       }
       if (rows === null) {
         const known = views.get(id)?.view;
@@ -188,7 +194,7 @@ export function existingDataSource(deps: ExistingDataSourceDeps = {}): GitHubSta
         branch,
         headSha: head?.sha ?? projected?.headSha ?? null,
         sha: target,
-        suites: [...(commit?.suites.values() ?? [])].map(({ id, name, status, conclusion }) => ({ name, status, conclusion, isCi: deciding.has(id) })),
+        suites: [...(commit?.suites.values() ?? [])].map(({ id, workflowPath, name, status, conclusion }) => ({ id, workflowPath, name, status, conclusion, isCi: deciding.has(id) })),
         hasCiWorkflow: record?.hasCiWorkflow ?? null,
         verdict: ciVerdictOf(record),
         firstSeenAt: iso(commit?.firstSeenAt),

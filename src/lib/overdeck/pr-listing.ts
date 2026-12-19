@@ -14,6 +14,7 @@
  * upstream's PRs.
  */
 
+import type { CheckRow } from '../ci/checks-rule.js';
 import { createSettledTtlPromiseCache } from '../concurrency.js';
 import { GitHubQuotaPausedError, GitHubRateLimitedError } from '../github-quota/pause-gate.js';
 import { runGh } from '../github-quota/run-gh.js';
@@ -44,7 +45,7 @@ export interface GhPrRow {
   reviewDecision?: string | null;
   reviewRequests?: unknown[];
   /** `completedAt` is present on check runs; the batch window (PAN-4753) reads it as ready-since. */
-  statusCheckRollup?: Array<{ status?: string; conclusion?: string | null; state?: string; completedAt?: string | null }>;
+  statusCheckRollup?: Array<CheckRow & { completedAt?: string | null }>;
   title?: string;
   headRefName?: string;
   isDraft?: boolean;
