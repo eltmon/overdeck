@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-19T21:49:21.000Z · model: claude-opus-5-5 · open: 788_
+_Last sequenced: 2026-12-19T22:19:15.000Z · model: claude-opus-5-5 · open: 787_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -33,7 +33,7 @@ _Last sequenced: 2026-12-19T21:49:21.000Z · model: claude-opus-5-5 · open: 788
 | 16 | PAN-6335 | S | high | ok |  |  | Prod sign-in confirm page hands off to the native app by meta-refresh; Android Custom Tabs may block it. Verify on a device now. |
 | 16 | PAN-6543 | M | high | ok |  |  | 15 unsettled CodeRabbit findings on merged PAN-630 ACLs, several Major (stale member streams, unchecked stop result). |
 | 16 | PAN-6858 | S | high | ok |  |  | Agent gh shim refuses gh run watch, pr checks --watch and repeats within 30 s; stops agents draining the shared GitHub quota. |
-| 16 | PAN-6861 | S | high | ok |  | PAN-6858 | gh -R o/r before the command skips the shim's grant-label and destructive denies; agents could add released or merge a PR. |
+| 16 | PAN-6861 | S | high | ok |  |  | gh -R o/r before the command skips the shim's grant-label and destructive denies; agents could add released or merge a PR. |
 | 17 | PAN-5833 | M | high | ok |  |  | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
 | 18 | PAN-5899 | S | high | ok |  |  | Merged-PR guard gaps after #5861: /trigger route still refuses follow-ups, ancestor heads count as follow-ups, journal prefix. |
@@ -73,7 +73,7 @@ _Last sequenced: 2026-12-19T21:49:21.000Z · model: claude-opus-5-5 · open: 788
 | 24 | PAN-6205 | S | high | ok |  |  | GPT/Kimi Claude Code cost events lack requestId and dedup on source_file: 1 event kept per transcript, 2,001 undercounted. |
 | 24 | PAN-6301 | S | high | ok |  |  | Invert the isolated-token /ws/rpc method restriction to default-deny, matching the HTTP fence, so new RPCs start closed. |
 | 24 | PAN-6302 | XS | high | ok |  |  | Pin ORDER_GET_PATH in the isolated-agent fence to the exact order-book read routes so a new /api/orders/<word> GET is not opened. |
-| 24 | PAN-6862 | S | high | needs-refinement |  | PAN-6858 | Sandboxed agents cannot append to the GitHub quota ledger, so doctor undercounts them; writable dir vs per-agent file undecided. |
+| 24 | PAN-6862 | S | high | needs-refinement |  |  | Sandboxed agents cannot append to the GitHub quota ledger, so doctor undercounts them; writable dir vs per-agent file undecided. |
 | 25 | PAN-6561 | XS | high | ok |  |  | Flaky admission test misses its 4 s real-time drive budget under load; reddens unrelated PRs' CI shards. Small budget/fake-time fix. |
 | 25 | PAN-6586 | M | high | ok |  |  | Convert 17 sleep-then-assert waits in 12 test files to eventually()/fake timers; each is a CI flake. Needs PAN-6580 helper. |
 | 25 | PAN-6587 | M | high | ok |  |  | Move 13 elapsed-time assertions (11 files) out of the 5 s unit run or onto fake time; flake source. Needs PAN-6580 ratchet. |
@@ -89,7 +89,7 @@ _Last sequenced: 2026-12-19T21:49:21.000Z · model: claude-opus-5-5 · open: 788
 | 30 | PAN-6303 | S | high | ok |  |  | Order-book read tools pass ?project=, so an agent can read any project's order books; scope to the caller or document it. |
 | 30 | PAN-6333 | XS | medium | ok |  |  | Pin that the sign-in confirm endpoint rejects a request with no Origin header; behavior is correct today, only the test is missing. |
 | 30 | PAN-6850 | L | high | ok |  |  | Six gaps left after #6851: swarm merges, git status, late .git, migrate, partial clones, and lane reap deleting a nested repo's history. |
-| 30 | PAN-6860 | M | high | ok |  | PAN-6850 | trustedGitDir accepts a forged worktree record whose config.worktree runs a command on the host; reuse the #6856 checks, close the race. |
+| 30 | PAN-6860 | M | high | ok |  | PAN-6850 | trustedGitEnv accepts a forged record's config.worktree; host refs and terminal hooks are also open. Needs #6856 to land first. |
 | 32 | PAN-3050 | S | high | ok |  |  | Reaper's full-stack tier never fires for any project: it JSON-parses Docker's label string, so compose project is always undefined. |
 | 32 | PAN-3566 | XS | critical | ok |  |  | Test-role launcher execs claude with no user prompt, so the role boots an idle REPL — the deterministic producer of zombie test agents. |
 | 32 | PAN-5537 | M | high | ok |  |  | Nothing emits review.approved, so the test role and browser UAT never run after review approval; re-emit it or retire the step. |
@@ -370,7 +370,6 @@ _Last sequenced: 2026-12-19T21:49:21.000Z · model: claude-opus-5-5 · open: 788
 | 300 | PAN-6553 | M | medium | ok |  |  | 8 unsettled CodeRabbit findings on merged budgets PR #6552 (resume/handoff ordering, budget validation). Fix or close each. |
 | 300 | PAN-6573 | S | medium | ok |  |  | Running dashboard ignores a CLI pan account login until restart, so the machine stays out of the overdeck.ai directory. |
 | 301 | PAN-2266 | M | high | ok |  |  | feat: add zcode harness and make it the default for glm-5.2 |
-| 301 | PAN-6854 | S | medium | ok |  |  | Activity feed follow-up: a work-agent start clears another agent's failed resume; stale permission rows; timeline loses failures. |
 | 302 | PAN-1578 | M | high | ok |  |  | GitHub Copilot CLI as a first-class harness (pipeline peer to Claude Code, Pi, Codex) |
 | 302 | PAN-6576 | M | medium | ok |  |  | Delivery-metrics follow-ups from PR #6560: capture coverage, verdict durability offline, partial 7-day totals, docs. Unblocked. |
 | 305 | PAN-466 | M | high | ok |  |  | Add QwenCoder CLI as a supported runtime alongside Claude Code and Codex |
@@ -910,7 +909,7 @@ New child of PAN-6698 (phase 3, WI-11 and WI-24): the PRD gives the exact shim c
 
 ### PAN-6861 (rank 16)
 
-New substrate issue: a leading -R reaches the real gh, so the shim's guards on operator-only labels and gh pr merge do not hold. The bypass was reproduced against a fake gh, and the fix reuses the command parser that PAN-6858 adds, so it ranks beside that issue and follows it.
+Rank held: its prerequisite PAN-6858 merged in #6863, so the dependency is cleared and it can start now.
 
 ### PAN-5833 (rank 17)
 
@@ -1070,7 +1069,7 @@ New PAN-6231 follow-up with a substrate label; a one-pattern tightening that is 
 
 ### PAN-6862 (rank 24)
 
-New substrate issue: it weakens the measurement behind the PAN-6698 polling work but blocks no merge or deploy, so it ranks below the polling fixes. The issue leaves the ledger's write location as an open decision.
+Rank held: its prerequisite PAN-6858 merged in #6863, so the dependency is cleared and it can start now.
 
 ### PAN-6561 (rank 25)
 
@@ -1123,10 +1122,10 @@ New issue: the findings are low severity while /ws/browser stays admin-only, but
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-19T21:49:21.000Z",
+  "generatedAt": "2026-12-19T22:19:15.000Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 788,
+  "openCount": 787,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -1501,11 +1500,9 @@ New issue: the findings are low severity while /ws/browser stays admin-only, but
       "importance": "high",
       "score": 74,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6858"
-      ],
+      "dependsOn": [],
       "why": "gh -R o/r before the command skips the shim's grant-label and destructive denies; agents could add released or merge a PR.",
-      "rationale": "New substrate issue: a leading -R reaches the real gh, so the shim's guards on operator-only labels and gh pr merge do not hold. The bypass was reproduced against a fake gh, and the fix reuses the command parser that PAN-6858 adds, so it ranks beside that issue and follows it.",
+      "rationale": "Rank held: its prerequisite PAN-6858 merged in #6863, so the dependency is cleared and it can start now.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2023,11 +2020,9 @@ New issue: the findings are low severity while /ws/browser stays admin-only, but
       "importance": "high",
       "score": 60,
       "condition": "needs-refinement",
-      "dependsOn": [
-        "PAN-6858"
-      ],
+      "dependsOn": [],
       "why": "Sandboxed agents cannot append to the GitHub quota ledger, so doctor undercounts them; writable dir vs per-agent file undecided.",
-      "rationale": "New substrate issue: it weakens the measurement behind the PAN-6698 polling work but blocks no merge or deploy, so it ranks below the polling fixes. The issue leaves the ledger's write location as an open decision.",
+      "rationale": "Rank held: its prerequisite PAN-6858 merged in #6863, so the dependency is cleared and it can start now.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2236,8 +2231,8 @@ New issue: the findings are low severity while /ws/browser stays admin-only, but
       "dependsOn": [
         "PAN-6850"
       ],
-      "why": "trustedGitDir accepts a forged worktree record whose config.worktree runs a command on the host; reuse the #6856 checks, close the race.",
-      "rationale": "New follow-up to PAN-6850: host git used by pan done, the merge door and verification can run a filter from a forged worktree record. It ranks with PAN-6850 because isolation is still off by default and the issue was not exercised from inside a sandbox.",
+      "why": "trustedGitEnv accepts a forged record's config.worktree; host refs and terminal hooks are also open. Needs #6856 to land first.",
+      "rationale": "Rank held: #6856 now pins GIT_COMMON_DIR, which closes the commondir route, but a new comment adds two open gaps (refs still follow commondir, and pan run in a terminal has no hook guard), so the scope is about the same.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5843,19 +5838,6 @@ New issue: the findings are low severity while /ws/browser stays admin-only, but
       "condition": "ok",
       "dependsOn": [],
       "why": "feat: add zcode harness and make it the default for glm-5.2",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6854",
-      "rank": 301,
-      "size": "S",
-      "importance": "medium",
-      "score": 48,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Activity feed follow-up: a work-agent start clears another agent's failed resume; stale permission rows; timeline loses failures.",
-      "rationale": "New follow-up from the PAN-6848 review with three reproduced findings and named tests; ranked where PAN-6848 sat before its live bug, because these are narrow timing and display errors.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12337,14 +12319,14 @@ New issue: the findings are low severity while /ws/browser stays admin-only, but
     {
       "from": "PAN-6858",
       "to": "PAN-6861",
-      "type": "unblocks",
+      "type": "informs",
       "source": "github-ref",
       "confidence": 1
     },
     {
       "from": "PAN-6858",
       "to": "PAN-6862",
-      "type": "unblocks",
+      "type": "informs",
       "source": "github-ref",
       "confidence": 0.8
     },
