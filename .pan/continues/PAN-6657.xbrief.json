@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6657",
   "created": "2026-12-19T00:04:17.039Z",
-  "updated": "2026-12-19T01:07:11.516Z",
+  "updated": "2026-12-19T01:21:14.149Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -176,6 +176,11 @@
     "frontend-ref-notice-toast.ac2": {
       "status": "completed",
       "doneAt": "2026-12-19T01:07:11.516Z"
+    },
+    "explorer-code-link-rpc": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6657",
+      "claimedAt": "2026-12-19T01:21:14.148Z"
     }
   }
 }
