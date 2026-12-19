@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-19T14:06:31.343123Z · model: claude-opus-5-5 · open: 801_
+_Last sequenced: 2026-12-19T14:17:03.301968Z · model: claude-opus-5-5 · open: 801_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -11,7 +11,6 @@ _Last sequenced: 2026-12-19T14:06:31.343123Z · model: claude-opus-5-5 · open: 
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
 | 10 | PAN-6698 | L | critical | ok |  |  | GitHub secondary rate limit stalled merges and deploys 2026-12-18; PRD for one webhook-fed reader per machine and a pan wait API. |
 | 14 | PAN-5527 | M | high | needs-refinement |  |  | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
-| 14 | PAN-5994 | S | high | ok |  |  | Deleted-branch MR lookup can count an older merged MR on the same branch name; require reviewed head as ancestor of merged head. |
 | 14 | PAN-6006 | M | high | ok |  |  | Reaper keep rules: see stash merge commits, hash-check edited Overdeck-written files, inspect .devcontainer, find ignored nested clones. |
 | 15 | PAN-5791 | M | high | ok |  |  | GitHub twin of PAN-5789: auto-merge scheduler and 7 other PR listings run gh at the polyrepo wrapper root; botland never schedules. |
 | 15 | PAN-5824 | L | high | ok |  |  | GitLab free-plan 100/min limit exhausted by MR polling; merge door fails on HTTP 429. Measure, share cache, back off on Retry-After. |
@@ -47,6 +46,7 @@ _Last sequenced: 2026-12-19T14:06:31.343123Z · model: claude-opus-5-5 · open: 
 | 16 | PAN-6284 | S | high | ok |  |  | Isolated agent can commit .claude/settings.json into a forwarded --cwd subdir; deny **/.claude writes, no pre-trust of subdirs. |
 | 16 | PAN-6335 | S | high | ok |  |  | Prod sign-in confirm page hands off to the native app by meta-refresh; Android Custom Tabs may block it. Verify on a device now. |
 | 16 | PAN-6543 | M | high | ok |  |  | 15 unsettled CodeRabbit findings on merged PAN-630 ACLs, several Major (stale member streams, unchecked stop result). |
+| 16 | PAN-6816 | S | high | ok |  |  | PR webhooks drop only the wrapper-root cache, so polyrepo member PR listings stay stale up to 15 min and slow review and merge. |
 | 17 | PAN-5833 | M | high | ok |  |  | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
 | 18 | PAN-5899 | S | high | ok |  |  | Merged-PR guard gaps after #5861: /trigger route still refuses follow-ups, ancestor heads count as follow-ups, journal prefix. |
@@ -833,10 +833,6 @@ New substrate-improvement issue: on 2026-12-18 the Actions API's secondary limit
 
 Rank unchanged; PAN-5526 merged, so that dependency is removed and the remaining scope (resuming an interrupted promotion) can now be refined.
 
-### PAN-5994 (rank 14)
-
-New substrate follow-up from the #5991 review (PAN-5964/PAN-5963, merged): a false merge match can close an issue wrongly, so it ranks with the other high merge-verification follow-ups at 14; AC is two concrete tests.
-
 ### PAN-6006 (rank 14)
 
 Its dependency PAN-5990 merged (PR #6005) and closed, so it is now unblocked and takes rank 14 as the remaining reaper data-loss follow-up.
@@ -976,6 +972,10 @@ New follow-up from #6314: the confirmation step is already live, and if Android 
 ### PAN-6543 (rank 16)
 
 New follow-up on the just-merged multi-tenant ACL work; several Major findings touch access enforcement (member streams that outlive membership, connections left open when token persistence fails), so it ranks beside other merged-PR CodeRabbit follow-ups in the high tier. Each finding is either fixed or closed with a reason.
+
+### PAN-6816 (rank 16)
+
+New substrate issue from the review of PR #6812 (PAN-5791): member repo listings read by the ready set, the auto-merge scheduler and the approval refresher are never invalidated by a PR webhook, and some member repos resolve to no project at all. It delays polyrepo review and merge by up to 15 minutes but the cache TTL recovers it, so it ranks just behind PAN-5791 and PAN-6813 at 15.
 
 ### PAN-5833 (rank 17)
 
@@ -1136,7 +1136,7 @@ New PAN-6231 follow-up with a substrate label, so the high floor applies. It is 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-19T14:06:31.343123Z",
+  "generatedAt": "2026-12-19T14:17:03.301968Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 801,
@@ -1217,19 +1217,6 @@ New PAN-6231 follow-up with a substrate label, so the high floor applies. It is 
       "dependsOn": [],
       "why": "Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death.",
       "rationale": "Rank unchanged; PAN-5526 merged, so that dependency is removed and the remaining scope (resuming an interrupted promotion) can now be refined.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5994",
-      "rank": 14,
-      "size": "S",
-      "importance": "high",
-      "score": 72,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Deleted-branch MR lookup can count an older merged MR on the same branch name; require reviewed head as ancestor of merged head.",
-      "rationale": "New substrate follow-up from the #5991 review (PAN-5964/PAN-5963, merged): a false merge match can close an issue wrongly, so it ranks with the other high merge-verification follow-ups at 14; AC is two concrete tests.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1685,6 +1672,19 @@ New PAN-6231 follow-up with a substrate label, so the high floor applies. It is 
       "dependsOn": [],
       "why": "15 unsettled CodeRabbit findings on merged PAN-630 ACLs, several Major (stale member streams, unchecked stop result).",
       "rationale": "New follow-up on the just-merged multi-tenant ACL work; several Major findings touch access enforcement (member streams that outlive membership, connections left open when token persistence fails), so it ranks beside other merged-PR CodeRabbit follow-ups in the high tier. Each finding is either fixed or closed with a reason.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6816",
+      "rank": 16,
+      "size": "S",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "PR webhooks drop only the wrapper-root cache, so polyrepo member PR listings stay stale up to 15 min and slow review and merge.",
+      "rationale": "New substrate issue from the review of PR #6812 (PAN-5791): member repo listings read by the ready set, the auto-merge scheduler and the approval refresher are never invalidated by a PR webhook, and some member repos resolve to no project at all. It delays polyrepo review and merge by up to 15 minutes but the cache TTL recovers it, so it ranks just behind PAN-5791 and PAN-6813 at 15.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12031,6 +12031,13 @@ New PAN-6231 follow-up with a substrate label, so the high floor applies. It is 
     {
       "from": "PAN-5791",
       "to": "PAN-6813",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-5791",
+      "to": "PAN-6816",
       "type": "informs",
       "source": "github-ref",
       "confidence": 1
