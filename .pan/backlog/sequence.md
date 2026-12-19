@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-19T17:51:03.560191Z · model: claude-opus-5-5 · open: 793_
+_Last sequenced: 2026-12-19T18:21:33.776191Z · model: claude-opus-5-5 · open: 794_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -85,12 +85,13 @@ _Last sequenced: 2026-12-19T17:51:03.560191Z · model: claude-opus-5-5 · open: 
 | 27 | PAN-6623 | S | medium | ok |  |  | PAN-6621 excluded the left-column divider spec from CI; fix its geometry/pointer flakes over 40 runs and remove the exclusion marker. |
 | 28 | PAN-4217 | S | critical | ok |  |  | vbrief-ac gate reads AC statuses nothing writes; plans with nested ACs fail verification and pan done with no verb to clear it |
 | 28 | PAN-6747 | S | high | ok |  |  | Nested repo committed as a gitlink still runs agent-written git filters on host git status/add; follow-up gap to #6702. |
-| 29 | PAN-6845 | M | high | ok |  | PAN-6747 | Snapshots, vault WIP capture and lane parking run git add -A into a nested repo, so agent-written git filters still run on the host. |
+| 29 | PAN-6845 | M | high | ok |  |  | Snapshots, vault WIP capture and lane parking run git add -A into a nested repo, so agent-written git filters still run on the host. |
 | 30 | PAN-4708 | M | high | needs-refinement |  |  | docs.json nav is a hot file: concurrent docs PRs conflict, each costing a merge-main and re-review. Pick a fix option first. |
 | 30 | PAN-6124 | M | high | ok |  |  | Low-severity browser-stream follow-ups after PAN-6038: prompt focus, unbounded input, viewer caps. Item 6 must land before P6 agent access. |
 | 30 | PAN-6288 | M | high | ok |  |  | Grouped low-severity hardening: side-effecting GET, usage fan-out as operator, guard path normalising, viewer cookie SameSite. |
 | 30 | PAN-6303 | S | high | ok |  |  | Order-book read tools pass ?project=, so an agent can read any project's order books; scope to the caller or document it. |
 | 30 | PAN-6333 | XS | medium | ok |  |  | Pin that the sign-in confirm endpoint rejects a request with no Origin header; behavior is correct today, only the test is missing. |
+| 30 | PAN-6847 | S | high | ok |  |  | git merge/rebase in a project with submodules can run an agent-written upload-pack command on the host; set GIT_NO_LAZY_FETCH=1. |
 | 32 | PAN-3050 | S | high | ok |  |  | Reaper's full-stack tier never fires for any project: it JSON-parses Docker's label string, so compose project is always undefined. |
 | 32 | PAN-3566 | XS | critical | ok |  |  | Test-role launcher execs claude with no user prompt, so the role boots an idle REPL — the deterministic producer of zombie test agents. |
 | 32 | PAN-5537 | M | high | ok |  |  | Nothing emits review.approved, so the test role and browser UAT never run after review approval; re-emit it or retire the step. |
@@ -1128,10 +1129,10 @@ PAN-6702 closed (merged #6749), so this isolation follow-up is no longer blocked
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-19T17:51:03.560191Z",
+  "generatedAt": "2026-12-19T18:21:33.776191Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 793,
+  "openCount": 794,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -2182,11 +2183,9 @@ PAN-6702 closed (merged #6749), so this isolation follow-up is no longer blocked
       "importance": "high",
       "score": 57,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6747"
-      ],
+      "dependsOn": [],
       "why": "Snapshots, vault WIP capture and lane parking run git add -A into a nested repo, so agent-written git filters still run on the host.",
-      "rationale": "New isolation follow-up split from PAN-6747, ranked directly after it: the same agent-written filter still runs on the host through the conversation snapshot, vault and lane callers. Its fix reuses the nestedRepositoryExcludes helper that PR #6846 adds, so it waits for that merge.",
+      "rationale": "PR #6846 merged the nestedRepositoryExcludes helper this fix reuses, so the issue is no longer blocked; rank held directly after PAN-6747 because the agent-written filter still runs on the host through the snapshot, vault and lane callers.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2252,6 +2251,19 @@ PAN-6702 closed (merged #6749), so this isolation follow-up is no longer blocked
       "dependsOn": [],
       "why": "Pin that the sign-in confirm endpoint rejects a request with no Origin header; behavior is correct today, only the test is missing.",
       "rationale": "New test-only follow-up from #6314: the behavior already holds, so it is a cheap regression guard ranked below the functional audit fixes.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6847",
+      "rank": 30,
+      "size": "S",
+      "importance": "high",
+      "score": 55,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "git merge/rebase in a project with submodules can run an agent-written upload-pack command on the host; set GIT_NO_LAZY_FETCH=1.",
+      "rationale": "New isolation follow-up from the #6846 review, reproduced with a probe: agent-written git config still gets a command run on the host during pan sync-main and the pan done rebase. It ranks just after PAN-6845 because it reaches only projects that use submodules, while the suggested fix is one environment variable plus a real-git test.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12387,9 +12399,23 @@ PAN-6702 closed (merged #6749), so this isolation follow-up is no longer blocked
       "confidence": 1
     },
     {
+      "from": "PAN-6732",
+      "to": "PAN-4306",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
       "from": "PAN-6747",
       "to": "PAN-6845",
-      "type": "unblocks",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6747",
+      "to": "PAN-6847",
+      "type": "informs",
       "source": "github-ref",
       "confidence": 1
     },
