@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6752",
   "created": "2026-12-19T02:50:31.748Z",
-  "updated": "2026-12-19T02:58:00.944Z",
+  "updated": "2026-12-19T02:58:41.277Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "patrol-learned-limit.ac3": {
       "status": "completed",
       "doneAt": "2026-12-19T02:58:00.944Z"
+    },
+    "doctor-learned-limit": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6752",
+      "claimedAt": "2026-12-19T02:58:41.276Z"
     }
   }
 }
