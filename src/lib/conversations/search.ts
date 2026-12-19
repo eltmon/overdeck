@@ -20,12 +20,12 @@
 import {
   findDiscoveredSessions,
   countDiscoveredSessions,
+  countEmbeddedDiscoveredSessions,
   searchFtsSessions,
   countFtsSessions,
   loadEmbeddings,
   getEmbedding,
   topKCosine,
-  getDiscoveredStats,
 } from '../overdeck/discovered-sessions.js';
 import type { DiscoveredSession, ConversationFilter } from '../overdeck/discovered-sessions.js';
 import { embed } from './embeddings/providers.js';
@@ -170,13 +170,13 @@ function normalizeFilter(raw: RawFilter | undefined, limit: number | undefined, 
   return f;
 }
 
-/** PAN-3771: catalog counts for an empty-result explanation; total/enriched respect the filter, embedded is catalog-wide. */
+/** PAN-3771/PAN-6774: catalog counts for an empty-result explanation, all scoped to the same filter. */
 export function describeSearchScope(filter?: RawFilter): { total: number; enriched: number; embedded: number } {
   const scope = normalizeFilter(filter, undefined, undefined);
   return {
     total: countDiscoveredSessions(scope),
     enriched: countDiscoveredSessions({ ...scope, enriched: true }),
-    embedded: getDiscoveredStats().embedded,
+    embedded: countEmbeddedDiscoveredSessions(scope),
   };
 }
 
