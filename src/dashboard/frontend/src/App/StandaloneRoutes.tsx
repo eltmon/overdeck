@@ -90,14 +90,6 @@ export function StandaloneConversationPopoutRoute({ conversationId }: { conversa
   );
 }
 
-/**
- * Standalone diff popout (/popout/diff). Renders ONLY the diff — not the host
- * conversation/agent page. The pop-out button in DiffPanel passes `prefix` (the
- * diff fetch base, e.g. /api/conversations/<name>/diffs) plus the selected
- * turn/file via query params; this route refetches the turn summaries from that
- * base and mounts a bare full-width DiffPanel. Theme is applied at module load
- * from localStorage, and diffs are REST-driven, so no EventRouter is needed.
- */
 /** The summaries fetch's HTTP failure, with the server's own `error` text (PAN-6704). */
 class DiffSourceHttpError extends Error {
   constructor(readonly status: number, message: string) {
@@ -111,6 +103,16 @@ function isDiffSourceClientError(error: unknown): error is DiffSourceHttpError {
   return error instanceof DiffSourceHttpError && error.status >= 400 && error.status < 500;
 }
 
+/**
+ * Standalone diff popout (/popout/diff). Renders ONLY the diff — not the host
+ * conversation/agent page. The pop-out button in DiffPanel passes `prefix` (the
+ * diff fetch base, e.g. /api/conversations/<name>/diffs) plus the selected
+ * turn/file via query params; this route refetches the turn summaries from that
+ * base and mounts a bare full-width DiffPanel. Theme is applied at module load
+ * from localStorage, and diffs are REST-driven, so no EventRouter is needed.
+ * Compare mode (`diffTurnId=compare`) renders at once and does not need
+ * `prefix`; the turn list is optional context there (PAN-6704).
+ */
 export function StandaloneDiffPopoutRoute() {
   useCodexAutoRetry();
   const search = new URLSearchParams(window.location.search);
@@ -118,6 +120,7 @@ export function StandaloneDiffPopoutRoute() {
   const agentId = search.get('agentId') ?? prefix;
   const repo = search.get('repo') ?? undefined;
   const root = search.get('root');
+  const isCompare = search.get('diffTurnId') === 'compare';
   const { data, isError, error } = useQuery({
     queryKey: ['popout-diff-summaries', prefix],
     queryFn: async () => {
@@ -137,6 +140,39 @@ export function StandaloneDiffPopoutRoute() {
     // stops the poll instead of retrying forever (PAN-6704).
     refetchInterval: (query) => (isDiffSourceClientError(query.state.error) ? false : 5000),
   });
+  if (isCompare) {
+    const notice =
+      prefix.length === 0
+        ? 'Turn list unavailable: no conversation diff source.'
+        : isDiffSourceClientError(error)
+          ? `Turn list unavailable: ${error.message} (HTTP ${error.status})`
+          : isError && data === undefined
+            ? 'Turn list unavailable — retrying…'
+            : null;
+    return (
+      <div className="h-screen overflow-hidden bg-background">
+        <div className="flex h-full flex-col">
+          {notice && (
+            <div role="status" className="shrink-0 border-b border-border px-3 py-1.5 text-xs text-muted-foreground">
+              {notice}
+            </div>
+          )}
+          <div className="min-h-0 flex-1">
+            <DiffWorkerPoolProvider>
+              <DiffPanel
+                mode="sheet"
+                agentId={agentId}
+                turnDiffSummaries={data?.summaries ?? []}
+                diffUrlPrefix={prefix || undefined}
+                repoPath={repo}
+                explorerRootId={root}
+              />
+            </DiffWorkerPoolProvider>
+          </div>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="h-screen overflow-hidden bg-background">
       {prefix.length === 0 || (isError && data === undefined) ? (
