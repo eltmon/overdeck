@@ -10,25 +10,48 @@
  * project's conversations.
  *
  * PAN-5883: in that deck a project's group header opens the project's deck.
+ *
+ * PAN-6825: a Started by row (Mine / Agents / All, default Mine) filters the
+ * list by who started each conversation; its count uses the same overlays,
+ * tree and split as the list, so it never polls on its own.
  */
 
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { projectDeckKey } from '@overdeck/contracts';
 import { ConversationList, type Conversation } from '../CommandDeck/ConversationList';
+import { buildConversationTree } from '../CommandDeck/conversation-tree';
+import { countConversations, splitTreeByOrigin } from '../CommandDeck/conversation-origin';
 import type { ConversationProjectRef } from '../CommandDeck/conversationProjectGroups';
 import {
   ALL_PROJECTS_KEY, ALL_PROJECTS_LABEL, fetchProjects, isRealProjectKey, NO_PROJECT_KEY, NO_PROJECT_LABEL, resolveEffectiveProjectKey,
 } from '../CommandDeck/projectsData';
 import { fetchRegisteredProjects, type RegisteredProject } from '../CommandDeck/UnknownProjectState';
+import { CONVERSATION_ORIGIN_FILTERS, CONVERSATION_ORIGIN_FILTER_LABELS, type ConversationOriginFilter } from '../palette-conversation-hits';
 import { useCommandDeckSelection } from '../../lib/commandDeckSelection';
 import { readLastProjectKey } from '../../lib/lastProject';
 import { selectDeckLayout, useDeckLayoutStore } from '../../lib/deckLayoutStore';
 import { collectLeafIds, leafCount, type PaneLayout } from '../../lib/paneLayout';
 import { selectPanesForWorkspace, usePanesStore, type WorkspacePane } from '../../lib/panesStore';
+import { useConversationPendingInputRows, usePendingAgentRequestDecisions, withPendingAgentRequests, withPendingPaneChoices } from '../../lib/useDecisions';
 import { useDeckNavigation } from './deck/deckNavigation';
 import { useOpenConversation, useOpenConversationBeside } from './deck/useOpenConversation';
 import { useProjectScope } from './deck/useProjectScope';
+
+export const CONVERSATION_ORIGIN_STORAGE_KEY = 'overdeck.ui.leftColumnConversationOrigin';
+
+function readOrigin(): ConversationOriginFilter {
+  try {
+    const stored = localStorage.getItem(CONVERSATION_ORIGIN_STORAGE_KEY);
+    return stored === 'agents' || stored === 'all' ? stored : 'mine';
+  } catch {
+    return 'mine';
+  }
+}
+
+function writeOrigin(next: ConversationOriginFilter): void {
+  try { localStorage.setItem(CONVERSATION_ORIGIN_STORAGE_KEY, next); } catch { /* storage unavailable: the choice holds for this view */ }
+}
 
 export const CONVERSATION_SCOPE_STORAGE_KEY = 'overdeck.ui.leftColumnConversationScope';
 
@@ -63,11 +86,12 @@ export function paneSlotsFor(
   return slots.size > 0 ? slots : undefined;
 }
 
-function SegmentButton({ pressed, onClick, children, testId }: { pressed: boolean; onClick: () => void; children: ReactNode; testId: string }) {
+function SegmentButton({ pressed, onClick, children, testId, label }: { pressed: boolean; onClick: () => void; children: ReactNode; testId: string; label?: string }) {
   return (
     <button
       type="button"
       aria-pressed={pressed}
+      aria-label={label}
       data-testid={testId}
       onClick={onClick}
       className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${pressed ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
@@ -83,6 +107,8 @@ export function ConversationsSection({ selectedProject }: { selectedProject: str
     setScopeState(next);
     try { localStorage.setItem(CONVERSATION_SCOPE_STORAGE_KEY, next); } catch { /* storage unavailable: the choice holds for this view */ }
   }, []);
+  const [origin, setOriginState] = useState<ConversationOriginFilter>(readOrigin);
+  const setOrigin = (next: ConversationOriginFilter) => { setOriginState(next); writeOrigin(next); };
   const { conversations, projectConvs, projectConvIdSet, resolveConversationProjectName } = useProjectScope(selectedProject);
   // PAN-5343 H-D8: rows drag onto Stage panes, tagged with their own project deck.
   const deckKeyOf = useCallback(
@@ -98,6 +124,12 @@ export function ConversationsSection({ selectedProject }: { selectedProject: str
   // The switcher's project list, read from its cache (no polling of its own).
   const { data: projects = [] } = useQuery({ queryKey: ['command-deck-projects'], queryFn: fetchProjects, staleTime: Infinity });
   const allProjects = selectedProject === ALL_PROJECTS_KEY;
+  // PAN-6825: the same overlays, tree and split the list applies, so the count
+  // matches what's shown without polling anything the list doesn't already.
+  const { decisions: agentRequests } = usePendingAgentRequestDecisions();
+  const pendingInputRows = useConversationPendingInputRows();
+  const scoped = withPendingPaneChoices(withPendingAgentRequests(allProjects ? conversations : projectConvs, agentRequests), pendingInputRows);
+  const listedCount = countConversations(splitTreeByOrigin(buildConversationTree(scoped), origin, selectedConversation).shown);
   // The deck's in-memory layout and panes; the list never hydrates storage itself.
   const deckLayout = useDeckLayoutStore(selectDeckLayout(selectedProject ?? ''));
   const deckPanes = usePanesStore(selectPanesForWorkspace(selectedProject ?? ''));
@@ -133,7 +165,7 @@ export function ConversationsSection({ selectedProject }: { selectedProject: str
         <div role="group" aria-label="Conversation scope" className="flex items-center gap-0.5 rounded-md border border-border p-0.5">
           <SegmentButton testId="conversation-scope-active" pressed={scope === 'active'} onClick={() => setScope('active')}>Active</SegmentButton>
           <SegmentButton testId="conversation-scope-all" pressed={scope === 'all'} onClick={() => setScope('all')}>
-            All {allProjects ? conversations.length : projectConvs.length}
+            All {listedCount}
           </SegmentButton>
         </div>
       </div>
@@ -147,6 +179,22 @@ export function ConversationsSection({ selectedProject }: { selectedProject: str
           </SegmentButton>
         </div>
       </div>
+      <div className="flex items-center gap-2 px-2 pb-1">
+        <span className="flex-1 whitespace-nowrap text-[11px] text-muted-foreground">Started by</span>
+        <div role="group" aria-label="Who started the conversation" className="flex items-center gap-0.5 rounded-md border border-border p-0.5">
+          {CONVERSATION_ORIGIN_FILTERS.map((filter) => (
+            <SegmentButton
+              key={filter}
+              testId={`conversation-origin-${filter}`}
+              label={`Show ${CONVERSATION_ORIGIN_FILTER_LABELS[filter].toLowerCase()}`}
+              pressed={origin === filter}
+              onClick={() => setOrigin(filter)}
+            >
+              {CONVERSATION_ORIGIN_FILTER_LABELS[filter]}
+            </SegmentButton>
+          ))}
+        </div>
+      </div>
       <ConversationList
         selectedConversation={selectedConversation}
         onSelectConversation={openConversation}
@@ -158,6 +206,8 @@ export function ConversationsSection({ selectedProject }: { selectedProject: str
         onOpenInProject={openConversationInProject}
         deckKeyOf={deckKeyOf}
         scope={scope}
+        originFilter={origin}
+        onShowAllOrigins={() => setOrigin('all')}
       />
     </section>
   );
