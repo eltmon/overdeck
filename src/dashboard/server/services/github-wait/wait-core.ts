@@ -58,7 +58,8 @@ export async function waitFor<T>(opts: WaitForOptions<T>): Promise<WaitResult<T>
       if (result && result.next !== null) {
         value = result.next;
         const outcome = opts.done(value);
-        if (outcome) return { status: 'done', outcome, value };
+        // PAN-6867: a change during the read may be a push, and then this success is the old head's. Read again.
+        if (outcome && !(changed && outcome.outcome === 'success')) return { status: 'done', outcome, value };
       }
       if (end.signal.aborted) break;
       release ??= opts.holdInterest?.() ?? null;

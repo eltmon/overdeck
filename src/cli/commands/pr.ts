@@ -74,12 +74,13 @@ export async function prWaitCommand(text: string, options: { until?: string; tim
       const mergeable = row.mergeable === 'MERGEABLE' ? true : row.mergeable === 'CONFLICTING' ? false : null;
       // PAN-6339: only a `checks` wait acts on green, so only it confirms green. A failed read decides nothing.
       const confirm = until === 'checks' && state === 'open';
-      const [, prHost = 'github.com', repository = ''] = PR_URL.exec(row.url) ?? [];
+      const [, prHost = 'github.com', repository = '', number] = PR_URL.exec(row.url) ?? [];
       const facts: PrFacts = {
         state,
         checks: confirm
-          ? await confirmedChecksState(row.statusCheckRollup, { repository, sha: row.headRefOid, mergeable }, async (path) => (
-            JSON.parse(await deps.gh(['api', path, ...(prHost.toLowerCase() === 'github.com' ? [] : ['--hostname', prHost])])) as unknown
+          ? await confirmedChecksState(row.statusCheckRollup, { repository, number: Number(number), sha: row.headRefOid, mergeable }, async (path) => (
+            // The host is always named: `GH_HOST` would redirect an unqualified read.
+            JSON.parse(await deps.gh(['api', path, '--hostname', prHost])) as unknown
           ))
           : toChecksState(row.statusCheckRollup),
         reviewState: toReviewState(row.reviewDecision, false),

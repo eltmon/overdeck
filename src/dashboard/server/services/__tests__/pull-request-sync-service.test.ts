@@ -72,6 +72,7 @@ const {
   PR_SYNC_BOOT_DELAY_MS,
   PR_SYNC_INTERVAL_MS,
   PR_SYNC_SLOW_INTERVAL_MS,
+  WATCH_CONFIRM_BUDGET_MS,
   githubPullRequestKeyFromUrl,
   readPullRequestSnapshotNow,
   runPullRequestSyncOnce,
@@ -887,7 +888,7 @@ describe('PR watch pass (PAN-4943 WI-5, epic AC-14)', () => {
     conversation('feature/unrelated');
     await watch(99, { state: 'open', checks: 'green', reviewState: 'none', mergeable: true });
     let ciRun: Row | null = null;
-    const ghApi = vi.fn(async (path: string) => (path.includes('/actions/runs')
+    const ghApi = vi.fn(async (path: string) => (path.includes('/pulls/') ? { head: { sha: 'f2130dd978' } } : path.includes('/actions/runs')
       ? { workflow_runs: ciRun ? [ciRun] : [] }
       : { workflows: [{ path: '.github/workflows/ci.yml', state: 'active' }] }));
     const deps = { ...watchDeps(), confirmChecks: createChecksConfirmer(() => ghApi) };
@@ -918,6 +919,43 @@ describe('PR watch pass (PAN-4943 WI-5, epic AC-14)', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('a slow confirmation of one watched PR does not hold back another PR\'s notice (PAN-6867)', async () => {
+    conversation('feature/unrelated');
+    for (const number of [97, 98, 99]) await watch(number, { state: 'open', checks: 'pending', reviewState: 'none', mergeable: true });
+    prRows = [pr(97, 'slow'), pr(98, 'quick'), pr(99, 'red', { statusCheckRollup: [{ status: 'COMPLETED', conclusion: 'FAILURE' }] })];
+    let finish = () => {};
+    const finished = new Promise<void>((resolve) => { finish = resolve; });
+    let asked = () => {};
+    const allAsked = new Promise<void>((resolve) => { asked = resolve; });
+    let count = 0;
+    const deps = {
+      ...watchDeps(),
+      confirmChecks: async (key: { number: number }, _row: unknown, snapshot: PullRequestSnapshot) => {
+        count += 1;
+        if (count === 3) asked();
+        if (key.number === 97) await finished;
+        return snapshot;
+      },
+    };
+    const notices = () => deliverToAgent.mock.calls.map((call) => String((call as unknown[])[1]));
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const sweep = runPullRequestSyncOnce(T0, async () => null, undefined, deps);
+    // Reached only when the slow confirmation does not block the other two.
+    await allAsked;
+    await vi.advanceTimersByTimeAsync(WATCH_CONFIRM_BUDGET_MS);
+    vi.useRealTimers();
+    await sweep;
+    expect(notices()).toHaveLength(2);
+    expect(notices().find((text) => text.includes('#98'))).toContain('checks passed');
+    expect(notices().find((text) => text.includes('#99'))).toContain('checks failed');
+
+    finish();
+    await runPullRequestSyncOnce(T0 + 60_000, async () => null, undefined, deps);
+    expect(notices()).toHaveLength(3);
+    expect(notices()[2]).toContain('#97: checks passed');
   });
 
   it('an empty watch store adds no extra readPullRequest call', async () => {

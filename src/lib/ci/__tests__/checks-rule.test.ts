@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { ciWaitOutcome, prWaitOutcome } from '../../../dashboard/server/services/github-wait/predicates.js';
 import { toChecksState } from '../../overdeck/derived-issue-state.js';
-import { CI_NEVER_STARTED_MS, type CheckRow, type HeadRun, type HeadRuns } from '../checks-rule.js';
+import { CI_NEVER_STARTED_MS, isCiWorkflow, type CheckRow, type HeadRun, type HeadRuns } from '../checks-rule.js';
 import { confirmedChecksState } from '../head-checks.js';
 import { BEFORE_AGGREGATES, BEFORE_CI, CANCELLED_CI, CI_QUEUED, FINISHED_CI } from './check-rows.fixture.js';
 
@@ -53,6 +53,12 @@ describe('toChecksState by the shared rule (PAN-6339)', () => {
     expect(at(0, { expects: 'any' })).toBe('pending');
   });
 
+  it('knows the CI workflow by its file, with or without a ref (PAN-6867)', () => {
+    expect([CI, `${CI}@main`, `${CI}@refs/pull/7/merge`].map(isCiWorkflow)).toEqual([true, true, true]);
+    expect(['.github/workflows/guard.yml', '.github/workflows/guard.yml@x/ci.yml', '.github/workflows/not-ci.yml'].map(isCiWorkflow)).toEqual([false, false, false]);
+    expect(toChecksState(FINISHED_CI, head([{ ...ciRun('completed', 'success'), workflow: `${CI}@main` }]))).toBe('green');
+  });
+
   it('never turns a state the merge path read as red or pending into green', () => {
     // Without the head's runs, as the scheduler, strike review and boards call it.
     for (const rows of [CANCELLED_CI, CI_QUEUED, [...CANCELLED_CI, ...FINISHED_CI]]) expect(toChecksState(rows)).not.toBe('green');
@@ -75,8 +81,14 @@ describe('the PR wait and the CI wait agree on one head (PAN-6339)', () => {
 });
 
 describe('confirmedChecksState (PAN-6339)', () => {
-  const HEAD = { repository: 'eltmon/overdeck', sha: 'f2130dd978', mergeable: true };
-  const api = (runs: unknown[], workflows: unknown[]) => vi.fn(async (path: string) => (path.includes('/actions/runs?') ? { workflow_runs: runs } : { workflows }));
+  const HEAD = { repository: 'eltmon/overdeck', number: 42, sha: 'f2130dd978', mergeable: true };
+  /** GitHub's lists, 100 to a page, and the PR's current head. */
+  const api = (runs: unknown[], workflows: unknown[], headNow = HEAD.sha) => vi.fn(async (path: string): Promise<unknown> => {
+    if (path === 'repos/eltmon/overdeck/pulls/42') return { head: { sha: headNow } };
+    const page = Number(new URLSearchParams(path.split('?')[1]).get('page') ?? 1);
+    const slice = (list: unknown[]) => list.slice((page - 1) * 100, page * 100);
+    return path.includes('/actions/runs?') ? { workflow_runs: slice(runs) } : { workflows: slice(workflows) };
+  });
 
   it('reads GitHub only when the rows alone would pass', async () => {
     const ghApi = api([], []);
@@ -92,6 +104,29 @@ describe('confirmedChecksState (PAN-6339)', () => {
     expect(await confirmedChecksState(BEFORE_CI, HEAD, api([guard], [workflow(CI), workflow(guard.path)]), PUSHED)).toBe('pending');
     expect(await confirmedChecksState(BEFORE_CI, HEAD, api([guard], [workflow(guard.path)]), PUSHED)).toBe('green');
     expect(await confirmedChecksState(BEFORE_CI, HEAD, api([], [workflow('dynamic/pages/pages-build-deployment'), workflow(CI, 'disabled_manually')]), PUSHED)).toBe('green');
+  });
+
+  it('is pending when a push replaced the head while its runs were read (PAN-6867)', async () => {
+    const passed = { id: 1, path: CI, status: 'completed', conclusion: 'success' };
+    expect(await confirmedChecksState(FINISHED_CI, HEAD, api([passed], []), PUSHED)).toBe('green');
+    expect(await confirmedChecksState(FINISHED_CI, HEAD, api([passed], [], 'a-new-head'), PUSHED)).toBe('pending');
+  });
+
+  it('reads every page of runs and workflows, and fails when one cannot be read (PAN-6867)', async () => {
+    const guards = Array.from({ length: 100 }, (_, index) => ({ id: 1_000 - index, path: `.github/workflows/guard-${index}.yml`, status: 'completed', conclusion: 'success' }));
+    const ci = { id: 1, path: CI, status: 'completed', conclusion: 'success' };
+    const slow = { id: 2, path: '.github/workflows/slow.yml', status: 'in_progress', conclusion: null };
+    expect(await confirmedChecksState(FINISHED_CI, HEAD, api([...guards.slice(1), ci, slow], []), PUSHED)).toBe('pending');
+
+    const workflows = [...guards.map(({ path }) => ({ path, state: 'active' })), { path: CI, state: 'active' }];
+    expect(await confirmedChecksState(BEFORE_CI, HEAD, api([guards[0]], workflows), PUSHED)).toBe('pending');
+
+    const whole = api([...guards, ci], []);
+    const brokenSecondPage = async (path: string) => {
+      if (path.includes('page=2')) throw new Error('HTTP 502');
+      return whole(path);
+    };
+    await expect(confirmedChecksState(FINISHED_CI, HEAD, brokenSecondPage, PUSHED)).rejects.toThrow('502');
   });
 
   it('never answers green without a head or a readable GitHub', async () => {

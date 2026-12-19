@@ -73,7 +73,7 @@ describe('existingDataSource().readPr (PAN-6698 WI-6)', () => {
 describe('existingDataSource().readPr, checks confirmed (PAN-6339)', () => {
   it.each([['listed', [row({ statusCheckRollup: [...BEFORE_CI] })]], ['unlisted', []]] as const)('a %s PR with green rows waits for its CI run', async (_name, listing) => {
     let runs: unknown[] = [];
-    const ghApi = vi.fn(async (path: string) => (path.includes('/actions/runs')
+    const ghApi = vi.fn(async (path: string) => (path.includes('/pulls/') ? { head: { sha: 'sha-1' } } : path.includes('/actions/runs')
       ? { workflow_runs: runs } : { workflows: [{ path: '.github/workflows/ci.yml', state: 'active' }] }));
     const from = existingDataSource({
       readListing: async () => listing, readUnlisted: async () => row({ statusCheckRollup: [...BEFORE_CI] }), listingPath: async () => '/repo',
