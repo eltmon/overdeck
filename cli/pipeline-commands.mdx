@@ -390,8 +390,8 @@ See [CLI](/features/swarm#cli) for the gated dispatch protocol these commands dr
 Create a worker pane for one xBRIEF item, in its own item worktree.
 
 ```bash
-pan spawn --issue PAN-1148 --item conv-page
 pan spawn --issue PAN-1148 --item conv-page --model claude-opus-5-5
+pan spawn --issue PAN-1148 --item conv-page --model gpt-6-sol --harness codex
 ```
 
 | Option | What it does |
@@ -399,9 +399,11 @@ pan spawn --issue PAN-1148 --item conv-page --model claude-opus-5-5
 | `--issue <id>` | Issue the worker belongs to |
 | `--item <item>` | xBRIEF item the worker takes |
 | `--model <model>` | Model the worker runs on |
-| `--harness <harness>` | Coding-agent harness (default `claude-code`) |
+| `--harness <harness>` | Coding-agent harness: `claude-code` (default) or `codex`; any other exits 1 |
 | `--effort <level>` | Reasoning effort: `low`, `medium`, `high`, `xhigh` or `max` (defaults to the item or plan metadata, then `roles.worker.effort`) |
 | `--shared` | Runs the worker in the issue workspace instead of its own item worktree; foreman or operator only, serial use |
+
+`pan spawn` cannot isolate its pane, so it exits 1 while [agent isolation](/configuration/agent-isolation) is on. Use [`pan worker run`](/reference/workers) instead.
 
 ## Get help
 

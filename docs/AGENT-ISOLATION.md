@@ -321,7 +321,9 @@ per request — a stdio server serves one caller for its whole life.
   The bare and fleet start routes (`POST /api/workers`, `/api/lanes`, `/api/fleet/*`, `/api/machines/work/*`) are
   fenced; `isolatedLaunchRefusal` refuses a self worker or lane body that sets `machine`, `needs` (a lane also
   `at`, `project`) or a `harness` (directly, or through a `model`'s provider default) without an `os-sandbox`
-  class, and the forwarded `pan spawn --model` is a `sandboxedModel` flag. `isolatedTargetFor` returns the
+  class, and the forwarded `pan spawn --model` is a `sandboxedModel` flag. `pan spawn` itself refuses while isolation
+  is on (#4511): its pane has no `state.json`, so the token sweep would revoke its token and the fence could not
+  resolve its issue. `isolatedTargetFor` returns the
   canonical target id, which the forwarded `tell` runs with. `src/dashboard/server/__tests__/isolated-agent-fence.test.ts`
   classifies every non-GET `operate`/`tell` row (`fenced`, `target` or `handler`); a new row fails it until classified.
 - **Git guard.** `applyGitRepoExecGuard` (`src/lib/git-repo-exec-guard.ts`), applied by the side-effect module

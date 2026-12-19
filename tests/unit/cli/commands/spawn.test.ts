@@ -36,7 +36,14 @@ vi.mock('node:fs', async (importOriginal) => ({
   existsSync: (path: string) => (String(path).endsWith('shutdown.json') ? false : mocks.exists(path)),
 }));
 
-import { spawnCommand } from '../../../../src/cli/commands/spawn.js';
+import { spawnCommand as runSpawn, type SpawnDeps, type SpawnOptions } from '../../../../src/cli/commands/spawn.js';
+
+/** Isolation off and harness binaries under /bin, so no test reads the host's config or PATH. */
+const spawnCommand = (options: SpawnOptions, deps: SpawnDeps): Promise<void> => runSpawn(options, {
+  isolationActive: () => false,
+  prepareHarness: async (harness) => ({ binaryPath: harness === 'codex' ? '/bin/codex' : '/bin/claude' }),
+  ...deps,
+});
 
 // HOME is a temp dir for every test in this file: a Claude Code worker spawn
 // pre-trusts its cwd in ~/.claude.json (PAN-3905), and the only one it may
@@ -196,7 +203,7 @@ describe('pan spawn', () => {
       { resolveBackend: async () => fakeBackend(started), createWorktree: itemWorktree },
     );
 
-    expect(started[0].spec.argv).toEqual(['--model', 'opus', '--effort', 'medium']);
+    expect(started[0].spec.argv).toEqual(['/bin/claude', '--model', 'opus', '--effort', 'medium']);
   });
 
   it('falls back to item metadata.effort when no flag is given', async () => {
@@ -207,7 +214,7 @@ describe('pan spawn', () => {
       { resolveBackend: async () => fakeBackend(started), createWorktree: itemWorktree },
     );
 
-    expect(started[0].spec.argv).toEqual(['--model', 'opus', '--effort', 'low']);
+    expect(started[0].spec.argv).toEqual(['/bin/claude', '--model', 'opus', '--effort', 'low']);
   });
 
   it('falls back to roles.worker.effort when neither flag nor item metadata is set', async () => {
@@ -220,7 +227,7 @@ describe('pan spawn', () => {
       },
     );
 
-    expect(started[0].spec.argv).toEqual(['--model', 'opus', '--effort', 'medium']);
+    expect(started[0].spec.argv).toEqual(['/bin/claude', '--model', 'opus', '--effort', 'medium']);
   });
 
   it('maps effort to -c model_reasoning_effort=<level> on codex', async () => {
@@ -229,7 +236,7 @@ describe('pan spawn', () => {
       { resolveBackend: async () => fakeBackend(started), createWorktree: itemWorktree },
     );
 
-    expect(started[0].spec.argv).toEqual(['--model', 'sonnet', '-c', 'model_reasoning_effort=high']);
+    expect(started[0].spec.argv).toEqual(['/bin/codex', '--model', 'sonnet', '-c', 'model_reasoning_effort=high']);
   });
 
   it('exits 1 on an invalid --effort before creating a worktree or starting the agent', async () => {
@@ -241,6 +248,26 @@ describe('pan spawn', () => {
     );
 
     expect(exit).toHaveBeenCalledWith(1);
+    expect(itemWorktree).not.toHaveBeenCalled();
+    expect(started).toHaveLength(0);
+    exit.mockRestore();
+  });
+
+  // #4511: each refusal comes before a worktree or a pane exists.
+  it.each([
+    ['a harness it cannot launch directly, naming the supported ones', 'kimi-code', {}, /'kimi-code'.*claude-code, codex/],
+    ['while agent isolation is on, naming pan worker run', 'claude-code', { isolationActive: () => true }, /pan worker run/],
+    ['a harness whose binary is missing', 'codex', { prepareHarness: async () => { throw new Error('codex was not found'); } }, /codex was not found/],
+  ] as Array<[string, string, SpawnDeps, RegExp]>)('refuses %s', async (_case, harness, deps, message) => {
+    const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
+
+    await spawnCommand(
+      { issue: 'PAN-1', item: 'item-a', model: 'opus', harness },
+      { resolveBackend: async () => fakeBackend(started), createWorktree: itemWorktree, ...deps },
+    );
+
+    expect(exit).toHaveBeenCalledWith(1);
+    expect(vi.mocked(console.error).mock.calls.flat().join('\n')).toMatch(message);
     expect(itemWorktree).not.toHaveBeenCalled();
     expect(started).toHaveLength(0);
     exit.mockRestore();

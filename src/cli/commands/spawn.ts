@@ -18,6 +18,11 @@
  * The pane's `OVERDECK_CLAIM_ID` is its agent name (PAN-4339 FR-7), so
  * `pan task claim` records a claimant id that liveness can actually probe,
  * rather than the exited `pan spawn` CLI process's own pid.
+ *
+ * The pane runs the harness CLI itself, with no launcher script, so only the
+ * harnesses in `SPAWN_HARNESSES` can be spawned (#4511). It also has no
+ * `state.json`, so it cannot hold an isolated agent's token: while
+ * `agents.isolation` is on, `pan spawn` refuses and names `pan worker run`.
  */
 
 import { existsSync } from 'node:fs';
@@ -34,10 +39,11 @@ import { resolveProjectFromIssueSync } from '../../lib/projects.js';
 import { readWorkspacePlanSync } from '../../lib/xbrief/io.js';
 import { createItemWorktree } from '../../lib/workspaces/item-worktree.js';
 import { resolveEffort, InvalidEffortError, type EffortConfigSlice } from '../../lib/agents/resolve-effort.js';
-import type { RuntimeName } from '../../lib/runtimes/types.js';
+import { isAgentIsolationActive } from '../../lib/agent-isolation/config.js';
+import { prepareHarnessLaunch } from '../../lib/harness-binary.js';
 // launch.js registers both adapters at import time and owns the one backend
 // resolution (policy + Herdr availability probe, PAN-3956).
-import { resolveLaunchBackend } from '../../lib/terminal-backends/launch.js';
+import { claudeLaunchEnv, detectionPolicyFor, resolveLaunchBackend } from '../../lib/terminal-backends/launch.js';
 import { assertNotShuttingDown } from '../../lib/shutdown/drain-record.js';
 import {
   isUnsupported,
@@ -63,19 +69,23 @@ export interface SpawnDeps {
   readonly env?: NodeJS.ProcessEnv;
   /** Pre-loaded effort config slice. Injected by the test so resolution never reads the developer's live config. */
   readonly effortConfig?: EffortConfigSlice;
+  /** Whether a `worker` launch must be isolated. Injected by the test. */
+  readonly isolationActive?: () => boolean;
+  /** Resolve the harness binary and run its launch preflight. Injected by the test. */
+  readonly prepareHarness?: (harness: SpawnHarness, options: { model: string }) => Promise<{ binaryPath: string }>;
 }
 
-/**
- * The argv flags that make a harness launch at the resolved effort. Only
- * claude-code and codex have a mapping (#4511: pan spawn builds its pane
- * argv without a harness binary, so an unmapped harness just launches
- * without an effort flag rather than failing).
- */
-export function spawnWorkerEffortArgs(harness: string, effort: EffortLevel): string[] {
-  if (harness === 'claude-code') return ['--effort', effort];
-  if (harness === 'codex') return ['-c', `model_reasoning_effort=${effort}`];
-  console.error(chalk.yellow(`pan spawn: harness '${harness}' has no --effort mapping; launching without one.`));
-  return [];
+/** The harnesses whose CLI a pane can run directly, without a generated launcher. */
+export const SPAWN_HARNESSES = ['claude-code', 'codex'] as const;
+export type SpawnHarness = (typeof SPAWN_HARNESSES)[number];
+
+function isSpawnHarness(harness: string): harness is SpawnHarness {
+  return (SPAWN_HARNESSES as readonly string[]).includes(harness);
+}
+
+/** The argv flags that make a harness launch at the resolved effort. */
+export function spawnWorkerEffortArgs(harness: SpawnHarness, effort: EffortLevel): string[] {
+  return harness === 'claude-code' ? ['--effort', effort] : ['-c', `model_reasoning_effort=${effort}`];
 }
 
 /**
@@ -129,6 +139,16 @@ export async function spawnCommand(options: SpawnOptions, deps: SpawnDeps = {}):
   }
 
   const harness = options.harness ?? 'claude-code';
+  if (!isSpawnHarness(harness)) {
+    console.error(chalk.red(`pan spawn cannot launch harness '${harness}'; expected one of ${SPAWN_HARNESSES.join(', ')}.`));
+    return exitCli(1);
+  }
+  if ((deps.isolationActive ?? (() => isAgentIsolationActive('worker')))()) {
+    console.error(chalk.red(
+      'pan spawn cannot isolate its pane, and agents.isolation is on. Use `pan worker run`, which starts an isolated worker.',
+    ));
+    return exitCli(1);
+  }
 
   let workerEffort: ReturnType<typeof resolveEffort>;
   try {
@@ -139,7 +159,7 @@ export async function spawnCommand(options: SpawnOptions, deps: SpawnDeps = {}):
       role: 'worker',
       issueId,
       model: options.model,
-      harness: harness as RuntimeName,
+      harness,
       config: deps.effortConfig,
     });
   } catch (error) {
@@ -150,6 +170,14 @@ export async function spawnCommand(options: SpawnOptions, deps: SpawnDeps = {}):
     throw error;
   }
   if (workerEffort.warning) console.warn(chalk.yellow(workerEffort.warning));
+
+  let binaryPath: string;
+  try {
+    ({ binaryPath } = await (deps.prepareHarness ?? prepareHarnessLaunch)(harness, { model: options.model }));
+  } catch (error) {
+    console.error(chalk.red((error as Error).message));
+    return exitCli(1);
+  }
 
   const cwd = options.shared
     ? workspacePath
@@ -181,11 +209,17 @@ export async function spawnCommand(options: SpawnOptions, deps: SpawnDeps = {}):
   const pane = await Effect.runPromise(
     backend.startAgent(workspace, {
       kind: harness,
-      argv: ['--model', options.model, ...spawnWorkerEffortArgs(harness, workerEffort.effort)],
-      env: { OVERDECK_ISSUE_ID: issueId, OVERDECK_ITEM_ID: item.id, OVERDECK_CLAIM_ID: agentName },
+      argv: [binaryPath, '--model', options.model, ...spawnWorkerEffortArgs(harness, workerEffort.effort)],
+      env: {
+        OVERDECK_ISSUE_ID: issueId,
+        OVERDECK_ITEM_ID: item.id,
+        OVERDECK_CLAIM_ID: agentName,
+        ...claudeLaunchEnv(harness, 'worker'),
+      },
       tokens: { issue: issueId, role: 'worker', harness, model: options.model },
       name: agentName,
       cwd,
+      detection: detectionPolicyFor(harness),
     }),
   );
   if (isUnsupported(pane)) {
@@ -203,7 +237,7 @@ export function registerSpawnCommand(program: Command): void {
     .requiredOption('--issue <id>', 'Issue the worker belongs to')
     .requiredOption('--item <item>', 'xBRIEF item the worker takes')
     .requiredOption('--model <model>', 'Model the worker runs on')
-    .option('--harness <harness>', 'Coding-agent harness (default: claude-code)')
+    .option('--harness <harness>', 'Coding-agent harness: claude-code | codex (default: claude-code)')
     .option('--effort <level>', 'Reasoning effort: low | medium | high | xhigh | max (defaults to the item/plan metadata, then roles.worker.effort)')
     .option('--shared', 'Run the worker in the issue workspace instead of an item worktree (foreman/operator only; serial use)')
     .action(async (options: SpawnOptions) => spawnCommand(options));
