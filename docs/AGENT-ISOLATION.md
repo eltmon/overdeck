@@ -165,9 +165,34 @@ per request — a stdio server serves one caller for its whole life.
   (`findRepoRoots`, `policy-input.ts`), and a workspace created before PAN-6735 got its wrapper `git init` only
   at planning completion, so the agent may have created that `.git`. A wrapper plan home is left uncommitted
   (`pan done` neither rebases nor pushes the wrapper), and any other plan home inside the workspace that is no
-  root is refused. Residual: a
-  nested repository the agent commits as a gitlink still runs its own config: git enters it with its own `.git`
-  during `git status` and `git add -A` ([#6747](https://github.com/eltmon/overdeck/issues/6747)).
+  root is refused.
+- **Nested repositories (PAN-6747).** `GIT_DIR` does not reach a repository nested in a workspace repository:
+  when the index holds a gitlink whose path has a `.git`, git enters it with that `.git`, whose config the agent
+  writes, and runs its `filter.<x>.clean` (`git status`, `git diff`, `git add -A`) or `remote.<x>.uploadpack`
+  (`git fetch`, which recurses when a fetched commit moves the pointer). Probed with git 2.43.0:
+  - `SUBMODULE_GUARD_ENTRIES` (`diff.ignoreSubmodules=dirty`, `submodule.recurse=false`), part of the git guard and
+    added by `trustedGitEnv` to every environment it returns, keep status, diff and fetch out. The value is
+    `dirty`, not `all`, because `all` also hides a committed pointer change from every `git diff A B` and
+    `git log`, so a reviewer would not see it.
+  - Two things get past it: `git add -A`, `git diff-files`, `git diff-index` (without `--cached`) and
+    `git describe --dirty` ignore the entry, and `ignore = none` in the agent's `.gitmodules` outranks it. So
+    `trustedGitEnv` also calls `assertNoUntrustedNestedRepository` (`src/lib/git/nested-repositories.ts`), which
+    refuses a repository holding a nested one at a path that is no submodule in the registered checkout's index.
+    The index decides, not a `.git` on disk: a monorepo workspace lies inside the registered checkout, so the
+    agent could create one there. A nested repository at a registered submodule's path is allowed, unless
+    `.gitmodules` (worktree, index or HEAD) sets `ignore` to anything but `all` or `dirty`. `pan sync-main`, `pan done` (its rebase too), the merge
+    door, verification and the review context all take their environment from `trustedGitEnv`, so all refuse.
+  - The `pan sync-main` pre-sync commit leaves nested repositories out of `git add -A` (`preSyncPathspec`). **A
+    moved submodule pointer is therefore no longer picked up by the pre-sync commit**; the agent commits it. The
+    sync continues with the pointer uncommitted, and `pan done` reports it as an uncommitted change. An untracked
+    nested repository stays untracked.
+  - Residual: both checks run before the git command they protect. An agent that commits a gitlink with an
+    `ignore = none` setting after the environment is resolved can still reach a later `git status` that passes no
+    explicit `--ignore-submodules` (the pre-sync commit and the `pan done` check pass it), and one created after
+    `preSyncPathspec` lists can still be entered by that `git add -A`. Host git that runs without `trustedGitEnv`
+    has only the guard entries, so its `git add -A` still enters a nested repository: conversation snapshots
+    (`checkpoint-manager.ts`), vault WIP capture (`wip-capture.ts`), parking a lane (`lanes/reap.ts`) and edit
+    workspaces (`edit-workspace-git.ts`) ([#6845](https://github.com/eltmon/overdeck/issues/6845)).
 - **Merge door, approve route, server rebase and merge train (PAN-6735).** The polyrepo merge door resolves each
   member's `workspaceRootGitEnv` before it runs any git in that member, refuses the merge when one cannot be
   resolved, and runs the member's git (with `DOOR_GIT_ENV` on top) and its `gh`/`glab` readiness, merge and
@@ -272,9 +297,12 @@ per request — a stdio server serves one caller for its whole life.
   classifies every non-GET `operate`/`tell` row (`fenced`, `target` or `handler`); a new row fails it until classified.
 - **Git guard.** `applyGitRepoExecGuard` (`src/lib/git-repo-exec-guard.ts`), applied by the side-effect module
   `src/dashboard/server/path-env.ts` (the first import of `main.ts`), adds
-  `core.hooksPath=/dev/null` and `core.fsmonitor=false` through `GIT_CONFIG_COUNT`, so git the dashboard and its
-  children run never executes a workspace's hooks (`core.hooksPath` may be relative to the worktree) or
-  fsmonitor command. `buildPaneServerEnv` (`child-env.ts`) drops it for the tmux server, which panes inherit, and
+  `core.hooksPath=/dev/null`, `core.fsmonitor=false`, `diff.ignoreSubmodules=dirty` and `submodule.recurse=false`
+  through `GIT_CONFIG_COUNT`, so git the dashboard and its children run never executes a workspace's hooks
+  (`core.hooksPath` may be relative to the worktree) or fsmonitor command, and does not enter a nested repository
+  to read its status or fetch it (PAN-6747, limits under "Nested repositories" above). An environment inherited
+  from an older dashboard, which holds the marker with fewer entries, is completed.
+  `buildPaneServerEnv` (`child-env.ts`) drops it for the tmux server, which panes inherit, and
   the Codex app server's spawn drops it too.
 - **Peer rule.** `src/dashboard/server/isolated-peer.ts`: for an uncredentialed loopback request, the dashboard
   finds the connection's inode in `/proc/net/tcp{,6}` and checks whether a process in a live root's tree holds it

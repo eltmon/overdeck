@@ -42,7 +42,7 @@ agent cannot reach" below for the full list.
 | Host git in `pan sync-main` and `pan done` read the workspace's `.git` file | [#6702](https://github.com/eltmon/overdeck/issues/6702) | fixed: both find each repository's git dir from the registered checkout ([#6692](https://github.com/eltmon/overdeck/issues/6692) fixed the rebase and push) |
 | The review, merge and verification routes still run host git through the workspace's `.git` file | [#6735](https://github.com/eltmon/overdeck/issues/6735) | fixed for merging, approving, the server rebase and the merge train; a polyrepo wrapper is a git repository from workspace creation |
 | The verification runner, the start gate, the review context, the closed-issue reaper, head snapshots and the swarm slot checks ran host git through the workspace's `.git` file | [#6772](https://github.com/eltmon/overdeck/issues/6772) | fixed: they find each repository's git dir from the registered checkout; the verification gate's own commands still run agent-edited files on the host ([#6004](https://github.com/eltmon/overdeck/issues/6004)) |
-| A nested repository committed as a submodule makes host `git status` use that repository's own config | [#6747](https://github.com/eltmon/overdeck/issues/6747) | open |
+| A nested repository committed as a submodule makes host `git status` use that repository's own config | [#6747](https://github.com/eltmon/overdeck/issues/6747) | fixed for `pan sync-main`, `pan done`, verification, review and merging, which refuse a workspace holding one the registered checkout does not have as a submodule; conversation snapshots, vault captures and lane parking still enter it ([#6845](https://github.com/eltmon/overdeck/issues/6845)) |
 | A host write to a repository's git `config` (workspace setup, branch deletion, `push -u`) can undo the sandbox's read-only mount of it | [#6734](https://github.com/eltmon/overdeck/issues/6734) | fixed: Overdeck writes git config in place (same file), deletes branches without `git branch -D`, and never sets an upstream by push or tracking; `npm run lint:git-config-writes` blocks the old forms |
 | Recording a review, test or UAT verdict found the single-repo PR or MR with `gh`/`glab` reading the workspace's `.git` file | [#6782](https://github.com/eltmon/overdeck/issues/6782) | fixed: the lookup, the verdict comment and the forge's remote read use the git dir the registered checkout records for the workspace |
 | A setting change reaches new launches only; running agents keep their launch policy until restarted | by design | — |
@@ -177,7 +177,8 @@ writable paths.
   judged by that token, whatever process sent it.
 - **Repository code in Overdeck's own git.** Git that the dashboard runs, including in agent workspaces, ignores
   the repository's hooks and fsmonitor command (`core.hooksPath=/dev/null`, `core.fsmonitor=false`, set through
-  `GIT_CONFIG_COUNT`). Terminal panes and the Codex app server do not inherit this, so an agent's own commits
+  `GIT_CONFIG_COUNT`), and does not look inside submodules (`diff.ignoreSubmodules=dirty`,
+  `submodule.recurse=false`). Terminal panes and the Codex app server do not inherit this, so an agent's own commits
   still run the project's hooks, inside its sandbox. Git the dashboard runs skips every hook, including the
   repository's pre-push checks (in an agent workspace those are files the agent can edit, so they were never a
   control there).
@@ -283,6 +284,13 @@ reaper's uncommitted-work check, the head snapshots that review and verification
 and the Semgrep pull-request lookup. A repository that is not a worktree of the registered checkout fails
 verification's sync check, gets no review context and no head snapshot, and the reaper keeps a workspace that
 holds one.
+
+A git repository nested in a workspace repository is refused the same way, because git would use its config, which
+the agent writes. A submodule the registered checkout already tracks is allowed, as long as `.gitmodules` does not
+set `ignore` to `none` or `untracked`. For a submodule the branch itself adds, the agent runs
+`git submodule deinit <path>` before `pan done`; the branch still carries it. `pan sync-main` commits an agent's
+leftover changes before it merges, but not a moved submodule pointer. The agent commits that itself, and `pan done`
+lists it as an uncommitted change until then.
 
 A plain `git push` inside the sandbox still works only over https through a git credential helper. The sandbox
 denies `~/.ssh` and every socket, so the ssh agent, `libsecret` (D-Bus) and `git credential-cache` do not work

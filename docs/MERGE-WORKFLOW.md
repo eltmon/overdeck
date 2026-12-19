@@ -584,7 +584,9 @@ bypasses it.
      So that sync-main cannot silently turn a reviewed repo into one that
      needs a new review, its pre-sync commit (`autoCommitWorkspaceChangesBeforeSync`)
      in a reviewed polyrepo repo takes only review-free bookkeeping
-     (PAN-5814, `pre-sync-bookkeeping.ts`). It stages as usual, then judges
+     (PAN-5814, `pre-sync-bookkeeping.ts`). In every repo it stages
+     everything except nested repositories (PAN-6747), so a moved submodule
+     pointer is no longer picked up; the agent commits it. It then judges
      what is staged by the door's rule, every submodule shown; if anything
      needs a review it unstages everything and refuses. The agent commits
      those changes itself (they need a new review) or discards them. A
