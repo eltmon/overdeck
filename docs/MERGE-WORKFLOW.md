@@ -150,7 +150,8 @@ it on GitHub. Three pieces let it merge without a hand-written approval:
 
 1. **Expedited review.** On each 60-second UAT-train tick,
    `runStrikeReviewTick` (`src/dashboard/server/services/strike-review.ts`)
-   lists the open strike PRs of every GitHub project and starts one
+   lists the open strike PRs of every single-repo GitHub project (a polyrepo
+   project is skipped: strikes are single-repo, PAN-5791) and starts one
    quick-mode review (a single reviewer, no convoy) for each PR that is not a
    draft, has green checks, does not conflict with its base and has no review
    at its current head. It starts at most two reviews per tick, oldest PR
@@ -1297,6 +1298,32 @@ re-checks an issue it already reaped only every 6 hours (PAN-5001). The
 disk line and "Clean up now" are the backstop for when the reaper cannot run —
 for example while `deacon.globally_paused` is set (PAN-4210) or during a
 GitHub quota pause, either of which lets closed workspaces accumulate.
+
+Before the reaper removes a folder it runs `checkWorkspaceUncommittedWork`
+(`src/lib/workspaces/uncommitted-work.ts`) and keeps the folder, the branches
+and the volumes on any doubt. Besides `git status` entries, it keeps the
+workspace for what `git status` cannot show (PAN-5990, PAN-6006):
+
+- A commit the merged branch does not hold, or an operation in progress
+  (`unheld-commits.ts`). In a polyrepo wrapper, every commit, merge commit and
+  stash entry may touch only `.gitignore` and pipeline records; a merge commit
+  is judged by its diff against its first parent.
+- A known-precious gitignored file: `.env*`, a database dump, anything under
+  `.tmp/` (`ignored-work.ts`). A gitignored `.devcontainer/` is inspected too.
+- A git checkout inside a gitignored folder (`vendor/x/`,
+  `.claude/worktrees/x/`). The walk skips `node_modules/` and build and cache
+  output and is bounded at 20,000 folders and 16 levels; past a bound the
+  workspace is kept. A checkout found there has its git dir settled (PAN-6772)
+  before any git runs in it. A worktree of the project's repository is judged
+  by its commits; a separate clone is kept outright.
+- A file Overdeck wrote at setup that was edited since
+  (`overdeck-written-paths.ts`). Setup records the hash of the rendered `.env`
+  and the agent template's files in `<workspace>/.overdeck/written-files.json`
+  (`written-files-record.ts`), and the dashboard's `.env` repair refreshes its
+  entry. The record only narrows the paths the project config names; an
+  entry for any other path exempts nothing. A workspace without the record,
+  set up before PAN-6006, keeps the older rule: those paths are exempt
+  whatever they hold.
 
 When the merge-train flag (`merge_train.enabled`, falling back to the legacy
 `flywheel.merge_train_enabled`; off when neither is set; the **Merge train**
