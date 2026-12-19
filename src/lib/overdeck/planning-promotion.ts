@@ -764,12 +764,14 @@ export async function completePlanningForIssue(options: {
     // PAN-3917: if auto-start is requested, commit the plan artifacts finalize
     // just wrote so the tree handed to start-agent is clean.
     const effectiveAutoSpawn = autoSpawn || completePlanningLease.autoSpawnRequested();
-    if (effectiveAutoSpawn && workspacePath) {
-      await commitWorkspacePlanArtifacts(workspacePath, id, gitAccess?.env);
+    // PAN-6735: only where the workspace's git was trusted above; a .git that appeared since (a
+    // pre-worktree metadata directory the planner is still running in) gets no host git.
+    if (effectiveAutoSpawn && workspacePath && gitAccess) {
+      await commitWorkspacePlanArtifacts(workspacePath, id, gitAccess.env);
     }
     // PAN-4683: keep the planning push destination explicit and independent of local Git defaults.
-    const push = workspacePath && existsSync(join(workspacePath, '.git'))
-      ? await pushFeatureBranch({ cwd: workspacePath, branch: `feature/${issueLower}`, ...(gitAccess?.env ? { env: gitAccess.env } : {}) })
+    const push = workspacePath && gitAccess && existsSync(join(workspacePath, '.git'))
+      ? await pushFeatureBranch({ cwd: workspacePath, branch: `feature/${issueLower}`, ...(gitAccess.env ? { env: gitAccess.env } : {}) })
       : { pushed: false, reason: 'no workspace git checkout' };
     emitCompletePlanningPhase(id, 'branchPush', push.pushed ? 'success' : 'failure', push.reason ?? `pushed feature/${issueLower}`);
     const gitPushed = push.pushed;

@@ -100,6 +100,7 @@ const PANE_LABELS: Record<PaneType, string> = {
   code: 'File',
   wiki: 'Wiki',
   timelapse: 'Timelapse',
+  'arch-map': 'Architecture map',
 }
 
 /** A bare Claude Code session UUID, the `<session-id>.jsonl` file stem. */

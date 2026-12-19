@@ -138,3 +138,79 @@ export interface ArchMapRouteError {
   error: string
   errors?: string[]
 }
+
+/** The dashboard path that opens the architecture map deck tab (PAN-6725). */
+export const ARCH_MAP_VIEW_PATHNAME = "/architecture-map"
+
+export const EMPTY_IMPACT_INPUTS: ImpactInputs = { issues: [], plans: [], ranges: [], repo: null, since: null }
+
+/** True when the impact route has something to compute. */
+export function hasImpactInputs(inputs: ImpactInputs): boolean {
+  return inputs.issues.length > 0 || inputs.plans.length > 0 || inputs.ranges.length > 0 || inputs.since !== null
+}
+
+function appendImpactQuery(params: URLSearchParams, map: string | null, inputs: ImpactInputs): void {
+  if (map) params.append("map", map)
+  for (const issue of inputs.issues) if (issue) params.append("issue", issue)
+  for (const plan of inputs.plans) if (plan) params.append("plan", plan)
+  for (const range of inputs.ranges) if (range) params.append("range", range)
+  if (inputs.repo) params.append("repo", inputs.repo)
+  if (inputs.since) params.append("since", inputs.since)
+}
+
+/** The map-impact query (PAN-6711 D-8): map, then issue / plan / range once per value, then repo and since; empty values are left out. */
+export function archMapImpactSearch(map: string | null, inputs: ImpactInputs): URLSearchParams {
+  const params = new URLSearchParams()
+  appendImpactQuery(params, map, inputs)
+  return params
+}
+
+/** GET path of the list route: /api/projects/<projectKey>/maps */
+export function archMapListPath(projectKey: string): string {
+  return `/api/projects/${encodeURIComponent(projectKey)}/maps`
+}
+
+/** GET path of the show route: /api/projects/<projectKey>/maps/<mapName> */
+export function archMapShowPath(projectKey: string, mapName: string): string {
+  return `${archMapListPath(projectKey)}/${encodeURIComponent(mapName)}`
+}
+
+/** GET path of the impact route; no "?" when the query is empty. */
+export function archMapImpactPath(projectKey: string, map: string | null, inputs: ImpactInputs): string {
+  const search = archMapImpactSearch(map, inputs).toString()
+  const path = `/api/projects/${encodeURIComponent(projectKey)}/map-impact`
+  return search ? `${path}?${search}` : path
+}
+
+/** What a view link names (PAN-6725 D-2). */
+export interface ArchMapViewTarget {
+  projectKey: string
+  map: string | null
+  inputs: ImpactInputs
+}
+
+/** `<base>/architecture-map?project=<key>&<archMapImpactSearch>`; trailing slashes of base are dropped. */
+export function archMapViewUrl(base: string, target: ArchMapViewTarget): string {
+  const params = new URLSearchParams()
+  params.append("project", target.projectKey)
+  appendImpactQuery(params, target.map, target.inputs)
+  return `${base.replace(/\/+$/, "")}${ARCH_MAP_VIEW_PATHNAME}?${params.toString()}`
+}
+
+/** The target a view link's query names, or null when it has no `project`. Values are not validated here; the impact route does that. */
+export function parseArchMapViewSearch(params: URLSearchParams): ArchMapViewTarget | null {
+  const projectKey = params.get("project")
+  if (!projectKey) return null
+  const all = (key: string) => params.getAll(key).filter((value) => value !== "")
+  return {
+    projectKey,
+    map: params.get("map") || null,
+    inputs: {
+      issues: all("issue"),
+      plans: all("plan"),
+      ranges: all("range"),
+      repo: params.get("repo") || null,
+      since: params.get("since") || null,
+    },
+  }
+}

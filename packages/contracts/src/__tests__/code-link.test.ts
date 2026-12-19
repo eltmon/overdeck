@@ -8,6 +8,8 @@ import {
   codeLinkUrl,
   codeLinkWebUrl,
   dashboardOpenUrl,
+  desktopOpenUrl,
+  DESKTOP_LINK_SCHEME,
   isSafeLinkRef,
   isSafeRepoKey,
   isSafeRepoRelativePath,
@@ -15,6 +17,7 @@ import {
   normalizeRepoKey,
   parseCodeLinkQuery,
   parseCodeLinkUrl,
+  parseDesktopOpenUrl,
   PORTABLE_LINK_BASE,
   repoKeyFromRemoteUrl,
   repoKeysEqual,
@@ -267,5 +270,42 @@ describe("forge helpers", () => {
     expect(codeLinkHostLabel("github.com/acme/widget")).toBe("GitHub")
     expect(codeLinkHostLabel("gitlab.com/g/r")).toBe("GitLab")
     expect(codeLinkHostLabel("git.example.com/t/r")).toBe("git.example.com")
+  })
+})
+
+describe("desktop links (PAN-6723)", () => {
+  const p = { repo: "github.com/o/r", path: "src/a.ts", line: 42, ref: "abc" }
+  const rootOnly = { repo: "github.com/o/r", path: "" }
+
+  it("builds overdeck://open links that round-trip through the parser", () => {
+    expect(DESKTOP_LINK_SCHEME).toBe("overdeck")
+    expect(desktopOpenUrl(p)).toBe("overdeck://open?repo=github.com%2Fo%2Fr&path=src%2Fa.ts&line=42&ref=abc")
+    expect(parseDesktopOpenUrl(desktopOpenUrl(p))).toEqual(p)
+  })
+
+  it("accepts a trailing slash, an uppercase scheme and a fragment", () => {
+    expect(parseDesktopOpenUrl("overdeck://open/?repo=github.com%2Fo%2Fr")).toEqual(rootOnly)
+    expect(parseDesktopOpenUrl("OVERDECK://open?repo=github.com%2Fo%2Fr#x")).toEqual(rootOnly)
+  })
+
+  it("drops unknown keys", () => {
+    expect(parseDesktopOpenUrl("overdeck://open?repo=github.com%2Fo%2Fr&dashboard=https%3A%2F%2Fevil.test")).toEqual(
+      rootOnly,
+    )
+  })
+
+  it.each([
+    "overdeck://OPEN?repo=github.com%2Fo%2Fr",
+    "overdeck://open:99?repo=github.com%2Fo%2Fr",
+    "overdeck://u:p@open?repo=github.com%2Fo%2Fr",
+    "overdeck://app/index.html?repo=github.com%2Fo%2Fr",
+    "overdeck://open/x?repo=github.com%2Fo%2Fr",
+    "overdeck:open?repo=github.com%2Fo%2Fr",
+    "https://open?repo=github.com%2Fo%2Fr",
+    "overdeck://open?repo=github.com%2Fo%2Fr&path=..%2Fx",
+    "overdeck://open",
+    "not a url",
+  ])("rejects %s", (url) => {
+    expect(parseDesktopOpenUrl(url)).toBeNull()
   })
 })

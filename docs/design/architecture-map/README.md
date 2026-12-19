@@ -1,5 +1,7 @@
 # Architecture map view: interactive mockup (PAN-6711)
 
+PAN-6725 built this view; the product code is `src/dashboard/frontend/src/components/arch-map/`. The view link is `/architecture-map?project=…`, not the `/deck/…` URL the mockup shows.
+
 This folder holds the design mockup for the dashboard's architecture map view. [PAN-6725](https://github.com/eltmon/overdeck/issues/6725) builds the view from it after the operator approves the layout. The mockup is a design artifact, not product code. It draws data that has the same shape as the PAN-6711 dashboard routes (`ArchMapListResponse`, `ArchMapShowResponse`, `MapImpactResponse` in `packages/contracts/src/arch-map.ts`).
 
 ## Open it

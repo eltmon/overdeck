@@ -73,6 +73,7 @@ import { AppChrome } from './App/AppChrome';
 import { DeckNavigationProvider, type DeckNavigation } from './components/frame/deck/deckNavigation';
 import { UiCommandsHost } from './components/open/UiCommandsHost';
 import { OpenPathHost } from './components/open/OpenPathHost';
+import { ArchMapLinkHost } from './components/arch-map/ArchMapLinkHost';
 import { ConversationLinkOpenerProvider } from './components/chat/ConversationLinkOpener';
 import { useUiMode } from './lib/simple/uiMode';
 import { AppLiveStoreHost } from './App/AppLiveStoreHost';
@@ -634,6 +635,7 @@ function DesktopApp() {
         {isSessionFeedSidebarOpen && <RightColumn selectedProjectKey={selectedProjectKey} onClose={() => setSessionFeedSidebarOpen(false)} />}
         <UiCommandsHost />
         <OpenPathHost />
+        <ArchMapLinkHost />
         </DeckNavigationProvider>
       </div>
 

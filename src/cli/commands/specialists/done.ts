@@ -325,7 +325,7 @@ export async function doneCommand(
     let discovered: CreateReviewArtifactResult | null;
     try {
       discovered = await Effect.runPromise(
-        discoverArtifact(target.forge, { sourceBranch: target.sourceBranch, cwd: target.cwd }),
+        discoverArtifact(target.forge, { sourceBranch: target.sourceBranch, cwd: target.cwd, ...(target.env ? { env: target.env } : {}) }),
       );
     } catch (err) {
       // A failed lookup is not an absent PR: say which, so nobody opens a second PR.
@@ -525,7 +525,10 @@ export async function doneCommand(
     ));
   } else {
     await Effect.runPromise(
-      commentOnArtifact(artifactTarget.forge, { forge: artifactTarget.forge, url: artifact.url, body, cwd: artifactTarget.cwd }),
+      commentOnArtifact(artifactTarget.forge, {
+        forge: artifactTarget.forge, url: artifact.url, body, cwd: artifactTarget.cwd,
+        ...(artifactTarget.env ? { env: artifactTarget.env } : {}),
+      }),
     );
     if (uatOutcome) {
       // #4036: merge readiness reads this comment. The anchor lookup above

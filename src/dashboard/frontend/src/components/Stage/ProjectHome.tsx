@@ -24,6 +24,8 @@ import { HomeNeedsYou } from './HomePane/HomeNeedsYou'
 import { RecentChanges } from './HomePane/RecentChanges'
 import { BrowserHomeCard } from './HomePane/BrowserHomeCard'
 import { KnowledgeHomeCard } from './HomePane/KnowledgeHomeCard'
+import { ArchitectureHomeCard } from '../arch-map/ArchitectureHomeCard'
+import { archMapPaneSpec } from '../arch-map/archMapPaneSpec'
 import { openWikiPane } from '../wiki/openWikiPane'
 import { TimelapseHomeCard } from './HomePane/TimelapseHomeCard'
 import { openTimelapsePane } from '../timelapse/openTimelapsePane'
@@ -250,6 +252,13 @@ export function ProjectHome({
               browserOwner: { kind: 'floating' },
               ...(url ? { browserInitialUrl: url } : {}),
             })}
+          />
+        )}
+
+        {projectKey && (
+          <ArchitectureHomeCard
+            projectKey={projectKey}
+            onOpenMap={(mapName) => api.openPane(archMapPaneSpec({ projectKey, mapName }))}
           />
         )}
 

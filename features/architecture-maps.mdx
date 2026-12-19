@@ -7,7 +7,7 @@ description: "Describe a project as boxes in .pan/maps/, then use pan map impact
 
 An architecture map describes a project as boxes: services, packages, modules and external systems. Each box lists the files it covers as globs, per repo. With a map in place, `pan map impact` shows which boxes a piece of work touches and how far along each change is: proposed by a plan, in progress in a workspace or open pull request, or already made on the target branch.
 
-The dashboard view of a map, with the overlay and click-through to files, is coming in [PAN-6725](https://github.com/eltmon/overdeck/issues/6725); its design is at `docs/design/architecture-map/`. The dashboard API it reads is already here (see [Dashboard API](#dashboard-api)). You can write a map by hand, or let `pan map generate` draft one from the project's packages, imports and message topics and then edit the draft (see [Generating a map](#generating-a-map)).
+The dashboard draws a map as a Command Deck tab and colours the boxes a piece of work touches (see [Dashboard view](#dashboard-view)). You can write a map by hand, or let `pan map generate` draft one from the project's packages, imports and message topics and then edit the draft (see [Generating a map](#generating-a-map)).
 
 ## Where maps live
 
@@ -166,6 +166,25 @@ pan map impact --since 7d --summary       # one line per touched box
 ```
 
 See [pan map](/cli/pipeline-commands#pan-map) for every flag.
+
+## Dashboard view
+
+The architecture map is a tab in the project's Command Deck, beside its conversations. Each map gets one tab per project: opening a map that is already open focuses its tab.
+
+There are four ways to open it:
+
+- The **Architecture** card on the project Home lists the project's maps. **Open map** opens one.
+- The issue tab's Quick tools row has **Architecture map**. It opens the project's default map with that issue as the only input.
+- A conversation's ⋯ menu has **Show on architecture map**. It opens the default map with the conversation's issue as the input. A conversation with no issue opens the map and leaves the tab's inputs as they were, because the dashboard has no input for a workspace that is not an issue's.
+- `pan map impact` prints a `view:` link (with `--summary`) or a `viewUrl` field (in its JSON). Opening it shows the tab with the same map and inputs.
+
+Each box shows one colour, its headline state: made is emerald, in progress is blue, proposed has a dashed outline, and a box no change touches stays neutral. A touched box also shows its counts, for example `3 made · 1 in progress`.
+
+The toolbar above the map has a map picker (when the project has two or more valid maps), one removable chip for each issue, plan, range and repo input, an **Add issue** field, the **Changed since** presets (Off, 24h, 7d, 30d, 90d) and a legend. Plans and ranges come in through links; the toolbar can remove them but adds only issues.
+
+Click a box to see its changes, grouped as plan items, pull requests, workspace changes (committed and uncommitted) and commits. **Open** on a row opens the file in a code tab beside the map, so the map stays on screen. A disabled **Open** means the file is not in this machine's checkout. Below the map, **Unmapped** lists changed files that no box covers, followed by the impact warnings and the time the result was computed.
+
+With no inputs, the tab draws every box untouched and computes nothing; add an issue or pick a **Changed since** preset to see changes. The tab reads maps from the project's main checkout, so a link that `pan map impact` printed inside a feature workspace shows the main checkout's copy of the map, not the workspace's.
 
 ## Dashboard API
 

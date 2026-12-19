@@ -117,7 +117,7 @@ pan map impact --since 7d --summary
 | `pan map list` | Lists the project's maps with their titles, box and edge counts and any validation errors; `--project <key>` |
 | `pan map show [name]` | Prints one validated map, with repo keys filled in; without a name, `architecture`, else the only map; `--project <key>`, `--map-file <path>` |
 | `pan map validate <file>` | Prints `valid: <n> boxes, <m> edges`, or one error per line with its location and exits 1; `--project <key>` (checks repo keys) |
-| `pan map impact [targets...]` | Prints the impact result as JSON; `--project <key>`, `--map <name>`, `--map-file <path>`, `--repo <key>`, `--since <when>`, `--summary` |
+| `pan map impact [targets...]` | Prints the impact result as JSON; `--project <key>`, `--map <name>`, `--map-file <path>`, `--repo <key>`, `--since <when>`, `--summary`. The JSON carries `viewUrl`, a dashboard link that opens the architecture map tab with the same inputs; `--summary` ends with `view: <url>`. `viewUrl` is `null` with `--map-file`, with a plan file outside the project directory, or over the dashboard's caps (10 issues, 5 plans, 5 ranges). |
 
 A target of `pan map impact` is an existing file (read as a plan file), an issue id such as
 `PAN-123`, or a two-dot commit range such as `main..HEAD`. `--since` takes `<n>d`, `<n>h` or a

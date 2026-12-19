@@ -80,8 +80,11 @@ export function openPage(): Response {
     '<section id="choose" hidden>' +
     '<p id="choose-target"></p>' +
     formHtml("Open") +
+    '<p class="or">or</p><button type="button" id="choose-desktop">Open in the desktop app</button>' +
+    '<p class="hint">Opens links in the Overdeck desktop app on this computer. Open the app once after installing it so it can receive links. Your browser may ask you to confirm.</p>' +
     "</section>" +
     '<section id="forward" hidden><p>If nothing happens, <a id="forward-link" rel="noreferrer">open it in your Overdeck</a>.</p></section>' +
+    '<section id="desktop" hidden><p>If the desktop app didn\'t open, <a id="desktop-link">open it in the desktop app</a>, or <a href="/">use a dashboard address instead</a>.</p></section>' +
     '<p><a href="/">Change the dashboard address</a></p>' +
     '<script src="/links.js" defer></script>'
   return htmlResponse(doc("Open in Overdeck", ' data-page="open"', body), 200, PAGE_CSP)
@@ -94,6 +97,7 @@ export function homePage(): Response {
     "<p>Overdeck code links open in your own Overdeck dashboard. The link names a repository and a file; this page sends you to the dashboard address saved in this browser, and nothing about the link is sent to overdeck.ai.</p>" +
     '<p id="current" role="status"></p>' +
     formHtml("Save") +
+    '<button type="button" id="use-desktop">Use the desktop app</button>' +
     '<button type="button" id="forget" hidden>Forget this address</button>' +
     '<p id="saved" role="status" hidden></p>' +
     "<noscript><p>This page needs JavaScript.</p></noscript>" +
