@@ -1,6 +1,6 @@
 /** The state badge of a change row (PAN-6725 D-7). Class strings are literal: Tailwind drops interpolated names. */
 import type { ImpactState } from '@overdeck/contracts'
-import { STATE_WORDS } from './ArchMapCanvas'
+import { STATE_WORDS } from './archMapStates'
 
 const BADGE_CLASS: Record<ImpactState, string> = {
   made: 'text-success-foreground badge-bg-success badge-border-success border',

@@ -20,19 +20,15 @@ import { usePanesStore, selectPanesForWorkspace } from '../../../lib/panesStore'
 import { archMapPaneSpec } from '../archMapPaneSpec'
 import { ArchMapPane } from '../ArchMapPane'
 
-vi.mock('../ArchMapCanvas', async () => {
-  const actual = await vi.importActual<typeof import('../ArchMapCanvas')>('../ArchMapCanvas')
-  return {
-    ...actual,
-    ArchMapCanvas: ({ map, impact }: { map: ArchMap; impact: ImpactViewBox[] | null }) => (
-      <div data-testid="stub-canvas">
-        {map.boxes.map((box) => (
-          <span key={box.id} data-box-id={box.id} data-state={impact?.find((entry) => entry.boxId === box.id)?.state ?? 'untouched'} />
-        ))}
-      </div>
-    ),
-  }
-})
+vi.mock('../ArchMapCanvas', () => ({
+  ArchMapCanvas: ({ map, impact }: { map: ArchMap; impact: ImpactViewBox[] | null }) => (
+    <div data-testid="stub-canvas">
+      {map.boxes.map((box) => (
+        <span key={box.id} data-box-id={box.id} data-state={impact?.find((entry) => entry.boxId === box.id)?.state ?? 'untouched'} />
+      ))}
+    </div>
+  ),
+}))
 
 const WS = 'overdeck'
 

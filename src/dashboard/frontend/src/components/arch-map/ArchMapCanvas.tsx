@@ -17,25 +17,9 @@ import ReactFlow, {
 } from 'reactflow'
 import 'reactflow/dist/style.css'
 import type { ArchMap, ImpactState, ImpactViewBox } from '@overdeck/contracts'
-import { IMPACT_STATE_ORDER } from '@overdeck/contracts'
 import { ARCH_MAP_BOX, layoutArchMap } from './archMapLayout'
+import { STATE_WORDS, countLine, type BoxViewState } from './archMapStates'
 import './archMap.css'
-
-export type BoxViewState = ImpactState | 'untouched'
-
-export const STATE_WORDS: Record<BoxViewState, string> = {
-  made: 'made',
-  in_progress: 'in progress',
-  proposed: 'proposed',
-  untouched: 'untouched',
-}
-
-/** `3 made · 1 in progress`: the non-zero counts in precedence order; `no changes` for none. */
-export function countLine(counts: Record<ImpactState, number> | null): string {
-  if (!counts) return 'no changes'
-  const parts = IMPACT_STATE_ORDER.filter((state) => counts[state] > 0).map((state) => `${counts[state]} ${STATE_WORDS[state]}`)
-  return parts.length > 0 ? parts.join(' · ') : 'no changes'
-}
 
 export interface ArchMapCanvasProps {
   map: ArchMap

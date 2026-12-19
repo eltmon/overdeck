@@ -11,12 +11,14 @@ import {
   archMapImpactSearch,
   hasImpactInputs,
   type ArchMapListResponse,
+  type ImpactInputs,
 } from '@overdeck/contracts'
 import { usePanesStore } from '../../lib/panesStore'
 import type { PaneWrapperProps } from '../Stage/types'
 import { ArchMapHttpError, archMapListQuery, fetchArchMap, fetchMapImpact } from './archMapApi'
 import { ArchMapCanvas } from './ArchMapCanvas'
 import { ArchMapBelow } from './ArchMapBelow'
+import { ArchMapToolbar } from './ArchMapToolbar'
 
 const NO_INPUTS_HINT = 'Add an issue, or pick Changed since, to see what changed.'
 
@@ -105,6 +107,8 @@ export function ArchMapPane({ pane, ctx }: PaneWrapperProps) {
 
   const selectedBoxId = selection && selection.name === name ? selection.boxId : null
   const selectBox = (boxId: string) => setSelection({ name, boxId })
+  const setMapName = (next: string | null) => usePanesStore.getState().updatePane(ctx.workspaceId, pane.paneId, { archMapName: next })
+  const setInputs = (next: ImpactInputs) => usePanesStore.getState().updatePane(ctx.workspaceId, pane.paneId, { archMapInputs: next })
 
   if (!projectKey) {
     return <Message>This tab has no project. Close it and open the architecture map again from the project Home.</Message>
@@ -113,10 +117,26 @@ export function ArchMapPane({ pane, ctx }: PaneWrapperProps) {
   if (list.isError) return <Message>Couldn&apos;t load the architecture maps ({statusOf(list.error)}).</Message>
   if (list.data.maps.length === 0) return <ArchMapEmptyState />
   if (name === null) {
+    const valid = list.data.maps.filter((map) => map.errors.length === 0)
     return (
       <div>
         <ArchMapEmptyState />
-        <Message>No default map: pick one.</Message>
+        <div className="flex items-center gap-2 p-6 pt-0 text-[13px] text-muted-foreground">
+          No default map: pick one.
+          <select
+            aria-label="Architecture map"
+            className="h-[26px] rounded-[var(--radius)] border border-border bg-card px-1.5 text-[12px] text-foreground"
+            value=""
+            onChange={(event) => setMapName(event.target.value)}
+          >
+            <option value="" disabled>
+              Pick a map
+            </option>
+            {valid.map((map) => (
+              <option key={map.name} value={map.name}>{`${map.title ?? map.name} (${map.name})`}</option>
+            ))}
+          </select>
+        </div>
       </div>
     )
   }
@@ -142,6 +162,14 @@ export function ArchMapPane({ pane, ctx }: PaneWrapperProps) {
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-auto" data-testid="arch-map-pane">
+      <ArchMapToolbar
+        maps={list.data.maps}
+        defaultMap={defaultMap}
+        mapName={name}
+        inputs={inputs}
+        onMapChange={setMapName}
+        onInputsChange={setInputs}
+      />
       {!wantImpact && <div className="px-3 pt-3 text-[12px] text-muted-foreground">{NO_INPUTS_HINT}</div>}
       {wantImpact && impact.isError && (
         <div role="alert" className="mx-3 mt-3 rounded-[var(--radius)] border border-border bg-card p-3 text-[12px] text-foreground">
