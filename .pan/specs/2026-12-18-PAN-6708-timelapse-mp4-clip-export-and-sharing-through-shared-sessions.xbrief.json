@@ -4,17 +4,17 @@
     "created": "2026-12-18T23:55:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6708: Timelapse: MP4 clip export and sharing through Shared Sessions",
-    "updated": "2026-12-18T23:52:01.447Z"
+    "updated": "2026-12-19T05:16:12.132Z"
   },
   "plan": {
     "id": "pan-6708",
     "title": "Timelapse: MP4 clip export and sharing through Shared Sessions",
-    "status": "proposed",
+    "status": "running",
     "uid": "259b3ee0-2b33-4220-a282-949ce97e58e6",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 4,
     "created": "2026-12-18T23:55:00Z",
-    "updated": "2026-12-18T23:52:01.447Z",
+    "updated": "2026-12-19T05:16:12.132Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6708",
@@ -1847,5 +1847,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
