@@ -20,7 +20,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   resetConversationSearchHealthForTests();
   config.mockReturnValue(settings);
-  provider.mockReturnValue({ enabled: true });
+  provider.mockReturnValue({ enabled: true, provider: 'openai', apiKeySource: { kind: 'settings' } });
   stats.mockResolvedValue(counters);
 });
 
@@ -28,11 +28,19 @@ describe('conversation search status response no-loss audit', () => {
   it('preserves availability, database path, all counters and current runtime health', async () => {
     recordConversationSearchFailure('quota exhausted');
     expect(await getConversationSearchStatus()).toEqual({
-      enabled: true, dbPath: settings.dbPath, ...counters, health: getConversationSearchHealth(),
+      enabled: true, dbPath: settings.dbPath, ...counters,
+      provider: 'openai', apiKeySource: { kind: 'settings' }, health: getConversationSearchHealth(),
     });
     recordConversationSearchSuccess();
     expect((await getConversationSearchStatus()).health).toEqual(getConversationSearchHealth());
     expect(stats).toHaveBeenCalledWith(settings);
+  });
+
+  it('passes through an env-sourced key without exposing a key value (PAN-6733)', async () => {
+    provider.mockReturnValue({ enabled: true, provider: 'openai', apiKeySource: { kind: 'env', envVar: 'OPENAI_API_KEY' } });
+    const result = await getConversationSearchStatus();
+    expect(result).toMatchObject({ provider: 'openai', apiKeySource: { kind: 'env', envVar: 'OPENAI_API_KEY' } });
+    expect(JSON.stringify(result)).not.toMatch(/sk-[A-Za-z0-9-]+/);
   });
 
   it('immediately reports disabled configuration without reading corpus counters', async () => {
@@ -62,7 +70,8 @@ describe('conversation search status response no-loss audit', () => {
     recordConversationSearchFailure('network offline');
     finish({ ...counters, available: false });
     expect(await pending).toEqual({ enabled: true, dbPath: settings.dbPath,
-      ...counters, available: false, health: getConversationSearchHealth() });
+      ...counters, available: false, provider: 'openai', apiKeySource: { kind: 'settings' },
+      health: getConversationSearchHealth() });
   });
 
   it('propagates worker failure to the existing HTTP error handler', async () => {
