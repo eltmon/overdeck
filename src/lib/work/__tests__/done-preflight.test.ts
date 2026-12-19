@@ -6,7 +6,7 @@ import { join } from 'path';
 import type { XBriefDocument } from '../../xbrief/types.js';
 import { runPreflightChecks } from '../done-preflight.js';
 import { runContractGateCheck } from '../contract-gates.js';
-import { resolveWorkspaceRepoRoots } from '../../project-repos.js';
+import { resolveTrustedWorkspaceRepoRoots } from '../../git/trusted-git-env.js';
 import { runTestRequirementCheck } from '../test-requirement-gate.js';
 import { readWorkspacePlan } from '../../xbrief/io.js';
 
@@ -18,8 +18,10 @@ vi.mock('../contract-gates.js', () => ({
   runContractGateCheck: vi.fn(async () => []),
 }));
 
-vi.mock('../../project-repos.js', () => ({
-  resolveWorkspaceRepoRoots: vi.fn(() => [{ repoKey: 'r', dir: '/workspace', targetBranch: 'main' }]),
+// PAN-6702: the roots come with their trusted git environment (real resolution: done-git-dir.test.ts).
+const TRUSTED_ENV = { GIT_DIR: '/projects/r/.git/worktrees/feature-pan-1501', GIT_WORK_TREE: '/workspace' };
+vi.mock('../../git/trusted-git-env.js', () => ({
+  resolveTrustedWorkspaceRepoRoots: vi.fn(async () => [{ repoKey: 'r', dir: '/workspace', sourceBranch: 'feature/pan-1501', targetBranch: 'main', isPolyrepo: false, gitEnv: TRUSTED_ENV }]),
 }));
 
 vi.mock('../../xbrief/io.js', async () => {
@@ -28,7 +30,10 @@ vi.mock('../../xbrief/io.js', async () => {
 });
 
 vi.mock('child_process', () => ({
-  exec: vi.fn(),
+  // `git status` in each root: a clean repository.
+  exec: vi.fn((_command: string, _options: unknown, callback: unknown) => {
+    (callback as (err: Error | null, out: { stdout: string; stderr: string }) => void)(null, { stdout: '', stderr: '' });
+  }),
   execFile: vi.fn((_file: string, _args: string[], _options: unknown, callback: unknown) => {
     const cb = callback as (err: Error | null, stdout: { stdout: string }, stderr: string) => void;
     cb(null, { stdout: '[]' }, '');
@@ -64,7 +69,7 @@ describe('runPreflightChecks', () => {
     );
 
     await runPreflightChecks('/workspace', 'PAN-1501', 'waived reason');
-    expect(runTestRequirementCheck).toHaveBeenCalledWith('/workspace', 'PAN-1501', 'waived reason');
+    expect(runTestRequirementCheck).toHaveBeenCalledWith('/workspace', 'PAN-1501', 'waived reason', [expect.objectContaining({ dir: '/workspace', gitEnv: TRUSTED_ENV })]);
   });
 
   it('appends test-requirement failure lines after the AC-status check (AC2)', async () => {
@@ -79,13 +84,13 @@ describe('runPreflightChecks', () => {
   it('calls runContractGateCheck once with the resolved roots and issue id, and returns its lines, when the other checks pass (preflight-wiring.ac1)', async () => {
     vi.mocked(readWorkspacePlan).mockReturnValueOnce(Effect.succeed(CLEAN_PLAN));
     vi.mocked(runTestRequirementCheck).mockReturnValue(Effect.succeed([]));
-    const roots = [{ repoKey: 'r', dir: '/workspace', targetBranch: 'main' }];
-    vi.mocked(resolveWorkspaceRepoRoots).mockReturnValue(roots);
+    const roots = [{ repoKey: 'r', dir: '/workspace', sourceBranch: 'feature/pan-1501', targetBranch: 'main', isPolyrepo: false, gitEnv: TRUSTED_ENV }];
+    vi.mocked(resolveTrustedWorkspaceRepoRoots).mockResolvedValue(roots);
     vi.mocked(runContractGateCheck).mockResolvedValue(['  Contract gate failed: x']);
 
     const failures = await runPreflightChecks('/workspace', 'PAN-1501');
 
-    expect(resolveWorkspaceRepoRoots).toHaveBeenCalledWith('PAN-1501', '/workspace');
+    expect(resolveTrustedWorkspaceRepoRoots).toHaveBeenCalledWith('PAN-1501', '/workspace');
     expect(runContractGateCheck).toHaveBeenCalledTimes(1);
     expect(runContractGateCheck).toHaveBeenCalledWith(roots, 'PAN-1501');
     expect(failures).toEqual(['  Contract gate failed: x']);
@@ -120,7 +125,7 @@ describe('open-tasks check follows .tasks/redirect (PAN-2195)', () => {
       writeFileSync(join(ws, '.tasks', 'redirect'), '../../.tasks');
       writeFileSync(join(ws, '.tasks', 'issues.jsonl'), makeTask('open'));
 
-      const failures = await runPreflightChecks(ws, 'PAN-9999');
+      const failures = await runPreflightChecks(ws, 'PAN-9999', undefined, [{ repoKey: 'r', dir: ws, sourceBranch: 'feature/pan-9999', targetBranch: 'main', isPolyrepo: false, gitEnv: TRUSTED_ENV }]);
       expect(failures.some((f) => f.includes('Open tasks'))).toBe(false);
     } finally {
       rmSync(base, { recursive: true, force: true });
@@ -135,7 +140,7 @@ describe('open-tasks check follows .tasks/redirect (PAN-2195)', () => {
       mkdirSync(join(ws, '.tasks'), { recursive: true });
       writeFileSync(join(ws, '.tasks', 'issues.jsonl'), makeTask('open'));
 
-      const failures = await runPreflightChecks(ws, 'PAN-9999');
+      const failures = await runPreflightChecks(ws, 'PAN-9999', undefined, [{ repoKey: 'r', dir: ws, sourceBranch: 'feature/pan-9999', targetBranch: 'main', isPolyrepo: false, gitEnv: TRUSTED_ENV }]);
       expect(failures.some((f) => f.includes('Open tasks'))).toBe(false);
     } finally {
       rmSync(base, { recursive: true, force: true });

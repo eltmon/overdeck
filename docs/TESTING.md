@@ -9,7 +9,8 @@ How to run tests and write new ones for Overdeck.
 | `npm test` | All tests (unit + integration + e2e + frontend) | Vitest + frontend tests |
 | `npm run test:unit` | Unit tests only | Vitest (`tests/unit/`) |
 | `npm run test:integration` | Integration tests | Vitest (`tests/integration/`) |
-| `npm run test:e2e` | End-to-end tests | Vitest (`tests/e2e/`) |
+| `npm run test:e2e` | End-to-end tests, except browser specs | Vitest (`tests/e2e/`) |
+| `npm run test:e2e:browser` | Browser specs (Vite dev server and Chromium), one file at a time; CI only | Vitest (`tests/e2e/browser/`, `VITEST_INCLUDE_SLOW=1`) |
 | `npm run test:coverage` | All tests with coverage report | Vitest |
 | `cd src/dashboard/frontend && npm run test:playwright` | Frontend Playwright CI specs | Playwright (`scripts/run-playwright-ci.mjs`) |
 
@@ -47,6 +48,7 @@ tests/
 ├── integration/              # Tests requiring file system or subprocess
 │   └── e2e/                  # Legacy location (some tests here)
 ├── e2e/                      # End-to-end tests
+│   └── browser/              # Browser specs (*.slow.test.ts), test-browser CI job
 ├── cloister/                 # Specialist system tests
 │   └── sync-main.test.ts     # Sync with Main feature tests
 ├── dashboard/                # Dashboard-specific tests
@@ -260,9 +262,10 @@ Run one with `VITEST_INCLUDE_SLOW=1 npx vitest run <file>`.
 Give each case an explicit per-test timeout (`it(name, { timeout: 20_000 },
 fn)`).
 
-CI runs a slow file only when a workflow step names it (today only
-`tests/integration/anywhere/two-machine-ac1.slow.test.ts`, in the `test-e2e`
-job).
+CI runs a slow file only when a workflow step names it: today
+`tests/integration/anywhere/two-machine-ac1.slow.test.ts` in the `test-e2e`
+job, and every file in `tests/e2e/browser/` in the `test-browser` job. No
+other slow file runs in CI.
 
 Example: `tests/scripts/pan-hook-lib-guards.slow.test.ts` (PAN-5117).
 
@@ -458,8 +461,8 @@ All interactive dashboard elements should have `data-testid` attributes for reli
 - Use `getByText` only for content verification, not for clicking
 - `getByRole(role, { name })` in Playwright is a case-insensitive **substring** match. Pass `exact: true` for short names that can appear inside other labels: `{ name: 'Yes' }` also matches a button whose text ends in "yesterday" (PAN-4757).
 - E2E fixture timestamps that the UI renders as relative time (`5m ago`, `yesterday`) are computed from `Date.now()`, never hard-coded dates; a fixed date changes the rendered text as the calendar moves.
-- Browser specs under `tests/e2e/*.spec.ts` run inside the default unit shards. Each `openRoute()`/`page.goto` in a fresh browser context is a full load of the unbundled Vite dev app, about 5–7 s on a loaded CI runner, so give each route its own `it` and keep an `it` to at most three page loads within its 45 s budget (PAN-4767). Moving these specs to a serial lane is PAN-4733.
-- Every browser spec that starts its own Vite dev server takes three things (four with Tailwind) from `tests/e2e/fixtures/vite-harness.ts`. `createViteCacheDir` gives it a private `cacheDir` under `.cache/vite-e2e/`, which `afterAll` deletes with `removeViteCacheDir`. `pdfjsAssetsAlias` gives it `vite.config.ts`'s `pdfjs-dist-assets` alias. Without its own cache, every harness shares `src/dashboard/frontend/node_modules/.vite`, and each optimizer commit replaces that `deps/` folder while specs in the same shard are serving from it. Without the alias, the dependency scan fails and Vite re-optimizes during page loads (`504 Outdated Optimize Dep`, then a reload). A harness that runs Tailwind passes `harnessTailwindConfig` to `tailwindcss({ config })`. That config (`tests/e2e/fixtures/tailwind.config.js`) has absolute content globs. The frontend's own globs are relative to the cwd, so from the repo root they scan all of `src/` and the frontend's `node_modules`, and the first page load took 100 s locally and up to 300 s on CI (PAN-6532). `issue-tree.spec.ts` records the Vite log, failed requests and page errors, and prints them when its issue view does not render (PAN-5298).
+- Browser specs live in `tests/e2e/browser/<name>.slow.test.ts` and run serially in the `test-browser` CI job (PAN-4733). Each `openRoute()`/`page.goto` in a fresh browser context is a full load of the unbundled Vite dev app, about 5–7 s on a loaded CI runner, so give each route its own `it` and keep an `it` to at most three page loads within its 45 s budget (PAN-4767).
+- Every browser spec that starts its own Vite dev server takes three things (four with Tailwind) from `tests/e2e/fixtures/vite-harness.ts`. `createViteCacheDir` gives it a private `cacheDir` under `.cache/vite-e2e/`, which `afterAll` deletes with `removeViteCacheDir`. `pdfjsAssetsAlias` gives it `vite.config.ts`'s `pdfjs-dist-assets` alias. Without its own cache, every harness shares `src/dashboard/frontend/node_modules/.vite`, and each optimizer commit replaces that `deps/` folder while specs in the same shard are serving from it. Without the alias, the dependency scan fails and Vite re-optimizes during page loads (`504 Outdated Optimize Dep`, then a reload). A harness that runs Tailwind passes `harnessTailwindConfig` to `tailwindcss({ config })`. That config (`tests/e2e/fixtures/tailwind.config.js`) has absolute content globs. The frontend's own globs are relative to the cwd, so from the repo root they scan all of `src/` and the frontend's `node_modules`, and the first page load took 100 s locally and up to 300 s on CI (PAN-6532). `issue-tree.slow.test.ts` records the Vite log, failed requests and page errors, and prints them when its issue view does not render (PAN-5298).
 - The isolated-dashboard fixture (`src/dashboard/frontend/tests/fixtures/isolated-dashboard.ts`) binds an OS-assigned free port, never 3011, and accepts health only from its own child's PID, so specs can run under any Playwright worker count. If its child server still loses the port (`EADDRINUSE`), the fixture retries once on a fresh port with the same home. Passing `port` to `startIsolatedDashboard` (a restart on the same port) turns that retry off (PAN-4805).
 - A route handler that proxies the real server never calls `route.fetch()` itself: it calls `fetchForRoute(route, read)` from `src/dashboard/frontend/tests/fixtures/route-teardown.ts` and returns without fulfilling when that gives `null`. A context made with `browser.newContext()` closes with `closeContextQuietly(context)`, and a `{ page }`-fixture spec calls `page.unrouteAll({ behavior: 'ignoreErrors' })` in `afterEach`. Otherwise a close while a handler is in flight throws `Request context disposed` or `Response has been disposed` and fails the test. ESLint rejects any `.fetch(` method call in `tests/**/*.spec.ts` except `route-teardown.spec.ts` (PAN-6626).
 - A spec that compares `/api/` request sets must leave the exact `/api/health` path out of every set: `buildDrift.ts` (`fetchServerBuildCommit`) and `connectionState.ts`'s `probeServerHealth` both GET it on stream events, not page loads, so it can land in either set nondeterministically; `/api/health/agents` is a real page data load and stays in (PAN-6137).
@@ -479,6 +482,25 @@ await sidebar.evaluate(el => el.scrollTop = el.scrollHeight);
 page.once('dialog', dialog => dialog.accept());
 await page.getByTestId('sync-with-main-btn').click();
 ```
+
+### Browser specs (tests/e2e/browser/)
+
+A root Vitest file that starts a Vite dev server or launches Chromium goes in
+`tests/e2e/browser/<name>.slow.test.ts`. The default run and the CI shards never collect it.
+
+The `test-browser` CI job builds, installs Chromium through root `playwright`, and runs
+`npm run test:e2e:browser` (one file at a time). The `test` check fails when it fails.
+
+The test shards install no browser, so a browser spec left outside that folder fails CI.
+
+Run them locally by naming files, at most 10 per command:
+`VITEST_INCLUDE_SLOW=1 npx vitest run --configLoader runner --maxWorkers=1 tests/e2e/browser/<file>…`.
+Do not run the directory locally: the admission queue sizes it as the full suite.
+Run `npm run build:timelapse` first for the timelapse specs.
+
+A harness that runs Tailwind passes `harnessTailwindConfig`. The frontend config's
+cwd-relative globs made the title-bar spec's first load take 110-195 s on main until
+PAN-6513, which is why PAN-4732 quarantined it.
 
 ### Frontend Playwright specs in CI (PAN-6567)
 

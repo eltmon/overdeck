@@ -3,11 +3,11 @@
  * the color-by legend, and appendEvents resuming playback at the live edge
  * (D24). This is the surface PAN-6669 builds on, tested without the report.
  *
- * Run: npx vitest run --configLoader runner tests/e2e/timelapse-overlays.spec.ts
+ * Run: VITEST_INCLUDE_SLOW=1 npx vitest run --configLoader runner tests/e2e/browser/timelapse-overlays.slow.test.ts
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { chromium, type Browser, type Page } from 'playwright';
-import { CHROMIUM_ARGS, FIXTURE_MODELS, serveHarness, type Harness } from './fixtures/timelapse-harness.js';
+import { CHROMIUM_ARGS, FIXTURE_MODELS, serveHarness, type Harness } from '../fixtures/timelapse-harness.js';
 
 let browser: Browser;
 let harness: Harness;
