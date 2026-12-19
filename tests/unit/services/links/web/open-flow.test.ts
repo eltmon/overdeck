@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  chooseDesktop,
+  DESKTOP_SAVED_TEXT,
   FORGOTTEN_TEXT,
   forgetOrigin,
   homeStatus,
   type KeyValueStore,
   planOpen,
+  readDesktopChoice,
   readSavedOrigin,
   SAVED_TEXT,
   saveOrigin,
@@ -130,5 +133,57 @@ describe('home page texts', () => {
     expect(SAVED_TEXT('http://localhost:4000')).toBe('Saved. Overdeck links in this browser now open at http://localhost:4000.');
     expect(FORGOTTEN_TEXT).toBe('Forgotten. The next Overdeck link you open asks for the address again.');
     expect(STORAGE_BLOCKED_TEXT).toBe("This browser didn't let the page remember the address.");
+  });
+});
+
+describe('desktop choice (PAN-6723)', () => {
+  const HASH = '#repo=github.com%2Facme%2Fwidget&path=src%2Fapp.ts&line=7';
+  const DESKTOP_URL = 'overdeck://open?repo=github.com%2Facme%2Fwidget&path=src%2Fapp.ts&line=7';
+
+  it('hands the link to the desktop app, ahead of a saved address', () => {
+    expect(planOpen(HASH, 'http://localhost:4000', true)).toEqual({
+      kind: 'desktop',
+      url: DESKTOP_URL,
+      status: 'Opening src/app.ts, line 7 from github.com/acme/widget in the Overdeck desktop app…',
+    });
+  });
+
+  it('offers the desktop link alongside the address form', () => {
+    expect(planOpen(HASH, null)).toMatchObject({ kind: 'choose', desktopUrl: DESKTOP_URL });
+  });
+
+  it('never carries a dashboard named in the hash into the desktop link', () => {
+    const plan = planOpen('#repo=github.com%2Fo%2Fr&dashboard=https%3A%2F%2Fevil.test', null, true);
+    expect(plan.kind).toBe('desktop');
+    expect(plan.kind === 'desktop' ? plan.url : '').not.toContain('evil.test');
+  });
+
+  it('stays invalid for a bare hash', () => {
+    expect(planOpen('#', null, true).kind).toBe('invalid');
+  });
+
+  it('is replaced by a saved address and cleared by forget', () => {
+    const store = memoryStore();
+    expect(chooseDesktop(store)).toBe(true);
+    expect(readDesktopChoice(store)).toBe(true);
+    expect(saveOrigin(store, 'http://localhost:4000')).toBe(true);
+    expect(readDesktopChoice(store)).toBe(false);
+    expect(readSavedOrigin(store)).toBe('http://localhost:4000');
+    expect(chooseDesktop(store)).toBe(true);
+    expect(forgetOrigin(store)).toBe(true);
+    expect(readDesktopChoice(store)).toBe(false);
+    expect(readSavedOrigin(store)).toBeNull();
+  });
+
+  it('reads and saves nothing when storage throws', () => {
+    expect(readDesktopChoice(throwingStore())).toBe(false);
+    expect(chooseDesktop(throwingStore())).toBe(false);
+  });
+
+  it('describes the desktop choice on the home page', () => {
+    const text = 'Overdeck links you open in this browser go to the Overdeck desktop app.';
+    expect(homeStatus(null, true)).toBe(text);
+    expect(homeStatus('http://localhost:4000', true)).toBe(text);
+    expect(DESKTOP_SAVED_TEXT).toBe('Saved. Overdeck links in this browser now open in the Overdeck desktop app.');
   });
 });
