@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6711",
   "created": "2026-12-19T02:06:59.601Z",
-  "updated": "2026-12-19T02:44:28.233Z",
+  "updated": "2026-12-19T02:44:35.237Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -122,6 +122,11 @@
     "impact-route.ac5": {
       "status": "completed",
       "doneAt": "2026-12-19T02:44:28.232Z"
+    },
+    "mockup": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6711",
+      "claimedAt": "2026-12-19T02:44:35.237Z"
     }
   }
 }
