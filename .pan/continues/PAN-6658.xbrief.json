@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6658",
   "created": "2026-12-19T00:05:23.316Z",
-  "updated": "2026-12-19T00:28:33.509Z",
+  "updated": "2026-12-19T00:28:35.943Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,6 +32,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6658",
       "claimedAt": "2026-12-19T00:28:33.509Z"
+    },
+    "git-reads": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6658",
+      "claimedAt": "2026-12-19T00:28:35.943Z"
     }
   }
 }
