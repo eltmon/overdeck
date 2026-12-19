@@ -7,6 +7,7 @@
 import { runGh } from '../github-quota/run-gh.js';
 import {
   NO_TRUSTED_AUTHORS,
+  OverdeckLoginsIncompleteError,
   defaultOverdeckLogins,
   defaultReadAuthorKinds,
   isOverdeckIdentity,
@@ -83,8 +84,9 @@ export async function defaultReadGitHubReviews(
   const ids = await readReviewDatabaseIds(repo, number);
   const reviews = (read.reviews ?? []).map((review) => ({ ...review, databaseId: review.id ? ids.get(review.id) ?? null : null }));
   // #4066 review (R3-2): the review agent's verdicts are the App bot's
-  // reviews (`CONTRIBUTOR`), trusted only as a typed `Bot`.
-  return { ...read, reviews: await withAuthorKinds(reviews, reviewNeedsIdentity, readAuthorKinds) };
+  // reviews (`CONTRIBUTOR`), trusted only as a typed `Bot`. A failed
+  // author-type read throws (PAN-6694), as the review-id read already does.
+  return { ...read, reviews: await withAuthorKinds(reviews, reviewNeedsIdentity, readAuthorKinds, { strict: true }) };
 }
 
 /**
@@ -124,6 +126,27 @@ function latestTrustedVerdicts(
 }
 
 /**
+ * PAN-6694: the standing-review read with an outage told apart from an
+ * unproven answer. `unproven`: not GitHub, no head, an unparseable URL, or
+ * the head moved since the PR read; the next read judges the new head.
+ * `unavailable`: a read the answer needs failed (the reviews, their ids,
+ * their authors' types, or Overdeck's own logins). The answer is unknown, and
+ * a caller must not read it as "not approved".
+ */
+export type ForgeApprovalRead =
+  | { readonly kind: 'approved' }
+  | { readonly kind: 'not-approved' }
+  | { readonly kind: 'unproven' }
+  | { readonly kind: 'unavailable'; readonly error: string };
+
+/** The approval read's identity default: a partial list is an outage (PAN-6694). */
+const requiredOverdeckLogins = (): Promise<readonly string[]> => defaultOverdeckLogins({ requireComplete: true });
+
+function errorText(cause: unknown): string {
+  return cause instanceof Error ? cause.message : String(cause);
+}
+
+/**
  * #3853: whether a GitHub review approved the exact head commit, by the
  * review's `commit.oid` (`latestReviews` reports that oid empty; `reviews`
  * does not). The verdict guard asks it for an agent's rejection, and the
@@ -137,40 +160,71 @@ function latestTrustedVerdicts(
  * The head is re-read in the same call: a push between the PR read and this
  * one leaves the approval unproven rather than proven against a stale head.
  *
- * `true` is proof. `false` means the reviews were read and none approved the
- * head, an empty list included. `undefined` means it could not be told: not
- * GitHub, no head, the head moved, or the read failed. Only `true` lets the
- * guard refuse.
+ * PAN-6694: `approved` / `not-approved` are a verdict. `unproven`: not
+ * GitHub, no head, or the head moved. `unavailable`: the reviews read, the
+ * author-type read, or Overdeck's own identity read failed — never read as
+ * "not approved".
  */
-export async function forgeApprovalAtHead(
+export async function readForgeApprovalAtHead(
   facts: ApprovalReadTarget,
   readReviews: ReadGitHubReviews = defaultReadGitHubReviews,
-  overdeckLogins: () => Promise<readonly string[]> = defaultOverdeckLogins,
-): Promise<boolean | undefined> {
-  if (facts.forge !== 'github' || !facts.headSha || !facts.number) return undefined;
+  overdeckLogins: () => Promise<readonly string[]> = requiredOverdeckLogins,
+): Promise<ForgeApprovalRead> {
+  if (facts.forge !== 'github' || !facts.headSha || !facts.number) return { kind: 'unproven' };
   const repo = facts.url?.match(/github\.com\/([^/]+)\/([^/]+)\/pull\/\d+/);
-  if (!repo) return undefined;
+  if (!repo) return { kind: 'unproven' };
+  const slug = `${repo[1]}/${repo[2]}#${facts.number}`;
   const head = facts.headSha.toLowerCase();
   try {
-    const read = await readReviews(`${repo[1]}/${repo[2]}`, facts.number);
-    if (read.headRefOid?.toLowerCase() !== head) return undefined;
+    let read: GitHubReviewsAtHead;
+    try {
+      read = await readReviews(`${repo[1]}/${repo[2]}`, facts.number);
+    } catch (cause) {
+      return { kind: 'unavailable', error: `GitHub reviews read failed for ${slug}: ${errorText(cause)}` };
+    }
+    if (read.headRefOid?.toLowerCase() !== head) return { kind: 'unproven' };
     const reviews = read.reviews ?? [];
     // Overdeck's own logins are resolved only when some review's author is
-    // not trusted by association alone.
+    // not trusted by association alone; an unread identity is an outage.
     let trusted: TrustedAuthors = NO_TRUSTED_AUTHORS;
-    if (reviews.some(reviewNeedsIdentity)) {
+    const needing = reviews.filter(reviewNeedsIdentity);
+    if (needing.length > 0) {
       try {
         trusted = trustedAuthorsFrom(await overdeckLogins());
-      } catch {
-        trusted = NO_TRUSTED_AUTHORS;
+      } catch (cause) {
+        // D3: unknown only for the identity a review needs; an untyped author matches none.
+        const missingNeeded = !(cause instanceof OverdeckLoginsIncompleteError) || needing.some((review) => (
+          (review.author?.__typename === 'Bot' && cause.missing.includes('bot'))
+          || (review.author?.__typename === 'User' && cause.missing.includes('user'))
+        ));
+        if (missingNeeded) {
+          return { kind: 'unavailable', error: `Overdeck's GitHub identities could not be read for ${slug}: ${errorText(cause)}` };
+        }
+        trusted = trustedAuthorsFrom(cause.logins);
       }
     }
     const standing = latestTrustedVerdicts(reviews, trusted, head);
-    if (standing.some((review) => normalize(review.state) === 'CHANGES_REQUESTED')) return false;
+    if (standing.some((review) => normalize(review.state) === 'CHANGES_REQUESTED')) return { kind: 'not-approved' };
     return standing.some((review) => (
       normalize(review.state) === 'APPROVED' && review.commit?.oid?.toLowerCase() === head
-    ));
-  } catch {
-    return undefined;
+    )) ? { kind: 'approved' } : { kind: 'not-approved' };
+  } catch (cause) {
+    // Never throws: anything unexpected is an outage, not a verdict.
+    return { kind: 'unavailable', error: `GitHub approval read failed for ${slug}: ${errorText(cause)}` };
   }
+}
+
+/**
+ * The approval read as `boolean | undefined` for the callers that predate
+ * PAN-6694: `true` is proof, `false` means the reviews were read and none
+ * approved the head, `undefined` is unproven or unavailable. Only `true`
+ * lets a guard refuse or a gate pass.
+ */
+export async function forgeApprovalAtHead(
+  facts: ApprovalReadTarget,
+  readReviews?: ReadGitHubReviews,
+  overdeckLogins?: () => Promise<readonly string[]>,
+): Promise<boolean | undefined> {
+  const read = await readForgeApprovalAtHead(facts, readReviews, overdeckLogins);
+  return read.kind === 'approved' ? true : read.kind === 'not-approved' ? false : undefined;
 }

@@ -31,7 +31,9 @@ import { gitLabMergeable, undecidedMergeabilityReason } from './gitlab-merge-sta
 import {
   defaultReadGitHubReviews,
   forgeApprovalAtHead,
+  readForgeApprovalAtHead,
   type ApprovalReadTarget,
+  type ForgeApprovalRead,
   type GitHubReviewRecord,
   type GitHubReviewsAtHead,
   type ReadGitHubReviews,
@@ -705,11 +707,12 @@ export async function readGitLabMrFacts(
 
 export type {
   ApprovalReadTarget,
+  ForgeApprovalRead,
   GitHubReviewRecord,
   GitHubReviewsAtHead,
   ReadGitHubReviews,
 };
-export { defaultReadGitHubReviews, forgeApprovalAtHead };
+export { defaultReadGitHubReviews, forgeApprovalAtHead, readForgeApprovalAtHead };
 
 /**
  * #3983: the facts with a GitHub review approving the exact head folded into
