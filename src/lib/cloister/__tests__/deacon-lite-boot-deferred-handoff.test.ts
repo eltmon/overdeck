@@ -17,7 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   listWorkspaces: vi.fn(),
   liveAgentInventory: vi.fn(),
-  readAutoSpawnOnFinalizeFlagAsync: vi.fn(),
+  readAutoSpawnConsentForRetry: vi.fn(),
   spawnWorkAgentThroughAgentsEndpoint: vi.fn(),
   isDeaconGloballyPaused: vi.fn(),
   reconcileClosedIssueAgents: vi.fn(),
@@ -29,7 +29,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('../../workspaces/resolver.js', () => ({ listWorkspaces: mocks.listWorkspaces }));
 vi.mock('../../terminal-backends/inventory.js', () => ({ liveAgentInventory: mocks.liveAgentInventory }));
-vi.mock('../../planning/auto-spawn-consent.js', () => ({ readAutoSpawnOnFinalizeFlagAsync: mocks.readAutoSpawnOnFinalizeFlagAsync }));
+vi.mock('../../planning/auto-spawn-consent.js', () => ({ readAutoSpawnConsentForRetry: mocks.readAutoSpawnConsentForRetry }));
 vi.mock('../work-agent-start.js', () => ({ spawnWorkAgentThroughAgentsEndpoint: mocks.spawnWorkAgentThroughAgentsEndpoint }));
 vi.mock('../../overdeck/control-settings.js', () => ({ isDeaconGloballyPaused: mocks.isDeaconGloballyPaused }));
 vi.mock('../closed-issue-reaper.js', () => ({ reconcileClosedIssueAgents: mocks.reconcileClosedIssueAgents }));
@@ -77,7 +77,7 @@ beforeEach(() => {
 
   mocks.listWorkspaces.mockReturnValue([{ id: 'ws1', issueId: ISSUE, path: workspace }]);
   mocks.liveAgentInventory.mockResolvedValue({ backend: 'herdr', panes: [] });
-  mocks.readAutoSpawnOnFinalizeFlagAsync.mockResolvedValue(true);
+  mocks.readAutoSpawnConsentForRetry.mockResolvedValue('granted');
   mocks.spawnWorkAgentThroughAgentsEndpoint.mockResolvedValue({ spawned: true, agentId: 'agent-pan-4210' });
   mocks.isDeaconGloballyPaused.mockReturnValue(false);
   mocks.reconcileClosedIssueAgents.mockResolvedValue([]);

@@ -897,7 +897,8 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
           model: explicitModel,
           harness: effectiveHarness,
           effort: bodyEffort,
-          allowHost,
+          // PAN-5529: a consent override reaches the child through its consent claim, bound to the claimed generation.
+          allowHost: confirmedHostOverride,
           offBook,
           location: remoteRequested ? 'remote' : 'local',
         }),

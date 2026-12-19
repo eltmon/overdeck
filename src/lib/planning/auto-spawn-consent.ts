@@ -10,6 +10,8 @@ interface AutoSpawnConsentRecord {
   generation: string;
   status: 'granted' | 'claimed' | 'spent';
   claimId?: string;
+  /** PAN-5529: the process that holds a `claimed` generation, so a retry can prove it died. */
+  claimPid?: number;
   workModel?: string;
   /** PAN-4683: the planning request's location, so the post-planning start honors `--remote`. */
   workspaceLocation?: WorkspaceLocation;
@@ -28,6 +30,8 @@ export interface AutoSpawnConsentClaim {
   generation: string;
   claimId: string;
   workModel?: string;
+  /** PAN-5529: the claimed generation's own `--host` override, read under the consent lock. */
+  hostOverride?: true;
 }
 
 export type AcceptAutoSpawnConsent = () => Promise<void>;
@@ -49,9 +53,10 @@ function parseConsentRecord(raw: string): AutoSpawnConsentRecord | null {
   const workModel = typeof value.workModel === 'string' && value.workModel.length > 0 ? value.workModel : undefined;
   const workspaceLocation = value.workspaceLocation === 'local' || value.workspaceLocation === 'remote' ? value.workspaceLocation : undefined;
   const hostOverride = value.hostOverride === true ? true : undefined;
+  const claimPid = typeof value.claimPid === 'number' && Number.isInteger(value.claimPid) && value.claimPid > 0 ? value.claimPid : undefined;
   if (value.version === 2 && typeof value.generation === 'string'
     && (value.status === 'granted' || value.status === 'claimed' || value.status === 'spent')) {
-    return { ...(value as AutoSpawnConsentRecord), workModel, workspaceLocation, hostOverride };
+    return { ...(value as AutoSpawnConsentRecord), workModel, workspaceLocation, hostOverride, claimPid };
   }
   if (typeof value.autoSpawnOnFinalize === 'boolean') {
     return {
@@ -162,9 +167,16 @@ export async function claimAutoSpawnConsentForWorkStart(issueId: string): Promis
       ...current,
       status: 'claimed',
       claimId,
+      claimPid: process.pid,
       updatedAt: new Date().toISOString(),
     });
-    return { issueId: issueId.toUpperCase(), generation: current.generation, claimId, workModel: current.workModel };
+    return {
+      issueId: issueId.toUpperCase(),
+      generation: current.generation,
+      claimId,
+      workModel: current.workModel,
+      ...(current.hostOverride === true ? { hostOverride: true as const } : {}),
+    };
   });
 }
 
@@ -200,8 +212,55 @@ async function transitionClaim(
       ...current,
       status,
       claimId: undefined,
+      claimPid: undefined,
       updatedAt: new Date().toISOString(),
     });
+  });
+}
+
+/** How a deferred hand-off retry reads the consent (PAN-5529). */
+export type AutoSpawnConsentRetryState = 'granted' | 'in-flight' | 'gone';
+
+function processIsAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+/**
+ * PAN-5529: the consent as deacon-lite's deferred hand-off retry needs it.
+ * `gone` only for a missing, spent or revoked record; an unreadable or invalid
+ * record throws, so the retry waits instead of standing down. A `claimed`
+ * generation is a start in flight, unless the process that claimed it is dead:
+ * then the orphaned claim goes back to `granted`. The caller must already have
+ * proven that no work agent is live or started since the hand-off.
+ */
+export async function readAutoSpawnConsentForRetry(
+  issueId: string,
+  isProcessAlive: (pid: number) => boolean = processIsAlive,
+): Promise<AutoSpawnConsentRetryState> {
+  const record = await readConsentRecordForTransition(issueId);
+  if (!record || record.status === 'spent') return 'gone';
+  if (record.status === 'granted') return 'granted';
+  if (record.claimPid === undefined || isProcessAlive(record.claimPid)) return 'in-flight';
+  return withConsentLock(issueId, 'planning-consent:recover-orphan', async () => {
+    const current = await readConsentRecordForTransition(issueId);
+    if (!current || current.status === 'spent') return 'gone';
+    if (current.status === 'granted') return 'granted';
+    if (current.generation !== record.generation || current.claimId !== record.claimId
+      || current.claimPid === undefined || isProcessAlive(current.claimPid)) return 'in-flight';
+    await writeConsentRecord(issueId, {
+      ...current,
+      status: 'granted',
+      claimId: undefined,
+      claimPid: undefined,
+      updatedAt: new Date().toISOString(),
+    });
+    console.warn(`[planning] Released ${issueId.toUpperCase()}'s auto-start consent claim: its process ${current.claimPid} is gone`);
+    return 'granted';
   });
 }
 
