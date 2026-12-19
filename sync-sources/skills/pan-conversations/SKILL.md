@@ -67,8 +67,11 @@ pan conversations enrich [ids...] [--tier <n>] [--deep] [--full] [--upgrade] [--
 - **`search`** with a bare query searches transcript text and titles through the running
   dashboard; any filter flag, `--summaries`, `--semantic <query>` or `--similar <id>` searches
   the discovered-sessions catalog instead (`--semantic`/`--similar` need embeddings generated
-  first via `embed`). `--format ids` is useful for piping session IDs into another command. An
-  empty result always says why (index off, unavailable, empty, or no summary/embedding yet). A
+  first via `embed`). `--format ids` prints one id per line: conversation names for a bare query
+  (transcript search), and catalog session IDs when a filter flag or `--summaries` is set. Only
+  catalog session IDs can be piped into `embed` or `enrich`; a conversation name such as
+  `20261208-3568` is not a session ID. An empty result always says why (index off, unavailable,
+  empty, or no summary/embedding yet). A
   `--semantic` run that prints a single `Semantic search failed: …` line and exits 1 is a
   provider or key problem, not an Overdeck bug — tell the operator the fix the line names, or
   retry without `--semantic`.
