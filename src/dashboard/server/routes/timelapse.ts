@@ -14,7 +14,8 @@
  * self-contained HTML page (PRD D15): `renderStandalonePage` with the player
  * bundle inlined, as an attachment. The export drops the hidden click-through
  * attribute keys (`sessionId`, `conversation`) and every track `href`, which
- * would be dead links on `file://`. A target that is still building answers
+ * would be dead links on `file://` (`lib/timelapse/export-data.ts`, which a
+ * timelapse share sends too, PAN-6708). A target that is still building answers
  * 202 like the data route.
  *
  * Scope `read:costs`: the data carries daily spend. Each handler calls the
@@ -24,9 +25,9 @@
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
 import type { TimelapseBuildResponse } from '@overdeck/contracts';
-import type { PackedTimelapseData } from '@overdeck/timelapse';
 import { renderStandalonePage } from '@overdeck/timelapse/node';
 
+import { exportableData } from '../../../lib/timelapse/export-data.js';
 import { readTimelapsePlayer } from '../../../lib/timelapse/player-asset.js';
 
 import { getTimelapseBuildService, type TimelapseBuildResult, type TimelapseTarget } from '../services/timelapse-builds.js';
@@ -47,29 +48,6 @@ const defaultDeps: TimelapseRouteDeps = {
 
 export interface TimelapseExportDeps extends TimelapseRouteDeps {
   readPlayer(): Promise<string>;
-}
-
-/** Attribute keys that only drive dashboard click-through. */
-const HIDDEN_ATTRIBUTE_KEYS = ['sessionId', 'conversation'];
-
-/** A copy of `data` without the hidden attribute keys and without track links. */
-export function exportableData(data: PackedTimelapseData): PackedTimelapseData {
-  const copy: PackedTimelapseData = { ...data };
-  if (data.attributes) {
-    copy.attributes = Object.fromEntries(
-      Object.entries(data.attributes).map(([sha, values]) => [
-        sha,
-        Object.fromEntries(Object.entries(values).filter(([key]) => !HIDDEN_ATTRIBUTE_KEYS.includes(key))),
-      ]),
-    );
-  }
-  if (data.tracks) {
-    copy.tracks = data.tracks.map((track) => ({
-      ...track,
-      points: track.points.map(({ href: _href, ...point }) => point),
-    }));
-  }
-  return copy;
 }
 
 function exportFileName(target: TimelapseTarget): string {
