@@ -1,0 +1,637 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-19T15:20:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6825: Left column: show my conversations, not the agents' (Mine / Agents / All), and say when New conversation has no project",
+    "updated": "2026-12-19T15:16:43.667Z"
+  },
+  "plan": {
+    "id": "pan-6825",
+    "title": "Left column: show my conversations, not the agents' (Mine / Agents / All), and say when New conversation has no project",
+    "status": "proposed",
+    "uid": "02b84936-763b-4d30-b0d6-31d813539b81",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-19T15:20:00Z",
+    "updated": "2026-12-19T15:16:43.667Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6825",
+        "label": "PAN-6825",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "left-column",
+      "conversations"
+    ],
+    "narratives": {
+      "Problem": "The left column lists every conversation whoever started it, so agent conversations crowd out the operator's, and New conversation creates a conversation with no project without saying so.",
+      "Proposal": "Return started_by from the conversation list API, filter conversation groups by Mine / Agents / All (default Mine) after the tree is built with a visible hidden count, and put No project first on the New conversation line and title when it has no project.",
+      "NonGoals": "- Do not change how many conversations the Flywheel starts.\n- Do not reassign existing conversations that have no project.\n- Do not fill startedBy on linked-machine rows; they read as unknown and show under Mine.\n- Do not filter the workspace page's conversation list or the phone app's list.\n- Do not change which names listConversations excludes.\n- Do not change the Favorites badge count or the command palette's filter.\n- Do not add a confirmation dialog to New conversation.\n- Do not write a second origin matching rule or promote a nested conversation to the top level."
+    },
+    "autoDecisions": [
+      {
+        "summary": "A group is shown when any conversation in it matches the filter, not only its top-level row.",
+        "rationale": "The issue says to filter top-level rows after the tree is built but not how to judge a mixed group. Judging only the root would hide an operator's hand-off of an agent conversation under Mine and leave 29 nested agent rows listed nowhere under Agents."
+      },
+      {
+        "summary": "All N and the hidden count both count conversations, nested ones included; N ignores the Favorites tab.",
+        "rationale": "N already counts this way today, and it makes N plus hidden equal the unfiltered N."
+      },
+      {
+        "summary": "The hidden count covers only the sections the current Active / All scope shows.",
+        "rationale": "Otherwise Show all would reveal nothing for rows hidden in Settled."
+      },
+      {
+        "summary": "The filter is a separate row labelled 'Started by'.",
+        "rationale": "The visible label separates its All from All N, All projects and the All tab, and it measures within 240 px."
+      },
+      {
+        "summary": "ConversationList takes the filter as a prop that defaults to all.",
+        "rationale": "The workspace page renders the same list with no filter control, so a built-in Mine default would hide rows there without a way back."
+      },
+      {
+        "summary": "The tabs and sort row is tightened for 240 px.",
+        "rationale": "It already overflows by 22 px, and the issue requires unclipped controls at the minimum width."
+      }
+    ],
+    "items": [
+      {
+        "id": "list-started-by",
+        "title": "Return startedBy on every local conversation list row",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-19T15:20:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6825",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-select.ts",
+            "src/lib/overdeck/conversations.ts",
+            "src/lib/overdeck/conversation-started-by.ts",
+            "src/lib/overdeck/__tests__/conversation-list-started-by.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-list-started-by.test.ts",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "conversation-list-started-by.test.ts passes",
+            "typecheck exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item W1 in .pan/drafts/PAN-6825.md. Add started_by to LegacyConversationRow and LEGACY_CONVERSATION_SELECT, add the required startedBy field to LegacyConversation, and map it in rowToLegacyConversation with isConversationStartedBy, falling back to 'unknown'. Correct the 'Read by' sentence in the conversation-started-by.ts header. The test's pipeline row needs a plain name (conv-pipe), because listConversations excludes agent-, planning- and specialist- names; do not change that WHERE clause."
+        },
+        "items": [
+          {
+            "id": "list-started-by.ac1",
+            "title": "Given rows started by an operator, an agent and the pipeline, when the enriched list is read, then each row returns startedBy 'operator', 'agent' and 'pipeline'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-started-by.ac2",
+            "title": "Given a row whose started_by is NULL, the list read returns startedBy 'unknown'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-started-by.ac3",
+            "title": "Given a row whose started_by is 'bogus', the list read returns startedBy 'unknown'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-started-by.ac4",
+            "title": "The conversation-started-by.ts header names both the palette search and GET /api/conversations as readers when opened",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "origin-split",
+        "title": "Add the pure group filter over the conversation tree",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-19T15:20:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6825",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/conversation-origin.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/conversation-origin.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/CommandDeck/__tests__/conversation-origin.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "conversation-origin.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-6",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "list-origin-filter",
+            "section-origin-control"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item W2. Create conversation-origin.ts with splitTreeByOrigin, countConversations and originEmptyText exactly as written there. A group is kept when any conversation in it matches matchesConversationOriginFilter, needs you, or is the selected conversation. Import the matching rule from palette-conversation-hits.ts and write no second rule. List the new test in scripts/frontend-test-subset.txt directly above conversation-tree.test.ts."
+        },
+        "items": [
+          {
+            "id": "origin-split.ac1",
+            "title": "Given an agent successor nested under an operator conversation, splitTreeByOrigin with 'mine' returns the operator group in shown with the successor still in its descendants",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "origin-split.ac2",
+            "title": "Given an operator successor nested under an agent conversation, splitTreeByOrigin with 'mine' returns that group in shown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "origin-split.ac3",
+            "title": "Given an agent group with a pending input, or one holding the selected conversation at the root or nested, splitTreeByOrigin returns it in shown under 'mine'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "origin-split.ac4",
+            "title": "Given a conversation with no startedBy, 'mine' returns it in shown and 'agents' returns it in hidden",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "origin-split.ac5",
+            "title": "countConversations returns the number of top-level and nested conversations together",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "list-origin-filter",
+        "title": "Apply the origin filter in ConversationList with a hidden-count control",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-19T15:20:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6825",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationList.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationOriginNotice.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationList.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/CommandDeck/__tests__/ConversationList.test.tsx src/components/CommandDeck/__tests__/ConversationList.render-count.test.tsx",
+            "bash scripts/lint-file-size.sh",
+            "npm run lint:changed",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "ConversationList.test.tsx and ConversationList.render-count.test.tsx pass",
+            "lint-file-size.sh reports no god files",
+            "lint:changed exits 0",
+            "reactCompilerCoverage.ts --check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "FR-6",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item W3. Add the optional startedBy field to the Conversation interface and the optional originFilter and onShowAllOrigins props (absent originFilter means all, so WorkspaceView is unchanged). Split the tree by origin inside the existing sections memo, and add no new memo. Render ConversationOriginNotice above the list and the filter-aware empty text, and leave the Inbox clear row unchanged. Keep ConversationList.tsx at or below 1000 lines; the PRD names the exact extraction to make if it goes over."
+        },
+        "items": [
+          {
+            "id": "list-origin-filter.ac1",
+            "title": "Given no originFilter prop, ConversationList renders agent-started rows as it does today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-origin-filter.ac2",
+            "title": "Given one operator row and one agent row in the Inbox with originFilter 'mine', the list renders only the operator row and shows '1 hidden by Mine · Show all'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-origin-filter.ac3",
+            "title": "Given only a settled agent row, originFilter 'mine' and scope 'active', the list shows 'No conversations started by you' and no hidden-count control",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-origin-filter.ac4",
+            "title": "Given the Favorites tab whose only favorite is agent-started and originFilter 'mine', the list shows 'No favorites started by you'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-origin-filter.ac5",
+            "title": "Given a settled operator row and an Inbox agent row with originFilter 'mine' and scope 'all', the list shows both 'Inbox clear' and '1 hidden by Mine · Show all'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "section-origin-control",
+        "title": "Add the Started by control and the filtered count to the left column",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-19T15:20:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6825",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/frame/ConversationsSection.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/ConversationsSection.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/frame/__tests__/ConversationsSection.test.tsx src/components/frame/__tests__/LeftColumn.test.tsx",
+            "npm run lint:changed",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "ConversationsSection.test.tsx and LeftColumn.test.tsx pass",
+            "lint:changed exits 0",
+            "reactCompilerCoverage.ts --check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item W4. Add the 'Started by' row with Mine, Agents and All under the This project / All projects switch, default Mine, persisted under overdeck.ui.leftColumnConversationOrigin. Compute the All N count with the same overlays, tree and split as the list. Pass originFilter and onShowAllOrigins to ConversationList. Add no useMemo or useCallback. Cover the remaining cases the PRD lists for this item, including the All projects and No project decks."
+        },
+        "items": [
+          {
+            "id": "section-origin-control.ac1",
+            "title": "Given one operator and one agent conversation, the section first shows only the operator's; Agents shows only the agent's, All shows both, and the choice survives a remount",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "section-origin-control.ac2",
+            "title": "Given Mine, an agent conversation with a pending input renders under Needs you and a selected agent conversation keeps its row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "section-origin-control.ac3",
+            "title": "Given an agent-started successor of an operator conversation, Mine shows it nested under its parent after the group is expanded and never as a top-level row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "section-origin-control.ac4",
+            "title": "Given only agent conversations, Mine shows the hidden count, and clicking it shows the conversations and marks All as pressed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "section-origin-control.ac5",
+            "title": "With scope All and Favorites off, the N under Mine plus the hidden number equals the N that All N shows when the filter is All",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "no-project-line",
+        "title": "Say No project on New conversation when it has no project",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T15:20:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6825",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/frame/NewConversationButton.tsx",
+            "src/dashboard/frontend/src/components/frame/newConversationSummary.ts",
+            "src/dashboard/frontend/src/components/frame/__tests__/NewConversationButton.test.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/newConversationSummary.test.ts",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeActions.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/frame/__tests__/NewConversationButton.test.tsx src/components/frame/__tests__/newConversationSummary.test.ts src/components/Stage/HomePane/HomeActions.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "NewConversationButton.test.tsx, newConversationSummary.test.ts and HomeActions.test.tsx pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item W5. In NewConversationControl, an undefined projectKey puts NO_PROJECT_LABEL first on the second line and makes the title read 'New conversation in No project with <model> (N)'. Keep the with-project title and line byte-identical and keep the All projects deck naming its target project. Add no dialog. Home gets the change through the shared control."
+        },
+        "items": [
+          {
+            "id": "no-project-line.ac1",
+            "title": "Given no project selected or the No project deck, the second line shows 'No project' first and the title contains 'in No project'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-project-line.ac2",
+            "title": "Given a real project selected, the second line and the title contain no 'No project' text and the existing exact-title test passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-project-line.ac3",
+            "title": "Given a collapsed left column and no project, the + button's title contains 'in No project'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-project-line.ac4",
+            "title": "Given HomeActions with no project key, its New conversation second line shows 'No project' first",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-project-line.ac5",
+            "title": "Given no project, clicking New conversation still creates the conversation at once and opens no dialog",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "header-fits",
+        "title": "Fit the header controls at 240 px and prove it in a browser",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T15:20:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6825",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/styles/command-deck.module.css",
+            "src/dashboard/frontend/tests/pan-6825-left-column-origin.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6825-left-column-origin.spec.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pan-6825-left-column-origin.spec.ts passes at 264 px and 240 px",
+            "screenshots exist under src/dashboard/frontend/test-results/pan-6825/"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-1",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item W6. Tighten .conversationControls, .convTab and .convSortSelect to the values in the PRD table, because the tabs and sort row already overflows by 22 px at 240 px. Launch Chromium with ignoreDefaultArgs ['--hide-scrollbars'] and enough rows to scroll, or the check passes on broken code. Add the Playwright spec on the isolated-dashboard fixture with an isolated browser context and the mocked data the PRD names, scoped to left-conversations and the New conversation control, not the whole column. Open the saved screenshots and look at them."
+        },
+        "items": [
+          {
+            "id": "header-fits.ac1",
+            "title": "Given the column at 264 px and at 240 px, 11 favorites and a visible scrollbar in a scrolling pane, the left-conversations section's scrollWidth respects its clientWidth",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "header-fits.ac2",
+            "title": "At both widths every header button and the sort menu renders inside the section's box and less than 30 px high",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "header-fits.ac3",
+            "title": "With no project selected, the New conversation second line shows 'No project' first at both widths",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "header-fits.ac4",
+            "title": "The spec saves left-column screenshots for both widths and runs in CI because its first line contains no playwright-ci exclude marker",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the origin filter and the No project line",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-19T15:20:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6825",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/mission-control.mdx",
+            "features/conversations.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6825.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item W7. Describe the Started by filter, its Mine default, the rows that always stay visible, the hidden-count control and the No project line on the two user pages; state the storage key, the group rule, the count rule and the projectKey rule in the architecture doc's left-column section; add the changelog entry with Improved and Fixed sections."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "features/mission-control.mdx contains the Mine / Agents / All choice with its Mine default, and states that New conversation shows No project when none is selected",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "features/conversations.mdx contains the rule that a group shows when any conversation in it matches and that unknown starters count as Mine",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains the key overdeck.ui.leftColumnConversationOrigin and states that WorkspaceView passes no filter",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "changelog.d/pan-6825.md contains Improved and Fixed sections that npm run lint:docs accepts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "origin-split",
+        "to": "list-origin-filter",
+        "type": "blocks"
+      },
+      {
+        "from": "origin-split",
+        "to": "section-origin-control",
+        "type": "blocks"
+      },
+      {
+        "from": "list-origin-filter",
+        "to": "section-origin-control",
+        "type": "blocks"
+      },
+      {
+        "from": "section-origin-control",
+        "to": "header-fits",
+        "type": "blocks"
+      },
+      {
+        "from": "no-project-line",
+        "to": "header-fits",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One inseparable feature at 23 files, 8 of them tests and 4 of them docs. The API field, the filter, its count and its control are useless or misleading apart, and the subsystem count comes from tests, docs and the CI test list rather than from separate features.",
+      "canonicalFilename": "2026-12-19-PAN-6825-left-column-show-my-conversations-not-the-agents-mine-agents-all-and-say-when-new-conversation-has-no-project.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
