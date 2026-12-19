@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6704",
   "created": "2026-12-19T00:38:00.668Z",
-  "updated": "2026-12-19T00:45:24.973Z",
+  "updated": "2026-12-19T00:46:04.650Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "lookup-conv-session-id.ac5": {
       "status": "completed",
       "doneAt": "2026-12-19T00:45:24.973Z"
+    },
+    "popout-4xx-stop": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6704",
+      "claimedAt": "2026-12-19T00:46:04.650Z"
     }
   }
 }
