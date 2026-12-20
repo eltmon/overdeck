@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6939",
   "created": "2026-12-20T20:44:49.124Z",
-  "updated": "2026-12-20T21:00:01.044Z",
+  "updated": "2026-12-20T21:07:24.602Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,9 +82,22 @@
       "doneAt": "2026-12-20T20:59:57.062Z"
     },
     "cli-flush-real-io": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6939",
-      "claimedAt": "2026-12-20T21:00:01.043Z"
+      "claimedAt": "2026-12-20T21:00:01.043Z",
+      "doneAt": "2026-12-20T21:07:24.601Z"
+    },
+    "cli-flush-real-io.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T21:07:24.601Z"
+    },
+    "cli-flush-real-io.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T21:07:24.601Z"
+    },
+    "cli-flush-real-io.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T21:07:24.601Z"
     }
   }
 }
