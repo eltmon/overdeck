@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6934",
   "created": "2026-12-20T19:30:53.904Z",
-  "updated": "2026-12-20T19:30:53.904Z",
+  "updated": "2026-12-20T19:34:27.453Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,26 @@
   "sessionHistory": [],
   "items": {
     "message-hang-tests": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6934",
-      "claimedAt": "2026-12-20T19:30:53.904Z"
+      "claimedAt": "2026-12-20T19:30:53.904Z",
+      "doneAt": "2026-12-20T19:34:27.453Z"
+    },
+    "message-hang-tests.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T19:34:27.453Z"
+    },
+    "message-hang-tests.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T19:34:27.453Z"
+    },
+    "message-hang-tests.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T19:34:27.453Z"
+    },
+    "message-hang-tests.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T19:34:27.453Z"
     }
   }
 }
