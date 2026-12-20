@@ -1,0 +1,445 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-20T19:42:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6935: CodeRabbit follow-up for PAN-6923 (PR #6931): 4 unsettled finding(s)",
+    "updated": "2026-12-20T19:41:07.504Z"
+  },
+  "plan": {
+    "id": "pan-6935",
+    "title": "CodeRabbit follow-up for PAN-6923 (PR #6931): 4 unsettled finding(s)",
+    "status": "proposed",
+    "uid": "86f675e8-0cc1-4ca8-9302-0bafb18ebf99",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-20T19:42:00Z",
+    "updated": "2026-12-20T19:41:07.504Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6935",
+        "label": "PAN-6935",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/6931",
+        "label": "PR #6931",
+        "type": "pull_request"
+      }
+    ],
+    "tags": [
+      "order-books",
+      "cli",
+      "coderabbit",
+      "bug"
+    ],
+    "metadata": {
+      "sizeJustification": "Five small items in 13 files around one function chain, the order-book add warnings. The subsystem count is high only because the lint counts each documentation directory, the changelog and the test tree as subsystems of their own.",
+      "canonicalFilename": "2026-12-20-PAN-6935-coderabbit-follow-up-for-pan-6923-pr-6931-4-unsettled-finding-s.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Four review findings on the merged PAN-6923 are still open, and all four are valid. pan orders add can wait forever for a dashboard that never answers, and its follow-up command drops --project. A closed issue added to a queued or running book gives no warning, although the docs promise one. A book whose issue prefix an earlier project also claims does not say that the work runs in that other project.",
+      "Proposal": "Give the dashboard check a 15-second deadline with its own message. Keep --project in the suggested command. Read closed added issues from the progress the order routes already return, in the add route and in the CLI. Ask separately which project runs an issue's work, and warn when it is not the book's project.",
+      "NonGoals": "- Do not change which project runs an issue; pan start and dispatch keep the first claimant of a prefix\n- Do not change validateBookForStart or make a landed issue block a queued or running book\n- Do not change ownerOf, trackerOf or bookTracker\n- Do not add a timer to rawRequest, dashboardFetch or callDashboard\n- Do not change the dashboard frontend\n- Do not refuse a closed or foreign issue at add time\n- Do not add an HTTP route, response field, finding code, MCP tool or setting"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Fix all four findings; close none with a reason",
+        "rationale": "Each one was confirmed in the code at 5144b3045f7, and each fix is small."
+      },
+      {
+        "summary": "The deadline is 15 seconds and also bounds pan orders check",
+        "rationale": "The read route waits at most 3 seconds for tracker lookups, and both verbs share runOrdersCheck."
+      },
+      {
+        "summary": "A timeout has its own message instead of 'not reachable'",
+        "rationale": "callDashboard wraps an abort as unreachable, whose text says to run pan up. PAN-6923 removed that advice for a running dashboard."
+      },
+      {
+        "summary": "Closed issues come from progress.items in the existing answer",
+        "rationale": "The CLI reads GET /api/orders/:id, not the add route, so a fix in the route alone would leave the CLI silent. Both answers already carry progress."
+      },
+      {
+        "summary": "Keep the book-project preference for trackers and add a separate question for where work runs",
+        "rationale": "Rally projects share prefixes, and the tracker question needs the book project. Only the foreign-project warning is about execution."
+      },
+      {
+        "summary": "A shared prefix gets its own warning text under the foreign-project code",
+        "rationale": "'Belongs to project X' is false when both projects claim the prefix. Reusing the code needs no frontend change."
+      }
+    ],
+    "items": [
+      {
+        "id": "check-deadline",
+        "title": "The order-book check stops after 15 seconds without an answer",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T19:42:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6935",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/orders-edit.ts",
+            "tests/unit/cli/orders-edit.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/orders-edit.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "orders-edit.test.ts passes",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6935.md, WI-1. In runOrdersCheck, create an AbortController and a 15 000 ms setTimeout, pass the signal to the dashboard call, and move the call, errorText and response.json() into one try. In the catch, test controller.signal.aborted before isDashboardUnreachable and throw 'The dashboard did not answer within 15 seconds.' Clear the timer in finally. Do not use AbortSignal.timeout. Test with fake timers."
+        },
+        "items": [
+          {
+            "id": "check-deadline.ac1",
+            "title": "Given a dashboard call that never answers until its signal aborts, runOrdersCheck is still pending at 14 999 ms and rejects at 15 000 ms with 'The dashboard did not answer within 15 seconds.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "check-deadline.ac2",
+            "title": "Given a 200 response whose body never ends, runOrdersCheck rejects at 15 000 ms with the same text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "check-deadline.ac3",
+            "title": "Given the same unanswered call, runOrdersAddWarnings returns one line that contains the 15-second text and does not contain 'pan up'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "check-deadline.ac4",
+            "title": "Given a normal answer under fake timers, runOrdersCheck returns its findings and vi.getTimerCount() returns 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "check-deadline.ac5",
+            "title": "Given a DashboardUnreachableError before the deadline, runOrdersCheck still rejects with 'The dashboard is not reachable. Start it with pan up, then retry.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "recovery-command",
+        "title": "The suggested follow-up command keeps the project",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T19:42:00Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "backend",
+          "issueLabel": "pan-6935",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/orders-edit.ts",
+            "tests/unit/cli/orders-edit.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/orders-edit.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "orders-edit.test.ts passes",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In the catch of runOrdersAddWarnings, append ' --project <key>' to the suggested pan orders check command when deps.projectKey is set, and strip one trailing full stop from the error message so the line has no double full stop."
+        },
+        "items": [
+          {
+            "id": "recovery-command.ac1",
+            "title": "Given projectKey 'p' and an unreachable dashboard, runOrdersAddWarnings returns a line that ends with 'Run pan orders check b --project p later.' and has no '..'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recovery-command.ac2",
+            "title": "Given no projectKey and a cwd, when the check fails, runOrdersAddWarnings returns a line that ends with 'Run pan orders check b later.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "closed-add-warning",
+        "title": "Adding a closed issue warns in every book status",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T19:42:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6935",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/orders/issue-sources.ts",
+            "src/dashboard/server/routes/orders.ts",
+            "src/cli/commands/orders-edit.ts",
+            "tests/unit/lib/orders/orders-issue-sources.test.ts",
+            "src/dashboard/server/routes/__tests__/orders.test.ts",
+            "tests/unit/cli/orders-edit.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/orders/orders-issue-sources.test.ts src/dashboard/server/routes/__tests__/orders.test.ts tests/unit/cli/orders-edit.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "orders-issue-sources.test.ts, orders.test.ts and orders-edit.test.ts pass",
+            "lint:changed reports no errors",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Give addedIssueWarnings a required third parameter closedIssueIds and append one issue-not-open finding, text '<ID> is not open', for each added closed issue that validation did not already report as issue-not-open. The add route passes the closed items of enriched.progress. runOrdersCheck also returns closed, read from progress.items of the same GET answer, and runOrdersAddWarnings passes it on. Do not change validateBookForStart, and do not print closed issues in pan orders check."
+        },
+        "items": [
+          {
+            "id": "closed-add-warning.ac1",
+            "title": "Given a ready book that holds landed PAN-1, when closed PAN-2 is added through POST /api/orders/:id/items, the answer returns exactly one warning, issue-not-open for PAN-2, and validation.blocks is empty",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "closed-add-warning.ac2",
+            "title": "Given a draft book, when a closed issue is added, the answer returns exactly one issue-not-open warning for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "closed-add-warning.ac3",
+            "title": "Given a GET answer with empty validation lists and progress items PAN-1 and PAN-2 closed, runOrdersAddWarnings for PAN-2 returns exactly ['WARN PAN-2 PAN-2 is not open']",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "closed-add-warning.ac4",
+            "title": "Given a closed issue that was not added, addedIssueWarnings returns no finding for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "shared-prefix-warning",
+        "title": "A book warns when another project runs the work of a shared prefix",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T19:42:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6935",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/orders/issue-sources.ts",
+            "src/dashboard/server/services/order-issue-sources.ts",
+            "src/dashboard/server/services/__tests__/order-issue-sources.test.ts",
+            "tests/unit/lib/orders/orders-issue-sources.test.ts",
+            "tests/unit/lib/orders/orders-validate.test.ts",
+            "src/dashboard/server/routes/__tests__/orders.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/order-issue-sources.test.ts tests/unit/lib/orders/orders-issue-sources.test.ts tests/unit/lib/orders/orders-validate.test.ts src/dashboard/server/routes/__tests__/orders.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "order-issue-sources.test.ts, orders-issue-sources.test.ts, orders-validate.test.ts and orders.test.ts pass",
+            "lint:changed reports no errors",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Add the required member workProjectOf to OrderIssueSources: the answer of resolveProjectFromIssueSync, with no book-project preference. Keep ownerOf, trackerOf and bookTracker as they are. foreignProjectFindings compares workProjectOf with the book project and groups by work project; when ownerOf still answers the book project it uses text M-12, otherwise the existing M-10 text. Add workProjectOf to every test fake the PRD lists, because typecheck does not read test files."
+        },
+        "items": [
+          {
+            "id": "shared-prefix-warning.ac1",
+            "title": "Given a book of project rally that claims prefix F and a global resolver that answers project other, ownerOf('F29698') returns rally and workProjectOf('F29698') returns other",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-prefix-warning.ac2",
+            "title": "Given that shared prefix, foreignProjectFindings returns one foreign-project finding whose message is M-12 exactly, for one issue and for two issues",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-prefix-warning.ac3",
+            "title": "Given one shared-prefix issue and one foreign issue that run in the same project, foreignProjectFindings returns two findings, M-12 and M-10",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-prefix-warning.ac4",
+            "title": "Given a shared-prefix issue, validateBookForStart returns the foreign-project finding in warns and none in blocks",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-prefix-warning.ac5",
+            "title": "Given a work project equal to the book project, foreignProjectFindings returns no finding",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The docs state the deadline, the closed-issue warning and the shared-prefix warning",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T19:42:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6935",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/order-books.mdx",
+            "cli/pipeline-commands.mdx",
+            "sync-sources/skills/pan-orders/SKILL.md",
+            "changelog.d/pan-6935.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:skills"
+          ],
+          "expected_outputs": [
+            "lint:docs reports no errors",
+            "lint:skills reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Edit the paragraph of configuration/order-books.mdx that starts 'A closed issue in a queued or active book is not a problem', the add and check rows of cli/pipeline-commands.mdx, and the add and check bullets of the pan-orders skill with the sentences the PRD gives. Create changelog.d/pan-6935.md with one Fixed bullet in the format of changelog.d/README.md. Do not edit changelog.mdx."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "configuration/order-books.mdx contains a sentence that adding an already closed issue gives a warning, and one that names the first project in ~/.overdeck/projects.yaml as the one that runs the work of a shared prefix",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "The add entry and the check entry of cli/pipeline-commands.mdx and of the pan-orders SKILL.md: each contains the text '15 seconds'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "changelog.d/pan-6935.md contains one Fixed bullet that links #6935, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "check-deadline",
+        "to": "recovery-command",
+        "type": "blocks"
+      },
+      {
+        "from": "recovery-command",
+        "to": "closed-add-warning",
+        "type": "blocks"
+      },
+      {
+        "from": "closed-add-warning",
+        "to": "shared-prefix-warning",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
