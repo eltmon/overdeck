@@ -7,7 +7,7 @@ When you spawn a supervised agent (`pan handoff`, or any spawned agent that may 
 
 An agent whose cwd is the primary repo can `git checkout -b` and commit there, which silently **drifts `main` onto a feature branch** and lets the agent commit straight to `main` — the same write-to-main hazard as PAN-2204. Your own later commits then land on the wrong branch.
 
-For `pan handoff`, pass `--cwd` as an **absolute path to an existing directory under your home directory** — the server rejects relative paths, `/tmp` paths, and not-yet-created directories with `Invalid cwd`:
+For `pan handoff`, pass `--cwd` as an **absolute path to an existing directory under your home directory or inside a registered project** — the server rejects relative paths, paths outside both (such as `/tmp`), and not-yet-created directories with `Invalid cwd`:
 
 ```bash
 git worktree add "$HOME/Projects/hoff-<slug>" main   # if you don't already have one

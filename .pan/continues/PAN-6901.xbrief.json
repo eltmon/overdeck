@@ -1,0 +1,79 @@
+{
+  "version": "1",
+  "issueId": "PAN-6901",
+  "created": "2026-12-20T03:14:03.820Z",
+  "updated": "2026-12-20T03:37:36.020Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "sender-lookup": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6901",
+      "claimedAt": "2026-12-20T03:14:03.820Z",
+      "doneAt": "2026-12-20T03:24:51.858Z"
+    },
+    "sender-lookup.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:24:51.858Z"
+    },
+    "sender-lookup.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:24:51.858Z"
+    },
+    "sender-lookup.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:24:51.858Z"
+    },
+    "sender-lookup.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:24:51.858Z"
+    },
+    "cli-raw-sender": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6901",
+      "claimedAt": "2026-12-20T03:25:42.876Z",
+      "doneAt": "2026-12-20T03:35:05.292Z"
+    },
+    "cli-raw-sender.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:35:05.292Z"
+    },
+    "cli-raw-sender.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:35:05.292Z"
+    },
+    "cli-raw-sender.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:35:05.292Z"
+    },
+    "cli-raw-sender.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:35:05.292Z"
+    },
+    "cli-raw-sender.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:35:05.292Z"
+    },
+    "handoff-cwd-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6901",
+      "claimedAt": "2026-12-20T03:35:09.196Z",
+      "doneAt": "2026-12-20T03:37:36.020Z"
+    },
+    "handoff-cwd-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:37:36.020Z"
+    },
+    "handoff-cwd-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:37:36.020Z"
+    },
+    "handoff-cwd-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:37:36.020Z"
+    }
+  }
+}
