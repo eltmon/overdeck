@@ -396,8 +396,9 @@ export class WsTransport {
               reconnectAttempts += 1
               try { onRetry?.(reconnectAttempts) } catch { /* non-fatal */ }
               this.outageLog.recordFailure('subscription exited, reconnecting on a fresh transport')
-              this.pool.reset(transport)
+              // Scheduled first: a throwing pool.reset() must not lose the restart.
               setTimeout(run, reconnectBackoffDelayMs(reconnectAttempts))
+              this.pool.reset(transport)
             }
           },
         },
@@ -413,6 +414,10 @@ export class WsTransport {
   }
 
   dispose(): void {
+    // PAN-6645: closing the scope interrupts subscriptions, whose onExit can
+    // reset the pool and land here again. A second pass threw "ManagedRuntime
+    // disposed" out of onExit and the subscription was lost for good.
+    if (this.disposed) return
     this.disposed = true
     this.runtime.runSync(Scope.close(this.clientScope, Exit.void))
     // The WebSocket lives in the runtime's protocol/socket layer, not the

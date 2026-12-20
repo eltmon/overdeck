@@ -4,17 +4,17 @@
     "created": "2026-12-20T00:50:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6645: Phone app: open conversation's transcript stream is not re-subscribed after /ws/rpc reconnects over a flapping relay link",
-    "updated": "2026-12-20T00:50:25.445Z"
+    "updated": "2026-12-20T00:50:46.264Z"
   },
   "plan": {
     "id": "pan-6645",
     "title": "Phone app: open conversation's transcript stream is not re-subscribed after /ws/rpc reconnects over a flapping relay link",
-    "status": "proposed",
+    "status": "running",
     "uid": "1f8668ec-4239-44d5-84eb-26da6646b640",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-20T00:50:00Z",
-    "updated": "2026-12-20T00:50:25.445Z",
+    "updated": "2026-12-20T00:50:46.264Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6645",
@@ -361,5 +361,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
