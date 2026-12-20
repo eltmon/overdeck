@@ -38,9 +38,13 @@ async function reserveEphemeralPort(): Promise<number> {
 
 // These tests deliberately run on REAL timers, against the project-wide rule that
 // delay-based tests use `vi.useFakeTimers()`. Everything under test here is real
-// I/O — a real `createServer()` on a real port, a real loopback `fetch`, real
-// `lsof`/`ps` subprocesses — and `waitForDashboardHealth` bounds that I/O
-// with `Date.now()` and paces it with `sleep(pollIntervalMs)`. Faking the clock
+// I/O — a real `createServer()` on a real port and a real loopback `fetch` — and
+// `waitForDashboardHealth` bounds that I/O with `Date.now()` and paces it with
+// `sleep(pollIntervalMs)`. Both restartDashboard calls below inject
+// `portOwnerProbe`, so neither runs a real `lsof`/`ps` subprocess against this
+// port (PAN-6932): the port is reserved-then-released before either test
+// starts, and the squatter listens on it only after restartDashboard's own
+// teardown has already run. Faking the clock
 // makes the poll loop advance only when the test advances it, so the test races
 // the real HTTP round-trip it is waiting on: on a contended runner the body read
 // lands after the last `advanceTimersByTimeAsync`, the next `sleep` is scheduled
@@ -96,6 +100,7 @@ describe('dashboard restart with a live port squatter', () => {
         eaddrinuseLogPath: join(tempDir, 'dashboard.log'),
         // The fake spawn pid is not a real process; treat it as still booting.
         spawnedPidAlive: async () => true,
+        portOwnerProbe: async () => [],
       },
     );
     const rejection = expect(restart).rejects.toSatisfy((error: StageError) =>
@@ -140,6 +145,7 @@ describe('dashboard restart with a live port squatter', () => {
       {
         expectedIdentity: { repoRoot: '/expected/repo', mode: 'primary' },
         eaddrinuseLogPath: join(tempDir, 'dashboard.log'),
+        portOwnerProbe: async () => [],
       },
     )).resolves.toEqual({ ownershipVerified: true, spawnedPid: process.pid });
   });
