@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6891",
   "created": "2026-12-20T02:07:32.429Z",
-  "updated": "2026-12-20T02:25:24.644Z",
+  "updated": "2026-12-20T02:26:08.324Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -196,9 +196,10 @@
       "doneAt": "2026-12-20T02:25:24.643Z"
     },
     "doctor-floors": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6891",
-      "claimedAt": "2026-12-20T02:22:34.254Z"
+      "claimedAt": "2026-12-20T02:22:34.254Z",
+      "doneAt": "2026-12-20T02:26:08.324Z"
     },
     "codex-preflight.ac1": {
       "status": "completed",
@@ -227,6 +228,18 @@
     "policy-context.ac4": {
       "status": "completed",
       "doneAt": "2026-12-20T02:25:24.643Z"
+    },
+    "doctor-floors.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:26:08.324Z"
+    },
+    "doctor-floors.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:26:08.324Z"
+    },
+    "doctor-floors.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:26:08.324Z"
     }
   }
 }
