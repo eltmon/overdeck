@@ -102,7 +102,7 @@ A separate work GitHub account and GitHub Enterprise Server hosts are not suppor
 Enable a repository only if everyone with **write or admin access** may start agents on this machine. Overdeck checks the sender's current access with GitHub for each request. Anyone who can read the issue can see the agent's questions and progress.
 
 1. [Connect GitHub](/configuration/github-app) and install the App on a repository that one Overdeck project tracks with GitHub Issues. Set the project's `github_repo` and issue prefix.
-2. Check that nothing is missing in **Settings → GitHub**. Connect GitHub already asks for **Issues: Read and write** and for the **Issues** and **Issue comment** events. An App you created by hand may lack them; the card links to the page that adds them.
+2. Pick the three optional rows this needs when you connect: `issues:write`, `issues` and `issue_comment`. Already connected? Add them later on the App's permissions page and accept the change on the installation; **Settings → GitHub** shows them as "Optional, not granted" until then.
 3. Add the repository to the global file `~/.overdeck/config.yaml`. Project settings cannot grant access. The optional `assignee` is a GitHub user login. Omit it to accept mentions only.
 4. Run `pan doctor` and check the `GitHub delegation: acme/web` row. It reports missing projects, installations, permissions and events.
 
