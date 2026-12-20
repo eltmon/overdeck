@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6906",
   "created": "2026-12-20T03:26:58.323Z",
-  "updated": "2026-12-20T03:57:23.523Z",
+  "updated": "2026-12-20T03:57:29.613Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -88,6 +88,11 @@
     "blocked-model-check.ac4": {
       "status": "completed",
       "doneAt": "2026-12-20T03:57:23.523Z"
+    },
+    "service-causes": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6906",
+      "claimedAt": "2026-12-20T03:57:29.612Z"
     }
   }
 }
