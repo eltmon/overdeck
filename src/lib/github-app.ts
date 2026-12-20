@@ -28,6 +28,7 @@ import { isAdvisoryCheckName } from './advisory-checks.js';
 import { withDefaultGitHubCaller, withGitHubCaller } from './github-quota/caller-context.js';
 import { appAuthFetch, appRestFetch, beginAppRestCall, finishAppRestCall } from './github-quota/rest-meter.js';
 import { runGh } from './github-quota/run-gh.js';
+import { accessSatisfies, permissionsFor } from './github-app-requirements.js';
 import {
   APP_DIR,
   generateAppJwt,
@@ -178,13 +179,9 @@ export async function verifyAppCanMerge(
 
   const token = await generateToken();
   const permissions = token.permissions ?? {};
-  const missing: string[] = [];
-  if (permissions.pull_requests !== 'write') {
-    missing.push('pull_requests:write');
-  }
-  if (permissions.contents !== 'write') {
-    missing.push('contents:write');
-  }
+  const missing = permissionsFor('merge')
+    .filter(({ name, access }) => !accessSatisfies(permissions[name], access))
+    .map(({ name, access }) => `${name}:${access}`);
 
   if (missing.length === 0) {
     return {

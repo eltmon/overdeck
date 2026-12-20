@@ -28,6 +28,18 @@ describe('GitHub delegation readiness', () => {
     expect(row!.fix).toContain('approve the new permissions');
   });
 
+  it('keeps the exact wording for a missing issues permission and event', async () => {
+    const [row] = await checkGitHubDelegationRows({
+      ...deps, installation: async () => ({ permissions: {}, events: ['issues'] }),
+    });
+    expect(row).toEqual({
+      name: 'GitHub delegation: acme/web',
+      status: 'warn',
+      message: 'Missing issues: write permission. Missing events: issue_comment',
+      fix: 'Open https://github.com/settings/apps/overdeck-agent/permissions, set Issues to Read and write, subscribe to Issues and Issue comment, then approve the new permissions on the installation.',
+    });
+  });
+
   it('checks each project and continues past a failed lookup without printing the error body', async () => {
     const rows = await checkGitHubDelegationRows({
       ...deps, repositories: ['acme/api', 'acme/web'],

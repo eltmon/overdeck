@@ -13,6 +13,7 @@
  */
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import { appCoversRepo } from '../../../lib/github-app-installations.js';
+import { eventsFor } from '../../../lib/github-app-requirements.js';
 import { repoInstallationAccess } from '../../../lib/github-issue-comments.js';
 import { resolveProjectForRepo } from '../../../lib/ci/project-ci-observation.js';
 import { withGitHubCaller } from '../../../lib/github-quota/caller-context.js';
@@ -47,9 +48,7 @@ const CI_COMPARE_MS = 60_000;
 const EVENTS_CHECK_MS = 6 * 60 * 60_000;
 
 /** The webhook events the store can use. Without one, the reader's REST reads stand in for it. */
-export const STORE_WEBHOOK_EVENTS = [
-  'pull_request', 'pull_request_review', 'check_run', 'check_suite', 'status', 'workflow_run', 'push', 'issues',
-] as const;
+export const STORE_WEBHOOK_EVENTS: readonly string[] = eventsFor('state-store').map((event) => event.name);
 
 /** The repositories whose PRs today's listings read. */
 async function trackedRepositories(): Promise<string[]> {
