@@ -355,6 +355,7 @@ src/components/Stage/HomePane/StartIssueDialog.create.test.tsx
 src/components/Stage/HomePane/StartIssueDialog.test.tsx
 src/components/Stage/HomePane/StartIssueDialogHost.test.tsx
 src/components/Stage/HomePane/startIssueOptions.test.ts
+src/components/Stage/HomePane/useHomeMessageBox.test.ts
 src/components/Stage/HomePane/__tests__/useHomeData.test.tsx
 src/components/Stage/HomePane/Launcher.test.tsx
 src/components/Stage/IssueOverview.test.tsx
