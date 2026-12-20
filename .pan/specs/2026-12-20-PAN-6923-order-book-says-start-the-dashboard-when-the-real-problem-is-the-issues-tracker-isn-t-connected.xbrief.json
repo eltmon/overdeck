@@ -4,17 +4,17 @@
     "created": "2026-12-20T16:56:39Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6923: Order book says 'start the dashboard' when the real problem is the issues' tracker isn't connected",
-    "updated": "2026-12-20T16:56:46.216Z"
+    "updated": "2026-12-20T16:57:12.303Z"
   },
   "plan": {
     "id": "pan-6923",
     "title": "Order book says 'start the dashboard' when the real problem is the issues' tracker isn't connected",
-    "status": "proposed",
+    "status": "running",
     "uid": "3ff0c08a-3c97-402e-b4d6-c7b00f61a26a",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-20T16:56:39Z",
-    "updated": "2026-12-20T16:56:46.216Z",
+    "updated": "2026-12-20T16:57:12.303Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6923",
@@ -843,5 +843,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
