@@ -1,0 +1,735 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-20T03:29:04Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6907: pan cuts off long output through a pipe",
+    "updated": "2026-12-20T03:29:06.184Z"
+  },
+  "plan": {
+    "id": "pan-6907",
+    "title": "pan cuts off long output through a pipe: --json readers get a partial document without an error",
+    "status": "proposed",
+    "uid": "6cec8b77-328b-4429-9c39-36e414c91ad6",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-20T03:29:04Z",
+    "updated": "2026-12-20T03:29:06.184Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6907",
+        "label": "PAN-6907",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "cli",
+      "exit",
+      "stdout"
+    ],
+    "narratives": {
+      "Problem": "pan calls process.exit() while Node still has output queued for a pipe, so a reader gets a cut-off document and exit code 0. With a 4.3 MB lane list a slow reader received 292,352 bytes. A reader that closes early gets an EPIPE stack trace and exit code 1.",
+      "Proposal": "Drain stdout and stderr before every CLI exit: in exitCli, for forwarded verbs, for Commander help and usage errors, and before a thrown error ends the process. Ignore EPIPE at the entry so the command finishes with its own code. Move the direct process.exit calls in src/cli/commands to exitCli and refuse new ones with ESLint.",
+      "NonGoals": "- No fix for the telemetry crash at exit (#3046)\n- No change to exits outside src/cli (long-running hosts, src/lib/prereqs/registry.ts, contract-gates signal handlers, the fatal-exception handler)\n- No change to pan --version\n- No drain timeout and no setting for one\n- No synchronous stdout through process.stdout._handle\n- No output limits or paging for --json commands\n- No change to the 4 MiB limit on forwarded verbs (SELF_JOB_MAX_BUFFER in src/dashboard/server/services/self-jobs.ts)\n- No change to any existing exit code for a reader that reads to the end"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Wait for the reader without a timeout",
+        "rationale": "A timeout would bring back silent truncation. Commands that end naturally already wait like this."
+      },
+      {
+        "summary": "An early close does not stop the command; it finishes and keeps its own exit code",
+        "rationale": "Stopping at EPIPE could leave a command that changes state half finished, and console.log commands already continue today."
+      },
+      {
+        "summary": "Cover Commander help and usage errors, forwarded verbs, thrown errors and direct exits, not only exitCli",
+        "rationale": "The issue asks for every command, and probes showed output loss on the first two of these paths."
+      },
+      {
+        "summary": "Convert the direct process.exit calls in src/cli/commands and add an ESLint rule",
+        "rationale": "One exit door holds only if new code cannot bypass it."
+      },
+      {
+        "summary": "Commander exits skip the telemetry finalizer",
+        "rationale": "This keeps today's behaviour and the startup module budget: a probe loaded 697 modules instead of 593."
+      }
+    ],
+    "items": [
+      {
+        "id": "stdio-drain",
+        "title": "Add the stdout and stderr drain with the early-close guard",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-20T03:29:04Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6907",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/stdio.ts",
+            "tests/unit/cli/stdio.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/stdio.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "stdio.test.ts passes with five named tests"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-6",
+            "NFR-1",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "exit-door-drain",
+            "entry-guard",
+            "run-cli-exits"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/cli/stdio.ts with drainStdio() and ignoreClosedReaders() exactly as in the PRD: type-only imports, no timeout, only EPIPE ignored, listener attached with on(). Test with a real Writable whose write callback the test holds, and no timers. PRD: .pan/drafts/PAN-6907.md, WI-1."
+        },
+        "items": [
+          {
+            "id": "stdio-drain.ac1",
+            "title": "Given a stream with a queued write, when drainStdio runs, then it resolves only after that write completes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stdio-drain.ac2",
+            "title": "Given writableLength is 0, when drainStdio runs, then it resolves and a spy shows no write call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stdio-drain.ac3",
+            "title": "Given the queued write fails with EPIPE, when drainStdio runs, then it resolves",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stdio-drain.ac4",
+            "title": "ignoreClosedReaders survives two EPIPE errors in a row and throws an error with any other code",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "exit-door-drain",
+        "title": "Drain queued output in exitCli before process.exit",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-20T03:29:04Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6907",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/exit.ts",
+            "tests/unit/cli/exit.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/exit.test.ts tests/unit/cli/telemetry-exit.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "exit.test.ts and telemetry-exit.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/cli/exit.ts await the drain after the finalizer and before exit(code), with the drain as an injectable third parameter that defaults to drainStdio. PRD: .pan/drafts/PAN-6907.md, WI-2."
+        },
+        "items": [
+          {
+            "id": "exit-door-drain.ac1",
+            "title": "When exitCli(3) runs, then the recorded order is finalizer, drain, exit with code 3",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "exit-door-drain.ac2",
+            "title": "Given a drain that is still pending, when exitCli runs, then exit is not called until the drain resolves",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "entry-guard",
+        "title": "Install the early-close guard at the CLI entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T03:29:04Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "backend",
+          "issueLabel": "pan-6907",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/index.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:cli",
+            "npx vitest run tests/unit/cli/startup-lazy-load.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "build:cli completes",
+            "startup-lazy-load.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/cli/index.ts import ignoreClosedReaders from ./stdio.js and call it on the line before await ensureCompatibleNode(), so it runs before any output. PRD: .pan/drafts/PAN-6907.md, WI-3."
+        },
+        "items": [
+          {
+            "id": "entry-guard.ac1",
+            "title": "src/cli/index.ts contains the ignoreClosedReaders() call before ensureCompatibleNode(), and `node dist/cli/index.js --help` exits 0 (built-cli-pipe-test.ac2 covers the early close itself)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "entry-guard.ac2",
+            "title": "startup-lazy-load.test.ts passes with its module budgets unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "forwarded-verb-exit",
+        "title": "Route the forwarded-verb exit through exitCli",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T03:29:04Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6907",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/cli-preflight.ts",
+            "tests/unit/cli/cli-preflight.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/cli-preflight.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "cli-preflight.test.ts passes, including the new asynchronous exit test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "In maybeForwardIsolatedVerbEarly default the exit parameter to exitCli, await exit(code), and correct the file header about its imports. Leave maybePrintVersionAndExit unchanged. PRD: .pan/drafts/PAN-6907.md, WI-4."
+        },
+        "items": [
+          {
+            "id": "forwarded-verb-exit.ac1",
+            "title": "Given an exit function that returns a pending promise, when a verb was forwarded, then maybeForwardIsolatedVerbEarly resolves or rejects only after that promise settles",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "forwarded-verb-exit.ac2",
+            "title": "Given a forwarder that returns 7, when the verb was forwarded, then exit receives 7",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "forwarded-verb-exit.ac3",
+            "title": "Given a forwarder that returns null, then exit is not called and the verb continues locally",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "run-cli-exits",
+        "title": "Drain Commander exits and thrown errors in runCli",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T03:29:04Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6907",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commander-exit.ts",
+            "src/cli/cli-run.ts",
+            "src/cli/index.ts",
+            "tests/unit/cli/cli-run.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/cli-run.test.ts",
+            "npm run build:cli",
+            "npx vitest run tests/unit/cli/startup-lazy-load.test.ts tests/unit/cli/missing-telemetry-chunk.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "cli-run.test.ts passes",
+            "startup-lazy-load.test.ts and missing-telemetry-chunk.test.ts pass against the new build"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/cli/commander-exit.ts with throwOnCommanderExit (recursive exitOverride) and isCommanderExit, call throwOnCommanderExit(program) after groups.finish() in src/cli/index.ts, and make runCli drain, then exit with the Commander code without the telemetry finalizer, or rethrow any other error. PRD: .pan/drafts/PAN-6907.md, WI-5."
+        },
+        "items": [
+          {
+            "id": "run-cli-exits.ac1",
+            "title": "Given parse throws a CommanderError with exitCode 1, when runCli runs, then it drains, exits with 1 and never calls loadTelemetry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "run-cli-exits.ac2",
+            "title": "Given parse throws a command error, when runCli runs, then it drains before it rejects with the same error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "run-cli-exits.ac3",
+            "title": "Given a child added with addCommand, when throwOnCommanderExit ran on the parent and the child is parsed with --help, then parsing rejects with an error isCommanderExit accepts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "run-cli-exits.ac4",
+            "title": "startup-lazy-load.test.ts passes with its module budgets unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "skills-exit-door",
+        "title": "Convert direct exits in the skills commands to exitCli",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T03:29:04Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "refactor",
+          "issueLabel": "pan-6907",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/skills.ts",
+            "src/cli/commands/skills-add.ts",
+            "src/cli/commands/skills-deft.ts",
+            "src/cli/commands/skills-sageox.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/skills.test.ts src/cli/commands/__tests__/skills-add.test.ts src/cli/commands/__tests__/skills-pack-browser.test.ts src/cli/commands/__tests__/skills-semgrep.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "The four skills test files pass without changes to their expected codes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Replace every process.exit(n) in the four skills command files with return exitCli(n), and make fail() in skills-add.ts an async function returning Promise<never> whose callers return it. Keep every message and code. PRD: .pan/drafts/PAN-6907.md, WI-6."
+        },
+        "items": [
+          {
+            "id": "skills-exit-door.ac1",
+            "title": "`grep -n \"process\\.exit(\" src/cli/commands/skills.ts src/cli/commands/skills-add.ts src/cli/commands/skills-deft.ts src/cli/commands/skills-sageox.ts` prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skills-exit-door.ac2",
+            "title": "When `pan skills set` gets an invalid state, then it prints the same message as before and exits 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "command-exit-door",
+        "title": "Convert direct exits in inbox, monitor and orders to exitCli",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T03:29:04Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "refactor",
+          "issueLabel": "pan-6907",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/inbox.ts",
+            "src/cli/commands/monitor.ts",
+            "src/cli/commands/orders.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/orders.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "orders.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Replace process.exit in inbox.ts and monitor.ts line 40 with return exitCli(1), in the monitor.ts signal handler with void exitCli(0), and in the orders list action with await exitCli(0), keeping the comment above it. PRD: .pan/drafts/PAN-6907.md, WI-7."
+        },
+        "items": [
+          {
+            "id": "command-exit-door.ac1",
+            "title": "`grep -n \"process\\.exit(\" src/cli/commands/inbox.ts src/cli/commands/monitor.ts src/cli/commands/orders.ts` prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "command-exit-door.ac2",
+            "title": "When `pan orders list --json` runs, then it prints the books as JSON and exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "exit-lint-rule",
+        "title": "Refuse process.exit in src/cli/commands with ESLint",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T03:29:04Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6907",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".eslintrc.cjs"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx eslint src/cli --ext .ts --no-inline-config",
+            "! printf 'process.exit(1);\\n' | npx eslint --stdin --stdin-filename src/cli/commands/probe.ts --no-inline-config"
+          ],
+          "expected_outputs": [
+            "ESLint exits 0 on src/cli",
+            "ESLint prints the PAN-6907 message for the stdin probe"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Add the no-restricted-properties override for process.exit on src/cli/commands/**/*.ts to .eslintrc.cjs after the GITHUB_DOOR_FILES override, excluding test files, with the message from the PRD. PRD: .pan/drafts/PAN-6907.md, WI-7."
+        },
+        "items": [
+          {
+            "id": "exit-lint-rule.ac1",
+            "title": "When `printf 'process.exit(1);\\n' | npx eslint --stdin --stdin-filename src/cli/commands/probe.ts --no-inline-config` runs, then ESLint exits 1 and prints the PAN-6907 message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "exit-lint-rule.ac2",
+            "title": "`npx eslint src/cli --ext .ts --no-inline-config` exits 0 on the committed tree",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "built-cli-pipe-test",
+        "title": "Test piped output and early close against the built CLI",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-20T03:29:04Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6907",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/unit/cli/output-through-pipe.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:cli",
+            "npx vitest run tests/unit/cli/output-through-pipe.test.ts",
+            "npm run lint:test-wall-clock",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "output-through-pipe.test.ts passes with five cases",
+            "lint:test-wall-clock reports no new real-time wait"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Create tests/unit/cli/output-through-pipe.test.ts with a local HTTP fixture server, an asynchronous spawn of dist/cli/index.js and a reader that pauses after each chunk, plus the inline --import data: preload from the PRD that writes 2 MiB of padding. Perform the implementation checkpoint: see the cases fail without the drain, and record that in the commit message. PRD: .pan/drafts/PAN-6907.md, WI-8."
+        },
+        "items": [
+          {
+            "id": "built-cli-pipe-test.ac1",
+            "title": "Given 4,000 padded lanes and a slow reader, when `lane list --json` runs, then stdout contains exactly the expected bytes and the CLI exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "built-cli-pipe-test.ac2",
+            "title": "Given a reader that closes after the first chunk, when `lane list --json` runs, then stderr is empty and the CLI exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "built-cli-pipe-test.ac3",
+            "title": "Given a forwarded verb whose job returns 3 MiB and exitCode 3, then the slow reader receives all 3 MiB and the CLI exits 3",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "built-cli-pipe-test.ac4",
+            "title": "Given 2 MiB of padding before `memory --help`, then the padding and the whole help text arrive and the CLI exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "built-cli-pipe-test.ac5",
+            "title": "Given 2 MiB of padding before `lane nope`, then the whole padding arrives, stderr contains \"unknown command\" and the CLI exits 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the CLI exit rules and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T03:29:04Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6907",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/BUILD.md",
+            "docs/TELEMETRY.md",
+            "changelog.d/pan-6907.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-6",
+            "FR-7",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Add the \"Exit and piped output (PAN-6907)\" bullet and the two new static files to docs/BUILD.md, the help and usage-error sentence to docs/TELEMETRY.md, and changelog.d/pan-6907.md as given in the PRD. PRD: .pan/drafts/PAN-6907.md, WI-9."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "docs/BUILD.md contains a bullet that says exitCli waits for queued output without a timeout and that ESLint refuses process.exit in src/cli/commands",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "docs/TELEMETRY.md contains a sentence that says subcommand help and usage errors send no cli_command_run event",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "changelog.d/pan-6907.md contains one Fixed bullet that links issue 6907, and `npm run lint:docs` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "stdio-drain",
+        "to": "exit-door-drain",
+        "type": "blocks"
+      },
+      {
+        "from": "stdio-drain",
+        "to": "entry-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "stdio-drain",
+        "to": "run-cli-exits",
+        "type": "blocks"
+      },
+      {
+        "from": "exit-door-drain",
+        "to": "forwarded-verb-exit",
+        "type": "blocks"
+      },
+      {
+        "from": "entry-guard",
+        "to": "run-cli-exits",
+        "type": "blocks"
+      },
+      {
+        "from": "skills-exit-door",
+        "to": "exit-lint-rule",
+        "type": "blocks"
+      },
+      {
+        "from": "command-exit-door",
+        "to": "exit-lint-rule",
+        "type": "blocks"
+      },
+      {
+        "from": "exit-door-drain",
+        "to": "built-cli-pipe-test",
+        "type": "blocks"
+      },
+      {
+        "from": "forwarded-verb-exit",
+        "to": "built-cli-pipe-test",
+        "type": "blocks"
+      },
+      {
+        "from": "run-cli-exits",
+        "to": "built-cli-pipe-test",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-20-PAN-6907-pan-cuts-off-long-output-through-a-pipe-json-readers-get-a-partial-document-without-an-error.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
