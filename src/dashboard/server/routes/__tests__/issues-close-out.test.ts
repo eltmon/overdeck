@@ -320,6 +320,26 @@ describe('POST /api/issues/:id/close-out', () => {
     }));
   });
 
+  it('PAN-6929: reads the stored row from the full view, so a backlog/canceled row keeps its completedAt and labels', async () => {
+    // The mock must depend on the option: a plain mockReturnValue would pass on the old code too.
+    const row = { identifier: 'PAN-1190', status: 'Shipped', labels: ['bug', 'in-review'], completedAt: '2026-12-01T00:00:00.000Z' };
+    issueDataServiceMock.getIssues.mockImplementation((options?: { cycle?: string }) => (options?.cycle === 'all' ? [row] : []));
+
+    const result = await postCloseOut('PAN-1190');
+
+    expect(result.status).toBe(200);
+    expect(issueDataServiceMock.patchIssue).toHaveBeenCalledWith('PAN-1190', expect.objectContaining({
+      completedAt: '2026-12-01T00:00:00.000Z',
+      labels: ['bug', 'closed-out'],
+    }));
+    expect(result.appendedEvents).toEqual([
+      expect.objectContaining({
+        type: 'issue.statusChanged',
+        payload: expect.objectContaining({ labels: ['bug', 'closed-out'] }),
+      }),
+    ]);
+  });
+
   it('PAN-6926: the close-out patch, merged over the child row, makes epicProgressByIssue count it closed', async () => {
     const { epicProgressByIssue } = await import('../../services/epic-progress.js');
 
@@ -490,5 +510,48 @@ describe('POST /api/issues/bulk-close-out', () => {
     expect(isAliveMock.mock.calls.map(([agentId]) => agentId)).toEqual(['agent-pan-1190', 'planning-pan-1190']);
     expect(closeOutMock).toHaveBeenCalledOnce();
     expect(result.body.results).toEqual([{ issueId: 'PAN-1190', success: false, error: 'blocked', skipped: false }]);
+  });
+
+  it('PAN-6929: reads the stored row from the full view, so a backlog/canceled row keeps its completedAt and labels', async () => {
+    resolveProjectFromIssueMock.mockReturnValue({
+      projectName: 'overdeck',
+      projectPath: '/tmp/overdeck',
+    });
+    resolveGitHubIssueMock.mockReturnValue({
+      isGitHub: true,
+      owner: 'eltmon',
+      repo: 'overdeck',
+      number: 1190,
+    });
+    issueDataServiceMock.getIssueSource.mockReturnValue('github');
+    // The mock must depend on the option: a plain mockReturnValue would pass on the old code too.
+    const row = { identifier: 'PAN-1190', status: 'Shipped', labels: ['bug', 'in-review'], completedAt: '2026-12-01T00:00:00.000Z' };
+    issueDataServiceMock.getIssues.mockImplementation((options?: { cycle?: string }) => (options?.cycle === 'all' ? [row] : []));
+    issueDataServiceMock.invalidateTracker.mockResolvedValue(undefined);
+    closeOutMock.mockReturnValue(Effect.succeed({
+      workflow: 'close-out',
+      issueId: 'PAN-1190',
+      success: true,
+      steps: [
+        { step: 'close-out:verify-merged', success: true, details: ['Branch already cleaned up (squash-merged)'] },
+        { step: 'close-out:vbrief-completed', success: true },
+        { step: 'close-issue:github', success: true },
+      ],
+      duration: 12,
+    }));
+
+    const result = await postBulkCloseOut({ [INTERNAL_TOKEN_HEADER]: 'test-token' });
+
+    expect(result.status).toBe(200);
+    expect(issueDataServiceMock.patchIssue).toHaveBeenCalledWith('PAN-1190', expect.objectContaining({
+      completedAt: '2026-12-01T00:00:00.000Z',
+      labels: ['bug', 'closed-out'],
+    }));
+    expect(result.appendedEvents).toEqual([
+      expect.objectContaining({
+        type: 'issue.statusChanged',
+        payload: expect.objectContaining({ labels: ['bug', 'closed-out'] }),
+      }),
+    ]);
   });
 });

@@ -749,6 +749,7 @@ describe('IssueDataService.getCachedTrackerIssues (PAN-5261)', () => {
   function makeService() {
     const svc = new IssueDataService({ getBackoffMs: () => 0 } as any);
     vi.spyOn(svc as any, 'schedulePlanningRefreshForIssues').mockImplementation(() => {});
+    vi.spyOn(svc as any, 'scheduleDerivedStateRefreshForIssues').mockImplementation(() => {});
     return svc;
   }
 
@@ -771,5 +772,21 @@ describe('IssueDataService.getCachedTrackerIssues (PAN-5261)', () => {
 
     const raw = svc.getCachedTrackerIssues().find((issue: any) => issue.identifier === 'PAN-7');
     expect(raw?.state).toBe('in_progress');
+  });
+
+  it('PAN-6929: a backlog/canceled row (a custom Linear status) is absent from getIssues() but present in getIssues({ cycle: "all" }), and patchIssue still finds it', () => {
+    const svc = makeService();
+    (svc as any).trackers.linear.lastFetchedIssues = [{
+      identifier: 'PAN-7', status: 'Shipped', labels: ['bug'], completedAt: '2026-12-01T00:00:00.000Z',
+    }];
+
+    expect(svc.getIssues().find((issue: any) => issue.identifier === 'PAN-7')).toBeUndefined();
+
+    const full = svc.getIssues({ cycle: 'all' }).find((issue: any) => issue.identifier === 'PAN-7');
+    expect(full).toMatchObject({ labels: ['bug'], completedAt: '2026-12-01T00:00:00.000Z' });
+
+    svc.patchIssue('PAN-7', { labels: ['bug', 'closed-out'] });
+    const patched = svc.getCachedTrackerIssues().find((issue: any) => issue.identifier === 'PAN-7');
+    expect(patched).toMatchObject({ labels: ['bug', 'closed-out'] });
   });
 });
