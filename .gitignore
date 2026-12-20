@@ -83,6 +83,8 @@ CLAUDE.md
 .pan/backlog/manifest.json
 # PAN-5357: last manifest a sequencer pass submitted a ranking for (auto-trigger skip watermark).
 .pan/backlog/examined-manifest.json
+# PAN-6394: sequencer result JSON, deleted by the CLI after a successful write; stays only on refusal.
+.pan/backlog/sequence-result.json
 
 # Docs-index builder scratch dir (buildDocsIndex writes docs-index.*.tmp.sqlite
 # here, renames the result into dist/, but never removes the dir). Transient —

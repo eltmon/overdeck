@@ -4,7 +4,7 @@
  * proof, not a mock assertion.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -24,7 +24,7 @@ vi.mock('../../../lib/overdeck/plan-artifact-commit.js', async () => {
 });
 
 import { backlogWriteSequenceCommand } from '../backlog-write-sequence.js';
-import { writeSequenceMd } from '../../../lib/backlog/sequence-io.js';
+import { writeSequenceMd, sequenceResultPath } from '../../../lib/backlog/sequence-io.js';
 import type { SequenceDoc } from '../../../lib/backlog/types.js';
 
 let tmp: string;
@@ -49,8 +49,9 @@ const SAMPLE_DOC: SequenceDoc = {
   model: 'claude-opus-4-8',
   pass: 'creation',
   openCount: 1,
+  zones: [],
   nodes: [
-    { issue: 'PAN-1', rank: 1, size: 'M', importance: 'high', score: 90, condition: 'ok', dependsOn: [], why: 'Foundation.', gate: 'auto', planning: 'auto' },
+    { issue: 'PAN-1', rank: 1, size: 'M', importance: 'high', score: 90, condition: 'ok', dependsOn: [], zones: [], why: 'Foundation.', gate: 'auto', planning: 'auto' },
   ],
   edges: [],
 };
@@ -97,7 +98,9 @@ describe('backlogWriteSequenceCommand', () => {
     await backlogWriteSequenceCommand(docFile, { projectRoot: tmp });
     const countAfterFirst = commitCount();
 
-    writeDocFile(docFile, { ...SAMPLE_DOC, generatedAt: '2026-06-20T00:00:00Z', nodes: [{ ...SAMPLE_DOC.nodes[0]!, rank: 2 }] });
+    // score, not rank: with a single node, canonicalizeSequence renumbers any
+    // rank straight back to 1, so a lone rank edit looks unchanged (PAN-6394).
+    writeDocFile(docFile, { ...SAMPLE_DOC, generatedAt: '2026-06-20T00:00:00Z', nodes: [{ ...SAMPLE_DOC.nodes[0]!, score: 91 }] });
     await backlogWriteSequenceCommand(docFile, { projectRoot: tmp });
 
     expect(commitCount()).toBe(countAfterFirst + 1);
@@ -110,8 +113,12 @@ describe('backlogWriteSequenceCommand', () => {
     await backlogWriteSequenceCommand(docFile, { projectRoot: tmp });
     const countAfterFirst = commitCount();
 
-    // Write directly so sequence.md changes without a commit.
-    const uncommitted: SequenceDoc = { ...SAMPLE_DOC, generatedAt: '2026-06-21T00:00:00Z', nodes: [{ ...SAMPLE_DOC.nodes[0]!, rank: 2 }] };
+    // Write directly so sequence.md changes without a commit. version: 2 because
+    // writeSequenceMd itself never normalizes version — only parseSequenceJson
+    // does — so a bypass write must already carry the shape a real write would.
+    // score, not rank: with a single node, canonicalizeSequence renumbers any
+    // rank straight back to 1, so a lone rank edit looks unchanged (PAN-6394).
+    const uncommitted: SequenceDoc = { ...SAMPLE_DOC, version: 2, generatedAt: '2026-06-21T00:00:00Z', nodes: [{ ...SAMPLE_DOC.nodes[0]!, score: 91 }] };
     writeSequenceMd(tmp, uncommitted);
     expect(git('status', '--porcelain').trim()).not.toBe('');
 
@@ -121,5 +128,110 @@ describe('backlogWriteSequenceCommand', () => {
 
     expect(commitCount()).toBe(countAfterFirst + 1);
     expect(logSpy.mock.calls.flat().join('\n')).toContain('committed an earlier uncommitted sequence write');
+  });
+
+  it('refuses a dependency cycle: prints the validation error, exits 1, and leaves the prior file and commit untouched (cycle-refusal.ac1, cycle-refusal.ac2)', async () => {
+    const docFile = join(docsDir, 'doc.json');
+    writeDocFile(docFile, SAMPLE_DOC);
+    await backlogWriteSequenceCommand(docFile, { projectRoot: tmp });
+    const countAfterFirst = commitCount();
+    const priorBytes = readFileSync(join(tmp, '.pan/backlog/sequence.md'), 'utf-8');
+
+    const cyclic: SequenceDoc = {
+      ...SAMPLE_DOC,
+      generatedAt: '2026-06-20T00:00:00Z',
+      nodes: [
+        { ...SAMPLE_DOC.nodes[0]!, issue: 'PAN-1' },
+        { ...SAMPLE_DOC.nodes[0]!, issue: 'PAN-2' },
+      ],
+      edges: [
+        { from: 'PAN-2', to: 'PAN-1', type: 'unblocks', source: 'github-ref', confidence: 1 },
+        { from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'github-ref', confidence: 1 },
+      ],
+    };
+    writeDocFile(docFile, cyclic);
+
+    const exitSpy = vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
+      throw new Error(`process.exit:${code}`);
+    }) as never);
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    await expect(backlogWriteSequenceCommand(docFile, { projectRoot: tmp })).rejects.toThrow('process.exit:1');
+
+    expect(errorSpy.mock.calls.flat().join('\n')).toContain('Validation error: dependency cycle: PAN-1 \u2192 PAN-2 \u2192 PAN-1');
+    expect(readFileSync(join(tmp, '.pan/backlog/sequence.md'), 'utf-8')).toBe(priorBytes);
+    expect(commitCount()).toBe(countAfterFirst);
+
+    exitSpy.mockRestore();
+    errorSpy.mockRestore();
+  });
+
+  it('deletes the result file after a successful write, and the commit contains no result-file entry (result-file-lifecycle.ac1)', async () => {
+    const resultFile = sequenceResultPath(tmp);
+    mkdirSync(join(tmp, '.pan/backlog'), { recursive: true });
+    writeDocFile(resultFile, SAMPLE_DOC);
+
+    await backlogWriteSequenceCommand(resultFile, { projectRoot: tmp });
+
+    expect(existsSync(resultFile)).toBe(false);
+    const changedFiles = git('show', '--name-only', '--format=', 'HEAD').trim().split('\n');
+    expect(changedFiles.some((f) => f.endsWith('sequence-result.json'))).toBe(false);
+    expect(changedFiles.some((f) => f.endsWith('sequence.md'))).toBe(true);
+  });
+
+  it('a validation error exits 1 and leaves the result file in place (result-file-lifecycle.ac2)', async () => {
+    const resultFile = sequenceResultPath(tmp);
+    mkdirSync(join(tmp, '.pan/backlog'), { recursive: true });
+    writeFileSync(resultFile, JSON.stringify({ ...SAMPLE_DOC, nodes: [{ issue: 'PAN-1' }] }), 'utf-8');
+
+    const exitSpy = vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
+      throw new Error(`process.exit:${code}`);
+    }) as never);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    await expect(backlogWriteSequenceCommand(resultFile, { projectRoot: tmp })).rejects.toThrow('process.exit:1');
+    expect(existsSync(resultFile)).toBe(true);
+
+    exitSpy.mockRestore();
+  });
+
+  it('a refused dependency cycle exits 1 and leaves the result file in place (result-file-lifecycle.ac2)', async () => {
+    writeDocFile(join(docsDir, 'doc.json'), SAMPLE_DOC);
+    await backlogWriteSequenceCommand(join(docsDir, 'doc.json'), { projectRoot: tmp });
+
+    const resultFile = sequenceResultPath(tmp);
+    const cyclic: SequenceDoc = {
+      ...SAMPLE_DOC,
+      generatedAt: '2026-06-23T00:00:00Z',
+      nodes: [
+        { ...SAMPLE_DOC.nodes[0]!, issue: 'PAN-1' },
+        { ...SAMPLE_DOC.nodes[0]!, issue: 'PAN-2' },
+      ],
+      edges: [
+        { from: 'PAN-2', to: 'PAN-1', type: 'unblocks', source: 'github-ref', confidence: 1 },
+        { from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'github-ref', confidence: 1 },
+      ],
+    };
+    mkdirSync(join(tmp, '.pan/backlog'), { recursive: true });
+    writeDocFile(resultFile, cyclic);
+
+    const exitSpy = vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
+      throw new Error(`process.exit:${code}`);
+    }) as never);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    await expect(backlogWriteSequenceCommand(resultFile, { projectRoot: tmp })).rejects.toThrow('process.exit:1');
+    expect(existsSync(resultFile)).toBe(true);
+
+    exitSpy.mockRestore();
+  });
+
+  it('a successful write preserves a doc file outside .pan/backlog (result-file-lifecycle.ac3)', async () => {
+    const docFile = join(docsDir, 'doc.json');
+    writeDocFile(docFile, SAMPLE_DOC);
+
+    await backlogWriteSequenceCommand(docFile, { projectRoot: tmp });
+
+    expect(existsSync(docFile)).toBe(true);
   });
 });

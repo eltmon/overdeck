@@ -1,13 +1,19 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseSequenceJson } from './types.js';
-import type { SequenceDoc, SequenceEdge, SequenceNode, SequenceParseError } from './types.js';
+import type { SequenceDoc, SequenceEdge, SequenceNode, SequenceParseError, ZoneMembership } from './types.js';
+import { canonicalizeSequence, mergeOperatorState } from './sequence-canonical.js';
 import { getProjectPanPaths } from '../pan-dir/specs.js';
 
 const MACHINE_MARKER = '<!-- machine-readable; do not hand-edit below this line -->';
 const TOP_TIER_SIZE = 80;
 function sequencePath(projectRoot: string): string {
   return join(getProjectPanPaths(projectRoot).panDir, 'backlog', 'sequence.md');
+}
+
+/** PAN-6394 FR-10: where the sequencer writes its JSON before submitting it. */
+export function sequenceResultPath(projectRoot: string): string {
+  return join(getProjectPanPaths(projectRoot).panDir, 'backlog', 'sequence-result.json');
 }
 
 export type ParseSequenceMdResult = { ok: true; doc: SequenceDoc } | SequenceParseError;
@@ -31,11 +37,32 @@ export function parseSequenceMd(markdown: string): ParseSequenceMdResult {
   return parseSequenceJson(parsed);
 }
 
+/**
+ * D-16: lists each stored zone once, sorted by id, with no threshold and no
+ * plan data applied. An operator entry (excluded or not) hides an AI entry
+ * for the same zone.
+ */
+function renderZonesCell(zones: ZoneMembership[]): string {
+  const byId = new Map<string, ZoneMembership>();
+  for (const z of zones) {
+    const existing = byId.get(z.zone);
+    if (!existing || (existing.source !== 'operator' && z.source === 'operator')) byId.set(z.zone, z);
+  }
+  return [...byId.keys()]
+    .sort()
+    .map((id) => {
+      const z = byId.get(id)!;
+      if (z.source === 'operator') return z.excluded ? `not ${id}` : id;
+      return `${id} (${z.confidence.toFixed(2)})`;
+    })
+    .join(', ');
+}
+
 function renderTable(nodes: SequenceNode[]): string {
-  const header = '| rank | issue | size | importance | condition | epic | depends-on | why |';
-  const sep = '|------|-------|------|------------|-----------|------|------------|-----|';
+  const header = '| rank | issue | size | importance | condition | epic | depends-on | zones | why |';
+  const sep = '|------|-------|------|------------|-----------|------|------------|-------|-----|';
   const rows = nodes.map((n) =>
-    `| ${n.rank} | ${n.issue} | ${n.size} | ${n.importance} | ${n.condition} | ${n.isEpic ? '✓' : ''} | ${n.dependsOn.join(', ')} | ${n.why} |`
+    `| ${n.rank} | ${n.issue} | ${n.size} | ${n.importance} | ${n.condition} | ${n.isEpic ? '✓' : ''} | ${n.dependsOn.join(', ')} | ${renderZonesCell(n.zones)} | ${n.why} |`
   );
   return [header, sep, ...rows].join('\n');
 }
@@ -70,7 +97,13 @@ function renderSequenceMd(doc: SequenceDoc): string {
   const header = `# Backlog Sequence\n\n_Last sequenced: ${doc.generatedAt} · model: ${doc.model} · open: ${doc.openCount}_\n`;
   const table = renderTable(sortedNodes);
   const rationale = renderRationaleSection(sortedNodes);
-  const machineBlock = `${MACHINE_MARKER}\n\n\`\`\`json\n${JSON.stringify(canonical, null, 2)}\n\`\`\`\n`;
+  // A backtick can only appear inside a JSON string value here (backtick is
+  // not JSON punctuation), so it is always safe to escape every one as
+  // \u0060 — JSON.parse decodes it back to the exact character on read.
+  // Without this, three backticks inside any string (e.g. an operator's
+  // zone title) would close the fence early and the file would stop parsing.
+  const json = JSON.stringify(canonical, null, 2).replace(/`/g, '\\u0060');
+  const machineBlock = `${MACHINE_MARKER}\n\n\`\`\`json\n${json}\n\`\`\`\n`;
 
   const parts = [header, table];
   if (rationale) parts.push(rationale);
@@ -107,13 +140,16 @@ export interface WriteSequenceMdOpts {
 }
 
 /**
- * Write sequence.md, merging operator-owned state from the prior file.
+ * Write sequence.md, merging operator-owned state from the prior file, then
+ * canonicalizing the result (PAN-6394 D-1).
  *
  * Merge rules for AI resequence (operatorEdit absent/false):
  * - gate !== 'auto' in prior → carry forward (operator-set)
  * - planning !== 'auto' in prior → carry forward (operator-set)
  * - in-pipeline issues (live workspace or non-pending review) → carry forward rank/why/rationale
- * - edges with source === 'operator' in prior → always preserved verbatim
+ * - edges, the zone catalog and node zone entries with source === 'operator'
+ *   in prior → always preserved verbatim, from the prior file only, never
+ *   from the submission (D-2); see mergeOperatorState in sequence-canonical.ts.
  *
  * For explicit operator edits (operatorEdit: true), the doc already contains
  * the correct operator-intended value; prior-preservation is skipped entirely.
@@ -128,10 +164,8 @@ export function writeSequenceMd(projectRoot: string, doc: SequenceDoc, opts?: Wr
 
   // Load prior sequence for merge-preservation (AI resequence path only)
   let priorNodeMap = new Map<string, SequenceNode>();
-  let priorOperatorEdges: SequenceEdge[] = [];
   if (!opts?.operatorEdit && priorParsed?.ok) {
     priorNodeMap = new Map(priorParsed.doc.nodes.map((n) => [n.issue, n]));
-    priorOperatorEdges = priorParsed.doc.edges.filter((e) => e.source === 'operator');
   }
 
   // Detect in-pipeline (pinned) issues: an issue with a live workspace is
@@ -156,22 +190,15 @@ export function writeSequenceMd(projectRoot: string, doc: SequenceDoc, opts?: Wr
     return { ...node, gate, planning };
   });
 
-  // Merge operator edges: union of prior operator edges and current doc's operator edges
-  // (prior ones are kept even if the sequencer dropped them; new ones from doc are added).
-  const currentOperatorEdges = doc.edges.filter((e) => e.source === 'operator');
-  const currentNonOperatorEdges = doc.edges.filter((e) => e.source !== 'operator');
-  const operatorEdgeKeys = new Set<string>();
-  const mergedOperatorEdges: SequenceEdge[] = [];
-  for (const edge of [...priorOperatorEdges, ...currentOperatorEdges]) {
-    const key = `${edge.from}→${edge.to}→${edge.type}`;
-    if (!operatorEdgeKeys.has(key)) {
-      operatorEdgeKeys.add(key);
-      mergedOperatorEdges.push(edge);
-    }
-  }
-  const mergedEdges: SequenceEdge[] = [...mergedOperatorEdges, ...currentNonOperatorEdges];
+  // PAN-6394 D-2: on the sequencer path, when the prior file parsed, operator
+  // edges, zones and zone entries come only from the prior file, never from
+  // the submission.
+  const preMergedDoc: SequenceDoc =
+    !opts?.operatorEdit && priorParsed?.ok
+      ? mergeOperatorState(priorParsed.doc, { ...doc, nodes: mergedNodes })
+      : { ...doc, nodes: mergedNodes };
 
-  const mergedDoc: SequenceDoc = { ...doc, nodes: mergedNodes, edges: mergedEdges };
+  const mergedDoc: SequenceDoc = canonicalizeSequence(preMergedDoc);
 
   // PAN-5357 FR-2: if the only difference from the prior file is generatedAt,
   // skip the write so an unchanged ranking produces nothing for git to commit.

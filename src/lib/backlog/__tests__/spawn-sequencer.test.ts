@@ -187,6 +187,37 @@ describe('spawnSequencerAgent', () => {
     });
   });
 
+  it('an operator edit to sequence.md during a pass does not mark it done — freshness comes from examined-manifest.json, not sequence.md (PAN-6394)', async () => {
+    livePane();
+    (getAgentState as ReturnType<typeof vi.fn>).mockReturnValue({ startedAt: '2026-01-01T00:00:00.000Z' });
+    (existsSync as ReturnType<typeof vi.fn>).mockImplementation(() => true);
+    (statSync as ReturnType<typeof vi.fn>).mockImplementation((p: string) => ({
+      // writeSequenceMd skips recordExaminedManifest for every operatorEdit
+      // call, so an operator correction mid-pass bumps only sequence.md's
+      // mtime, never examined-manifest.json's — stale here, before startedAt.
+      mtimeMs: String(p).endsWith('examined-manifest.json')
+        ? new Date('2025-12-31T00:00:00.000Z').getTime()
+        : new Date('2026-01-01T00:00:05.000Z').getTime(),
+    }));
+
+    const status = await getSequencerRunStatus('/tmp/proj');
+    expect(status.done).toBe(false);
+    expect(status.doneReason).not.toBe('fresh-sequence');
+  });
+
+  it('treats a live sequencer with a fresh examined-manifest.json as done, even when sequence.md is older (its own real write)', async () => {
+    livePane();
+    (getAgentState as ReturnType<typeof vi.fn>).mockReturnValue({ startedAt: '2026-01-01T00:00:00.000Z' });
+    (existsSync as ReturnType<typeof vi.fn>).mockImplementation(() => true);
+    (statSync as ReturnType<typeof vi.fn>).mockImplementation((p: string) => ({
+      mtimeMs: String(p).endsWith('examined-manifest.json')
+        ? new Date('2026-01-01T00:00:05.000Z').getTime()
+        : new Date('2025-12-31T00:00:00.000Z').getTime(),
+    }));
+
+    expect(await getSequencerRunStatus('/tmp/proj')).toMatchObject({ done: true, doneReason: 'fresh-sequence' });
+  });
+
   it('clears a finished lingering sequencer before a retry', async () => {
     livePane();
     (getAgentState as ReturnType<typeof vi.fn>).mockReturnValue({ startedAt: '2026-01-01T00:00:00.000Z' });

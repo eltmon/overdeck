@@ -335,7 +335,9 @@ pan backlog write-sequence sequence.json
 
 | Command | What it does | Options |
 | --- | --- | --- |
-| `pan backlog write-sequence <file>` | Validates a SequenceDoc JSON file, writes it to `.pan/backlog/sequence.md` in the plan home, then commits and pushes it | `--project-root <path>` (default cwd) |
+| `pan backlog write-sequence <file>` | Validates a SequenceDoc JSON file (upgrading an older version 1 file automatically), renumbers every rank, writes it to `.pan/backlog/sequence.md` in the plan home, then commits and pushes it | `--project-root <path>` (default cwd) |
+
+A dependency cycle among the file's edges is refused: the command prints `Validation error: dependency cycle: ...` and exits 1, leaving `sequence.md` unchanged. When `<file>` is exactly `.pan/backlog/sequence-result.json` (the sequencer's own scratch path), a successful write deletes it; a refused write leaves it in place for the next pass to fix.
 
 See [Flywheel](/features/flywheel) for the Backlog Sequencer page and its passes.
 
