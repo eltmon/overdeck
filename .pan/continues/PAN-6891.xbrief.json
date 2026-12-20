@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6891",
   "created": "2026-12-20T02:07:32.429Z",
-  "updated": "2026-12-20T02:15:06.550Z",
+  "updated": "2026-12-20T02:15:08.132Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -99,6 +99,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6891",
       "claimedAt": "2026-12-20T02:15:06.550Z"
+    },
+    "settings-copy": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6891",
+      "claimedAt": "2026-12-20T02:15:08.132Z"
     }
   }
 }
