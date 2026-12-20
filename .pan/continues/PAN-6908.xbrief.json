@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6908",
   "created": "2026-12-20T03:47:44.945Z",
-  "updated": "2026-12-20T03:49:06.084Z",
+  "updated": "2026-12-20T03:49:07.364Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "listing-row-snapshot.ac3": {
       "status": "completed",
       "doneAt": "2026-12-20T03:49:06.083Z"
+    },
+    "promote-fresh-facts": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6908",
+      "claimedAt": "2026-12-20T03:49:07.364Z"
     }
   }
 }
