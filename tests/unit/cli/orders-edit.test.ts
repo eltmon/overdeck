@@ -284,7 +284,7 @@ describe('runOrdersAddWarnings (PAN-6923)', () => {
       { status: 200 },
     ));
 
-    const lines = await runOrdersAddWarnings('b', ['GOTU-1'], { panDir, callDashboard });
+    const lines = await runOrdersAddWarnings('b', ['GOTU-1'], { panDir, projectKey: 'p', callDashboard });
 
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatch(/^WARN /);
@@ -303,7 +303,7 @@ describe('runOrdersAddWarnings (PAN-6923)', () => {
       { status: 200 },
     ));
 
-    const lines = await runOrdersAddWarnings('b', ['GOTU-1'], { panDir, callDashboard });
+    const lines = await runOrdersAddWarnings('b', ['GOTU-1'], { panDir, projectKey: 'p', callDashboard });
 
     expect(lines).toEqual([]);
   });
@@ -314,10 +314,11 @@ describe('runOrdersAddWarnings (PAN-6923)', () => {
       throw new DashboardUnreachableError('refused');
     });
 
-    const lines = await runOrdersAddWarnings('b', ['GOTU-1'], { panDir, callDashboard });
+    const lines = await runOrdersAddWarnings('b', ['GOTU-1'], { panDir, projectKey: 'p', callDashboard });
 
     expect(lines).toHaveLength(1);
     expect(lines[0]).toContain('Could not check the added issues');
+    expect(lines[0]).toContain('The dashboard is not reachable');
     expect(lines[0]).toContain('pan orders check b');
   });
 });
