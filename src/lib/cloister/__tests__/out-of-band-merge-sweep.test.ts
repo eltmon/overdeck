@@ -15,6 +15,17 @@ import {
   type OutOfBandMergeDeps,
 } from '../out-of-band-merge-sweep.js';
 
+const resolveProjectReposForIssue = vi.hoisted(() => vi.fn());
+vi.mock('../../project-repos.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../project-repos.js')>()),
+  resolveProjectReposForIssue,
+}));
+const readRepoMergeRequests = vi.hoisted(() => vi.fn());
+vi.mock('../../overdeck/gitlab-mr-listing.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../overdeck/gitlab-mr-listing.js')>()),
+  readRepoMergeRequests,
+}));
+
 let workspaceDir: string;
 
 function entry(type: PipelineJournalEntry['type']): PipelineJournalEntry {
@@ -31,6 +42,7 @@ function deps(overrides: Partial<OutOfBandMergeDeps> = {}): OutOfBandMergeDeps &
     resolveProjectPath: () => '/projects/myn',
     workspacePath: () => workspaceDir,
     readJournal: () => [entry('review.requested'), entry('review.verdict')],
+    hasOpenMember: async () => false,
     verifyMerged: vi.fn(async () => ({ merged: true, reason: 'Forge confirms merge complete for api, infra' })),
     runLifecycle: vi.fn(async () => undefined),
     log: vi.fn(),
@@ -128,6 +140,36 @@ describe('tickOutOfBandMerges', () => {
 
     expect(actions[0]).toBe('MIN-1: out-of-band merge check failed: glab timed out');
     expect(d.runLifecycle).toHaveBeenCalledExactlyOnceWith('MIN-2', '/projects/myn');
+  });
+
+  describe('an issue with an open member MR (PAN-6908)', () => {
+    const member = (repoPath: string, required = true) =>
+      ({ repoPath, forge: 'gitlab', required, sourceBranch: 'feature/min-1142' });
+    const row = (state: string, source_branch = 'feature/min-1142') => ({ iid: 128, state, source_branch });
+    let listings: Record<string, object[] | null>;
+    beforeEach(() => {
+      resolveProjectReposForIssue.mockReturnValue([member('/myn/api'), member('/myn/frontend'), member('/myn/docs', false)]);
+      readRepoMergeRequests.mockImplementation(async (repoPath: string) => listings[repoPath]);
+    });
+
+    it('is not asked about until the MR is no longer open', async () => {
+      const d = deps({ hasOpenMember: undefined });
+      listings = { '/myn/api': [row('merged')], '/myn/frontend': [row('opened')], '/myn/docs': [] };
+      expect(await tickOutOfBandMerges(d)).toEqual([]);
+      expect(d.verifyMerged).not.toHaveBeenCalled();
+
+      listings['/myn/frontend'] = [row('merged')];
+      await tickOutOfBandMerges(d);
+      expect(d.verifyMerged).toHaveBeenCalledOnce();
+    });
+
+    it('is asked about when a listing cannot be read and no other member is open', async () => {
+      const d = deps({ hasOpenMember: undefined });
+      // Another issue's open MR and a read-only member's do not hold it.
+      listings = { '/myn/api': null, '/myn/frontend': [row('opened', 'feature/min-7')], '/myn/docs': [row('opened')] };
+      await tickOutOfBandMerges(d);
+      expect(d.verifyMerged).toHaveBeenCalledOnce();
+    });
   });
 
   it('returns no actions when the workspace list cannot be read', async () => {

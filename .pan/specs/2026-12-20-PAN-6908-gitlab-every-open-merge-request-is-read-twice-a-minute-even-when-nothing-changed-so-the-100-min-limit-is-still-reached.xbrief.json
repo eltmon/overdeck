@@ -1,0 +1,810 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-20T03:40:27Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6908: read an open GitLab merge request again only when something can have changed",
+    "updated": "2026-12-20T03:46:30.681Z"
+  },
+  "plan": {
+    "id": "pan-6908",
+    "title": "GitLab: every open merge request is read twice a minute even when nothing changed, so the 100/min limit is still reached",
+    "status": "running",
+    "uid": "b7e48389-de1d-45bb-ab5c-4e4b7d4fcb13",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-20T03:40:27Z",
+    "updated": "2026-12-20T03:46:30.681Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6908",
+        "label": "PAN-6908",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "gitlab",
+      "rate-limit",
+      "polling"
+    ],
+    "narratives": {
+      "Problem": "Overdeck reads the detail and the approvals of every open GitLab MR every minute. With 23 open MRs that is 46 requests, on top of about 19 others, against a limit of 100 a minute for the whole account, so background reads still hit HTTP 429.",
+      "Proposal": "Keep each MR's facts until its listing row changes, with a 15-minute safety read. Add faster reads only for what the row does not show: a running or red pipeline, and an approval that GitLab did not show on the row. Put all facts reads through one queue with a budget of 20 requests a minute, 4 of them for work that can wait, so a restart is spread. Remove the other periodic bursts that the counter shows. A batch promote reads its members' MRs directly. The merge door does not change.",
+      "NonGoals": "- No GitLab webhooks, ETags or GraphQL.\n- No change to the 30-second open listing interval.\n- No change to GitHub reads or their caches.\n- No change to the merge gate, the merge-set gate or the verdict path.\n- No merge may act on facts from the cache.\n- No facts, budgets or row snapshots are stored on disk or shared between processes.\n- An unread MR must not be reported as not approved or not ready."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Compare rows instead of using a GraphQL batch query",
+        "rationale": "The issue asks for row-driven reads with a slow safety interval. A batched query works (tested) but adds a POST path to a GET-only, token-bound client, and the goal is met without it."
+      },
+      {
+        "summary": "Read a running pipeline every 60 seconds and a red one every 5 minutes; a green one waits for the safety read",
+        "rationale": "Real data shows a pipeline result never changes the row. Only a pipeline that can still change holds work up, and the merge door reads a green one again."
+      },
+      {
+        "summary": "Add one approvals read 90 seconds after a row change",
+        "rationale": "GitLab drops an updated_at change within 60 seconds of the last one, so an approval soon after another change is silent."
+      },
+      {
+        "summary": "Safety interval 15 minutes, never serve facts older than 30 minutes",
+        "rationale": "23 MRs cost about 3 requests a minute at 15 minutes, and the hard limit bounds a slow queue."
+      },
+      {
+        "summary": "Budget 20 facts requests a minute, 4 of them for work that can wait",
+        "rationale": "With 18 listing requests and 2 merged pages an idle minute is 24, so one sweep of 6 still fits in 30."
+      },
+      {
+        "summary": "Include the membership merged pages, the merged page spacing and the out-of-band sweep",
+        "rationale": "The goal counts every request in the counter; without facts reads 14 percent of the minutes were still above 28."
+      },
+      {
+        "summary": "A pipeline MR is an open MR that is not a draft and has no conflict",
+        "rationale": "Pipeline membership counts every issue with an open MR, so it cannot order them. A draft or conflicting MR cannot merge."
+      },
+      {
+        "summary": "The PR shows simulated after numbers, and live numbers follow as a comment after the deploy",
+        "rationale": "The counter runs in the deployed dashboard; a second poller in the workspace would spend the same 100 requests."
+      }
+    ],
+    "items": [
+      {
+        "id": "listing-row-snapshot",
+        "title": "Keep the last open listing rows so the facts cache can compare them",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T03:40:27Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6908",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/gitlab-mr-rows.ts",
+            "src/lib/overdeck/__tests__/gitlab-mr-rows.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/gitlab-mr-rows.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "gitlab-mr-rows.test.ts reports all cases green, the three new snapshot cases included"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In src/lib/overdeck/gitlab-mr-rows.ts add updated_at to GlabMrRow, make the lastOpen map keep the rows by iid with readAt and departedAt, and export lastOpenMergeRequest(projectPath, iid), which returns the last row and its read time and sends no request. Keep the merged-page invalidation when an MR leaves the listing."
+        },
+        "items": [
+          {
+            "id": "listing-row-snapshot.ac1",
+            "title": "Given an open listing was read, when lastOpenMergeRequest is called for an MR in it, then it returns that row with its updated_at and the listing's read time, and sends no GitLab request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "listing-row-snapshot.ac2",
+            "title": "Given an MR left the open listing, when lastOpenMergeRequest is called for it, then it returns undefined",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "listing-row-snapshot.ac3",
+            "title": "Given a later listing read fails, when lastOpenMergeRequest is called, then it returns the rows of the last good listing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "facts-read-rule",
+        "title": "Add the pure rule that decides when an MR is read again and which part",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-20T03:40:27Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6908",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/gitlab-mr-facts-schedule.ts",
+            "src/lib/overdeck/__tests__/gitlab-mr-facts-schedule.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/gitlab-mr-facts-schedule.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "gitlab-mr-facts-schedule.test.ts reports one green case per rule and time limit"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "FR-5"
+          ],
+          "foundationFor": [
+            "facts-cache-queue",
+            "partial-facts-reads",
+            "polling-budget-proof"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Create src/lib/overdeck/gitlab-mr-facts-schedule.ts exactly as written in the PRD: the interval constants, isPipelineMergeRequest, mergeStatusPending, costOf and readNeed(state, now). It has no I/O, no module state and no clock of its own, and imports pr-facts.ts as a type only. Keep the order of the rules: it was simulated for 60 minutes with 23 MRs."
+        },
+        "items": [
+          {
+            "id": "facts-read-rule.ac1",
+            "title": "Given facts read for the current row less than 15 minutes ago with a green pipeline, when readNeed runs, then it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "facts-read-rule.ac2",
+            "title": "Given a row with a new sha, a new updated_at or a new draft flag, when readNeed runs, then it returns a full read with rank 0 for a pipeline MR and rank 3 for a draft or conflicting MR, and replaces is true only for the new sha",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "facts-read-rule.ac3",
+            "title": "Given approvals read less than 90 seconds after the row's updated_at, when 90 seconds have passed, then readNeed returns an approvals-only read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "facts-read-rule.ac4",
+            "title": "Given a pending pipeline on a pipeline MR, when 60 seconds have passed since the detail read, then readNeed returns a view-only read with rank 2, and for a red pipeline it returns one with rank 4 after 5 minutes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "facts-read-rule.ac5",
+            "title": "Given facts 30 minutes old, when readNeed runs, then it returns a full read with replaces set to true, and at 15 minutes it returns a full read with rank 4 and replaces set to false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "promote-fresh-facts",
+        "title": "Make a batch promote read its members' merge requests instead of the facts cache",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-20T03:40:27Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6908",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/ready-set.ts",
+            "src/lib/overdeck/__tests__/ready-set.test.ts",
+            "src/dashboard/server/services/uat-promote-members.ts",
+            "src/dashboard/server/services/__tests__/uat-promote-members-fresh.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/ready-set.test.ts src/dashboard/server/services/__tests__/uat-promote-members-fresh.test.ts src/dashboard/server/services/__tests__/uat-promote-members.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ready-set.test.ts, uat-promote-members-fresh.test.ts and uat-promote-members.test.ts report all cases green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Add freshFactsFor to ReadySetDeps in ready-set.ts: judge only those issues and read each GitLab MR's facts with readGitLabMrFacts under the caller 'merge', not through readCachedGitLabMrFacts. Pass the members' upper-case ids from readPromoteMemberStates in uat-promote-members.ts. Keep the 60-second deadline. GitHub members keep their cache. This lands before facts-cache-queue so that no commit merges on facts older than a minute."
+        },
+        "items": [
+          {
+            "id": "promote-fresh-facts.ac1",
+            "title": "Given the facts cache holds approved facts and the approval was then revoked, when listReadyIssuesForProject runs with freshFactsFor for that issue, then it reads the MR and returns a set without the issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "promote-fresh-facts.ac2",
+            "title": "Given freshFactsFor names one issue, when the set is read, then no facts read is sent for another issue's MR",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "promote-fresh-facts.ac3",
+            "title": "Given a fresh facts read fails, when the ready set is read, then it throws ReadySetUnavailableError",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "promote-fresh-facts.ac4",
+            "title": "Given a polyrepo batch, when readPromoteMemberStates runs, then it passes exactly the members' ids as freshFactsFor and refuses a member that is missing from the returned set",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "facts-cache-queue",
+        "title": "Read merge request facts only when needed, within two request budgets",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-20T03:40:27Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6908",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/gitlab-mr-facts-cache.ts",
+            "src/lib/overdeck/__tests__/gitlab-mr-facts-cache.test.ts",
+            "src/lib/overdeck/__tests__/ready-set.test.ts",
+            "src/lib/overdeck/ready-set.ts",
+            "src/lib/overdeck/__tests__/gitlab-mr-listing.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/gitlab-mr-facts-cache.test.ts src/lib/overdeck/__tests__/ready-set.test.ts src/lib/overdeck/__tests__/gitlab-mr-listing.test.ts src/dashboard/server/services/__tests__/approval-at-head-refresh-polyrepo.test.ts src/dashboard/server/services/__tests__/approval-at-head-refresh.test.ts src/dashboard/server/services/__tests__/merge-train-board.test.ts src/dashboard/server/services/__tests__/derived-issue-state.test.ts",
+            "npm run lint:circular",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "The seven named test files report all cases green",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-6",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "partial-facts-reads",
+            "polling-budget-proof"
+          ],
+          "parallelSafeReason": "It changes one module behind unchanged exports and starts only after its row, rule and promote items are done."
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Replace the 60-second TTL cache body of src/lib/overdeck/gitlab-mr-facts-cache.ts with the entry map, the queue, the sliding 60-second budget (20 requests, of which 4 slow) and the one unref'd timer that the PRD describes. Take the newest row from lastOpenMergeRequest, ask readNeed, start reads by rank and dueAt, and wait only for a read that has started. Keep every exported name. Run reads with withGitHubCaller('pr-cache') and withoutGitLabWait. Change the ready-set test that expects one read a minute, and the header comment of ready-set.ts. Use isPipelineMergeRequest as the ready set's row filter. Return the failed facts when the read that a changed row asked for failed. Add a file-level cache reset to gitlab-mr-listing.test.ts, because tests share the module's budget."
+        },
+        "items": [
+          {
+            "id": "facts-cache-queue.ac1",
+            "title": "Given an MR whose row does not change, when it is asked for every 10 seconds for 10 minutes, then one full read is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "facts-cache-queue.ac2",
+            "title": "Given a new updated_at on the row, when the MR is next asked for, then the caller receives the newly read facts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "facts-cache-queue.ac3",
+            "title": "Given a new head whose read cannot start within the budget, when the MR is asked for, then the result has the 'is not read yet' error and never the old head's facts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "facts-cache-queue.ac4",
+            "title": "Given 23 unread MRs of which 8 have conflicts, when all are asked for at once, then at most 20 requests start in any 60 seconds and at most 4 of them are for conflicting MRs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "facts-cache-queue.ac5",
+            "title": "Given a failed safety read, when the MR is asked for, then the facts of the same head are returned; given a failed or rate-limited read after a changed row, then the result has that read's error and never the old facts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "partial-facts-reads",
+        "title": "Read only the detail or only the approvals when the other part cannot have changed",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T03:40:27Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6908",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/gitlab-mr-facts-cache.ts",
+            "src/lib/overdeck/__tests__/gitlab-mr-facts-cache.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/gitlab-mr-facts-cache.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "gitlab-mr-facts-cache.test.ts reports all cases green, the three partial-read cases included"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Give GitLabMrFactsReader an optional third argument { parts, previous } and make defaultGitLabMrFactsReader send one request for 'view' (through readGitLabMrFacts with an approvals stub built from previous.approved) and one for 'approvals' (readGitLabMrApprovals, then approved and reviewDecision on the previous facts). Keep the dynamic imports. Do not change pr-facts.ts."
+        },
+        "items": [
+          {
+            "id": "partial-facts-reads.ac1",
+            "title": "Given a view-only read, when the pipeline has finished, then exactly one detail request is sent and the result has the new checks and the previous approval",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "partial-facts-reads.ac2",
+            "title": "Given an approvals-only read, when the approval was given or revoked, then exactly one approvals request is sent and approved and reviewDecision change while checks stay the same",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "partial-facts-reads.ac3",
+            "title": "Given an approvals-only read that throws, then the result has an error that names the MR, and the cache keeps the previous facts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "merged-page-spacing",
+        "title": "Spread the five-minute merged page reads so repos do not read together",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T03:40:27Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6908",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/gitlab-mr-rows.ts",
+            "src/lib/overdeck/__tests__/gitlab-mr-rows.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/gitlab-mr-rows.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "gitlab-mr-rows.test.ts reports all cases green, the two spacing cases included"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. In listRecentMergedRepoMergeRequests allow one idle re-read of a merged page every 30 seconds in the process; until a repo's turn comes, return its kept rows for at most 10 minutes. A repo whose open listing lost an MR in the last two minutes still reads at once."
+        },
+        "items": [
+          {
+            "id": "merged-page-spacing.ac1",
+            "title": "Given nine repos whose merged pages were first read together, when they are asked for every 10 seconds for 30 minutes, then at most 2 merged pages are read in any 60 seconds and no kept page is older than 10 minutes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merged-page-spacing.ac2",
+            "title": "Given an MR leaves a repo's open listing, when the merged page is asked for, then it is read at once even if another repo used the 30-second turn",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "membership-merged-heads",
+        "title": "Let pipeline membership learn merged branches from the shared merged page",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T03:40:27Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6908",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/gitlab-merge-requests.ts",
+            "tests/unit/lib/gitlab-merge-requests.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/gitlab-merge-requests.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "gitlab-merge-requests.test.ts reports all cases green with the changed 31-second case"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. In listGitLabMergedMergeRequestHeads keep the merged branches and iids seen per repo after the first full read, and on later loads add the rows of listRecentMergedRepoMergeRequests (new fourth parameter listRecent). Read every page again only when that page has 100 rows and none of them is known. A failed read still rejects."
+        },
+        "items": [
+          {
+            "id": "membership-merged-heads.ac1",
+            "title": "Given the first full read is done, when membership loads again after 31 seconds, then no mr list --merged command is run and the same branches are returned",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "membership-merged-heads.ac2",
+            "title": "Given a branch merged after the first read, when its row is on the shared merged page, then the next load returns that branch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "membership-merged-heads.ac3",
+            "title": "Given a page of 100 merged MRs of which none is known, when membership loads, then every page is read again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "membership-merged-heads.ac4",
+            "title": "Given the shared merged page cannot be read, when membership loads, then the call rejects with that error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sweep-skips-open-mr",
+        "title": "Skip the out-of-band merge lookups while an issue still has an open member MR",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T03:40:27Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6908",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/out-of-band-merge-sweep.ts",
+            "src/lib/cloister/__tests__/out-of-band-merge-sweep.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/out-of-band-merge-sweep.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "out-of-band-merge-sweep.test.ts reports all cases green, the three new cases included"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. Add hasOpenMember to OutOfBandMergeDeps. The default looks for an opened row on the issue's source branch in the shared listing of each required GitLab repo. When it answers true, the tick goes on to the next issue without calling verifyMerged. An unreadable listing is not proof of an open MR."
+        },
+        "items": [
+          {
+            "id": "sweep-skips-open-mr.ac1",
+            "title": "Given an issue with an open MR in a writable member repo, when the sweep ticks, then verifyMerged is not called and the tick returns no action for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sweep-skips-open-mr.ac2",
+            "title": "Given that MR is no longer open, when the sweep ticks again, then verifyMerged is called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sweep-skips-open-mr.ac3",
+            "title": "Given a member listing that cannot be read and no open MR in the others, when the sweep ticks, then verifyMerged is called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "polling-budget-proof",
+        "title": "Prove the request budget with a fake GitLab and the real counter",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T03:40:27Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6908",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/__tests__/gitlab-mr-polling-budget.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/gitlab-mr-polling-budget.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "gitlab-mr-polling-budget.test.ts reports all six cases green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. Write the simulation test: nine repos, 23 open MRs (8 with conflicts), fake timers, a mocked gitlab-http-client that sends through the real gitLabCall, so that the [gitlab-calls] lines count. Cover the six cases in the PRD. Keep the numbers of cases 1 and 2 for the docs item and the PR description. Never poll the real GitLab from the workspace."
+        },
+        "items": [
+          {
+            "id": "polling-budget-proof.ac1",
+            "title": "Given 23 unchanged MRs in nine repos, when 30 minutes pass after a 5-minute start, then every [gitlab-calls] line shows at most 30 requests",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "polling-budget-proof.ac2",
+            "title": "Given a fresh process, when all MRs are asked for, then the first minute sends at most 20 facts requests, the 15 pipeline MRs have facts after 2 minutes and all 23 after 5 minutes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "polling-budget-proof.ac3",
+            "title": "Given a changed row, a silent approval 20 seconds after a change, or a pipeline that finishes with no row change, then the facts show it within 30 seconds, 2 minutes and 70 seconds in that order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "polling-budget-proof.ac4",
+            "title": "Given cached facts that say ready and an approval that was then revoked, when evaluateIssueMergeGate runs through the real getPrFacts with only fetchGitHubPr, resolveRepos and listGitLabMrs stubbed, then it sends one detail and one approvals request and refuses the merge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-read-rules",
+        "title": "Document when an open merge request is read again and what an idle minute costs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T03:40:27Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6908",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/PIPELINE-GATES.md",
+            "docs/MERGE-TRAIN.md",
+            "changelog.d/pan-6908.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-6",
+            "FR-7",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. In docs/PIPELINE-GATES.md add 'When an open MR is read again (PAN-6908)' under 'GitLab rate limit', correct the per-head cache sentence and the out-of-band sweep conditions. In docs/MERGE-TRAIN.md replace the minute-per-head sentence, the five-minute merged page sentence, the promote member check and the GitHub member cache comparison. Add changelog.d/pan-6908.md with a Fixed entry. Include the before table from the issue and the after numbers from polling-budget-proof, and copy both into the PR description."
+        },
+        "items": [
+          {
+            "id": "docs-read-rules.ac1",
+            "title": "docs/PIPELINE-GATES.md shows which events change a listing row, the 15-minute, 90-second, 60-second and 5-minute intervals, and the 20 and 4 request budgets",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-read-rules.ac2",
+            "title": "docs/MERGE-TRAIN.md contains no statement that a GitLab MR's facts are cached for a minute, and states that a batch promote reads its members' MRs on the click",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-read-rules.ac3",
+            "title": "Given changelog.d/pan-6908.md, when npm run lint:docs runs, then it exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-read-rules.ac4",
+            "title": "docs/PIPELINE-GATES.md shows a before and after table in counter numbers, and marks the after numbers as simulated with the real counter",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "listing-row-snapshot",
+        "to": "facts-read-rule",
+        "type": "blocks"
+      },
+      {
+        "from": "listing-row-snapshot",
+        "to": "facts-cache-queue",
+        "type": "blocks"
+      },
+      {
+        "from": "facts-read-rule",
+        "to": "facts-cache-queue",
+        "type": "blocks"
+      },
+      {
+        "from": "promote-fresh-facts",
+        "to": "facts-cache-queue",
+        "type": "blocks"
+      },
+      {
+        "from": "facts-cache-queue",
+        "to": "partial-facts-reads",
+        "type": "blocks"
+      },
+      {
+        "from": "listing-row-snapshot",
+        "to": "merged-page-spacing",
+        "type": "blocks"
+      },
+      {
+        "from": "partial-facts-reads",
+        "to": "polling-budget-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "merged-page-spacing",
+        "to": "polling-budget-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "membership-merged-heads",
+        "to": "polling-budget-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "polling-budget-proof",
+        "to": "docs-read-rules",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-20-PAN-6908-gitlab-every-open-merge-request-is-read-twice-a-minute-even-when-nothing-changed-so-the-100-min-limit-is-still-reached.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

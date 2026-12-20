@@ -54,6 +54,8 @@ import { _resetGitLabGateForTests } from '../../gitlab-quota/gate.js';
 
 // PAN-5824: one test's fake 429 pauses the host, as it does in production.
 beforeEach(() => _resetGitLabGateForTests());
+// PAN-6908: the tests of one file share the facts cache's request budget.
+beforeEach(() => _resetGitLabMrFactsCacheForTests());
 
 function repo(repoKey: string, required: boolean, overrides: Partial<ResolvedProjectRepo> = {}): ResolvedProjectRepo {
   return {

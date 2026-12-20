@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   listGitLabMergedMergeRequestHeads,
   type GitLabMergeRequestRow,
@@ -109,6 +109,7 @@ describe('gitlab-merge-requests', () => {
           { source_branch: 'feature/min-1' },
           { source_branch: 'feature/min-2' },
         ] as GitLabMergeRequestRow[]));
+        const listRecent = vi.fn(async () => [{ source_branch: 'feature/min-2' }]);
 
         const first = listMergedWithFreshCache('/test/merged-8', ['feature/min-1'], runner);
         const concurrent = listMergedWithFreshCache('/test/merged-8', ['feature/min-1'], runner);
@@ -128,12 +129,62 @@ describe('gitlab-merge-requests', () => {
         expect(otherHead).toEqual(['feature/min-2']);
 
         await vi.advanceTimersByTimeAsync(31_000);
-        const reloaded = await listMergedWithFreshCache('/test/merged-8', ['feature/min-1'], runner);
-        expect(runner).toHaveBeenCalledTimes(2);
+        const reloaded = await listMergedWithFreshCache('/test/merged-8', ['feature/min-1'], runner, listRecent);
+        // PAN-6908: a later load reads the shared merged page, not every page again.
+        expect(runner).toHaveBeenCalledTimes(1);
+        expect(listRecent).toHaveBeenCalledTimes(1);
         expect(reloaded).toEqual(result1);
       } finally {
         vi.useRealTimers();
       }
+    });
+  });
+
+  describe('later loads of the merged heads (PAN-6908)', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+    const KNOWN = { iid: 1, source_branch: 'feature/min-1' };
+    const HEADS = ['feature/min-1', 'feature/min-9'];
+
+    /** A repo whose first full read is done and whose 30-second cache has ended. */
+    async function afterFirstRead(repo: string) {
+      vi.useFakeTimers();
+      let rows: object[] = [KNOWN];
+      const runner = vi.fn<GitLabRunner>(async () => JSON.stringify(rows));
+      expect(await listGitLabMergedMergeRequestHeads(repo, HEADS, runner)).toEqual(['feature/min-1']);
+      await vi.advanceTimersByTimeAsync(31_000);
+      return { runner, setRows: (next: object[]) => { rows = next; } };
+    }
+
+    it('finds a newly merged branch on the shared page without reading every page', async () => {
+      const { runner } = await afterFirstRead('/test/later-1');
+
+      const result = await listGitLabMergedMergeRequestHeads('/test/later-1', HEADS, runner, async () => [{ iid: 9, source_branch: 'feature/min-9' }]);
+
+      expect(result).toEqual(HEADS);
+      expect(runner).toHaveBeenCalledTimes(1);
+    });
+
+    it('reads every page again only when a full page holds no known MR', async () => {
+      const { runner, setRows } = await afterFirstRead('/test/later-2');
+      const unknown = Array.from({ length: 100 }, (_, i) => ({ iid: 1_000 + i, source_branch: `feature/min-${1_000 + i}` }));
+
+      await listGitLabMergedMergeRequestHeads('/test/later-2', HEADS, runner, async () => [...unknown.slice(1), KNOWN]);
+      expect(runner).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(31_000);
+      setRows([KNOWN, { iid: 9, source_branch: 'feature/min-9' }]);
+      const newer = unknown.map((row) => ({ ...row, iid: row.iid + 1_000 }));
+      expect(await listGitLabMergedMergeRequestHeads('/test/later-2', HEADS, runner, async () => newer)).toEqual(HEADS);
+      expect(runner).toHaveBeenCalledTimes(2);
+    });
+
+    it('rejects when the shared page cannot be read', async () => {
+      const { runner } = await afterFirstRead('/test/later-3');
+
+      await expect(listGitLabMergedMergeRequestHeads('/test/later-3', HEADS, runner, async () => { throw new Error('GitLab API 502'); }))
+        .rejects.toThrow('GitLab API 502');
     });
   });
 });

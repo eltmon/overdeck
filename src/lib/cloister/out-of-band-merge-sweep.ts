@@ -22,7 +22,10 @@
  *   (`review.requested`), so a freshly recreated workspace of a reopened issue
  *   is never mistaken for the old merge;
  * - its journal has no `merge.completed`;
- * - this process has not already handed it to the lifecycle.
+ * - this process has not already handed it to the lifecycle;
+ * - no writable GitLab member repo lists an open MR on its branch (PAN-6908).
+ *   The oracle says merged only when every one of them is, so asking costs a
+ *   lookup per member for nothing. The shared MR listing answers this.
  *
  * Nothing is stored and negatives are not cached: an unmerged issue is asked
  * again next tick. The host (`out-of-band-merge-patrol.ts`) runs in the
@@ -32,6 +35,7 @@
 import { existsSync } from 'node:fs';
 
 import { getIssueWorkspacePath } from '../overdeck/issue-projects.js';
+import { gitLabReposInOrder, resolveProjectReposForIssue } from '../project-repos.js';
 import { resolveProjectFromIssueSync } from '../projects.js';
 import { resolveGitHubIssue } from '../tracker-utils.js';
 import { listWorkspaces } from '../workspaces/resolver.js';
@@ -47,6 +51,8 @@ export interface OutOfBandMergeDeps {
   resolveProjectPath?: (issueId: string) => string | null;
   workspacePath?: (issueId: string) => string | null;
   readJournal?: (workspacePath: string) => PipelineJournalEntry[];
+  /** True when a writable GitLab member repo still has an open MR for the issue. */
+  hasOpenMember?: (issueId: string) => Promise<boolean>;
   verifyMerged?: (issueId: string, projectPath: string) => Promise<MergeVerdict>;
   runLifecycle?: (issueId: string, projectPath: string) => Promise<void>;
   log?: (message: string) => void;
@@ -57,6 +63,17 @@ const handedToLifecycle = new Set<string>();
 
 export function __resetOutOfBandMergeStateForTests(): void {
   handedToLifecycle.clear();
+}
+
+/** A listing that cannot be read is no proof of an open MR: the oracle then decides. */
+async function defaultHasOpenMember(issueId: string): Promise<boolean> {
+  const { readRepoMergeRequests } = await import('../overdeck/gitlab-mr-listing.js');
+  for (const repo of gitLabReposInOrder(resolveProjectReposForIssue(issueId) ?? [])) {
+    if (!repo.required) continue;
+    const rows = await readRepoMergeRequests(repo.repoPath);
+    if (rows?.some((row) => row.state === 'opened' && row.source_branch === repo.sourceBranch)) return true;
+  }
+  return false;
 }
 
 async function defaultVerifyMerged(issueId: string, projectPath: string): Promise<MergeVerdict> {
@@ -77,6 +94,7 @@ export async function tickOutOfBandMerges(deps: OutOfBandMergeDeps = {}): Promis
     ?? ((issueId: string) => resolveProjectFromIssueSync(issueId)?.projectPath ?? null);
   const workspacePath = deps.workspacePath ?? getIssueWorkspacePath;
   const readJournal = deps.readJournal ?? readPipelineJournal;
+  const hasOpenMember = deps.hasOpenMember ?? defaultHasOpenMember;
   const verifyMerged = deps.verifyMerged ?? defaultVerifyMerged;
   const runLifecycle = deps.runLifecycle ?? defaultRunLifecycle;
   const actions: string[] = [];
@@ -105,6 +123,7 @@ export async function tickOutOfBandMerges(deps: OutOfBandMergeDeps = {}): Promis
       const entries = readJournal(journalPath);
       if (!entries.some((entry) => entry.type === 'review.requested')) continue;
       if (entries.some((entry) => entry.type === 'merge.completed')) continue;
+      if (await hasOpenMember(issueId)) continue;
 
       // Sequential on purpose: each check fetches every member repo.
       const verdict = await verifyMerged(issueId, projectPath);

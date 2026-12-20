@@ -262,7 +262,7 @@ describe('listReadyIssuesForProject — the per-MR facts cache', () => {
     vi.useRealTimers();
   });
 
-  it('reads an MR head once per minute, again after a push, and keeps a failed read only 15 seconds', async () => {
+  it('reads an unchanged MR once, again after a push, and keeps a failed read only 15 seconds', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-11-14T12:00:00Z'));
     let fail = false;
@@ -276,11 +276,11 @@ describe('listReadyIssuesForProject — the per-MR facts cache', () => {
 
     await vi.advanceTimersByTimeAsync(60_000);
     await listReadyIssuesForProject('/repos/gl', deps);
-    expect(facts).toHaveBeenCalledTimes(2);
+    expect(facts).toHaveBeenCalledTimes(1);
 
     rows = [mr('feature/min-1', 1, { sha: 'pushed' })];
     await listReadyIssuesForProject('/repos/gl', deps);
-    expect(facts).toHaveBeenCalledTimes(3);
+    expect(facts).toHaveBeenCalledTimes(2);
 
     rows = [mr('feature/min-1', 1, { sha: 'pushed-again' })];
     fail = true;
@@ -289,10 +289,44 @@ describe('listReadyIssuesForProject — the per-MR facts cache', () => {
     // #5792: the derived state polls this cache too, so a failure is kept
     // briefly instead of re-read on every poll; the next tick reads again.
     await expect(listReadyIssuesForProject('/repos/gl', deps)).rejects.toBeInstanceOf(ReadySetUnavailableError);
-    expect(facts).toHaveBeenCalledTimes(4);
+    expect(facts).toHaveBeenCalledTimes(3);
     await vi.advanceTimersByTimeAsync(15_000);
     await expect(listReadyIssuesForProject('/repos/gl', deps)).resolves.toHaveLength(1);
-    expect(facts).toHaveBeenCalledTimes(5);
+    expect(facts).toHaveBeenCalledTimes(4);
+  });
+});
+
+describe('listReadyIssuesForProject — freshFactsFor (PAN-6908)', () => {
+  it('reads the MR again although the cache holds approved facts, and sees a revoked approval', async () => {
+    let approved = true;
+    const facts = vi.fn(async (issueId: string) => mrFacts(issueId, { approved }));
+    const deps = gitlabMono([mr('feature/min-1', 1)], facts);
+    expect(await listReadyIssuesForProject('/repos/gl', deps)).toHaveLength(1);
+
+    approved = false;
+    expect(await listReadyIssuesForProject('/repos/gl', deps)).toHaveLength(1);
+    expect(await listReadyIssuesForProject('/repos/gl', { ...deps, freshFactsFor: new Set(['MIN-1']) })).toEqual([]);
+    expect(facts).toHaveBeenCalledTimes(2);
+  });
+
+  it("reads every member MR of the named issue and no other issue's", async () => {
+    const facts = vi.fn(async (issueId: string) => mrFacts(issueId));
+    const ready = await listReadyIssuesForProject('/repos/myn', {
+      ...poly({
+        '/repos/myn/frontend': [mr('feature/min-1', 1), mr('feature/min-2', 2)],
+        '/repos/myn/api': [mr('feature/min-1', 3), mr('feature/min-2', 4)],
+      }, {}, facts),
+      freshFactsFor: new Set(['MIN-1']),
+    });
+
+    expect(ready.map((issue) => issue.issueId)).toEqual(['MIN-1']);
+    expect(facts.mock.calls.map(([issueId]) => issueId)).toEqual(['MIN-1', 'MIN-1']);
+  });
+
+  it('throws, never answers "not ready", when the read fails', async () => {
+    const deps = gitlabMono([mr('feature/min-1', 1)], async (issueId) => mrFacts(issueId, { error: 'approvals read failed' }));
+    await expect(listReadyIssuesForProject('/repos/gl', { ...deps, freshFactsFor: new Set(['MIN-1']) }))
+      .rejects.toBeInstanceOf(ReadySetUnavailableError);
   });
 });
 
