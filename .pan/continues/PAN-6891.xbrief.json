@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6891",
   "created": "2026-12-20T02:07:32.429Z",
-  "updated": "2026-12-20T02:15:04.869Z",
+  "updated": "2026-12-20T02:15:06.550Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -94,6 +94,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6891",
       "claimedAt": "2026-12-20T02:15:04.869Z"
+    },
+    "background-own-command": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6891",
+      "claimedAt": "2026-12-20T02:15:06.550Z"
     }
   }
 }
