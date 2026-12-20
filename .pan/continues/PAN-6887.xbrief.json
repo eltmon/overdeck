@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6887",
   "created": "2026-12-20T01:58:59.830Z",
-  "updated": "2026-12-20T02:41:32.819Z",
+  "updated": "2026-12-20T02:41:34.081Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -316,6 +316,11 @@
     "dialog-create.ac5": {
       "status": "completed",
       "doneAt": "2026-12-20T02:41:32.818Z"
+    },
+    "dialog-connect": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6887",
+      "claimedAt": "2026-12-20T02:41:34.080Z"
     }
   }
 }
