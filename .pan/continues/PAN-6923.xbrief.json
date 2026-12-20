@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6923",
   "created": "2026-12-20T16:57:41.824Z",
-  "updated": "2026-12-20T18:25:06.645Z",
+  "updated": "2026-12-20T18:25:13.827Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -192,6 +192,11 @@
     "cli-add-warnings.ac4": {
       "status": "completed",
       "doneAt": "2026-12-20T18:25:06.644Z"
+    },
+    "mcp-add-warnings": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6923",
+      "claimedAt": "2026-12-20T18:25:13.827Z"
     }
   }
 }
