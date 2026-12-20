@@ -1,8 +1,10 @@
 /**
- * PAN-5153: read-only Settings section naming who acts on each registered
- * project's GitHub repository (the App's bot, the gh account, or nobody).
+ * Settings → GitHub: the user's GitHub App (PAN-6896), then who acts on each registered project's
+ * GitHub repository — the App's bot, the gh account, or nobody (PAN-5153, read-only). The section
+ * keeps its first id so old links still work.
  */
 import { useGitHubIdentities } from '../../CommandDeck/ProjectTree/useGitHubIdentities';
+import { GitHubConnectCard } from './GitHubConnectCard';
 
 export function GitHubIdentitiesSection() {
   const { data, isError } = useGitHubIdentities();
@@ -10,8 +12,9 @@ export function GitHubIdentitiesSection() {
   return (
     <section id="github-identities" className="py-6 scroll-mt-4">
       <h2 className="text-foreground text-base font-semibold tracking-tight mb-4">
-        GitHub Identities
+        GitHub
       </h2>
+      <GitHubConnectCard />
       {isError && <p className="text-xs text-destructive mb-3">Could not load GitHub identities.</p>}
       {data && (
         <>

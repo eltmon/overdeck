@@ -69,6 +69,10 @@ export interface GitHubAppView {
   readonly missingSince: string | null
 }
 
+/** What the user reads before they leave for GitHub, in Settings and in the CLI (D-8). */
+export const GITHUB_APP_RELAY_NOTICE =
+  "GitHub events reach this machine through smee.io, a public relay. smee.io can read what the events contain, also for private repositories. GitHub signs every event, and Overdeck refuses one that is not signed."
+
 /** The registration's missing rows plus every installation's. 0 means nothing needs the user. */
 export function gitHubAppMissingCount(check: GitHubAppCheck | null): number {
   if (check === null) return 0
