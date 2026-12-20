@@ -43,7 +43,7 @@ import { revokeAgentMcpTokens } from '../mcp/agent-token.js';
 import { conversationTokenRole, prepareCodexOverdeckMcp, prepareAgentLaunchAccess } from '../mcp/agent-injection.js';
 import { codexLaunchPermissions } from '../agent-isolation/codex.js';
 import { isAgentIsolationActive } from '../agent-isolation/config.js';
-import { validateCwdContainment } from './cwd-containment.js';
+import { cwdRefusal } from './cwd-containment.js';
 import { conversationWriteRefusal } from './conversation-release.js';
 import { shutdownDrainingRefusal } from '../shutdown/refusal.js';
 import { closeConversationPane, conversationHarnessAlive, conversationSessionAlive, waitForConversationSession } from './conversation-liveness.js';
@@ -429,9 +429,8 @@ export async function handleConversationSwitchModel(
     harness = requestedRuntime;
   }
   const harnessChanged = harness !== currentHarness;
-  if (!(await validateCwdContainment(conv.cwd))) {
-    return jsonResponse({ error: 'Invalid cwd' }, { status: 400 });
-  }
+  const refusedCwd = await cwdRefusal(conv.cwd);
+  if (refusedCwd) return jsonResponse({ error: refusedCwd }, { status: 400 });
   if (model && !SAFE_MODEL_PATTERN.test(model)) {
     return jsonResponse({ error: 'Invalid model' }, { status: 400 });
   }
@@ -1160,7 +1159,8 @@ export async function handleConversationResume(
     const oldSessionId = conv.claudeSessionId, resumeCause = deps.resumeCause ?? (conv.status === 'ended' ? 'operator' : 'system'), sendResumeContract = body['sendResumeContract'] !== false && !conv.bareContext;
     const harness: RuntimeName = conv.harness ?? 'claude-code';
     const modelChanged = !!model && model !== conv.model;
-    if (!(await validateCwdContainment(conv.cwd))) return jsonResponse({ error: 'Invalid cwd' }, { status: 400 });
+    const refusedCwd = await cwdRefusal(conv.cwd);
+    if (refusedCwd) return jsonResponse({ error: refusedCwd }, { status: 400 });
     if (model && modelChanged && !SAFE_MODEL_PATTERN.test(model)) return jsonResponse({ error: 'Invalid model' }, { status: 400 });
     if (model && modelChanged) setConversationModel(name, model);
     const bodyEffort = typeof body['effort'] === 'string' && body['effort'].trim() ? body['effort'].trim() : undefined;

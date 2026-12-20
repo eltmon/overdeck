@@ -557,6 +557,15 @@ export function getConversationByTmuxSession(tmuxSession: string): LegacyConvers
   return row ? rowToLegacyConversation(row) : null;
 }
 
+/**
+ * The conversation an agent id names, with or without the `conv-` prefix (PAN-6885). The exact
+ * name wins, so `conv-flywheel`, whose row keeps the prefix, is found; an all-digit id is a
+ * name here, never a row id (`resolveConversationKey` reads it as one).
+ */
+export function getConversationByAgentId(agentId: string): LegacyConversation | null {
+  return getConversationByName(agentId) ?? getConversationByTmuxSession(agentId);
+}
+
 /** A tmux session's own row: a post-/clear sibling over its cleared parent (PAN-3962). */
 export function getSupervisedConversationByTmuxSession(tmuxSession: string): LegacyConversation | null {
   const name = tmuxSession.startsWith('conv-') ? tmuxSession.slice(5) : tmuxSession;

@@ -1,0 +1,53 @@
+{
+  "version": "1",
+  "issueId": "PAN-6889",
+  "created": "2026-12-20T01:57:53.831Z",
+  "updated": "2026-12-20T02:04:11.748Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "summarize-accepted-deliveries": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6889",
+      "claimedAt": "2026-12-20T01:57:53.831Z",
+      "doneAt": "2026-12-20T02:03:03.099Z"
+    },
+    "summarize-accepted-deliveries.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:03:03.099Z"
+    },
+    "summarize-accepted-deliveries.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:03:03.099Z"
+    },
+    "summarize-accepted-deliveries.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:03:03.099Z"
+    },
+    "summarize-accepted-deliveries.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:03:03.099Z"
+    },
+    "summarize-accepted-deliveries.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:03:03.099Z"
+    },
+    "document-webhook-summary-line": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6889",
+      "claimedAt": "2026-12-20T02:03:07.374Z",
+      "doneAt": "2026-12-20T02:04:11.748Z"
+    },
+    "document-webhook-summary-line.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:04:11.748Z"
+    },
+    "document-webhook-summary-line.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:04:11.748Z"
+    }
+  }
+}

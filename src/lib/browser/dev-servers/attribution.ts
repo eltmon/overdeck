@@ -164,8 +164,10 @@ const environOwners = (
   inputs: AttributionInputs,
 ): ReadonlyArray<BrowserTabOwner> | null => {
   const session = env['OVERDECK_CONVERSATION']?.trim();
-  // The variable holds the conversation's terminal session, `conv-<name>`.
-  const name = session?.startsWith('conv-') ? session.slice('conv-'.length) : session;
+  // The variable holds the conversation's terminal session: `conv-<name>`, or the whole name of a
+  // conversation stored with the prefix (`conv-flywheel`).
+  const stripped = session?.startsWith('conv-') ? session.slice('conv-'.length) : session;
+  const name = inputs.conversations.some((conversation) => conversation.name === session) ? session : stripped;
   // A name the conversation list does not know (an agent session, an archived one) falls through
   // to the agent and issue variables, and is the owner only when they name nothing.
   if (name && inputs.conversations.some((conversation) => conversation.name === name)) return conversationOwners(name, inputs);

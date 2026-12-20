@@ -33,7 +33,7 @@ import { LaneLaunchError, type LaneLaunchRequest } from '../../../lib/lanes/type
 import { invalidateLaneViews, listLaneViews, type LaneViewFilter } from '../../../lib/lanes/views.js';
 import { stopConversationRuntime } from '../../../lib/overdeck/conversation-runtime.js';
 import { recordConversationStop } from '../../../lib/overdeck/conversation-stop-marks.js';
-import { getConversationByName, LANE_ROLES, markConversationEnded, type LaneRole, type LegacyConversation } from '../../../lib/overdeck/conversations.js';
+import { getConversationByAgentId, getConversationByName, LANE_ROLES, markConversationEnded, type LaneRole, type LegacyConversation } from '../../../lib/overdeck/conversations.js';
 import { channelOfRequest } from '../channel-peer.js';
 import { jsonResponse } from '../http-helpers.js';
 import { SENDER_HEADER } from '../linked-conversation-proxy.js';
@@ -253,7 +253,7 @@ function laneFilter(url: URL): LaneViewFilter {
   const key = url.searchParams.get('key');
   const role = url.searchParams.get('role');
   if (run) filter.run = run;
-  if (parent) filter.parentName = parent.startsWith('conv-') ? parent.slice('conv-'.length) : parent;
+  if (parent) filter.parentName = getConversationByAgentId(parent)?.name ?? parent.replace(/^conv-/, '');
   if (key) filter.key = key;
   if (role && (LANE_ROLES as readonly string[]).includes(role)) filter.role = role as LaneRole;
   return filter;
