@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6924",
   "created": "2026-12-20T17:25:26.390Z",
-  "updated": "2026-12-20T18:02:34.684Z",
+  "updated": "2026-12-20T18:02:35.583Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -384,6 +384,11 @@
     "jira-use-token-route.ac4": {
       "status": "completed",
       "doneAt": "2026-12-20T18:02:34.684Z"
+    },
+    "cli-request-route": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6924",
+      "claimedAt": "2026-12-20T18:02:35.583Z"
     }
   }
 }
