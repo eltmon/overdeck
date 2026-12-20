@@ -557,7 +557,8 @@ export async function postOrderItemsPayload(
     const sources = issueSourcesFor(deps, bookRefFrom(resolved));
     await lookUpAddedIssues(deps, sources, addedIds);
     const enriched = await enrichedBook(updated, deps, undefined, projectKey, sources);
-    return { warnings: addedIssueWarnings(enriched.validation, addedIds), ...enriched };
+    const closedIds = enriched.progress.items.filter((item) => item.closed).map((item) => item.issue);
+    return { warnings: addedIssueWarnings(enriched.validation, addedIds, closedIds), ...enriched };
   });
 }
 

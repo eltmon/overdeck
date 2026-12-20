@@ -192,7 +192,7 @@ const ORDERS_CHECK_TIMEOUT_MS = 15_000;
 export async function runOrdersCheck(
   bookId: string,
   deps: OrdersCheckDeps = {},
-): Promise<{ blocks: readonly OrderBookFinding[]; warns: readonly OrderBookFinding[] }> {
+): Promise<{ blocks: readonly OrderBookFinding[]; warns: readonly OrderBookFinding[]; closed: readonly string[] }> {
   const projectKey = resolveCheckProjectKey(deps);
   const call = deps.callDashboard ?? callDashboard;
   const controller = new AbortController();
@@ -205,8 +205,10 @@ export async function runOrdersCheck(
     if (!response.ok) throw new Error(await errorText(response));
     const body = await response.json() as {
       validation?: { blocks?: OrderBookFinding[]; warns?: OrderBookFinding[] };
+      progress?: { items?: Array<{ issue: string; closed: boolean }> };
     };
-    return { blocks: body.validation?.blocks ?? [], warns: body.validation?.warns ?? [] };
+    const closed = (body.progress?.items ?? []).filter((item) => item.closed).map((item) => item.issue);
+    return { blocks: body.validation?.blocks ?? [], warns: body.validation?.warns ?? [], closed };
   } catch (error) {
     if (controller.signal.aborted) throw new Error(`The dashboard did not answer within ${ORDERS_CHECK_TIMEOUT_MS / 1000} seconds.`);
     if (isDashboardUnreachable(error)) throw new Error('The dashboard is not reachable. Start it with pan up, then retry.');
@@ -229,8 +231,8 @@ export async function runOrdersAddWarnings(
   try {
     const panDir = panDirFor(deps);
     const normalizedIds = issueIds.map((issue) => normalizeOrderIssueId(panDir, issue).toUpperCase());
-    const { blocks, warns } = await runOrdersCheck(bookId, deps);
-    const findings = addedIssueWarnings({ blocks: [...blocks], warns: [...warns] }, normalizedIds);
+    const { blocks, warns, closed } = await runOrdersCheck(bookId, deps);
+    const findings = addedIssueWarnings({ blocks: [...blocks], warns: [...warns] }, normalizedIds, closed);
     return findings.map((finding) => `WARN ${finding.issue} ${finding.message}`);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

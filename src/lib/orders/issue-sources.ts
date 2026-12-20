@@ -209,15 +209,23 @@ const ADDED_WARNING_CODES = new Set<OrderBookFindingCode>([
   'foreign-project',
 ]);
 
-/** The findings an add reports: about one of `issueIds`, or about the issue service itself. */
+/**
+ * The findings an add reports: about one of `issueIds`, or about the issue service itself.
+ * `closedIssueIds` are the book's closed issues (PAN-6935): validation is silent about a closed
+ * issue outside a draft, because it has landed, but an issue that is closed when it is added is a mistake to name.
+ */
 export function addedIssueWarnings(
   validation: Pick<OrderBookValidationResult, 'blocks' | 'warns'>,
   issueIds: readonly string[],
+  closedIssueIds: readonly string[],
 ): OrderBookFinding[] {
   const wanted = new Set(issueIds.map((id) => id.toUpperCase()));
-  return [...validation.blocks, ...validation.warns].filter((finding) => {
+  const findings = [...validation.blocks, ...validation.warns].filter((finding) => {
     if (!ADDED_WARNING_CODES.has(finding.code)) return false;
     if (finding.code === 'issue-store-unavailable') return true;
     return (finding.issues ?? [finding.issue]).some((issue) => wanted.has(issue.toUpperCase()));
   });
+  const reported = new Set(findings.filter((finding) => finding.code === 'issue-not-open').map((finding) => finding.issue.toUpperCase()));
+  const closed = closedIssueIds.map((id) => id.toUpperCase()).filter((id) => wanted.has(id) && !reported.has(id));
+  return [...findings, ...closed.map((issue): OrderBookFinding => ({ code: 'issue-not-open', issue, message: `${issue} is not open` }))];
 }

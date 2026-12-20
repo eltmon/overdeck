@@ -990,5 +990,44 @@ describe('/api/orders routes', () => {
       expect(ids).toContain('PAN-1');
       expect(ids).not.toContain('PAN-2');
     });
+
+    it('closed-add-warning.ac1: a ready book holding landed PAN-1 warns once, not blocks, for a newly added closed PAN-2', async () => {
+      const root = gitFixture();
+      const states = new Map<string, OrderIssueState>();
+      states.set('PAN-1', { issue: 'PAN-1', open: false, parked: false });
+      const layer = makeOrdersRouteLayer({ stateRoot: () => root, issueLookup: issueLookup(states), hasPrd: () => true });
+      const bookId = '2026-07-18-closed-ready';
+      await requestOrdersRoute(layer, '/api/orders', mutation('POST', { id: bookId, name: 'ClosedReady' }));
+      await requestOrdersRoute(layer, `/api/orders/${bookId}/items`, mutation('POST', {
+        items: [{ issue: 'PAN-1', lane: 'A' }],
+      }));
+      await setStatus(root, bookId, 'ready');
+
+      states.set('PAN-2', { issue: 'PAN-2', open: false, parked: false });
+      const result = await requestOrdersRoute(layer, `/api/orders/${bookId}/items`, mutation('POST', {
+        items: [{ issue: 'PAN-2', lane: 'A' }],
+      }));
+
+      expect(result.status).toBe(200);
+      expect(result.body['warnings']).toEqual([{ code: 'issue-not-open', issue: 'PAN-2', message: 'PAN-2 is not open' }]);
+      const validation = result.body['validation'] as { blocks: unknown[] };
+      expect(validation.blocks).toEqual([]);
+    });
+
+    it('closed-add-warning.ac2: a draft book with a closed added issue gives exactly one warning', async () => {
+      const root = gitFixture();
+      const states = new Map<string, OrderIssueState>();
+      states.set('PAN-1', { issue: 'PAN-1', open: false, parked: false });
+      const layer = makeOrdersRouteLayer({ stateRoot: () => root, issueLookup: issueLookup(states), hasPrd: () => true });
+      const bookId = '2026-07-18-closed-draft';
+      await requestOrdersRoute(layer, '/api/orders', mutation('POST', { id: bookId, name: 'ClosedDraft' }));
+
+      const result = await requestOrdersRoute(layer, `/api/orders/${bookId}/items`, mutation('POST', {
+        items: [{ issue: 'PAN-1', lane: 'A' }],
+      }));
+
+      expect(result.status).toBe(200);
+      expect(result.body['warnings']).toEqual([{ code: 'issue-not-open', issue: 'PAN-1', message: 'PAN-1 is not open' }]);
+    });
   });
 });
