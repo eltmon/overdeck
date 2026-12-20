@@ -116,6 +116,7 @@ const botTasks = createBotTaskService({
   emitActivity: () => {},
   getAgentState: () => null,
   getConversationByName: (name) => (name === CONVERSATION ? { cwd: workspace, tmuxSession: `conv-${CONVERSATION}`, issueId: null } : null),
+  getConversationByAgentId: (id) => (id === CONVERSATION || id === `conv-${CONVERSATION}` ? { name: CONVERSATION } : null),
   resolveFile: resolveSendFile,
   machineLabel: async () => 'desk',
   pendingInputKinds: async () => [],

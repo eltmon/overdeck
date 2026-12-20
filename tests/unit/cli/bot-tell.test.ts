@@ -93,9 +93,9 @@ describe('pan bot tell (PAN-6364 WI-1)', () => {
       return sentBody();
     };
     expect((await fromWith({ OVERDECK_AGENT_ID: 'agent-pan-1', OVERDECK_CONVERSATION: 'conv-a' })).from).toBe('agent-pan-1');
-    expect((await fromWith({ OVERDECK_CONVERSATION: 'conv-a' })).from).toBe('a');
-    expect((await fromWith({ OVERDECK_AGENT_ID: 'conv-video-chat', OVERDECK_CONVERSATION: 'conv-video-chat' })).from).toBe('video-chat');
-    expect((await fromWith({ OVERDECK_CONVERSATION: 'conv-video-chat' })).from).toBe('video-chat');
+    expect((await fromWith({ OVERDECK_CONVERSATION: 'conv-a' })).from).toBe('conv-a');
+    expect((await fromWith({ OVERDECK_AGENT_ID: 'conv-video-chat', OVERDECK_CONVERSATION: 'conv-video-chat' })).from).toBe('conv-video-chat');
+    expect((await fromWith({ OVERDECK_CONVERSATION: 'conv-video-chat' })).from).toBe('conv-video-chat');
     expect((await fromWith({}, 'conv-x')).from).toBe('conv-x');
     expect('from' in (await fromWith({}))).toBe(false);
     expect((await fromWith({ OVERDECK_AGENT_ID: 'agent-pan-1' }, 'x')).from).toBe('x');
@@ -212,8 +212,12 @@ describe('pan bot tell through the real bot task service (PAN-6364 WI-1 contract
     rmSync(root, { recursive: true, force: true });
   });
 
-  it('creates a queued task from the conversation, with its file snapshotted', async () => {
-    const svc = createBotTaskService({
+  /** Builds the real service over two real rows: `video-chat` (session `conv-video-chat`) and the Flywheel's `conv-flywheel`, whose name keeps the prefix. */
+  async function realService() {
+    const { createConversation, getConversationByAgentId, getConversationByName } = await import('../../../src/lib/overdeck/conversations.js');
+    createConversation({ name: 'video-chat', tmuxSession: 'conv-video-chat', cwd });
+    createConversation({ name: 'conv-flywheel', tmuxSession: 'conv-flywheel', cwd });
+    return createBotTaskService({
       now: () => T0,
       listSignIns: async () => [{
         familyId: `fam-${CLIENT_A}`,
@@ -232,25 +236,44 @@ describe('pan bot tell through the real bot task service (PAN-6364 WI-1 contract
       overdeckHome: () => overdeckHome,
       emitActivity: () => {},
       getAgentState: () => null,
-      getConversationByName: (name) => (name === 'video-chat' ? { cwd, tmuxSession: 'conv-video-chat', issueId: null } : null),
+      getConversationByName,
+      getConversationByAgentId,
       resolveFile: resolveSendFile,
       machineLabel: async () => 'Desk Mac',
       pendingInputKinds: async () => [],
       sendConversationMessage: async () => ({ status: 202, body: { ok: true } }),
       messageAgent: async () => ({ delivered: true, queuedToMail: false }),
     });
+  }
+
+  it('creates a queued task from the conversation\'s session id, with its file snapshotted (PAN-6901 ac2)', async () => {
+    const svc = await realService();
     answer = async ({ path, init }) => {
       expect(path).toBe('/api/bot-tasks');
       const result = await svc.send({ kind: 'internal-token' }, JSON.parse(JSON.stringify(init.body)));
       return json(result.body, result.status);
     };
 
-    const deps = makeDeps({ cwd, env: { OVERDECK_CONVERSATION: 'conv-video-chat' } });
+    const deps = makeDeps({ cwd, env: { OVERDECK_AGENT_ID: 'conv-video-chat' } });
     await expect(runBotTell(deps, 'Grok Bot', 'post this', { file: ['./video.mp4'], expires: '24' })).resolves.toBe(0);
     expect(stderr).toEqual([]);
     expect(stdout[0]).toMatch(/^Sent bot task bt_[0-9a-f]{16} to Grok Bot; status queued\.$/);
     expect(stdout[1]).toBe('Its report will arrive as a message to video-chat.');
     const id = /bt_[0-9a-f]{16}/.exec(stdout[0]!)![0];
     expect(existsSync(join(overdeckHome, 'bot-tasks', id, '0'))).toBe(true);
+  });
+
+  it('resolves the Flywheel\'s own conv-flywheel session id (PAN-6901 ac1)', async () => {
+    const svc = await realService();
+    answer = async ({ path, init }) => {
+      expect(path).toBe('/api/bot-tasks');
+      const result = await svc.send({ kind: 'internal-token' }, JSON.parse(JSON.stringify(init.body)));
+      return json(result.body, result.status);
+    };
+
+    const deps = makeDeps({ cwd, env: { OVERDECK_AGENT_ID: 'conv-flywheel' } });
+    await expect(runBotTell(deps, 'Grok Bot', 'hi', {})).resolves.toBe(0);
+    expect(stderr).toEqual([]);
+    expect(stdout[1]).toBe('Its report will arrive as a message to conv-flywheel.');
   });
 });
