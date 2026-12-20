@@ -13,6 +13,7 @@ import {
   harnessBinaryName,
   harnessPathExport,
   isWindowsInteropPath,
+  listHarnessInstalls,
   prepareHarnessLaunch,
   resolveExecutable,
   resolveExecutableDetailed,
@@ -225,6 +226,80 @@ describe('resolveExecutable', () => {
       accessExecutable: executableAccess(['/home/test/.kimi-code/bin/kimi']),
       runCommand,
     })).resolves.toBe('/home/test/.kimi-code/bin/kimi');
+  });
+});
+
+describe('listHarnessInstalls (PAN-6891)', () => {
+  const options = {
+    pathValue: '/opt/a/bin:/opt/b/bin',
+    home: '/home/test',
+    resolveRealPath: async (path: string) => path,
+    runCommand: vi.fn(async () => '/opt/npm-prefix\n'),
+  };
+
+  it('lists PATH, well-known, npm prefix and Bun installs in search order', async () => {
+    const runCommand = vi.fn(async () => '/opt/npm-prefix\n');
+
+    await expect(listHarnessInstalls('codex', {
+      ...options,
+      shell: '/bin/zsh',
+      runCommand,
+      accessExecutable: executableAccess([
+        '/home/test/.bun/bin/codex',
+        '/opt/npm-prefix/bin/codex',
+        '/home/test/.npm-global/bin/codex',
+        '/home/test/.local/bin/codex',
+        '/opt/b/bin/codex',
+        '/opt/a/bin/codex',
+      ]),
+    })).resolves.toEqual([
+      '/opt/a/bin/codex',
+      '/opt/b/bin/codex',
+      '/home/test/.local/bin/codex',
+      '/home/test/.npm-global/bin/codex',
+      '/opt/npm-prefix/bin/codex',
+      '/home/test/.bun/bin/codex',
+    ]);
+
+    // The login shell is never asked.
+    expect(runCommand.mock.calls).toEqual([['npm', ['prefix', '-g']]]);
+  });
+
+  it('gives one entry, the first path, for two paths with one real path', async () => {
+    await expect(listHarnessInstalls('codex', {
+      ...options,
+      resolveRealPath: async () => '/opt/codex/0.179.0/codex',
+      accessExecutable: executableAccess(['/opt/a/bin/codex', '/home/test/.local/bin/codex']),
+    })).resolves.toEqual(['/opt/a/bin/codex']);
+  });
+
+  it('keys an install by its own path when its real path cannot be read', async () => {
+    await expect(listHarnessInstalls('codex', {
+      ...options,
+      resolveRealPath: async () => { throw new Error('ELOOP'); },
+      accessExecutable: executableAccess(['/opt/a/bin/codex', '/opt/b/bin/codex']),
+    })).resolves.toEqual(['/opt/a/bin/codex', '/opt/b/bin/codex']);
+  });
+
+  it('gives only the configured path when one is set', async () => {
+    const accessExecutable = executableAccess(['/configured/kimi', '/opt/a/bin/kimi']);
+    configMock.loadConfigSync.mockReturnValueOnce({ config: { kimiCode: { binaryPath: '/configured/kimi' } } });
+
+    const runCommand = vi.fn(async () => '/opt/npm-prefix\n');
+    await expect(listHarnessInstalls('kimi-code', { ...options, runCommand, accessExecutable })).resolves.toEqual(['/configured/kimi']);
+    expect(accessExecutable.mock.calls).toEqual([['/configured/kimi']]);
+    expect(runCommand).not.toHaveBeenCalled();
+
+    await expect(listHarnessInstalls('codex', { ...options, executablePath: '/configured/missing', accessExecutable })).resolves.toEqual([]);
+  });
+
+  it('leaves out a Windows-interop path', async () => {
+    await expect(listHarnessInstalls('codex', {
+      ...options,
+      pathValue: '/mnt/c/npm:/opt/a/bin',
+      windowsMountRoots: ['/mnt/c'],
+      accessExecutable: executableAccess(['/mnt/c/npm/codex', '/opt/a/bin/codex']),
+    })).resolves.toEqual(['/opt/a/bin/codex']);
   });
 });
 
