@@ -561,6 +561,57 @@ describe('parent ticket row words (PAN-6922 WI-5)', () => {
   });
 });
 
+describe('parent row pending work start (PAN-6926)', () => {
+  it('parent-row-pending-start.ac1: a retrying workStart on a partially closed epic wins the parents-lane subline', () => {
+    const feature = makeFeature({ epic: { childTotal: 3, childDone: 1 } });
+    const derived = derivedState('working', {
+      workStart: { status: 'retrying', at: '2026-09-29T10:00:00.000Z' },
+    });
+    const groups = groupPipelineEntries([{ feature, derived, phase: 'work' as const }]);
+    const parentEntry = groups.find(g => g.key === 'parents')!.entries[0];
+
+    expect(sublineFor(parentEntry)).toBe('work agent start retrying');
+  });
+
+  it('parent-row-pending-start.ac2: a held workStart on the same epic names the frozen Deacon', () => {
+    const feature = makeFeature({ epic: { childTotal: 3, childDone: 1 } });
+    const derived = derivedState('working', {
+      workStart: { status: 'retrying', at: '2026-09-29T10:00:00.000Z', held: true },
+    });
+    const groups = groupPipelineEntries([{ feature, derived, phase: 'work' as const }]);
+    const parentEntry = groups.find(g => g.key === 'parents')!.entries[0];
+
+    expect(sublineFor(parentEntry)).toBe('work agent start held while the Deacon is frozen');
+  });
+
+  it('parent-row-pending-start.ac3: a fully closed epic still shows the retry text when retrying, and ready-to-close without a workStart', () => {
+    const withRetry = {
+      feature: makeFeature({ epic: { childTotal: 3, childDone: 3 } }),
+      derived: derivedState('working', {
+        workStart: { status: 'retrying', at: '2026-09-29T10:00:00.000Z' },
+      }),
+      phase: 'parent' as const,
+    };
+    const withoutWorkStart = {
+      feature: makeFeature({ epic: { childTotal: 3, childDone: 3 } }),
+      derived: undefined,
+      phase: 'parent' as const,
+    };
+
+    expect(sublineFor(withRetry)).toBe('work agent start retrying');
+    expect(sublineFor(withoutWorkStart)).toBe('all child tickets are closed — ready to close');
+  });
+
+  it('parent-row-pending-start.ac4: a non-epic row with agentStatus failed still reads Needs attention despite a retrying workStart', () => {
+    const feature = makeFeature({ agentStatus: 'failed' });
+    const derived = derivedState('working', {
+      workStart: { status: 'retrying', at: '2026-09-29T10:00:00.000Z' },
+    });
+
+    expect(sublineFor(makeBucket(feature, derived))).toBe('Needs attention');
+  });
+});
+
 describe('homeStageTag (PAN-5294 G-D6)', () => {
   const blockedReview = {
     feature: makeFeature(),
