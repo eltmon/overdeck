@@ -63,11 +63,17 @@ async function loadWebhookSecret(): Promise<void> {
   }
 }
 
-function ensureSecretLoaded(): Promise<void> {
-  if (!_secretLoadPromise) {
-    _secretLoadPromise = loadWebhookSecret();
-  }
-  return _secretLoadPromise;
+/** Forgets the secret, so the next delivery reads the file again (a new App has a new one, PAN-6896). */
+export function forgetWebhookSecret(): void {
+  _cachedWebhookSecret = undefined;
+  _secretLoadPromise = null;
+}
+
+async function ensureSecretLoaded(): Promise<void> {
+  _secretLoadPromise ??= loadWebhookSecret();
+  await _secretLoadPromise;
+  // PAN-6896: only a secret that was found is kept. An App set up later works without a restart.
+  if (_cachedWebhookSecret === null) forgetWebhookSecret();
 }
 
 function getWebhookSecret(): string | null | undefined {
@@ -76,8 +82,7 @@ function getWebhookSecret(): string | null | undefined {
 
 /** Reset secret cache — called by tests between cases. */
 export function _resetWebhookSecretForTests(): void {
-  _cachedWebhookSecret = undefined;
-  _secretLoadPromise = null;
+  forgetWebhookSecret();
   _replayGuardForTests = null;
 }
 
@@ -214,7 +219,7 @@ export function runWebhookHandler(
       console.warn('[webhook] OVERDECK_DEV_WEBHOOKS=1 — skipping HMAC verification (dev mode)');
     } else {
       return jsonResponse(
-        { error: 'Webhook secret not configured. Run pan auth github to set up.' },
+        { error: 'Webhook secret not configured. Run pan github connect to set it up.' },
         { status: 503 },
       );
     }

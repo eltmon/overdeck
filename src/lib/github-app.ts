@@ -703,7 +703,7 @@ export async function resolveAppBotLogin(): Promise<string | null> {
   }
 }
 
-/** Test seam: forget the resolved App slug. */
+/** Forget the resolved App slug: a new App was set up, or a test starts over. */
 export function resetAppBotLoginCache(): void {
   appSlugPromise = null;
   resolvedAppSlug = null;
