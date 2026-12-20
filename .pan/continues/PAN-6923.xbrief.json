@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6923",
   "created": "2026-12-20T16:57:41.824Z",
-  "updated": "2026-12-20T17:37:09.862Z",
+  "updated": "2026-12-20T17:37:17.727Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -86,6 +86,11 @@
     "add-warnings.ac5": {
       "status": "completed",
       "doneAt": "2026-12-20T17:37:09.861Z"
+    },
+    "foreign-project-warning": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6923",
+      "claimedAt": "2026-12-20T17:37:17.727Z"
     }
   }
 }
