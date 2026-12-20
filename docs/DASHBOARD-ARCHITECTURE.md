@@ -215,7 +215,17 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
   line per outage per `TransportPool`, then one "reconnected after N s" line
   when a subscription proves the socket is back, instead of one warning per
   retry per subscription. A silent reconnect logs one line naming the
-  re-issued count, not one per subscription.
+  re-issued count, not one per subscription. A subscription waiting to retry
+  after a loud close ends that wait as soon as the socket opens, through
+  `socketGenerations.onNextOpen()` (PAN-6645): the backoff delay only paces
+  retries while the socket is down, and a relay socket can die before the
+  10 s cap elapses. When `resetTransport()` replaces the transport, each
+  active subscription restarts on the new one after the fixed
+  `RECONNECT_BASE_DELAY_MS` (500 ms), never the growing backoff of its own
+  earlier failures. `dispose()` stays idempotent because `onExit` can call
+  `pool.reset()`, which can call `dispose()` again re-entrantly; a second
+  pass used to throw `ManagedRuntime disposed` out of `onExit` before the
+  restart's `setTimeout` ran, losing the subscription for good.
 - Outage handling never blocks the UI: see [Degraded mode (PAN-4279)](#degraded-mode-pan-4279).
 - Store: Zustand with shared reducers from `@overdeck/contracts`
 - The Command Deck project list (`command-deck-projects`), project registry

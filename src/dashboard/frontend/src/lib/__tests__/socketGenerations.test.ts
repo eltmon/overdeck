@@ -75,4 +75,47 @@ describe('SocketGenerationTracker (PAN-5767)', () => {
     expect(first.orphan).toHaveBeenCalledTimes(1)
     expect(second.orphan).toHaveBeenCalledTimes(1)
   })
+
+  it('wakes a waiter once, on the next open (PAN-6645)', () => {
+    const tracker = new SocketGenerationTracker()
+    const wake = vi.fn()
+    tracker.onNextOpen(wake)
+    expect(tracker.waiting).toBe(1)
+    tracker.onConnect()
+    expect(wake).toHaveBeenCalledTimes(1)
+    expect(tracker.waiting).toBe(0)
+    tracker.onDisconnect()
+    tracker.onConnect()
+    expect(wake).toHaveBeenCalledTimes(1)
+  })
+
+  it('a cancelled waiter is not woken (PAN-6645)', () => {
+    const tracker = new SocketGenerationTracker()
+    const wake = vi.fn()
+    const cancel = tracker.onNextOpen(wake)
+    cancel()
+    expect(tracker.waiting).toBe(0)
+    tracker.onConnect()
+    expect(wake).not.toHaveBeenCalled()
+  })
+
+  it('a throwing waiter does not stop the others (PAN-6645)', () => {
+    const tracker = new SocketGenerationTracker()
+    const first = vi.fn(() => {
+      throw new Error('boom')
+    })
+    const second = vi.fn()
+    const a = makeAttempt()
+    tracker.onConnect()
+    tracker.begin(a)
+    tracker.onDisconnect()
+    tracker.onNextOpen(first)
+    tracker.onNextOpen(second)
+    let orphaned = -1
+    expect(() => { orphaned = tracker.onConnect() }).not.toThrow()
+    expect(orphaned).toBe(1)
+    expect(first).toHaveBeenCalledTimes(1)
+    expect(second).toHaveBeenCalledTimes(1)
+    expect(a.orphan).toHaveBeenCalledTimes(1)
+  })
 })
