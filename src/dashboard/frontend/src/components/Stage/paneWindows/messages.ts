@@ -46,6 +46,8 @@ export type PaneWindowMessage =
   // viewMode is what useCreateConversation.create accepts, so the dashboard can open the tab in it.
   | ({ kind: 'created-conversation'; name: string; routeKey: string; label: string; viewMode?: ViewMode } & Addressed)
   | ({ kind: 'select-feature'; issueId: string } & Addressed)
+  // The dashboard owns the issue drawer; a pane window has none.
+  | ({ kind: 'issue-drawer'; issueId: string } & Addressed)
   | ({ kind: 'open-path'; path: string } & Addressed)
   | ({ kind: 'plan-dialog'; issue: Issue } & Addressed)
   | ({ kind: 'xbrief'; issueId: string } & Addressed)
