@@ -1,0 +1,745 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-20T20:40:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6939: Tests that wait a fixed number of event-loop turns for real I/O fail on slow CI: fix the anywhere-integrations helper and stop the pattern",
+    "updated": "2026-12-20T20:44:05.075Z"
+  },
+  "plan": {
+    "id": "pan-6939",
+    "title": "Tests that wait a fixed number of event-loop turns for real I/O fail on slow CI: fix the anywhere-integrations helper and stop the pattern",
+    "status": "proposed",
+    "uid": "5da4603e-6754-4364-9255-d93211748a96",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-20T20:40:00Z",
+    "updated": "2026-12-20T20:44:05.075Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6939",
+        "label": "PAN-6939",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "tests",
+      "flaky",
+      "ci",
+      "lint",
+      "eventually"
+    ],
+    "metadata": {
+      "sizeJustification": "The guard (turn-count-guard) is a hard check with no baseline, so it can only land together with the fix or marker for every loop it flags today; those are 10 small, mechanical edits to separate test files, and each scripts/ and docs/ file counts as its own subsystem in the projected-surface lint. Splitting the fixes into sibling issues would either leave the guard red on main or force a throwaway baseline file.",
+      "canonicalFilename": "2026-12-20-PAN-6939-tests-that-wait-a-fixed-number-of-event-loop-turns-for-real-i-o-fail-on-slow-ci-fix-the-anywhere-integrations-helper-and-stop-the-pattern.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Tests that wait for a condition at most a fixed number of event-loop turns fail on slow CI runners, because real file, socket or subprocess work can need more turns than any count. This turned main or a PR red three times on 2026-12-20 (PAN-6934 twice; anywhere-integrations.test.ts until() on PR #6938). A scratch prototype found 13 such loops on main; nothing refuses a new one.",
+      "Proposal": "Replace every real-I/O turn-count wait with eventually() from tests/helpers/eventually.ts (no deadline; the test timeout is the only bound), adding an advanceFakeTimers: false option for tests that must keep a fake clock still. Mark the three fake-clock-only loops with `// turn-count-ok: <reason>`. Add scripts/lint-test-turn-count.mjs, a TypeScript-AST hard check in npm run lint that refuses an unmarked counted loop that waits on a condition and yields a turn. Document the rule in docs/TESTING.md next to the PAN-6934 note. Full detail: .pan/drafts/PAN-6939.md.",
+      "NonGoals": "- Re-enabling the skipped bridge test 'binds socket at 0o600 and unlinks on SIGTERM'\n- Converting the ~85 fixed-count flush loops that have no condition and no early exit\n- Frontend tests under src/dashboard/frontend\n- Deadline loops (Date.now() < deadline); the wall-clock ratchet owns them\n- Changing team-access-matrix.test.ts:255 or codex-transcript-ranges.test.ts:213/:105 (each iteration awaits progress, not a turn)\n- Raising any timeout, adding .skip/.only/skipIf, adding retries, or quarantining a test\n- Raising or adding any row in scripts/test-wall-clock-baseline.txt\n- Any production code change\n- A changelog.d entry (developer-only change)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Use eventually() from tests/helpers/eventually.ts, not vi.waitFor",
+        "rationale": "The issue offers either; vi.waitFor is a 1 s wall-clock budget even under fake timers and lint:test-wall-clock refuses new uses, while eventually() is the PAN-6934 pattern the issue also names."
+      },
+      {
+        "summary": "Add advanceFakeTimers?: boolean (default true) to eventually()",
+        "rationale": "login, join, issues-start-planning and cookie-import tests must not move their fake clock while waiting for real I/O; intervalMs: 0 still fires timers due now, so it is not a safe substitute."
+      },
+      {
+        "summary": "Convert the counted loops inside the skipped bridge test but keep it.skip",
+        "rationale": "Keeps the guard free of hits without changing which tests run; re-enabling a known-flaky Bun subprocess test is a separate decision."
+      },
+      {
+        "summary": "Fix cookie-import settled() rather than marking it",
+        "rationale": "Real I/O through NodeServicesLayer is not ruled out, and converting a safe loop to eventually() costs nothing; mark only loops that are certainly fake-clock or in-memory only."
+      },
+      {
+        "summary": "Make the guard a hard check with a // turn-count-ok: <reason> marker instead of a baseline ratchet",
+        "rationale": "After the fixes the tree has zero unmarked hits, so a baseline adds a file to maintain for no benefit; the marker forces an author to say why a loop is safe."
+      },
+      {
+        "summary": "Parse TypeScript in the guard (typescript compiler API) and pass --root for tests",
+        "rationale": "Line regexes cannot see multi-line loop bodies or early returns; typescript is already a dependency used by scripts/lint-dist-externals.mjs; --root lets the test run the real script against a temp tree without reading its source (lint:source-introspection)."
+      },
+      {
+        "summary": "Prove fixes with scratch-only control runs recorded in commit messages",
+        "rationale": "Mirrors PAN-6934's control run and docs/TESTING.md 'Reproducing a CI runner stall' (shims stay in the scratchpad); a committed slow fixture per file would add test machinery the issue did not ask for."
+      },
+      {
+        "summary": "Fix the single setImmediate before the 'available' assertion in the anywhere-integrations healthz test, and leave the one in the signed-out test",
+        "rationale": "The first waits on the refresh reading a Response body (real work); the second asserts that a synchronous branch scheduled nothing."
+      }
+    ],
+    "items": [
+      {
+        "id": "eventually-leave-fake-timers",
+        "title": "eventually() gains an advanceFakeTimers option",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T20:40:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6939",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/helpers/eventually.ts",
+            "tests/unit/helpers/eventually.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/helpers/eventually.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "eventually.test.ts passes, including 'leaves fake timers alone when advanceFakeTimers is false'",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1 (.pan/drafts/PAN-6939.md). Add `advanceFakeTimers?: boolean` (default true) to EventuallyOptions in tests/helpers/eventually.ts, with the doc comment given in the PRD; read it as `const advanceFakeTimers = options.advanceFakeTimers ?? true` and change the advance line to `if (advanceFakeTimers && vi.isFakeTimers()) vi.advanceTimersByTime(intervalMs)`. Add one header-comment sentence: 'Pass `advanceFakeTimers: false` to wait for real I/O without moving an installed fake clock.' Add the test 'leaves fake timers alone when advanceFakeTimers is false' to tests/unit/helpers/eventually.test.ts: vi.useFakeTimers(); schedule a faked setTimeout(() => { fired = true }, 0); eventually() with { advanceFakeTimers: false } on an assertion that throws twice then returns a value; assert the value, fired === false and vi.getTimerCount() === 1. intervalMs: 0 is not a substitute because advanceTimersByTime(0) fires timers due now. Repo rules: no vi.waitFor, expect.poll or deadline loops; no new real sleeps; no added .skip/.only/skipIf; no raised timeouts; run Vitest on named files only (never a directory, never full npm test)."
+        },
+        "items": [
+          {
+            "id": "eventually-leave-fake-timers.ac1",
+            "title": "Given fake timers with one faked setTimeout(fn, 0) pending, when eventually() runs with { advanceFakeTimers: false } on an assertion that throws twice, then it returns the assertion's value and the timer has not fired (vi.getTimerCount() returns 1)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "eventually-leave-fake-timers.ac2",
+            "title": "Given advanceFakeTimers is unset, the existing test 'advances fake timers by intervalMs per attempt and observes a faked setTimeout flag flip' still passes unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "eventually-leave-fake-timers.ac3",
+            "title": "EventuallyOptions in tests/helpers/eventually.ts contains advanceFakeTimers?: boolean with a doc comment that names PAN-6939",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "anywhere-integrations-wait",
+        "title": "anywhere-integrations until() and healthz wait use eventually()",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T20:40:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6939",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/__tests__/anywhere-integrations.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/anywhere-integrations.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "anywhere-integrations.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In src/dashboard/server/routes/__tests__/anywhere-integrations.test.ts (no fake timers in this file, so eventually() defaults apply): import { eventually } from '../../../../../tests/helpers/eventually.js'; replace the body of `async function until(predicate: () => boolean)` with `await eventually(() => expect(predicate()).toBe(true));` and the doc comment from the PRD; in test 'answers at once while /healthz hangs, then with what it said' replace the single `await new Promise((resolve) => setImmediate(resolve));` + 'available' assertion with `await eventually(async () => expect((await call('GET', '/api/anywhere/integrations')).json.jiraSignIn).toBe('available'));`, keeping `expect(healthz).toHaveBeenCalledTimes(1)`. Leave the single setImmediate in 'a signed-out machine asks overdeck.ai nothing' (current(false) is synchronous). Control run per PRD D-7: delay preload from docs/TESTING.md 'Reproducing a CI runner stall' kept in the session scratchpad (never committed), SLOW_FS_MS=200 SLOW_FS_MATCH='config\\.yaml' SLOW_FS_LOG=1 (readDirectoryUrl() reads <OVERDECK_HOME>/config.yaml; never use '.'); confirm the [slow-fs] log shows the config.yaml read was delayed before reading the result; old until() put back temporarily fails 'condition never held', new passes; record both in the commit message. Checkpoint fallback: if the old loop does not fail in 3 tries, say so in the commit message. Repo rules: no vi.waitFor, expect.poll or deadline loops; no new real sleeps; no added .skip/.only/skipIf; no raised timeouts; run Vitest on named files only (never a directory, never full npm test)."
+        },
+        "items": [
+          {
+            "id": "anywhere-integrations-wait.ac1",
+            "title": "until() in anywhere-integrations.test.ts contains no loop and no turn count: it awaits eventually(() => expect(predicate()).toBe(true))",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "anywhere-integrations-wait.ac2",
+            "title": "The healthz test retries the GET with eventually() until jiraSignIn returns 'available' and still asserts healthz was called exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "anywhere-integrations-wait.ac3",
+            "title": "npx vitest run on the file exits 0 with every test passing, and the item commit message records the control run result for the old and new helper",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "delivery-timeout-wait",
+        "title": "delivery.test.ts app-server timeout waits with eventually()",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T20:40:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6939",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agents/__tests__/delivery.test.ts",
+            "scripts/test-wall-clock-baseline.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/agents/__tests__/delivery.test.ts",
+            "npm run lint:test-wall-clock",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "delivery.test.ts passes",
+            "lint:test-wall-clock prints '✓ test wall-clock guard passed'"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In 'falls back after the app-server 8s timeout using fake timers' replace the `for (let slice = 0; slice < 100 && !settled; slice += 1)` block and its comment with the PRD's comment plus `await eventually(() => expect(settled).toBe(true), { intervalMs: 500 });`; keep `let settled = false;` and `void delivered.then(...)`. Import eventually from '../../../../tests/helpers/eventually.js'. Delete `const realSetTimeout = globalThis.setTimeout.bind(globalThis);` (its only use was the loop). Run `node scripts/lint-test-wall-clock.mjs --update` and commit only the delivery row change (2 -> 1). Control run per PRD D-7 with its checkpoint fallback. Repo rules: no vi.waitFor, expect.poll or deadline loops; no new real sleeps; no added .skip/.only/skipIf; no raised timeouts; run Vitest on named files only (never a directory, never full npm test)."
+        },
+        "items": [
+          {
+            "id": "delivery-timeout-wait.ac1",
+            "title": "delivery.test.ts contains no `slice < 100` loop and no realSetTimeout; the timeout test waits with eventually(..., { intervalMs: 500 })",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "delivery-timeout-wait.ac2",
+            "title": "npx vitest run src/lib/agents/__tests__/delivery.test.ts exits 0 with the fallback-after-8s test passing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "delivery-timeout-wait.ac3",
+            "title": "scripts/test-wall-clock-baseline.txt row for src/lib/agents/__tests__/delivery.test.ts reads 1 and npm run lint:test-wall-clock exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "bridge-socket-waits",
+        "title": "overdeck-bridge.test.ts socket waits use eventually()",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T20:40:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6939",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/channels/__tests__/overdeck-bridge.test.ts",
+            "scripts/test-wall-clock-baseline.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/channels/__tests__/overdeck-bridge.test.ts",
+            "npm run lint:test-wall-clock",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "overdeck-bridge.test.ts passes (the 403 test runs because bun is installed)",
+            "lint:test-wall-clock prints '✓ test wall-clock guard passed'"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Import eventually from '../../../../tests/helpers/eventually.js'. Replace the four counted loops: :265 and :312 (`i < 30 && !existsSync(sockPath)`) plus the following expect become `await eventually(() => expect(existsSync(sockPath)).toBe(true));`; the `mode` loop at :270-:275 becomes `await eventually(() => expect(statSync(sockPath).mode & 0o777).toBe(0o600));` (keep the chmod comment); :289 becomes `await eventually(() => expect(existsSync(sockPath)).toBe(false));`. Keep `it.skip` on 'binds socket at 0o600 and unlinks on SIGTERM' (re-enabling is a NonGoal). Leave the afterEach setTimeout(r, 200). Run `node scripts/lint-test-wall-clock.mjs --update`; the overdeck-bridge row goes 5 -> 1. Repo rules: no vi.waitFor, expect.poll or deadline loops; no new real sleeps; no added .skip/.only/skipIf; no raised timeouts; run Vitest on named files only (never a directory, never full npm test)."
+        },
+        "items": [
+          {
+            "id": "bridge-socket-waits.ac1",
+            "title": "overdeck-bridge.test.ts contains no `i < 30` or `i < 20` counted loop; all four waits call eventually()",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bridge-socket-waits.ac2",
+            "title": "'binds socket at 0o600 and unlinks on SIGTERM' is still declared with it.skip, and 'rejects unauthenticated Unix socket posts with 403 and no notification delivery' passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bridge-socket-waits.ac3",
+            "title": "scripts/test-wall-clock-baseline.txt row for src/lib/channels/__tests__/overdeck-bridge.test.ts reads 1 and npm run lint:test-wall-clock exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-flush-real-io",
+        "title": "login and join flushRealIo wait with no turn count",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T20:40:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6939",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/unit/cli/account/login.test.ts",
+            "tests/unit/cli/sharing/join.test.ts",
+            "scripts/test-wall-clock-baseline.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/account/login.test.ts tests/unit/cli/sharing/join.test.ts",
+            "npm run lint:test-wall-clock",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "login.test.ts and join.test.ts pass",
+            "lint:test-wall-clock prints '✓ test wall-clock guard passed'"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. In both files replace flushRealIo with `async function flushRealIo(predicate: () => boolean): Promise<void> { await eventually(() => expect(predicate()).toBe(true), { advanceFakeTimers: false, pauseMs: 5 }); }` (no maxTicks). Update the doc comments exactly as the PRD says (login: replace the 'A tick cap...' sentence; join: the new one-liner). Delete `const realSetTimeout = globalThis.setTimeout;` in each file if nothing else uses it. Import eventually from '../../../helpers/eventually.js'. Run `node scripts/lint-test-wall-clock.mjs --update`; the login and join rows are removed. Control run per PRD D-7 on login.test.ts. The old helper fell through silently; the new one fails with the last assertion error, which is intended. Repo rules: no vi.waitFor, expect.poll or deadline loops; no new real sleeps; no added .skip/.only/skipIf; no raised timeouts; run Vitest on named files only (never a directory, never full npm test)."
+        },
+        "items": [
+          {
+            "id": "cli-flush-real-io.ac1",
+            "title": "flushRealIo in login.test.ts and join.test.ts contains a call to eventually() with advanceFakeTimers: false and no maxTicks parameter",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-flush-real-io.ac2",
+            "title": "npx vitest run on both files exits 0 with every test passing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-flush-real-io.ac3",
+            "title": "scripts/test-wall-clock-baseline.txt has no row for tests/unit/cli/account/login.test.ts or tests/unit/cli/sharing/join.test.ts, and npm run lint:test-wall-clock exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "start-planning-wait",
+        "title": "issues-start-planning waitForRealCondition waits with no turn count",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T20:40:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6939",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/__tests__/issues-start-planning.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/issues-start-planning.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "issues-start-planning.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Replace waitForRealCondition and its comment with the PRD version: `await eventually(() => expect(check()).toBe(true), { advanceFakeTimers: false });` (no maxTurns). Delete `const realSetImmediate = globalThis.setImmediate;` and its comment block (lines 9-14). Import eventually from '../../../../../tests/helpers/eventually.js'. Callers at :294 and :391 are unchanged. Control run per PRD D-7 with SLOW_FS_MATCH=internal-token. Repo rules: no vi.waitFor, expect.poll or deadline loops; no new real sleeps; no added .skip/.only/skipIf; no raised timeouts; run Vitest on named files only (never a directory, never full npm test)."
+        },
+        "items": [
+          {
+            "id": "start-planning-wait.ac1",
+            "title": "waitForRealCondition contains a call to eventually() with advanceFakeTimers: false and no maxTurns parameter, and the file no longer contains realSetImmediate",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-planning-wait.ac2",
+            "title": "npx vitest run src/dashboard/server/routes/__tests__/issues-start-planning.test.ts exits 0 with every test passing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cookie-import-settled",
+        "title": "cookie-import settled() waits with no turn count",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T20:40:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6939",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/cookie-import/__tests__/service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/cookie-import/__tests__/service.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "cookie-import service.test.ts passes, including the 10-minute TTL test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Replace settled() with `return eventually(async () => { const status = await runP(service.status(checkId)); expect(status.state).not.toBe('running'); return status; }, { advanceFakeTimers: false });`. advanceFakeTimers: false keeps the fake Date in 'expires a check after 10 minutes and keeps a finished run's status' where vi.setSystemTime(NOW) put it. Import eventually from '../../../../../tests/helpers/eventually.js'. Callers unchanged; no wall-clock baseline row exists for this file. Repo rules: no vi.waitFor, expect.poll or deadline loops; no new real sleeps; no added .skip/.only/skipIf; no raised timeouts; run Vitest on named files only (never a directory, never full npm test)."
+        },
+        "items": [
+          {
+            "id": "cookie-import-settled.ac1",
+            "title": "settled() in cookie-import/service.test.ts contains no `turn < 1000` loop and returns the status from eventually() with advanceFakeTimers: false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cookie-import-settled.ac2",
+            "title": "npx vitest run src/lib/browser/cookie-import/__tests__/service.test.ts exits 0, including 'expires a check after 10 minutes and keeps a finished run's status'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fake-clock-markers",
+        "title": "Mark the three fake-clock-only turn-count loops",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T20:40:00Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "test",
+          "issueLabel": "pan-6939",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/__tests__/link-supervisor-telemetry.test.ts",
+            "src/lib/overdeck/__tests__/gitlab-mr-polling-budget.test.ts",
+            "packages/anywhere-channel/src/__tests__/ws-client.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/link-supervisor-telemetry.test.ts src/lib/overdeck/__tests__/gitlab-mr-polling-budget.test.ts packages/anywhere-channel/src/__tests__/ws-client.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the three files pass unchanged in behavior"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. Comment-only. On the line directly above each loop add exactly: link-supervisor-telemetry.test.ts:104 `// turn-count-ok: fake clock only; every dependency is a fake and openChannel's delay is a faked setTimeout`; gitlab-mr-polling-budget.test.ts:114 `// turn-count-ok: measures fake time; the GitLab client is a vi.mock and each step awaits poll() to completion`; ws-client.test.ts:20 `// turn-count-ok: in-memory duplexPair; stream callbacks need a fixed number of turns`. No other change. Repo rules: no vi.waitFor, expect.poll or deadline loops; no new real sleeps; no added .skip/.only/skipIf; no raised timeouts; run Vitest on named files only (never a directory, never full npm test)."
+        },
+        "items": [
+          {
+            "id": "fake-clock-markers.ac1",
+            "title": "Given each of the three files, git diff origin/main shows exactly one added line, a `// turn-count-ok: <reason>` comment directly above its counted loop",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fake-clock-markers.ac2",
+            "title": "npx vitest run on the three files exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "turn-count-guard",
+        "title": "Add the lint:test-turn-count guard",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T20:40:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-6939",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/lint-test-turn-count.mjs",
+            "tests/unit/scripts/lint-test-turn-count.test.ts",
+            "package.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/lint-test-turn-count.test.ts",
+            "npm run lint:test-turn-count",
+            "npm run lint:test-wall-clock",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint-test-turn-count.test.ts passes all seven cases",
+            "lint:test-turn-count prints '✓ test turn-count guard passed' on the tree",
+            "lint:test-wall-clock prints '✓ test wall-clock guard passed'"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9 gives the exact rules. New scripts/lint-test-turn-count.mjs: `import ts from 'typescript'` (as scripts/lint-dist-externals.mjs does); args `[--root <dir>]` (default repo root, other args -> usage, exit 2); walk tests/src/packages with lint-test-wall-clock.mjs's skip dirs and keepFile (copy, do not import); case-insensitive prefilter `/setimmediate|settimeout|nexttick|queuemicrotask|timers|promise\\.resolve\\(|real|sleep|pause|delay|tick|turn/i` that must match every yield name in rule (c); ts.createSourceFile; visit For/While/Do statements; hit = (a) counted comparison on a counter (for: initializer name; while/do: name updated with ++/--/+=/-= outside nested functions; any side containing a .now() call never counts) AND (b) condition is &&/|| or body has return / unlabeled break not in a nested loop or switch AND (c) body has an await (outside nested functions) whose operand mentions setImmediate, setTimeout, nextTick, queueMicrotask, advanceTimersByTimeAsync, advanceTimersToNextTimerAsync, runAllTimersAsync, runOnlyPendingTimersAsync, an identifier starting with `real`, an identifier named (case-insensitive) sleep, pause, delay, tick, turn, nextTurn or yieldTurn, or Promise.resolve() with no args. Exempt when the loop's first line or the line above has `// turn-count-ok:` plus a non-space reason. Output and exit codes exactly as the PRD. package.json: add `\"lint:test-turn-count\": \"node scripts/lint-test-turn-count.mjs\"` and insert `npm run lint:test-turn-count` in `lint` right after `npm run lint:test-wall-clock` (run-lint-group.mjs and lint-changed.mjs need no change). Test file: seven cases from the PRD (case 6 uses three files that each hold only one helper-named yield: `await sleep(5)`, `await tick()`, `await realPause(5)`, so the prefilter is exercised), each with a mkdtemp root, fixtures written as strings, spawnSync(process.execPath, [scriptPath, '--root', root]); script path from new URL('../../../scripts/lint-test-turn-count.mjs', import.meta.url); never read the script source (lint:source-introspection). Must land after every fix and marker item, or the guard fails on the tree. Repo rules: no vi.waitFor, expect.poll or deadline loops; no new real sleeps; no added .skip/.only/skipIf; no raised timeouts; run Vitest on named files only (never a directory, never full npm test). In the test file, build any `Date.now()` fixture text from pieces ('Date.' + 'now()') so lint:test-wall-clock does not count it; the new test file must not get a wall-clock baseline row. If the guard reports a hit outside the PRD survey table, classify it by the table's rule: fix it with eventually() unless it is certainly fake-clock or in-memory only; never mark by default."
+        },
+        "items": [
+          {
+            "id": "turn-count-guard.ac1",
+            "title": "Given a temp root holding the old anywhere-integrations until() helper, the old PAN-6934 2,000-step loop, the old cookie-import early-return loop, a `while (!done() && tries++ < 50)` loop, and three files whose only yield is `await sleep(5)`, `await tick()` or `await realPause(5)`, the script exits 1 and prints each file with a line number",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "turn-count-guard.ac2",
+            "title": "Given a temp root holding the team-access-matrix reader loop, a Date.now() deadline loop, a plain `for (let i = 0; i < 10; i++) await Promise.resolve();` flush and a for(;;) loop, the script exits 0 and prints '✓ test turn-count guard passed'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "turn-count-guard.ac3",
+            "title": "A counted loop with `// turn-count-ok: <reason>` on the line above passes, while the same loop with an empty `// turn-count-ok:` marker fails",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "turn-count-guard.ac4",
+            "title": "Fixtures in *.slow.test.ts, src/dashboard/frontend and non-test sources produce no report, and npm run lint:test-wall-clock passes with no row for the new test file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "turn-count-guard.ac5",
+            "title": "npm run lint:test-turn-count exits 0 on the repository tree, and package.json's lint script contains `npm run lint:test-wall-clock && npm run lint:test-turn-count`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-turn-count",
+        "title": "Document turn-count waits, the guard and advanceFakeTimers",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T20:40:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6939",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/TESTING.md",
+            ".overdeck/context/codebase/conventions.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:last-verified"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "lint:last-verified exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. docs/TESTING.md: (1) add `### Turn-count waits` directly after `### Fake timers over real I/O` and before `### Reproducing a CI runner stall`, covering every point the PRD lists (definition, PAN-6934 and PAN-6939 incidents, eventually() with advanceFakeTimers: false and why intervalMs: 0 differs, npm run lint:test-turn-count and its file set, the `// turn-count-ok: <reason>` marker, hard check with no baseline, what it does not flag, the caution about fixed flushes); (2) append the PRD's sentence to the PAN-6934 paragraph (search `Do not advance the clock in a loop with a step limit`); (3) add the advanceFakeTimers sentence to item 3 of the `### Real-time waits` list. .overdeck/context/codebase/conventions.md: add the PRD's bullet after the `- No wall-clock budgets in root-suite tests:` bullet; do not touch its last-verified line. No changelog.d entry (developer-only change). Plain STE prose; one term per concept."
+        },
+        "items": [
+          {
+            "id": "docs-turn-count.ac1",
+            "title": "docs/TESTING.md contains a `### Turn-count waits` heading between `### Fake timers over real I/O` and `### Reproducing a CI runner stall`, and that section names `npm run lint:test-turn-count`, `// turn-count-ok:` and `advanceFakeTimers: false`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-turn-count.ac2",
+            "title": "The PAN-6934 paragraph in docs/TESTING.md contains a closing sentence that points to the new guard, and item 3 of the Real-time waits list contains advanceFakeTimers: false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-turn-count.ac3",
+            "title": ".overdeck/context/codebase/conventions.md contains a bullet naming lint:test-turn-count directly after the wall-clock bullet, and its single `<!-- last-verified: -->` line is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "eventually-leave-fake-timers",
+        "to": "cli-flush-real-io",
+        "type": "blocks"
+      },
+      {
+        "from": "eventually-leave-fake-timers",
+        "to": "start-planning-wait",
+        "type": "blocks"
+      },
+      {
+        "from": "eventually-leave-fake-timers",
+        "to": "cookie-import-settled",
+        "type": "blocks"
+      },
+      {
+        "from": "delivery-timeout-wait",
+        "to": "bridge-socket-waits",
+        "type": "blocks"
+      },
+      {
+        "from": "bridge-socket-waits",
+        "to": "cli-flush-real-io",
+        "type": "blocks"
+      },
+      {
+        "from": "anywhere-integrations-wait",
+        "to": "turn-count-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "delivery-timeout-wait",
+        "to": "turn-count-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "bridge-socket-waits",
+        "to": "turn-count-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "cli-flush-real-io",
+        "to": "turn-count-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "start-planning-wait",
+        "to": "turn-count-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "cookie-import-settled",
+        "to": "turn-count-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "fake-clock-markers",
+        "to": "turn-count-guard",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
