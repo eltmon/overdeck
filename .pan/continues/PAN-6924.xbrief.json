@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6924",
   "created": "2026-12-20T17:25:26.390Z",
-  "updated": "2026-12-20T18:09:25.791Z",
+  "updated": "2026-12-20T18:09:26.543Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -520,6 +520,11 @@
     "project-form-site-choice.ac3": {
       "status": "completed",
       "doneAt": "2026-12-20T18:09:25.790Z"
+    },
+    "jira-ui-browser-check": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6924",
+      "claimedAt": "2026-12-20T18:09:26.543Z"
     }
   }
 }
