@@ -92,7 +92,7 @@ manual, and skipping them causes real failures:
 |----------------|---------|
 | Test config | Specialist test agents can't run tests |
 | Quality gates | Verification cannot tell a green branch from a red one |
-| `GITHUB_REPOS` entry | Issues don't appear on the dashboard kanban board |
+| `issue_prefix` and `github_repo` (GitHub projects) | Issues don't appear on the dashboard kanban board |
 | Deliberate overrides (prefix, tracker, default branch) | Detection's proposal ships instead of the operator's choice |
 
 ---
@@ -261,18 +261,9 @@ fail, or when CI on `main` is path-filtered and a small workflow runs on every c
 
 ### Step 4: Add to Dashboard Tracker Config
 
-For **GitHub** projects, add to `GITHUB_REPOS` in `~/.overdeck.env`:
-
-```bash
-# Format: owner/repo:PREFIX (comma-separated)
-# Example: current value might be:
-#   GITHUB_REPOS=eltmon/overdeck:PAN
-# Append the new project:
-#   GITHUB_REPOS=eltmon/overdeck:PAN,owner/newrepo:APP
-```
-
-Read current value, append new repo, write back. The dashboard polls this
-to fetch issues from GitHub.
+For **GitHub** projects, the `projects.yaml` entry is enough: the dashboard polls
+every project that has both `issue_prefix` and `github_repo`, also when
+`GITHUB_REPOS` is set in `~/.overdeck.env`. Do not add the project there.
 
 For **Linear** projects, issues are fetched automatically by team — no
 extra config needed beyond `issue_prefix` in projects.yaml.
@@ -339,8 +330,8 @@ console.log(d.projects?.['<path>']?.hasTrustDialogAccepted
 "
 
 # 4. Dashboard can see issues (GitHub only)
-grep 'GITHUB_REPOS' ~/.overdeck.env | grep -q '<PREFIX>' && \
-  echo "PASS: in GITHUB_REPOS" || echo "FAIL: not in GITHUB_REPOS"
+grep -q 'github_repo: *<owner/repo>' ~/.overdeck/projects.yaml && \
+  echo "PASS: github_repo set" || echo "FAIL: github_repo missing"
 
 # 5. xBRIEF task command available
 pan task --help >/dev/null && echo "PASS" || echo "FAIL: task command unavailable"
@@ -406,7 +397,7 @@ Next steps:
 
 1. **Missing `issue_prefix`** — The #1 cause of "planning agent starts in $HOME."
    Despite the name, this field is the issue PREFIX for ALL trackers, not just Linear.
-2. **Not in `GITHUB_REPOS`** — Issues don't appear on dashboard kanban board.
+2. **Missing `github_repo`** (GitHub projects) — Issues don't appear on dashboard kanban board.
 4. **Not pre-trusting the directory** — Agent gets stuck on trust dialog.
 5. **Wrong `workspace.type`** — `standalone` = single repo, `monorepo` = one repo with
    worktrees, `polyrepo` = multiple repos under one parent dir.

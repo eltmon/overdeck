@@ -15,7 +15,8 @@ import {
   type ShutdownRecord,
 } from '../../../../../lib/shutdown/drain-record.js';
 import { startShutdownServices } from '../boot.js';
-import { endShutdown, resumeOfferSessions } from '../end.js';
+import { sortStoppedSessions } from '../../restart-recovery/shutdown-stopped.js';
+import { endShutdown } from '../end.js';
 
 let home: string;
 const savedHome = process.env.OVERDECK_HOME;
@@ -60,7 +61,7 @@ const record: ShutdownRecord = {
 };
 
 describe('startShutdownServices (PAN-5342 WI-7)', () => {
-  it('ends a leftover record: the file is gone and the offer lists agents plus mid-turn conversations', async () => {
+  it('ends a leftover record: the file is gone and every stopped session reaches the offer', async () => {
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
     await writeShutdownRecord(record);
     expect(isShutdownDrainingSync()).toBe(true);
@@ -68,10 +69,10 @@ describe('startShutdownServices (PAN-5342 WI-7)', () => {
     await startShutdownServices(f.deps);
     expect(isShutdownDrainingSync()).toBe(false);
     expect(f.seed).toHaveBeenCalledTimes(1);
-    expect(f.seed.mock.calls[0]![0].map((s: { id: string }) => s.id)).toEqual(['agent-pan-1', 'conv-busy']);
+    expect(f.seed.mock.calls[0]![0].map((s: { id: string }) => s.id)).toEqual(['agent-pan-1', 'conv-busy', 'conv-idle']);
     expect(f.startRebootGuard).toHaveBeenCalledTimes(1);
     expect(console.log).toHaveBeenCalledWith(
-      '[shutdown] boot ended a shutdown record from 2026-11-15T11:00:00.000Z: offering 2 sessions',
+      '[shutdown] boot ended a shutdown record from 2026-11-15T11:00:00.000Z that stopped 3 sessions',
     );
   });
 
@@ -103,20 +104,24 @@ describe('startShutdownServices (PAN-5342 WI-7)', () => {
   });
 });
 
-describe('resumeOfferSessions (PAN-5342 D-9, PAN-5671)', () => {
+describe('sortStoppedSessions (PAN-5342 D-9, PAN-5671, PAN-6884)', () => {
   const flywheel = { kind: 'conversation' as const, id: 'conv-flywheel', name: 'conv-flywheel', label: 'Flywheel', wasWorking: false };
+  const settled = { kind: 'conversation' as const, id: 'conv-done', name: 'done', label: 'Done', wasWorking: false };
+  const isDone = (names: readonly string[]) => new Set(names.filter((name) => name === 'done'));
 
-  it('lists every agent and the mid-turn conversations, not other idle conversations', () => {
-    expect(resumeOfferSessions(record).map((s) => s.id)).toEqual(['agent-pan-1', 'conv-busy']);
+  it('splits interrupted work, open idle conversations and settled ones', () => {
+    const sorted = sortStoppedSessions([...record.stopped, settled], isDone);
+    expect(sorted.agents.map((s) => s.id)).toEqual(['agent-pan-1']);
+    expect(sorted.interrupted).toEqual(['busy']);
+    expect(sorted.idle).toEqual(['idle']);
+    expect(sorted.counts).toEqual({ total: 4, interrupted: 2, idle: 1, settled: 1 });
   });
 
-  it('lists the Flywheel conversation the drain stopped between ticks', () => {
-    const offered = resumeOfferSessions({ ...record, stopped: [...record.stopped, flywheel] });
-    expect(offered.map((s) => s.id)).toEqual(['agent-pan-1', 'conv-busy', 'conv-flywheel']);
+  it('counts a settled conversation that was mid-turn as interrupted', () => {
+    expect(sortStoppedSessions([{ ...settled, wasWorking: true }], isDone)).toMatchObject({ interrupted: ['done'], idle: [], counts: { settled: 0 } });
   });
 
-  it('lists the Flywheel conversation the drain stopped mid-turn once', () => {
-    const offered = resumeOfferSessions({ ...record, stopped: [{ ...flywheel, wasWorking: true }] });
-    expect(offered.map((s) => s.id)).toEqual(['conv-flywheel']);
+  it.each([false, true])('lists the Flywheel as interrupted once (mid-turn: %s)', (wasWorking) => {
+    expect(sortStoppedSessions([{ ...flywheel, wasWorking }], isDone)).toMatchObject({ interrupted: ['conv-flywheel'], idle: [] });
   });
 });

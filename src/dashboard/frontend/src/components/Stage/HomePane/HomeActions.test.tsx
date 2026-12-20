@@ -35,7 +35,7 @@ function handlers() {
 
 function renderActions(props: Partial<HomeActionsProps> = {}) {
   const h = handlers()
-  render(<HomeActions projectKey="overdeck" projectPath="/home/someone/overdeck" hasIssuePrefix busy={false} {...h} {...props} />)
+  render(<HomeActions projectKey="overdeck" projectPath="/home/someone/overdeck" busy={false} {...h} {...props} />)
   return h
 }
 
@@ -135,8 +135,8 @@ describe('HomeActions (PAN-5294 G-D4)', () => {
     expect(screen.queryByRole('menuitem', { name: 'New workspace' })).not.toBeInTheDocument()
   })
 
-  it('hides Start an issue… when the project has no issue prefix', () => {
-    renderActions({ hasIssuePrefix: false })
+  it('hides Start an issue… without a project key', () => {
+    renderActions({ projectKey: undefined })
     expect(screen.queryByRole('button', { name: 'Start an issue…' })).not.toBeInTheDocument()
   })
 

@@ -364,6 +364,9 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/projects/:projectKey/feedback/proposals/:proposalId/split', kind: 'http', disposition: 'WRITE', door: 'factory-signals.splitProposal over the feedback store (PAN-6522)' },
   { surface: 'POST /api/projects/:projectKey/feedback/proposals/:proposalId/dismiss', kind: 'http', disposition: 'WRITE', door: 'factory-signals.dismissProposal over the feedback store (PAN-6522)' },
   { surface: 'POST /api/projects/:projectKey/feedback/proposals/:proposalId/approve', kind: 'http', disposition: 'WRITE', door: 'factory-signals.proposeIssue over the feedback store (PAN-6522)' },
+  { surface: 'GET /api/projects/:projectKey/issue-tracker', kind: 'http', disposition: 'READ', door: 'project-issues.readProjectIssueTracker (PAN-6887)' },
+  { surface: 'POST /api/projects/:projectKey/issue-tracker', kind: 'http', disposition: 'WRITE', door: 'infer-tracker.connectPrefixOnlyProjectToGithub (PAN-6887)' },
+  { surface: 'POST /api/projects/:projectKey/issues', kind: 'http', disposition: 'WRITE', door: 'project-issues.createProjectIssue (PAN-6887)' },
   { surface: 'GET /api/conversations/:name/diffs/vs-main',               kind: 'http', disposition: 'RELOCATE',    door: 'Diffs' },
   { surface: 'POST /api/conversations/:name/retitle',                    kind: 'http', disposition: 'WRITE',       door: 'ConversationWriter.retitle' },
   { surface: 'POST /api/conversations/:id/pi-ask-answer',                kind: 'http', disposition: 'RELOCATE',    door: 'handleConversationPiAskAnswer — answerPiAskModal keystroke drive (PAN-3766)' },
@@ -371,7 +374,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
 
   // ── costs.ts ──────────────────────────────────────────────────────────────
   { surface: 'GET /api/costs/display-currency',           kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'currency/display.loadDisplayCurrency + exchange-rates cache (PAN-6010)' },
-  { surface: 'GET /api/costs/summary',                    kind: 'http', disposition: 'READ',        door: 'CostResolver.summary' },
+  { surface: 'GET /api/costs/summary',                    kind: 'http', disposition: 'READ',        door: 'usage-ledger rows via cost-summary.buildCostSummary (PAN-6894)' },
   { surface: 'GET /api/costs/by-issue',                   kind: 'http', disposition: 'READ',        door: 'CostResolver.byIssue' },
   { surface: 'GET /api/costs/compute',                    kind: 'http', disposition: 'READ',        door: 'costs/compute-cost.readComputeCostSnapshot (compute-events.jsonl + Fly price table) (PAN-5841)' },
   { surface: 'POST /api/costs/rebuild',                   kind: 'http', disposition: 'WRITE',       door: 'CostWriter.rebuild' },

@@ -12,7 +12,8 @@
  * PAN-6011: the dialog keeps the operator's unchecked items across close and
  * reopen for the same incident; a different incident reads as nothing
  * unchecked. The selection is in memory only, so a page reload starts fully
- * checked.
+ * checked. PAN-6884: idle conversations start unchecked, so the store keeps
+ * the ones the operator checked instead.
  *
  * Holds no query result, so it imports neither useDecisions nor needsYou
  * (`lint:circular`).
@@ -22,28 +23,33 @@ import { create } from 'zustand';
 
 export const SEEN_INCIDENT_STORAGE_KEY = 'overdeck.restartRecovery.seenIncident';
 
-const NO_DESELECTION: ReadonlySet<string> = new Set();
+const NO_KEYS: ReadonlySet<string> = new Set();
 
 interface RestartRecoveryDialogState {
   open: boolean;
-  /** The incident `deselected` belongs to (PAN-6011); null when nothing is kept. */
+  /** The incident `deselected` and `idleSelected` belong to (PAN-6011); null when nothing is kept. */
   selectionIncident: string | null;
   /** Item keys the operator unchecked. Survives closing the dialog. */
   deselected: ReadonlySet<string>;
+  /** Keys of the idle conversations the operator checked (PAN-6884). */
+  idleSelected: ReadonlySet<string>;
   openDialog: () => void;
   close: () => void;
   setDeselected: (incident: string, deselected: ReadonlySet<string>) => void;
+  setIdleSelected: (incident: string, idleSelected: ReadonlySet<string>) => void;
   clearSelection: () => void;
 }
 
 export const useRestartRecoveryDialogStore = create<RestartRecoveryDialogState>((set) => ({
   open: false,
   selectionIncident: null,
-  deselected: NO_DESELECTION,
+  deselected: NO_KEYS,
+  idleSelected: NO_KEYS,
   openDialog: () => set({ open: true }),
   close: () => set({ open: false }),
-  setDeselected: (incident, deselected) => set({ selectionIncident: incident, deselected }),
-  clearSelection: () => set({ selectionIncident: null, deselected: NO_DESELECTION }),
+  setDeselected: (incident, deselected) => set((state) => ({ selectionIncident: incident, deselected, idleSelected: idleSelectedFor(state, incident) })),
+  setIdleSelected: (incident, idleSelected) => set((state) => ({ selectionIncident: incident, idleSelected, deselected: deselectedFor(state, incident) })),
+  clearSelection: () => set({ selectionIncident: null, deselected: NO_KEYS, idleSelected: NO_KEYS }),
 }));
 
 /** The unchecked keys kept for `incident`; another incident's keys read as none. */
@@ -51,7 +57,15 @@ export function deselectedFor(
   state: Pick<RestartRecoveryDialogState, 'selectionIncident' | 'deselected'>,
   incident: string,
 ): ReadonlySet<string> {
-  return state.selectionIncident === incident ? state.deselected : NO_DESELECTION;
+  return state.selectionIncident === incident ? state.deselected : NO_KEYS;
+}
+
+/** The checked idle keys kept for `incident`; another incident's keys read as none. */
+export function idleSelectedFor(
+  state: Pick<RestartRecoveryDialogState, 'selectionIncident' | 'idleSelected'>,
+  incident: string,
+): ReadonlySet<string> {
+  return state.selectionIncident === incident ? state.idleSelected : NO_KEYS;
 }
 
 /** The incident id of a snapshot, or null when it offers nothing. */

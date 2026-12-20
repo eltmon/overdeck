@@ -28,7 +28,7 @@ import { archMapPaneSpec } from '../arch-map/archMapPaneSpec'
 import { openWikiPane } from '../wiki/openWikiPane'
 import { TimelapseHomeCard } from './HomePane/TimelapseHomeCard'
 import { openTimelapsePane } from '../timelapse/openTimelapsePane'
-import { StartIssueDialog } from './HomePane/StartIssueDialog'
+import { openStartIssueDialog } from './HomePane/startIssueDialogStore'
 import { useProjectChanges, useProjectSpend } from './HomePane/useHomeData'
 import type { StageApi } from './types'
 import home from './HomePane/home.module.css'
@@ -109,7 +109,6 @@ export function ProjectHome({
 }: ProjectHomeProps) {
   const [launchBusy, setLaunchBusy] = useState(false)
   const [launchError, setLaunchError] = useState<string | null>(null)
-  const [startIssueOpen, setStartIssueOpen] = useState(false)
   const needsYouRef = useRef<HTMLElement>(null)
   const inReviewRef = useRef<HTMLDivElement>(null)
 
@@ -176,7 +175,6 @@ export function ProjectHome({
           projectKey={projectKey}
           newConversationProjectKey={deckProjectKey}
           projectPath={registered?.path}
-          hasIssuePrefix={Boolean(registered?.linearTeam)}
           busy={launchBusy}
           errorText={launchError ?? undefined}
           onNewConversation={quickCreate}
@@ -184,7 +182,7 @@ export function ProjectHome({
           onChanges={() => api.openDock?.({ tab: 'changes' })}
           onTerminal={api.toggleTerminal}
           onBrowser={() => api.openPane({ paneType: 'browser', label: 'Browser', browserOwner: { kind: 'floating' } })}
-          onStartIssue={() => setStartIssueOpen(true)}
+          onStartIssue={() => openStartIssueDialog({ projectKey })}
         />
 
         {projectKey && (
@@ -270,10 +268,6 @@ export function ProjectHome({
           <TimelapseHomeCard
             onOpen={() => openTimelapsePane(api.deckKey, { kind: 'project', projectKey }, `project:${projectKey}`, 'Timelapse')}
           />
-        )}
-
-        {startIssueOpen && registered?.linearTeam && (
-          <StartIssueDialog prefix={registered.linearTeam} features={features ?? []} onClose={() => setStartIssueOpen(false)} />
         )}
       </div>
     </div>

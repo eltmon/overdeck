@@ -549,6 +549,12 @@ describe('backendRestartDecisions (PAN-5091)', () => {
       .toBe('Resuming the sessions shutdown stopped');
   });
 
+  it('counts the idle conversations a shutdown stopped apart from the interrupted ones (PAN-6884)', () => {
+    const idle = [{ name: 'i', title: null }];
+    expect(backendRestartDecisions(offer({ cause: 'shutdown', idle }))[0]!.label).toBe('Resume the 2 sessions shutdown interrupted (1 idle conversation also stopped)');
+    expect(backendRestartDecisions(offer({ cause: 'shutdown', conversations: [], idle }))[0]!.label).toBe('Shutdown stopped 1 idle conversation');
+  });
+
   it('stays while Resume all runs, even after the last conversation left the offer', () => {
     const run = { state: 'running' as const, startedAt: '2026-11-06T09:20:00.000Z', finishedAt: null, current: 'b', waitingForPressure: false, results: [] };
     const [decision] = backendRestartDecisions(offer({ lostAt: null, conversations: [], run }));

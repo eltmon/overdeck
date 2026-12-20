@@ -1,0 +1,1478 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-20T01:54:15Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6887: Start an issue: search as you type, create a new issue, and connect a project that has no tracker",
+    "updated": "2026-12-20T01:58:48.999Z"
+  },
+  "plan": {
+    "id": "pan-6887",
+    "title": "Start an issue: search as you type, create a new issue, and connect a project that has no tracker",
+    "status": "running",
+    "uid": "c6a91377-2f17-4f95-ad99-72a8d1108810",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-20T01:54:15Z",
+    "updated": "2026-12-20T01:58:48.999Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6887",
+        "label": "PAN-6887",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "issues",
+      "trackers",
+      "command-palette"
+    ],
+    "metadata": {
+      "sizeJustification": "64 files: 34 source files, 23 tests and fixtures, 7 docs. Several source edits are one-line registrations that repo contract tests require for new routes. The search half could ship alone, but acceptance criteria 3 to 7 each need a route and the dialog together, so they are reviewed and tested in one PR.",
+      "canonicalFilename": "2026-12-20-PAN-6887-start-an-issue-search-as-you-type-create-a-new-issue-and-connect-a-project-that-has-no-tracker.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Start an issue is a bare text box: no filtering, no way to create an issue, and nothing at all on a project with no loaded issues. Prefix-only projects such as DFAI resolve to Linear and never load their GitHub issues, and GITHUB_REPOS makes the poller ignore projects.yaml.",
+      "Proposal": "One dialog with a search step and a create step, opened from Home, the left column and the palette. It uses one shared combobox, a project issue route built on the generalised feedback tracker resolver, and an explicit button that saves github_repo for a prefix-only project. The poller also reads projects.yaml repos that have an issue_prefix.",
+      "NonGoals": "- Do not redesign the top of Home or add the Home backlog panel (#6397)\n- Do not create GitLab issues\n- Do not add labels, assignee, priority or templates to the create form\n- Do not retry a create automatically or detect duplicates\n- Do not switch a prefix-only project to GitHub without a click\n- Do not poll github_repo entries without issue_prefix beside GITHUB_REPOS\n- Do not load Linear issues outside the active cycle\n- Do not check that a Linear team exists before the create\n- Do not raise a file-size cap, a manual-memo row or an allowlist row"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Search the union of store issues and the project's features",
+        "rationale": "The issue says the store, not only features. Keeping features means no issue listed today disappears, for example a planned Linear issue with a Backlog status."
+      },
+      {
+        "summary": "Choosing an issue with an active agent opens it at once; starting an agent needs a second Enter or click",
+        "rationale": "The acceptance criterion asks for the drawer on choice. A start spends money, so one keypress must not do it."
+      },
+      {
+        "summary": "In-progress and in-review issues without a live agent also open the drawer",
+        "rationale": "The drawer has resume and restart. The plan dialog is only for unplanned issues."
+      },
+      {
+        "summary": "Issues open through navigateToIssue, not the store's openIssue",
+        "rationale": "It also works from a detached Home window, where only path changes are forwarded."
+      },
+      {
+        "summary": "Merge projects.yaml repos into the poller when GITHUB_REPOS is set, only for entries with an explicit issue_prefix",
+        "rationale": "Without this, connecting DFAI loads nothing on this machine. Merging all of them would read 14,811 items of stablyai/orca."
+      },
+      {
+        "summary": "The palette command opens the dialog for the last real project and shows a Project select",
+        "rationale": "The palette has no project context of its own."
+      },
+      {
+        "summary": "Start an issue… shows on Home for every registered project",
+        "rationale": "The dialog now explains a missing tracker, so hiding the button would hide the fix."
+      },
+      {
+        "summary": "An uncertain result replaces both buttons with Create again",
+        "rationale": "A stray Enter would otherwise send the second request the issue forbids."
+      },
+      {
+        "summary": "Paired phones may use both POST routes",
+        "rationale": "They carry approve and act for a person. The issue excludes agent tokens only."
+      },
+      {
+        "summary": "A foreign ID shape such as GPT-5 counts as text",
+        "rationale": "Only the project's own prefixes make an ID, so a title can contain such words."
+      },
+      {
+        "summary": "Keep one issue instead of splitting into siblings",
+        "rationale": "Acceptance criteria 3 to 7 each need a route and the dialog together. Items are small and ordered, so review stays per item."
+      }
+    ],
+    "items": [
+      {
+        "id": "tracker-resolver",
+        "title": "Generalise the feedback tracker resolver into one project tracker resolver",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T01:54:15Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-6887",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/project-tracker.ts",
+            "src/dashboard/server/services/factory-signals-tracker.ts",
+            "src/dashboard/server/services/factory-signals.ts",
+            "src/dashboard/server/services/__tests__/project-tracker.test.ts",
+            "src/dashboard/server/services/__tests__/factory-signals-tracker.test.ts",
+            "src/lib/tracker/linear.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/project-tracker.test.ts src/dashboard/server/services/__tests__/factory-signals-tracker.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "project-tracker.test.ts and factory-signals-tracker.test.ts pass",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-10",
+            "FR-11",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "WI-1. Move resolveFeedbackTracker, feedbackTrackerType, feedbackPrefix, classifyTrackerError and createTrackerIssue into services/project-tracker.ts under the PRD names, with no aliases. Move their tests in the same commit. Treat a gitlab_repo-only project as GitLab, and treat Linear errors raised before the create as definitive. Full steps: .pan/drafts/pan-6887.md."
+        },
+        "items": [
+          {
+            "id": "tracker-resolver.ac1",
+            "title": "Given a project with only gitlab_repo, when resolveProjectTracker runs, then it returns reason unsupported-tracker and projectTrackerType returns gitlab",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tracker-resolver.ac2",
+            "title": "Given a Linear team that does not exist, when createTrackerIssue runs, then it returns definitive: true with the message \"Team not found: <team>\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tracker-resolver.ac3",
+            "title": "Given a tracker that never answers, when 30 fake-timer seconds pass, then createTrackerIssue returns definitive: false and createIssue was called once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tracker-resolver.ac4",
+            "title": "git grep for resolveFeedbackTracker and feedbackTrackerType under src returns no match, and the moved tests survive in project-tracker.test.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "created-issue-row",
+        "title": "Put an issue Overdeck just created into the dashboard store",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T01:54:15Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6887",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/issue-data-service.ts",
+            "src/dashboard/server/services/issue-backfill-row.ts",
+            "src/dashboard/server/services/__tests__/issue-data-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/issue-data-service.test.ts",
+            "npm run lint:file-size",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "issue-data-service.test.ts passes",
+            "lint:file-size exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "WI-2. Extract formatBackfilledIssue unchanged into issue-backfill-row.ts, then add addCreatedIssue(issue, issueId), which stores the row in the backfill bucket and calls pushUpdated without polling any tracker. Full steps: .pan/drafts/pan-6887.md."
+        },
+        "items": [
+          {
+            "id": "created-issue-row.ac1",
+            "title": "Given a registered onIssuesChanged callback, when addCreatedIssue runs, then the callback receives a list that contains the new identifier, title and url",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "created-issue-row.ac2",
+            "title": "Given a Linear issue that no poll returns, when a later poll completes, then getIssues() still contains the created row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "created-issue-row.ac3",
+            "title": "When a poll returns the same identifier, then getIssues() contains that issue exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "created-issue-row.ac4",
+            "title": "issue-data-service.ts has at most 1754 lines, so npm run lint:file-size exits 0 with no allowlist change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "poller-repo-merge",
+        "title": "Poll a connected GitHub repo when GITHUB_REPOS is also set",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T01:54:15Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6887",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/tracker-config.ts",
+            "tests/dashboard/tracker-config.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/dashboard/tracker-config.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "tracker-config.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "WI-3. Cache the projects.yaml repos that have an explicit issue_prefix and are not tracker: jira, and merge them after the GITHUB_REPOS entries when neither the prefix nor the owner/repo is already listed. Behaviour without GITHUB_REPOS stays the same. Full steps: .pan/drafts/pan-6887.md."
+        },
+        "items": [
+          {
+            "id": "poller-repo-merge.ac1",
+            "title": "Given GITHUB_REPOS with one repo and a projects.yaml entry with issue_prefix and github_repo, when getGitHubConfig runs, then it returns both repos",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "poller-repo-merge.ac2",
+            "title": "Given a github_repo entry without issue_prefix and GITHUB_REPOS set, then getGitHubConfig returns a list that does not contain that repo",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "poller-repo-merge.ac3",
+            "title": "Given the same owner/repo in GITHUB_REPOS under another prefix, then getGitHubConfig returns it once, with the GITHUB_REPOS prefix",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "poller-repo-merge.ac4",
+            "title": "Given no GITHUB_REPOS, then getGitHubConfig returns the same list as before the change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issue-prefixes-field",
+        "title": "Return every issue prefix of a project from /api/registered-projects",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T01:54:15Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6887",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/project-tracker-type.ts",
+            "src/dashboard/server/routes/misc/meta.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/UnknownProjectState.tsx",
+            "tests/unit/dashboard/routes/registered-projects-route.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/registered-projects-route.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "registered-projects-route.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "WI-4. Add projectIssuePrefixes(key, config) to project-tracker-type.ts, return it as issuePrefixes from the registered-projects route, and add the optional field to the RegisteredProject type. Full steps: .pan/drafts/pan-6887.md."
+        },
+        "items": [
+          {
+            "id": "issue-prefixes-field.ac1",
+            "title": "Given issue_prefix PAN and issue_prefixes [pan, OPS], when the route answers, then issuePrefixes contains exactly PAN and OPS",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-prefixes-field.ac2",
+            "title": "Given a project key my-app with no prefix, then the route returns issuePrefixes [\"MYAPP\"]",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "create-issue-route",
+        "title": "Add POST /api/projects/:projectKey/issues",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T01:54:15Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-6887",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "packages/contracts/src/project-issues.ts",
+            "packages/contracts/src/index.ts",
+            "packages/contracts/src/telemetry.ts",
+            "src/dashboard/server/services/project-issues.ts",
+            "src/dashboard/server/routes/project-issues.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "src/dashboard/server/__tests__/project-issues-route.test.ts",
+            "src/dashboard/server/__tests__/link-fence.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "docs/TELEMETRY.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:contracts",
+            "npx vitest run src/dashboard/server/__tests__/project-issues-route.test.ts src/dashboard/server/__tests__/link-fence.test.ts src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "project-issues-route.test.ts passes",
+            "route-scopes, link-fence, no-loss-matrix and telemetry-client-route tests pass",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "issue-tracker-view-route",
+            "connect-github-route",
+            "dialog-create"
+          ],
+          "parallelSafeReason": "No other ready item edits the route registration files; later route items wait on this one through blocks edges."
+        },
+        "narrative": {
+          "Action": "WI-5. Add the contract types, the createProjectIssue service and the route with the guard, limits and response table of D11 and D12, plus every registration the PRD lists. Call the tracker once, then addCreatedIssue. Never log the title, description or raw error. Full steps: .pan/drafts/pan-6887.md."
+        },
+        "items": [
+          {
+            "id": "create-issue-route.ac1",
+            "title": "Given a valid title, when the route runs, then the tracker receives one createIssue call, addCreatedIssue receives the issue, and the route returns 200 with issueId and url",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "create-issue-route.ac2",
+            "title": "Given a credential with scopes read:state, tell and operate, when it posts to the route through the real guard, then the route returns 403 and the tracker receives no call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "create-issue-route.ac3",
+            "title": "Given a tracker that never answers, when 30 fake-timer seconds pass, then the route returns 504 create-uncertain after exactly one createIssue call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "create-issue-route.ac4",
+            "title": "The route returns 400 for an empty or 257-character title, 404 for an unknown project, 409 unsupported-tracker for GitLab, and 502 create-failed for a tracker 422",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "create-issue-route.ac5",
+            "title": "When a create fails, then the server logs the project key and outcome, and no log line contains the title or description",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issue-tracker-view-route",
+        "title": "Add GET /api/projects/:projectKey/issue-tracker",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T01:54:15Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6887",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/project-issues.ts",
+            "src/dashboard/server/routes/project-issues.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "src/dashboard/server/__tests__/project-issue-tracker-route.test.ts",
+            "src/lib/projects/infer-tracker.ts",
+            "src/lib/project-tracker-type.ts",
+            "packages/contracts/src/telemetry.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "docs/TELEMETRY.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:contracts",
+            "npx vitest run src/dashboard/server/__tests__/project-issue-tracker-route.test.ts src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "project-issue-tracker-route.test.ts passes",
+            "route-scopes, no-loss-matrix and telemetry-client-route tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "FR-11",
+            "FR-12",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "WI-6. Add isPrefixOnlyProject, githubOffer (D14), trackerIssuesUrl (D17) and readProjectIssueTracker, and serve the view with scope read:state. Export readOriginUrl from infer-tracker.ts and reuse it. Full steps: .pan/drafts/pan-6887.md."
+        },
+        "items": [
+          {
+            "id": "issue-tracker-view-route.ac1",
+            "title": "Given a prefix-only project with a github.com origin and no loaded issues, then the route returns suggest-github with owner/repo",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-tracker-view-route.ac2",
+            "title": "Given the same project with one loaded issue of its prefix, or with an explicit tracker, or a GitLab origin, then the route returns a view whose status is not suggest-github",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-tracker-view-route.ac3",
+            "title": "Given tracker: gitlab, or only gitlab_repo, then the route returns status unsupported",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-tracker-view-route.ac4",
+            "title": "Given a Linear project with a loaded row under linear.app/acme, then issuesUrl resolves to https://linear.app/acme/team/<PREFIX>/all, and with no such row it falls back to https://linear.app",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-tracker-view-route.ac5",
+            "title": "When the view is read, then projects.yaml stays byte-identical, so it preserves the prefix-only entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "connect-github-route",
+        "title": "Add POST /api/projects/:projectKey/issue-tracker",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T01:54:15Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6887",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/projects/infer-tracker.ts",
+            "src/dashboard/server/services/project-issues.ts",
+            "src/dashboard/server/routes/project-issues.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "src/dashboard/server/__tests__/connect-github-route.test.ts",
+            "src/dashboard/server/__tests__/link-fence.test.ts",
+            "tests/unit/lib/projects/infer-tracker.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/connect-github-route.test.ts src/dashboard/server/__tests__/link-fence.test.ts src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/projects/infer-tracker.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "connect-github-route.test.ts and infer-tracker.test.ts pass",
+            "link-fence, route-scopes and no-loss-matrix tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12",
+            "NFR-1",
+            "NFR-5"
+          ],
+          "foundationFor": [
+            "dialog-connect"
+          ]
+        },
+        "narrative": {
+          "Action": "WI-7. Add connectPrefixOnlyProjectToGithub, which re-checks the entry under the projects-config lock, and the approve-scoped route. Recompute the repo from the origin, refresh the tracker config cache, invalidate membership, then start the GitHub poll without awaiting it. Run checkpoint CP-1 in a temporary OVERDECK_HOME. Full steps: .pan/drafts/pan-6887.md."
+        },
+        "items": [
+          {
+            "id": "connect-github-route.ac1",
+            "title": "Given a DFAI-shaped entry in a temporary OVERDECK_HOME with GITHUB_REPOS set for another repo, when the route runs, then projects.yaml stores github_repo and getGitHubConfig() returns a list that contains the new repo",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-github-route.ac2",
+            "title": "Given a body repo that differs from the origin, then the route returns 409 origin-changed and projects.yaml preserves the entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-github-route.ac3",
+            "title": "Given a project that gained tracker: linear after the dialog opened, then the route returns 409 not-offered and writes nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-github-route.ac4",
+            "title": "Given a credential without approve, then the route returns 403 and writes nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-github-route.ac5",
+            "title": "When the GitHub poll rejects, then the route still returns 200 and the server logs the failure",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "shared-combobox",
+        "title": "Extract one combobox from the issue picker",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T01:54:15Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-6887",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/shared/useCombobox.ts",
+            "src/dashboard/frontend/src/components/shared/useCombobox.test.tsx",
+            "src/dashboard/frontend/src/lib/issueSearch.ts",
+            "src/dashboard/frontend/src/components/newConversation/IssuePickerField.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/shared/useCombobox.test.tsx src/components/newConversation/__tests__/IssuePickerField.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "useCombobox.test.tsx passes",
+            "IssuePickerField.test.tsx passes without edits"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-6",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "dialog-search"
+          ]
+        },
+        "narrative": {
+          "Action": "WI-8. Write useCombobox with the popup and inline modes and the ARIA and key rules of the PRD, move the ID-or-title match into lib/issueSearch.ts, and rebuild IssuePickerField on both. Add no manual memo. Add the new test to scripts/frontend-test-subset.txt. Full steps: .pan/drafts/pan-6887.md."
+        },
+        "items": [
+          {
+            "id": "shared-combobox.ac1",
+            "title": "IssuePickerField.test.tsx passes with no change to that file in the diff",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-combobox.ac2",
+            "title": "Given an open list inside a form, when Enter is pressed, then the highlighted option is chosen and the form receives no submit event",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-combobox.ac3",
+            "title": "When ArrowDown moves the highlight, then aria-activedescendant resolves to the id of the option with aria-selected true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-combobox.ac4",
+            "title": "Given inline mode, when Escape is pressed, then the list stays open and the event reaches the surrounding dialog",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issue-options",
+        "title": "Write the pure rules for issue rows, order and outcomes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T01:54:15Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6887",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/HomePane/startIssueOptions.ts",
+            "src/dashboard/frontend/src/components/Stage/HomePane/startIssueOptions.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Stage/HomePane/startIssueOptions.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "startIssueOptions.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "WI-9. Write parseProjectIssueId, buildIssueOptions and createRowLabel with no React, following D2 to D8. Cover each row of the D4 state table with a test. Add the new test to scripts/frontend-test-subset.txt. Full steps: .pan/drafts/pan-6887.md."
+        },
+        "items": [
+          {
+            "id": "issue-options.ac1",
+            "title": "Given an empty query, then buildIssueOptions returns only startable issues, planned first and then newest first",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-options.ac2",
+            "title": "Given part of a title, then it returns only matching open issues whose prefix belongs to the project, with an exact ID match first",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-options.ac3",
+            "title": "Given an issue with a running agent in any derived state, then its option contains outcome open",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-options.ac4",
+            "title": "Given an exact project ID that is not loaded, then the first option contains that ID with loaded false, and GPT-5 resolves to plain text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-options.ac5",
+            "title": "Given 60 matches, then it returns 50 options and hidden 10",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dialog-host",
+        "title": "Open the Start an issue dialog from a global host",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T01:54:15Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6887",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/HomePane/startIssueDialogStore.ts",
+            "src/dashboard/frontend/src/components/Stage/HomePane/StartIssueDialog.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/StartIssueDialog.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeActions.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeActions.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.tsx",
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.test.tsx",
+            "src/dashboard/frontend/src/main.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Stage/HomePane/StartIssueDialog.test.tsx src/components/Stage/HomePane/HomeActions.test.tsx src/components/Stage/ProjectHome.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "StartIssueDialog, HomeActions and ProjectHome tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "WI-10. Add the dialog store and StartIssueDialogHost, mount the host in main.tsx, and make ProjectHome open the dialog through the store. Show the Home button for every registered project and add the Project select that the palette uses. Keep the current dialog body working. Full steps: .pan/drafts/pan-6887.md."
+        },
+        "items": [
+          {
+            "id": "dialog-host.ac1",
+            "title": "When the Home button is clicked, then the store opens the dialog for that project and the dialog shows no Project select",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog-host.ac2",
+            "title": "Given openStartIssueDialog with chooseProject and no project, then the dialog shows a Project select and no issue field until one is chosen",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog-host.ac3",
+            "title": "Given a registered project without an issue prefix, then Home shows Start an issue…, and without a project key Home renders no such button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dialog-search",
+        "title": "Search issues as you type in the dialog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T01:54:15Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6887",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/HomePane/StartIssueDialog.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/StartIssueSearch.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/StartIssueDialog.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Stage/HomePane/StartIssueDialog.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "StartIssueDialog.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-14",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "WI-11. Build the search step on useCombobox and buildIssueOptions, with the outcomes of D5 and the keys of D9. Leave startIssue.ts unchanged, keep every existing start, guardrail, recovery and error test, and do not render the create row yet. Full steps: .pan/drafts/pan-6887.md."
+        },
+        "items": [
+          {
+            "id": "dialog-search.ac1",
+            "title": "Given loaded issues, when part of a title is typed, then only matching rows show, and Enter puts the highlighted ID in the field",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog-search.ac2",
+            "title": "Given an issue with a running agent, when it is chosen, then the dialog opens /issues/<ID> through navigateToIssue, closes, and sends no POST /api/agents",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog-search.ac3",
+            "title": "Given a planned issue, when it is chosen with Enter, then no request is sent until a second Enter sends one POST /api/agents",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog-search.ac4",
+            "title": "Given an ID that is not loaded, when it is submitted, then the plan dialog opens for that ID",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog-search.ac5",
+            "title": "Given a guardrail 409, then the dialog shows the warnings and Start anyway sends guardrailAcknowledged true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dialog-create",
+        "title": "Create an issue from the dialog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T01:54:15Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6887",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/HomePane/projectIssuesApi.ts",
+            "src/dashboard/frontend/src/components/Stage/HomePane/projectIssuesApi.test.ts",
+            "src/dashboard/frontend/src/components/Stage/HomePane/CreateIssueForm.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/CreateIssueForm.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/StartIssueSearch.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/StartIssueDialog.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/StartIssueDialog.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Stage/HomePane/projectIssuesApi.test.ts src/components/Stage/HomePane/CreateIssueForm.test.tsx src/components/Stage/HomePane/StartIssueDialog.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "projectIssuesApi, CreateIssueForm and StartIssueDialog tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-9",
+            "FR-10",
+            "FR-11",
+            "NFR-3"
+          ],
+          "parallelSafeReason": "Runs alone after dialog-search; later dialog work waits on it through a blocks edge."
+        },
+        "narrative": {
+          "Action": "WI-12. Add the API client with plain fetch, the create form, and the create row with its GitLab and missing-key reasons. Follow D8 to D13 exactly, including the Create again button for an uncertain result. Add both new tests to scripts/frontend-test-subset.txt. Full steps: .pan/drafts/pan-6887.md."
+        },
+        "items": [
+          {
+            "id": "dialog-create.ac1",
+            "title": "Given typed text that is not an ID, when Create succeeds, then the dialog shows the new ID in the search field, and the row renders when the store receives the issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog-create.ac2",
+            "title": "Given Create and plan, when creation succeeds, then the plan dialog opens with the new ID and title and this dialog closes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog-create.ac3",
+            "title": "Given a 504, a rejected fetch or a non-JSON 502, then the form preserves the title and description, shows that the issue may exist with a tracker link, and fetch recorded one create POST",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog-create.ac4",
+            "title": "Given an uncertain result, when Enter is pressed in the title, then no request is sent, and Create again sends exactly one more",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog-create.ac5",
+            "title": "Given a GitLab project, then no create row renders and one line shows the reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dialog-connect",
+        "title": "Connect GitHub Issues from the dialog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T01:54:15Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6887",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/HomePane/ConnectTrackerNotice.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/ConnectTrackerNotice.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/projectIssuesApi.ts",
+            "src/dashboard/frontend/src/components/Stage/HomePane/StartIssueSearch.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Stage/HomePane/ConnectTrackerNotice.test.tsx src/components/Stage/HomePane/StartIssueDialog.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ConnectTrackerNotice.test.tsx and StartIssueDialog.test.tsx pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "WI-13. Render the no-tracker notice of D14 above the field, post the connection on click, store the returned view and invalidate the project queries. Add the new test to scripts/frontend-test-subset.txt. Full steps: .pan/drafts/pan-6887.md."
+        },
+        "items": [
+          {
+            "id": "dialog-connect.ac1",
+            "title": "Given suggest-github, then the dialog shows that no tracker is connected, the button Use GitHub Issues in eltmon/dfai, and no create row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog-connect.ac2",
+            "title": "When the button is pressed and the route returns ready, then the notice closes and the create row renders without reopening the dialog",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog-connect.ac3",
+            "title": "Given 409 origin-changed, then the dialog shows that the project changed and sends a new GET for the tracker view",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog-connect.ac4",
+            "title": "When the dialog only opens, then no POST to issue-tracker is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "entry-left-column",
+        "title": "Open the dialog from the left column Issues section",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T01:54:15Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6887",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/frame/IssuesSection.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/IssuesSection.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/frame/__tests__/IssuesSection.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "IssuesSection.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "WI-14. Add a + button before the filter menu in the Issues section header, and the same button in the branch that prints No issues for this project. ProjectNode.tsx does not change. Full steps: .pan/drafts/pan-6887.md."
+        },
+        "items": [
+          {
+            "id": "entry-left-column.ac1",
+            "title": "When the + in the Issues header is clicked, then the dialog store opens for that project key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "entry-left-column.ac2",
+            "title": "Given a project with zero issues, then the Issues section still renders the + button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "entry-palette",
+        "title": "Open the dialog from the command palette",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T01:54:15Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6887",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/palette-issue-actions.ts",
+            "src/dashboard/frontend/src/components/palette-issue-actions.test.ts",
+            "src/dashboard/frontend/src/components/palette-module-actions.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/palette-issue-actions.test.ts src/components/CommandPalette.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "palette-issue-actions.test.ts and CommandPalette.test.tsx pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "WI-15. Add the New issue… action in its own file and list it first in palette-module-actions.ts. Open the dialog for the last real project with the Project select shown. Do not edit CommandPalette.tsx. Add the new test to scripts/frontend-test-subset.txt. Full steps: .pan/drafts/pan-6887.md."
+        },
+        "items": [
+          {
+            "id": "entry-palette.ac1",
+            "title": "Given the query \"new issue\", then the palette shows New issue…, and selecting it opens the dialog for the last project with the Project select",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "entry-palette.ac2",
+            "title": "Given no stored project, when the action runs, then the dialog opens with an empty Project select",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "entry-palette.ac3",
+            "title": "The diff contains no change to CommandPalette.tsx",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-proof",
+        "title": "Prove the dialog in an isolated browser",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T01:54:15Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6887",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6887-start-issue.spec.ts",
+            "docs/screenshots/pan-6887/*.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6887-start-issue.spec.ts"
+          ],
+          "expected_outputs": [
+            "pan-6887-start-issue.spec.ts passes",
+            "search.png, create.png, uncertain.png and no-tracker.png exist in docs/screenshots/pan-6887"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-7",
+            "FR-11",
+            "FR-12",
+            "FR-13",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "WI-16. Write the Playwright spec against startIsolatedDashboard with its own browser context, a seeded store snapshot and stubbed routes. Never use the operator dashboard, a shared browser session or a real tracker. Save the four screenshots, inspect them, and attach them to the pull request. Full steps: .pan/drafts/pan-6887.md."
+        },
+        "items": [
+          {
+            "id": "browser-proof.ac1",
+            "title": "Given the isolated dashboard, then the dialog opens from Home, from the left column + and from the palette",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-proof.ac2",
+            "title": "Given a keyboard only, when a title is typed and Enter is pressed, then the highlighted issue is chosen",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-proof.ac3",
+            "title": "Given a stubbed 504, then the page shows the typed text and the may-exist message, and the stub recorded one POST",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-proof.ac4",
+            "title": "The run saves search.png, create.png, uncertain.png and no-tracker.png under docs/screenshots/pan-6887",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document search, create and connect",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T01:54:15Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6887",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/dashboard-views.mdx",
+            "features/mission-control.mdx",
+            "features/planning.mdx",
+            "sync-sources/skills/pan-new-project/SKILL.md",
+            "changelog.d/pan-6887.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:skills"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "lint:skills exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8",
+            "FR-10",
+            "FR-12",
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "WI-17. Write the content of the PRD documentation table: the routes, scopes and responses, the poller merge rule, the three entry points, the GitLab limit, the GITHUB_REPOS correction in the pan-new-project skill, and the changelog entry. Full steps: .pan/drafts/pan-6887.md."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains the three routes with their scopes, the D12 response table and the GITHUB_REPOS merge rule, and names project-tracker.ts as the resolver",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "features/dashboard-views.mdx contains the three entry points, how to connect GitHub Issues, and why GitLab issues cannot be created",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "features/mission-control.mdx and features/planning.mdx contains no claim that the button needs an issue prefix",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "changelog.d/pan-6887.md contains a New and a Fixed section, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "tracker-resolver",
+        "to": "create-issue-route",
+        "type": "blocks"
+      },
+      {
+        "from": "created-issue-row",
+        "to": "create-issue-route",
+        "type": "blocks"
+      },
+      {
+        "from": "create-issue-route",
+        "to": "issue-tracker-view-route",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-prefixes-field",
+        "to": "issue-tracker-view-route",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-tracker-view-route",
+        "to": "connect-github-route",
+        "type": "blocks"
+      },
+      {
+        "from": "poller-repo-merge",
+        "to": "connect-github-route",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-prefixes-field",
+        "to": "dialog-search",
+        "type": "blocks"
+      },
+      {
+        "from": "shared-combobox",
+        "to": "dialog-search",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-options",
+        "to": "dialog-search",
+        "type": "blocks"
+      },
+      {
+        "from": "dialog-host",
+        "to": "dialog-search",
+        "type": "blocks"
+      },
+      {
+        "from": "dialog-search",
+        "to": "dialog-create",
+        "type": "blocks"
+      },
+      {
+        "from": "create-issue-route",
+        "to": "dialog-create",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-tracker-view-route",
+        "to": "dialog-create",
+        "type": "blocks"
+      },
+      {
+        "from": "dialog-create",
+        "to": "dialog-connect",
+        "type": "blocks"
+      },
+      {
+        "from": "connect-github-route",
+        "to": "dialog-connect",
+        "type": "blocks"
+      },
+      {
+        "from": "dialog-host",
+        "to": "entry-left-column",
+        "type": "blocks"
+      },
+      {
+        "from": "dialog-host",
+        "to": "entry-palette",
+        "type": "blocks"
+      },
+      {
+        "from": "dialog-connect",
+        "to": "browser-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "entry-left-column",
+        "to": "browser-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "entry-palette",
+        "to": "browser-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "dialog-connect",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "entry-left-column",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "entry-palette",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "create-issue-route",
+        "to": "connect-github-route",
+        "type": "blocks"
+      },
+      {
+        "from": "dialog-host",
+        "to": "dialog-create",
+        "type": "blocks"
+      },
+      {
+        "from": "dialog-search",
+        "to": "dialog-connect",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

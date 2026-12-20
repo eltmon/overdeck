@@ -14,13 +14,16 @@
  * accountKey, storedPriced). `storedPriced` splits events whose stored cost
  * was above 0 from those recorded at 0: read-time pricing (`read-pricing.ts`)
  * keeps the first and may price the second, so a row must not mix them for
- * per-row pricing to equal per-event pricing. Like GET /api/costs/summary,
+ * per-row pricing to equal per-event pricing. An hour that contains a local
+ * midnight (half-hour time zones) gives two rows, one for each side, so
+ * (PAN-6894) no row spans two local days. Like GET /api/costs/summary,
  * the ledger does not remove duplicate request ids, and a line without a
  * parseable `ts` lands in hour -1, which every period counts.
  */
 import { open as openFile, stat as statFile } from 'node:fs/promises';
 
 import { getEventsFilePath } from '../../../lib/costs/events.js';
+import { localDayStartIso } from '../../../lib/costs/request-digest.js';
 
 export interface LedgerRow {
   /** UTC hour start in ms; -1 for an event without a parseable ts. */
@@ -97,6 +100,17 @@ export function createUsageLedger(deps: UsageLedgerDeps = {}): UsageLedger {
 
   const cutoff = () => now() - retainMs;
 
+  let splitHour = NaN;
+  let splitAt = NaN;
+  /** True for an event at or after a local midnight that falls inside its UTC hour (half-hour time zones). */
+  const afterMidnightInHour = (tsMs: number, hour: number): boolean => {
+    if (hour !== splitHour) {
+      splitHour = hour;
+      splitAt = Date.parse(localDayStartIso(hour + HOUR_MS - 1));
+    }
+    return splitAt > hour && tsMs >= splitAt;
+  };
+
   const fold = (line: string, minHour: number) => {
     if (!line.trim()) return;
     let event: Record<string, unknown>;
@@ -123,7 +137,7 @@ export function createUsageLedger(deps: UsageLedgerDeps = {}): UsageLedger {
       accountKey: typeof event['accountKey'] === 'string' ? event['accountKey'] : null,
       storedPriced: cost > 0,
     };
-    const key = [row.hour, row.provider, row.model, row.issueId, row.agentId, row.sessionId, row.accountKey ?? '', row.storedPriced ? 1 : 0]
+    const key = [row.hour, row.provider, row.model, row.issueId, row.agentId, row.sessionId, row.accountKey ?? '', row.storedPriced ? 1 : 0, hasTs && afterMidnightInHour(tsMs, hour) ? 1 : 0]
       .join(KEY_SEPARATOR);
     const ts = hasTs ? tsMs : -1;
     const existing = rowMap.get(key);

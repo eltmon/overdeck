@@ -31,14 +31,14 @@ export interface ShutdownStoppedSession {
 }
 
 /**
- * Whether the resume offer lists a session the drain stopped (D-9): every
- * agent, the conversations that were mid-turn when the drain first saw them,
- * and the Flywheel conversation even when it was idle between ticks
- * (PAN-5671). The loop waits for its next tick almost all of the time, so a
- * `wasWorking` rule alone would almost never offer it. It is offered, never
- * resumed on its own.
+ * Whether the drain interrupted a session's work (D-9): every agent, the
+ * conversations that were mid-turn when the drain first saw them, and the
+ * Flywheel conversation even when it was idle between ticks (PAN-5671). The
+ * loop waits for its next tick almost all of the time, so a `wasWorking` rule
+ * alone would almost never offer it. Other idle conversations are offered
+ * apart, or only counted when settled (PAN-6884). Nothing resumes on its own.
  */
-export function isOfferedAfterShutdown(session: ShutdownStoppedSession): boolean {
+export function isInterruptedByShutdown(session: ShutdownStoppedSession): boolean {
   return session.kind === 'agent' || session.wasWorking || session.id === FLYWHEEL_CONVERSATION_SESSION;
 }
 

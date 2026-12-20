@@ -56,7 +56,7 @@
   border-top: 1px solid var(--border-overlay);
   background: var(--surface-overlay-field);
 }
-.count { font-size: 12.5px; color: var(--body-foreground); }
+.count { white-space: nowrap; font-size: 12.5px; color: var(--body-foreground); }
 .count b { font-weight: 500; color: var(--foreground); }
 .textbtn {
   border: 0;
@@ -128,6 +128,7 @@
 .groupName { font-size: 13px; font-weight: 500; color: var(--foreground); }
 .groupKey { font: 11.5px var(--font-mono-ui); color: var(--muted-foreground); }
 .groupCount { margin-left: auto; font: 11.5px var(--font-mono-ui); color: var(--muted-foreground); }
+.groupNote { margin: 0; padding: 6px 8px 2px 36px; font-size: 12px; line-height: 1.5; color: var(--muted-foreground); }
 .items { padding: 2px 0 4px; }
 .item {
   display: grid;

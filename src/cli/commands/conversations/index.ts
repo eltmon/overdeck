@@ -125,8 +125,9 @@ export function registerConversationsCommands(program: Command): void {
   conversations
     .command('resume <name>')
     .description('Resume a stopped conversation (@<machine>/<name> for one on a linked machine); reattaches if it still runs')
+    .option('--no-message', 'Leave out the resume message, so the conversation starts idle instead of taking a turn')
     .option('--json', 'Print the resumed conversation as JSON')
-    .action((name: string, opts: { json?: boolean }) => resumeAction(name, opts));
+    .action((name: string, opts: { json?: boolean; message?: boolean }) => resumeAction(name, opts));
 
   // ── archive / unarchive (PAN-5853) ──────────────────────────────────────────
   conversations

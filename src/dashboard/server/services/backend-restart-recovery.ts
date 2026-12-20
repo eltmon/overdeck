@@ -46,7 +46,10 @@
  * 5. **Shutdown (PAN-5342).** `seedShutdownOffer` turns the sessions a safe
  *    shutdown's drain stopped into the same offer, settled at once, with cause
  *    `shutdown`: the mid-turn conversations, the Flywheel conversation idle or
- *    not (PAN-5671), plus every work agent. The drain's
+ *    not (PAN-5671), plus every work agent. The open conversations it stopped
+ *    between turns form a separate `idle` list (PAN-6884): Resume all leaves
+ *    them out, and a selection that names them resumes them without the resume
+ *    message, so no turn starts. Settled ones are only counted. The drain's
  *    own stops recorded stop marks, so the stopped-on-purpose mark rule is off
  *    for that cause; the `ended_at` baseline still drops a conversation the
  *    operator stops after the offer. Resume all then resumes conversations with
@@ -83,6 +86,7 @@ import type {
   BackendRestartPressure,
   BackendRestartRecoverySnapshot,
   BackendRestartResumeResult,
+  BackendRestartStoppedCounts,
 } from '@overdeck/contracts';
 
 import { getAgentState } from '../../../lib/agents/agent-state-read.js';
@@ -97,13 +101,14 @@ import { getConversationByName, listConversations } from '../../../lib/overdeck/
 import { decodeDoorResponse } from '../../../lib/overdeck/scheduled-message-delivery.js';
 import { FLYWHEEL_CONVERSATION_SESSION } from '../../../lib/flywheel/constants.js';
 import type { ResumeCause } from '../../../lib/resume-contract.js';
-import { isOfferedAfterShutdown, isShutdownDrainingSync, type ShutdownStoppedSession } from '../../../lib/shutdown/drain-record.js';
+import { isShutdownDrainingSync, type ShutdownStoppedSession } from '../../../lib/shutdown/drain-record.js';
 import { listLiveAgentIds } from '../../../lib/terminal-backends/inventory.js';
 import { onBackendConnectionChange } from './backend-inventory.js';
 import { readProcMemory } from './proc-memory.js';
 import { describeAgent, describeConversation, selectRestartCandidates, type RestartCandidates } from './restart-recovery/candidates.js';
 import { loadOffer, saveOffer, type PersistedOffer } from './restart-recovery/offer-store.js';
 import { startDashboardRunMarker, type PreviousRunVerdict } from './restart-recovery/run-marker.js';
+import { settledConversationNames, sortStoppedSessions } from './restart-recovery/shutdown-stopped.js';
 
 /** A row that ended this long before the loss still counts as live at the loss. */
 export const RESTART_EXIT_WINDOW_MS = 60_000;
@@ -135,8 +140,11 @@ export interface BackendRestartRecoveryDeps {
   isPaused: (tmuxSession: string) => boolean;
   isHeld: (name: string) => boolean;
   stoppedSince: (name: string, sinceMs: number) => boolean;
+  /** The names among these whose conversation is settled (PAN-6884). */
+  settledNames: (names: readonly string[]) => ReadonlySet<string>;
   pressureBand: () => Promise<MemoryPressureBand>;
-  resume: (name: string, resumeCause: ResumeCause) => Promise<{ status: number; body: unknown }>;
+  /** `sendResumeMessage` false starts the session without the message that starts a turn. */
+  resume: (name: string, resumeCause: ResumeCause, sendResumeMessage: boolean) => Promise<{ status: number; body: unknown }>;
   /** Agent ids whose pane runs now; null when the inventory could not be read. One read per pass. */
   liveAgentIds: () => Promise<ReadonlySet<string> | null>;
   hasAgentState: (agentId: string) => boolean;
@@ -165,6 +173,8 @@ export interface BackendRestartRecoveryDeps {
 export interface ResumeSelection {
   readonly conversations?: readonly string[];
   readonly agents?: readonly string[];
+  /** Idle conversations a shutdown stopped; without a selection none of them resumes. */
+  readonly idle?: readonly string[];
 }
 
 /**
@@ -204,10 +214,11 @@ const defaultDeps: BackendRestartRecoveryDeps = {
   isPaused: (tmuxSession) => getAgentState(tmuxSession)?.paused === true,
   isHeld: (name) => readHeldKickoff(name) !== null,
   stoppedSince: conversationStoppedSince,
+  settledNames: settledConversationNames,
   pressureBand: async () => (await assessMemoryPressure()).band,
-  resume: async (name, resumeCause) => (name === FLYWHEEL_CONVERSATION_SESSION
+  resume: async (name, resumeCause, sendResumeMessage) => (name === FLYWHEEL_CONVERSATION_SESSION
     ? resumeFlywheelConversation()
-    : decodeDoorResponse(await handleConversationResume(name, {}, { resolveSessionFile, resumeCause }))),
+    : decodeDoorResponse(await handleConversationResume(name, sendResumeMessage ? {} : { sendResumeContract: false }, { resolveSessionFile, resumeCause }))),
   liveAgentIds: () => listLiveAgentIds(),
   hasAgentState: (agentId) => getAgentState(agentId) !== null,
   resumeAgent: async (agentId, message, opts) => (await import('../../../lib/agents/resume.js')).resumeAgent(agentId, message, opts),
@@ -244,6 +255,10 @@ interface Capture {
   names: string[];
   /** Work agents a shutdown stopped, resumed after the conversations. */
   agents: BackendRestartAgent[];
+  /** Open conversations a shutdown stopped between turns; never also in `names`. */
+  idle: string[];
+  /** What the shutdown stopped; null for another cause. */
+  stopped: BackendRestartStoppedCounts | null;
   /** The backend is back; false while it is down. */
   restored: boolean;
   /** `names` holds only conversations the restart left stopped. */
@@ -271,8 +286,10 @@ interface MutableRun {
   /** The items the run was started with. */
   conversations: BackendRestartConversation[];
   agents: BackendRestartAgent[];
-  /** The cause of the offer the run started from; the snapshot keeps it after the offer empties. */
+  idle: BackendRestartConversation[];
+  /** The cause and counts of the offer the run started from; the snapshot keeps them after the offer empties. */
   cause: BackendRestartRecoverySnapshot['cause'];
+  stopped: BackendRestartStoppedCounts | null;
 }
 
 let deps: BackendRestartRecoveryDeps = defaultDeps;
@@ -281,6 +298,11 @@ let run: MutableRun | null = null;
 /** Bumped by the test reset, so a boot from an earlier test never lands in a later one. */
 let bootGeneration = 0;
 
+/** Nothing is left to offer. */
+function isEmpty(current: Capture): boolean {
+  return current.names.length === 0 && current.agents.length === 0 && current.idle.length === 0;
+}
+
 function toPersisted(current: Capture): PersistedOffer {
   return {
     version: 1,
@@ -288,16 +310,18 @@ function toPersisted(current: Capture): PersistedOffer {
     lostAtMs: current.lostAtMs,
     names: [...current.names],
     agents: [...current.agents],
+    idle: [...current.idle],
+    stopped: current.stopped,
     settled: current.settled,
     endedAtSeen: Object.fromEntries(current.endedAtSeen),
-    details: Object.fromEntries([...current.details].filter(([id]) => current.names.includes(id) || current.agents.some((agent) => agent.id === id))),
+    details: Object.fromEntries([...current.details].filter(([id]) => current.names.includes(id) || current.idle.includes(id) || current.agents.some((agent) => agent.id === id))),
     notListed: [...current.notListed.values()],
   };
 }
 
 /** Save the offer as it stands now, or delete it when there is none. Never throws. */
 function persist(): void {
-  const offer = capture && (capture.names.length > 0 || capture.agents.length > 0) ? toPersisted(capture) : null;
+  const offer = capture && !isEmpty(capture) ? toPersisted(capture) : null;
   void deps.saveOffer(offer).catch((error: unknown) => {
     console.warn(`[backend-restart-recovery] could not save the offer: ${error instanceof Error ? error.message : String(error)}`);
   });
@@ -333,9 +357,11 @@ function dropReason(row: RecoveryConversationRow | null, live: ReadonlySet<strin
 export function noteBackendLost(): void {
   const now = deps.now();
   const cutoff = now - RESTART_EXIT_WINDOW_MS;
+  // A conversation the last shutdown stopped idle stays idle, however recently it ended (PAN-6884).
+  const carriedIdle = capture?.idle ?? [];
   const names = deps.listConversations()
     .filter(isResumableHere)
-    .filter((row) => row.status === 'active' || (row.endedAt !== null && Date.parse(row.endedAt) >= cutoff))
+    .filter((row) => row.status === 'active' || (row.endedAt !== null && Date.parse(row.endedAt) >= cutoff && !carriedIdle.includes(row.name)))
     .map((row) => row.name);
   // A new loss is a new incident: a fresh loss time and fresh baselines, so a
   // conversation resumed after the last restart is never read as stopped on
@@ -352,6 +378,8 @@ export function noteBackendLost(): void {
     lostAtMs: now,
     names: merged,
     agents,
+    idle: carriedIdle.filter((name) => !merged.includes(name)),
+    stopped: capture?.stopped ?? null,
     restored: false,
     settled: false,
     endedAtSeen: new Map(),
@@ -385,7 +413,7 @@ async function scanAgentsAtLoss(current: Capture, lostAtMs: number): Promise<voi
 
 function endAgentScan(current: Capture): void {
   current.agentScanPending = false;
-  if (current.names.length === 0 && current.agents.length === 0 && run?.state !== 'running') capture = null;
+  if (isEmpty(current) && run?.state !== 'running') capture = null;
   else if (current.agents.length > 0) console.log(`[backend-restart-recovery] ${current.agents.length} work agent(s) were active before the terminal backend went down`);
   persist();
 }
@@ -412,30 +440,30 @@ function fillDetails(current: Capture, names: readonly string[], agentIds: reado
 }
 
 /**
- * Offer what a safe shutdown stopped (PAN-5342, D-9/D-10): every agent, the
- * conversations that were mid-turn (`wasWorking`), and the Flywheel
- * conversation idle or not (PAN-5671). `isOfferedAfterShutdown` is the rule.
- * The offer is settled at once; names an existing offer still holds carry over.
+ * Offer what a safe shutdown stopped (PAN-5342, D-9/D-10). Takes every stopped
+ * session: `sortStoppedSessions` splits them into interrupted work, open idle
+ * conversations and settled ones, which are only counted (PAN-6884). The offer
+ * is settled at once; names an existing offer still holds carry over, unless
+ * this shutdown stopped that conversation again.
  */
 export function seedShutdownOffer(sessions: readonly ShutdownStoppedSession[]): void {
-  const names = sessions
-    .filter((session) => session.kind === 'conversation' && isOfferedAfterShutdown(session))
-    .map((session) => session.name ?? session.id.replace(/^conv-/, ''));
+  const stopped = sortStoppedSessions(sessions, deps.settledNames);
   const agents = new Map((capture?.agents ?? []).map((agent) => [agent.id, agent]));
-  for (const session of sessions) {
-    if (session.kind !== 'agent') continue;
+  for (const session of stopped.agents) {
     agents.set(session.id, { id: session.id, issueId: session.issueId ?? null, label: session.label });
   }
-  const merged = [...new Set([...(capture?.names ?? []), ...names])];
+  const carried = (capture?.names ?? []).filter((name) => !stopped.idle.includes(name));
+  const merged = [...new Set([...carried, ...stopped.interrupted])];
+  const idle = [...new Set([...(capture?.idle ?? []), ...stopped.idle])].filter((name) => !merged.includes(name));
   if (run?.state === 'running') run.cancelled = true;
   run = null;
-  if (merged.length === 0 && agents.size === 0) {
+  if (merged.length === 0 && agents.size === 0 && idle.length === 0) {
     capture = null;
     persist();
     return;
   }
   const endedAtSeen = new Map<string, string>();
-  for (const name of merged) {
+  for (const name of [...merged, ...idle]) {
     const row = deps.getConversation(name);
     if (row?.status === 'ended' && row.endedAt) endedAtSeen.set(name, row.endedAt);
   }
@@ -444,6 +472,8 @@ export function seedShutdownOffer(sessions: readonly ShutdownStoppedSession[]): 
     lostAtMs: deps.now(),
     names: merged,
     agents: [...agents.values()],
+    idle,
+    stopped: stopped.counts,
     restored: true,
     settled: true,
     endedAtSeen,
@@ -451,9 +481,9 @@ export function seedShutdownOffer(sessions: readonly ShutdownStoppedSession[]): 
     details: capture?.details ?? new Map(),
     notListed: new Map(),
   };
-  fillDetails(capture, merged, [...agents.keys()]);
+  fillDetails(capture, [...merged, ...idle], [...agents.keys()]);
   persist();
-  console.log(`[backend-restart-recovery] shutdown stopped ${merged.length} conversation(s) and ${agents.size} agent(s); offering Resume all`);
+  console.log(`[backend-restart-recovery] shutdown stopped ${stopped.counts.total} session(s); offering ${merged.length} conversation(s), ${agents.size} agent(s) and ${idle.length} idle conversation(s)`);
 }
 
 /** The backend is back: settle which recorded conversations it left stopped. */
@@ -478,7 +508,7 @@ async function settle(): Promise<void> {
     return true;
   });
   current.settled = true;
-  if (current.names.length === 0 && current.agents.length === 0 && !current.agentScanPending) {
+  if (isEmpty(current) && !current.agentScanPending) {
     capture = null;
     persist();
     return;
@@ -497,45 +527,52 @@ function agentDropReason(agentId: string, live: ReadonlySet<string> | null): 'al
 interface Offer {
   conversations: BackendRestartConversation[];
   agents: BackendRestartAgent[];
+  idle: BackendRestartConversation[];
 }
 
+const NO_OFFER: Offer = { conversations: [], agents: [], idle: [] };
+
 /** Drop reasons the snapshot lists under "not listed"; live, missing and failed items are not. */
-const NOT_LISTED_DROPS: ReadonlySet<string> = new Set(['archived', 'owned by another machine', 'paused', 'held', 'stopped on purpose']);
+const NOT_LISTED_DROPS: ReadonlySet<string> = new Set(['archived', 'owned by another machine', 'paused', 'held', 'stopped on purpose', 'settled']);
 
 /** What Resume all would resume now, pruning the conversations and agents that dropped out. */
 async function offered(): Promise<Offer> {
   await settle();
   const current = capture;
-  if (!current?.settled) return { conversations: [], agents: [] };
+  if (!current?.settled) return NO_OFFER;
   const live = await deps.liveSessions();
-  if (!live || capture !== current) return { conversations: [], agents: [] };
+  if (!live || capture !== current) return NO_OFFER;
   const conversations: BackendRestartConversation[] = [];
-  current.names = current.names.filter((name) => {
+  const idle: BackendRestartConversation[] = [];
+  const keep = (name: string, into: BackendRestartConversation[], settled: boolean) => {
     const row = deps.getConversation(name);
     if (!row) return false;
-    const drop = dropReason(row, live, current);
+    const drop = dropReason(row, live, current) ?? (settled ? 'settled' : null);
     if (drop !== null) {
       if (NOT_LISTED_DROPS.has(drop)) current.notListed.set(name, { id: name, kind: 'conversation', label: row.title ?? row.name, reason: drop });
       return false;
     }
-    conversations.push({ ...current.details.get(name), name: row.name, title: row.title });
+    into.push({ ...current.details.get(name), name: row.name, title: row.title });
     return true;
-  });
+  };
+  current.names = current.names.filter((name) => keep(name, conversations, false));
+  const settledNames = deps.settledNames(current.idle);
+  current.idle = current.idle.filter((name) => keep(name, idle, settledNames.has(name)));
   const liveAgents = current.agents.length > 0 ? await deps.liveAgentIds() : null;
-  if (capture !== current) return { conversations: [], agents: [] };
+  if (capture !== current) return NO_OFFER;
   // An unreadable inventory keeps every agent: only a live pane or a missing state drops one.
   const kept = current.agents.filter((agent) => {
     const drop = agentDropReason(agent.id, liveAgents);
     return drop === null || drop === 'unknown';
   });
   current.agents = kept;
-  if (current.names.length === 0 && current.agents.length === 0 && run?.state !== 'running' && !current.agentScanPending) capture = null;
+  if (isEmpty(current) && run?.state !== 'running' && !current.agentScanPending) capture = null;
   persist();
-  return { conversations, agents: kept.map((agent) => ({ ...current.details.get(agent.id), ...agent })) };
+  return { conversations, idle, agents: kept.map((agent) => ({ ...current.details.get(agent.id), ...agent })) };
 }
 
 export async function getBackendRestartRecoverySnapshot(): Promise<BackendRestartRecoverySnapshot> {
-  const { conversations, agents } = await offered();
+  const { conversations, agents, idle } = await offered();
   let pressure: BackendRestartPressure | null;
   try {
     pressure = await deps.pressureNow();
@@ -543,10 +580,12 @@ export async function getBackendRestartRecoverySnapshot(): Promise<BackendRestar
     pressure = null;
   }
   return {
-    lostAt: (conversations.length > 0 || agents.length > 0) && capture ? new Date(capture.lostAtMs).toISOString() : null,
+    lostAt: (conversations.length > 0 || agents.length > 0 || idle.length > 0) && capture ? new Date(capture.lostAtMs).toISOString() : null,
     cause: capture?.cause ?? run?.cause ?? 'backend-restart',
     conversations,
     agents,
+    idle,
+    stopped: capture ? capture.stopped : run?.stopped ?? null,
     run: run
       ? {
         state: run.state,
@@ -557,6 +596,7 @@ export async function getBackendRestartRecoverySnapshot(): Promise<BackendRestar
         results: [...run.results],
         conversations: [...run.conversations],
         agents: [...run.agents],
+        idle: [...run.idle],
       }
       : null,
     notListed: capture ? [...capture.notListed.values()] : [],
@@ -581,7 +621,7 @@ async function waitForPressure(active: MutableRun): Promise<void> {
   active.waitingForPressure = false;
 }
 
-async function resumeOne(name: string, current: Capture): Promise<BackendRestartResumeResult> {
+async function resumeOne(name: string, current: Capture, sendResumeMessage: boolean): Promise<BackendRestartResumeResult> {
   const row = deps.getConversation(name);
   const live = await deps.liveSessions();
   if (!live) return { name, outcome: 'failed', reason: 'the terminal backend did not answer' };
@@ -590,7 +630,7 @@ async function resumeOne(name: string, current: Capture): Promise<BackendRestart
   if (drop) return { name, outcome: 'skipped', reason: drop };
   let failed = false;
   try {
-    const response = await deps.resume(name, current.cause === 'shutdown' ? 'operator' : 'system');
+    const response = await deps.resume(name, current.cause === 'shutdown' ? 'operator' : 'system', sendResumeMessage);
     const body = response.body as { error?: unknown; reattached?: unknown } | null;
     if (response.status >= 400) {
       failed = true;
@@ -628,13 +668,13 @@ async function resumeOneAgent(agentId: string, current: Capture): Promise<Backen
 
 async function runResumeAll(
   active: MutableRun,
-  names: readonly string[],
-  agentIds: readonly string[],
+  offer: Offer,
   current: Capture,
 ): Promise<void> {
   const steps: Array<{ id: string; resume: () => Promise<BackendRestartResumeResult> }> = [
-    ...names.map((name) => ({ id: name, resume: () => resumeOne(name, current) })),
-    ...agentIds.map((id) => ({ id, resume: () => resumeOneAgent(id, current) })),
+    ...offer.conversations.map(({ name }) => ({ id: name, resume: () => resumeOne(name, current, true) })),
+    ...offer.agents.map(({ id }) => ({ id, resume: () => resumeOneAgent(id, current) })),
+    ...offer.idle.map(({ name }) => ({ id: name, resume: () => resumeOne(name, current, false) })),
   ];
   try {
     for (const step of steps) {
@@ -655,12 +695,13 @@ async function runResumeAll(
 }
 
 export type ResumeAllStart =
-  | { started: true; conversations: number; agents?: number }
+  | { started: true; conversations: number; agents?: number; idle?: number }
   | { started: false; reason: 'running' | 'nothing-to-resume' };
 
 /**
  * Start Resume all in the background. Refuses while a run is in progress.
  * With a selection, only the offered items it names run; the rest stay offered.
+ * Without one, the idle conversations stay offered too (PAN-6884).
  */
 export async function startBackendRestartResumeAll(selection?: ResumeSelection): Promise<ResumeAllStart> {
   if (run?.state === 'running') return { started: false, reason: 'running' };
@@ -676,37 +717,41 @@ export async function startBackendRestartResumeAll(selection?: ResumeSelection):
     results: [],
     conversations: [],
     agents: [],
+    idle: [],
     cause: capture?.cause ?? 'backend-restart',
+    stopped: null,
   };
   run = active;
   const offer = selectFromOffer(await offered(), selection);
   const current = capture;
   if (run !== active || active.cancelled) return { started: false, reason: 'nothing-to-resume' };
-  if ((offer.conversations.length === 0 && offer.agents.length === 0) || !current) {
+  if ((offer.conversations.length === 0 && offer.agents.length === 0 && offer.idle.length === 0) || !current) {
     run = previous;
     return { started: false, reason: 'nothing-to-resume' };
   }
   active.conversations = offer.conversations;
   active.agents = offer.agents;
+  active.idle = offer.idle;
   active.cause = current.cause;
-  void runResumeAll(
-    active,
-    offer.conversations.map((row) => row.name),
-    offer.agents.map((agent) => agent.id),
-    current,
-  ).catch(() => undefined);
-  return offer.agents.length > 0
-    ? { started: true, conversations: offer.conversations.length, agents: offer.agents.length }
-    : { started: true, conversations: offer.conversations.length };
+  active.stopped = current.stopped;
+  void runResumeAll(active, offer, current).catch(() => undefined);
+  return {
+    started: true,
+    conversations: offer.conversations.length,
+    ...(offer.agents.length > 0 ? { agents: offer.agents.length } : {}),
+    ...(offer.idle.length > 0 ? { idle: offer.idle.length } : {}),
+  };
 }
 
 function selectFromOffer(offer: Offer, selection: ResumeSelection | undefined): Offer {
-  if (!selection) return offer;
+  if (!selection) return { ...offer, idle: [] };
   const names = new Set(selection.conversations ?? []);
   const agentIds = new Set(selection.agents ?? []);
+  const idleNames = new Set(selection.idle ?? []);
   return {
     conversations: offer.conversations.filter((conversation) => names.has(conversation.name)),
     agents: offer.agents.filter((agent) => agentIds.has(agent.id)),
+    idle: offer.idle.filter((conversation) => idleNames.has(conversation.name)),
   };
 }
 
@@ -733,7 +778,8 @@ export function dismissBackendRestartRecovery(): void {
 function adoptPersisted(offer: PersistedOffer): void {
   if (capture) {
     const current = capture;
-    current.names = [...new Set([...current.names, ...offer.names])];
+    current.names = [...new Set([...current.names, ...offer.names.filter((name) => !current.idle.includes(name))])];
+    current.idle = [...new Set([...current.idle, ...(offer.idle ?? [])])].filter((name) => !current.names.includes(name));
     const agents = new Map(offer.agents.map((agent) => [agent.id, agent]));
     for (const agent of current.agents) agents.set(agent.id, agent);
     current.agents = [...agents.values()];
@@ -746,6 +792,8 @@ function adoptPersisted(offer: PersistedOffer): void {
     lostAtMs: offer.lostAtMs,
     names: [...offer.names],
     agents: [...offer.agents],
+    idle: [...(offer.idle ?? [])],
+    stopped: offer.stopped ?? null,
     restored: true,
     settled: offer.settled,
     endedAtSeen: new Map(Object.entries(offer.endedAtSeen)),
@@ -753,7 +801,7 @@ function adoptPersisted(offer: PersistedOffer): void {
     details: new Map(Object.entries(offer.details)),
     notListed: new Map(offer.notListed.map((entry) => [entry.id, entry])),
   };
-  console.log(`[backend-restart-recovery] loaded a saved ${offer.cause} offer of ${offer.names.length} conversation(s) and ${offer.agents.length} agent(s)`);
+  console.log(`[backend-restart-recovery] loaded a saved ${offer.cause} offer of ${offer.names.length} conversation(s), ${offer.agents.length} agent(s) and ${capture.idle.length} idle conversation(s)`);
 }
 
 function itemDetails(item: BackendRestartItemDetails & { role?: string | null }): BackendRestartItemDetails & { role?: string | null } {
@@ -791,6 +839,7 @@ export function seedRebootOffer(lostAtMs: number, found: RestartCandidates, reas
     ...(capture?.agents ?? []),
     ...freshAgents.map((agent) => ({ id: agent.id, issueId: agent.issueId, label: agent.label })),
   ];
+  const idle = (capture?.idle ?? []).filter((name) => !names.includes(name));
   const notListed = capture?.cause === 'shutdown' ? capture.notListed : new Map<string, BackendRestartNotListed>();
   for (const entry of found.notListed) notListed.set(entry.id, entry);
   const endedAtSeen = capture?.cause === 'shutdown' ? capture.endedAtSeen : new Map<string, string>();
@@ -800,6 +849,7 @@ export function seedRebootOffer(lostAtMs: number, found: RestartCandidates, reas
   }
   if (capture?.cause === 'shutdown') {
     capture.names = names;
+    capture.idle = idle;
     capture.agents = agents;
   } else {
     capture = {
@@ -807,6 +857,8 @@ export function seedRebootOffer(lostAtMs: number, found: RestartCandidates, reas
       lostAtMs,
       names,
       agents,
+      idle,
+      stopped: capture?.stopped ?? null,
       restored: true,
       settled: false,
       endedAtSeen,

@@ -43,8 +43,8 @@ export async function startShutdownServices(overrides: Partial<ShutdownBootDeps>
   try {
     const record = await deps.readRecord();
     if (record) {
-      const offered = await deps.endShutdown(record);
-      console.log(`[shutdown] boot ended a shutdown record from ${record.startedAt}: offering ${offered} sessions`);
+      const stopped = await deps.endShutdown(record);
+      console.log(`[shutdown] boot ended a shutdown record from ${record.startedAt} that stopped ${stopped} sessions`);
     } else if (deps.recordFileExists()) {
       await deps.deleteRecord();
       console.warn('[shutdown] boot deleted an unreadable shutdown record; nothing to offer');

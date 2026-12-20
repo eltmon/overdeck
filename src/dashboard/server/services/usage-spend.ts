@@ -3,7 +3,8 @@
  *
  * `buildUsageSpend` catches the usage ledger up, prices its rows once with
  * read-time pricing and folds them with `lib/costs/usage-rollup-*.ts`; its 7d
- * and 30d totals equal GET /api/costs/summary's week and month.
+ * and 30d totals equal GET /api/costs/summary's week and month, because both
+ * read the same ledger (`services/cost-summary.ts`, PAN-6894).
  * `buildWindowIssues` ranks the issues that used some plan accounts since an
  * instant.
  */

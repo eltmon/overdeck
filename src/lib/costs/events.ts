@@ -270,6 +270,8 @@ export function readEvents(options: ReadEventsOptions = {}): CostEvent[] {
  * chunked scan as scanEventLinesSync, but each chunk read awaits, so the event
  * loop keeps serving between chunks. Three synchronous scans of a ~400 MB log
  * per /api/costs/summary request blocked the dashboard (and /api/health) ~4.8 s.
+ * The summary now reads the usage ledger instead (PAN-6894); this function is
+ * still used by the request digest, which needs every request id.
  */
 export async function readEventsSince(startDate: string): Promise<CostEvent[]> {
   const events: CostEvent[] = [];

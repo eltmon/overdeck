@@ -19,6 +19,8 @@ export async function fetchBackendRestartRecovery(signal?: AbortSignal): Promise
 export interface RestartRecoverySelection {
   conversations: string[];
   agents: string[];
+  /** Idle conversations a shutdown stopped; they resume without the resume message (PAN-6884). */
+  idle?: string[];
 }
 
 /**

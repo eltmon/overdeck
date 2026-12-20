@@ -191,6 +191,59 @@ describe('offer actions', () => {
   });
 });
 
+describe('idle conversations a shutdown stopped (PAN-6884)', () => {
+  const shutdownOffer = (overrides: Partial<BackendRestartRecoverySnapshot> = {}) => offer({
+    cause: 'shutdown',
+    idle: [
+      { name: 'idle-a', title: 'Idle A', session: 'conv-idle-a', projectKey: 'overdeck', projectName: 'Overdeck' },
+      { name: 'idle-b', title: 'Idle B', session: 'conv-idle-b', projectKey: 'myn', projectName: 'Mind Your Now' },
+    ],
+    stopped: { total: 51, interrupted: 5, idle: 2, settled: 44 },
+    ...overrides,
+  });
+
+  it('says what the shutdown stopped and lists the idle ones last, unchecked', async () => {
+    renderHost(shutdownOffer());
+    await screen.findByRole('dialog');
+    expect(dialog()).toHaveTextContent('stopped 51 sessions: 5 with work to continue (agents, mid-turn conversations, the Flywheel), 2 open and idle and 44 settled.');
+    expect(groupNames()).toEqual(['DFAI', 'Mind Your Now', 'Overdeck', 'No project', 'Idle conversations']);
+    expect(screen.getByRole('checkbox', { name: 'Idle A' })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Flywheel' })).toBeChecked();
+    expect(screen.getByRole('button', { name: /Resume 5 selected/ })).toBeInTheDocument();
+  });
+
+  it('Enter and the selection bar leave the idle ones out', async () => {
+    renderHost(shutdownOffer());
+    await screen.findByRole('dialog');
+    await userEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Select every interrupted item' }));
+    fireEvent.keyDown(screen.getByRole('checkbox', { name: 'Flywheel' }), { key: 'Enter' });
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]!.body).toEqual({ conversations: ['flywheel', 'cal', 'twitch', 'restic'], agents: ['agent-pan-5802'] });
+  });
+
+  it('Resume all interrupted posts no body', async () => {
+    renderHost(shutdownOffer());
+    await screen.findByRole('dialog');
+    await userEvent.click(screen.getByRole('button', { name: 'Resume all interrupted 5' }));
+    await waitFor(() => expect(posts).toEqual([{ path: '/api/backend-restart-recovery/resume-all', body: undefined }]));
+  });
+
+  it('posts checked idle conversations under idle, and keeps them across a reopen', async () => {
+    renderHost(shutdownOffer({ conversations: [], agents: [] }));
+    await screen.findByRole('dialog');
+    expect(screen.getByRole('button', { name: /Resume 0 selected/ })).toBeDisabled();
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Select all in Idle conversations' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Idle B' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Later' }));
+    act(() => useRestartRecoveryDialogStore.getState().openDialog());
+    await screen.findByRole('dialog');
+    await userEvent.click(screen.getByRole('button', { name: /Resume 1 selected/ }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]!.body).toEqual({ conversations: [], agents: [], idle: ['idle-a'] });
+  });
+});
+
 describe('keeping the selection (PAN-6011)', () => {
   it('keeps an unchecked item across X then reopening for the same incident', async () => {
     renderHost(offer());
@@ -235,6 +288,9 @@ describe('a run in progress and a finished run', () => {
     expect(screen.getByText('Resuming')).toBeInTheDocument();
     expect(screen.getByText('Resumed')).toBeInTheDocument();
     expect(screen.getAllByText('not selected')).toHaveLength(3);
+    // The group boxes show what the run was started with, not the cleared selection.
+    expect(screen.getByRole('checkbox', { name: 'Select all in Mind Your Now' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Select all in DFAI' })).not.toBeChecked();
     await userEvent.click(screen.getByRole('button', { name: 'Stop after current' }));
     await waitFor(() => expect(posts).toEqual([{ path: '/api/backend-restart-recovery/stop', body: undefined }]));
     expect(screen.getByRole('button', { name: 'Hide, keep running' })).toBeInTheDocument();

@@ -30,6 +30,7 @@ export function BackendRestartCard({ decision }: { decision: Decision }) {
     ...snapshot.conversations.map((conv) => conv.title || conv.name),
     ...agents.map((agent) => agent.issueId ?? agent.label),
   ];
+  const idle = snapshot.idle?.length ?? 0;
   const failed = snapshot.run?.state === 'done' && snapshot.run.results.some((result) => result.outcome === 'failed');
   const shown = names.slice(0, SHOWN_NAMES).join(', ');
   const more = names.length > SHOWN_NAMES ? `, +${names.length - SHOWN_NAMES}` : '';
@@ -48,6 +49,11 @@ export function BackendRestartCard({ decision }: { decision: Decision }) {
         {names.length > 0 && (
           <p className={styles.prompt} data-testid="backend-restart-list">
             {names.length} stopped: {shown}{more}
+          </p>
+        )}
+        {idle > 0 && (
+          <p className={styles.meta} data-testid="backend-restart-idle">
+            {idle} idle {idle === 1 ? 'conversation' : 'conversations'} {names.length > 0 ? 'also stopped' : 'stopped'}.
           </p>
         )}
         <p className={styles.meta} data-testid="backend-restart-run">{meta}</p>
