@@ -20,9 +20,9 @@
  *   for it, the error is the answer until then; otherwise the kept facts are.
  * - Nothing that merges may read here: the merge gate reads the MR itself.
  *
- * This module has no runtime import of the forge reader: it loads
- * `pr-facts.js` on first use, so the derived-state module graph does not pull
- * it in.
+ * This module has no runtime import of the forge readers: it loads
+ * `pr-facts.js` and `gitlab-mr-readers.js` on first use, so the derived-state
+ * module graph does not pull them in.
  */
 import { gitLabMergeable } from '../cloister/gitlab-merge-status.js';
 import type { PrFacts } from '../cloister/pr-facts.js';
@@ -53,9 +53,26 @@ export interface PartialMrRead {
 /** Reads one MR's facts from its listing row; only one part of them when `partial` is given. */
 export type GitLabMrFactsReader = (issueId: string, row: MrFactsRow, partial?: PartialMrRead) => Promise<PrFacts>;
 
-export const defaultGitLabMrFactsReader: GitLabMrFactsReader = async (issueId, row) => {
+/** A full read costs two requests (the detail and the approvals), a partial one costs one. */
+export const defaultGitLabMrFactsReader: GitLabMrFactsReader = async (issueId, row, partial) => {
   const { readGitLabMrFacts } = await import('../cloister/pr-facts.js');
-  return readGitLabMrFacts(issueId, { ...row, source_branch: row.source_branch ?? '' });
+  const mr = { ...row, source_branch: row.source_branch ?? '' };
+  if (!partial) return readGitLabMrFacts(issueId, mr);
+
+  const { parts, previous } = partial;
+  if (parts === 'view') {
+    return readGitLabMrFacts(issueId, mr, { readGitLabApprovals: async () => ({ approved_by: previous.approved ? [{}] : [] }) });
+  }
+  const { parseGitLabHost, parseGitLabProjectPath, readGitLabMrApprovals } = await import('../cloister/gitlab-mr-readers.js');
+  const projectPath = parseGitLabProjectPath(row.web_url);
+  if (!projectPath || !row.iid) return readGitLabMrFacts(issueId, mr);
+  try {
+    const approvals = await readGitLabMrApprovals(projectPath, row.iid, parseGitLabHost(row.web_url));
+    const approved = (approvals.approved_by?.length ?? 0) > 0;
+    return { ...previous, approved, reviewDecision: approved ? 'APPROVED' : 'REVIEW_REQUIRED' };
+  } catch (cause) {
+    return { ...previous, error: `GitLab MR approvals read failed for !${row.iid}: ${cause instanceof Error ? cause.message : String(cause)}` };
+  }
 };
 
 interface Entry {

@@ -1,17 +1,26 @@
 /** PAN-6908: facts are read when the row says something changed, within a request budget. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { PrFacts } from '../../cloister/pr-facts.js';
+import type { GitLabMrApprovals, GitLabMrView, PrFacts } from '../../cloister/pr-facts.js';
 import { currentGitHubCaller, withGitHubCaller } from '../../github-quota/caller-context.js';
 import { GitLabRateLimitedError, isWaitingForGitLab, waitForGitLab } from '../../gitlab-quota/gate.js';
 import {
   _resetGitLabMrFactsCacheForTests,
+  defaultGitLabMrFactsReader,
   FACTS_REQUESTS_PER_MINUTE,
   type GitLabMrFactsReader,
   readCachedGitLabMrFacts,
   SLOW_REQUESTS_PER_MINUTE,
 } from '../gitlab-mr-facts-cache.js';
 import { _resetGitLabMrRowsForTests, type GlabMrRow, listOpenRepoMergeRequests } from '../gitlab-mr-rows.js';
+
+const viewGitLabMr = vi.hoisted(() => vi.fn<(path: string, iid: number) => Promise<GitLabMrView>>());
+const readGitLabMrApprovals = vi.hoisted(() => vi.fn<(path: string, iid: number) => Promise<GitLabMrApprovals>>());
+vi.mock('../../cloister/gitlab-mr-readers.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../cloister/gitlab-mr-readers.js')>()),
+  viewGitLabMr,
+  readGitLabMrApprovals,
+}));
 
 const REPO = '/facts/api';
 const CONFLICT = { detailed_merge_status: 'conflict' };
@@ -34,7 +43,7 @@ function factsOf(mr: GlabMrRow, overrides: Partial<PrFacts> = {}): PrFacts {
 
 /** What the fake GitLab says beyond the row, or the failure it gives. */
 let answer: () => Partial<PrFacts>;
-const read = vi.fn<GitLabMrFactsReader>(async (_issueId, mr) => factsOf(mr, answer()));
+const read = vi.fn<GitLabMrFactsReader>();
 const ask = (mr: GlabMrRow) => readCachedGitLabMrFacts(REPO, `MIN-${mr.iid}`, mr, read);
 
 beforeEach(() => {
@@ -42,7 +51,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date('2026-12-19T12:00:00Z'));
   _resetGitLabMrFactsCacheForTests();
   _resetGitLabMrRowsForTests();
-  read.mockClear();
+  read.mockReset().mockImplementation(async (_issueId, mr) => factsOf(mr, answer()));
   answer = () => ({});
 });
 afterEach(() => {
@@ -148,7 +157,6 @@ describe('the request budget', () => {
     expect(Math.max(...slow.map((one) => requests(one.at, slow)))).toBeLessThanOrEqual(SLOW_REQUESTS_PER_MINUTE);
     expect(started.filter((one) => !one.slow && one.at < begin + 120_000)).toHaveLength(15);
     expect(started).toHaveLength(23);
-    read.mockImplementation(async (_issueId, mr) => factsOf(mr, answer()));
   });
 
   it("reads as a background call that never waits, also inside a merge's scope", async () => {
@@ -191,5 +199,66 @@ describe('a failed read', () => {
     const facts = await ask(changed);
     expect(facts.error).toBeUndefined();
     expect(facts.approved).toBe(true);
+  });
+});
+
+describe('the default reader', () => {
+  const detail = (status: string): GitLabMrView => ({
+    iid: 1, state: 'opened', sha: 'sha-1', detailed_merge_status: 'mergeable', head_pipeline: { status },
+  });
+  const approvedBy = (...names: string[]): GitLabMrApprovals => ({ approved_by: names.map((username) => ({ user: { username } })) });
+  beforeEach(() => {
+    viewGitLabMr.mockReset().mockResolvedValue(detail('success'));
+    readGitLabMrApprovals.mockReset().mockResolvedValue(approvedBy('eltmon'));
+  });
+
+  it('a full read sends a detail and an approvals request', async () => {
+    expect(await defaultGitLabMrFactsReader('MIN-1', row(1))).toMatchObject({ checks: 'green', approved: true });
+    expect(viewGitLabMr).toHaveBeenCalledTimes(1);
+    expect(readGitLabMrApprovals).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([true, false])('a view read sends one detail request and keeps the approval (%s)', async (approved) => {
+    const previous = factsOf(row(1), { checks: 'pending', approved });
+    expect(await defaultGitLabMrFactsReader('MIN-1', row(1), { parts: 'view', previous })).toMatchObject({ checks: 'green', approved });
+    expect(viewGitLabMr).toHaveBeenCalledTimes(1);
+    expect(readGitLabMrApprovals).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['given', approvedBy('eltmon'), true, 'APPROVED'],
+    ['revoked', approvedBy(), false, 'REVIEW_REQUIRED'],
+  ])('an approvals read sends one approvals request and sees an approval that was %s', async (_name, approvals, approved, reviewDecision) => {
+    readGitLabMrApprovals.mockResolvedValue(approvals);
+    const previous = factsOf(row(1), { checks: 'red', approved: !approved, reviewDecision: null });
+
+    const facts = await defaultGitLabMrFactsReader('MIN-1', row(1), { parts: 'approvals', previous });
+
+    expect(facts).toEqual({ ...previous, approved, reviewDecision });
+    expect(readGitLabMrApprovals).toHaveBeenCalledExactlyOnceWith('me/api', 1, 'gitlab.com');
+    expect(viewGitLabMr).not.toHaveBeenCalled();
+  });
+
+  it('a failed approvals read names the MR, and the cache keeps the facts it had', async () => {
+    const mr = row(1, { updated_at: new Date(Date.now() - 10_000).toISOString() });
+    const reads: Array<Promise<PrFacts>> = [];
+    const recorded: GitLabMrFactsReader = (...args) => {
+      const reading = defaultGitLabMrFactsReader(...args);
+      reads.push(reading);
+      return reading;
+    };
+    const askDefault = () => readCachedGitLabMrFacts(REPO, 'MIN-1', mr, recorded);
+    expect((await askDefault()).approved).toBe(true);
+
+    readGitLabMrApprovals.mockRejectedValue(new Error('GitLab API 502'));
+    await vi.advanceTimersByTimeAsync(90_000);
+    await askDefault();
+    expect(reads).toHaveLength(2);
+
+    expect((await reads[1]!).error).toBe('GitLab MR approvals read failed for !1: GitLab API 502');
+    const kept = await askDefault();
+    expect(kept.error).toBeUndefined();
+    expect(kept.approved).toBe(true);
+    expect(viewGitLabMr).toHaveBeenCalledTimes(1);
   });
 });
