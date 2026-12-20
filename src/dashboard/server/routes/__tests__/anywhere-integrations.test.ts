@@ -15,6 +15,7 @@ import type { DirectoryToMachineFrame, IntegrationInstallView, MachineToDirector
 
 import { sealTo } from '../../../../../services/connect/src/seal.ts';
 import type { MachineKeyPair } from '../../../../lib/anywhere/machine-key.js';
+import { eventually } from '../../../../../tests/helpers/eventually.js';
 
 const THIS_ENV = '11111111-1111-4111-8111-111111111111';
 const OTHER_ENV = '22222222-2222-4222-8222-222222222222';
@@ -172,10 +173,16 @@ async function call(method: string, path: string, options: { body?: unknown; tok
   return { status: raw.status, headers: raw.headers, json: text ? JSON.parse(text) : null };
 }
 
-/** Yields event-loop turns until `predicate` holds; the route reads files before it sends a frame. */
+/**
+ * Waits until `predicate` holds; the route reads files before it sends a frame. PAN-6935: was a
+ * fixed 200-turn setImmediate loop, which a loaded CI runner could outlast with no real bug
+ * present (the same failure mode PAN-6580 and PAN-6934 fixed elsewhere) — eventually() has no
+ * wall-clock budget of its own, so only this test's own timeout bounds the wait.
+ */
 async function until(predicate: () => boolean): Promise<void> {
-  for (let turn = 0; turn < 200 && !predicate(); turn += 1) await new Promise((resolve) => setImmediate(resolve));
-  if (!predicate()) throw new Error('condition never held');
+  await eventually(() => {
+    if (!predicate()) throw new Error('condition never held');
+  });
 }
 
 let savedEnv: Record<string, string | undefined>;
