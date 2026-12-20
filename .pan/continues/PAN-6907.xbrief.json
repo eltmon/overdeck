@@ -1,0 +1,189 @@
+{
+  "version": "1",
+  "issueId": "PAN-6907",
+  "created": "2026-12-20T03:30:15.098Z",
+  "updated": "2026-12-20T04:18:52.764Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "stdio-drain": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6907",
+      "claimedAt": "2026-12-20T03:30:15.098Z",
+      "doneAt": "2026-12-20T03:38:17.299Z"
+    },
+    "stdio-drain.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:38:17.299Z"
+    },
+    "stdio-drain.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:38:17.299Z"
+    },
+    "stdio-drain.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:38:17.299Z"
+    },
+    "stdio-drain.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:38:17.299Z"
+    },
+    "exit-door-drain": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6907",
+      "claimedAt": "2026-12-20T03:38:24.262Z",
+      "doneAt": "2026-12-20T03:41:07.048Z"
+    },
+    "exit-door-drain.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:41:07.048Z"
+    },
+    "exit-door-drain.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:41:07.048Z"
+    },
+    "entry-guard": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6907",
+      "claimedAt": "2026-12-20T03:41:12.478Z",
+      "doneAt": "2026-12-20T03:44:31.692Z"
+    },
+    "entry-guard.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:44:31.692Z"
+    },
+    "entry-guard.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:44:31.692Z"
+    },
+    "run-cli-exits": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6907",
+      "claimedAt": "2026-12-20T03:44:40.167Z",
+      "doneAt": "2026-12-20T03:49:08.255Z"
+    },
+    "run-cli-exits.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:49:08.255Z"
+    },
+    "run-cli-exits.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:49:08.255Z"
+    },
+    "run-cli-exits.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:49:08.255Z"
+    },
+    "run-cli-exits.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:49:08.255Z"
+    },
+    "forwarded-verb-exit": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6907",
+      "claimedAt": "2026-12-20T03:49:14.841Z",
+      "doneAt": "2026-12-20T03:51:18.538Z"
+    },
+    "forwarded-verb-exit.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:51:18.538Z"
+    },
+    "forwarded-verb-exit.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:51:18.538Z"
+    },
+    "forwarded-verb-exit.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:51:18.538Z"
+    },
+    "skills-exit-door": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6907",
+      "claimedAt": "2026-12-20T03:51:21.818Z",
+      "doneAt": "2026-12-20T03:59:33.347Z"
+    },
+    "skills-exit-door.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:59:33.347Z"
+    },
+    "skills-exit-door.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:59:33.347Z"
+    },
+    "command-exit-door": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6907",
+      "claimedAt": "2026-12-20T03:59:40.317Z",
+      "doneAt": "2026-12-20T04:04:15.559Z"
+    },
+    "command-exit-door.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:04:15.559Z"
+    },
+    "command-exit-door.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:04:15.559Z"
+    },
+    "exit-lint-rule": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6907",
+      "claimedAt": "2026-12-20T04:04:21.966Z",
+      "doneAt": "2026-12-20T04:07:54.676Z"
+    },
+    "exit-lint-rule.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:07:54.676Z"
+    },
+    "exit-lint-rule.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:07:54.676Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6907",
+      "claimedAt": "2026-12-20T04:08:01.712Z",
+      "doneAt": "2026-12-20T04:10:42.134Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:10:42.134Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:10:42.134Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:10:42.134Z"
+    },
+    "built-cli-pipe-test": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6907",
+      "claimedAt": "2026-12-20T04:10:46.933Z",
+      "doneAt": "2026-12-20T04:18:52.764Z"
+    },
+    "built-cli-pipe-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:18:52.764Z"
+    },
+    "built-cli-pipe-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:18:52.764Z"
+    },
+    "built-cli-pipe-test.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:18:52.764Z"
+    },
+    "built-cli-pipe-test.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:18:52.764Z"
+    },
+    "built-cli-pipe-test.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:18:52.764Z"
+    }
+  }
+}

@@ -151,4 +151,39 @@ describe('maybeForwardIsolatedVerbEarly (PAN-6443)', () => {
     expect(maybeForwardIsolatedVerb).toHaveBeenCalledTimes(1);
     expect(exit).not.toHaveBeenCalled();
   });
+
+  it('PAN-6907: waits for an asynchronous exit', async () => {
+    const maybeForwardIsolatedVerb = vi.fn(async () => 7);
+    let release: (() => void) | undefined;
+    const exit = vi.fn(
+      (_code: number) =>
+        new Promise<never>((_resolve, reject) => {
+          release = () => reject(new ExitCalled(_code));
+        }),
+    );
+
+    let settled = false;
+    const pending = maybeForwardIsolatedVerbEarly(
+      ['node', 'pan', 'done', 'PAN-1'],
+      { OVERDECK_AGENT_TOKEN_FILE: '/token' },
+      async () => ({ maybeForwardIsolatedVerb }),
+      exit,
+    ).then(
+      () => {
+        settled = true;
+      },
+      () => {
+        settled = true;
+      },
+    );
+
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    expect(exit).toHaveBeenCalledWith(7);
+
+    release?.();
+    await pending;
+    expect(settled).toBe(true);
+  });
 });

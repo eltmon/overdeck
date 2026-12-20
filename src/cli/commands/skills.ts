@@ -17,8 +17,8 @@
  *   pan skills deft status|enable|disable …   (PAN-3943; ./skills-deft.ts)
  *
  * `src/cli/index.ts` imports this module at startup to register the verbs, so
- * it imports only Commander types and chalk statically. The
- * override logic loads inside each handler.
+ * it imports only Commander types, chalk, and the lightweight exit door
+ * (`../exit.js`, PAN-6907) statically. The override logic loads inside each handler.
  */
 import chalk from 'chalk';
 import type { Command } from 'commander';
@@ -26,6 +26,7 @@ import type { DeftLaunchResult } from '../../lib/skill-overrides/launch.js';
 import type { SkillsAddOptions } from './skills-add.js';
 import { registerSkillsDeftCommands } from './skills-deft.js';
 import { registerSkillsSageoxCommands } from './skills-sageox.js';
+import { exitCli } from '../exit.js';
 
 interface ListOptions { project?: string; issue?: string; json?: boolean }
 interface SetOptions { project?: string; issue?: string; pack?: string; group?: string }
@@ -61,7 +62,7 @@ async function failOnOverrideError(error: unknown): Promise<never> {
   const { SkillOverrideError } = await import('../../lib/skill-overrides/store.js');
   if (error instanceof SkillOverrideError) {
     console.error(chalk.red(error.message));
-    process.exit(1);
+    return exitCli(1);
   }
   throw error;
 }
@@ -115,7 +116,7 @@ async function groupMembers(group: string): Promise<readonly string[]> {
   } catch (error) {
     if (!(error instanceof PackGroupError)) throw error;
     console.error(chalk.red(error.message));
-    process.exit(1);
+    return exitCli(1);
   }
 }
 
@@ -127,7 +128,7 @@ async function registeredGroupMembers(group: string): Promise<readonly string[]>
   const missing = members.filter(id => !registered.has(id));
   if (missing.length > 0) {
     for (const id of missing) console.error(chalk.red(`pack ${id} is not added; run pan skills pack add --group ${group}`));
-    process.exit(1);
+    return exitCli(1);
   }
   return members;
 }
@@ -135,21 +136,21 @@ async function registeredGroupMembers(group: string): Promise<readonly string[]>
 export async function skillsSetCommand(args: string[], options: SetOptions): Promise<void> {
   if (options.pack && options.group) {
     console.error(chalk.red('use either --pack or --group, not both'));
-    process.exit(1);
+    return exitCli(1);
   }
   // PD-9: with --pack or --group exactly one positional (the state); without them, skill and state.
   if (args.length !== (options.pack || options.group ? 1 : 2)) {
     console.error(chalk.red(SET_USAGE));
-    process.exit(1);
+    return exitCli(1);
   }
   const state = args[args.length - 1] as string;
   if (!Object.prototype.hasOwnProperty.call(STATES, state)) {
     console.error(chalk.red('state must be on, off, or inherit'));
-    process.exit(1);
+    return exitCli(1);
   }
   if (options.project && options.issue) {
     console.error(chalk.red('use either --project or --issue, not both'));
-    process.exit(1);
+    return exitCli(1);
   }
   const targets: Array<{ pack: string } | { skill: string }> = options.group
     ? (await registeredGroupMembers(options.group)).map(pack => ({ pack }))
@@ -195,11 +196,11 @@ async function setOne(target: { pack: string } | { skill: string }, state: strin
 export async function skillsLaunchSettingsCommand(options: LaunchSettingsOptions): Promise<void> {
   if (options.harness !== 'claude-code' && options.harness !== 'codex') {
     console.error(`unsupported harness: ${options.harness}`);
-    process.exit(2);
+    return exitCli(2);
   }
   if (options.harness === 'codex' && !options.codexHome) {
     console.error('--codex-home is required for --harness codex');
-    process.exit(1);
+    return exitCli(1);
   }
   const [
     launch,
@@ -346,7 +347,7 @@ async function failOnPackError(error: unknown): Promise<never> {
   const { PackSourceError } = await import('../../lib/skill-packs/sources.js');
   if (error instanceof PackSourceError) {
     console.error(chalk.red(error.message));
-    process.exit(1);
+    return exitCli(1);
   }
   throw error;
 }
@@ -434,11 +435,11 @@ async function packConfirm(
 export async function skillsPackAddCommand(id: string | undefined, url: string | undefined, options: PackAddOptions): Promise<void> {
   if (!id === !options.group) {
     console.error(chalk.red('provide a pack id or --group <name>'));
-    process.exit(1);
+    return exitCli(1);
   }
   if (options.group && (options.ref !== undefined || options.adapter !== undefined || options.browser)) {
     console.error(chalk.red('--group takes no url, --ref, --adapter or --browser; each pack uses its known defaults'));
-    process.exit(1);
+    return exitCli(1);
   }
   if (
     options.adapter !== undefined &&
@@ -448,7 +449,7 @@ export async function skillsPackAddCommand(id: string | undefined, url: string |
     options.adapter !== 'gstack-runtime'
   ) {
     console.error(chalk.red('--adapter must be plain, claude-plugin, deft-readonly, or gstack-runtime'));
-    process.exit(1);
+    return exitCli(1);
   }
   // The check above narrowed options.adapter to a PackAdapterId.
   const validated: AddOneOptions = { ...options, adapter: options.adapter };
@@ -462,11 +463,11 @@ export async function skillsPackAddCommand(id: string | undefined, url: string |
     // A pack add that cannot start (no default url or ref): print it and exit 1.
     if (error instanceof KnownPackError) {
       console.error(chalk.red(error.message));
-      process.exit(1);
+      return exitCli(1);
     }
     return failOnPackError(error);
   }
-  if (outcome === 'declined') process.exit(1);
+  if (outcome === 'declined') return exitCli(1);
   // PAN-4730 D10: the browser runtime is a second, separate consent with its own preview.
   if (options.browser) await skillsPackBrowserCommand(packId, 'on', { yes: options.yes });
 }
@@ -488,7 +489,7 @@ async function addGroupPacks(group: string, options: AddOneOptions): Promise<voi
       console.error(chalk.red(`${member}: ${error instanceof Error ? error.message : String(error)}`));
     }
   }
-  if (failed) process.exit(1);
+  if (failed) return exitCli(1);
 }
 
 /** Add one pack; 'declined' when its preview is not trusted. Throws PackSourceError (code 'exists' when registered) and KnownPackError (no default url or ref). */
@@ -523,7 +524,7 @@ export async function skillsPackBrowserCommand(id: string, state: string | undef
   const value = state ?? 'on';
   if (value !== 'on' && value !== 'off') {
     console.error(chalk.red('state must be on or off'));
-    process.exit(1);
+    return exitCli(1);
   }
   const { enablePackBrowser, disablePackBrowser } = await import('../../lib/skill-packs/sources.js');
   if (value === 'off') {
@@ -548,7 +549,7 @@ export async function skillsPackBrowserCommand(id: string, state: string | undef
     console.log(`Browser runtime for ${id} is already on.`);
     return;
   }
-  if (!result.written) process.exit(1);
+  if (!result.written) return exitCli(1);
   console.log(`Browser runtime for ${id} is on. Browser skills mount at the next launch.`);
 }
 
@@ -569,7 +570,7 @@ export async function skillsPackUpdateCommand(id: string, options: PackUpdateOpt
     console.log(`${id} is up to date at ${result.preview.ref} (${short(result.preview.commit)}).`);
     return;
   }
-  if (!result.written) process.exit(1);
+  if (!result.written) return exitCli(1);
   console.log(`Trusted ${id} @ ${short(result.preview.commit)}.`);
 }
 
@@ -656,7 +657,7 @@ export async function skillsPackRemoveCommand(id: string): Promise<void> {
   const swept = await removePackFromMounts(id);
   if (!result.removed) {
     console.error(chalk.red(`pack ${id} is not registered`));
-    process.exit(1);
+    return exitCli(1);
   }
   console.log(
     `Removed pack ${id}, its cache, ${swept.removedMounts.length} mount(s) and ${swept.removedCodexCaches.length} Codex cache(s).`,
@@ -679,7 +680,7 @@ export async function skillsPackRemoveCommand(id: string): Promise<void> {
   if (swept.failures.length > 0) {
     for (const failure of swept.failures) console.error(chalk.red(`Not removed: ${failure}`));
     console.error(chalk.red(`Run pan skills pack remove ${id} again to retry.`));
-    process.exit(1);
+    return exitCli(1);
   }
 }
 
@@ -697,14 +698,14 @@ export async function skillsPackSyncCommand(id: string | undefined): Promise<voi
       failed = true;
     }
   }
-  if (failed) process.exit(1);
+  if (failed) return exitCli(1);
 }
 
 export async function skillsPackGcCommand(options: PackGcOptions): Promise<void> {
   const days = options.maxAgeDays === undefined ? 7 : Number(options.maxAgeDays);
   if (!Number.isFinite(days) || days < 0) {
     console.error(chalk.red('--max-age-days must be a number of days, 0 or more'));
-    process.exit(1);
+    return exitCli(1);
   }
   const [{ gcMounts, renderRootsUsedBy }, { gcPackRenders }, { readPackRegistry, packsHome }] = await Promise.all([
     import('../../lib/skill-packs/mount.js'),
@@ -717,7 +718,7 @@ export async function skillsPackGcCommand(options: PackGcOptions): Promise<void>
   if (!registry.readable) {
     console.error(chalk.red('Nothing removed: the global config.yaml could not be read or parsed, so registered packs are unknown.'));
     console.error(chalk.red('Fix config.yaml, then run pan skills pack gc again.'));
-    process.exit(1);
+    return exitCli(1);
   }
   const maxAgeMs = days * 24 * 60 * 60 * 1000;
   const { removedMounts, removedLinks, referencedMounts } = await gcMounts({ maxAgeMs });
@@ -749,7 +750,7 @@ export async function skillsPackSageoxStatusCommand(options: SageoxStatusOptions
   const uploads = await listSageoxUploads();
   if (options.project && !uploads.some(row => row.projectKey === options.project)) {
     console.error(chalk.red(`unknown project: ${options.project}`));
-    process.exit(1);
+    return exitCli(1);
   }
   const selected = options.project ? uploads.filter(row => row.projectKey === options.project) : uploads;
   const registered = (await getPack('sageox')) !== null;
@@ -773,7 +774,7 @@ export async function skillsPackSageoxStatusCommand(options: SageoxStatusOptions
 export async function skillsPackSageoxUploadCommand(state: string, options: SageoxUploadOptions): Promise<void> {
   if (state !== 'on' && state !== 'off') {
     console.error(chalk.red('state must be on or off'));
-    process.exit(1);
+    return exitCli(1);
   }
   const { setSageoxUpload, SageoxConfigError } = await import('../../lib/sageox/config.js');
   let result;
@@ -782,7 +783,7 @@ export async function skillsPackSageoxUploadCommand(state: string, options: Sage
   } catch (error) {
     if (error instanceof SageoxConfigError) {
       console.error(chalk.red(error.message));
-      process.exit(1);
+      return exitCli(1);
     }
     throw error;
   }

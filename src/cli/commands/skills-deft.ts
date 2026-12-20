@@ -12,11 +12,12 @@
  * here writes a project file or runs a Deft CLI.
  *
  * Registered from `./skills.ts`; like it, this module imports only Commander
- * types and chalk statically.
+ * types, chalk, and the lightweight exit door (`../exit.js`, PAN-6907) statically.
  */
 import chalk from 'chalk';
 import type { Command } from 'commander';
 import { registerSkillsDeftPipelineCommands } from './skills-deft-pipeline.js';
+import { exitCli } from '../exit.js';
 
 interface StatusOptions { project?: string; json?: boolean }
 interface EnableOptions { project: string; yes?: boolean }
@@ -29,7 +30,7 @@ async function projectPath(key: string): Promise<string> {
   const project = (await listProjectsAsync()).find(entry => entry.key === key);
   if (!project) {
     console.error(chalk.red(`unknown project: ${key}`));
-    process.exit(1);
+    return exitCli(1);
   }
   return project.config.path;
 }
@@ -126,11 +127,11 @@ export async function skillsDeftEnableCommand(options: EnableOptions): Promise<v
   const { detection, report } = await deftReport(root);
   if (!detection.isDirectiveProject) {
     console.error(chalk.red(`${options.project} is not a Directive project; Overdeck never runs directive init`));
-    process.exit(1);
+    return exitCli(1);
   }
   console.log(report.text.trimEnd());
   console.log('');
-  if (!(await confirmPlan(options.yes, report.digest))) process.exit(1);
+  if (!(await confirmPlan(options.yes, report.digest))) return exitCli(1);
   const { enableDeftManaged } = await import('../../lib/deft/project-mode.js');
   await enableDeftManaged(options.project, report.digest);
   console.log(`Managed mode on for ${options.project} (plan ${report.digest.slice(0, 12)}); applies at next launch.`);

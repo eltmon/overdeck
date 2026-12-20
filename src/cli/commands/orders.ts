@@ -36,6 +36,7 @@ import {
 } from './orders-shared.js';
 import type { FlywheelRunResult } from './flywheel.js';
 import { registerOrdersEditCommands } from './orders-edit.js';
+import { exitCli } from '../exit.js';
 
 export type { OrdersCommandDeps, ServerOrdersListing } from './orders-shared.js';
 export { commandAction, commitOrders, formatBook, panDirFor, requireBook, resolveOrdersProject } from './orders-shared.js';
@@ -385,7 +386,7 @@ export function createOrdersCommand(): Command {
       console.log(options.json ? JSON.stringify(books, null, 2) : formatBookList(books, phases));
       // Starting the issue service schedules background refresh work that would keep this
       // one-shot read alive for seconds after the list is printed.
-      process.exit(0);
+      await exitCli(0);
     }));
 
   orders

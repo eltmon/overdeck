@@ -14,8 +14,13 @@
  *   and reports them, with `cli_command_run`, after the command.
  * - A failure to load or run the exit finisher is ignored, so it never changes
  *   the exit code (PAN-6849).
+ * - PAN-6907: `runCli` drains queued stdout/stderr before it exits on a Commander
+ *   exit (help, usage errors) or rethrows a command error, so a slow pipe reader
+ *   still gets everything the command wrote.
  */
 import { registerCliExitFinalizer } from './exit.js';
+import { drainStdio } from './stdio.js';
+import { isCommanderExit } from './commander-exit.js';
 import {
   markCliExitingForProcess,
   setAnalyticsClientTypeForProcess,
@@ -49,6 +54,8 @@ export interface RunCliDeps {
   readonly pinPermissionMode?: () => Promise<void>;
   readonly loadTelemetry?: () => Promise<CliTelemetryModule>;
   readonly flushLedger?: () => Promise<void>;
+  readonly exit?: (code: number) => never;
+  readonly drain?: () => Promise<void>;
 }
 
 /** PAN-5151: decide the Claude permission default once per home before any verb can launch Claude Code. */
@@ -74,7 +81,7 @@ function once<A extends unknown[]>(run: (...args: A) => Promise<void>): (...args
   };
 }
 
-export async function runCli(deps: RunCliDeps): Promise<void> {
+async function runCommand(deps: RunCliDeps): Promise<void> {
   const argv = deps.argv ?? process.argv;
   const now = deps.now ?? Date.now;
   const pinPermissionMode = deps.pinPermissionMode ?? pinPermissionModeOnce;
@@ -119,7 +126,22 @@ export async function runCli(deps: RunCliDeps): Promise<void> {
     await deps.parse();
     await finish(Number(process.exitCode ?? 0) === 0);
   } catch (error) {
-    await finish(false);
+    // Help and usage errors send no telemetry (PAN-6907); runCli handles them below.
+    if (!isCommanderExit(error)) await finish(false);
+    throw error;
+  }
+}
+
+export async function runCli(deps: RunCliDeps): Promise<void> {
+  const exit = deps.exit ?? ((code: number) => process.exit(code));
+  const drain = deps.drain ?? (() => drainStdio());
+  try {
+    await runCommand(deps);
+  } catch (error) {
+    // Node ends the process at once for a thrown error too (PAN-6907).
+    await drain();
+    // Help and usage errors send no telemetry, so they do not use exitCli.
+    if (isCommanderExit(error)) exit(error.exitCode);
     throw error;
   }
 }
