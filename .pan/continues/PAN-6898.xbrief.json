@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6898",
   "created": "2026-12-20T02:39:29.885Z",
-  "updated": "2026-12-20T02:39:29.885Z",
+  "updated": "2026-12-20T02:45:57.419Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,18 @@
   "sessionHistory": [],
   "items": {
     "bookkeeping-rule": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6898",
-      "claimedAt": "2026-12-20T02:39:29.885Z"
+      "claimedAt": "2026-12-20T02:39:29.885Z",
+      "doneAt": "2026-12-20T02:45:57.418Z"
+    },
+    "bookkeeping-rule.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:45:57.418Z"
+    },
+    "bookkeeping-rule.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:45:57.418Z"
     }
   }
 }
