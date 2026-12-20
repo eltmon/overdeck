@@ -1,9 +1,11 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
+import { gitHubAppMissingCount, gitHubAppRowId } from '@overdeck/contracts';
 import {
   checkGitHubApp,
   fetchAppInstallations,
   findHomeInstallationId,
+  gitHubAppRequirements,
   pickHomeInstallation,
   type AppInstallation,
 } from '../../../src/lib/github-app-check.js';
@@ -43,19 +45,65 @@ function github(registration: unknown, installations: unknown[], status = 200) {
 const run = (fetchImpl: typeof fetch) => checkGitHubApp({ fetchImpl, readKey: async () => KEY, now: () => 0 });
 
 describe('checkGitHubApp', () => {
-  it('reports nothing for a complete App, also with stronger and extra permissions', async () => {
+  it('reports nothing required for a complete App, also with stronger and extra permissions, but names every optional gap only at the registration', async () => {
     const more = complete();
     more.permissions.metadata = 'write';
     more.permissions.contents = 'admin';
     more.permissions.packages = 'write';
-    expect(await run(github(app(more), [installation(1, 'octo', more)]))).toEqual({
+    const check = await run(github(app(more), [installation(1, 'octo', more)]));
+    expect(check).toMatchObject({
       checkedAt: '1970-01-01T00:00:00.000Z',
       slug: 'overdeck-octo',
       permissionsUrl: 'https://github.com/settings/apps/overdeck-octo/permissions',
       missing: [],
-      installations: [{ id: '1', account: 'octo', missing: [], reviewUrl: 'https://github.com/settings/installations/1' }],
       error: null,
     });
+    const optionalRowIds = gitHubAppRequirements().filter(({ tier }) => tier === 'optional').map((row) => gitHubAppRowId(row));
+    expect(check.optionalMissing?.map((row) => gitHubAppRowId(row))).toEqual(optionalRowIds);
+    expect(check.installations).toEqual([
+      { id: '1', account: 'octo', missing: [], optionalMissing: [], reviewUrl: 'https://github.com/settings/installations/1' },
+    ]);
+  });
+
+  it("optional-missing.ac1: names the operator's App's eight optional gaps and no required one", async () => {
+    const grants = {
+      permissions: { checks: 'read', statuses: 'write', contents: 'write', issues: 'read', metadata: 'read', pull_requests: 'write' },
+      events: [
+        'pull_request', 'pull_request_review', 'pull_request_review_thread', 'check_run', 'check_suite', 'status',
+        'workflow_run', 'push', 'issues',
+      ],
+    };
+    const check = await run(github(app(grants), [installation(1, 'octo', grants)]));
+    expect(check.missing).toEqual([]);
+    expect(gitHubAppMissingCount(check)).toBe(0);
+    expect(check.optionalMissing?.map((row) => gitHubAppRowId(row))).toEqual([
+      'checks:write', 'issues:write', 'actions:read', 'workflows:write', 'deployments:read',
+      'pull_request_review_comment', 'issue_comment', 'deployment_status',
+    ]);
+  });
+
+  it('optional-missing.ac2: a missing checks permission names one required row and one optional row', async () => {
+    const noChecks = complete();
+    delete noChecks.permissions.checks;
+    const check = await run(github(app(noChecks), []));
+    expect(check.missing).toContainEqual(expect.objectContaining({ kind: 'permission', name: 'checks', access: 'read' }));
+    expect(check.optionalMissing).toContainEqual(expect.objectContaining({ kind: 'permission', name: 'checks', access: 'write' }));
+  });
+
+  it("optional-missing.ac3: an installation lacking an optional row the registration has gets it in its own optionalMissing", async () => {
+    const registrationGrants = complete();
+    registrationGrants.permissions.issues = 'write';
+    const installationGrants = complete();
+    const check = await run(github(app(registrationGrants), [installation(1, 'octo', installationGrants)]));
+    expect(check.installations[0]!.missing).toEqual([]);
+    expect(check.installations[0]!.optionalMissing).toMatchObject([{ kind: 'permission', name: 'issues', access: 'write' }]);
+    expect(gitHubAppMissingCount(check)).toBe(0);
+  });
+
+  it('optional-missing.ac4: names the optional permission an event brings, only for workflow_run', () => {
+    const byName = new Map(gitHubAppRequirements().map((row) => [row.name, row]));
+    expect(byName.get('workflow_run')?.alsoAsks).toBe('Actions (read-only)');
+    expect(byName.get('issue_comment')?.alsoAsks).toBeUndefined();
   });
 
   it('names a missing permission and event with reasons, and not again under the installation', async () => {

@@ -3,8 +3,9 @@
  *
  * Two levels can fall short. The App's registration can lack a row, which its owner fixes on the
  * App's permissions page. An installation can lack a row the registration already has, until that
- * account's owner accepts it on the installation's page (D-12). Only required rows count, and
- * extra permissions are never reported.
+ * account's owner accepts it on the installation's page (D-12). Only a missing required row is
+ * counted and raises the Needs you item; a missing optional row is reported separately, in
+ * `optionalMissing`, for information only (PAN-6917 D-2, D-3).
  *
  * GitHub is read with the App's own JWT. A failed read becomes one fixed sentence with the status,
  * never GitHub's text.
@@ -13,7 +14,7 @@
 import type { GitHubAppCheck, GitHubAppMissing, GitHubAppRequirement } from '@overdeck/contracts';
 import { generateAppJwt, withGitHubTimeout } from './github-app-auth.js';
 import { readAppKey } from './github-app-credential-store.js';
-import { accessSatisfies, GITHUB_APP_EVENTS, GITHUB_APP_PERMISSIONS } from './github-app-requirements.js';
+import { accessSatisfies, extraPermissionOf, GITHUB_APP_EVENTS, GITHUB_APP_PERMISSIONS } from './github-app-requirements.js';
 import { appAuthFetch } from './github-quota/rest-meter.js';
 
 const PAGE_SIZE = 100;
@@ -133,11 +134,22 @@ export async function findHomeInstallationId(deps: AppCheckDeps = {}): Promise<s
   return pickHomeInstallation(installations, owner.login)?.id ?? null;
 }
 
+/** `Actions (read-only)`, or `Actions (write)`: the text the optional permission an event brings along shows as. */
+function alsoAsksText(permission: { label: string; access: string }): string {
+  return `${permission.label} (${permission.access === 'read' ? 'read-only' : permission.access})`;
+}
+
 /** Every row of the list, as the view shows it. */
 export function gitHubAppRequirements(): GitHubAppRequirement[] {
   return [
     ...GITHUB_APP_PERMISSIONS.map(({ name, label, access, tier, reason }) => ({ kind: 'permission' as const, name, label, access, tier, reason })),
-    ...GITHUB_APP_EVENTS.map(({ name, label, tier, reason }) => ({ kind: 'event' as const, name, label, access: null, tier, reason })),
+    ...GITHUB_APP_EVENTS.map((event) => {
+      const extra = extraPermissionOf(event);
+      return {
+        kind: 'event' as const, name: event.name, label: event.label, access: null, tier: event.tier, reason: event.reason,
+        ...(extra ? { alsoAsks: alsoAsksText(extra) } : {}),
+      };
+    }),
   ];
 }
 
@@ -169,18 +181,22 @@ export async function checkGitHubApp(deps: AppCheckDeps = {}): Promise<GitHubApp
     if (key === null) throw new GitHubAppReadError('No GitHub App is set up on this machine.');
     registration = await fetchAppRegistration(key, deps);
     const installations = await fetchAppInstallations(key, deps);
-    const required = gitHubAppRequirements().filter(({ tier }) => tier === 'required');
     const granted = registration;
-    const registered = required.filter((row) => satisfies(granted, row));
+    const rows = gitHubAppRequirements();
+    const required = rows.filter(({ tier }) => tier === 'required');
+    const optional = rows.filter(({ tier }) => tier === 'optional');
+    const registered = (list: readonly GitHubAppRequirement[]) => list.filter((row) => satisfies(granted, row));
     return {
       checkedAt,
       slug: registration.slug,
       permissionsUrl: permissionsPage(registration),
       missing: missingRows(registration, required),
+      optionalMissing: missingRows(registration, optional),
       installations: installations.map((installation) => ({
         id: installation.id,
         account: installation.account,
-        missing: missingRows(installation, registered),
+        missing: missingRows(installation, registered(required)),
+        optionalMissing: missingRows(installation, registered(optional)),
         reviewUrl: installationPage(installation),
       })),
       error: null,
