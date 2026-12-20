@@ -1198,5 +1198,9 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   `src/lib/activity-logger.ts`). In a CLI process (`pan admin specialists done`, the verification
   worker) `emitActivityEntry` drops the entry silently. Code that may run there emits with
   `emitActivityEntryOncePortable` (HTTP append-once fallback) or journals for a patrol to announce.
+- **A CSS-module class beats a Tailwind colour utility on the same element** (found planning PAN-6898) —
+  both have one-class specificity and the module stylesheet comes later, so `color: inherit` in a module
+  class silently greys `text-destructive`. Vitest applies no module CSS, so `toHaveClass('text-destructive')`
+  passes with the bug; prove a colour with a computed-style check in Playwright.
 
 <!-- last-verified: 2026-11-04 -->
