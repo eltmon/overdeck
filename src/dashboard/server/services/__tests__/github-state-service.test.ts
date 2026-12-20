@@ -118,6 +118,19 @@ describe('startGitHubStateService (PAN-6698 WI-14)', () => {
     expect(beat.requests.app).toBe(rest.mock.calls.length);
   });
 
+  it('PAN-6900: an event the App starts to send leaves the heartbeat list within an hour', async () => {
+    const before = ['pull_request', 'pull_request_review', 'check_run', 'check_suite', 'status'];
+    const installationEvents = vi.fn(async () => before);
+    stop = startGitHubStateService({ isPeerDashboard: false }, { ...deps, installationEvents, readMode: async () => 'shadow' });
+    await vi.advanceTimersByTimeAsync(READER_START_DELAY_MS + 10 * 60_000);
+    installationEvents.mockResolvedValue([...before, 'workflow_run', 'push']);
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+    await pruneSoakLog();
+    const beats = readSoakLog() as SoakHeartbeat[];
+    expect(beats[0]!.missingEvents).toEqual({ 'o/r': ['workflow_run', 'push', 'issues'] });
+    expect(beats.at(-1)!.missingEvents).toEqual({ 'o/r': ['issues'] });
+  });
+
   it('serve: waits read the store, and CI goes to the ring they read', async () => {
     await started('serve');
     noteGitHubWebhook('pull_request', { action: 'opened', repository, pull_request: pullRequest });

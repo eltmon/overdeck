@@ -33,6 +33,7 @@ function feature(issueId: string, overrides: Partial<ProjectFeature> = {}): Proj
   }
 }
 
+const PROJECT = { key: 'workflow', name: 'Workflow', path: '/repo', issuePrefixes: ['WFX'] }
 const FEATURES = [feature('WFX-1'), feature('WFX-2'), feature('WFX-3', {
   sessions: [{ type: 'work', presence: 'active' }] as ProjectFeature['sessions'],
 })]
@@ -47,11 +48,15 @@ function postedBodies(): unknown[] {
     .map(([, init]) => JSON.parse(String(init?.body)))
 }
 
+const field = () => screen.getByRole('combobox', { name: 'Issue' })
+/** The issue rows, without the last row, which creates an issue. */
+const rowIds = () => screen.getAllByRole('option').slice(0, -1).map((row) => row.firstElementChild?.textContent)
+
 function render(onClose = vi.fn()) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   rtlRender(
     <QueryClientProvider client={client}>
-      <StartIssueDialog prefix="WFX" features={FEATURES} onClose={onClose} />
+      <StartIssueDialog project={PROJECT} features={FEATURES} onClose={onClose} />
     </QueryClientProvider>,
   )
   return onClose
@@ -61,10 +66,12 @@ beforeEach(() => {
   agentResponses = []
   fetchControl = installStrictFetchMock(({ method, url }) => {
     if (method === 'POST' && url === '/api/agents') return agentResponses.shift()?.()
+    if (method === 'GET' && url === '/api/projects/workflow/issue-tracker') return Response.json({ status: 'ready', tracker: 'github', issuesUrl: null })
     return undefined
   })
   useDashboardStore.setState({
     issuesRaw: [],
+    agentsById: {},
     derivedIssueStateByIssueId: {
       'WFX-1': { issueId: 'WFX-1', state: 'backlog' },
       'WFX-2': { issueId: 'WFX-2', state: 'planned' },
@@ -86,21 +93,17 @@ describe('StartIssueDialog (PAN-5294 G-D9)', () => {
   it('lists startable issues newest first and fills the input from a row', () => {
     render()
 
-    const rows = screen.getAllByRole('listitem')
-    expect(rows.map((row) => row.textContent)).toEqual([
-      expect.stringContaining('WFX-2'),
-      expect.stringContaining('WFX-1'),
-    ])
-    expect(screen.getByRole('textbox', { name: 'Issue' })).toHaveAttribute('placeholder', 'WFX-123')
-    fireEvent.click(rows[1]!)
-    expect(screen.getByRole('textbox', { name: 'Issue' })).toHaveValue('WFX-1')
+    expect(rowIds()).toEqual(['WFX-2', 'WFX-1'])
+    expect(field()).toHaveAttribute('placeholder', 'Search by title or ID, for example WFX-123')
+    fireEvent.mouseDown(screen.getByRole('option', { name: /WFX-1/ }))
+    expect(field()).toHaveValue('WFX-1')
   })
 
   it('starts a planned issue with one POST /api/agents', async () => {
     agentResponses.push(() => Response.json({ success: true }))
     const onClose = render()
 
-    fireEvent.change(screen.getByRole('textbox', { name: 'Issue' }), { target: { value: 'WFX-2' } })
+    fireEvent.change(field(), { target: { value: 'WFX-2' } })
     fireEvent.click(screen.getByRole('button', { name: 'Start WFX-2' }))
 
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
@@ -112,7 +115,7 @@ describe('StartIssueDialog (PAN-5294 G-D9)', () => {
   it('opens the plan dialog for an unplanned issue and posts nothing', () => {
     const onClose = render()
 
-    fireEvent.change(screen.getByRole('textbox', { name: 'Issue' }), { target: { value: 'wfx-1' } })
+    fireEvent.change(field(), { target: { value: 'wfx-1' } })
     fireEvent.click(screen.getByRole('button', { name: 'Plan WFX-1…' }))
 
     expect(useDeckDialogs.getState().planDialogIssue?.identifier).toBe('WFX-1')
@@ -128,7 +131,7 @@ describe('StartIssueDialog (PAN-5294 G-D9)', () => {
     agentResponses.push(() => Response.json({ success: true }))
     const onClose = render()
 
-    fireEvent.change(screen.getByRole('textbox', { name: 'Issue' }), { target: { value: 'WFX-2' } })
+    fireEvent.change(field(), { target: { value: 'WFX-2' } })
     fireEvent.click(screen.getByRole('button', { name: 'Start WFX-2' }))
 
     expect(await screen.findByText('CPU pressure is high')).toBeInTheDocument()
@@ -146,7 +149,7 @@ describe('StartIssueDialog (PAN-5294 G-D9)', () => {
     ))
     const onClose = render()
 
-    fireEvent.change(screen.getByRole('textbox', { name: 'Issue' }), { target: { value: 'WFX-2' } })
+    fireEvent.change(field(), { target: { value: 'WFX-2' } })
     fireEvent.click(screen.getByRole('button', { name: 'Start WFX-2' }))
 
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
@@ -157,10 +160,72 @@ describe('StartIssueDialog (PAN-5294 G-D9)', () => {
     agentResponses.push(() => Response.json({ error: 'boom' }, { status: 500 }))
     const onClose = render()
 
-    fireEvent.change(screen.getByRole('textbox', { name: 'Issue' }), { target: { value: 'WFX-2' } })
+    fireEvent.change(field(), { target: { value: 'WFX-2' } })
     fireEvent.click(screen.getByRole('button', { name: 'Start WFX-2' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('boom')
     expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('filters by title while typing, and Enter puts the highlighted ID in the field', () => {
+    const loaded = (identifier: string, title: string) => ({ id: identifier, identifier, title, status: 'Todo', priority: 0, labels: [], createdAt: '', updatedAt: '' })
+    useDashboardStore.setState({
+      issuesRaw: [loaded('WFX-10', 'Crash on start'), loaded('WFX-11', 'Crash on exit'), loaded('WFX-12', 'Slow list'), loaded('OTH-1', 'Crash elsewhere')],
+    } as Parameters<typeof useDashboardStore.setState>[0])
+    render()
+
+    fireEvent.change(field(), { target: { value: 'crash' } })
+    expect(rowIds()).toEqual(['WFX-11', 'WFX-10'])
+    fireEvent.keyDown(field(), { key: 'ArrowDown' })
+    fireEvent.keyDown(field(), { key: 'Enter' })
+    expect(field()).toHaveValue('WFX-10')
+    expect(screen.getByRole('button', { name: 'Plan WFX-10…' })).toBeEnabled()
+  })
+
+  it('opens an issue with a running agent at once and starts nothing', () => {
+    useDashboardStore.setState({
+      agentsById: { 'agent-wfx-2': { id: 'agent-wfx-2', issueId: 'wfx-2', status: 'running' } },
+    } as unknown as Parameters<typeof useDashboardStore.setState>[0])
+    const onClose = render()
+    try {
+      fireEvent.change(field(), { target: { value: 'WFX-2 title' } })
+      fireEvent.keyDown(field(), { key: 'Enter' })
+      expect(window.location.pathname).toBe('/issues/WFX-2')
+      expect(onClose).toHaveBeenCalledTimes(1)
+      expect(postedBodies()).toEqual([])
+    } finally {
+      window.history.replaceState(null, '', '/')
+    }
+  })
+
+  it('needs a second Enter to start a planned issue; a held key or a double click does not count', async () => {
+    agentResponses.push(() => Response.json({ success: true }))
+    const onClose = render()
+
+    fireEvent.keyDown(field(), { key: 'Enter' })
+    expect(field()).toHaveValue('WFX-2')
+    fireEvent.keyDown(field(), { key: 'Enter', repeat: true })
+    fireEvent.mouseDown(screen.getByRole('option', { name: /WFX-2/ }))
+    expect(postedBodies()).toEqual([])
+
+    fireEvent.keyDown(field(), { key: 'Enter' })
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    expect(postedBodies()).toEqual([{ issueId: 'WFX-2' }])
+  })
+
+  it('plans an ID that is not in the list', () => {
+    const onClose = render()
+    fireEvent.change(field(), { target: { value: 'wfx-99' } })
+    expect(screen.getAllByRole('option')[0]).toHaveTextContent('Not in the loaded list')
+    fireEvent.keyDown(field(), { key: 'Enter' })
+    expect(useDeckDialogs.getState().planDialogIssue?.identifier).toBe('WFX-99')
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('closes on Escape', () => {
+    const onClose = render()
+    // Not from the field: happy-dom's form.contains() misses its own inputs, which Modal checks.
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 })

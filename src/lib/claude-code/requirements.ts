@@ -11,6 +11,7 @@ import { PARENT_MODEL_REF, WORKHORSE_SLOTS, type NormalizedConfig, type Role } f
 import { DEFAULT_MODEL_REFS, derefWorkhorse } from '../config-yaml/roles.js';
 import { compareSemver } from '../herdr-setup/binary.js';
 import { isHarnessAutoUpdateEnabled, launchUpdateNote, runLaunchUpdate } from '../fleet/harness-auto-update.js';
+import { findInstallMeeting } from '../fleet/harness-installs.js';
 import { MODEL_CAPABILITIES, resolveModelId } from '../model-capabilities.js';
 import type { ModelId } from '../settings.js';
 import { claudeCodeUpgradePlan, detectClaudeInstall, readClaudeCodeVersion } from './version.js';
@@ -193,6 +194,28 @@ export class ClaudeCodeTooOldError extends Error {
   }
 }
 
+/**
+ * The Claude Code install to launch for `model` (PAN-6891 D3, D12): the first
+ * one, unless it is too old and another install is new enough. Returns the
+ * first one when none is, so `assertClaudeCodeSupportsModel` updates or refuses it.
+ */
+export async function pickClaudeCodeInstall(
+  firstPath: string,
+  model: string | undefined,
+  listInstalls: () => Promise<string[]>,
+  deps: { readonly readVersion?: (path: string) => Promise<string | null> } = {},
+): Promise<string> {
+  const required = model ? minClaudeCodeVersionFor(model) : undefined;
+  if (!required) return firstPath;
+  const readVersion = deps.readVersion ?? ((path: string) => readClaudeCodeVersion(path));
+  const { install, checked } = await findInstallMeeting(firstPath, required, listInstalls, readVersion);
+  if (!install || install.path === firstPath) return firstPath;
+  console.log(
+    `[claude-code] ${firstPath} is ${checked[0]!.version}, too old for ${model} (needs ${required}); launching ${install.path} (${install.version})`,
+  );
+  return install.path;
+}
+
 export interface AssertClaudeCodeSupportsModelDeps {
   readonly readVersion?: typeof readClaudeCodeVersion;
   readonly detectInstall?: typeof detectClaudeInstall;
@@ -252,7 +275,9 @@ export async function assertClaudeCodeSupportsModel(
       current = (await readVersion(binaryPath, { refresh: true })) ?? current;
       return compareSemver(current, required) >= 0;
     };
-    const outcome = await (deps.launchUpdate ?? runLaunchUpdate)(plan.argv, dirname(binaryPath), satisfied);
+    const outcome = await (deps.launchUpdate ?? runLaunchUpdate)(plan.argv, dirname(binaryPath), satisfied, {
+      subject: { binary: 'claude', label: 'Claude Code', binaryPath, model, minimum: required, installed, current: () => current },
+    });
     // Decide by this launch's own minimum: the queue may have joined a run another path or launch started (D8).
     if (outcome.kind !== 'cooldown' && (await satisfied())) {
       console.log(`[claude-code] ${binaryPath} now satisfies ${model}; running sessions keep their current Claude Code`);

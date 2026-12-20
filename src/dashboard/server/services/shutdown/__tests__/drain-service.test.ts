@@ -173,7 +173,7 @@ describe('drain service (PAN-5342 WI-5)', () => {
     expect(await cancelShutdown()).toBe('complete');
   });
 
-  it('7. cancel deletes the record and offers agents plus mid-turn conversations only', async () => {
+  it('7. cancel deletes the record and hands every stopped session to the resume offer', async () => {
     const h = harness({
       'agent-a': { boundary: true },
       'conv-idle': { boundary: true },
@@ -188,7 +188,8 @@ describe('drain service (PAN-5342 WI-5)', () => {
     expect(await cancelShutdown()).toBe('cancelled');
     expect(h.state.record).toBeNull();
     const offered = vi.mocked(h.deps.seedResumeOffer).mock.calls[0]![0];
-    expect(offered.map((s) => s.id).sort()).toEqual(['agent-a', 'conv-busy']);
+    expect(offered.map((s) => s.id).sort()).toEqual(['agent-a', 'conv-busy', 'conv-idle']);
+    expect(offered.find((s) => s.id === 'conv-idle')).toMatchObject({ kind: 'conversation', name: 'idle', wasWorking: false });
     expect(offered.find((s) => s.id === 'conv-busy')).toMatchObject({ kind: 'conversation', name: 'busy', wasWorking: true });
     expect(getShutdownSnapshot()).toBeNull();
     expect(vi.mocked(h.deps.emit).mock.calls.at(-1)![0]).toBeNull();
@@ -217,9 +218,42 @@ describe('drain service (PAN-5342 WI-5)', () => {
     expect(h.deps.stopConversation).toHaveBeenCalledWith('conv-flywheel');
     expect(await cancelShutdown()).toBe('cancelled');
     const offered = vi.mocked(h.deps.seedResumeOffer).mock.calls[0]![0];
-    expect(offered).toEqual([
+    expect(offered).toContainEqual(
       expect.objectContaining({ kind: 'conversation', id: 'conv-flywheel', name: 'conv-flywheel', wasWorking: false }),
-    ]);
+    );
+  });
+
+  it('7c. a drain of a mid-turn, an open idle and a settled conversation offers each as it should (PAN-6884)', async () => {
+    const recovery = await import('../../backend-restart-recovery.js');
+    const endedAt = new Date().toISOString();
+    const rowOf = (name: string) => ({ name, tmuxSession: `conv-${name}`, title: name, status: 'ended' as const, endedAt, archivedAt: null });
+    const resume = vi.fn(async () => ({ status: 200, body: {} }));
+    recovery._resetBackendRestartRecoveryForTests();
+    recovery.startBackendRestartRecovery({
+      listConversations: () => [], getConversation: rowOf, liveSessions: async () => new Set<string>(),
+      liveAgentIds: async () => new Set<string>(), isPaused: () => false, isHeld: () => false,
+      settledNames: (names) => new Set(names.filter((name) => name === 'settled')), pressureBand: async () => 'ok',
+      describeConversation: async () => ({}), pressureNow: async () => null, loadOffer: async () => null, saveOffer: async () => undefined,
+      isShutdownRecordPresent: () => true, startRunMarker: async () => ({ unclean: false, reason: 'no-marker' }), resume,
+    });
+    const h = harness({ 'conv-busy': { boundary: false }, 'conv-idle': {}, 'conv-settled': {}, 'agent-b': { boundary: false } });
+    h.deps.seedResumeOffer = recovery.seedShutdownOffer;
+    _setDrainDepsForTests(h.deps);
+    try {
+      await startShutdown(opts());
+      await flush();
+      h.sessions.get('conv-busy')!.boundary = true;
+      await vi.advanceTimersByTimeAsync(DRAIN_TICK_MS);
+      expect(await cancelShutdown()).toBe('cancelled');
+      const offer = await recovery.getBackendRestartRecoverySnapshot();
+      expect(offer.conversations.map((c) => c.name)).toEqual(['busy']);
+      expect(offer.idle?.map((c) => c.name)).toEqual(['idle']);
+      expect(offer.stopped).toEqual({ total: 3, interrupted: 1, idle: 1, settled: 1 });
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(resume).not.toHaveBeenCalled();
+    } finally {
+      recovery._resetBackendRestartRecoveryForTests();
+    }
   });
 
   it('8. refuses with restart-in-progress while a reload or restart holds the lock', async () => {

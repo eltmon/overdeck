@@ -138,5 +138,17 @@ describe('ShadowComparison (PAN-6698 WI-15)', () => {
       expect(twice(ci('b', 1, { 1: suite(null, 1) }), ci('b', 1, { 1: suite('success', 2) }))).toEqual([]);
       expect(twice(ci('new', 2), ci('old', 1))).toEqual([['ciHead', 'new', 'old']]);
     });
+
+    it.each([['pending', 'queued'], ['waiting', 'queued'], ['requested', 'in_progress']])('PAN-6900: %s and %s are one state, not finished', (live, held) => {
+      const unfinished = (status: string) => ci('b', 1, { 1: { status, conclusion: null, at: 1 } });
+      expect(twice(unfinished(live), unfinished(held))).toEqual([]);
+      expect(twice(unfinished(held), unfinished(live))).toEqual([]);
+      // Per pass: the head and the suites.
+      expect(comparison.takeCounts()).toMatchObject({ compared: 8, late: 0, unexplained: 0 });
+    });
+
+    it('PAN-6900: a suite only one side calls finished is still a difference', () => {
+      expect(twice(ci('b', 1, { 1: suite('failure') }), ci('b', 1, { 1: suite(null) }))).toEqual([['ciSuite', '1:failure', '1:unfinished']]);
+    });
   });
 });

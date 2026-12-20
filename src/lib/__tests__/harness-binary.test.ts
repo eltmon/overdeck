@@ -3,16 +3,26 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const configMock = vi.hoisted(() => ({ loadConfigSync: vi.fn(() => ({ config: {} })) }));
 vi.mock('../config-yaml.js', () => ({ loadConfigSync: configMock.loadConfigSync }));
 
-const requirementsMock = vi.hoisted(() => ({ assertClaudeCodeSupportsModel: vi.fn(async () => undefined) }));
+const requirementsMock = vi.hoisted(() => ({
+  assertClaudeCodeSupportsModel: vi.fn(async () => undefined),
+  pickClaudeCodeInstall: vi.fn(async (firstPath: string, _model: string | undefined, _listInstalls: () => Promise<string[]>) => firstPath),
+}));
 vi.mock('../claude-code/requirements.js', () => ({
   assertClaudeCodeSupportsModel: requirementsMock.assertClaudeCodeSupportsModel,
+  pickClaudeCodeInstall: requirementsMock.pickClaudeCodeInstall,
 }));
+
+const codexGateMock = vi.hoisted(() => ({
+  ensureCodexSupportsModel: vi.fn(async (firstPath: string, _model: string | undefined, _listInstalls: () => Promise<string[]>) => firstPath),
+}));
+vi.mock('../codex/launch-floor.js', () => ({ ensureCodexSupportsModel: codexGateMock.ensureCodexSupportsModel }));
 
 import {
   configuredHarnessBinaryPath,
   harnessBinaryName,
   harnessPathExport,
   isWindowsInteropPath,
+  listHarnessInstalls,
   prepareHarnessLaunch,
   resolveExecutable,
   resolveExecutableDetailed,
@@ -228,6 +238,80 @@ describe('resolveExecutable', () => {
   });
 });
 
+describe('listHarnessInstalls (PAN-6891)', () => {
+  const options = {
+    pathValue: '/opt/a/bin:/opt/b/bin',
+    home: '/home/test',
+    resolveRealPath: async (path: string) => path,
+    runCommand: vi.fn(async () => '/opt/npm-prefix\n'),
+  };
+
+  it('lists PATH, well-known, npm prefix and Bun installs in search order', async () => {
+    const runCommand = vi.fn(async () => '/opt/npm-prefix\n');
+
+    await expect(listHarnessInstalls('codex', {
+      ...options,
+      shell: '/bin/zsh',
+      runCommand,
+      accessExecutable: executableAccess([
+        '/home/test/.bun/bin/codex',
+        '/opt/npm-prefix/bin/codex',
+        '/home/test/.npm-global/bin/codex',
+        '/home/test/.local/bin/codex',
+        '/opt/b/bin/codex',
+        '/opt/a/bin/codex',
+      ]),
+    })).resolves.toEqual([
+      '/opt/a/bin/codex',
+      '/opt/b/bin/codex',
+      '/home/test/.local/bin/codex',
+      '/home/test/.npm-global/bin/codex',
+      '/opt/npm-prefix/bin/codex',
+      '/home/test/.bun/bin/codex',
+    ]);
+
+    // The login shell is never asked.
+    expect(runCommand.mock.calls).toEqual([['npm', ['prefix', '-g']]]);
+  });
+
+  it('gives one entry, the first path, for two paths with one real path', async () => {
+    await expect(listHarnessInstalls('codex', {
+      ...options,
+      resolveRealPath: async () => '/opt/codex/0.179.0/codex',
+      accessExecutable: executableAccess(['/opt/a/bin/codex', '/home/test/.local/bin/codex']),
+    })).resolves.toEqual(['/opt/a/bin/codex']);
+  });
+
+  it('keys an install by its own path when its real path cannot be read', async () => {
+    await expect(listHarnessInstalls('codex', {
+      ...options,
+      resolveRealPath: async () => { throw new Error('ELOOP'); },
+      accessExecutable: executableAccess(['/opt/a/bin/codex', '/opt/b/bin/codex']),
+    })).resolves.toEqual(['/opt/a/bin/codex', '/opt/b/bin/codex']);
+  });
+
+  it('gives only the configured path when one is set', async () => {
+    const accessExecutable = executableAccess(['/configured/kimi', '/opt/a/bin/kimi']);
+    configMock.loadConfigSync.mockReturnValueOnce({ config: { kimiCode: { binaryPath: '/configured/kimi' } } });
+
+    const runCommand = vi.fn(async () => '/opt/npm-prefix\n');
+    await expect(listHarnessInstalls('kimi-code', { ...options, runCommand, accessExecutable })).resolves.toEqual(['/configured/kimi']);
+    expect(accessExecutable.mock.calls).toEqual([['/configured/kimi']]);
+    expect(runCommand).not.toHaveBeenCalled();
+
+    await expect(listHarnessInstalls('codex', { ...options, executablePath: '/configured/missing', accessExecutable })).resolves.toEqual([]);
+  });
+
+  it('leaves out a Windows-interop path', async () => {
+    await expect(listHarnessInstalls('codex', {
+      ...options,
+      pathValue: '/mnt/c/npm:/opt/a/bin',
+      windowsMountRoots: ['/mnt/c'],
+      accessExecutable: executableAccess(['/mnt/c/npm/codex', '/opt/a/bin/codex']),
+    })).resolves.toEqual(['/opt/a/bin/codex']);
+  });
+});
+
 describe('prepareHarnessLaunch', () => {
   it('returns a launcher PATH export for the resolved harness directory', async () => {
     await expect(prepareHarnessLaunch('claude-code', {
@@ -349,6 +433,22 @@ describe('prepareHarnessLaunch', () => {
       );
     });
 
+    it('checks and launches the install that was picked (PAN-6891)', async () => {
+      requirementsMock.pickClaudeCodeInstall.mockImplementationOnce(async (_first, _model, listInstalls) => (await listInstalls())[1]!);
+
+      await expect(prepareHarnessLaunch('claude-code', {
+        model: 'claude-sonnet-5-5',
+        pathValue: '/opt/old/bin:/opt/new/bin',
+        home: '/home/test',
+        resolveRealPath: async (path) => path,
+        accessExecutable: executableAccess(['/opt/old/bin/claude', '/opt/new/bin/claude']),
+        runCommand: vi.fn(async () => ''),
+        allowLoginShell: false,
+      })).resolves.toMatchObject({ binaryPath: '/opt/new/bin/claude' });
+
+      expect(requirementsMock.assertClaudeCodeSupportsModel).toHaveBeenCalledWith('/opt/new/bin/claude', 'claude-sonnet-5-5');
+    });
+
     it('rejects the launch when the version check rejects', async () => {
       requirementsMock.assertClaudeCodeSupportsModel.mockRejectedValueOnce(new Error('too old'));
 
@@ -370,6 +470,34 @@ describe('prepareHarnessLaunch', () => {
 
       expect(requirementsMock.assertClaudeCodeSupportsModel).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('Codex version gate (PAN-6891)', () => {
+  const launch = () => prepareHarnessLaunch('codex', {
+    model: 'gpt-6.3-astra',
+    pathValue: '/opt/old/bin:/opt/new/bin',
+    home: '/home/test',
+    resolveRealPath: async (path) => path,
+    accessExecutable: executableAccess(['/opt/old/bin/codex', '/opt/new/bin/codex']),
+    runCommand: vi.fn(async () => ''),
+    allowLoginShell: false,
+  });
+
+  it('launches the install the gate chose', async () => {
+    codexGateMock.ensureCodexSupportsModel.mockImplementationOnce(async (_first, _model, listInstalls) => (await listInstalls())[1]!);
+
+    await expect(launch()).resolves.toEqual({
+      binaryPath: '/opt/new/bin/codex',
+      pathExport: "export PATH='/opt/new/bin':\"$PATH\"",
+    });
+    expect(codexGateMock.ensureCodexSupportsModel).toHaveBeenCalledWith('/opt/old/bin/codex', 'gpt-6.3-astra', expect.any(Function));
+  });
+
+  it('rejects with the error of the gate', async () => {
+    const refusal = new Error('too old');
+    codexGateMock.ensureCodexSupportsModel.mockRejectedValueOnce(refusal);
+    await expect(launch()).rejects.toBe(refusal);
   });
 });
 

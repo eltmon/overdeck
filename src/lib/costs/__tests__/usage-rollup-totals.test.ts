@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
@@ -51,7 +51,12 @@ function writeShiftedArchive(now: number): void {
     return JSON.stringify(event);
   });
   mkdirSync(join(home, '.overdeck', 'costs'), { recursive: true });
-  writeFileSync(archive, lines.join('\n') + '\n');
+  // PAN-6894: the summary route's ledger keys on inode, not just size; write
+  // to a temp file and rename over the archive so a rewrite is always seen,
+  // even when the new content happens to be the same size as the old.
+  const tmp = `${archive}.tmp`;
+  writeFileSync(tmp, lines.join('\n') + '\n');
+  renameSync(tmp, archive);
 }
 
 async function summary(): Promise<{ week: { totalCost: number }; month: { totalCost: number } }> {

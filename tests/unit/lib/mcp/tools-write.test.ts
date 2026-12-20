@@ -60,6 +60,14 @@ describe('MCP write tools (PAN-4649 W-6)', () => {
     expect(api.calls).toEqual([{ method: 'POST', path: '/api/conversations/%40desk%2Fconv-a/resume', body: {} }]);
   });
 
+  it('PAN-6884: resume_conversation with sendResumeMessage false leaves out the resume message, and refuses a non-boolean', async () => {
+    const api = fakeApi({ 'POST /api/conversations/conv-a/resume': { status: 200, json: { name: 'conv-a', reattached: false } } });
+    const client = await connectClient(api, SCOPES);
+    expect((await callTool(client, 'resume_conversation', { conversation: 'conv-a', sendResumeMessage: false })).isError).toBeFalsy();
+    expect((await callTool(client, 'resume_conversation', { conversation: 'conv-a', sendResumeMessage: 'no' })).isError).toBe(true);
+    expect(api.calls).toEqual([{ method: 'POST', path: '/api/conversations/conv-a/resume', body: { sendResumeContract: false } }]);
+  });
+
   it('PAN-5091: resume_conversation returns the route refusal as an error', async () => {
     const api = fakeApi({ 'POST /api/conversations/conv-a/resume': { status: 404, json: { error: 'Conversation not found' } } });
     const client = await connectClient(api, SCOPES);

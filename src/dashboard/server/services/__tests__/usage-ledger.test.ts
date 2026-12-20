@@ -190,3 +190,40 @@ describe('usage ledger', () => {
   });
 });
 
+describe('local-midnight row split (PAN-6894)', () => {
+  const originalTz = process.env.TZ;
+  afterEach(() => {
+    if (originalTz === undefined) delete process.env.TZ;
+    else process.env.TZ = originalTz;
+  });
+
+  it('splits the hour that contains local midnight', async () => {
+    process.env.TZ = 'Asia/Kolkata';
+    writeFileSync(
+      file,
+      JSON.stringify({ ts: '2026-12-04T18:10:00.000Z', type: 'cost', agentId: 'agent-pan-1', issueId: 'PAN-1', sessionId: 's1', provider: 'anthropic', model: 'claude-sonnet-4-6', input: 10, output: 5, cacheRead: 2, cacheWrite: 1, cost: 0.5 }) + '\n' +
+      JSON.stringify({ ts: '2026-12-04T18:50:00.000Z', type: 'cost', agentId: 'agent-pan-1', issueId: 'PAN-1', sessionId: 's1', provider: 'anthropic', model: 'claude-sonnet-4-6', input: 10, output: 5, cacheRead: 2, cacheWrite: 1, cost: 0.5 }) + '\n',
+    );
+    const ledger = createUsageLedger({ file, now: () => Date.parse('2026-12-05T00:00:00.000Z') });
+    await ledger.catchUp();
+    const rows = ledger.rows(0);
+    expect(rows).toHaveLength(2);
+    expect(rows.every((row) => row.count === 1)).toBe(true);
+    expect(new Set(rows.map((row) => row.hour))).toEqual(new Set([Date.parse('2026-12-04T18:00:00.000Z')]));
+  });
+
+  it('keeps one row per hour where midnight is on the hour', async () => {
+    process.env.TZ = 'America/New_York';
+    writeFileSync(
+      file,
+      JSON.stringify({ ts: '2026-12-04T05:10:00.000Z', type: 'cost', agentId: 'agent-pan-1', issueId: 'PAN-1', sessionId: 's1', provider: 'anthropic', model: 'claude-sonnet-4-6', input: 10, output: 5, cacheRead: 2, cacheWrite: 1, cost: 0.5 }) + '\n' +
+      JSON.stringify({ ts: '2026-12-04T05:50:00.000Z', type: 'cost', agentId: 'agent-pan-1', issueId: 'PAN-1', sessionId: 's1', provider: 'anthropic', model: 'claude-sonnet-4-6', input: 10, output: 5, cacheRead: 2, cacheWrite: 1, cost: 0.5 }) + '\n',
+    );
+    const ledger = createUsageLedger({ file, now: () => Date.parse('2026-12-05T00:00:00.000Z') });
+    await ledger.catchUp();
+    const rows = ledger.rows(0);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ count: 2, hour: Date.parse('2026-12-04T05:00:00.000Z') });
+  });
+});
+

@@ -66,7 +66,7 @@ A repository with more than 1,000 open PRs is not tracked; the reader looks agai
 
 ## The comparison
 
-When a `gh pr list` read of open PRs settles, each row is compared with the store: state, head commit, `mergeable`, review state and checks. Once a minute the read model's CI head and its suites are compared with the shadow ring; a value the store learned later than the read model is skipped, because the store is the newer of the two. The comparison reads memory only and makes no GitHub call.
+When a `gh pr list` read of open PRs settles, each row is compared with the store: state, head commit, `mergeable`, review state and checks. Once a minute the read model's CI head and its suites are compared with the shadow ring; a value the store learned later than the read model is skipped, because the store is the newer of the two. Every suite status other than `completed` counts as the same state, `unfinished`, because GitHub calls a waiting suite `queued` and its workflow run `pending`. The comparison reads memory only and makes no GitHub call.
 
 - **Unexplained:** the same two values still disagree after the store's own read interval has passed. Logged as `[github-state] divergence <repo>#<n> <field> listing=<a> store=<b>`.
 - **Late:** the store caught up in time. Logged with the delay, and counted.
@@ -78,7 +78,7 @@ When a `gh pr list` read of open PRs settles, each row is compared with the stor
 
 ## Webhook events the App may lack
 
-The store works without these; the reader's REST reads stand in. The doctor names each one that is missing.
+The store works without these; the reader's REST reads stand in. The doctor names each one that is missing. The dashboard reads the App's events every 30 minutes, so an event you add leaves that list within an hour.
 
 | Event | Without it |
 |---|---|

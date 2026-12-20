@@ -234,8 +234,8 @@ function ShutdownBannerView({ shutdown }: { shutdown: ShutdownSnapshot }) {
         <details className="mt-1.5 pl-6 text-xs">
           <summary className="cursor-pointer text-muted-foreground">{shutdown.stoppedCount} stopped</summary>
           <p className="mt-1 text-muted-foreground">
-            Stopped at a turn boundary. After the restart, Needs you offers to resume the agents and the conversations
-            that were working.
+            Stopped at a turn boundary. After the restart, Needs you offers to resume the agents, the conversations that
+            were working and, apart, the open idle ones.
           </p>
         </details>
       )}
