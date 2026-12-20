@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6891",
   "created": "2026-12-20T02:07:32.429Z",
-  "updated": "2026-12-20T02:11:16.744Z",
+  "updated": "2026-12-20T02:11:36.430Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -44,6 +44,11 @@
     "list-installs.ac4": {
       "status": "completed",
       "doneAt": "2026-12-20T02:11:16.743Z"
+    },
+    "pick-install": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6891",
+      "claimedAt": "2026-12-20T02:11:36.429Z"
     }
   }
 }
