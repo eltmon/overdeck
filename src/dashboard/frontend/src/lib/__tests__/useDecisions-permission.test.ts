@@ -48,6 +48,7 @@ function renderWithRows<T>(hook: () => T, rows: ConversationPendingInputRow[]) {
   queryClient.setQueryData(['anywhere-connector-notices'], []); // PAN-5070
   queryClient.setQueryData(DISK_ALERT_QUERY_KEY, null); // PAN-5093
   queryClient.setQueryData(HARNESS_AUTO_UPDATE_QUERY_KEY, null); // PAN-5108
+  queryClient.setQueryData(['github-app'], null); // PAN-6896
   queryClient.setQueryData(BACKEND_RESTART_RECOVERY_QUERY_KEY, null); // PAN-5091
   queryClient.setQueryData(USAGE_LIMIT_HOLD_QUERY_KEY, null); // PAN-5856
   queryClient.setQueryData(BOTS_ACCESS_REQUESTS_QUERY_KEY, []); // PAN-5686

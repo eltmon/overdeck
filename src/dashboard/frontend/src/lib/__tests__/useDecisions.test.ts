@@ -76,6 +76,7 @@ function renderDecisions(
   queryClient.setQueryData(['anywhere-connector-access-requests'], options.connectorAccessRequests ?? []); // PAN-5686
   queryClient.setQueryData(DISK_ALERT_QUERY_KEY, options.diskAlert ?? null); // PAN-5093
   queryClient.setQueryData(HARNESS_AUTO_UPDATE_QUERY_KEY, options.harnessAutoUpdate ?? null); // PAN-5108
+  queryClient.setQueryData(['github-app'], null); // PAN-6896
   queryClient.setQueryData(BACKEND_RESTART_RECOVERY_QUERY_KEY, options.backendRestart ?? null); // PAN-5091
   queryClient.setQueryData(USAGE_LIMIT_HOLD_QUERY_KEY, options.usageLimitHold ?? null); // PAN-5856
   queryClient.setQueryData(BUDGET_HOLDS_QUERY_KEY, options.budgetHolds ?? []); // PAN-6517

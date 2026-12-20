@@ -34,16 +34,19 @@ import { publishUsageLimitHold } from './useUsageLimitHoldEntry';
 import { BUDGET_HOLDS_QUERY_KEY, type BudgetHoldRow, fetchBudgetHolds } from './budgetHolds';
 import { planUsageAlertDecisions, useDismissedPlanUsageAlerts, type PlanUsageAlert } from './planUsageAlerts';
 import type { SettingsConfig } from '../components/Settings/types';
-import type {
-  BackendRestartRecoverySnapshot,
-  DiskAlertSnapshot,
-  HarnessAutoUpdateFailure,
-  HarnessAutoUpdateSnapshot,
-  UsageLimitHoldSnapshot,
+import {
+  gitHubAppMissingCount,
+  type BackendRestartRecoverySnapshot,
+  type DiskAlertSnapshot,
+  type GitHubAppView,
+  type HarnessAutoUpdateFailure,
+  type HarnessAutoUpdateSnapshot,
+  type UsageLimitHoldSnapshot,
 } from '@overdeck/contracts';
 import { formatIssueRef } from './issueLabel';
 import type { PendingPaneChoice } from './paneChoice';
 import { permissionPromptView, type PermissionPromptView, type TerminalPendingPermission } from './permissionPromptView';
+import { GITHUB_APP_QUERY_KEY, loadGitHubApp } from '../components/Settings/sections/githubAppApi';
 import {
   ANYWHERE_STATUS_QUERY_KEY,
   MCP_OAUTH_APPROVALS_QUERY_KEY,
@@ -179,6 +182,8 @@ export interface Decision {
   unreachableMachine?: UnreachableMachineRow;
   /** PAN-5108 — set on a harness update failure; the card ignores `source`. */
   harnessUpdate?: HarnessAutoUpdateFailure;
+  /** PAN-6896 — set when the GitHub App lacks something; the card ignores `source`. */
+  githubApp?: GitHubAppView;
   /** PAN-5091: set on the terminal-backend restart recovery offer; the card ignores `source`. */
   backendRestart?: BackendRestartRecoverySnapshot;
   /** PAN-5856: set on the one usage-limit hold decision; UsageLimitHoldCard renders it. */
@@ -476,6 +481,23 @@ export function harnessUpdateDecisions(snapshot: HarnessAutoUpdateSnapshot | nul
   }));
 }
 
+/** PAN-6896 — one non-blocking item while the GitHub App, or an installation of it, lacks a required row. */
+export function githubAppDecisions(view: GitHubAppView | null): Decision[] {
+  const check = view?.check;
+  // As above: a body of another shape must not crash Needs you.
+  if (!view || !check || !Array.isArray(check.missing) || !Array.isArray(check.installations)) return [];
+  if (gitHubAppMissingCount(check) === 0) return [];
+  return [{
+    id: 'github-app',
+    source: 'agent',
+    label: 'GitHub App needs an update',
+    kinds: ['githubAppIncomplete'],
+    since: view.missingSince ?? check.checkedAt,
+    blocking: false,
+    githubApp: view,
+  }];
+}
+
 /**
  * PAN-5091: the restart recovery offer as one Needs-you item, shown while there is something to resume or a run is in progress.
  * PAN-5342: after `pan shutdown` it also counts the agents the drain stopped.
@@ -720,6 +742,14 @@ export function useDecisions(): Decision[] {
     retry: false,
   });
 
+  // PAN-6896: the same query as Settings → GitHub.
+  const { data: githubApp } = useQuery({
+    queryKey: GITHUB_APP_QUERY_KEY,
+    queryFn: ({ signal }) => loadGitHubApp(signal),
+    refetchInterval: 60_000,
+    retry: false,
+  });
+
   // PAN-5091: like the disk alert, a rejected refetch keeps the last snapshot.
   const { data: backendRestart } = useQuery({
     queryKey: BACKEND_RESTART_RECOVERY_QUERY_KEY,
@@ -839,6 +869,7 @@ export function useDecisions(): Decision[] {
     out.push(...agentRequestDecisions(Array.isArray(agentRequestRows) ? agentRequestRows : []));
     out.push(...diskAlertDecisions(diskAlert ?? null));
     out.push(...harnessUpdateDecisions(harnessAutoUpdate ?? null));
+    out.push(...githubAppDecisions(githubApp ?? null));
     out.push(...backendRestartDecisions(backendRestart ?? null));
     out.push(...usageLimitHoldDecisions(usageLimitHold ?? null));
     out.push(...planUsageAlertDecisions(planUsage, warnPercent, dismissedAlerts));
@@ -860,7 +891,7 @@ export function useDecisions(): Decision[] {
       return a.since.localeCompare(b.since);
     });
     return out;
-  }, [agentSubjects, convRows, fleet, agentRequestRows, mcpSignInApprovals, connectorAccessRequests, connectorNotices, budgetHolds, canSeeMcpSignIns, titleByIssueId, diskAlert, harnessAutoUpdate, backendRestart, usageLimitHold, planUsage, warnPercent, dismissedAlerts]);
+  }, [agentSubjects, convRows, fleet, agentRequestRows, mcpSignInApprovals, connectorAccessRequests, connectorNotices, budgetHolds, canSeeMcpSignIns, titleByIssueId, diskAlert, harnessAutoUpdate, githubApp, backendRestart, usageLimitHold, planUsage, warnPercent, dismissedAlerts]);
 }
 
 /** PAN-6220 FR-2: whether the decision feeds have answered, so a phone screen can tell loading from empty. */

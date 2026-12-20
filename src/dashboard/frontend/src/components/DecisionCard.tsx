@@ -8,6 +8,7 @@ import { AgentRequestCard } from './AgentRequestCard';
 import { DiskAlertCard } from './DiskAlertCard';
 import { UnreachableMachineCard } from './UnreachableMachineCard';
 import { ConnectorNoticeCard } from './ConnectorNoticeCard';
+import { GitHubAppCard } from './GitHubAppCard';
 import { HarnessUpdateCard } from './HarnessUpdateCard';
 import { BackendRestartCard } from './BackendRestartCard';
 import { UsageLimitHoldCard } from './UsageLimitHoldCard';
@@ -49,6 +50,8 @@ export function DecisionCard({ decision, renderRow }: { decision: Decision; rend
   if (decision.unreachableMachine) return <UnreachableMachineCard decision={decision} />;
   // PAN-5108 — a failed harness update has its own card: nothing to answer or open.
   if (decision.harnessUpdate) return <HarnessUpdateCard decision={decision} />;
+  // PAN-6896 — what the GitHub App lacks, with the GitHub pages that fix it.
+  if (decision.githubApp) return <GitHubAppCard decision={decision} />;
   // PAN-5856: every session stopped at the usage-limit menu, with Resume all now.
   if (decision.usageLimitHold) return <UsageLimitHoldCard decision={decision} />;
   // PAN-6057: a plan window near its limit — non-blocking, Open usage or Dismiss.
