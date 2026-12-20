@@ -11,10 +11,16 @@
  * `--auto-merge=false`, which GitLab either performs at once or refuses, and
  * (3) reads the MR back and accepts only `merged`. An armed auto-merge found
  * on the way is cancelled before the error goes up.
+ *
+ * PAN-5824: GitLab may refuse any of these calls for its rate limit. The reads
+ * wait for the limit to end. The merge command is never repeated blindly: after
+ * a refusal the MR is read again, and it merges only if it is still ready at
+ * the pinned head.
  */
 import { exec } from 'node:child_process';
 import { promisify } from 'node:util';
 import { gitLabMergeStatusKind } from './cloister/gitlab-merge-status.js';
+import { gitLabCall, GitLabRateLimitedError, waitForGitLab, withoutGitLabWait } from './gitlab-quota/gate.js';
 
 const execAsync = promisify(exec);
 
@@ -129,10 +135,10 @@ function repositoryFlag(repository?: string): string {
 }
 
 export async function viewGitLabMr(mr: GitLabMrTarget): Promise<GitLabMrView> {
-  const { stdout } = await execAsync(
+  const { stdout } = await gitLabCall({ op: 'mr view', host: urlHost(mr.target) }, () => execAsync(
     `glab mr view ${mr.target}${repositoryFlag(mr.repository)} --output json`,
     { cwd: mr.cwd, encoding: 'utf-8', timeout: GITLAB_VIEW_TIMEOUT_MS, ...(mr.env ? { env: mr.env } : {}) },
-  );
+  ));
   return JSON.parse(stdout.trim()) as GitLabMrView;
 }
 
@@ -140,14 +146,20 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/** The host of an MR URL, or null for an IID or anything else. */
+export function urlHost(url: string | undefined): string | null {
+  try {
+    const host = url ? new URL(url).host : '';
+    return /^[A-Za-z0-9.-]+(:\d+)?$/.test(host) ? host : null;
+  } catch {
+    return null;
+  }
+}
+
 /** `--hostname <host>` from the MR URL, so `glab api` reaches the MR's own GitLab. */
 function hostnameFlag(webUrl: string | undefined): string {
-  try {
-    const host = webUrl ? new URL(webUrl).host : '';
-    return /^[A-Za-z0-9.-]+(:\d+)?$/.test(host) ? ` --hostname ${host}` : '';
-  } catch {
-    return '';
-  }
+  const host = urlHost(webUrl);
+  return host ? ` --hostname ${host}` : '';
 }
 
 /**
@@ -159,10 +171,10 @@ async function disarmGitLabMr(mr: GitLabMrTarget, view: GitLabMrView): Promise<A
     throw new Error(`cannot cancel auto-merge on GitLab MR ${mr.target}: GitLab did not report its project id and iid`);
   }
   try {
-    await execAsync(
+    await gitLabCall({ op: 'POST cancel_merge_when_pipeline_succeeds', host: urlHost(view.web_url) }, () => execAsync(
       `glab api --method POST projects/${view.project_id}/merge_requests/${view.iid}/cancel_merge_when_pipeline_succeeds${hostnameFlag(view.web_url)}`,
       { cwd: mr.cwd, encoding: 'utf-8', timeout: GITLAB_VIEW_TIMEOUT_MS, ...(mr.env ? { env: mr.env } : {}) },
-    );
+    ));
     return 'cancelled';
   } catch (err) {
     // GitLab answers 405 once the MR merged and 406 once nothing is armed; the state decides.
@@ -174,16 +186,32 @@ async function disarmGitLabMr(mr: GitLabMrTarget, view: GitLabMrView): Promise<A
 }
 
 /** Cancel any auto-merge armed on the MR, and say what was found. */
-export async function cancelGitLabAutoMerge(mr: GitLabMrTarget): Promise<AutoMergeCancel> {
-  const view = await viewGitLabMr(mr);
-  if ((view.state ?? '').toLowerCase() === 'merged') return 'merged';
-  if (view.merge_when_pipeline_succeeds !== true) return 'not-armed';
-  return disarmGitLabMr(mr, view);
+export function cancelGitLabAutoMerge(mr: GitLabMrTarget): Promise<AutoMergeCancel> {
+  return waitForGitLab(async () => {
+    const view = await viewGitLabMr(mr);
+    if ((view.state ?? '').toLowerCase() === 'merged') return 'merged';
+    if (view.merge_when_pipeline_succeeds !== true) return 'not-armed';
+    return disarmGitLabMr(mr, view);
+  });
 }
 
 function errorText(err: unknown): string {
   const e = err as { stderr?: unknown; message?: unknown } | null;
   return String(e?.stderr ?? '').trim() || String(e?.message ?? err);
+}
+
+/** Run `glab mr merge` once, never repeated by a wait scope. Returns its error, or undefined when it exited 0. */
+async function runMergeCommand(mr: GitLabMrTarget, options: { squash: boolean; pin: string | null }): Promise<unknown> {
+  const { pin } = options;
+  try {
+    await withoutGitLabWait(() => gitLabCall({ op: 'mr merge', host: urlHost(mr.target) }, () => execAsync(
+      `glab mr merge ${mr.target}${repositoryFlag(mr.repository)}${options.squash ? ' --squash' : ''}${pin ? ` --sha ${pin}` : ''} --auto-merge=false --yes`,
+      { cwd: mr.cwd, encoding: 'utf-8', ...(mr.env ? { env: mr.env } : {}) },
+    )));
+    return undefined;
+  } catch (err) {
+    return err;
+  }
 }
 
 /**
@@ -197,8 +225,9 @@ export async function mergeGitLabMrNow(
 ): Promise<void> {
   const { pin } = options;
   const deadline = Date.now() + GITLAB_MERGE_TIMEOUT_MS;
+  let mergeError: unknown;
   for (;;) {
-    const view = await viewGitLabMr(mr);
+    const view = await waitForGitLab(() => viewGitLabMr(mr), deadline - Date.now());
     const readiness = gitLabMergeReadiness(view, pin, { requirePipelineRun: options.requirePipelineRun });
     if (readiness.state === 'merged') {
       if (pin && view.sha && !shaMatches(view.sha, pin)) {
@@ -206,7 +235,11 @@ export async function mergeGitLabMrNow(
       }
       return;
     }
-    if (readiness.state === 'ready') break;
+    if (readiness.state === 'ready') {
+      mergeError = await runMergeCommand(mr, options);
+      if (!(mergeError instanceof GitLabRateLimitedError)) break;
+      continue; // Refused for the rate limit: wait, then judge the MR again before another try.
+    }
     if (readiness.state === 'blocked') throw new Error(`GitLab MR ${mr.target} cannot merge: it ${readiness.reason}`);
     if (Date.now() >= deadline) {
       throw new Error(`Timed out after ${GITLAB_MERGE_TIMEOUT_MS / 60000} minutes waiting for GitLab MR ${mr.target}: it ${readiness.reason}`);
@@ -214,19 +247,9 @@ export async function mergeGitLabMrNow(
     await delay(GITLAB_MERGE_POLL_INTERVAL_MS);
   }
 
-  let mergeError: unknown;
-  try {
-    await execAsync(
-      `glab mr merge ${mr.target}${repositoryFlag(mr.repository)}${options.squash ? ' --squash' : ''}${pin ? ` --sha ${pin}` : ''} --auto-merge=false --yes`,
-      { cwd: mr.cwd, encoding: 'utf-8', ...(mr.env ? { env: mr.env } : {}) },
-    );
-  } catch (err) {
-    mergeError = err;
-  }
-
   let view: GitLabMrView | null = null;
   for (let attempt = 1; ; attempt++) {
-    view = await viewGitLabMr(mr).catch(() => null);
+    view = await waitForGitLab(() => viewGitLabMr(mr)).catch(() => null);
     const state = (view?.state ?? '').toLowerCase();
     if (state === 'merged') return;
     const settling = view === null || state === 'locked'
@@ -239,7 +262,8 @@ export async function mergeGitLabMrNow(
   if (view?.merge_when_pipeline_succeeds === true) {
     let result: AutoMergeCancel;
     try {
-      result = await disarmGitLabMr(mr, view);
+      const armed = view;
+      result = await waitForGitLab(() => disarmGitLabMr(mr, armed));
     } catch (err) {
       throw new Error(`GitLab MR ${mr.target} did not merge and its armed auto-merge could not be cancelled: ${errorText(err)}`);
     }

@@ -11,8 +11,15 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 import type { StepResult } from './types.js';
 import { runGh } from '../github-quota/run-gh.js';
+import { gitLabCall } from '../gitlab-quota/gate.js';
 
 const execFileAsync = promisify(execFile);
+
+/** PAN-5824: close-out's GitLab calls yield to merges and verdicts. */
+function glabResidue(args: string[]): Promise<{ stdout: string }> {
+  return gitLabCall({ op: args.slice(0, 2).join(' '), fallbackCaller: 'close-out' }, () =>
+    execFileAsync('glab', args, { encoding: 'utf-8', timeout: 15_000 }));
+}
 
 /**
  * Extract GitHub owner/repo from a repository checkout path.
@@ -117,13 +124,13 @@ export async function closeResidueConventionPrs(
     for (const glProject of ctx.gitlab.projects) {
       for (const head of possibleHeads) {
         try {
-          const { stdout } = await execFileAsync('glab', [
+          const { stdout } = await glabResidue([
             'mr', 'list',
             '--repo', glProject,
             '--source-branch', head,
             '--state', 'opened',
             '--output', 'json',
-          ], { encoding: 'utf-8', timeout: 15_000 });
+          ]);
 
           const mrs = JSON.parse(stdout) as Array<{ iid: number }>;
           if (mrs.length === 0) {
@@ -132,19 +139,19 @@ export async function closeResidueConventionPrs(
           for (const mr of mrs) {
             try {
               // Write the audit note BEFORE closing to ensure it's recorded
-              await execFileAsync('glab', [
+              await glabResidue([
                 'mr', 'note',
                 '--repo', glProject,
                 String(mr.iid),
                 '--message', 'Closing stale residue MR with no merge claim — issue closed out without merge landing.',
-              ], { encoding: 'utf-8', timeout: 15_000 });
+              ]);
 
               // Now close the MR
-              await execFileAsync('glab', [
+              await glabResidue([
                 'mr', 'close',
                 '--repo', glProject,
                 String(mr.iid),
-              ], { encoding: 'utf-8', timeout: 15_000 });
+              ]);
 
               evidence.push(`Closed GitLab MR !${mr.iid} on ${glProject}/${head}`);
             } catch (err) {

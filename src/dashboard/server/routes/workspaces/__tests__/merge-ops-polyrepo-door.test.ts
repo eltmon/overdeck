@@ -216,6 +216,7 @@ vi.mock('../../../../../lib/forge.js', () => ({
   })),
 }));
 
+import { _resetGitLabGateForTests, gitLabCall, gitLabPausedUntil } from '../../../../../lib/gitlab-quota/gate.js';
 import { triggerMerge } from '../merge-ops.js';
 import { automaticMergeHead, forgeMergeGate } from '../merge-strike.js';
 import { mergeSetHead } from '../polyrepo-merge-members.js';
@@ -635,6 +636,57 @@ describe('polyrepo merge door (PAN-5815)', () => {
 
   // PAN-5826: glab armed a GitLab auto-merge on a member whose pipeline still
   // ran, the run then failed on a later member, and the armed one landed alone.
+  describe("GitLab's rate limit (PAN-5824)", () => {
+    beforeEach(() => _resetGitLabGateForTests());
+    afterEach(() => _resetGitLabGateForTests());
+
+    /** A fake `glab` read: GitLab refuses the first `refusals` requests. */
+    function limitedRead<T>(refusals: number, answer: T) {
+      const send = vi.fn(async () => {
+        if (send.mock.calls.length <= refusals) throw Object.assign(new Error('Command failed: glab mr list'), { stderr: 'glab: HTTP 429' });
+        return answer;
+      });
+      return { send, read: () => gitLabCall({ op: 'mr list' }, send) };
+    }
+
+    function withoutArtifact(repoKey: string): void {
+      mocks.mergeSet.repos = mocks.mergeSet.repos.map((candidate: any) => (
+        candidate.repoKey === repoKey ? { ...candidate, artifactUrl: undefined, artifactId: undefined } : candidate));
+    }
+
+    it('waits out a refused gate read and a refused MR lookup, then merges every member', async () => {
+      const gate = limitedRead(1, { refusal: null, facts: { headBranch: 'feature/pan-1', url: null } });
+      const lookup = limitedRead(1, { url: 'https://gitlab.com/org/repo-a/-/merge_requests/1', id: '1' });
+      vi.mocked(forgeMergeGate).mockImplementationOnce(gate.read as never);
+      mocks.discoverArtifact.mockImplementation(lookup.read);
+      withoutArtifact('repo-a');
+
+      const result = triggerMerge('PAN-5815');
+      await vi.advanceTimersByTimeAsync(59_000);
+      expect(gate.send).toHaveBeenCalledTimes(1);
+      expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(61_000);
+
+      await expect(result).resolves.toMatchObject({ success: true, outcome: 'merged' });
+      expect(gate.send).toHaveBeenCalledTimes(2);
+      expect(lookup.send).toHaveBeenCalledTimes(2);
+      expect(mocks.mergeReviewArtifact).toHaveBeenCalledTimes(2);
+    });
+
+    it('merges nothing and names the rate limit when GitLab refuses past the limit', async () => {
+      const lookup = limitedRead(Number.POSITIVE_INFINITY, null);
+      mocks.discoverArtifact.mockImplementation(lookup.read);
+      withoutArtifact('repo-a');
+
+      const result = triggerMerge('PAN-5815');
+      await vi.advanceTimersByTimeAsync(4 * 60_000);
+
+      await expect(result).resolves.toMatchObject({ success: false, error: expect.stringContaining('GitLab rate limit (HTTP 429)') });
+      expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+      expect(gitLabPausedUntil('gitlab.com')).toBe(0);
+    });
+  });
+
   describe('GitLab auto-merge (PAN-5826)', () => {
     const repoOf = (input: { cwd?: string }) => (input.cwd?.endsWith('repo-b') ? 'repo-b' : 'repo-a');
 

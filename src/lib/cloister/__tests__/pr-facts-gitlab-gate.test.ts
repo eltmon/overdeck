@@ -2,7 +2,9 @@
  * #4040 review: the merge gate reads a GitLab MR the way the board does, and
  * says so when it cannot read the MR at all.
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { _resetGitLabGateForTests, gitLabCall, waitForGitLab } from '../../gitlab-quota/gate.js';
 
 import {
   evaluateMergeReadiness,
@@ -242,5 +244,35 @@ describe('PAN-5825: GitLab merge status mapping', () => {
       ready: false,
       reason: 'GitLab blocks the merge (state=not_approved)',
     });
+  });
+});
+
+describe('GitLab PR facts under the rate limit (PAN-5824)', () => {
+  afterEach(async () => {
+    vi.useRealTimers();
+    await _resetGitLabGateForTests();
+  });
+
+  it('reads an error outside a wait scope, and the MR after the pause inside one', async () => {
+    await _resetGitLabGateForTests();
+    vi.useFakeTimers();
+    const send = vi.fn(async () => [{ iid: 77, source_branch: 'feature/min-77', web_url: WEB_URL, state: 'opened' }]);
+    send.mockRejectedValueOnce(Object.assign(new Error('Command failed: glab mr list'), { stderr: 'glab: HTTP 429' }));
+    const read = () => getPrFacts('MIN-77', {
+      fetchGitHubPr: async () => ({ issueId: 'MIN-77', pr: null }) as never,
+      resolveRepos: () => [{ repoKey: 'api', repoPath: '/repos/api', forge: 'gitlab', sourceBranch: 'feature/min-77', required: true, mergeOrder: 0 }] as never,
+      listGitLabMrs: () => gitLabCall({ op: 'GET merge_requests' }, send) as never,
+      viewGitLabMr: async () => ({ iid: 77, state: 'opened', sha: 'abc', web_url: WEB_URL }) as never,
+      readGitLabApprovals: async () => ({ approved: true, approved_by: [] }) as never,
+    });
+
+    expect(await read()).toMatchObject({ exists: false, error: expect.stringContaining('GitLab MR lookup failed: GitLab rate limit (HTTP 429)') });
+
+    const waiting = waitForGitLab(read);
+    await vi.advanceTimersByTimeAsync(60_000);
+    const facts = await waiting;
+    expect(facts).toMatchObject({ exists: true, number: 77, headSha: 'abc' });
+    expect(facts.error).toBeUndefined();
+    expect(send).toHaveBeenCalledTimes(2);
   });
 });

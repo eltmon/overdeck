@@ -25,6 +25,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 import { parseArtifactRef } from '../forge.js';
+import { gitLabCall, waitForGitLab } from '../gitlab-quota/gate.js';
 import { isGitHubAppConfigured } from '../github-app.js';
 import { getRepoInstallationToken } from '../github-app-installations.js';
 import { runGh as runMeteredGh } from '../github-quota/run-gh.js';
@@ -146,7 +147,8 @@ function markerFor(verdict: ReviewVerdict): MarkerVerdict | null {
 }
 
 async function defaultRunGlab(args: string[]): Promise<void> {
-  await execFileAsync('glab', args, { encoding: 'utf-8', timeout: 60_000, maxBuffer: 8 * 1024 * 1024 });
+  await gitLabCall({ op: args.slice(0, 2).join(' ') }, () =>
+    execFileAsync('glab', args, { encoding: 'utf-8', timeout: 60_000, maxBuffer: 8 * 1024 * 1024 }));
 }
 
 function githubRepoArg(url: string | null): string | null {
@@ -163,7 +165,7 @@ export async function postReviewVerdict(
   input: PostReviewVerdictInput,
   deps: PostReviewVerdictDeps = {},
 ): Promise<PostReviewVerdictResult> {
-  const facts = input.facts ?? await (deps.getFacts ?? getPrFacts)(input.issueId);
+  const facts = input.facts ?? await waitForGitLab(() => (deps.getFacts ?? getPrFacts)(input.issueId));
   // PAN-6710: an unknown earlier verdict does not stop posting a new one.
   if (facts.error && !facts.verdictUnknown) return { posted: false, reason: facts.error };
   if (!facts.exists || !facts.url) return { posted: false, reason: 'no pull request to review' };
@@ -225,7 +227,8 @@ export async function postReviewVerdict(
 
   const projectPath = parseGitLabProjectPath(facts.url);
   if (!projectPath) return { posted: false, reason: `unrecognized GitLab MR URL ${facts.url}` };
-  const runGlab = deps.runGlab ?? defaultRunGlab;
+  // PAN-5824: a verdict waits out GitLab's rate limit; a refused command posted nothing.
+  const runGlab = (args: string[]) => waitForGitLab(() => (deps.runGlab ?? defaultRunGlab)(args));
   try {
     if (input.body.trim()) {
       await runGlab(['mr', 'note', String(ref.number), '-R', projectPath, '-m', input.body]);

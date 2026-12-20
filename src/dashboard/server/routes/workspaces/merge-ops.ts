@@ -23,6 +23,7 @@ import { listGitOperations } from '../../../../lib/git-activity.js';
 import { extractPrefix, parseIssueId } from '../../../../lib/issue-id.js';
 import { enqueueMerge, getCurrentMerge, markMergeProcessing, dequeueMerge, getAllActiveQueues } from '../../../../lib/overdeck/merge.js';
 import { getPrFacts } from '../../../../lib/cloister/pr-facts.js';
+import { waitForGitLab } from '../../../../lib/gitlab-quota/gate.js';
 import { evaluateRepoMergeGuards } from '../../../../lib/cloister/repo-merge-guards.js';
 import { acceptanceMergeRefusal } from '../../../../lib/cloister/factory-proof-load.js';
 import { findProjectByTeam } from '../../../../lib/projects.js';
@@ -261,8 +262,8 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
   const approvedHead = automaticMergeHead(request);
   // PAN-6070: an automatic polyrepo merge is gated on its whole merge set, pinned to the merge-set head it was scheduled at.
   const gate = request.kind === 'normal' && approvedHead && findProjectByTeam(extractPrefix(issueId) ?? issueId.split('-')[0])?.workspace?.type === 'polyrepo'
-    ? { refusal: (await (await import('../../services/merge-set-gate.js')).mergeSetDoorGate(issueId, approvedHead)).refusal, facts: undefined }
-    : await forgeMergeGate(issueId, request);
+    ? { refusal: (await waitForGitLab(async () => (await import('../../services/merge-set-gate.js')).mergeSetDoorGate(issueId, approvedHead))).refusal, facts: undefined }
+    : await waitForGitLab(() => forgeMergeGate(issueId, request));
   if (gate.refusal) return { ...gate.refusal, state: derived.state, refused: true };
 
   if (run?.phase === 'merging') {
@@ -420,7 +421,7 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
       const { getForgeAdapter } = await import('../../../../lib/forge.js');
       const { messageAgent } = await import('../../../../lib/agents.js');
       // PAN-3917: which repos still need merging is asked of the forge and git HERE, on every attempt (PAN-6070: shared with the merge-set gate).
-      const preflight = await resolveMergeSetMembers(issueId);
+      const preflight = await waitForGitLab(() => resolveMergeSetMembers(issueId));
       if ('missing' in preflight) {
         setStatus(issueId, { phase: 'failed', notes: preflight.missing });
         completePendingOperation(issueId, preflight.missing);
@@ -1374,7 +1375,7 @@ const postForgeMergeRoute = HttpRouter.add(
 
       // PAN-4820, PAN-4852 (AD-21), PAN-6514: this door bypasses the merge gate, so the PR
       // must pass the repository merge guards (Deft, SageOx) and the acceptance evidence check here.
-      const prFacts = await getPrFacts(issueId);
+      const prFacts = await waitForGitLab(() => getPrFacts(issueId));
       const guard = await evaluateRepoMergeGuards(issueId, { headSha: prFacts.headSha, headBranch: prFacts.headBranch });
       if (!guard.ok) return jsonResponse({ error: `Cannot merge: ${guard.reason}`, refused: true }, { status: 409 });
       const acceptanceRefusal = await acceptanceMergeRefusal(issueId, [{ repoKey: null, sha: prFacts.headSha }]);
@@ -1408,7 +1409,7 @@ const postForgeMergeRoute = HttpRouter.add(
 
         if (!artifactUrl && !artifactId) {
           try {
-            const discovered = await adapter.discoverArtifact({ sourceBranch: repo.sourceBranch, cwd });
+            const discovered = await waitForGitLab(() => adapter.discoverArtifact({ sourceBranch: repo.sourceBranch, cwd }));
             artifactUrl = discovered?.url;
             artifactId = discovered?.id;
           } catch {
@@ -1420,7 +1421,7 @@ const postForgeMergeRoute = HttpRouter.add(
             upsertMergeSet(mergeSet);
             console.log(`[forge-merge] Discovered artifact for ${issueId}/${repo.repoKey}: ${artifactUrl}`);
           } else {
-            const classification = await assessRepoMergeCompleteness(repo, issueId);
+            const classification = await waitForGitLab(() => assessRepoMergeCompleteness(repo, issueId));
             if (classification.state === 'merged') {
               mergeSet = withRepoState(mergeSet, repo.repoKey, { repoMerge: 'merged' });
               results.push({ repoKey: repo.repoKey, merged: true });

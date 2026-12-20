@@ -10,9 +10,6 @@
  * two minutes while one refresh runs. `loadGitLabPrsForIssues` resolves a
  * whole batch of issues from one listing read per member repo.
  */
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-
 import type { DerivedPrState, PrChecksState } from '@overdeck/contracts';
 
 import { checksPass } from '../cloister/member-ci.js';
@@ -22,9 +19,16 @@ import { findProjectByPath } from '../projects.js';
 import { gitLabReposInOrder, resolveProjectReposForIssue, type ResolvedProjectRepo } from '../project-repos.js';
 import { PR_CACHE_TTL_MS, PR_LISTING_MAX_STALE_MS } from './pr-listing.js';
 import { readCachedGitLabMrFacts, type GitLabMrFactsReader } from './gitlab-mr-facts-cache.js';
-import { tryGitLabRepoApi } from './gitlab-http-client.js';
+import {
+  _resetGitLabMrRowsForTests,
+  defaultGlabMrListingApi,
+  type GlabMrListingApi,
+  type GlabMrRow,
+  listOpenRepoMergeRequests,
+  listRecentMergedRepoMergeRequests,
+} from './gitlab-mr-rows.js';
 
-const execFileAsync = promisify(execFile);
+export { fetchOpenMergeRequests, type GlabMrListingApi, type GlabMrRow } from './gitlab-mr-rows.js';
 
 /** What a forge read returns: the PR facts plus whether it merged. */
 export interface LoadedPr extends DerivedPrState {
@@ -43,26 +47,10 @@ export interface LoadedPr extends DerivedPrState {
   readonly openHeads?: ReadonlyArray<Pick<LoadedPr, 'headSha' | 'url'>>;
 }
 
-export interface GlabMrRow {
-  iid?: number;
-  web_url?: string;
-  state?: string;
-  source_branch?: string;
-  draft?: boolean;
-  detailed_merge_status?: string;
-  merge_status?: string;
-  has_conflicts?: boolean;
-  head_pipeline?: { status?: string } | null;
-  approvals_required?: number;
-  approved?: boolean;
-  sha?: string;
-  /** PAN-4753: read by the merge-train board (titles, recent merges). */
-  title?: string;
-  merged_at?: string | null;
-  merge_commit_sha?: string | null;
-}
-
-const cachedRepoMergeRequests = createSettledTtlPromiseCache<string, readonly GlabMrRow[] | null>(PR_CACHE_TTL_MS);
+/** Shares one read in flight and keeps a failure for a while; `gitlab-mr-rows.ts` caches the rows themselves. */
+const cachedRepoMergeRequests = createSettledTtlPromiseCache<string, readonly GlabMrRow[] | null>(
+  PR_CACHE_TTL_MS, () => Date.now(), (rows) => (rows === null ? PR_CACHE_TTL_MS : 0),
+);
 
 /** PAN-6480: the last settled non-null listing per repo, for the stale-while-revalidate read. */
 const lastRepoMergeRequests = new Map<string, { readonly rows: readonly GlabMrRow[]; readonly settledAt: number }>();
@@ -97,48 +85,6 @@ export function mrFromGlabRow(row: GlabMrRow): LoadedPr | null {
   };
 }
 
-const MR_PAGE_SIZE = 100;
-const MAX_OPEN_MR_PAGES = 20;
-
-/**
- * Every open MR (all pages) plus the newest 100 merged ones. The ready set
- * needs the open side complete: GitLab lists newest first, so one page of
- * `state=all` could hide an older open MR behind newer merged ones (PAN-5320).
- * Throws when a page fails or the open side has more than the page cap.
- */
-export async function fetchRepoMergeRequests(
-  runApi: (query: string) => Promise<readonly GlabMrRow[]>,
-): Promise<GlabMrRow[]> {
-  const open: GlabMrRow[] = [];
-  for (let page = 1; ; page += 1) {
-    if (page > MAX_OPEN_MR_PAGES) throw new Error(`more than ${MAX_OPEN_MR_PAGES * MR_PAGE_SIZE} open MRs`);
-    const rows = await runApi(`state=opened&per_page=${MR_PAGE_SIZE}&page=${page}`);
-    open.push(...rows);
-    if (rows.length < MR_PAGE_SIZE) break;
-  }
-  const merged = await runApi(`state=merged&order_by=updated_at&per_page=${MR_PAGE_SIZE}`);
-  return [...open, ...merged];
-}
-
-/** One `glab api` read of the repo's MR listing endpoint; the query follows `?`. */
-export type GlabMrListingApi = (projectPath: string, query: string) => Promise<readonly GlabMrRow[]>;
-
-/**
- * PAN-5680: `:fullpath`, not `:id`. glab expands `:id` with an extra API call
- * to look the project up, so every listing page cost two requests against
- * GitLab.com's per-user burst limit (100 a minute on the free plan, shared
- * with every agent's glab). `:fullpath` comes from the git remote, at no cost.
- * PAN-6442: one direct REST request first (gitlab-http-client.ts); glab runs only when it is not used.
- */
-const defaultGlabMrListingApi: GlabMrListingApi = async (projectPath, query) => {
-  const direct = await tryGitLabRepoApi<GlabMrRow[]>(projectPath, (p) => `projects/${p}/merge_requests?${query}`);
-  if (direct.used) return direct.data;
-  const { stdout } = await execFileAsync('glab', ['api', `projects/:fullpath/merge_requests?${query}`], {
-    cwd: projectPath, encoding: 'utf-8', timeout: 20_000, maxBuffer: 16 * 1024 * 1024,
-  });
-  return JSON.parse(stdout || '[]') as GlabMrRow[];
-};
-
 /** PAN-5680: repos whose listing is failing, so each failure streak logs once. */
 const failingMrListings = new Set<string>();
 
@@ -158,7 +104,9 @@ export async function readRepoMergeRequests(
 ): Promise<readonly GlabMrRow[] | null> {
   return cachedRepoMergeRequests(projectPath, async () => {
     try {
-      const rows = await fetchRepoMergeRequests((query) => api(projectPath, query));
+      // The open side first: an MR that left it makes the merged side read again.
+      const open = await listOpenRepoMergeRequests(projectPath, api);
+      const rows = [...open, ...await listRecentMergedRepoMergeRequests(projectPath, api)];
       if (failingMrListings.delete(projectPath)) console.log(`[mr-listing] ${projectPath}: GitLab MR listing read again`);
       lastRepoMergeRequests.set(projectPath, { rows, settledAt: Date.now() });
       return rows;
@@ -197,6 +145,7 @@ export async function readRepoMergeRequestsStaleOk(
 /** Test seam: drop cached GitLab MR listings and SWR snapshots. */
 export function _resetGitLabMrListingCacheForTests(): void {
   cachedRepoMergeRequests.invalidate(undefined, { includeInFlight: true });
+  _resetGitLabMrRowsForTests();
   lastRepoMergeRequests.clear();
   failingMrListings.clear();
 }

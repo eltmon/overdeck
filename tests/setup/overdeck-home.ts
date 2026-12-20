@@ -15,6 +15,9 @@ mkdirSync(overdeckHome, { recursive: true });
 // file wins over OVERDECK_INTERNAL_TOKEN (PAN-4628). Start each file without
 // one, so a file that minted a token cannot 401 the next file (PAN-4881).
 rmSync(join(overdeckHome, 'internal-token'), { force: true });
+// Likewise a GitLab pause a file's fake 429 recorded would stop the next file's
+// fake GitLab calls (PAN-5824).
+rmSync(join(overdeckHome, 'gitlab-quota', 'pause.json'), { force: true });
 
 // HOME is a temp dir too, so code that writes under the home directory (e.g.
 // the Claude Code pre-trust into ~/.claude.json, PAN-3905) never reaches the

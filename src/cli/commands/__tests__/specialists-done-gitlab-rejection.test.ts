@@ -9,6 +9,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Effect } from 'effect';
 
+import { _resetGitLabGateForTests, gitLabCall } from '../../../lib/gitlab-quota/gate.js';
+
 const MR = 'https://gitlab.com/eltmon/mind-your-now-frontend/-/merge_requests/112';
 const RUN_ID = 'agent-min-1161-review-4e44c3ea';
 
@@ -16,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   forge: { approved: true, revokeFails: false },
   runGlab: vi.fn(),
   discoverArtifact: vi.fn(),
+  commentOnArtifact: vi.fn(),
   getPrFacts: vi.fn(),
   readMemberMrFacts: vi.fn(),
   resolveReviewArtifactTargets: vi.fn(),
@@ -45,7 +48,7 @@ vi.mock('../../../lib/cloister/review-artifact-targets.js', () => ({
 vi.mock('../../../lib/forge.js', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../../lib/forge.js')>(),
   discoverArtifact: mocks.discoverArtifact,
-  commentOnArtifact: vi.fn(() => Effect.succeed(undefined)),
+  commentOnArtifact: mocks.commentOnArtifact,
 }));
 vi.mock('../../../lib/cloister/pr-facts.js', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../../lib/cloister/pr-facts.js')>(),
@@ -108,7 +111,8 @@ describe.each([
   ['a single-repo GitLab MR', false],
   ['a polyrepo GitLab member MR', true],
 ] as const)('specialists done review blocked on %s approved in an earlier round (PAN-5819)', (_name, polyrepo) => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    await _resetGitLabGateForTests();
     vi.clearAllMocks();
     vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -125,6 +129,7 @@ describe.each([
     });
     mocks.resolveReviewArtifactTargets.mockResolvedValue({ polyrepo, targets: [target] });
     mocks.discoverArtifact.mockReturnValue(Effect.succeed({ forge: 'gitlab', url: MR, created: false }));
+    mocks.commentOnArtifact.mockReturnValue(Effect.succeed(undefined));
     mocks.getPrFacts.mockImplementation(async () => mrFacts());
     mocks.readMemberMrFacts.mockImplementation(async () => mrFacts());
     mocks.recordVerdictThroughRoute.mockResolvedValue({ rejectionRecorded: true });
@@ -133,6 +138,7 @@ describe.each([
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
   });
@@ -169,5 +175,79 @@ describe.each([
       message: expect.stringContaining(`MIN-1161 needs you: the blocked review verdict is on ${MR}`),
     }));
     expect(mocks.emitActivityEntryOncePortable.mock.calls[0][0].message).toContain('revoke it, then forward the review');
+  });
+
+  /** PAN-5824: the MR read through the gate. A refusal becomes `facts.error`: on no MR for the issue's listing, on the MR for a member's view. */
+  function limitedFacts(refused: (read: number) => boolean) {
+    let reads = 0;
+    const reader = (onRefusal: object) => async () => {
+      try {
+        return await gitLabCall({ op: 'mr view' }, async () => {
+          reads += 1;
+          if (refused(reads)) throw Object.assign(new Error('Command failed: glab mr view'), { stderr: 'glab: HTTP 429' });
+          return mrFacts();
+        });
+      } catch (cause) {
+        return { ...mrFacts(), ...onRefusal, error: `GitLab MR read failed: ${(cause as Error).message}` };
+      }
+    };
+    mocks.getPrFacts.mockImplementation(reader({ forge: null, url: null, number: null, exists: false, open: false, approved: false, headSha: null }));
+    mocks.readMemberMrFacts.mockImplementation(reader({}));
+    return { count: () => reads };
+  }
+
+  /** Record the blocked verdict under fake time, and let `ms` pass. */
+  async function recordBlockedOver(ms: number) {
+    await import('../specialists/done.js');
+    vi.useFakeTimers();
+    const result = recordBlocked();
+    await vi.advanceTimersByTimeAsync(ms);
+    return result;
+  }
+
+  // The caller's own guard read goes through getPrFacts on both shapes, so a polyrepo reads once more before its post.
+  const readsBeforePost = polyrepo ? 2 : 1;
+
+  it.each([
+    ['before the post', readsBeforePost],
+    ['on the read-back', readsBeforePost + 1],
+  ])('waits out a rate limit %s, then tells the work agent (PAN-5824)', async (_when, refusedRead) => {
+    const facts = limitedFacts((read) => read === refusedRead);
+
+    await recordBlockedOver(60_000);
+
+    expect(facts.count()).toBe(readsBeforePost + 2);
+    expect(glabVerbs()).toEqual(['note', 'revoke']);
+    expect(mocks.deliverReviewVerdictFeedback).toHaveBeenCalledTimes(1);
+    expect(undelivered()).toEqual([]);
+  });
+
+  it('says the forge could not be read, not that the rejection is missing, when the limit outlasts the wait (PAN-5824)', async () => {
+    limitedFacts((read) => read > readsBeforePost);
+
+    const { warn } = await recordBlockedOver(180_000);
+
+    expect(glabVerbs()).toEqual(['note', 'revoke']);
+    expect(mocks.deliverReviewVerdictFeedback).not.toHaveBeenCalled();
+    expect(warn).not.toContain('does not report the rejection');
+    expect(undelivered()).toEqual([expect.objectContaining({
+      data: expect.objectContaining({ reason: expect.stringContaining('could not be read back (GitLab MR read failed') }),
+    })]);
+  });
+
+  it.each(['test', 'uat'] as const)('waits out a rate limit on a %s verdict note (PAN-5824)', async (role) => {
+    const post = vi.fn(async () => undefined);
+    post.mockRejectedValueOnce(Object.assign(new Error('Command failed: glab mr note'), { stderr: 'glab: HTTP 429' }));
+    mocks.commentOnArtifact.mockReturnValue(Effect.promise(() => gitLabCall({ op: 'mr note' }, post)));
+    const { doneCommand } = await import('../specialists/done.js');
+    vi.useFakeTimers();
+
+    const result = doneCommand(role, 'min-1161', { status: 'passed', testedSha: '4e44c3ea' });
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(post).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    await result;
+
+    expect(post).toHaveBeenCalledTimes(2);
   });
 });

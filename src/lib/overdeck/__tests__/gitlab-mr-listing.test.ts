@@ -50,6 +50,10 @@ import {
 } from '../gitlab-mr-listing.js';
 import { _resetGitLabMrFactsCacheForTests, type GitLabMrFactsReader } from '../gitlab-mr-facts-cache.js';
 import type { PrFacts } from '../../cloister/pr-facts.js';
+import { _resetGitLabGateForTests } from '../../gitlab-quota/gate.js';
+
+// PAN-5824: one test's fake 429 pauses the host, as it does in production.
+beforeEach(() => _resetGitLabGateForTests());
 
 function repo(repoKey: string, required: boolean, overrides: Partial<ResolvedProjectRepo> = {}): ResolvedProjectRepo {
   return {

@@ -1,6 +1,8 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createSettledTtlPromiseCache } from './concurrency.js';
+import { gitLabCall } from './gitlab-quota/gate.js';
+import { listOpenRepoMergeRequests } from './overdeck/gitlab-mr-rows.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -14,9 +16,6 @@ export interface GitLabMergeRequestRow {
   sha?: string;
   draft?: boolean;
 }
-
-const OPEN_MR_CACHE_TTL_MS = 30_000;
-const cachedOpenMergeRequests = createSettledTtlPromiseCache<string, GitLabMergeRequestRow[]>(OPEN_MR_CACHE_TTL_MS);
 
 const MERGED_MR_CACHE_TTL_MS = 30_000;
 // Cache stores repoPath -> the set of source branches with at least one merged MR.
@@ -34,58 +33,22 @@ export type GitLabRunner = (args: string[], cwd: string) => Promise<string>;
  * Default glab runner using child_process.execFile
  */
 async function defaultGitLabRunner(args: string[], cwd: string): Promise<string> {
-  const { stdout } = await execFileAsync('glab', args, {
+  const { stdout } = await gitLabCall({ op: 'mr list --merged', fallbackCaller: 'pipeline-membership' }, () => execFileAsync('glab', args, {
     encoding: 'utf-8',
     timeout: 30_000,
     maxBuffer: 16 * 1024 * 1024,
     cwd,
-  });
+  }));
   return stdout;
 }
 
 /**
- * List all open merge requests in a GitLab repository.
- * Results are paginated (100 per page) and cached for 30 seconds.
- *
- * @param repoPath - Path to the git repository (used as cwd for glab)
- * @param runner - Optional custom runner for testing; defaults to glab execFileAsync
- * @returns Array of open merge requests with source_branch and web_url
+ * The repo's open merge requests that name a source branch, from the listing
+ * every other reader shares (PAN-5824). Throws when it could not be read.
  */
-export async function listOpenGitLabMergeRequests(
-  repoPath: string,
-  runner: GitLabRunner = defaultGitLabRunner,
-): Promise<GitLabMergeRequestRow[]> {
-  const cacheKey = repoPath.toLowerCase();
-  return cachedOpenMergeRequests(cacheKey, async () => {
-    const rows: GitLabMergeRequestRow[] = [];
-    let page = 1;
-
-    while (true) {
-      const stdout = await runner(
-        ['mr', 'list', '--output', 'json', '--per-page', '100', '--page', String(page)],
-        repoPath,
-      );
-
-      if (!stdout.trim()) {
-        break; // Empty page signals end of results
-      }
-
-      const pageRows = JSON.parse(stdout) as GitLabMergeRequestRow[];
-      if (!Array.isArray(pageRows)) {
-        throw new Error(`Expected array from glab mr list, got ${typeof pageRows}`);
-      }
-      if (pageRows.length === 0) break;
-
-      rows.push(...pageRows);
-
-      // If we got fewer than 100 rows, we're on the last page
-      if (pageRows.length < 100) break;
-
-      page++;
-    }
-
-    return rows;
-  });
+export async function listOpenGitLabMergeRequests(repoPath: string): Promise<GitLabMergeRequestRow[]> {
+  const rows = await listOpenRepoMergeRequests(repoPath);
+  return rows.flatMap((row) => (row.source_branch ? [{ ...row, source_branch: row.source_branch }] : []));
 }
 
 /**
@@ -98,8 +61,7 @@ export async function listOpenGitLabMergeRequests(
  * refresh. That was slow enough to stall the dashboard's issue list, and
  * unreliable enough that something failed every cycle; a single failure aborts
  * the whole gather as `forge_unavailable`, so membership never refreshed. One
- * repo-wide list answers every head from the same data, matching how
- * listOpenGitLabMergeRequests already reads open MRs.
+ * repo-wide list answers every head from the same data.
  *
  * @param repoPath - Path to the git repository (used as cwd for glab)
  * @param heads - Array of branch names to check for merged MRs

@@ -22,6 +22,10 @@ describe('isTransientForgeError (PAN-4263)', () => {
     'non-200 OK status code: 503 Service Unavailable',
     'non-200 OK status code: 504 Gateway Timeout',
     'gh pr view feature/x failed: non-200 OK status code: 502 Bad Gateway',
+    // PAN-5824: GitLab's burst limit, as glab and the direct client report it.
+    'glab: HTTP 429',
+    'glab mr list failed: glab: HTTP 429',
+    'GitLab API 429 Too Many Requests',
   ])('treats %j as transient', (message) => {
     expect(isTransientForgeError(new Error(message))).toBe(true);
     expect(isTransientForgeError(message)).toBe(true);

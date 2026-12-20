@@ -19,6 +19,7 @@ import {
   resolveGitLabRepoTarget,
   tryGitLabSlugApi,
 } from '../gitlab-http-client.js';
+import { _resetGitLabGateForTests, GitLabRateLimitedError } from '../../gitlab-quota/gate.js';
 
 const ENV_KEYS = [
   'GLAB_CONFIG_DIR', 'XDG_CONFIG_HOME', 'GITLAB_TOKEN', 'GL_TOKEN', 'GITLAB_ACCESS_TOKEN', 'OAUTH_TOKEN',
@@ -51,7 +52,8 @@ function lastRequest(): { url: string; auth: string | undefined } {
   return { url: String(url), auth: (init.headers as Record<string, string>)['Authorization'] };
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  await _resetGitLabGateForTests();
   savedEnv = {};
   for (const key of ENV_KEYS) {
     savedEnv[key] = process.env[key];
@@ -241,15 +243,32 @@ describe('tryGitLabSlugApi', () => {
 
   it('throws on 429/500 without the response body', async () => {
     writeGlabConfig(hostConfig('gitlab.example.com', 'test-token-a'));
-    for (const [status, statusText] of [[429, 'Too Many Requests'], [500, 'Internal Server Error']] as const) {
+    for (const [status, statusText, message] of [
+      [500, 'Internal Server Error', 'GitLab API 500 Internal Server Error'],
+      [429, 'Too Many Requests', 'GitLab rate limit (HTTP 429) on gitlab.example.com'],
+    ] as const) {
       fetchMock.mockResolvedValueOnce(new Response('secret body text', { status, statusText }));
 
       const error = await tryGitLabSlugApi('group/repo', mrPath, HOST).then(() => null, (cause: unknown) => cause as Error);
 
-      expect(error?.message).toBe(`GitLab API ${status} ${statusText}`);
+      expect(error?.message).toContain(message);
       expect(error?.message).not.toContain('secret body text');
       expect(error?.message).not.toContain('test-token-a');
     }
+  });
+
+  it('throws on a 429 instead of falling back to glab, and sends nothing until Retry-After ends (PAN-5824)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    writeGlabConfig(hostConfig('gitlab.example.com', 'test-token-a'));
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 429, headers: { 'retry-after': '45' } }));
+
+    await expect(tryGitLabSlugApi('group/repo', mrPath, HOST)).rejects.toBeInstanceOf(GitLabRateLimitedError);
+    vi.advanceTimersByTime(44_000);
+    await expect(tryGitLabSlugApi('group/repo', mrPath, HOST)).rejects.toBeInstanceOf(GitLabRateLimitedError);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(1_001);
+    await expect(tryGitLabSlugApi('group/repo', mrPath, HOST)).resolves.toEqual({ used: true, data: { iid: 7 } });
   });
 
   it('leaves a redirect to glab instead of following it with the token', async () => {
