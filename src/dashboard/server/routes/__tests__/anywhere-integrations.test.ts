@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DirectoryToMachineFrame, IntegrationInstallView, MachineToDirectoryFrame } from '@overdeck/contracts';
 
 import { sealTo } from '../../../../../services/connect/src/seal.ts';
+import { eventually } from '../../../../../tests/helpers/eventually.js';
 import type { MachineKeyPair } from '../../../../lib/anywhere/machine-key.js';
 
 const THIS_ENV = '11111111-1111-4111-8111-111111111111';
@@ -172,10 +173,9 @@ async function call(method: string, path: string, options: { body?: unknown; tok
   return { status: raw.status, headers: raw.headers, json: text ? JSON.parse(text) : null };
 }
 
-/** Yields event-loop turns until `predicate` holds; the route reads files before it sends a frame. */
+/** Waits until `predicate` holds. The route reads files before it sends a frame, so no turn count is long enough (PAN-6939). */
 async function until(predicate: () => boolean): Promise<void> {
-  for (let turn = 0; turn < 200 && !predicate(); turn += 1) await new Promise((resolve) => setImmediate(resolve));
-  if (!predicate()) throw new Error('condition never held');
+  await eventually(() => expect(predicate()).toBe(true));
 }
 
 let savedEnv: Record<string, string | undefined>;
@@ -635,8 +635,8 @@ describe('Jira sign-ins (PAN-6924 WI-4)', () => {
     expect(String(healthz.mock.calls[0]?.[0])).toMatch(/\/healthz$/);
     expect((await call('GET', '/api/anywhere/integrations')).json.jiraSignIn).toBe('unknown');
     answer(Response.json({ ok: true, jira: true }));
-    await new Promise((resolve) => setImmediate(resolve));
-    expect((await call('GET', '/api/anywhere/integrations')).json.jiraSignIn).toBe('available');
+    // The refresh still has to read the answer's body before it stores it.
+    await eventually(async () => expect((await call('GET', '/api/anywhere/integrations')).json.jiraSignIn).toBe('available'));
     expect(healthz).toHaveBeenCalledTimes(1);
   });
 
