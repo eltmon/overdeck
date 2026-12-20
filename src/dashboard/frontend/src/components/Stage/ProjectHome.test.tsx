@@ -8,6 +8,7 @@ import type { AgentsWorking } from '../../lib/selectors/agentsWorking'
 import type { NeedsYouItem } from '../../lib/selectors/needsYou'
 import { useDashboardStore } from '../../lib/store'
 import { usePanesStore } from '../../lib/panesStore'
+import { useStartIssueDialogStore } from './HomePane/startIssueDialogStore'
 
 const mocks = vi.hoisted(() => ({
   openMainCheckout: vi.fn<(projectKey: string) => Promise<void>>(),
@@ -143,6 +144,18 @@ describe('ProjectHome', () => {
     } finally {
       localStorage.removeItem('overdeck.ui.lastProjectKey')
     }
+  })
+
+  it('opens Start an issue for its project, also one without an issue prefix (PAN-6887)', async () => {
+    render(<ProjectHome projectName="Mind Your Now" projectKey="myn" api={api({ deckKey: 'Mind Your Now' })} />)
+    expect(await screen.findByText('~/myn')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Start an issue…' }))
+    expect(useStartIssueDialogStore.getState()).toMatchObject({ open: true, projectKey: 'myn', chooseProject: undefined })
+    act(() => useStartIssueDialogStore.getState().close())
+
+    cleanup()
+    render(<ProjectHome projectName="No project" api={api({ deckKey: '__no-project__' })} />)
+    expect(screen.queryByRole('button', { name: 'Start an issue…' })).not.toBeInTheDocument()
   })
 
   it('renders with no DeckNavigationProvider (PAN-6404: Home runs in a pane window)', () => {

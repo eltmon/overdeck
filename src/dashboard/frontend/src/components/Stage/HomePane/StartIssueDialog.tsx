@@ -1,18 +1,24 @@
-import { useMemo, useState, type FormEvent } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { useDashboardStore } from '../../../lib/store'
 import { refreshDashboardState } from '../../../lib/refresh-dashboard-state'
+import { useDeckProjects } from '../../frame/deck/useDeckProjects'
 import { useDeckDialogs } from '../../frame/deck/useIssueSessionActions'
 import { hasActiveWorkSession } from '../../CommandDeck/pipeline-helpers'
+import { fetchRegisteredProjects, findRegisteredProject, type RegisteredProject } from '../../CommandDeck/UnknownProjectState'
 import type { ProjectFeature } from '../../CommandDeck/ProjectTree/ProjectNode'
 import type { DerivedIssueState, Issue } from '../../../types'
 import { Modal } from '../../shared/Modal'
+import form from '../../shared/ModalForm.module.css'
 import { startIssueAgent } from './startIssue'
+import { useStartIssueDialogStore, type StartIssueDialogOptions } from './startIssueDialogStore'
 
 export interface StartIssueDialogProps {
-  /** The project's issue prefix, used for the input placeholder (`<PREFIX>-123`). */
-  prefix: string
+  /** The project to search; undefined until one is chosen. */
+  project: RegisteredProject | undefined
+  /** The Project select, for a caller with no project of its own. */
+  projectField?: ReactNode
   features: readonly ProjectFeature[]
   onClose: () => void
 }
@@ -43,12 +49,49 @@ function openPlanDialog(issueId: string) {
 const BUTTON = 'inline-flex h-9 items-center rounded-lg border border-border bg-card px-3 text-[13px] text-foreground hover:bg-accent disabled:cursor-not-allowed disabled:opacity-60'
 const PRIMARY = 'inline-flex h-9 items-center rounded-lg border border-primary bg-primary px-3 text-[13px] text-primary-foreground disabled:cursor-not-allowed disabled:opacity-60'
 
+/** Renders the dialog while the store says it is open; mounted once in main.tsx (PAN-6887). */
+export function StartIssueDialogHost() {
+  const { open, projectKey, chooseProject, close } = useStartIssueDialogStore()
+  if (!open) return null
+  return <StartIssueDialogForProject projectKey={projectKey} chooseProject={chooseProject} onClose={close} />
+}
+
+function StartIssueDialogForProject({ projectKey, chooseProject, onClose }: StartIssueDialogOptions & { onClose: () => void }) {
+  const { data: registered = [], isFetched } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects })
+  const { projects: deckProjects } = useDeckProjects()
+  const [chosenKey, setChosenKey] = useState<string | null>(null)
+
+  const project = findRegisteredProject(registered, chosenKey ?? projectKey ?? null)
+  const deckProject = project && (
+    deckProjects.find((candidate) => candidate.key === project.key) ?? deckProjects.find((candidate) => candidate.name === project.name)
+  )
+  // Without the project it was opened for, the dialog can only ask for one.
+  const showSelect = chooseProject || (isFetched && !project) || chosenKey !== null
+
+  return (
+    <StartIssueDialog
+      project={project}
+      features={deckProject?.features ?? []}
+      onClose={onClose}
+      projectField={showSelect && (
+        <label className={form.field}>
+          <span className={form.label}>Project</span>
+          <select className={form.select} value={project?.key ?? ''} onChange={(event) => setChosenKey(event.target.value)}>
+            {!project && <option value="" disabled>Choose a project</option>}
+            {registered.map(({ key, name }) => <option key={key} value={key}>{name ?? key}</option>)}
+          </select>
+        </label>
+      )}
+    />
+  )
+}
+
 /**
- * PAN-5294 G-D9 — Home's Start an issue dialog: type an id or pick one of
+ * PAN-5294 G-D9 — the Start an issue dialog: type an id or pick one of
  * this project's startable issues. A planned issue starts its work agent;
  * anything else opens the deck PlanDialog.
  */
-export function StartIssueDialog({ prefix, features, onClose }: StartIssueDialogProps) {
+export function StartIssueDialog({ project, projectField, features, onClose }: StartIssueDialogProps) {
   const queryClient = useQueryClient()
   const derivedById = useDashboardStore((s) => s.derivedIssueStateByIssueId)
   const [value, setValue] = useState('')
@@ -131,12 +174,13 @@ export function StartIssueDialog({ prefix, features, onClose }: StartIssueDialog
         )}
       </>}
     >
-      <label className="flex flex-col gap-1.5 text-[13px]">
+      {projectField && <div className="pb-3">{projectField}</div>}
+      {project && <label className="flex flex-col gap-1.5 text-[13px]">
         <span className="text-muted-foreground">Issue</span>
         <input
           aria-label="Issue"
           value={value}
-          placeholder={`${prefix}-123`}
+          placeholder={`${project.issuePrefixes?.[0] ?? 'ISSUE'}-123`}
           onChange={(event) => {
             setValue(event.target.value)
             setWarnings(null)
@@ -144,8 +188,8 @@ export function StartIssueDialog({ prefix, features, onClose }: StartIssueDialog
           }}
           className="h-9 rounded-md border border-border bg-background px-2.5 font-mono text-[13px] text-foreground outline-none focus:border-ring"
         />
-      </label>
-      {startable.length > 0 && (
+      </label>}
+      {project && startable.length > 0 && (
         <div className="mt-3 flex flex-col" role="list" aria-label="Startable issues">
           {startable.map((feature) => (
             <button

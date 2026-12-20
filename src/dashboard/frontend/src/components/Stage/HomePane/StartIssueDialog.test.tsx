@@ -33,6 +33,7 @@ function feature(issueId: string, overrides: Partial<ProjectFeature> = {}): Proj
   }
 }
 
+const PROJECT = { key: 'workflow', name: 'Workflow', path: '/repo', issuePrefixes: ['WFX'] }
 const FEATURES = [feature('WFX-1'), feature('WFX-2'), feature('WFX-3', {
   sessions: [{ type: 'work', presence: 'active' }] as ProjectFeature['sessions'],
 })]
@@ -51,7 +52,7 @@ function render(onClose = vi.fn()) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   rtlRender(
     <QueryClientProvider client={client}>
-      <StartIssueDialog prefix="WFX" features={FEATURES} onClose={onClose} />
+      <StartIssueDialog project={PROJECT} features={FEATURES} onClose={onClose} />
     </QueryClientProvider>,
   )
   return onClose
