@@ -183,6 +183,24 @@ describe.each(paths)('promotion of %s (PAN-6876)', (_name, promote) => {
     expect(git(origin, 'log', '-1', '--format=%H %ae %ce', 'main')).toBe(`${merged} work@x work@x`);
   });
 
+  it('pushes with the SSH key git picks for the checkout\'s folder', async () => {
+    // A stand-in for ssh that lets in only the work key, and talks to the local origin.
+    const ssh = join(root, 'ssh');
+    writeFileSync(ssh, `#!/bin/sh\n[ "$1" = -i ] && [ "$2" = work-key ] || { echo 'Permission denied (publickey).' >&2; exit 255; }\nfor last; do :; done\nexec sh -c "$last"\n`, { mode: 0o755 });
+    const include = join(root, 'work-ssh');
+    writeFileSync(include, `[core]\n\tsshCommand = ${ssh} -i work-key\n`);
+    const global = join(root, 'gitconfig');
+    writeFileSync(global, `[core]\n\tsshCommand = ${ssh} -i personal-key\n[includeIf "gitdir:${checkout}/"]\n\tpath = ${include}\n`);
+    pushBatch(() => commitFile(seed, 'batch.txt', 'batch\n'));
+    git(checkout, 'fetch', '-q', 'origin');
+    vi.stubEnv('GIT_CONFIG_GLOBAL', global);
+    git(checkout, 'remote', 'set-url', 'origin', `ssh://host${origin}`);
+
+    const merged = await promote();
+
+    expect(git(origin, 'rev-parse', 'main')).toBe(merged);
+  });
+
   it('names the conflict when the batch no longer merges', async () => {
     pushBatch(() => commitFile(seed, 'f.txt', 'batch\n'));
     const main = commitFile(seed, 'f.txt', 'main\n');
