@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6898",
   "created": "2026-12-20T02:39:29.885Z",
-  "updated": "2026-12-20T03:05:35.923Z",
+  "updated": "2026-12-20T03:05:36.526Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -180,6 +180,11 @@
     "quiet-state.ac4": {
       "status": "completed",
       "doneAt": "2026-12-20T03:05:35.922Z"
+    },
+    "recent-changes": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6898",
+      "claimedAt": "2026-12-20T03:05:36.525Z"
     }
   }
 }
