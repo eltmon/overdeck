@@ -1,0 +1,847 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-20T16:56:39Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6923: Order book says 'start the dashboard' when the real problem is the issues' tracker isn't connected",
+    "updated": "2026-12-20T16:56:46.216Z"
+  },
+  "plan": {
+    "id": "pan-6923",
+    "title": "Order book says 'start the dashboard' when the real problem is the issues' tracker isn't connected",
+    "status": "proposed",
+    "uid": "3ff0c08a-3c97-402e-b4d6-c7b00f61a26a",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-20T16:56:39Z",
+    "updated": "2026-12-20T16:56:46.216Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6923",
+        "label": "PAN-6923",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "order-books",
+      "trackers",
+      "bug"
+    ],
+    "metadata": {
+      "sizeJustification": "One bug with one root cause: order books never ask which tracker should know an issue. The count is high because the lint counts each documentation page and test tree as its own subsystem, and because one warning has to reach the page, the issue menu, the backlog page, the CLI and the MCP tool. Every item but the first three changes a handful of lines, and split issues would ship a warning that some surfaces hide.",
+      "canonicalFilename": "2026-12-20-PAN-6923-order-book-says-start-the-dashboard-when-the-real-problem-is-the-issues-tracker-isn-t-connected.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "An order book in a project whose tracker is not connected tells the operator to run pan up on a dashboard that is already running. The list view of the same book shows a different, equally unhelpful message. Adding an issue that no tracker knows, or that belongs to another project, gives no warning.",
+      "Proposal": "Validation asks which project owns each unresolved issue and whether that project's tracker is connected, using the resolver the Start an issue dialog already uses. It then names the tracker, the project and the fix, with a link to Settings → Tracker Keys. Adding an issue looks it up, always succeeds, and returns warnings that every add surface shows. The docs name the trackers that work with order books, and an issue that no poll returns counts as landed after it closes.",
+      "NonGoals": "- Do not read GitLab issues\n- Do not add a way to change a registered project's tracker from the dashboard\n- Do not refuse an unknown or foreign issue at add time\n- Do not change what the Linear and Jira polls read\n- Do not report tracker outages outside order books\n- Do not add an HTTP route, an MCP tool or a setting"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Jira counts as supported, so the docs say so and no Jira integration is added",
+        "rationale": "PAN-5152 already polls tracker: jira projects into the store order books read. The issue accepts either support or a docs statement; the reporter's project was registered as Linear."
+      },
+      {
+        "summary": "Messages and links say 'Settings → Tracker Keys', not 'Settings → Trackers'",
+        "rationale": "Tracker Keys is the section's real label and id in settingsPageConstants.ts."
+      },
+      {
+        "summary": "An unknown issue warns at add time and is still added",
+        "rationale": "The issue asks for a warning. A refusal would break adding an issue before its tracker is connected."
+      },
+      {
+        "summary": "Another project's issue gives a warning, never a block",
+        "rationale": "pan start and autonomous dispatch resolve the project from the issue prefix, so such a book works; the operator only needs to know."
+      },
+      {
+        "summary": "The add route looks up missing issues for at most 3000 ms before it warns",
+        "rationale": "The Jira poll holds 100 open issues and the Linear poll one cycle, so a cache-only check would warn about real issues. 3000 ms is the limit the existing backfill uses."
+      },
+      {
+        "summary": "Missing credentials are read from resolveProjectTracker, not from poll diagnostics",
+        "rationale": "The pollers clear or swallow their errors. PAN-6887 uses the same resolver for the Start an issue dialog."
+      },
+      {
+        "summary": "No message claims that an issue does not exist",
+        "rationale": "Linear and Rally report every API error as not found, and GitHub answers 404 for a repository the token cannot read."
+      },
+      {
+        "summary": "An open issue that no poll returns is read again every 10 minutes while a book needs it",
+        "rationale": "The Linear poll reads only the active cycle and the Jira poll 100 issues. Without a second read, a book with such an issue never finishes, and this change would let more of those books be queued. 10 minutes is the retry time failed lookups already use."
+      }
+    ],
+    "items": [
+      {
+        "id": "sources-and-validation",
+        "title": "Validation names the tracker problem behind an unresolved issue",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T16:56:39Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6923",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/orders/issue-sources.ts",
+            "src/lib/orders/types.ts",
+            "src/lib/orders/validate.ts",
+            "tests/unit/lib/orders/orders-issue-sources.test.ts",
+            "tests/unit/lib/orders/orders-validate.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/orders/orders-issue-sources.test.ts tests/unit/lib/orders/orders-validate.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "orders-issue-sources.test.ts and orders-validate.test.ts pass",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4"
+          ],
+          "foundationFor": [
+            "server-sources",
+            "add-warnings",
+            "foreign-project-warning",
+            "problems-link"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6923.md, WI-1. Add the finding codes and fields to types.ts, create the pure module issue-sources.ts with the types and functions the PRD lists, and change validateBookForStart: issue-store-unavailable only when the issue service has not started, trackerFindings for unresolved issues, M-6 to M-8 texts for issues whose tracker is connected, M-9 for an empty book, and no tracker question for a complete book. Use the message texts of the PRD table exactly. src/lib/orders must not import dashboard server code statically."
+        },
+        "items": [
+          {
+            "id": "sources-and-validation.ac1",
+            "title": "Given two unresolved issues of a project without tracker credentials, validateBookForStart returns one tracker-not-connected block whose message is M-1, whose issues list holds both IDs and whose settingsSection is tracker-keys",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sources-and-validation.ac2",
+            "title": "Given a started service with an empty store and no sources, validateBookForStart returns issue-not-open for the issue and no issue-store-unavailable block",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sources-and-validation.ac3",
+            "title": "Given a service that has not started, validateBookForStart returns one issue-store-unavailable block with text M-11, which does not contain 'pan up'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sources-and-validation.ac4",
+            "title": "Given an issue named in a tracker-not-connected block, validateBookForStart returns neither issue-not-open nor unresolved-prerequisite for that issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sources-and-validation.ac5",
+            "title": "Given an empty book whose own project has no tracker credentials, validateBookForStart returns the M-9 block and the empty-book block",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "server-sources",
+        "title": "The order routes know each issue's tracker",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T16:56:39Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6923",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/order-issue-sources.ts",
+            "src/dashboard/server/services/__tests__/order-issue-sources.test.ts",
+            "src/dashboard/server/routes/orders.ts",
+            "src/dashboard/server/routes/__tests__/orders.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/order-issue-sources.test.ts src/dashboard/server/routes/__tests__/orders.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "order-issue-sources.test.ts and routes orders.test.ts pass",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "add-warnings"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6923.md, WI-2. Create createOrderIssueSources with injected deps, built on resolveProjectTracker, resolveProjectFromIssueSync and missingIssueFailureKind, with a per-prefix memo that lives for one request. The book project wins when it lists the issue's prefix. Wire it and storeStarted into OrdersReadSnapshot, enrichBook and postOrderStartPayload through the new issueSources route dependency."
+        },
+        "items": [
+          {
+            "id": "server-sources.ac1",
+            "title": "Given an issue whose prefix no registered project has and GITHUB_REPOS does not list, trackerOf returns status unregistered with that prefix and never names Linear",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "server-sources.ac2",
+            "title": "Given resolveProjectTracker answers tracker-auth for the owner, trackerOf returns status no-credentials with the tracker type and the project name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "server-sources.ac3",
+            "title": "Given one unconnected book, GET /api/orders returns the same validation object for it that GET /api/orders/:id returns",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "server-sources.ac4",
+            "title": "Given a project without tracker credentials, POST /api/orders returns a new book whose validation contains the M-9 block and the empty-book block",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "server-sources.ac5",
+            "title": "Given two unresolved issues with one prefix in one request, resolveProjectTracker receives exactly one call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "add-warnings",
+        "title": "Adding an issue looks it up and returns warnings",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T16:56:39Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6923",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/orders/resolver.ts",
+            "src/lib/orders/issue-sources.ts",
+            "src/dashboard/server/routes/orders.ts",
+            "tests/unit/lib/orders/orders-issue-backfill.test.ts",
+            "tests/unit/lib/orders/orders-issue-sources.test.ts",
+            "src/dashboard/server/routes/__tests__/orders.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/orders/orders-issue-backfill.test.ts tests/unit/lib/orders/orders-issue-sources.test.ts src/dashboard/server/routes/__tests__/orders.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the three named test files pass",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-9",
+            "NFR-2",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "foreign-project-warning",
+            "open-issue-reread",
+            "cli-add-warnings"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6923.md, WI-3. Extract lookUpOrderIssues (with the canLookUp option) from backfillUnknownOrderIssues, make backfillFor in the order routes call it for every book that is not archived, look up the added issues in postOrderItemsPayload for at most 3000 ms, and return { warnings, ...book } built by addedIssueWarnings. Use fake timers in every test that waits. The caller in src/lib/cloister/flywheel.ts stays unchanged."
+        },
+        "items": [
+          {
+            "id": "add-warnings.ac1",
+            "title": "Given two issue IDs that no connected tracker knows, POST /api/orders/:id/items stores both in the book and returns status 200 with one tracker-not-connected entry in warnings",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "add-warnings.ac2",
+            "title": "Given an open issue that the poll did not return and a lookup finds, POST /api/orders/:id/items returns warnings as an empty array",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "add-warnings.ac3",
+            "title": "Given a lookup that never settles, lookUpOrderIssues resolves after 3000 ms of fake time",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "add-warnings.ac4",
+            "title": "Given an issue whose tracker is not connected, the add route and the read routes send no backfillIssue call for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "add-warnings.ac5",
+            "title": "Given an uncached issue in a draft book and another in an archived book, GET /api/orders sends a lookup for the draft's issue and none for the archived book's issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "foreign-project-warning",
+        "title": "A book warns about an issue that belongs to another project",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T16:56:39Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6923",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/orders/issue-sources.ts",
+            "src/lib/orders/validate.ts",
+            "tests/unit/lib/orders/orders-issue-sources.test.ts",
+            "tests/unit/lib/orders/orders-validate.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/orders/orders-issue-sources.test.ts tests/unit/lib/orders/orders-validate.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "orders-issue-sources.test.ts and orders-validate.test.ts pass",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6923.md, WI-4. Add foreignProjectFindings to issue-sources.ts and push its findings to warns in validateBookForStart for the book's items, resolved or not. Group by owner, use the two M-10 texts, and check neither prerequisites nor issues without an owner."
+        },
+        "items": [
+          {
+            "id": "foreign-project-warning.ac1",
+            "title": "Given an open issue owned by another registered project, validateBookForStart returns one foreign-project warning with text M-10 and no block for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "foreign-project-warning.ac2",
+            "title": "Given two issues of the same other project, validateBookForStart returns one foreign-project warning that contains both IDs in the plural M-10 text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "foreign-project-warning.ac3",
+            "title": "Given a foreign issue that is only a prerequisite, validateBookForStart returns no foreign-project warning",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "open-issue-reread",
+        "title": "An unpolled issue that closes after its first lookup counts as landed",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T16:56:39Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6923",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/issue-title-fallback.ts",
+            "src/dashboard/server/services/issue-data-service.ts",
+            "src/lib/orders/resolver.ts",
+            "src/dashboard/server/services/__tests__/issue-title-fallback.test.ts",
+            "src/dashboard/server/services/__tests__/issue-data-service.test.ts",
+            "tests/unit/lib/orders/orders-resolver.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/issue-title-fallback.test.ts src/dashboard/server/services/__tests__/issue-data-service.test.ts tests/unit/lib/orders/orders-resolver.test.ts tests/unit/lib/orders/orders-issue-backfill.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the four named test files pass",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "FR-11",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6923.md, WI-5. Give resolveMissingIssue a rereadOpen option that reads a remembered open issue again after 10 minutes, let IssueDataService.backfillIssue use it for every issue that no poll returned, and make the default order backfill service report only polled identifiers. Add the orders-resolver test that resolves formatJiraIssue rows. Use fake timers. Keep issue-data-service.ts under its 1754-line cap."
+        },
+        "items": [
+          {
+            "id": "open-issue-reread.ac1",
+            "title": "Given an open row from a lookup and then a closed answer, backfillIssue updates the row so that getIssues returns it as done",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-issue-reread.ac2",
+            "title": "Given an open issue read once with rereadOpen, resolveMissingIssue sends a second tracker call after 10 minutes of fake time and none before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-issue-reread.ac3",
+            "title": "Given an open row that a poll then covers and later drops, backfillIssue with a closed tracker answer stores a row that reads done",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-issue-reread.ac4",
+            "title": "Given a failed second read, getIssues still returns the earlier row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-issue-reread.ac5",
+            "title": "Given open, done and parked rows made by formatJiraIssue, liveOrderIssueLookup returns open true, open false and parked true for them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "problems-link",
+        "title": "The problems box links to Tracker Keys and separates warnings from blocks",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T16:56:39Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6923",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/orders/types.ts",
+            "src/dashboard/frontend/src/pages/OrderBookPage.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/OrderBookPage.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix src/dashboard/frontend test -- src/pages/__tests__/OrderBookPage.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "OrderBookPage.test.tsx passes",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6923.md, WI-6. Extend OrderBookFindingView with issues and settingsSection, render the Open Tracker Keys link from settingsSection with openSettingsSection, and change the heading and colors when the book has warnings only. Do not add useMemo, useCallback or memo, and do not add tracker-not-connected to REMOVABLE_FINDINGS."
+        },
+        "items": [
+          {
+            "id": "problems-link.ac1",
+            "title": "Given a finding with settingsSection tracker-keys, the problems box renders a link 'Open Tracker Keys' with href /settings#tracker-keys",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "problems-link.ac2",
+            "title": "Given a click on that link, the page opens /settings and requests the tracker-keys section",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "problems-link.ac3",
+            "title": "Given a draft book with one warning and no block, the box shows the heading '1 warning for this book' and not 'to fix before you can queue'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "problems-link.ac4",
+            "title": "Given a draft book with one block and one warning, the box shows '1 thing to fix before you can queue this book'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "add-surfaces",
+        "title": "The issue menu and the backlog page show the add warnings",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T16:56:39Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6923",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/orders/orderBookApi.ts",
+            "src/dashboard/frontend/src/components/IssueActionMenu/useIssueActions.ts",
+            "src/dashboard/frontend/src/pages/BacklogSequencerPage.tsx",
+            "src/dashboard/frontend/src/lib/__tests__/issueActions.parity.test.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/BacklogSequencerPage.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix src/dashboard/frontend test -- src/lib/__tests__/issueActions.parity.test.tsx src/pages/__tests__/BacklogSequencerPage.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "both named test files pass",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6923.md, WI-7. Add addWarningText to orderBookApi.ts, then read the add answer in addToOrderBookMutation, in the new-book action and in the backlog page's promotion, and show one warning toast in place of the success toast when the server returned warnings."
+        },
+        "items": [
+          {
+            "id": "add-surfaces.ac1",
+            "title": "Given an add answer with one warning, the issue menu shows a warning toast that contains the issue ID and the warning's message, and no success toast",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "add-surfaces.ac2",
+            "title": "Given an add answer with an empty warnings array or none, the issue menu shows today's success toast",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "add-surfaces.ac3",
+            "title": "Given an add answer with one warning, the backlog page shows a warning toast and still marks the row as added",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-add-warnings",
+        "title": "pan orders add prints the add warnings",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T16:56:39Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6923",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/orders-edit.ts",
+            "src/cli/commands/orders.ts",
+            "tests/unit/cli/orders-edit.test.ts",
+            "tests/unit/cli/orders.test.ts",
+            "cli/pipeline-commands.mdx",
+            "sync-sources/skills/pan-orders/SKILL.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/orders-edit.test.ts tests/unit/cli/orders.test.ts",
+            "npm run lint:docs",
+            "npm run lint:skills",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "both named test files pass",
+            "lint:docs and lint:skills report no errors",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6923.md, WI-8. Widen the runOrdersCheck result to OrderBookFinding, add runOrdersAddWarnings in orders-edit.ts, print its lines to stderr from the add action after the book's JSON, and describe the behavior in the CLI page and the pan-orders skill. runOrdersAdd itself does not change and the exit code stays 0."
+        },
+        "items": [
+          {
+            "id": "cli-add-warnings.ac1",
+            "title": "Given the dashboard returns a tracker-not-connected block for an added issue, runOrdersAddWarnings returns one line that starts with 'WARN' and contains the message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-add-warnings.ac2",
+            "title": "Given a finding about an issue that was not added, runOrdersAddWarnings returns no line for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-add-warnings.ac3",
+            "title": "Given the dashboard is unreachable, runOrdersAddWarnings returns one line that says the added issues could not be checked, and does not throw",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-add-warnings.ac4",
+            "title": "The pan orders add action prints the book's JSON alone to stdout and sends the warning lines to stderr",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mcp-add-warnings",
+        "title": "add_order_book_issues tells its caller to read the warnings",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T16:56:39Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "api",
+          "issueLabel": "pan-6923",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/tools-orders.ts",
+            "tests/unit/lib/mcp/tools-orders.test.ts",
+            "configuration/mcp.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/tools-orders.test.ts tests/unit/lib/mcp/tool-annotations.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "both named test files pass",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6923.md, WI-9. Change the description of add_order_book_issues to the PRD text, add the test that the route's warnings reach the tool result, and describe the warnings in the tool's row in configuration/mcp.mdx. Add no tool and no route."
+        },
+        "items": [
+          {
+            "id": "mcp-add-warnings.ac1",
+            "title": "Given a route answer with one warning, the add_order_book_issues result contains that warning and warnings is the first key of the JSON",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mcp-add-warnings.ac2",
+            "title": "The tool list returns a description for add_order_book_issues that contains 'warnings'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The docs name the supported trackers and the new problems",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T16:56:39Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6923",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/order-books.mdx",
+            "configuration/issue-trackers.mdx",
+            "changelog.d/pan-6923.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs reports no errors",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6923.md, WI-10. Add the section Which trackers work, replace the pan up bullet with tracker-not-connected and issue-store-unavailable, describe the other-project warning and the add warning, add the order-book sentence to the tracker page, and write the changelog entry in the format of changelog.d/README.md."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "configuration/order-books.mdx contains a section 'Which trackers work' that names GitHub Issues, Linear, Rally and Jira as supported and GitLab issues as not supported",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "The Problems section of configuration/order-books.mdx contains tracker-not-connected with a pointer to Settings → Tracker Keys, and no longer contains the instruction to run pan up",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "configuration/order-books.mdx shows that a Jira project needs tracker: jira and links to the Jira Integration section",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "npm run lint:docs exits 0 with changelog.d/pan-6923.md present",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "sources-and-validation",
+        "to": "server-sources",
+        "type": "blocks"
+      },
+      {
+        "from": "server-sources",
+        "to": "add-warnings",
+        "type": "blocks"
+      },
+      {
+        "from": "add-warnings",
+        "to": "foreign-project-warning",
+        "type": "blocks"
+      },
+      {
+        "from": "add-warnings",
+        "to": "open-issue-reread",
+        "type": "blocks"
+      },
+      {
+        "from": "sources-and-validation",
+        "to": "problems-link",
+        "type": "blocks"
+      },
+      {
+        "from": "add-warnings",
+        "to": "cli-add-warnings",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
