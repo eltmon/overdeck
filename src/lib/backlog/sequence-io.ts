@@ -2,7 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, utimesSync, writeFil
 import { dirname, join } from 'node:path';
 import { parseSequenceJson } from './types.js';
 import type { SequenceDoc, SequenceEdge, SequenceNode, SequenceParseError } from './types.js';
-import { canonicalizeSequence } from './sequence-canonical.js';
+import { canonicalizeSequence, mergeOperatorState } from './sequence-canonical.js';
 import { getProjectPanPaths } from '../pan-dir/specs.js';
 
 const MACHINE_MARKER = '<!-- machine-readable; do not hand-edit below this line -->';
@@ -108,13 +108,16 @@ export interface WriteSequenceMdOpts {
 }
 
 /**
- * Write sequence.md, merging operator-owned state from the prior file.
+ * Write sequence.md, merging operator-owned state from the prior file, then
+ * canonicalizing the result (PAN-6394 D-1).
  *
  * Merge rules for AI resequence (operatorEdit absent/false):
  * - gate !== 'auto' in prior → carry forward (operator-set)
  * - planning !== 'auto' in prior → carry forward (operator-set)
  * - in-pipeline issues (live workspace or non-pending review) → carry forward rank/why/rationale
- * - edges with source === 'operator' in prior → always preserved verbatim
+ * - edges, the zone catalog and node zone entries with source === 'operator'
+ *   in prior → always preserved verbatim, from the prior file only, never
+ *   from the submission (D-2); see mergeOperatorState in sequence-canonical.ts.
  *
  * For explicit operator edits (operatorEdit: true), the doc already contains
  * the correct operator-intended value; prior-preservation is skipped entirely.
@@ -129,10 +132,8 @@ export function writeSequenceMd(projectRoot: string, doc: SequenceDoc, opts?: Wr
 
   // Load prior sequence for merge-preservation (AI resequence path only)
   let priorNodeMap = new Map<string, SequenceNode>();
-  let priorOperatorEdges: SequenceEdge[] = [];
   if (!opts?.operatorEdit && priorParsed?.ok) {
     priorNodeMap = new Map(priorParsed.doc.nodes.map((n) => [n.issue, n]));
-    priorOperatorEdges = priorParsed.doc.edges.filter((e) => e.source === 'operator');
   }
 
   // Detect in-pipeline (pinned) issues: an issue with a live workspace is
@@ -157,22 +158,15 @@ export function writeSequenceMd(projectRoot: string, doc: SequenceDoc, opts?: Wr
     return { ...node, gate, planning };
   });
 
-  // Merge operator edges: union of prior operator edges and current doc's operator edges
-  // (prior ones are kept even if the sequencer dropped them; new ones from doc are added).
-  const currentOperatorEdges = doc.edges.filter((e) => e.source === 'operator');
-  const currentNonOperatorEdges = doc.edges.filter((e) => e.source !== 'operator');
-  const operatorEdgeKeys = new Set<string>();
-  const mergedOperatorEdges: SequenceEdge[] = [];
-  for (const edge of [...priorOperatorEdges, ...currentOperatorEdges]) {
-    const key = `${edge.from}→${edge.to}→${edge.type}`;
-    if (!operatorEdgeKeys.has(key)) {
-      operatorEdgeKeys.add(key);
-      mergedOperatorEdges.push(edge);
-    }
-  }
-  const mergedEdges: SequenceEdge[] = [...mergedOperatorEdges, ...currentNonOperatorEdges];
+  // PAN-6394 D-2: on the sequencer path, when the prior file parsed, operator
+  // edges, zones and zone entries come only from the prior file, never from
+  // the submission.
+  const preMergedDoc: SequenceDoc =
+    !opts?.operatorEdit && priorParsed?.ok
+      ? mergeOperatorState(priorParsed.doc, { ...doc, nodes: mergedNodes })
+      : { ...doc, nodes: mergedNodes };
 
-  const mergedDoc: SequenceDoc = canonicalizeSequence({ ...doc, nodes: mergedNodes, edges: mergedEdges });
+  const mergedDoc: SequenceDoc = canonicalizeSequence(preMergedDoc);
 
   // PAN-5357 FR-2: if the only difference from the prior file is generatedAt,
   // skip the write so an unchanged ranking produces nothing for git to commit.

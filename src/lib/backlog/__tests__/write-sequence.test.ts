@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { writeSequenceMd, parseSequenceMd } from '../sequence-io.js';
 import { parseSequenceJson } from '../types.js';
 import type { SequenceDoc } from '../types.js';
+import { parseSequenceJson as parseSequenceJsonV1 } from './fixtures/parse-sequence-v1.js';
 
 const SAMPLE_DOC: SequenceDoc = {
   version: 1,
@@ -491,5 +492,69 @@ describe('writeSequenceMd – canonicalization (PAN-6394)', () => {
 
     const result = writeSequenceMd(tmpDir, { ...parsed.doc, generatedAt: '2026-06-22T00:00:00Z' });
     expect(result).toEqual({ written: false });
+  });
+});
+
+describe('writeSequenceMd – operator-state preservation (PAN-6394)', () => {
+  let tmpDir: string;
+
+  beforeEach(() => {
+    tmpDir = mkdtempSync(join(tmpdir(), 'sequence-preserve-test-'));
+  });
+
+  afterEach(() => {
+    rmSync(tmpDir, { recursive: true, force: true });
+    vi.clearAllMocks();
+  });
+
+  it('with no readable prior file, a sequencer write stores the submitted operator entries (preserve-operator-state.ac4)', () => {
+    const doc: SequenceDoc = {
+      ...SAMPLE_DOC,
+      zones: [{ id: 'dashboard-server', title: 'Dashboard server', paths: ['src/dashboard/server/**'], source: 'operator' }],
+      nodes: [
+        { ...SAMPLE_DOC.nodes[0]!, issue: 'PAN-1', zones: [{ zone: 'dashboard-server', source: 'operator', confidence: 1 }] },
+      ],
+      edges: [{ from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'operator', confidence: 1, dismissed: true }],
+    };
+    expect(existsSync(join(tmpDir, '.pan/backlog/sequence.md'))).toBe(false);
+
+    writeSequenceMd(tmpDir, doc);
+    const result = parseSequenceMd(readFileSync(join(tmpDir, '.pan/backlog/sequence.md'), 'utf-8'));
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.doc.zones).toEqual(doc.zones);
+    expect(result.doc.nodes[0]?.zones).toEqual(doc.nodes[0]!.zones);
+    expect(result.doc.edges).toEqual(doc.edges);
+  });
+
+  it('a sequencer write with an enforced edge, an operator zone entry and a dismissed edge still reads with the frozen version 1 parser, and dependsOn holds exactly the enforced blockers (preserve-operator-state.ac5, D-7)', () => {
+    const doc: SequenceDoc = {
+      ...SAMPLE_DOC,
+      zones: [{ id: 'dashboard-server', title: 'Dashboard server', paths: ['src/dashboard/server/**'], source: 'operator' }],
+      nodes: [
+        { ...SAMPLE_DOC.nodes[0]!, issue: 'PAN-1', zones: [{ zone: 'dashboard-server', source: 'operator', confidence: 1 }] },
+        { ...SAMPLE_DOC.nodes[1]!, issue: 'PAN-2', dependsOn: [] },
+        { ...SAMPLE_DOC.nodes[2]!, issue: 'PAN-3', dependsOn: [] },
+      ],
+      edges: [
+        { from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'operator', confidence: 1 },
+        { from: 'PAN-2', to: 'PAN-3', type: 'unblocks', source: 'operator', confidence: 1, dismissed: true },
+      ],
+    };
+    writeSequenceMd(tmpDir, doc);
+    const written = readFileSync(join(tmpDir, '.pan/backlog/sequence.md'), 'utf-8');
+    const markerIdx = written.indexOf('<!-- machine-readable; do not hand-edit below this line -->');
+    const fenceMatch = written.slice(markerIdx).match(/```json\s*\n([\s\S]*?)```/);
+    expect(fenceMatch).not.toBeNull();
+    const rawJson = JSON.parse(fenceMatch![1]!);
+
+    expect(parseSequenceJsonV1(rawJson).ok).toBe(true);
+
+    const result = parseSequenceMd(written);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.doc.nodes.find((n) => n.issue === 'PAN-2')?.dependsOn).toEqual(['PAN-1']);
+    expect(result.doc.nodes.find((n) => n.issue === 'PAN-3')?.dependsOn).toEqual([]);
   });
 });

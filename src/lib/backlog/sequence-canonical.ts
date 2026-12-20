@@ -1,5 +1,5 @@
 import { SEQUENCE_VERSION, compareIssueIds, withDependsOnMirror } from './types.js';
-import type { SequenceDoc, SequenceEdge } from './types.js';
+import type { SequenceDoc, SequenceEdge, SequenceZone } from './types.js';
 
 /**
  * Epic -> every member reached over one or more `contains` edges, at any
@@ -27,6 +27,64 @@ export function epicMembers(edges: readonly SequenceEdge[]): Map<string, Set<str
     result.set(epic, members);
   }
   return result;
+}
+
+/**
+ * PAN-6394 D-2/D-3: on the sequencer path, when the prior file parsed, carry
+ * operator-owned state forward from the prior file only — never from the
+ * submission — so an operator edit made mid-pass is never echoed back by a
+ * pass that started before it and finishes after. Call this before
+ * canonicalizeSequence.
+ *
+ * - Edges: the prior operator edges (including dismissed ones), then the
+ *   submission's non-operator edges.
+ * - Catalog: the prior operator zones; then the submission's ai-inferred
+ *   zones whose id is not already present; then prior ai-inferred zones
+ *   that a kept operator zone entry names and that are not already present
+ *   (D-3), so a pass that omits a zone never deletes an operator's entry
+ *   for it through the catalog-membership check in canonicalizeSequence.
+ * - Node zones: the prior node's operator entries, then the submission's
+ *   ai-inferred entries. Both may name the same zone, so a cleared operator
+ *   entry brings the AI guess back at once.
+ */
+export function mergeOperatorState(prior: SequenceDoc, doc: SequenceDoc): SequenceDoc {
+  const priorOperatorEdges = prior.edges.filter((e) => e.source === 'operator');
+  const submissionNonOperatorEdges = doc.edges.filter((e) => e.source !== 'operator');
+  const edges = [...priorOperatorEdges, ...submissionNonOperatorEdges];
+
+  const priorOperatorZones = prior.zones.filter((z) => z.source === 'operator');
+  const zoneIds = new Set(priorOperatorZones.map((z) => z.id));
+  const zones: SequenceZone[] = [...priorOperatorZones];
+  for (const z of doc.zones) {
+    if (z.source === 'ai-inferred' && !zoneIds.has(z.id)) {
+      zones.push(z);
+      zoneIds.add(z.id);
+    }
+  }
+  const keptOperatorZoneNames = new Set<string>();
+  for (const n of prior.nodes) {
+    for (const zm of n.zones) {
+      if (zm.source === 'operator') keptOperatorZoneNames.add(zm.zone);
+    }
+  }
+  const priorZonesById = new Map(prior.zones.map((z) => [z.id, z]));
+  for (const name of keptOperatorZoneNames) {
+    if (zoneIds.has(name)) continue;
+    const z = priorZonesById.get(name);
+    if (z?.source === 'ai-inferred') {
+      zones.push(z);
+      zoneIds.add(name);
+    }
+  }
+
+  const priorNodeMap = new Map(prior.nodes.map((n) => [n.issue, n]));
+  const nodes = doc.nodes.map((n) => {
+    const priorOperatorZoneEntries = (priorNodeMap.get(n.issue)?.zones ?? []).filter((z) => z.source === 'operator');
+    const submissionAiZoneEntries = n.zones.filter((z) => z.source === 'ai-inferred');
+    return { ...n, zones: [...priorOperatorZoneEntries, ...submissionAiZoneEntries] };
+  });
+
+  return { ...doc, zones, nodes, edges };
 }
 
 /**

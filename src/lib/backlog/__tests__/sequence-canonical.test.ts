@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { epicMembers, canonicalizeSequence } from '../sequence-canonical.js';
+import { epicMembers, canonicalizeSequence, mergeOperatorState } from '../sequence-canonical.js';
 import type { SequenceDoc, SequenceEdge, SequenceNode } from '../types.js';
 
 function node(overrides: Partial<SequenceNode> & { issue: string }): SequenceNode {
@@ -257,5 +257,83 @@ describe('canonicalizeSequence – (g) dependsOn mirror and version', () => {
     });
     const result = canonicalizeSequence(doc);
     expect(result.nodes.find((n) => n.issue === 'PAN-1')?.dependsOn).toEqual(['PAN-2']);
+  });
+});
+
+describe('mergeOperatorState', () => {
+  it('a submission that omits a prior operator zone, zone entry and dismissed edge keeps all three unchanged (preserve-operator-state.ac1)', () => {
+    const prior = baseDoc({
+      zones: [{ id: 'dashboard-server', title: 'Dashboard server', paths: ['src/dashboard/server/**'], source: 'operator' }],
+      nodes: [node({ issue: 'PAN-1', rank: 1, zones: [{ zone: 'dashboard-server', source: 'operator', confidence: 1 }] })],
+      edges: [{ from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'operator', confidence: 1, dismissed: true }],
+    });
+    const submission = baseDoc({
+      zones: [],
+      nodes: [node({ issue: 'PAN-1', rank: 1, zones: [] })],
+      edges: [],
+    });
+    const result = mergeOperatorState(prior, submission);
+    expect(result.zones).toEqual(prior.zones);
+    expect(result.nodes[0]?.zones).toEqual(prior.nodes[0]?.zones);
+    expect(result.edges).toEqual(prior.edges);
+  });
+
+  it('drops a submitted operator edge the prior file does not have (preserve-operator-state.ac2)', () => {
+    const prior = baseDoc({ nodes: [node({ issue: 'PAN-1', rank: 1 })], edges: [] });
+    const submission = baseDoc({
+      nodes: [node({ issue: 'PAN-1', rank: 1 })],
+      edges: [{ from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'operator', confidence: 1 }],
+    });
+    const result = mergeOperatorState(prior, submission);
+    expect(result.edges).toEqual([]);
+  });
+
+  it('keeps a submission non-operator edge', () => {
+    const prior = baseDoc({ nodes: [node({ issue: 'PAN-1', rank: 1 })], edges: [] });
+    const submission = baseDoc({
+      nodes: [node({ issue: 'PAN-1', rank: 1 })],
+      edges: [{ from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'ai-inferred', confidence: 0.9 }],
+    });
+    const result = mergeOperatorState(prior, submission);
+    expect(result.edges).toEqual(submission.edges);
+  });
+
+  it('keeps a prior ai-inferred zone that a kept operator zone entry names, even when the submission omits it (preserve-operator-state.ac3, D-3)', () => {
+    const prior = baseDoc({
+      zones: [{ id: 'dashboard-server', title: 'Dashboard server', paths: ['src/dashboard/server/**'], source: 'ai-inferred' }],
+      nodes: [node({ issue: 'PAN-1', rank: 1, zones: [{ zone: 'dashboard-server', source: 'operator', confidence: 1 }] })],
+    });
+    const submission = baseDoc({ zones: [], nodes: [node({ issue: 'PAN-1', rank: 1, zones: [] })] });
+    const result = mergeOperatorState(prior, submission);
+    expect(result.zones).toEqual(prior.zones);
+    expect(result.nodes[0]?.zones).toEqual([{ zone: 'dashboard-server', source: 'operator', confidence: 1 }]);
+  });
+
+  it('drops a prior ai-inferred zone that no kept operator zone entry names', () => {
+    const prior = baseDoc({
+      zones: [{ id: 'orphan-zone', title: 'Orphan', paths: ['src/orphan/**'], source: 'ai-inferred' }],
+      nodes: [node({ issue: 'PAN-1', rank: 1 })],
+    });
+    const submission = baseDoc({ zones: [], nodes: [node({ issue: 'PAN-1', rank: 1 })] });
+    expect(mergeOperatorState(prior, submission).zones).toEqual([]);
+  });
+
+  it('keeps a submission ai-inferred zone alongside a prior operator zone entry for the same zone', () => {
+    const prior = baseDoc({
+      zones: [{ id: 'dashboard-server', title: 'Dashboard server', paths: ['src/dashboard/server/**'], source: 'operator' }],
+      nodes: [node({ issue: 'PAN-1', rank: 1, zones: [{ zone: 'dashboard-server', source: 'operator', confidence: 1, excluded: true }] })],
+    });
+    const submission = baseDoc({
+      zones: [{ id: 'dashboard-server', title: 'Dashboard server (ai)', paths: ['src/dashboard/server/**'], source: 'ai-inferred' }],
+      nodes: [node({ issue: 'PAN-1', rank: 1, zones: [{ zone: 'dashboard-server', source: 'ai-inferred', confidence: 0.8 }] })],
+    });
+    const result = mergeOperatorState(prior, submission);
+    // The prior operator zone wins in the catalog (operator zones come first and are not overwritten).
+    expect(result.zones).toEqual(prior.zones);
+    // Both the kept operator exclusion and the fresh AI guess are stored.
+    expect(result.nodes[0]?.zones).toEqual([
+      { zone: 'dashboard-server', source: 'operator', confidence: 1, excluded: true },
+      { zone: 'dashboard-server', source: 'ai-inferred', confidence: 0.8 },
+    ]);
   });
 });
