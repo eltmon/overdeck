@@ -9,6 +9,8 @@ import type { Config, Deps, Env } from './env.ts';
 import { HDR_IDENTITY, INTERNAL, jiraInstallsOpen, parseConfig, parseLinearConfig, parseSlackConfig, parseTurnConfig } from './env.ts';
 import { isWebSocketUpgrade, json, matchPattern, withSecurityHeaders } from './http.ts';
 import { inboxIntake } from './inbox-intake.ts';
+import { JIRA_PATHS } from './integrations/jira-api.ts';
+import { jiraCallback, jiraInstall } from './integrations/jira-routes.ts';
 import { linearCallback, linearIdentify, linearInstall, linearWebhook } from './integrations/linear-routes.ts';
 import { SLACK_PATHS } from './integrations/slack-api.ts';
 import { slackCallback, slackEvents, slackInstall, slackInteractivity } from './integrations/slack-routes.ts';
@@ -81,6 +83,9 @@ const ROUTES: Route[] = [
   { method: 'GET', pattern: SLACK_PATHS.callback, handler: slackCallback },
   { method: 'POST', pattern: SLACK_PATHS.events, handler: slackEvents },
   { method: 'POST', pattern: SLACK_PATHS.interactivity, handler: slackInteractivity },
+  // PAN-6924: the Jira sign-in (integrations/jira-routes.ts). Jira sends no webhooks here.
+  { method: 'GET', pattern: JIRA_PATHS.install, handler: jiraInstall },
+  { method: 'GET', pattern: JIRA_PATHS.callback, handler: jiraCallback },
 ];
 
 function methodNotAllowed(allow: string[]): Response {
