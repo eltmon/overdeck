@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6645",
   "created": "2026-12-20T00:51:25.758Z",
-  "updated": "2026-12-20T00:58:18.339Z",
+  "updated": "2026-12-20T00:58:23.499Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -44,6 +44,11 @@
     "tracker-next-open.ac3": {
       "status": "completed",
       "doneAt": "2026-12-20T00:58:18.339Z"
+    },
+    "retry-wakes-on-open": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6645",
+      "claimedAt": "2026-12-20T00:58:23.499Z"
     }
   }
 }
