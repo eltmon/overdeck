@@ -1,0 +1,793 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-20T03:19:29Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6906: Harness auto-update failure card shows raw terminal output and asks for action on a temporary 403",
+    "updated": "2026-12-20T03:23:44.759Z"
+  },
+  "plan": {
+    "id": "pan-6906",
+    "title": "Harness auto-update failure card shows raw terminal output and asks for action on a temporary 403",
+    "status": "proposed",
+    "uid": "3adb9ff3-f1b0-407c-88bf-5f7b1d89bd9a",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-20T03:19:29Z",
+    "updated": "2026-12-20T03:23:44.759Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6906",
+        "label": "PAN-6906",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "harness",
+      "auto-update",
+      "needs-you",
+      "settings"
+    ],
+    "narratives": {
+      "Problem": "A failed background CLI update puts the CLI's banner and raw terminal codes in Needs you, and asks the operator to act on failures that only time can fix, such as GitHub's hourly request limit.",
+      "Proposal": "Clean update output in the shared runner, reduce it to one line and a cause, show a Needs you item only when the operator can act or a configured model is blocked, list every failed update in Settings, and try temporary failures again every hour.",
+      "NonGoals": "- No GitHub sign-in for opencode upgrade, and no search for what uses up this machine's hourly limit.\n- No change to the 15-minute launch cooldown or to what the launch gate decides.\n- No Needs you item for a CLI that Overdeck never updates (Homebrew, a root-owned npm prefix).\n- No full table of installed CLIs in Settings, Coding Agents.\n- No new route, config key or retry button.\n- No change to fleet-update-service.ts; the runner already cleans its output."
+    },
+    "autoDecisions": [
+      {
+        "summary": "An unrecognized failure raises no Needs you item; it goes to the log and to Settings.",
+        "rationale": "The issue allows an item only when the operator can act or launches stop. An unknown reason proves neither."
+      },
+      {
+        "summary": "Temporary failures are tried again every 60 minutes, with no count limit, and the daily pass keeps its time.",
+        "rationale": "GitHub's window for requests without a sign-in is one hour, so an earlier try uses up the same limit. Each try is one small request for one CLI."
+      },
+      {
+        "summary": "Settings gets a list of failed updates under the Coding Agents switch, not a row per installed CLI.",
+        "rationale": "Settings has no harness rows today, and the fleet table under Anywhere already lists installed CLIs and versions."
+      },
+      {
+        "summary": "\"Below the floor\" covers configured models only, and counts every install of the CLI.",
+        "rationale": "This is what the launch gate decides. Checking the first install against every known model would raise cards for launches that work."
+      },
+      {
+        "summary": "failures keeps its meaning, \"show a card\", and a new failedUpdates field lists everything.",
+        "rationale": "An older phone app or page reads only failures, so it shows no temporary failure either."
+      },
+      {
+        "summary": "A 403 counts as temporary for every CLI and for npm.",
+        "rationale": "The issue names it, and planning confirmed the GitHub hourly limit as the cause here (60 of 60 requests used)."
+      },
+      {
+        "summary": "The wrapping fix is on the shared decision-card styles, not only on this card.",
+        "rationale": "Every decision card has the same defect with a long address."
+      }
+    ],
+    "items": [
+      {
+        "id": "update-output-module",
+        "title": "Turn raw update output into one readable line and a cause",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T03:19:29Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6906",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/fleet/harness-update-output.ts",
+            "tests/unit/lib/fleet/harness-update-output.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/fleet/harness-update-output.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "harness-update-output.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "runner-clean-output",
+            "launch-one-line",
+            "service-causes"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-6906.md exactly. Create the leaf src/lib/fleet/harness-update-output.ts with cleanUpdateOutput() and describeUpdateFailure(), using the regular expressions and the rule order in the PRD, and test them with the captured output of every updater."
+        },
+        "items": [
+          {
+            "id": "update-output-module.ac1",
+            "title": "Given the real OpenCode 403 output (rail lines, colour codes, the U+2800 banner line, the repeated stderr), describeUpdateFailure returns cause temporary and the StatusCode line that names 403 and the address",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "update-output-module.ac2",
+            "title": "Given the same output, cleanUpdateOutput returns text that contains no escape character and no character in U+2500-U+25FF or U+2800-U+28FF",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "update-output-module.ac3",
+            "title": "Given each captured output in the PRD table, describeUpdateFailure returns the listed line, with cause temporary for opencode, kimi, grok and npm and cause operator for agy, claude and codex",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "update-output-module.ac4",
+            "title": "Given npm E404 output, npm ERESOLVE output or the text \"updated 1.0.500 broken\", describeUpdateFailure returns cause other",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "update-output-module.ac5",
+            "title": "Given a 500-character line it returns 300 characters that end with an ellipsis, and given empty output it returns the fallback text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "runner-clean-output",
+        "title": "Clean update output in the shared runner before it is shortened",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T03:19:29Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6906",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/fleet/harness-update-runner.ts",
+            "tests/unit/lib/fleet/harness-update-runner.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/fleet/harness-update-runner.test.ts tests/unit/lib/codex/launch-update-fake-binaries.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "both test files pass, with the existing runner tests unchanged"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-6906.md exactly. In harness-update-runner.ts, clean the output before the 2000-character cut and append only the first line of the error message, so every update path returns plain text without a second copy of stderr."
+        },
+        "items": [
+          {
+            "id": "runner-clean-output.ac1",
+            "title": "Given a failed command whose error message repeats its stderr, runHarnessUpdateCommand returns output that contains each stderr line once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "runner-clean-output.ac2",
+            "title": "Given an error line followed by a banner longer than 2000 characters, the returned output contains the error line and no banner characters",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "launch-one-line",
+        "title": "Launch errors and the launch feed row name the error in one line",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T03:19:29Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6906",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/fleet/harness-auto-update.ts",
+            "tests/unit/lib/fleet/harness-auto-update.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/fleet/harness-auto-update.test.ts src/lib/codex/__tests__/launch-floor.test.ts src/lib/claude-code/__tests__/launch-update.test.ts tests/unit/lib/codex/launch-update-fake-binaries.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the four named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-6906.md exactly. In harness-auto-update.ts, replace noteTail and the slice in failureReason with describeUpdateFailure, delete the two character limits, and change the one existing test that asserts the last 300 characters."
+        },
+        "items": [
+          {
+            "id": "launch-one-line.ac1",
+            "title": "Given a launch update that fails with the OpenCode output, the activity-feed row and launchUpdateNote both contain the StatusCode line and no escape character",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-one-line.ac2",
+            "title": "Given a failed launch update with no output, launchUpdateNote returns a sentence that ends with \"exited with code 7.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-one-line.ac3",
+            "title": "A second launch inside 15 minutes still returns the cooldown outcome and does not run the command again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "blocked-model-check",
+        "title": "Find the configured model that an old CLI blocks",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T03:19:29Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6906",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/fleet/harness-floors.ts",
+            "src/lib/codex/launch-floor.ts",
+            "packages/contracts/src/harness-auto-update.ts",
+            "tests/unit/lib/fleet/harness-floors.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/fleet/harness-floors.test.ts src/lib/codex/__tests__/launch-floor.test.ts",
+            "npm run lint:harness-branches",
+            "npm run lint:circular",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "lint:harness-branches and lint:circular exit 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-6906.md exactly. Create src/lib/fleet/harness-floors.ts with findBlockedModel(), built on findInstallMeeting and the launchPreflight capability, add the HarnessUpdateBlockedModel contract type, and export the ChatGPT sign-in check from launch-floor.ts."
+        },
+        "items": [
+          {
+            "id": "blocked-model-check.ac1",
+            "title": "Given Codex 0.157.1 as the only install, ChatGPT sign-in and gpt-6.3-astra configured, findBlockedModel returns that model with minimum 0.177.1 and installed 0.157.1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "blocked-model-check.ac2",
+            "title": "Given a second install that meets the floor, or an API-key sign-in, or a floored model that is not configured, findBlockedModel returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "blocked-model-check.ac3",
+            "title": "Given Claude Code below the minimum of a configured model, findBlockedModel returns that model",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "blocked-model-check.ac4",
+            "title": "Given OpenCode, which has no launch preflight, findBlockedModel returns null and reads no version",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "service-causes",
+        "title": "The background updater records a cause and shows a card only when the operator can act",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T03:19:29Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6906",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "packages/contracts/src/harness-auto-update.ts",
+            "src/dashboard/server/services/harness-auto-update-service.ts",
+            "src/dashboard/server/services/__tests__/harness-auto-update-service.test.ts",
+            "src/dashboard/server/__tests__/harness-auto-update-route.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:contracts",
+            "npx vitest run src/dashboard/server/services/__tests__/harness-auto-update-service.test.ts src/dashboard/server/__tests__/harness-auto-update-route.test.ts",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-8",
+            "NFR-1",
+            "NFR-2",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "service-hourly-retry",
+            "needs-you-card",
+            "settings-failed-updates"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-6906.md exactly. Extend the snapshot contract with cause, blocksModel and failedUpdates, describe every failure (the npm view failure included) with describeUpdateFailure, and derive failures from failedUpdates as the PRD states."
+        },
+        "items": [
+          {
+            "id": "service-causes.ac1",
+            "title": "Given the OpenCode 403 output, the snapshot returns an empty failures list and one failedUpdates entry with cause temporary and the StatusCode line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-causes.ac2",
+            "title": "Given the same output and a CLI below the version floor of a configured model, the snapshot returns one failures entry whose blocksModel names the model, the minimum and the installed version",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-causes.ac3",
+            "title": "Given an EACCES failure, the snapshot returns one failures entry with cause operator; given exit code 3 with no output, failures stays empty and failedUpdates records \"exited with code 3\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-causes.ac4",
+            "title": "Each failed check logs one line that contains the readable reason, no escape character, and \"retries within the hour\" for a temporary cause or \"retries at the next daily check\" for any other",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-causes.ac5",
+            "title": "When the blocked-model check rejects, the pass still finishes and records the failure with blocksModel null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "service-hourly-retry",
+        "title": "Try temporary failures again every 60 minutes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T03:19:29Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6906",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/harness-auto-update-service.ts",
+            "src/dashboard/server/services/__tests__/harness-auto-update-service.test.ts",
+            "packages/contracts/src/harness-auto-update.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/harness-auto-update-service.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "harness-auto-update-service.test.ts passes, with fake timers only"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-6906.md exactly. Add a retry pass to the service that runs only the CLIs with a temporary failure, merges its results into failedUpdates, and never moves the time of the daily pass; test it with fake timers."
+        },
+        "items": [
+          {
+            "id": "service-hourly-retry.ac1",
+            "title": "Given a temporary failure, when 60 minutes pass the service runs that CLI again and no other CLI, and at 59 minutes it has not run it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-hourly-retry.ac2",
+            "title": "Given a retry that succeeds, failedUpdates becomes empty and the next pass runs 24 hours after the daily pass ended",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-hourly-retry.ac3",
+            "title": "Given a failure with cause operator or other, the CLI does not run again before the next daily pass, when it does",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-hourly-retry.ac4",
+            "title": "Given one operator failure and one temporary failure, the operator failure survives a retry pass in failures",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-hourly-retry.ac5",
+            "title": "Given ten failing retries, the service logs ten lines and emits no diagnostic activity entry after the first failure",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "needs-you-card",
+        "title": "The Needs you card and the phone line state the reason and the real next try",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T03:19:29Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6906",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/HarnessUpdateCard.tsx",
+            "src/dashboard/frontend/src/components/styles/decisions.module.css",
+            "src/dashboard/frontend/src/components/mobile/MobileNeedsYou.tsx",
+            "src/dashboard/frontend/src/lib/harnessAutoUpdate.ts",
+            "src/dashboard/frontend/src/components/__tests__/HarnessUpdateCard.test.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobileNeedsYou.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/__tests__/HarnessUpdateCard.test.tsx src/components/mobile/__tests__/MobileNeedsYou.test.tsx src/components/__tests__/DecisionCard.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the three named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-7",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-6906.md exactly. Show the one-line error and the blocked-model sentence on HarnessUpdateCard, share harnessUpdateRetryText with the phone line, and let the prompt and meta rows of decision cards wrap anywhere."
+        },
+        "items": [
+          {
+            "id": "needs-you-card.ac1",
+            "title": "Given a failure with blocksModel, the card shows \"Launches of gpt-6.3-astra need Codex CLI 0.177.1 or newer; this machine has 0.157.1.\"; given none, it shows no such sentence",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "needs-you-card.ac2",
+            "title": "Given a temporary cause, the card and the phone line each renders \"Overdeck retries within the hour.\"; given any other cause, each renders \"Overdeck retries at the next daily check.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "needs-you-card.ac3",
+            "title": "The .prompt and .meta rules in decisions.module.css each contains overflow-wrap: anywhere",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "settings-failed-updates",
+        "title": "Settings, Coding Agents lists every failed update",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T03:19:29Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6906",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/sections/HarnessUpdateFailures.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/HarnessesSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/__tests__/HarnessesSection.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Settings/sections/__tests__/HarnessesSection.test.tsx",
+            "npm run lint:manual-memo",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "HarnessesSection.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-8 of .pan/drafts/PAN-6906.md exactly. Add HarnessUpdateFailures under the switch in HarnessesSection; it reads failedUpdates through the existing query and renders nothing when the list is empty or missing."
+        },
+        "items": [
+          {
+            "id": "settings-failed-updates.ac1",
+            "title": "Given a temporary failure that is only in failedUpdates, the Coding Agents section shows the CLI name, the error line, the retry sentence and the command",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-failed-updates.ac2",
+            "title": "Given a snapshot with an empty failedUpdates list, or an older server response without that field, the section renders the switch and no list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "card-browser-test",
+        "title": "A browser test proves that a long address does not overflow the card",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T03:19:29Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6906",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6906-harness-update-card.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6906-harness-update-card.spec.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "every test in pan-6906-harness-update-card.spec.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-9 of .pan/drafts/PAN-6906.md exactly. Add a Playwright spec on an isolated dashboard that measures the text of the Needs you card at desktop and phone width and the Settings list at desktop width, with an unbroken 240-character run in the address and a 200-character run in the command."
+        },
+        "items": [
+          {
+            "id": "card-browser-test.ac1",
+            "title": "Given an address with an unbroken run of 240 letters and digits, when /activity?view=feed opens at 1440 px and at 390 px, the spec passes only if every text range in the card ends inside the card",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "card-browser-test.ac2",
+            "title": "Given the same failure, when /settings opens, the spec passes only if every text range in the failed-updates list ends inside the list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "card-browser-test.ac3",
+            "title": "When the spec forces overflow-wrap: normal inside the card, the same measurement returns at least one overflowing text range",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "card-browser-test.ac4",
+            "title": "The spec spawns its own dashboard through startIsolatedDashboard and opens a new browser context for each test",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Describe when a failed CLI update needs action",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T03:19:29Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6906",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/harnesses.mdx",
+            "changelog.d/pan-6906.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-10 of .pan/drafts/PAN-6906.md exactly. Replace the failed-update paragraph under Automatic updates in configuration/harnesses.mdx with the new rules, and add the changelog entry for this issue in changelog.d/pan-6906.md."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "The Automatic updates section contains the three rules: Settings lists every failed update, temporary failures are tried again every hour, and Needs you shows one only when the operator can fix it or a configured model is blocked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "changelog.d/pan-6906.md contains one Fixed entry that links issue 6906, and npm run lint:docs accepts it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "update-output-module",
+        "to": "runner-clean-output",
+        "type": "blocks"
+      },
+      {
+        "from": "update-output-module",
+        "to": "launch-one-line",
+        "type": "blocks"
+      },
+      {
+        "from": "update-output-module",
+        "to": "service-causes",
+        "type": "blocks"
+      },
+      {
+        "from": "blocked-model-check",
+        "to": "service-causes",
+        "type": "blocks"
+      },
+      {
+        "from": "service-causes",
+        "to": "service-hourly-retry",
+        "type": "blocks"
+      },
+      {
+        "from": "service-causes",
+        "to": "needs-you-card",
+        "type": "blocks"
+      },
+      {
+        "from": "needs-you-card",
+        "to": "settings-failed-updates",
+        "type": "blocks"
+      },
+      {
+        "from": "needs-you-card",
+        "to": "card-browser-test",
+        "type": "blocks"
+      },
+      {
+        "from": "settings-failed-updates",
+        "to": "card-browser-test",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-20-PAN-6906-harness-auto-update-failure-card-shows-raw-terminal-output-and-asks-for-action-on-a-temporary-403.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
