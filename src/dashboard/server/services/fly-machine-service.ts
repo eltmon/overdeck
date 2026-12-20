@@ -124,13 +124,13 @@ export interface FlyMachineServiceDeps {
 
 /** D-10: these modules reach `app-server-manager.js` and its `ws`, so they load only when a Codex request asks. */
 async function checkCodexPolicy(model: string): Promise<{ allowed: boolean; reason?: string }> {
-  const [{ getProviderAuthMode }, { resolveCodexPolicyContext }, { canUseHarness }] = await Promise.all([
+  const [{ getProviderAuthMode }, { resolveInstalledCodexPolicyContext }, { canUseHarness }] = await Promise.all([
     import('../../../lib/agents/runtime-command.js'),
     import('../../../lib/codex/policy-context.js'),
     import('../../../lib/harness-policy.js'),
   ]);
   const authMode = await getProviderAuthMode(model);
-  return canUseHarness('codex', model, authMode, await resolveCodexPolicyContext('codex', model, authMode));
+  return canUseHarness('codex', model, authMode, await resolveInstalledCodexPolicyContext('codex', model, authMode));
 }
 
 const defaultDeps: Omit<FlyMachineServiceDeps, 'notifyLinksChanged'> = {

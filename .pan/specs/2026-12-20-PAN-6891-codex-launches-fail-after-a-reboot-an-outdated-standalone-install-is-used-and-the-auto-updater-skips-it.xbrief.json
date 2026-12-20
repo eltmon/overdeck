@@ -1,0 +1,1215 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-20T02:06:12Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6891: Codex launches fail after a reboot: an outdated standalone install is used and the auto-updater skips it",
+    "updated": "2026-12-20T02:06:59.674Z"
+  },
+  "plan": {
+    "id": "pan-6891",
+    "title": "Codex launches fail after a reboot: an outdated standalone install is used and the auto-updater skips it",
+    "status": "running",
+    "uid": "f9bb768b-e361-4df2-bb2b-96b9393a79f8",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-20T02:06:12Z",
+    "updated": "2026-12-20T02:06:59.674Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6891",
+        "label": "PAN-6891",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "harness",
+      "codex",
+      "auto-update",
+      "launch"
+    ],
+    "metadata": {
+      "sizeJustification": "One launch path: the selection, the update, the policy check and the error text must change together, or a launch is refused before the gate that would update it runs. About half of the files are tests, and each production change is small.",
+      "canonicalFilename": "2026-12-20-PAN-6891-codex-launches-fail-after-a-reboot-an-outdated-standalone-install-is-used-and-the-auto-updater-skips-it.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "A Codex launch is refused when the first codex on PATH is older than the model needs, even when another install is new enough and Overdeck knows the command that updates the old one. The background updater skips installs that are not npm's, resumes never check the floor, and the error gives npm's command for a standalone install.",
+      "Proposal": "Run the Codex floor check in prepareHarnessLaunch: use the first install that meets the floor, else update one with its own command and continue, else refuse with the checked path and the right command. Make the policy checks defer to that gate, let the background updater run own update commands, and name old first installs in pan doctor.",
+      "NonGoals": "- No lock across processes; one update at a time stays per process.\n- No background update of installs that are not first on PATH.\n- No removal or re-linking of an old install, and no change to the operator's PATH.\n- No restart of sessions that already run an old CLI.\n- No change to the Claude Code upgrade banner or its existing doctor rows.\n- No change to which Codex the Terminal attach (codex resume --remote) uses.\n- No new floors for other harnesses and no change to floor values.\n- No test runs a real update command or a real harness CLI."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The launch gate in prepareHarnessLaunch selects, updates and refuses; policy checks defer to it when an update can run",
+        "rationale": "Every local launch, resume and restart passes through it, and Claude Code already works this way. Updating inside resolveHarness would miss resumes and would block the conversation-create request."
+      },
+      {
+        "summary": "The background updater runs an own update command without a latest-version check",
+        "rationale": "Standalone channels have no common version source. The commands exit 0 when nothing is newer, and the version is read again afterwards."
+      },
+      {
+        "summary": "The launch update is reported as one activity-feed row, not as new chat UI",
+        "rationale": "The feed already has a harness-update family, works from the dashboard and from CLI processes, and needs no new contract."
+      },
+      {
+        "summary": "Install selection covers Claude Code as well as Codex",
+        "rationale": "The issue says \"one harness\", and these two are the only harnesses with model floors."
+      },
+      {
+        "summary": "Fly keeps checking the first installed Codex version",
+        "rationale": "A Fly machine installs the version of home's first install, so a newer second install or a future update would not be what runs there."
+      },
+      {
+        "summary": "One update at a time stays a per-process guarantee",
+        "rationale": "PAN-5108 set it, and the queued job reads the version again before it runs. A cross-process lock could leave a stale lock that blocks launches after a crash."
+      }
+    ],
+    "items": [
+      {
+        "id": "update-plan-leaf",
+        "title": "Move the update-plan code into a leaf module",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:06:12Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "refactor",
+          "issueLabel": "pan-6891",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/fleet/harness-update-plan.ts",
+            "src/lib/fleet/harness-versions.ts",
+            "tests/unit/lib/fleet/harness-versions.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/fleet/harness-versions.test.ts",
+            "npm run lint:circular",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "harness-versions.test.ts passes unedited",
+            "lint:circular reports no new cycle",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Create src/lib/fleet/harness-update-plan.ts and move HarnessUpdatePlan, harnessUpdatePlan, readCliVersion, parseCliVersion, the version cache and their helpers into it unchanged, with a HarnessUpdatePlanDeps type that has no resolveBinary. harness-versions.ts keeps detectHarnessClis and listInstalledHarnessClis and re-exports the moved names. The new file must not import harness-binary.ts."
+        },
+        "items": [
+          {
+            "id": "update-plan-leaf.ac1",
+            "title": "Given the unedited harness-versions.test.ts, when it runs against the split modules, then every case passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "update-plan-leaf.ac2",
+            "title": "npm run lint:circular exits 0 with no new cycle, and harness-update-plan.ts contains no import of harness-binary.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "list-installs",
+        "title": "List every install of a harness CLI",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:06:12Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6891",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/harness-binary.ts",
+            "src/lib/__tests__/harness-binary.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/harness-binary.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "harness-binary.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In src/lib/harness-binary.ts extract the fixedCandidates array into wellKnownDirectories(binary, home), add the resolveRealPath seam to ExecutableResolutionOptions, and add listHarnessInstalls(harness, options): PATH, well-known directories, npm prefix, then bun, through the same executable and Windows-interop gate, one entry per real path, without asking the login shell. A configured path is the only install."
+        },
+        "items": [
+          {
+            "id": "list-installs.ac1",
+            "title": "Given one install on PATH and one in ~/.local/bin, when listHarnessInstalls runs, then it returns both paths in search order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-installs.ac2",
+            "title": "Given two paths with the same real path, it returns only the first of them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-installs.ac3",
+            "title": "Given a configured executable path, it returns only that path and does not search PATH",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-installs.ac4",
+            "title": "Given a candidate on a Windows interop mount, the returned list leaves it out",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pick-install",
+        "title": "Choose the install that meets a floor",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:06:12Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6891",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "codex-launch-gate",
+            "claude-pick-install",
+            "policy-context",
+            "doctor-floors",
+            "doctor-installs"
+          ],
+          "files_scope": [
+            "src/lib/fleet/harness-installs.ts",
+            "tests/unit/lib/fleet/harness-installs.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/fleet/harness-installs.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "harness-installs.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Create src/lib/fleet/harness-installs.ts with findInstallMeeting, pickUpdateTarget and updateCommandOf, exactly as typed in the PRD. Read the first install first and list the others only when it is below the minimum. Compare with compareSemver from herdr-setup/binary.ts, never compareVersions. The file must not import harness-binary.ts or harness-versions.ts."
+        },
+        "items": [
+          {
+            "id": "pick-install.ac1",
+            "title": "Given a first install that meets the minimum or has an unreadable version, findInstallMeeting returns it and never calls the list function",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pick-install.ac2",
+            "title": "Given an old first install and a newer second one that meets the minimum, findInstallMeeting returns the second one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pick-install.ac3",
+            "title": "Given no install that meets the minimum, findInstallMeeting returns a null install and every install it read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pick-install.ac4",
+            "title": "pickUpdateTarget returns the first install whose plan has an argv, and falls back to the first install when none has",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pick-install.ac5",
+            "title": "updateCommandOf returns the joined argv for a runnable plan and the display command for any other plan",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "refusal-text",
+        "title": "Name the checked binary and its update command in the refusal",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:06:12Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6891",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/codex/model-floors.ts",
+            "src/lib/harness-policy.ts",
+            "src/lib/__tests__/harness-policy.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/harness-policy.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "harness-policy.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Add formatCodexTooOldMessage to src/lib/codex/model-floors.ts, which must stay free of imports. Add codexBinaryPath and codexUpdateCommand to HarnessPolicyContext and make codexModelFloorDecision return the shared text. Correct the stale comment on CODEX_CLI_INSTALL_COMMAND."
+        },
+        "items": [
+          {
+            "id": "refusal-text.ac1",
+            "title": "Given a context with a binary path and an update command, the denial reason contains both and does not contain \"npm install -g\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refusal-text.ac2",
+            "title": "Given a context with only a version, the denial reason falls back to npm install -g @openai/codex and the existing floor tests pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "announce-update",
+        "title": "Write the launch update to the activity feed",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:06:12Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6891",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/fleet/harness-auto-update.ts",
+            "src/lib/claude-code/requirements.ts",
+            "tests/unit/lib/fleet/harness-auto-update.test.ts",
+            "src/lib/claude-code/__tests__/launch-update.test.ts",
+            "src/lib/claude-code/__tests__/claude-code.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/fleet/harness-auto-update.test.ts src/lib/claude-code/__tests__/launch-update.test.ts src/lib/claude-code/__tests__/claude-code.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "harness-auto-update.test.ts passes",
+            "launch-update.test.ts passes",
+            "claude-code.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Add LaunchUpdateSubject and the subject and emit deps to runLaunchUpdate. Emit a start row when the command is about to run, without delaying it, and a result row with the same id when it ends. Give launchUpdateNote a label parameter that defaults to Claude Code. Pass a subject from requirements.ts. Mock activity-logger in launch-update.test.ts so that no test calls the dashboard."
+        },
+        "items": [
+          {
+            "id": "announce-update.ac1",
+            "title": "Given a launch update that runs and succeeds, runLaunchUpdate emits a start row and a result row with one shared id, and the result row shows the old and the new version",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "announce-update.ac2",
+            "title": "Given a command that fails, or that exits 0 below the minimum, the result row has level warn and contains the reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "announce-update.ac3",
+            "title": "Given an already-current outcome, a joined run or no subject, runLaunchUpdate emits no row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "announce-update.ac4",
+            "title": "launchUpdateNote returns its present text by default and shows the given label in all three outcome sentences",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "codex-launch-gate",
+        "title": "Check the Codex floor at launch, with select, update and refuse",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-20T02:06:12Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6891",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "codex-preflight",
+            "fake-binary-tests"
+          ],
+          "files_scope": [
+            "src/lib/codex/launch-floor.ts",
+            "src/lib/codex/__tests__/launch-floor.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/codex/__tests__/launch-floor.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "launch-floor.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Create src/lib/codex/launch-floor.ts with CodexCliTooOldError and ensureCodexSupportsModel, following the six numbered steps in the PRD and the pattern of assertClaudeCodeSupportsModel. It must not import harness-binary.ts, harness-versions.ts, policy-context.ts or anything under agents/. Read the sign-in mode from openai-auth.ts and providerAuth.openai."
+        },
+        "items": [
+          {
+            "id": "codex-launch-gate.ac1",
+            "title": "Given a model without a floor or an API-key sign-in, ensureCodexSupportsModel returns the first path and reads no version",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-launch-gate.ac2",
+            "title": "Given an old first install and a new-enough second one, it returns the second path and runs no update",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-launch-gate.ac3",
+            "title": "Given every install below the floor and a successful update, it returns the updated path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-launch-gate.ac4",
+            "title": "Given auto-update off or a plan without an argv, it runs nothing and throws CodexCliTooOldError with the path and the update command",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-launch-gate.ac5",
+            "title": "Given an update that fails, is in cooldown or leaves the version too old, it throws CodexCliTooOldError with the update note",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "codex-preflight",
+        "title": "Run the Codex gate on every Codex launch",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-20T02:06:12Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6891",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/harness-capabilities.ts",
+            "src/lib/harness-binary.ts",
+            "src/lib/runtimes/codex.ts",
+            "src/lib/__tests__/harness-binary.test.ts",
+            "tests/unit/lib/harness-capability-contract.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:contracts",
+            "npx vitest run src/lib/__tests__/harness-binary.test.ts tests/unit/lib/harness-capability-contract.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "harness-binary.test.ts and harness-capability-contract.test.ts pass",
+            "typecheck completes without errors",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-5",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Add codex-model-minimum to HarnessLaunchPreflight, declare it in CODEX_CAPABILITIES and rebuild the contracts. In prepareHarnessLaunch call ensureCodexSupportsModel for that preflight and use the path it returns for binaryPath and pathExport. Pass config.model in src/lib/runtimes/codex.ts."
+        },
+        "items": [
+          {
+            "id": "codex-preflight.ac1",
+            "title": "Given a gate that returns a second install, prepareHarnessLaunch returns that binaryPath and a pathExport for its directory",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-preflight.ac2",
+            "title": "Given a gate that throws, prepareHarnessLaunch rejects with the same error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-preflight.ac3",
+            "title": "The capability contract test shows that only claude-code and codex declare a launch preflight",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "claude-pick-install",
+        "title": "Use a new-enough Claude Code install when there is one",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:06:12Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6891",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/claude-code/requirements.ts",
+            "src/lib/harness-binary.ts",
+            "src/lib/claude-code/__tests__/claude-code.test.ts",
+            "src/lib/__tests__/harness-binary.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/claude-code/__tests__/claude-code.test.ts src/lib/__tests__/harness-binary.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "claude-code.test.ts passes",
+            "harness-binary.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. Add pickClaudeCodeInstall to src/lib/claude-code/requirements.ts on top of findInstallMeeting and readClaudeCodeVersion, and call it in prepareHarnessLaunch before assertClaudeCodeSupportsModel. Add the new export to the requirements mock in harness-binary.test.ts."
+        },
+        "items": [
+          {
+            "id": "claude-pick-install.ac1",
+            "title": "Given an old first claude and a second one that meets the minimum, pickClaudeCodeInstall returns the second path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claude-pick-install.ac2",
+            "title": "Given no install that meets the minimum, it returns the first path, so the existing check updates or refuses that install",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claude-pick-install.ac3",
+            "title": "Given no model or a model without a minimum, it returns the first path and reads no version",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "policy-context",
+        "title": "Make the policy checks agree with the launch gate",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-20T02:06:12Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6891",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/codex/policy-context.ts",
+            "src/lib/codex/__tests__/policy-context.test.ts",
+            "src/dashboard/server/services/fly-machine-service.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/codex/__tests__/policy-context.test.ts src/dashboard/server/services/__tests__/fly-machine-service.test.ts src/lib/__tests__/harness-resolve.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "policy-context.test.ts, fly-machine-service.test.ts and harness-resolve.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-6",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. resolveCodexPolicyContext reports the selected install; returns an empty context when no install meets the floor but an automatic update can run; otherwise reports the update target with its path and command. Add resolveInstalledCodexPolicyContext for the first install only and use it in fly-machine-service.ts."
+        },
+        "items": [
+          {
+            "id": "policy-context.ac1",
+            "title": "Given an old first install and a new-enough second one, resolveCodexPolicyContext returns the second version and path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "policy-context.ac2",
+            "title": "Given no install that meets the floor, auto-update on and a runnable plan, it returns an empty context",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "policy-context.ac3",
+            "title": "Given the same installs with auto-update off or no runnable plan, it returns the target version, path and update command",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "policy-context.ac4",
+            "title": "Given an old first install, resolveInstalledCodexPolicyContext returns that old version even when auto-update is on and a newer install exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "keep-row-active",
+        "title": "Keep a new conversation active while its launch waits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:06:12Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6891",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-runtime.ts",
+            "src/lib/overdeck/__tests__/conversation-runtime-start.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-runtime-start.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "conversation-runtime-start.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. In startConversationRuntime call markRespawnPending(tmuxSession) before the try block and its done() in a finally, so the lifecycle poller does not mark the row ended during an update that is longer than its 30 to 90 second grace period. Add at most 6 lines."
+        },
+        "items": [
+          {
+            "id": "keep-row-active.ac1",
+            "title": "While the injected spawn runs, isRespawnPending returns true for the session",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "keep-row-active.ac2",
+            "title": "After a successful start and after a failed start, isRespawnPending returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "background-own-command",
+        "title": "Run own update commands in the background updater",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:06:12Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6891",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/harness-auto-update-service.ts",
+            "src/dashboard/server/services/__tests__/harness-auto-update-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/harness-auto-update-service.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "harness-auto-update-service.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11. In checkCli replace the skip for a non-npm plan: run plan.argv through deps.runUpdate, read the launch binary again and report updated, current or failed by PRD decision D9. Keep the skips for a null argv and an unreadable installed version. Share the updated log and feed code between both paths. Update the module header."
+        },
+        "items": [
+          {
+            "id": "background-own-command.ac1",
+            "title": "Given a non-npm CLI whose version changes, the pass runs its argv once, logs the old and new version and emits the harness-update feed row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "background-own-command.ac2",
+            "title": "Given exit 0 and an unchanged version, the pass logs that the version is current and records no failure",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "background-own-command.ac3",
+            "title": "Given a non-zero exit with an unchanged version, or an unreadable version afterwards, the pass records a failure with the reason and the command",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "background-own-command.ac4",
+            "title": "Given an npm CLI and an own-command CLI, the second update starts only when the first one has finished",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "settings-copy",
+        "title": "Describe launch updates in the Settings text",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:06:12Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "frontend",
+          "issueLabel": "pan-6891",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/sections/HarnessesSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/__tests__/HarnessesSection.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Settings/sections/__tests__/HarnessesSection.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "HarnessesSection.test.tsx passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12. Replace the help text under the \"Keep coding-agent CLIs up to date automatically\" switch with the sentence given in the PRD, which covers every installed CLI and updates at launch, and assert it in the section test."
+        },
+        "items": [
+          {
+            "id": "settings-copy.ac1",
+            "title": "HarnessesSection renders help text that says CLIs are updated at launch when a model needs a newer version",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-copy.ac2",
+            "title": "The rendered help text no longer contains \"npm-installed\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "doctor-floors",
+        "title": "Make the Codex floor rows in pan doctor follow the selection",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:06:12Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6891",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/doctor-codex-models.ts",
+            "tests/unit/cli/doctor-codex-models.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/doctor-codex-models.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "doctor-codex-models.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-13. Use findInstallMeeting and pickUpdateTarget per model in checkCodexModelFloors. Show the path of the install that meets the floor, or the target path with its own update command, and say whether Overdeck updates it at the next launch or refuses. Read each install version once per run."
+        },
+        "items": [
+          {
+            "id": "doctor-floors.ac1",
+            "title": "Given a second install that meets a floor, the row for that model has status ok and shows that install path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doctor-floors.ac2",
+            "title": "Given no install that meets a floor, the row has status warn and its fix shows the update command of the target install",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doctor-floors.ac3",
+            "title": "The warning says that Overdeck updates the CLI at the next launch when auto-update can run, and that Overdeck refuses the launch when it cannot",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "doctor-installs",
+        "title": "Name an old first install in pan doctor",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:06:12Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6891",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/doctor-harness-installs.ts",
+            "src/cli/commands/doctor.ts",
+            "tests/unit/cli/doctor-harness-installs.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/doctor-harness-installs.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "doctor-harness-installs.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-14. Create checkHarnessInstalls for every harness that declares a launch preflight. Warn when the first install is older than another install, with both paths, both versions and the update command of the first one. Call it from the existing Codex line in doctor.ts without adding a line to that file."
+        },
+        "items": [
+          {
+            "id": "doctor-installs.ac1",
+            "title": "Given codex 0.157.1 first and 0.179.0 second, checkHarnessInstalls returns one warn row with both paths, both versions and the update command for the first path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doctor-installs.ac2",
+            "title": "Given one install, equal versions or an unreadable first version, it returns no row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fake-binary-tests",
+        "title": "Prove the acceptance cases with fake Codex executables",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-20T02:06:12Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6891",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/unit/lib/codex/launch-update-fake-binaries.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/codex/launch-update-fake-binaries.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "launch-update-fake-binaries.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-15. Write shell-script codex executables into a temporary directory and drive the real prepareHarnessLaunch for gpt-6.3-astra. Mock only the auto-update switch, the OpenAI sign-in status and the activity emitter. Inject pathValue, home, allowLoginShell: false and a runCommand that throws, so the test never finds a CLI of the host."
+        },
+        "items": [
+          {
+            "id": "fake-binary-tests.ac1",
+            "title": "Given a standalone install below the floor, the launch runs its fake update once and returns its path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fake-binary-tests.ac2",
+            "title": "Given auto-update off, the launch rejects with the binary path and its update command, and the fake update never ran",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fake-binary-tests.ac3",
+            "title": "Given a fake update that exits 1, the launch rejects and the error contains the message the script printed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fake-binary-tests.ac4",
+            "title": "Given an old install first on PATH and a new one second, the launch returns the new one and no update ran",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document launch updates, own-command updates and several installs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:06:12Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6891",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/harnesses.mdx",
+            ".overdeck/context/codebase/architecture.md",
+            "changelog.d/pan-6891.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:last-verified"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "lint:last-verified exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-5",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-16. Update the Automatic updates section, the Codex floor bullet and the launchPreflight row in configuration/harnesses.mdx, the Codex floor line in the architecture code map, and add changelog.d/pan-6891.md in the format of changelog.d/README.md."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "The Automatic updates section contains the launch update for Codex, the background run of own update commands, and the list of installs Overdeck never updates",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "The Codex section shows which install is used when the host has several, and no longer contains the instruction to upgrade with npm install -g @openai/codex",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "The launchPreflight row contains codex-model-minimum, and npm run lint:docs exits 0 with the new changelog entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "update-plan-leaf",
+        "to": "pick-install",
+        "type": "blocks"
+      },
+      {
+        "from": "list-installs",
+        "to": "codex-preflight",
+        "type": "blocks"
+      },
+      {
+        "from": "list-installs",
+        "to": "policy-context",
+        "type": "blocks"
+      },
+      {
+        "from": "list-installs",
+        "to": "doctor-floors",
+        "type": "blocks"
+      },
+      {
+        "from": "list-installs",
+        "to": "doctor-installs",
+        "type": "blocks"
+      },
+      {
+        "from": "pick-install",
+        "to": "codex-launch-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "pick-install",
+        "to": "claude-pick-install",
+        "type": "blocks"
+      },
+      {
+        "from": "pick-install",
+        "to": "policy-context",
+        "type": "blocks"
+      },
+      {
+        "from": "pick-install",
+        "to": "doctor-floors",
+        "type": "blocks"
+      },
+      {
+        "from": "pick-install",
+        "to": "doctor-installs",
+        "type": "blocks"
+      },
+      {
+        "from": "refusal-text",
+        "to": "codex-launch-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "refusal-text",
+        "to": "policy-context",
+        "type": "blocks"
+      },
+      {
+        "from": "announce-update",
+        "to": "codex-launch-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "announce-update",
+        "to": "claude-pick-install",
+        "type": "blocks"
+      },
+      {
+        "from": "codex-launch-gate",
+        "to": "codex-preflight",
+        "type": "blocks"
+      },
+      {
+        "from": "codex-preflight",
+        "to": "claude-pick-install",
+        "type": "blocks"
+      },
+      {
+        "from": "codex-preflight",
+        "to": "doctor-installs",
+        "type": "blocks"
+      },
+      {
+        "from": "codex-preflight",
+        "to": "fake-binary-tests",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

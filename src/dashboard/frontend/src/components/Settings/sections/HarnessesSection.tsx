@@ -15,9 +15,9 @@ export function HarnessesSection({ formData, onSettingsChange }: HarnessesSectio
         <div className="min-w-0">
           <span className="text-sm font-medium text-foreground">Keep coding-agent CLIs up to date automatically</span>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Overdeck checks npm-installed CLIs such as Claude Code and Codex two minutes after it starts and then once a day,
-            and updates Claude Code when a model needs a newer version. Running sessions keep their current version.
-            Turn this off to update them yourself.
+            Overdeck updates installed coding-agent CLIs such as Claude Code and Codex two minutes after it starts and then once a
+            day, and at launch when a model needs a newer version. Running sessions keep their current version. Turn this off to
+            update them yourself.
           </p>
         </div>
         <Toggle

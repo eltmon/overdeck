@@ -679,7 +679,7 @@ export class CodexRuntimeSync implements AgentRuntimeSync {
   }
 
   async spawnAgent(config: SpawnConfig & { codexHome?: string; codexSandboxMode?: string }): Promise<Agent> {
-    const harnessLaunch = await prepareHarnessLaunch('codex')
+    const harnessLaunch = await prepareHarnessLaunch('codex', { model: config.model })
     const agentId = config.agentId
 
     // Per-agent CODEX_HOME: ~/.overdeck/agents/<id>/codex-home-v2

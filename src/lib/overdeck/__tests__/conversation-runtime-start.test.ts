@@ -33,6 +33,7 @@ vi.mock('../../cloister/cpu-pressure.js', () => ({ assessCpuPressure: assessCpuP
 const { closeOverdeckDatabase } = await import('../infra.js');
 const { createConversation, getConversationByName } = await import('../conversations.js');
 const { startConversationRuntime } = await import('../conversation-runtime.js');
+const { isRespawnPending } = await import('../../../dashboard/server/services/pending-respawn.js');
 type RuntimeName = Parameters<typeof startConversationRuntime>[0]['harness'];
 
 afterAll(() => {
@@ -99,6 +100,31 @@ describe('startConversationRuntime (PAN-4223 WI-2)', () => {
     expect(deps.stop).not.toHaveBeenCalled();
     expect(getConversationByName('rt-start-ok')?.spawnError).toBeNull();
     expect(emitOnlyMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['succeeds', undefined],
+    ['fails', new Error('too old')],
+  ])('keeps the session marked as starting until the spawn %s (PAN-6891)', async (label, failure) => {
+    const name = `rt-start-pending-${label}`;
+    const tmuxSession = `conv-${name}`;
+    const conv = createConversation({ name, tmuxSession, cwd: TEST_HOME, harness: 'codex', workspaceId: null });
+    const deps = fakes();
+    let pendingDuringSpawn: boolean | undefined;
+    deps.spawn.mockImplementationOnce(async () => {
+      pendingDuringSpawn = isRespawnPending(tmuxSession);
+      if (failure) throw failure;
+      return undefined;
+    });
+
+    await startConversationRuntime({
+      conv, tmuxSession, cwd: TEST_HOME, claudeSessionId: `sess-${label}`,
+      harness: 'codex', launchContext: { bareContext: false, skipClaudeMd: false }, message: '',
+    }, deps as never);
+
+    expect(pendingDuringSpawn).toBe(true);
+    expect(isRespawnPending(tmuxSession)).toBe(false);
+    expect(getConversationByName(name)?.spawnError).toBe(failure?.message ?? null);
   });
 
   it('sends nothing when the message is empty', async () => {

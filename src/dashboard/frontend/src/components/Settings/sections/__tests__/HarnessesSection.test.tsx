@@ -32,6 +32,13 @@ describe('HarnessesSection (PAN-5108)', () => {
     expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', 'true');
   });
 
+  it('says that a launch updates a CLI too old for its model (PAN-6891)', () => {
+    const { container } = render(<HarnessesSection formData={settings()} onSettingsChange={vi.fn()} />);
+
+    expect(container).toHaveTextContent('and at launch when a model needs a newer version.');
+    expect(container).not.toHaveTextContent('npm-installed');
+  });
+
   it('shows the switch off when auto_update is false', () => {
     render(<HarnessesSection formData={settings({ auto_update: false })} onSettingsChange={vi.fn()} />);
 
