@@ -104,6 +104,7 @@ function HomeBody({ target, api }: { target: Target; api: StageApi }) {
       issueCosts={issueCosts}
       issueCostDetails={issueCostDetails}
       onSelectFeature={(feature) => post({ kind: 'select-feature', deckKey, paneId, issueId: feature.issueId })}
+      onOpenPipelineIssue={(issueId) => post({ kind: 'issue-drawer', deckKey, paneId, issueId })}
       onOpenNeedsYou={(item) => post({ kind: 'needs-you', deckKey, paneId, key: item.key })}
       onOpenWiki={(wiki) => api.openPane(wikiPaneSpec(wiki))}
       api={api}

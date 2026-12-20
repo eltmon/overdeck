@@ -2978,7 +2978,7 @@ its tab. So the body hands its tab a `remoteStageApi` whose calls post
 `openIssue`, `toggleTerminal`, `openTerminalDrawer`, `openDock`;
 `openOrFocusAgentPane` posts the existing `open-agent`), and posts
 `created-conversation` (after it creates the conversation itself),
-`select-feature`, `plan-dialog`, `xbrief` and `needs-you`. Its path forwarder
+`select-feature`, `issue-drawer`, `plan-dialog`, `xbrief` and `needs-you`. Its path forwarder
 (`paneWindows/pathForwarder.ts`) turns a same-origin `pushState` or
 `replaceState` to another path, and a click on a same-origin link, into an
 `open-path` message; writes that keep `/popout/pane` apply as usual. Every new
@@ -5339,7 +5339,7 @@ The permanent `Home` tab of a project deck (`paneType: 'home'`), mounted by `Com
 | `Stage/HomePane/HomeNeedsYou.tsx` | The Needs you panel. |
 | `Stage/HomePane/RecentChanges.tsx` | Recent changes on main with commit attribution. |
 | `Stage/HomePane/home.module.css` | Header, metadata line and page layout styles. |
-| `CommandDeck/ProjectOverview.tsx` | The Pipeline panel: header, `PipelineSection`, then `MergeTrain placement="project"`. |
+| `CommandDeck/ProjectOverview.tsx` | The Pipeline panel: header, `PipelineSection`, then `MergeTrain placement="project"`. On Home an issue here opens the issue drawer; a detached Home window posts `issue-drawer` to the dashboard. |
 | `CommandDeck/PipelineSection.tsx` | One card with a lane bar and rows per lane. |
 | `CommandDeck/PipelineRow.tsx` | One row: id, title, tag, who, age; stuck reason and spend in the tooltip. |
 | `CommandDeck/pipeline-helpers.ts` | `bucketFeaturePhase`, `groupPipelineEntries`, `homeLaneFor`, `homeStageTag`, `homeWhoFor`, `formatAge`. |

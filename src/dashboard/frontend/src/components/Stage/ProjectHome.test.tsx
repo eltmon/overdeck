@@ -342,6 +342,24 @@ describe('ProjectHome', () => {
     expect(inReview.querySelector('[data-fact-value]')).toHaveTextContent('1')
   })
 
+  it('a Pipeline row opens the issue drawer, not the issue tab', () => {
+    const onSelectFeature = vi.fn()
+    render(
+      <ProjectHome
+        projectName="Overdeck"
+        projectKey="overdeck"
+        features={[feature('PAN-1', { agentStatus: 'running' })]}
+        onSelectFeature={onSelectFeature}
+        api={api()}
+      />,
+    )
+
+    fireEvent.click(screen.getByTestId('pipeline-row'))
+    expect(useDashboardStore.getState().drawer.issueId).toBe('PAN-1')
+    expect(onSelectFeature).not.toHaveBeenCalled()
+    act(() => useDashboardStore.getState().closeIssue())
+  })
+
   it("tags a feature's pipeline row needs-you from a Flywheel item's issueId (PAN-5684)", () => {
     mocks.useNeedsYouItems.mockReturnValue([
       { key: 'flywheel:decide-pan-1', kind: 'flywheel', title: 'PAN-1', ask: 'decide the merge order', open: vi.fn(), issueId: 'PAN-1' },
