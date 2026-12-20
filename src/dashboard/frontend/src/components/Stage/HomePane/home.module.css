@@ -346,6 +346,14 @@
   background: currentColor;
 }
 
+/* Browser and Explore, side by side. */
+.pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+
 /* ProjectHome's scroller (PAN-5294 §5a). */
 .scroll {
   height: 100%;
@@ -371,6 +379,10 @@
 
   .factSub {
     white-space: normal;
+  }
+
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

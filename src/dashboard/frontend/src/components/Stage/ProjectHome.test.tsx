@@ -316,16 +316,22 @@ describe('ProjectHome', () => {
     expect(screen.queryByRole('button', { name: /^Rename/ })).toBeNull()
   })
 
-  it('shows the Timelapse card for a project key and opens its timelapse tab (PAN-6669)', () => {
+  it('shows the Timelapse row for a project key and opens its timelapse tab (PAN-6669)', () => {
     render(<ProjectHome projectName="Overdeck" projectKey="overdeck" features={[]} onSelectFeature={vi.fn()} api={api({ deckKey: 'Overdeck' })} />)
     fireEvent.click(screen.getByRole('button', { name: 'Open timelapse' }))
     const pane = (usePanesStore.getState().panesByWorkspace.Overdeck ?? []).find((p) => p.paneType === 'timelapse')
     expect(pane).toMatchObject({ timelapseKind: 'project', timelapseId: 'overdeck', timelapseRootId: 'project:overdeck' })
   })
 
-  it('renders no Timelapse card without a project key', () => {
-    render(<ProjectHome projectName="Overdeck" features={[]} onSelectFeature={vi.fn()} api={api()} />)
-    expect(screen.queryByRole('region', { name: 'Timelapse' })).toBeNull()
+  it('renders one Explore region for a project key, and none without one (PAN-6898)', () => {
+    const view = render(<ProjectHome projectName="Overdeck" projectKey="overdeck" api={api()} />)
+    expect(screen.getAllByRole('region', { name: 'Explore' })).toHaveLength(1)
+    for (const name of ['Knowledge', 'Architecture', 'Timelapse']) expect(screen.queryByRole('region', { name })).toBeNull()
+    view.unmount()
+
+    render(<ProjectHome projectName="No project" api={api({ deckKey: '__no-project__' })} />)
+    expect(screen.queryByRole('region', { name: 'Explore' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Browser' })).toBeNull()
   })
 
   it('shows facts and recent changes but no Pipeline for a registered project with no issues', () => {

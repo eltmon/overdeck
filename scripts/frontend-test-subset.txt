@@ -339,6 +339,7 @@ src/components/Stage/__tests__/openBeside.test.tsx
 src/components/Stage/__tests__/openConversationInDeck.test.ts
 src/components/Stage/HomePane/ActionDock.test.tsx
 src/components/Stage/HomePane/bookkeepingCommits.test.ts
+src/components/Stage/HomePane/ExploreSection.test.tsx
 src/components/Stage/HomePane/HomeActions.test.tsx
 src/components/Stage/HomePane/HomeFacts.test.tsx
 src/components/Stage/HomePane/HomeHeader.rename.test.tsx

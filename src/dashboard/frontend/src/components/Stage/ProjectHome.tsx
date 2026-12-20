@@ -24,6 +24,7 @@ import { HomeFacts } from './HomePane/HomeFacts'
 import { HomeNeedsYou } from './HomePane/HomeNeedsYou'
 import { RecentChanges } from './HomePane/RecentChanges'
 import { BrowserHomeCard } from './HomePane/BrowserHomeCard'
+import { ExploreSection } from './HomePane/ExploreSection'
 import { KnowledgeHomeCard } from './HomePane/KnowledgeHomeCard'
 import { ArchitectureHomeCard } from '../arch-map/ArchitectureHomeCard'
 import { archMapPaneSpec } from '../arch-map/archMapPaneSpec'
@@ -270,36 +271,31 @@ export function ProjectHome({
           )}
 
           {projectKey && (
-            <BrowserHomeCard
-              projectKey={projectKey}
-              features={features ?? []}
-              onOpenBrowser={(url) => api.openPane({
-                paneType: 'browser',
-                label: 'Browser',
-                browserOwner: { kind: 'floating' },
-                ...(url ? { browserInitialUrl: url } : {}),
-              })}
-            />
-          )}
-
-          {projectKey && (
-            <ArchitectureHomeCard
-              projectKey={projectKey}
-              onOpenMap={(mapName) => api.openPane(archMapPaneSpec({ projectKey, mapName }))}
-            />
-          )}
-
-          {projectKey && (
-            <KnowledgeHomeCard
-              projectKey={projectKey}
-              onBrowse={(wiki) => (onOpenWiki ? onOpenWiki(wiki) : openWikiPane(api.deckKey, wiki))}
-            />
-          )}
-
-          {projectKey && (
-            <TimelapseHomeCard
-              onOpen={() => openTimelapsePane(api.deckKey, { kind: 'project', projectKey }, `project:${projectKey}`, 'Timelapse')}
-            />
+            <div className={home.pair}>
+              <BrowserHomeCard
+                projectKey={projectKey}
+                features={features ?? []}
+                onOpenBrowser={(url) => api.openPane({
+                  paneType: 'browser',
+                  label: 'Browser',
+                  browserOwner: { kind: 'floating' },
+                  ...(url ? { browserInitialUrl: url } : {}),
+                })}
+              />
+              <ExploreSection>
+                <KnowledgeHomeCard
+                  projectKey={projectKey}
+                  onBrowse={(wiki) => (onOpenWiki ? onOpenWiki(wiki) : openWikiPane(api.deckKey, wiki))}
+                />
+                <ArchitectureHomeCard
+                  projectKey={projectKey}
+                  onOpenMap={(mapName) => api.openPane(archMapPaneSpec({ projectKey, mapName }))}
+                />
+                <TimelapseHomeCard
+                  onOpen={() => openTimelapsePane(api.deckKey, { kind: 'project', projectKey }, `project:${projectKey}`, 'Timelapse')}
+                />
+              </ExploreSection>
+            </div>
           )}
         </div>
       </div>
