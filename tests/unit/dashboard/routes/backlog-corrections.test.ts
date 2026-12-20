@@ -240,3 +240,82 @@ describe('POST /api/backlog/sequence/dependency', () => {
     });
   });
 });
+
+describe('POST /api/backlog/sequence/zone-membership', () => {
+  let projectRoot: string;
+  let cwdSpy: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    projectRoot = mkdtempSync(join(tmpdir(), 'backlog-corrections-zones-'));
+    cwdSpy = vi.spyOn(process, 'cwd').mockReturnValue(projectRoot);
+    mocks.rejectUnsafeDashboardMutationRequest.mockReset().mockReturnValue(null);
+  });
+
+  afterEach(() => {
+    cwdSpy.mockRestore();
+    rmSync(projectRoot, { recursive: true, force: true });
+  });
+
+  describe('action: add / exclude (zone-membership-route.ac1)', () => {
+    it('add stores an operator entry at confidence 1', async () => {
+      writeSequence(projectRoot, [node('PAN-1', 1)], [], [
+        { id: 'dashboard-server', title: 'Dashboard server', paths: ['src/dashboard/server/**'], source: 'ai-inferred' },
+      ]);
+      const { status } = await postJson('/api/backlog/sequence/zone-membership', { issueId: 'PAN-1', zone: 'dashboard-server', action: 'add' });
+      expect(status).toBe(200);
+      expect(readSequence(projectRoot).nodes[0]?.zones).toEqual([{ zone: 'dashboard-server', source: 'operator', confidence: 1 }]);
+    });
+
+    it('exclude stores an operator entry with excluded: true', async () => {
+      writeSequence(projectRoot, [node('PAN-1', 1)], [], [
+        { id: 'dashboard-server', title: 'Dashboard server', paths: ['src/dashboard/server/**'], source: 'ai-inferred' },
+      ]);
+      const { status } = await postJson('/api/backlog/sequence/zone-membership', { issueId: 'PAN-1', zone: 'dashboard-server', action: 'exclude' });
+      expect(status).toBe(200);
+      expect(readSequence(projectRoot).nodes[0]?.zones).toEqual([{ zone: 'dashboard-server', source: 'operator', confidence: 1, excluded: true }]);
+    });
+  });
+
+  describe('action: clear (zone-membership-route.ac2)', () => {
+    it('deletes the operator entry and preserves the ai-inferred entry for the same zone', async () => {
+      writeSequence(
+        projectRoot,
+        [node('PAN-1', 1, {
+          zones: [
+            { zone: 'dashboard-server', source: 'operator', confidence: 1 },
+            { zone: 'dashboard-server', source: 'ai-inferred', confidence: 0.8 },
+          ],
+        })],
+        [],
+        [{ id: 'dashboard-server', title: 'Dashboard server', paths: ['src/dashboard/server/**'], source: 'ai-inferred' }],
+      );
+      const { status } = await postJson('/api/backlog/sequence/zone-membership', { issueId: 'PAN-1', zone: 'dashboard-server', action: 'clear' });
+      expect(status).toBe(200);
+      expect(readSequence(projectRoot).nodes[0]?.zones).toEqual([{ zone: 'dashboard-server', source: 'ai-inferred', confidence: 0.8 }]);
+    });
+  });
+
+  describe('not-found and invalid cases (zone-membership-route.ac3)', () => {
+    it('returns 404 for an unknown issue', async () => {
+      writeSequence(projectRoot, [node('PAN-1', 1)], [], [
+        { id: 'dashboard-server', title: 'Dashboard server', paths: ['src/dashboard/server/**'], source: 'ai-inferred' },
+      ]);
+      const { status } = await postJson('/api/backlog/sequence/zone-membership', { issueId: 'PAN-9', zone: 'dashboard-server', action: 'add' });
+      expect(status).toBe(404);
+    });
+
+    it('returns 404 for an unknown zone', async () => {
+      writeSequence(projectRoot, [node('PAN-1', 1)]);
+      const { status } = await postJson('/api/backlog/sequence/zone-membership', { issueId: 'PAN-1', zone: 'ghost-zone', action: 'add' });
+      expect(status).toBe(404);
+    });
+
+    it('returns 400 for an epic', async () => {
+      writeSequence(projectRoot, [node('PAN-1', 1, { isEpic: true })], [], [
+        { id: 'dashboard-server', title: 'Dashboard server', paths: ['src/dashboard/server/**'], source: 'ai-inferred' },
+      ]);
+      const { status } = await postJson('/api/backlog/sequence/zone-membership', { issueId: 'PAN-1', zone: 'dashboard-server', action: 'add' });
+      expect(status).toBe(400);
+    });
+  });
+});

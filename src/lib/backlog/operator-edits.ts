@@ -75,3 +75,39 @@ export function applyDependencyEdit(doc: SequenceDoc, body: Record<string, unkno
 
   return { ok: false, code: 'invalid', error: `action must be add, dismiss, or remove: ${String(action)}` };
 }
+
+/**
+ * PAN-6394 FR-6: add, exclude or clear an issue's operator zone entry. An
+ * ai-inferred entry is never touched — `clear` only deletes the operator
+ * entry, which brings the ai-inferred guess back into effect at once.
+ */
+export function applyZoneMembershipEdit(doc: SequenceDoc, body: Record<string, unknown>): SequenceEditResult {
+  const issueId = String(body['issueId'] ?? '').trim().toUpperCase();
+  const zone = String(body['zone'] ?? '').trim();
+  const action = body['action'];
+
+  if (!issueId) return { ok: false, code: 'invalid', error: 'issueId is required' };
+  const node = doc.nodes.find((n) => n.issue === issueId);
+  if (!node) return { ok: false, code: 'not-found', error: `${issueId} is not a node` };
+  if (node.isEpic) return { ok: false, code: 'invalid', error: `${issueId} is an epic; set zones on its children.` };
+
+  if (action === 'add' || action === 'exclude') {
+    if (!zone) return { ok: false, code: 'invalid', error: 'zone is required' };
+    if (!doc.zones.some((z) => z.id === zone)) return { ok: false, code: 'not-found', error: `${zone} is not a zone` };
+    const idx = node.zones.findIndex((z) => z.zone === zone && z.source === 'operator');
+    const entry = { zone, source: 'operator' as const, confidence: 1, ...(action === 'exclude' ? { excluded: true } : {}) };
+    if (idx === -1) node.zones.push(entry);
+    else node.zones[idx] = entry;
+    return { ok: true };
+  }
+
+  if (action === 'clear') {
+    if (!zone) return { ok: false, code: 'invalid', error: 'zone is required' };
+    const idx = node.zones.findIndex((z) => z.zone === zone && z.source === 'operator');
+    if (idx === -1) return { ok: false, code: 'not-found', error: `No operator zone entry for ${zone} on ${issueId}.` };
+    node.zones.splice(idx, 1);
+    return { ok: true };
+  }
+
+  return { ok: false, code: 'invalid', error: `action must be add, exclude, or clear: ${String(action)}` };
+}

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { applyDependencyEdit } from '../operator-edits.js';
+import { applyDependencyEdit, applyZoneMembershipEdit } from '../operator-edits.js';
 import type { SequenceDoc, SequenceNode } from '../types.js';
 
 function node(overrides: Partial<SequenceNode> & { issue: string }): SequenceNode {
@@ -167,5 +167,89 @@ describe('applyDependencyEdit – invalid action', () => {
     const doc = baseDoc({ nodes: [] });
     expect(applyDependencyEdit(doc, { to: 'PAN-2', action: 'add' }).ok).toBe(false);
     expect(applyDependencyEdit(doc, { from: 'PAN-1', action: 'add' }).ok).toBe(false);
+  });
+});
+
+function docWithZone(nodeZones: unknown[] = []): SequenceDoc {
+  return baseDoc({
+    zones: [{ id: 'dashboard-server', title: 'Dashboard server', paths: ['src/dashboard/server/**'], source: 'ai-inferred' }],
+    nodes: [node({ issue: 'PAN-1', zones: nodeZones as SequenceNode['zones'] })],
+  });
+}
+
+describe('applyZoneMembershipEdit – add / exclude (zone-membership-route.ac1)', () => {
+  it('add stores an operator entry at confidence 1', () => {
+    const doc = docWithZone();
+    const result = applyZoneMembershipEdit(doc, { issueId: 'PAN-1', zone: 'dashboard-server', action: 'add' });
+    expect(result).toEqual({ ok: true });
+    expect(doc.nodes[0]?.zones).toEqual([{ zone: 'dashboard-server', source: 'operator', confidence: 1 }]);
+  });
+
+  it('exclude stores an operator entry with excluded: true', () => {
+    const doc = docWithZone();
+    const result = applyZoneMembershipEdit(doc, { issueId: 'PAN-1', zone: 'dashboard-server', action: 'exclude' });
+    expect(result).toEqual({ ok: true });
+    expect(doc.nodes[0]?.zones).toEqual([{ zone: 'dashboard-server', source: 'operator', confidence: 1, excluded: true }]);
+  });
+
+  it('replaces an existing operator entry for the zone rather than duplicating it', () => {
+    const doc = docWithZone([{ zone: 'dashboard-server', source: 'operator', confidence: 1, excluded: true }]);
+    applyZoneMembershipEdit(doc, { issueId: 'PAN-1', zone: 'dashboard-server', action: 'add' });
+    expect(doc.nodes[0]?.zones).toEqual([{ zone: 'dashboard-server', source: 'operator', confidence: 1 }]);
+  });
+
+  it('never touches an ai-inferred entry for the same zone', () => {
+    const doc = docWithZone([{ zone: 'dashboard-server', source: 'ai-inferred', confidence: 0.8 }]);
+    applyZoneMembershipEdit(doc, { issueId: 'PAN-1', zone: 'dashboard-server', action: 'add' });
+    expect(doc.nodes[0]?.zones).toContainEqual({ zone: 'dashboard-server', source: 'ai-inferred', confidence: 0.8 });
+    expect(doc.nodes[0]?.zones).toContainEqual({ zone: 'dashboard-server', source: 'operator', confidence: 1 });
+  });
+});
+
+describe('applyZoneMembershipEdit – clear (zone-membership-route.ac2)', () => {
+  it('deletes the operator entry and preserves the ai-inferred entry for the same zone', () => {
+    const doc = docWithZone([
+      { zone: 'dashboard-server', source: 'operator', confidence: 1 },
+      { zone: 'dashboard-server', source: 'ai-inferred', confidence: 0.8 },
+    ]);
+    const result = applyZoneMembershipEdit(doc, { issueId: 'PAN-1', zone: 'dashboard-server', action: 'clear' });
+    expect(result).toEqual({ ok: true });
+    expect(doc.nodes[0]?.zones).toEqual([{ zone: 'dashboard-server', source: 'ai-inferred', confidence: 0.8 }]);
+  });
+
+  it('returns not-found when there is no operator entry to clear', () => {
+    const doc = docWithZone([{ zone: 'dashboard-server', source: 'ai-inferred', confidence: 0.8 }]);
+    const result = applyZoneMembershipEdit(doc, { issueId: 'PAN-1', zone: 'dashboard-server', action: 'clear' });
+    expect(result.ok).toBe(false);
+    expect(doc.nodes[0]?.zones).toEqual([{ zone: 'dashboard-server', source: 'ai-inferred', confidence: 0.8 }]);
+  });
+});
+
+describe('applyZoneMembershipEdit – not-found and invalid cases (zone-membership-route.ac3)', () => {
+  it('returns not-found for an unknown issue', () => {
+    const doc = docWithZone();
+    const result = applyZoneMembershipEdit(doc, { issueId: 'PAN-9', zone: 'dashboard-server', action: 'add' });
+    expect(result).toEqual({ ok: false, code: 'not-found', error: expect.stringContaining('PAN-9') });
+  });
+
+  it('returns not-found for an unknown zone', () => {
+    const doc = docWithZone();
+    const result = applyZoneMembershipEdit(doc, { issueId: 'PAN-1', zone: 'ghost-zone', action: 'add' });
+    expect(result).toEqual({ ok: false, code: 'not-found', error: expect.stringContaining('ghost-zone') });
+  });
+
+  it('returns invalid for an epic', () => {
+    const doc = baseDoc({
+      zones: [{ id: 'dashboard-server', title: 'Dashboard server', paths: ['src/dashboard/server/**'], source: 'ai-inferred' }],
+      nodes: [node({ issue: 'PAN-1', isEpic: true })],
+    });
+    const result = applyZoneMembershipEdit(doc, { issueId: 'PAN-1', zone: 'dashboard-server', action: 'add' });
+    expect(result).toEqual({ ok: false, code: 'invalid', error: 'PAN-1 is an epic; set zones on its children.' });
+  });
+
+  it('rejects an action other than add, exclude or clear', () => {
+    const doc = docWithZone();
+    const result = applyZoneMembershipEdit(doc, { issueId: 'PAN-1', zone: 'dashboard-server', action: 'frobnicate' });
+    expect(result.ok).toBe(false);
   });
 });
