@@ -49,7 +49,7 @@ beforeEach(() => {
 
 describe('POST /api/backend-restart-recovery/resume-all', () => {
   it('answers 400 invalid-selection for a malformed selection', async () => {
-    for (const body of ['{"conversations":"x"}', '{"agents":[1]}', '[]', 'not json']) {
+    for (const body of ['{"conversations":"x"}', '{"agents":[1]}', '{"idle":"x"}', '[]', 'not json']) {
       const res = await post('/api/backend-restart-recovery/resume-all', body);
       expect(res.status).toBe(400);
       expect(res.json).toMatchObject({ code: 'invalid-selection' });
@@ -103,6 +103,7 @@ describe('parseResumeSelection', () => {
     expect(parseResumeSelection('')).toBeUndefined();
     expect(parseResumeSelection('{}')).toEqual({});
     expect(parseResumeSelection('{"agents":["x"]}')).toEqual({ agents: ['x'] });
+    expect(parseResumeSelection('{"idle":["y"]}')).toEqual({ idle: ['y'] });
     expect(parseResumeSelection('null')).toBeNull();
   });
 });

@@ -48,7 +48,7 @@ pan conversations schedule resume <id>
 pan conversations schedule rm <id>
 pan conversations pull <conv> [--stop-turn] [--json]
 pan conversations reclaim <conv> [--force]
-pan conversations resume <name> [--json]
+pan conversations resume <name> [--no-message] [--json]
 pan conversations archive <name> [--json]
 pan conversations unarchive <name> [--json]
 pan conversations current [--json]

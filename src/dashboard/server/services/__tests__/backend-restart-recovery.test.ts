@@ -77,6 +77,9 @@ interface World {
   bands: MemoryPressureBand[];
   resumed: string[];
   causes: ResumeCause[];
+  /** Conversations resumed without the resume message, and the settled ones (PAN-6884). */
+  silent: string[];
+  settled: Set<string>;
   /** Agents with a state file; `liveAgents` null means the inventory did not answer. */
   agentStates: Set<string>;
   liveAgents: Set<string> | null;
@@ -105,6 +108,8 @@ function world(rows: RecoveryConversationRow[]): World {
     bands: [] as MemoryPressureBand[],
     resumed: [] as string[],
     causes: [] as ResumeCause[],
+    silent: [] as string[],
+    settled: new Set<string>(),
     agentStates: new Set<string>(),
     liveAgents: new Set<string>(),
     resumedAgents: [] as World['resumedAgents'],
@@ -125,8 +130,10 @@ function world(rows: RecoveryConversationRow[]): World {
     isHeld: (name) => w.held.has(name),
     stoppedSince: (name, since) => (w.stopped.get(name) ?? -Infinity) >= since,
     pressureBand: async () => w.bands.shift() ?? 'ok',
-    resume: async (name, cause) => {
+    settledNames: (names) => new Set(names.filter((name) => w.settled.has(name))),
+    resume: async (name, cause, sendResumeMessage) => {
       w.resumed.push(name);
+      if (!sendResumeMessage) w.silent.push(name);
       w.causes.push(cause);
       const r = w.rows.get(name);
       if (r) w.live?.add(r.tmuxSession);
@@ -334,7 +341,7 @@ describe('the offer leaves out what Resume all must not resume', () => {
     startBackendRestartRecovery(w.deps);
     await restart(w);
     dismissBackendRestartRecovery();
-    expect(await getBackendRestartRecoverySnapshot()).toEqual({ lostAt: null, cause: 'backend-restart', conversations: [], agents: [], run: null, notListed: [], pressure: null });
+    expect(await getBackendRestartRecoverySnapshot()).toEqual({ lostAt: null, cause: 'backend-restart', conversations: [], agents: [], idle: [], stopped: null, run: null, notListed: [], pressure: null });
   });
 });
 
@@ -441,7 +448,7 @@ describe('Resume all', () => {
     await vi.advanceTimersByTimeAsync(10 * PRESSURE_WAIT_MS);
 
     expect(w.resumed).toEqual([]);
-    expect(await getBackendRestartRecoverySnapshot()).toEqual({ lostAt: null, cause: 'backend-restart', conversations: [], agents: [], run: null, notListed: [], pressure: null });
+    expect(await getBackendRestartRecoverySnapshot()).toEqual({ lostAt: null, cause: 'backend-restart', conversations: [], agents: [], idle: [], stopped: null, run: null, notListed: [], pressure: null });
     expect(await startBackendRestartResumeAll()).toEqual({ started: false, reason: 'nothing-to-resume' });
   });
 
@@ -540,6 +547,8 @@ describe('the offer a safe shutdown seeds (PAN-5342)', () => {
         { id: 'agent-pan-1', issueId: 'PAN-1', label: 'Agent agent-pan-1' },
         { id: 'agent-pan-2', issueId: null, label: 'Agent agent-pan-2' },
       ],
+      idle: [{ name: 'idle', title: 'Title idle' }],
+      stopped: { total: 4, interrupted: 3, idle: 1, settled: 0 },
       run: null,
       notListed: [],
       pressure: null,
@@ -576,7 +585,7 @@ describe('the offer a safe shutdown seeds (PAN-5342)', () => {
     expect(snapshot.lostAt).toBe(new Date(NOW).toISOString());
   });
 
-  it('lists the Flywheel the drain stopped between ticks, and leaves other idle conversations out (PAN-5671)', async () => {
+  it('lists the Flywheel the drain stopped between ticks, apart from other idle conversations (PAN-5671)', async () => {
     const endedAt = new Date(NOW - 1_000).toISOString();
     const w = world([
       row('conv-flywheel', { tmuxSession: 'conv-flywheel', title: 'Flywheel', status: 'ended', endedAt }),
@@ -592,16 +601,18 @@ describe('the offer a safe shutdown seeds (PAN-5342)', () => {
     const snapshot = await getBackendRestartRecoverySnapshot();
     expect(snapshot.cause).toBe('shutdown');
     expect(snapshot.conversations).toEqual([{ name: 'conv-flywheel', title: 'Flywheel' }]);
+    expect(snapshot.idle?.map((c) => c.name)).toEqual(['idle']);
     // Offered, never resumed on its own.
     await vi.advanceTimersByTimeAsync(10 * PRESSURE_WAIT_MS);
     expect(w.resumed).toEqual([]);
   });
 
-  it('seeds nothing when the drain stopped only idle conversations', async () => {
+  it('seeds nothing when the drain stopped only settled conversations', async () => {
     const w = world([row('idle', { status: 'ended', endedAt: new Date(NOW).toISOString() })]);
+    w.settled.add('idle');
     startBackendRestartRecovery(w.deps);
     seedShutdownOffer([stopped('conversation', 'idle', { wasWorking: false })]);
-    expect(await getBackendRestartRecoverySnapshot()).toEqual({ lostAt: null, cause: 'backend-restart', conversations: [], agents: [], run: null, notListed: [], pressure: null });
+    expect(await getBackendRestartRecoverySnapshot()).toEqual({ lostAt: null, cause: 'backend-restart', conversations: [], agents: [], idle: [], stopped: null, run: null, notListed: [], pressure: null });
   });
 
   it('drops an agent whose pane runs again or whose state is gone, and keeps it when the inventory does not answer', async () => {
@@ -722,6 +733,97 @@ describe('the offer a safe shutdown seeds (PAN-5342)', () => {
     seedShutdownOffer([stopped('agent', 'agent-pan-1')]);
     await vi.advanceTimersByTimeAsync(10 * PRESSURE_WAIT_MS);
     expect(w.resumedAgents).toEqual([]);
+  });
+});
+
+describe('the idle conversations a safe shutdown stopped (PAN-6884)', () => {
+  const ended = { status: 'ended' as const, endedAt: new Date(NOW - 1_000).toISOString() };
+
+  function shutdownWorld(): World {
+    const w = world([row('busy', ended), row('idle', ended), row('settled', ended)]);
+    w.settled.add('settled');
+    startBackendRestartRecovery(w.deps);
+    return w;
+  }
+  const drained = () => [
+    stopped('conversation', 'busy'),
+    stopped('conversation', 'idle', { wasWorking: false }),
+    stopped('conversation', 'settled', { wasWorking: false }),
+  ];
+  const idleNames = async () => (await getBackendRestartRecoverySnapshot()).idle?.map((c) => c.name);
+
+  it('Resume all leaves the idle conversation offered and never resumes it', async () => {
+    const w = shutdownWorld();
+    seedShutdownOffer(drained());
+    expect(await startBackendRestartResumeAll()).toEqual({ started: true, conversations: 1 });
+    await vi.advanceTimersByTimeAsync(10 * PRESSURE_WAIT_MS);
+    expect(w.resumed).toEqual(['busy']);
+    expect(w.silent).toEqual([]);
+    expect(await idleNames()).toEqual(['idle']);
+    // With only idle conversations left, a bare Resume all has nothing to do.
+    expect(await startBackendRestartResumeAll()).toEqual({ started: false, reason: 'nothing-to-resume' });
+  });
+
+  it('a selection that names the idle conversation resumes it last, without the resume message', async () => {
+    const w = shutdownWorld();
+    seedShutdownOffer(drained());
+    expect(await startBackendRestartResumeAll({ conversations: ['busy'], idle: ['idle'] })).toEqual({ started: true, conversations: 1, idle: 1 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.resumed).toEqual(['busy', 'idle']);
+    expect(w.silent).toEqual(['idle']);
+    expect((await getBackendRestartRecoverySnapshot()).run?.idle?.map((c) => c.name)).toEqual(['idle']);
+  });
+
+  it('an idle name sent as a conversation is not resumed, so it never gets the message', async () => {
+    const w = shutdownWorld();
+    seedShutdownOffer(drained());
+    expect(await startBackendRestartResumeAll({ conversations: ['idle'] })).toEqual({ started: false, reason: 'nothing-to-resume' });
+    expect(w.resumed).toEqual([]);
+  });
+
+  it('offers idle conversations alone, and drops one that is settled or runs again', async () => {
+    const w = world([row('idle', ended), row('other', ended)]);
+    startBackendRestartRecovery(w.deps);
+    seedShutdownOffer([stopped('conversation', 'idle', { wasWorking: false }), stopped('conversation', 'other', { wasWorking: false })]);
+    expect((await getBackendRestartRecoverySnapshot()).lostAt).toBe(new Date(NOW).toISOString());
+    w.settled.add('idle');
+    w.live?.add('conv-other');
+    const snapshot = await getBackendRestartRecoverySnapshot();
+    expect(snapshot).toMatchObject({ lostAt: null, idle: [] });
+    expect(w.saved.at(-1)).toBeNull();
+  });
+
+  it('keeps the idle list and the counts across a dashboard restart', async () => {
+    const w = shutdownWorld();
+    seedShutdownOffer(drained());
+    const saved = w.saved.at(-1)!;
+    _resetBackendRestartRecoveryForTests();
+    w.persisted = JSON.parse(JSON.stringify(saved)) as PersistedOffer;
+    startBackendRestartRecovery(w.deps);
+    await vi.advanceTimersByTimeAsync(0);
+    const snapshot = await getBackendRestartRecoverySnapshot();
+    expect(snapshot.idle?.map((c) => c.name)).toEqual(['idle']);
+    expect(snapshot.stopped).toEqual({ total: 3, interrupted: 1, idle: 1, settled: 1 });
+  });
+
+  it('keeps the idle list across a terminal-backend restart', async () => {
+    const w = shutdownWorld();
+    seedShutdownOffer(drained());
+    w.rows.set('new', row('new'));
+    await restart(w);
+    const snapshot = await getBackendRestartRecoverySnapshot();
+    expect(snapshot.idle?.map((c) => c.name)).toEqual(['idle']);
+    expect(snapshot.conversations.map((c) => c.name)).toContain('new');
+  });
+
+  it('a conversation an older offer called interrupted moves to the idle list when this shutdown found it idle', async () => {
+    const w = shutdownWorld();
+    seedShutdownOffer([stopped('conversation', 'idle')]);
+    seedShutdownOffer(drained());
+    const snapshot = await getBackendRestartRecoverySnapshot();
+    expect(snapshot.conversations.map((c) => c.name)).toEqual(['busy']);
+    expect(snapshot.idle?.map((c) => c.name)).toEqual(['idle']);
+    expect(w.resumed).toEqual([]);
   });
 });
 

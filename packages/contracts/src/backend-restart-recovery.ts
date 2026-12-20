@@ -1,7 +1,8 @@
 // Terminal-backend restart recovery (PAN-5091): the sessions that were live
 // when the terminal backend went down and did not come back with it, and the
 // state of the operator's Resume all run. A safe shutdown (PAN-5342) seeds the
-// same offer with the agents and mid-turn conversations its drain stopped, and
+// same offer with the agents and mid-turn conversations its drain stopped, plus the
+// open conversations it stopped between turns as a separate `idle` list (PAN-6884), and
 // an unclean dashboard restart (PAN-5803: host reboot, OOM, power loss) seeds it
 // with the sessions active just before the previous run ended.
 //
@@ -48,6 +49,18 @@ export interface BackendRestartNotListed {
   readonly reason: string
 }
 
+// What a safe shutdown stopped, counted once when it seeds the offer (PAN-6884).
+// `total` is the sum of the other three.
+export interface BackendRestartStoppedCounts {
+  readonly total: number
+  // Agents, mid-turn conversations and the Flywheel.
+  readonly interrupted: number
+  // Open conversations between turns.
+  readonly idle: number
+  // Settled conversations between turns: counted, never offered.
+  readonly settled: number
+}
+
 // A stateless memory reading against the governor's reserves.
 export interface BackendRestartPressure {
   readonly band: "ok" | "soft" | "hard"
@@ -76,6 +89,8 @@ export interface BackendRestartResumeRun {
   // The conversations and agents the run was started with.
   readonly conversations?: readonly BackendRestartConversation[]
   readonly agents?: readonly BackendRestartAgent[]
+  // The idle conversations the run was started with; they resume last (PAN-6884).
+  readonly idle?: readonly BackendRestartConversation[]
 }
 
 export interface BackendRestartRecoverySnapshot {
@@ -85,8 +100,13 @@ export interface BackendRestartRecoverySnapshot {
   // The conversations Resume all would resume now.
   readonly conversations: readonly BackendRestartConversation[]
   // The work agents Resume all would resume after the conversations.
-  // No conversations and no agents means no Needs-you row.
   readonly agents: readonly BackendRestartAgent[]
+  // Open conversations `pan shutdown` stopped between turns (PAN-6884). Resume
+  // all never includes them: a selection must name them, and they resume
+  // without the resume message. Nothing in the three lists means no Needs-you row.
+  readonly idle?: readonly BackendRestartConversation[]
+  // What the shutdown stopped; null for another cause or when nothing is offered.
+  readonly stopped?: BackendRestartStoppedCounts | null
   // The latest Resume all run, or null when none ran since the loss.
   readonly run: BackendRestartResumeRun | null
   // Sessions active before the loss that the offer leaves out, with the reason.

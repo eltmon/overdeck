@@ -1661,10 +1661,13 @@ conversation, or resume it from a shell or an agent:
 pan conv resume 20261106-0913        # prints "Resumed 20261106-0913."
 pan conv resume @desk/conv-a         # a conversation on a linked machine
 pan conv resume 20261106-0913 --json # the resumed conversation as JSON
+pan conv resume 20261106-0913 --no-message # start it without the resume message
 ```
 
 The `resume_conversation` tool of the [Overdeck MCP server](/configuration/mcp)
-does the same. Both go through the dashboard's resume route and need the
+does the same. By default the conversation gets a message that says it was
+resumed, and it takes a turn. `--no-message` (`sendResumeMessage: false` in the
+tool) leaves that message out, so the conversation starts idle. Both go through the dashboard's resume route and need the
 `operate` scope. A conversation that still runs is reattached, not started a
 second time. `pan conv resume` exits 1 on a refusal (for example, a
 conversation that continues on another machine) and 2 when no conversation
@@ -1696,7 +1699,7 @@ conversations stay stopped and you can still resume each one. It covers
 Herdr hosts, where the dashboard sees the backend's event stream drop and come
 back. See [Terminal backends](https://github.com/eltmon/overdeck/blob/main/docs/TERMINAL-BACKENDS.md#after-a-session-server-restart-pan-5091) for the details.
 
-After `pan shutdown`, the same Needs you row offers the sessions the shutdown stopped (`Resume the <N> sessions shutdown stopped`), and Resume all resumes those conversations, then the work agents.
+After `pan shutdown`, the same Needs you row offers the sessions the shutdown stopped (`Resume the <N> sessions shutdown stopped`), and Resume all resumes those conversations, then the work agents. Open conversations that were idle are a separate group you choose from; see [Safe shutdown](/features/safe-shutdown#after-the-restart).
 
 ## Search your conversations
 
