@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6394",
   "created": "2026-12-20T02:10:05.995Z",
-  "updated": "2026-12-20T03:45:54.262Z",
+  "updated": "2026-12-20T03:46:00.109Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -308,6 +308,11 @@
     "developer-doc.ac5": {
       "status": "completed",
       "doneAt": "2026-12-20T03:45:54.262Z"
+    },
+    "user-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6394",
+      "claimedAt": "2026-12-20T03:46:00.108Z"
     }
   }
 }
