@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6891",
   "created": "2026-12-20T02:07:32.429Z",
-  "updated": "2026-12-20T02:09:28.899Z",
+  "updated": "2026-12-20T02:09:34.207Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -22,6 +22,11 @@
     "update-plan-leaf.ac2": {
       "status": "completed",
       "doneAt": "2026-12-20T02:09:28.899Z"
+    },
+    "list-installs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6891",
+      "claimedAt": "2026-12-20T02:09:34.206Z"
     }
   }
 }
