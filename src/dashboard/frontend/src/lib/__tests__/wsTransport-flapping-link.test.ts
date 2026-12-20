@@ -126,6 +126,21 @@ describe('WsTransport on a flapping link (PAN-6645)', () => {
     expect(subscribes(socket)).toBe(1)
   })
 
+  it('subscribes on every socket when the transport is replaced before any value arrives', async () => {
+    const { getTransport, resetTransport } = await import('../wsTransport')
+    cleanup.push(() => resetTransport())
+    cleanup.push(getTransport().subscribe(connect, () => undefined))
+    for (let cycle = 0; cycle < 8; cycle++) {
+      await advance(1_000)
+      const socket = newest()
+      socket.open()
+      await advance(100)
+      expect(subscribes(socket), `cycle ${cycle}`).toBe(1)
+      resetTransport()
+      getTransport()
+    }
+  })
+
   it('re-issues each of 8 subscriptions exactly once per socket open', async () => {
     const { getTransport, resetTransport } = await import('../wsTransport')
     cleanup.push(() => resetTransport())

@@ -417,8 +417,11 @@ export class WsTransport {
               reconnectAttempts += 1
               try { onRetry?.(reconnectAttempts) } catch { /* non-fatal */ }
               this.outageLog.recordFailure('subscription exited, reconnecting on a fresh transport')
-              // Scheduled first: a throwing pool.reset() must not lose the restart.
-              setTimeout(run, reconnectBackoffDelayMs(reconnectAttempts))
+              // PAN-6645: a transport someone else replaced is not this stream's
+              // failure, so it never inherits the backoff of earlier failures.
+              const delayMs = transport.disposed ? RECONNECT_BASE_DELAY_MS : reconnectBackoffDelayMs(reconnectAttempts)
+              // Scheduled first: a throwing reset must not lose the restart.
+              setTimeout(run, delayMs)
               this.pool.reset(transport)
             }
           },
