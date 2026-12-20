@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6908",
   "created": "2026-12-20T03:47:44.945Z",
-  "updated": "2026-12-20T03:51:40.121Z",
+  "updated": "2026-12-20T03:51:40.832Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,6 +48,11 @@
     "promote-fresh-facts.ac4": {
       "status": "completed",
       "doneAt": "2026-12-20T03:51:40.121Z"
+    },
+    "facts-read-rule": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6908",
+      "claimedAt": "2026-12-20T03:51:40.832Z"
     }
   }
 }
