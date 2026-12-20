@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6901",
   "created": "2026-12-20T03:14:03.820Z",
-  "updated": "2026-12-20T03:35:09.197Z",
+  "updated": "2026-12-20T03:37:36.020Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -58,9 +58,22 @@
       "doneAt": "2026-12-20T03:35:05.292Z"
     },
     "handoff-cwd-docs": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6901",
-      "claimedAt": "2026-12-20T03:35:09.196Z"
+      "claimedAt": "2026-12-20T03:35:09.196Z",
+      "doneAt": "2026-12-20T03:37:36.020Z"
+    },
+    "handoff-cwd-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:37:36.020Z"
+    },
+    "handoff-cwd-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:37:36.020Z"
+    },
+    "handoff-cwd-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:37:36.020Z"
     }
   }
 }
