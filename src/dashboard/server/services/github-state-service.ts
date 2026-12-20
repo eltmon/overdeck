@@ -44,7 +44,8 @@ export const READER_START_DELAY_MS = 60_000;
 /** A repository counts as sending webhooks while one arrived this recently. */
 const WEBHOOK_RECEIPT_MS = 24 * 60 * 60_000;
 const CI_COMPARE_MS = 60_000;
-const EVENTS_CHECK_MS = 6 * 60 * 60_000;
+/** With the heartbeat that records it, a change of the App's events shows within an hour. */
+const EVENTS_CHECK_MS = 30 * 60_000;
 
 /** The webhook events the store can use. Without one, the reader's REST reads stand in for it. */
 export const STORE_WEBHOOK_EVENTS = [

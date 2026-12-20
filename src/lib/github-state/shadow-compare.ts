@@ -140,7 +140,8 @@ export class ShadowComparison {
     if (live.headSha !== store.headSha && store.at > live.at) return;
     this.#compare(subject, 'ciHead', live.headSha, store.headSha, allowanceMs('ciHead', webhooks), now);
     if (live.headSha !== store.headSha) return;
-    const verdict = (suite: CiFacts['suites'][string]) => suite.conclusion ?? suite.status;
+    // GitHub has several words for a run that has not finished, and a suite and its workflow run use different ones (PAN-6900).
+    const verdict = (suite: CiFacts['suites'][string]) => (suite.status === 'completed' ? suite.conclusion ?? 'completed' : 'unfinished');
     const common = Object.keys(live.suites).filter((id) => {
       const held = store.suites[id];
       return held !== undefined && (verdict(held) === verdict(live.suites[id]!) || held.at <= live.suites[id]!.at);
