@@ -186,24 +186,34 @@ function resolveCheckProjectKey(deps: OrdersCheckDeps): string {
   return key;
 }
 
+/** PAN-6935: the read route waits at most 3 s for tracker lookups, so 15 s means the dashboard is stuck. */
+const ORDERS_CHECK_TIMEOUT_MS = 15_000;
+
 export async function runOrdersCheck(
   bookId: string,
   deps: OrdersCheckDeps = {},
 ): Promise<{ blocks: readonly OrderBookFinding[]; warns: readonly OrderBookFinding[] }> {
   const projectKey = resolveCheckProjectKey(deps);
   const call = deps.callDashboard ?? callDashboard;
-  let response: Response;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ORDERS_CHECK_TIMEOUT_MS);
   try {
-    response = await call(`/api/orders/${encodeURIComponent(bookId)}?project=${encodeURIComponent(projectKey)}`, { method: 'GET' });
+    const response = await call(
+      `/api/orders/${encodeURIComponent(bookId)}?project=${encodeURIComponent(projectKey)}`,
+      { method: 'GET', signal: controller.signal },
+    );
+    if (!response.ok) throw new Error(await errorText(response));
+    const body = await response.json() as {
+      validation?: { blocks?: OrderBookFinding[]; warns?: OrderBookFinding[] };
+    };
+    return { blocks: body.validation?.blocks ?? [], warns: body.validation?.warns ?? [] };
   } catch (error) {
+    if (controller.signal.aborted) throw new Error(`The dashboard did not answer within ${ORDERS_CHECK_TIMEOUT_MS / 1000} seconds.`);
     if (isDashboardUnreachable(error)) throw new Error('The dashboard is not reachable. Start it with pan up, then retry.');
     throw error;
+  } finally {
+    clearTimeout(timer);
   }
-  if (!response.ok) throw new Error(await errorText(response));
-  const body = await response.json() as {
-    validation?: { blocks?: OrderBookFinding[]; warns?: OrderBookFinding[] };
-  };
-  return { blocks: body.validation?.blocks ?? [], warns: body.validation?.warns ?? [] };
 }
 
 /**
