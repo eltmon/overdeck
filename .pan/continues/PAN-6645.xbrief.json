@@ -1,0 +1,102 @@
+{
+  "version": "1",
+  "issueId": "PAN-6645",
+  "created": "2026-12-20T00:51:25.758Z",
+  "updated": "2026-12-20T01:32:20.677Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-sonnet-5",
+      "timestamp": "2026-12-20T01:32:20.677Z"
+    }
+  ],
+  "items": {
+    "idempotent-dispose": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6645",
+      "claimedAt": "2026-12-20T00:51:25.758Z",
+      "doneAt": "2026-12-20T00:55:31.591Z"
+    },
+    "idempotent-dispose.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T00:55:31.591Z"
+    },
+    "idempotent-dispose.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T00:55:31.591Z"
+    },
+    "idempotent-dispose.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T00:55:31.591Z"
+    },
+    "tracker-next-open": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6645",
+      "claimedAt": "2026-12-20T00:55:37.432Z",
+      "doneAt": "2026-12-20T00:58:18.339Z"
+    },
+    "tracker-next-open.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T00:58:18.339Z"
+    },
+    "tracker-next-open.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T00:58:18.339Z"
+    },
+    "tracker-next-open.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T00:58:18.339Z"
+    },
+    "retry-wakes-on-open": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6645",
+      "claimedAt": "2026-12-20T00:58:23.499Z",
+      "doneAt": "2026-12-20T01:04:27.549Z"
+    },
+    "retry-wakes-on-open.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T01:04:27.549Z"
+    },
+    "retry-wakes-on-open.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T01:04:27.549Z"
+    },
+    "retry-wakes-on-open.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T01:04:27.549Z"
+    },
+    "replaced-transport-restart": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6645",
+      "claimedAt": "2026-12-20T01:04:33.617Z",
+      "doneAt": "2026-12-20T01:09:47.147Z"
+    },
+    "replaced-transport-restart.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T01:09:47.147Z"
+    },
+    "replaced-transport-restart.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T01:09:47.147Z"
+    },
+    "docs-reconnect": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6645",
+      "claimedAt": "2026-12-20T01:09:50.994Z",
+      "doneAt": "2026-12-20T01:12:18.302Z"
+    },
+    "docs-reconnect.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T01:12:18.302Z"
+    },
+    "docs-reconnect.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T01:12:18.302Z"
+    }
+  },
+  "agentModel": "claude-sonnet-5"
+}

@@ -30,6 +30,7 @@ import { execFile } from 'node:child_process';
 import { access, realpath } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { promisify } from 'node:util';
+import { hostGitEnv } from '../git/folder-git.js';
 import { getIssueWorkspacePath } from '../overdeck/issue-projects.js';
 import { resolvePlanHome } from '../pan-dir/paths.js';
 import { defaultBranchForRepo, resolveWorkspaceRepoRoots, type WorkspaceRepoRoot } from '../project-repos.js';
@@ -93,7 +94,7 @@ const defaultDeps: AcceptanceMergeDeps = {
   planHome: resolvePlanHome,
   planReference: resolvePlanReference,
   git: async (cwd, args) =>
-    (await execFileAsync('git', ['-C', cwd, ...args], { encoding: 'utf8', timeout: 30_000, maxBuffer: 64 * 1024 * 1024 })).stdout,
+    (await execFileAsync('git', ['-C', cwd, ...args], { env: await hostGitEnv(cwd), encoding: 'utf8', timeout: 30_000, maxBuffer: 64 * 1024 * 1024 })).stdout,
   // The same base-branch rule as PAN-6513 (factory-verification.ts) and the planning-time check.
   loadManifest: (planHome) =>
     loadTrustedScenarioManifest(planHome, defaultBranchForRepo(findProjectByPath(planHome), planHome)),

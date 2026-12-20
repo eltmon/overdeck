@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import { Duration, Effect, Stream } from 'effect';
 import { HttpServerResponse } from 'effect/unstable/http';
 
+import { hostGitEnv } from '../git/folder-git.js';
 import { jsonResponse } from '../../dashboard/server/http-helpers.js';
 import { invalidateAgentsCache } from '../../dashboard/server/routes/agents.js';
 import { getSharedIssueService } from '../../dashboard/server/services/issue-service-singleton.js';
@@ -672,6 +673,10 @@ export function restartFromPlan(options: {
       return jsonResponse({ success: false, error: 'Workspace not found' }, { status: 404 });
     }
 
+    // Before anything is stopped or deleted: the reset at the end needs git in the workspace.
+    const refusal = yield* Effect.promise(() => hostGitEnv(workspacePath).then(() => null, (error: Error) => error.message));
+    if (refusal) return jsonResponse({ success: false, error: refusal }, { status: 409 });
+
     // 2. Kill work agent session and remove agent state dir. PAN-5652: through
     // the host's backend, so a Herdr pane is closed too (never throws).
     yield* Effect.promise(async () => {
@@ -732,12 +737,13 @@ export function restartFromPlan(options: {
     const resetResult = yield* Effect.promise(async (): Promise<ResetOutcome> => {
       try {
         const { runGitResetHard } = await import('../safety/dangerous-git-ops.js');
+        const env = await hostGitEnv(workspacePath);
 
         async function findPlanningCommit(grep: string, label: string): Promise<{ sha: string; method: string } | null> {
           try {
             const { stdout } = await execAsync(
               `git log --grep="${grep.replace(/"/g, '\\"')}" --format=%H -1`,
-              { cwd: workspacePath, encoding: 'utf-8', timeout: 10_000 },
+              { cwd: workspacePath, env, encoding: 'utf-8', timeout: 10_000 },
             );
             const sha = stdout.trim();
             return sha ? { sha, method: label } : null;
@@ -753,7 +759,7 @@ export function restartFromPlan(options: {
             try {
               const { stdout } = await execAsync(
                 `git log --diff-filter=A --format=%H -1 -- .pan/spec.vbrief.json`,
-                { cwd: workspacePath, encoding: 'utf-8', timeout: 10_000 },
+                { cwd: workspacePath, env, encoding: 'utf-8', timeout: 10_000 },
               );
               const sha = stdout.trim();
               return sha ? { sha, method: '.pan/spec.vbrief.json add' } : null;

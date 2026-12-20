@@ -475,7 +475,8 @@ async function createWorkspaceHoldingReservation(
     : [workspacePath];
   try {
     for (const hookTarget of hookTargets) {
-      await installPreRebaseHook(hookTarget);
+      // A resumed setup finds a worktree that may hold earlier work, so its own settings are not trusted.
+      await installPreRebaseHook(hookTarget, { fresh: !resumingSetup });
     }
   } catch (hookErr: any) {
     result.errors.push(`Pre-rebase guard install failed: ${hookErr.message?.slice(0, 200)}`);

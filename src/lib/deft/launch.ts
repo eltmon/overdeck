@@ -27,6 +27,7 @@ import { execFile } from 'node:child_process';
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
+import { hostGitEnv } from '../git/folder-git.js';
 import { listPacks } from '../skill-packs/sources.js';
 import { issueIdFromWorkspacePath } from '../xbrief/io.js';
 import { DEFT_FLAG_FILE, DEFT_FLAG_MARKER, detectDirectiveProject, findRepoRoot } from './detect.js';
@@ -137,11 +138,11 @@ export async function resolveDeftLaunch(ctx: DeftLaunchContext): Promise<DeftLau
 }
 
 /** Exit status of a git command: a number for a normal exit; throws on timeout or spawn failure. */
-async function gitStatus(root: string, args: string[]): Promise<{ code: number; stdout: string }> {
+async function gitStatus(root: string, args: string[], env?: NodeJS.ProcessEnv): Promise<{ code: number; stdout: string }> {
   try {
     const { stdout } = await execFileAsync('git', ['-C', root, ...args], {
       timeout: GIT_TIMEOUT_MS,
-      env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+      env: { ...(env ?? process.env), GIT_TERMINAL_PROMPT: '0' },
     });
     return { code: 0, stdout };
   } catch (error) {
@@ -153,7 +154,7 @@ async function gitStatus(root: string, args: string[]): Promise<{ code: number; 
 
 /** Whether git tracks the flag: 0 tracked, 1 untracked; anything else is an error. */
 async function isFlagTracked(root: string): Promise<boolean> {
-  const { code } = await gitStatus(root, ['ls-files', '--error-unmatch', '--', DEFT_FLAG_FILE]);
+  const { code } = await gitStatus(root, ['ls-files', '--error-unmatch', '--', DEFT_FLAG_FILE], await hostGitEnv(root));
   if (code === 0) return true;
   if (code === 1) return false;
   throw new Error(`git ls-files exited ${code} in ${root}`);
@@ -161,7 +162,7 @@ async function isFlagTracked(root: string): Promise<boolean> {
 
 /** Make sure git ignores the flag, appending to info/exclude when nothing ignores it yet. */
 async function ensureFlagIgnored(root: string): Promise<void> {
-  const { code } = await gitStatus(root, ['check-ignore', '-q', DEFT_FLAG_FILE]);
+  const { code } = await gitStatus(root, ['check-ignore', '-q', DEFT_FLAG_FILE], await hostGitEnv(root));
   if (code === 0) return;
   if (code !== 1) throw new Error(`git check-ignore exited ${code} in ${root}`);
   const gitPath = await gitStatus(root, ['rev-parse', '--git-path', 'info/exclude']);
@@ -217,8 +218,9 @@ export async function applyDeftLaunch(plan: DeftLaunchPlan, root: string, envFil
       warnings.push(`[launcher] WARNING: deft: ${DEFT_FLAG_FILE} is tracked in ${root}; flag not written`);
     } else {
       const issue = issueIdFromWorkspacePath(root) ?? '<ISSUE>';
-      await writeFile(flagPath, `${DEFT_FLAG_MARKER}\n# Remove with: pan skills set --pack deft inherit --issue ${issue}\n`, 'utf8');
+      // First: a flag that is already there is not looked at again, so one git does not ignore would stay.
       await ensureFlagIgnored(root);
+      await writeFile(flagPath, `${DEFT_FLAG_MARKER}\n# Remove with: pan skills set --pack deft inherit --issue ${issue}\n`, 'utf8');
     }
   } else if (!plan.killSwitch && flag !== null && flag.split(/\r?\n/, 1)[0] === DEFT_FLAG_MARKER) {
     if (await isFlagTracked(root)) {

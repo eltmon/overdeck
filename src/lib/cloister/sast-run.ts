@@ -16,6 +16,7 @@ import { access, cp, mkdir, mkdtemp, rm, writeFile } from 'fs/promises';
 import { constants } from 'fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'path';
 import { promisify } from 'util';
+import { hostGitEnv } from '../git/folder-git.js';
 import { getAgentTmpDir } from '../agent-tmpdir.js';
 import { buildChildEnv, redactEnvValues } from '../child-env.js';
 import type { SemgrepTier } from '../config-yaml/semgrep.js';
@@ -157,7 +158,7 @@ export interface SastRunOptions {
 
 async function defaultGit(cwd: string, args: string[]): Promise<string> {
   const { stdout } = await execFileAsync('git', args, {
-    cwd, encoding: 'utf-8', timeout: GIT_TIMEOUT_MS, maxBuffer: MAX_OUTPUT_BYTES,
+    cwd, env: await hostGitEnv(cwd), encoding: 'utf-8', timeout: GIT_TIMEOUT_MS, maxBuffer: MAX_OUTPUT_BYTES,
   });
   return stdout;
 }

@@ -37,6 +37,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
+import { hostGitEnv } from '../git/folder-git.js';
 import { findBranchWorktree, pipelineBranchFor, prOutsidePipelineFix } from '../overdeck/pr-outside-pipeline.js';
 import { findProjectByPath, resolveProjectFromIssueSync } from '../projects.js';
 import { appendPipelineEntry } from './pipeline-journal.js';
@@ -126,7 +127,7 @@ export function adoptionRefusalFix(reason: AdoptionRefusal, ctx: AdoptionFixCont
 }
 
 async function defaultGit(args: readonly string[], cwd: string): Promise<string> {
-  const { stdout } = await execFileAsync('git', [...args], { cwd });
+  const { stdout } = await execFileAsync('git', [...args], { cwd, env: await hostGitEnv(cwd) });
   return stdout.trim();
 }
 

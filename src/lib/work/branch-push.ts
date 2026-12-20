@@ -25,8 +25,10 @@
  */
 import { execFile } from 'node:child_process';
 import { readdir, readFile, realpath } from 'node:fs/promises';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
+
+import { pinnedGitEnv } from '../git/host-git-dir.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -53,11 +55,12 @@ export interface BranchPushOutcome {
 }
 
 /** Runs git with `args`; resolves stdout+stderr, rejects with the failure. */
-export type BranchPushGit = (args: readonly string[], options?: { timeoutMs?: number }) => Promise<string>;
+export type BranchPushGit = (args: readonly string[], options?: { timeoutMs?: number; env?: NodeJS.ProcessEnv }) => Promise<string>;
 
 const defaultGit: BranchPushGit = async (args, options = {}) => {
   const { stdout, stderr } = await execFileAsync('git', [...args], {
     encoding: 'utf8',
+    env: options.env,
     timeout: options.timeoutMs ?? 30_000,
   });
   return `${stdout}${stderr}`.trim();
@@ -127,9 +130,9 @@ export async function trustedGitDir(dir: string, sourceRepoPath: string, git: Br
   throw new Error(`${dir} is not a worktree of ${sourceRepoPath}`);
 }
 
-async function currentBranch(gitDir: string, git: BranchPushGit): Promise<string | null> {
+async function currentBranch(gitDir: string, env: NodeJS.ProcessEnv, git: BranchPushGit): Promise<string | null> {
   try {
-    const ref = (await git(['--git-dir', gitDir, 'symbolic-ref', '--quiet', 'HEAD'])).trim();
+    const ref = (await git(['--git-dir', gitDir, 'symbolic-ref', '--quiet', 'HEAD'], { env })).trim();
     return ref.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : null;
   } catch {
     return null;
@@ -139,17 +142,21 @@ async function currentBranch(gitDir: string, git: BranchPushGit): Promise<string
 async function pushOne(issueId: string, repo: BranchPushRepo, git: BranchPushGit): Promise<BranchPushOutcome> {
   const base = { repoKey: repo.repoKey, dir: repo.dir };
   let gitDir: string;
+  let env: NodeJS.ProcessEnv;
   try {
     gitDir = await trustedGitDir(repo.dir, repo.sourceRepoPath, git);
+    // A linked worktree's record is `<shared git dir>/worktrees/<name>`; the registered checkout's is the shared one.
+    const commonDir = basename(dirname(gitDir)) === 'worktrees' ? dirname(dirname(gitDir)) : gitDir;
+    env = await pinnedGitEnv({ gitDir, commonDir, workTree: repo.dir });
   } catch (error) {
     return { ...base, branch: null, ok: false, message: (error as Error).message };
   }
-  const branch = await currentBranch(gitDir, git);
+  const branch = await currentBranch(gitDir, env, git);
   const refusal = branchPushRefusal(branch, issueId, repo);
   if (refusal !== null) return { ...base, branch, ok: false, message: refusal };
   const ref = `refs/heads/${branch}`;
   try {
-    const output = await git(['--git-dir', gitDir, 'push', 'origin', `${ref}:${ref}`], { timeoutMs: BRANCH_PUSH_TIMEOUT_MS });
+    const output = await git(['--git-dir', gitDir, 'push', 'origin', `${ref}:${ref}`], { timeoutMs: BRANCH_PUSH_TIMEOUT_MS, env });
     return { ...base, branch, ok: true, message: output };
   } catch (error) {
     const failure = error as Error & { stderr?: string };

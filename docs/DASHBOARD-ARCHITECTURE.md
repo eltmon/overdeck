@@ -215,7 +215,17 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
   line per outage per `TransportPool`, then one "reconnected after N s" line
   when a subscription proves the socket is back, instead of one warning per
   retry per subscription. A silent reconnect logs one line naming the
-  re-issued count, not one per subscription.
+  re-issued count, not one per subscription. A subscription waiting to retry
+  after a loud close ends that wait as soon as the socket opens, through
+  `socketGenerations.onNextOpen()` (PAN-6645): the backoff delay only paces
+  retries while the socket is down, and a relay socket can die before the
+  10 s cap elapses. When `resetTransport()` replaces the transport, each
+  active subscription restarts on the new one after the fixed
+  `RECONNECT_BASE_DELAY_MS` (500 ms), never the growing backoff of its own
+  earlier failures. `dispose()` stays idempotent because `onExit` can call
+  `pool.reset()`, which can call `dispose()` again re-entrantly; a second
+  pass used to throw `ManagedRuntime disposed` out of `onExit` before the
+  restart's `setTimeout` ran, losing the subscription for good.
 - Outage handling never blocks the UI: see [Degraded mode (PAN-4279)](#degraded-mode-pan-4279).
 - Store: Zustand with shared reducers from `@overdeck/contracts`
 - The Command Deck project list (`command-deck-projects`), project registry
@@ -2978,7 +2988,7 @@ its tab. So the body hands its tab a `remoteStageApi` whose calls post
 `openIssue`, `toggleTerminal`, `openTerminalDrawer`, `openDock`;
 `openOrFocusAgentPane` posts the existing `open-agent`), and posts
 `created-conversation` (after it creates the conversation itself),
-`select-feature`, `plan-dialog`, `xbrief` and `needs-you`. Its path forwarder
+`select-feature`, `issue-drawer`, `plan-dialog`, `xbrief` and `needs-you`. Its path forwarder
 (`paneWindows/pathForwarder.ts`) turns a same-origin `pushState` or
 `replaceState` to another path, and a click on a same-origin link, into an
 `open-path` message; writes that keep `/popout/pane` apply as usual. Every new
@@ -5342,7 +5352,7 @@ The permanent `Home` tab of a project deck (`paneType: 'home'`), mounted by `Com
 | `Stage/HomePane/HomeNeedsYou.tsx` | The Needs you panel. |
 | `Stage/HomePane/RecentChanges.tsx` | Recent changes on main with commit attribution. |
 | `Stage/HomePane/home.module.css` | Header, metadata line and page layout styles. |
-| `CommandDeck/ProjectOverview.tsx` | The Pipeline panel: header, `PipelineSection`, then `MergeTrain placement="project"`. |
+| `CommandDeck/ProjectOverview.tsx` | The Pipeline panel: header, `PipelineSection`, then `MergeTrain placement="project"`. On Home an issue here opens the issue drawer; a detached Home window posts `issue-drawer` to the dashboard. |
 | `CommandDeck/PipelineSection.tsx` | One card with a lane bar and rows per lane. |
 | `CommandDeck/PipelineRow.tsx` | One row: id, title, tag, who, age; stuck reason and spend in the tooltip. |
 | `CommandDeck/pipeline-helpers.ts` | `bucketFeaturePhase`, `groupPipelineEntries`, `homeLaneFor`, `homeStageTag`, `homeWhoFor`, `formatAge`. |

@@ -20,6 +20,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { hostGitEnv } from '../git/folder-git.js';
 import { readOpenOperatorDecision, requestOperatorDecision } from '../cloister/operator-decision.js';
 import { getPrFacts } from '../cloister/pr-facts.js';
 import { getIssueWorkspacePath, resolveProjectForIssue } from '../overdeck/issue-projects.js';
@@ -104,16 +105,18 @@ export async function evaluateDeftMergeGuard(input: DeftGuardInput): Promise<Def
 export async function readPrChangedPaths(worktree: string, baseRef: string, headSha: string): Promise<string[]> {
   const { stdout } = await execFileAsync('git', ['diff', '--name-only', '-z', `${baseRef}...${headSha}`], {
     cwd: worktree,
+    env: await hostGitEnv(worktree),
     timeout: DIFF_TIMEOUT_MS,
     maxBuffer: MAX_BUFFER,
   });
   return stdout.split('\0').filter(Boolean);
 }
 
-/** `git show <headSha>:<path>`, or null on any error. */
+/** `git show <headSha>:<path>`, or null when git cannot read it. Throws when git is refused in the worktree. */
 export async function readHeadFile(worktree: string, headSha: string, path: string): Promise<string | null> {
+  const env = await hostGitEnv(worktree); // outside the try: a refusal is not an absent file
   try {
-    const { stdout } = await execFileAsync('git', ['show', `${headSha}:${path}`], { cwd: worktree, maxBuffer: MAX_BUFFER });
+    const { stdout } = await execFileAsync('git', ['show', `${headSha}:${path}`], { cwd: worktree, env, maxBuffer: MAX_BUFFER });
     return stdout;
   } catch {
     return null;

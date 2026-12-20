@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { callerReaches, insideUploadRoots, resolveBrowserCaller, type BrowserCallerDeps } from '../agent-caller.js';
 
@@ -7,7 +7,7 @@ import { callerReaches, insideUploadRoots, resolveBrowserCaller, type BrowserCal
 const deps: BrowserCallerDeps = {
   agentState: (id) => (id === 'agent-pan-7' ? { issueId: 'PAN-7', role: 'work', workspace: '/w/feature-pan-7' } : id === 'agent-loose' ? { issueId: '', role: 'work', workspace: '' } : null),
   conversation: (name) =>
-    name === 'browser-chat' ? { name, title: 'Browser chat', issueId: 'PAN-9', projectKey: null, cwd: '/home/me/proj' } : null,
+    name === 'browser-chat' || name === 'conv-browser-chat' ? { name: 'browser-chat', title: 'Browser chat', issueId: 'PAN-9', projectKey: null, cwd: '/home/me/proj' } : null,
   projectForIssue: (issueId) => (issueId.startsWith('PAN-') ? 'overdeck' : null),
   overdeckTmpDir: () => '/home/me/.overdeck/tmp',
 };
@@ -52,6 +52,43 @@ describe('resolveBrowserCaller', () => {
   it('refuses an agent without an issue and an unknown header name', async () => {
     await expect(resolve({ kind: 'token', agentId: 'agent-loose', agentKind: 'agent' })).resolves.toMatchObject({ refused: 'browser_no_scope' });
     await expect(resolve({ kind: 'internal-token' }, 'agent-ghost')).resolves.toMatchObject({ refused: 'browser_no_scope' });
+  });
+});
+
+describe('resolveBrowserCaller on the conversation store (PAN-6885)', () => {
+  beforeAll(async () => {
+    const { createConversation } = await import('../../overdeck/conversations.js');
+    // The Flywheel's row keeps the conv- prefix in its own name; every other row drops it.
+    createConversation({ name: 'conv-flywheel', tmuxSession: 'conv-flywheel', cwd: '/home/me/overdeck' });
+    createConversation({ name: '20261220-3391', tmuxSession: 'conv-20261220-3391', cwd: '/home/me/proj' });
+  });
+
+  afterAll(async () => {
+    const { closeOverdeckDatabase } = await import('../../overdeck/infra.js');
+    closeOverdeckDatabase();
+  });
+
+  const onStore = (credential: Parameters<typeof resolveBrowserCaller>[0]['credential'], agentHeader?: string) =>
+    resolveBrowserCaller({ credential, agentHeader, trustedLocal: false });
+
+  it('finds conv-flywheel by token and by header', async () => {
+    const expected = { kind: 'agent', agentKind: 'conversation', scopes: [{ kind: 'conversation', name: 'conv-flywheel' }] };
+    await expect(onStore({ kind: 'token', agentId: 'conv-flywheel', agentKind: 'conversation' })).resolves.toMatchObject(expected);
+    await expect(onStore({ kind: 'internal-token' }, 'conv-flywheel')).resolves.toMatchObject(expected);
+  });
+
+  it('finds an ordinary conversation with and without the conv- prefix', async () => {
+    const expected = { kind: 'agent', agentKind: 'conversation', scopes: [{ kind: 'conversation', name: '20261220-3391' }] };
+    for (const agentId of ['20261220-3391', 'conv-20261220-3391']) {
+      await expect(onStore({ kind: 'token', agentId, agentKind: 'conversation' })).resolves.toMatchObject(expected);
+      await expect(onStore({ kind: 'internal-token' }, agentId)).resolves.toMatchObject(expected);
+    }
+  });
+
+  it('refuses a conversation that does not exist, and never reads an all-digit name as a row id', async () => {
+    for (const agentId of ['conv-ghost', 'flywheel', '1']) {
+      await expect(onStore({ kind: 'token', agentId, agentKind: 'conversation' })).resolves.toMatchObject({ refused: 'browser_no_scope' });
+    }
   });
 });
 

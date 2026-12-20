@@ -1,0 +1,167 @@
+/**
+ * PAN-6875: workspace creation with real git, for a single repository, a polyrepo, and a retry after a
+ * setup that failed. The other creation tests stand in for git, so they cannot show that the worktree, its
+ * record and the rebase guard are what a real repository needs.
+ */
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { setupOverdeckTestDb, teardownOverdeckTestDb, type OverdeckTestDb } from '../../../helpers/overdeck-test-db.js';
+
+// Both read the real free space and docker; the rest of the creation runs for real.
+vi.mock('../../../../src/lib/disk-floor.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/lib/disk-floor.js')>()),
+  checkDiskFloor: async () => null,
+  reserveDiskFloor: async () => ({ ok: true, reservation: { release: async () => {} } }),
+}));
+vi.mock('../../../../src/lib/workspace/disk-cost.js', () => ({
+  estimateWorkspaceDiskCost: async () => ({ hostBytes: 1, stackBytes: 1, hostSource: 'measured', stackSource: 'measured' }),
+  invalidateWorkspaceDiskCostMemo: () => {},
+}));
+
+import { hostGitEnv } from '../../../../src/lib/git/folder-git.js';
+import { getOverdeckHome } from '../../../../src/lib/paths.js';
+import { createWorkspace } from '../../../../src/lib/workspace-manager/create.js';
+import { addNewRepoToWorkspace } from '../../../../src/lib/workspace-manager/repos.js';
+import { isWorkspaceSetupIncomplete } from '../../../../src/lib/workspace-manager/setup-marker.js';
+import { upsertProjectFromConfig } from '../../../../src/lib/workspaces/writer.js';
+
+const FEATURE = 'pan-6875';
+const BRANCH = `feature/${FEATURE}`;
+
+let odb: OverdeckTestDb;
+let root: string;
+let project: string;
+
+function git(cwd: string, ...args: string[]): string {
+  return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+}
+
+/** A bare origin with one commit on main. */
+function makeOrigin(name: string): string {
+  const origin = join(root, `${name}.git`);
+  git(root, 'init', '-q', '--bare', '-b', 'main', origin);
+  const seed = join(root, `${name}-seed`);
+  git(root, 'clone', '-q', origin, seed);
+  writeFileSync(join(seed, `${name}.txt`), `${name}\n`);
+  git(seed, 'add', '.');
+  git(seed, 'commit', '-q', '-m', name);
+  git(seed, 'push', '-q', 'origin', 'HEAD:main');
+  return origin;
+}
+
+/** Register the project as Overdeck has it when an issue starts: in projects.yaml and in the database. */
+function register<T extends { name: string; path: string }>(config: T): T {
+  writeFileSync(join(getOverdeckHome(), 'projects.yaml'), JSON.stringify({ projects: { p: config } }));
+  upsertProjectFromConfig('p', config as never);
+  return config;
+}
+
+/** The worktree at `path` is on the branch, holds the files, and refuses a rebase through the guard of `source`. */
+async function expectWorktree(path: string, source: string, file: string): Promise<void> {
+  expect(git(path, 'branch', '--show-current')).toBe(BRANCH);
+  expect(existsSync(join(path, file))).toBe(true);
+  expect(git(path, 'rev-parse', '--path-format=absolute', '--git-common-dir')).toBe(join(source, '.git'));
+  expect(existsSync(join(source, '.git', 'hooks', 'pre-rebase'))).toBe(true);
+  expect((await hostGitEnv(path))?.GIT_WORK_TREE).toBe(path);
+}
+
+beforeEach(() => {
+  odb = setupOverdeckTestDb();
+  root = realpathSync(mkdtempSync(join(tmpdir(), 'pan-6875-create-')));
+  for (const [key, value] of Object.entries({
+    HOME: join(root, 'home'), GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null',
+    GIT_AUTHOR_NAME: 'n', GIT_AUTHOR_EMAIL: 'a@b', GIT_COMMITTER_NAME: 'n', GIT_COMMITTER_EMAIL: 'a@b',
+  })) vi.stubEnv(key, value);
+  mkdirSync(join(root, 'home'));
+  mkdirSync(getOverdeckHome(), { recursive: true });
+  project = join(root, 'project');
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  teardownOverdeckTestDb(odb);
+  rmSync(root, { recursive: true, force: true });
+  rmSync(join(getOverdeckHome(), 'projects.yaml'), { force: true });
+});
+
+describe('createWorkspace with real git (PAN-6875)', () => {
+  it('a single repository: the worktree, its branch and the rebase guard', async () => {
+    git(root, 'clone', '-q', makeOrigin('app'), project);
+    const projectConfig = register({ name: 'Test', path: project });
+
+    const result = await createWorkspace({ projectConfig, featureName: FEATURE });
+
+    expect(result).toMatchObject({ success: true, errors: [] });
+    await expectWorktree(result.workspacePath, project, 'app.txt');
+    expect(isWorkspaceSetupIncomplete(result.workspacePath)).toBe(false);
+  });
+
+  it('a single repository: a retry after a failed setup keeps the worktree and its work', async () => {
+    git(root, 'clone', '-q', makeOrigin('app'), project);
+    const ready = join(root, 'ready');
+    const projectConfig = register({ name: 'Test', path: project, workspace_packages: [{ path: '.', build_command: `test -e ${ready}` }] });
+
+    const failed = await createWorkspace({ projectConfig, featureName: FEATURE });
+    expect(failed.success).toBe(false);
+    expect(failed.errors.join(' ')).toContain('Workspace package build failed');
+    expect(isWorkspaceSetupIncomplete(failed.workspacePath)).toBe(true);
+    git(failed.workspacePath, 'commit', '-q', '--allow-empty', '-m', 'work');
+
+    writeFileSync(ready, '');
+    const retry = await createWorkspace({ projectConfig, featureName: FEATURE });
+
+    expect(retry).toMatchObject({ success: true, errors: [] });
+    await expectWorktree(retry.workspacePath, project, 'app.txt');
+    expect(git(retry.workspacePath, 'log', '-1', '--format=%s')).toBe('work');
+    expect(isWorkspaceSetupIncomplete(retry.workspacePath)).toBe(false);
+  });
+
+  it('a polyrepo: a failed member leaves the others, and a retry adds it', async () => {
+    mkdirSync(project);
+    git(project, 'clone', '-q', makeOrigin('api'), 'api');
+    // A member can be a link to a checkout kept elsewhere.
+    git(root, 'clone', '-q', makeOrigin('fe'), join(root, 'frontend-checkout'));
+    const projectConfig = register({
+      name: 'Test', path: project,
+      workspace: { workspaces_dir: 'workspaces', type: 'polyrepo' as const, repos: [{ name: 'api', path: 'api' }, { name: 'fe', path: 'frontend' }] },
+    });
+
+    const failed = await createWorkspace({ projectConfig, featureName: FEATURE });
+    expect(failed.success).toBe(false);
+    expect(failed.errors.join(' ')).toContain('fe');
+    await expectWorktree(join(failed.workspacePath, 'api'), join(project, 'api'), 'api.txt');
+    expect(isWorkspaceSetupIncomplete(failed.workspacePath)).toBe(true);
+
+    symlinkSync(join(root, 'frontend-checkout'), join(project, 'frontend'));
+    const retry = await createWorkspace({ projectConfig, featureName: FEATURE });
+
+    expect(retry).toMatchObject({ success: true, errors: [] });
+    await expectWorktree(join(retry.workspacePath, 'api'), join(project, 'api'), 'api.txt');
+    await expectWorktree(join(retry.workspacePath, 'fe'), join(root, 'frontend-checkout'), 'fe.txt');
+    expect(isWorkspaceSetupIncomplete(retry.workspacePath)).toBe(false);
+    expect(git(retry.workspacePath, 'status', '--porcelain', '--', 'api', 'fe')).toBe('');
+  });
+
+  it('a repository the project does not list yet (pan workspace add-repo --new)', async () => {
+    mkdirSync(project);
+    git(project, 'clone', '-q', makeOrigin('api'), 'api');
+    const projectConfig = register({
+      name: 'Test', path: project,
+      workspace: { workspaces_dir: 'workspaces', type: 'polyrepo' as const, repos: [{ name: 'api', path: 'api' }] },
+    });
+    const { workspacePath } = await createWorkspace({ projectConfig, featureName: FEATURE });
+
+    const added = await addNewRepoToWorkspace(
+      { projectKey: 'p', projectConfig: projectConfig as never, featureName: FEATURE, gitUrl: makeOrigin('docs'), repoName: 'docs' } as never,
+      { persistProject: ((_key: string, config: never) => { register(config); }) as never },
+    );
+
+    expect(added).toMatchObject({ success: true, errors: [] });
+    await expectWorktree(join(workspacePath, 'docs'), join(project, 'docs'), 'docs.txt');
+  });
+});

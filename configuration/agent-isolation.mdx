@@ -48,6 +48,8 @@ agent cannot reach" below for the full list.
 | Swarm slot merges, the conflict probe, some status reads and snapshots of a folder that had no `.git` at launch could run an agent's git config | [#6850](https://github.com/eltmon/overdeck/issues/6850) | fixed |
 | In a project whose registered checkout is a partial clone, a merge could fetch through a submodule's own config if the agent changed the submodule while the merge started | [#6855](https://github.com/eltmon/overdeck/issues/6855) | fixed: Overdeck merges and rebases in a private folder no isolated agent can write, then moves the workspace to the result |
 | Host git read per-worktree settings (`config.worktree`) that a Codex agent can write, and a `pan` command in a terminal ran the workspace's hooks | [#6860](https://github.com/eltmon/overdeck/issues/6860) | fixed: git never opens that file, and runs no hooks in an agent's workspace |
+| The workspace git card, the explorer, `pan lane report`, `pan hygiene`, Deft install, UAT batch assembly and other readers still read those settings, and a new worker or swarm slot worktree copied them and ran them | [#6875](https://github.com/eltmon/overdeck/issues/6875) | fixed: each finds the worktree's repository from your registered checkout, and a new worktree gets only the excludes file and the sparse checkout |
+| Promoting a UAT batch merged and pushed from a folder in `/tmp`, which agents can write | [#6876](https://github.com/eltmon/overdeck/issues/6876) | fixed: it merges and pushes from a private folder under `~/.overdeck/host-git` |
 | A host write to a repository's git `config` (workspace setup, branch deletion, `push -u`) can undo the sandbox's read-only mount of it | [#6734](https://github.com/eltmon/overdeck/issues/6734) | fixed: Overdeck writes git config in place (same file), deletes branches without `git branch -D`, and never sets an upstream by push or tracking; `npm run lint:git-config-writes` blocks the old forms |
 | Recording a review, test or UAT verdict found the single-repo PR or MR with `gh`/`glab` reading the workspace's `.git` file | [#6782](https://github.com/eltmon/overdeck/issues/6782) | fixed: the lookup, the verdict comment and the forge's remote read use the git dir the registered checkout records for the workspace |
 | A setting change reaches new launches only; running agents keep their launch policy until restarted | by design | — |
@@ -320,8 +322,10 @@ repository. `pan lane reap --park` refuses a lane that holds one, because a patc
 
 Snapshots, diffs and status reads find a worktree's repository from your registered checkout, never from the `.git` in
 the agent's folder. If an agent makes a git repository in a subfolder of its workspace, Overdeck does not run git in it:
-that folder gets no snapshots, and its diffs and status are not shown. The same goes for the top folder of a polyrepo
-workspace, which is no worktree of a registered checkout; each repository inside it works as usual.
+that folder gets no snapshots, and its diffs and status are not shown. The top folder of a polyrepo workspace is no
+worktree of a registered checkout, so it gets no snapshots or diffs either. Its git card and the explorer still work, and
+each repository inside it works as usual. If a workspace folder has lost its worktree record, its git card shows the
+state as unknown.
 
 Overdeck never merges or rebases inside an agent's workspace. It does so in a private folder under
 `~/.overdeck/host-git`, which no isolated agent can write, and then moves the workspace to the result. On a conflict the

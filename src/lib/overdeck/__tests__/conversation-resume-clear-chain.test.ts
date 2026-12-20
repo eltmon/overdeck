@@ -10,16 +10,16 @@
 import { Effect } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.setConfig({ testTimeout: 20_000 });
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 let overdeckHome: string;
 let resolvedHarnessBinary: string | null = '/usr/bin/claude';
 let createSessionCalls: Array<{ session: string; command: string }> = [];
 
 // handleConversationResume validates conv.cwd is under the real homedir()
-// (validateCwdContainment). Point homedir() at this run's temp root so a cwd
+// (cwdRefusal). Point homedir() at this run's temp root so a cwd
 // nested under it passes containment without touching the real home.
 let fakeHome = '';
 vi.mock('node:os', async (importOriginal) => {
@@ -223,6 +223,64 @@ describe('handleConversationResume clear-chain redirect', () => {
 
     expect((response as unknown as { status?: number }).status).toBe(409);
     expect(payload['code']).toBe('conversation-cleared');
+    expect(createSessionCalls).toHaveLength(0);
+  });
+});
+
+describe('PAN-6888 resume of a conversation whose folder is outside the home', () => {
+  let disk: string;
+
+  beforeEach(() => {
+    ensurePtySupervisorBuildArtifact();
+    overdeckHome = join(tmpdir(), `pan-conv-resume-outside-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+    disk = `${overdeckHome}-disk`;
+    process.env.OVERDECK_HOME = overdeckHome;
+    mkdirSync(overdeckHome, { recursive: true });
+    mkdirSync(disk, { recursive: true });
+    fakeHome = overdeckHome;
+    resolvedHarnessBinary = '/usr/bin/claude';
+    createSessionCalls = [];
+  });
+
+  afterEach(async () => {
+    const { invalidateProjectsConfigCache, PROJECTS_CONFIG_FILE } = await import('../../projects.js');
+    rmSync(PROJECTS_CONFIG_FILE, { force: true });
+    invalidateProjectsConfigCache();
+    await resetConversationDb();
+    rmSync(overdeckHome, { recursive: true, force: true });
+    rmSync(disk, { recursive: true, force: true });
+    delete process.env.OVERDECK_HOME;
+  });
+
+  async function resumeAt(name: string, cwd: string) {
+    const { createConversation, markConversationEnded } = await import('../conversations.js');
+    const { handleConversationResume } = await import('../conversation-runtime.js');
+    const sessionFile = join(overdeckHome, `${name}.jsonl`);
+    writeFileSync(sessionFile, '');
+    createConversation({ name, tmuxSession: `conv-${name}`, cwd, harness: 'claude-code', claudeSessionId: `${name}-session` });
+    markConversationEnded(name);
+    const response = await handleConversationResume(name, {}, { resolveSessionFile: async () => sessionFile });
+    return { status: (response as unknown as { status?: number }).status, body: decodeJsonResponse(response as unknown as { body: unknown }) };
+  }
+
+  it('resumes in a registered project that is a link to another disk', async () => {
+    const { invalidateProjectsConfigCache, PROJECTS_CONFIG_FILE } = await import('../../projects.js');
+    const link = join(overdeckHome, 'linked-project');
+    symlinkSync(disk, link);
+    mkdirSync(dirname(PROJECTS_CONFIG_FILE), { recursive: true });
+    writeFileSync(PROJECTS_CONFIG_FILE, `projects:\n  linked:\n    name: linked\n    path: ${link}\n`);
+    invalidateProjectsConfigCache();
+
+    const { status, body } = await resumeAt('resume-linked', link);
+    expect(body['error']).toBeUndefined();
+    expect(status).toBe(200);
+    expect(createSessionCalls.map((call) => call.session)).toEqual(['conv-resume-linked']);
+  });
+
+  it('refuses an unregistered outside folder by name and spawns nothing', async () => {
+    const { status, body } = await resumeAt('resume-outside', disk);
+    expect(status).toBe(400);
+    expect(body['error']).toBe(`Invalid cwd: ${disk} is outside your home directory and every registered project`);
     expect(createSessionCalls).toHaveLength(0);
   });
 });

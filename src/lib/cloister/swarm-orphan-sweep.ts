@@ -13,24 +13,22 @@
  * delete the worktree of an agent that is still working in it. An unreadable
  * inventory makes the whole sweep skip.
  */
-import { exec } from 'node:child_process';
-import { promisify } from 'node:util';
 import { Effect } from 'effect';
 
 import { findSpecByIssue } from '../pan-dir/specs.js';
 import { listLiveAgentIds } from '../terminal-backends/inventory.js';
 import { listFeatureWorkspaces } from './deacon-workspaces.js';
+import { runSwarmGitCommand } from './deacon-swarm-gc.js';
 import { gcOrphanedSlots } from './deacon-swarm-orphan-gc.js';
 import { listSlotAssignments, reconcileSlotState } from './swarm-slot-reconcile.js';
 
-const execAsync = promisify(exec);
 
 export async function sweepOrphanedSwarmSlots(): Promise<string[]> {
   const liveAgentIds = await listLiveAgentIds();
   if (liveAgentIds === null) return [];
 
   const deps = {
-    runGitCommand: (command: string, cwd: string, env?: NodeJS.ProcessEnv) => execAsync(command, { cwd, ...(env ? { env } : {}) }),
+    runGitCommand: runSwarmGitCommand,
     listSessionNames: async () => [...liveAgentIds],
     listSlotAssignments,
   };

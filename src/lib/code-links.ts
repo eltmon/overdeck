@@ -16,6 +16,8 @@ import { dirname, relative, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { codeLinkUrl, repoKeyFromRemoteUrl } from '@overdeck/contracts';
 
+import { hostGitEnv } from './git/folder-git.js';
+
 const execFileAsync = promisify(execFile);
 const GIT_TIMEOUT_MS = 5_000;
 
@@ -38,7 +40,7 @@ async function git(dir: string, args: readonly string[]): Promise<string | null>
   try {
     const { stdout } = await execFileAsync('git', ['-C', dir, ...args], {
       timeout: GIT_TIMEOUT_MS,
-      env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' },
+      env: { ...(await hostGitEnv(dir) ?? process.env), GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' },
     });
     return stdout;
   } catch {

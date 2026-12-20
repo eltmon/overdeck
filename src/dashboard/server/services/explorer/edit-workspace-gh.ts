@@ -13,12 +13,14 @@
  * have not passed (PAN-5391).
  */
 import type { EditWorkspacePr } from '@overdeck/contracts';
+import { hostGitEnv } from '../../../../lib/git/folder-git.js';
 import { runGh } from '../../../../lib/github-quota/run-gh.js';
 import { EditWorkspaceError } from './edit-workspace-errors.js';
 
 export type GhRunner = (args: string[], opts: { cwd?: string; timeout?: number }) => Promise<{ stdout: string }>;
 
-export const defaultGh: GhRunner = (args, opts) => runGh(args, { caller: 'lifecycle', ...opts });
+export const defaultGh: GhRunner = async (args, opts) =>
+  runGh(args, { caller: 'lifecycle', ...opts, env: opts.cwd ? await hostGitEnv(opts.cwd) : undefined });
 
 export type Sleep = (ms: number) => Promise<void>;
 

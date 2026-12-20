@@ -14,12 +14,15 @@
  *   - sets `GIT_OPTIONAL_LOCKS=0`, so `git status` never rewrites
  *     `.git/index` and never contends for `index.lock` with an agent;
  *   - sets `GIT_TERMINAL_PROMPT=0`, so git never waits on a credential prompt;
+ *   - runs with `hostGitEnv` (PAN-6875), so it never reads settings an agent wrote in its worktree's
+ *     record. Where git is refused, the run fails like git does: code 128 and the reason on stderr;
  *   - is killed after `timeoutMs` and when stdout passes `maxBytes`.
  *
  * A non-zero exit resolves normally (callers read `code`); the promise
  * rejects only when git cannot be spawned at all.
  */
 import { spawn } from 'node:child_process';
+import { hostGitEnv } from '../../../../lib/git/folder-git.js';
 import { explorerError } from './errors.js';
 
 export interface GitRunResult {
@@ -39,7 +42,7 @@ export interface GitRunOptions {
   /** Stdout cap in bytes. Default 64 MiB. */
   maxBytes?: number;
   /** Merged over the default env (GIT_OPTIONAL_LOCKS, GIT_TERMINAL_PROMPT), overriding on conflict. */
-  env?: Record<string, string>;
+  env?: NodeJS.ProcessEnv;
 }
 
 const DEFAULT_TIMEOUT_MS = 10_000;
@@ -61,11 +64,17 @@ function gitArgv(args: readonly string[]): string[] {
 export async function runGit(cwd: string, args: readonly string[], opts: GitRunOptions = {}): Promise<GitRunResult> {
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const maxBytes = opts.maxBytes ?? DEFAULT_MAX_BYTES;
+  let pinned: NodeJS.ProcessEnv | undefined;
+  try {
+    pinned = await hostGitEnv(cwd);
+  } catch (error) {
+    return { code: 128, stdout: Buffer.alloc(0), stderr: (error as Error).message, timedOut: false, truncated: false };
+  }
 
   return new Promise<GitRunResult>((resolve, reject) => {
     const child = spawn('git', gitArgv(args), {
       cwd,
-      env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', ...opts.env },
+      env: { ...(pinned ?? process.env), GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', ...opts.env },
       stdio: ['pipe', 'pipe', 'pipe'],
     });
 

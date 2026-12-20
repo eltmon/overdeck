@@ -1,0 +1,365 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-20T00:50:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6645: Phone app: open conversation's transcript stream is not re-subscribed after /ws/rpc reconnects over a flapping relay link",
+    "updated": "2026-12-20T00:50:46.264Z"
+  },
+  "plan": {
+    "id": "pan-6645",
+    "title": "Phone app: open conversation's transcript stream is not re-subscribed after /ws/rpc reconnects over a flapping relay link",
+    "status": "running",
+    "uid": "1f8668ec-4239-44d5-84eb-26da6646b640",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-20T00:50:00Z",
+    "updated": "2026-12-20T00:50:46.264Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6645",
+        "label": "PAN-6645",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "frontend",
+      "phone",
+      "websocket",
+      "reconnect"
+    ],
+    "narratives": {
+      "Problem": "After /ws/rpc reconnects, an open conversation stream can be subscribed again up to 10 s late, so it misses short-lived sockets on a flapping relay link. Frontend bundles older than 05e9195bd9f (2026-12-15) could lose the stream for good, because a re-entrant dispose() threw before the restart was scheduled.",
+      "Proposal": "End the retry wait when the socket opens, restart subscriptions 500 ms after their transport is replaced, and make dispose() idempotent so the permanent loss cannot return. The complete, tested diff is in the PRD.",
+      "NonGoals": "- No phone store build or release\n- No recording of the phone bundle version\n- No change to the server, RPC contracts, EventRouter.tsx, ConversationPanel.tsx or apps/mobile\n- No HTTP polling while the stream is enabled\n- No change to ping timing or retryTransientErrors\n- No investigation of why the relay link flapped"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Fix the residual delay and harden dispose() instead of closing the issue as already fixed",
+        "rationale": "The permanent loss is cured on main by 05e9195bd9f, but main still leaves sockets up to 10 s without the stream, and the expected behaviour in the issue is not met."
+      },
+      {
+        "summary": "Reproduce with the real transport on a simulated link instead of a physical phone",
+        "rationale": "The phone needs the operator and a store build. The simulation runs the real WsTransport and EventRouter and reproduces both defects repeatably."
+      },
+      {
+        "summary": "Wake all waiting subscriptions at once, without jitter",
+        "rationale": "Silent reconnects already do this, and resume payloads keep each re-subscribe small."
+      },
+      {
+        "summary": "Do not add an HTTP polling fallback",
+        "rationale": "HTTP uses the same phone channel, so it would not help on a link this unstable."
+      }
+    ],
+    "items": [
+      {
+        "id": "idempotent-dispose",
+        "title": "Make WsTransport.dispose() idempotent and schedule the restart before the pool reset",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T00:50:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6645",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/wsTransport.ts",
+            "src/dashboard/frontend/src/lib/__tests__/wsTransport-flapping-link.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/__tests__/wsTransport-flapping-link.test.ts"
+          ],
+          "expected_outputs": [
+            "wsTransport-flapping-link.test.ts passes with 2 tests"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Guard dispose() with `if (this.disposed) return`; in subscribe() onExit call setTimeout(run, ...) before this.pool.reset(transport). Create the test file from the PRD with its helpers and the two WI-1 tests. Add the flapping-link and silent-reconnect files to scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "idempotent-dispose.ac1",
+            "title": "Given a disposed WsTransport, when dispose() is called again, then it returns without throwing \"ManagedRuntime disposed\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "idempotent-dispose.ac2",
+            "title": "Given a subscription waiting to retry, when resetTransport() runs and the new socket opens, then the new socket receives exactly one subscribeConversationMessages request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "idempotent-dispose.ac3",
+            "title": "scripts/frontend-test-subset.txt contains src/lib/__tests__/wsTransport-flapping-link.test.ts and src/lib/__tests__/wsTransport-silent-reconnect.test.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tracker-next-open",
+        "title": "Add a one-shot onNextOpen() wake-up to SocketGenerationTracker",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T00:50:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6645",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/socketGenerations.ts",
+            "src/dashboard/frontend/src/lib/__tests__/socketGenerations.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/__tests__/socketGenerations.test.ts"
+          ],
+          "expected_outputs": [
+            "socketGenerations.test.ts passes with the 3 new tests"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Apply the socketGenerations.ts part of the PRD diff: the openWaiters set, onNextOpen(wake) returning a canceller, the waiting getter, and the wake loop after the orphan loop in onConnect()."
+        },
+        "items": [
+          {
+            "id": "tracker-next-open.ac1",
+            "title": "Given a registered waiter, when onConnect() runs twice, then the waiter is called exactly once and waiting returns 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tracker-next-open.ac2",
+            "title": "Given a cancelled waiter, when onConnect() runs, then the waiter is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tracker-next-open.ac3",
+            "title": "Given two waiters where the first throws, when onConnect() runs, then the second is still called and onConnect() returns the orphan count",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "retry-wakes-on-open",
+        "title": "End a subscription's retry wait when the socket opens",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T00:50:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6645",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/wsTransport.ts",
+            "src/dashboard/frontend/src/lib/__tests__/wsTransport-flapping-link.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/__tests__/wsTransport-flapping-link.test.ts src/lib/__tests__/wsTransport-outage-log.test.ts src/lib/__tests__/wsTransport-silent-reconnect.test.ts src/components/EventRouter.test.tsx"
+          ],
+          "expected_outputs": [
+            "All four named test files pass"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-5",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "replaced-transport-restart"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Replace Effect.retry(reconnectRetrySchedule(retryDelay)) with Effect.catch(() => waitToRetry(transport)), which races the jittered delay against transport.socketGenerations.onNextOpen(). Remove the unused Schedule import and reconnectRetrySchedule. Do not add jitter to the wake-up (D-2). Add the two WI-3 tests and one header sentence."
+        },
+        "items": [
+          {
+            "id": "retry-wakes-on-open.ac1",
+            "title": "Given a 60 s outage, when the socket opens, then it receives one subscribeConversationMessages request within 100 ms",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "retry-wakes-on-open.ac2",
+            "title": "Given 8 subscriptions and 3 loud closes, when each new socket opens, then it receives exactly 8 subscribe requests and still 8 after 3 s",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "retry-wakes-on-open.ac3",
+            "title": "Given a socket that stays down, when retries continue, then the delay grows from retryDelay and respects the 10 s cap with 80-120 % jitter",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "replaced-transport-restart",
+        "title": "Restart subscriptions 500 ms after their transport is replaced",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T00:50:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6645",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/wsTransport.ts",
+            "src/dashboard/frontend/src/lib/__tests__/wsTransport-flapping-link.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/__tests__/wsTransport-flapping-link.test.ts src/lib/__tests__/wsTransport-dispose.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "Both test files pass",
+            "typecheck exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. In onExit compute the delay as transport.disposed ? RECONNECT_BASE_DELAY_MS : reconnectBackoffDelayMs(reconnectAttempts), read before this.pool.reset(transport). Add the WI-4 test."
+        },
+        "items": [
+          {
+            "id": "replaced-transport-restart.ac1",
+            "title": "Given 8 cycles that replace the transport before any value arrives, when each new socket opens 1 s later, then each receives one subscribeConversationMessages request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "replaced-transport-restart.ac2",
+            "title": "Given a subscription that exits on a transport that is still live, when it restarts, then the delay still applies reconnectBackoffDelayMs(reconnectAttempts)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-reconnect",
+        "title": "Describe the reconnect rules in the architecture doc and changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T00:50:00Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6645",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6645.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Extend the wsTransport.ts bullet in docs/DASHBOARD-ARCHITECTURE.md and add changelog.d/pan-6645.md with one Fixed bullet."
+        },
+        "items": [
+          {
+            "id": "docs-reconnect.ac1",
+            "title": "The wsTransport.ts bullet in docs/DASHBOARD-ARCHITECTURE.md contains the onNextOpen() wake rule, the 500 ms restart on a replaced transport, and why dispose() stays idempotent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-reconnect.ac2",
+            "title": "changelog.d/pan-6645.md contains a \"#### Fixed\" heading and one bullet linked to issue 6645, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "idempotent-dispose",
+        "to": "retry-wakes-on-open",
+        "type": "blocks"
+      },
+      {
+        "from": "tracker-next-open",
+        "to": "retry-wakes-on-open",
+        "type": "blocks"
+      },
+      {
+        "from": "retry-wakes-on-open",
+        "to": "replaced-transport-restart",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-20-PAN-6645-phone-app-open-conversation-s-transcript-stream-is-not-re-subscribed-after-ws-rpc-reconnects-over-a-flapping-relay-link.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

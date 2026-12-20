@@ -11,6 +11,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
+import { hostGitEnv } from '../git/folder-git.js';
 import { attributeCommit, type CommitAttribution } from '../overdeck/project-changes.js';
 
 const execFileAsync = promisify(execFile);
@@ -90,7 +91,7 @@ export async function readCommitMeta(input: { repo: string; ref: string; from?: 
   const { stdout } = await execFileAsync(
     'git',
     ['-C', input.repo, '-c', 'log.showSignature=false', 'log', '--first-parent', '--no-color', `--format=${LOG_FORMAT}`, '--end-of-options', range, '--'],
-    { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, env: gitEnv() },
+    { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, env: await hostGitEnv(input.repo) ?? gitEnv() },
   );
   const commits = new Map<string, CommitMeta>();
   for (const record of stdout.split(RECORD_SEPARATOR)) {

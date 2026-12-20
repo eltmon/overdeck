@@ -4,6 +4,8 @@ import { promisify } from 'util';
 import { statSync } from 'fs';
 import { join } from 'path';
 import type { HygieneReport } from '@overdeck/contracts';
+import { cleanRemovalEnv, worktreeAdminDir } from './git/worktree-admin.js';
+import { hostGitEnv } from './git/folder-git.js';
 import { listAgentStates } from './agents.js';
 import { deleteLocalBranch } from './git/branch-delete.js';
 import { runGh } from './github-quota/run-gh.js';
@@ -23,7 +25,8 @@ export interface HygieneOptions {
 }
 
 export interface HygieneRunner {
-  run(command: string, args: string[], cwd: string): Promise<string>;
+  /** `env`: for `git worktree remove` (`cleanRemovalEnv`); git runs with `hostGitEnv` of `cwd` by default. */
+  run(command: string, args: string[], cwd: string, env?: NodeJS.ProcessEnv): Promise<string>;
   agents(): Array<{ id: string; role?: string; status: string; paused?: boolean; troubled?: boolean }>;
   sessions(): Array<{ name: string }>;
 }
@@ -45,11 +48,12 @@ interface WorktreeRow { path: string; branch: string | null }
 interface BranchRow { name: string; remote: boolean; committedAt: number }
 
 export const defaultHygieneRunner: HygieneRunner = {
-  async run(command, args, cwd) {
+  async run(command, args, cwd, env) {
+    const gitEnv = env ?? (command === 'git' || command === 'gh' ? await hostGitEnv(cwd) : undefined);
     // PAN-6698: `gh` goes through the metered door; every other binary execs directly.
     const { stdout } = command === 'gh'
-      ? await runGh(args, { caller: 'cli', cwd, timeout: 30_000 })
-      : await execFileAsync(command, args, { cwd, encoding: 'utf-8', timeout: 30_000 });
+      ? await runGh(args, { caller: 'cli', cwd, timeout: 30_000, env: gitEnv })
+      : await execFileAsync(command, args, { cwd, env: gitEnv, encoding: 'utf-8', timeout: 30_000 });
     return stdout;
   },
   agents: () => listAgentStates(),
@@ -170,7 +174,7 @@ export async function collectHygieneReport(
   const staleBranches = [...new Set(staleBranchRows.map((branch) => `${branch.remote ? 'origin/' : ''}${branch.name}`))];
 
   const worktreeRows = empty('workspaces') ? [] : parseWorktrees(
-    await safely(runner, 'git', ['worktree', 'list', '--porcelain'], root),
+    await safely(runner, 'git', ['worktree', 'list', '--porcelain'], await worktreeAdminDir(root)),
   );
   const branchNames = new Set(branchRows.map((branch) => branch.name));
   const closedRaw = empty('workspaces') ? '[]' : await safely(runner, 'gh', ['issue', 'list', '--state', 'closed', '--limit', '500', '--json', 'number'], root);
@@ -217,12 +221,13 @@ export async function collectHygieneReport(
       if (availableGb >= thresholdGb) break;
       const branch = worktree.branch!;
       if (branchNames.has(branch) || openPrs.some((pr) => pr.headRefName === branch) || sessions.some((session) => session.name.includes(branch.replace('feature/', '')))) continue;
-      const dirty = await safely(runner, 'git', ['status', '--porcelain', '--ignore-submodules=dirty'], worktree.path);
-      if (dirty.trim()) continue;
       try {
+        // Not `safely`: a status that failed or was refused is no clean worktree.
+        const dirty = await runner.run('git', ['status', '--porcelain', '--ignore-submodules=dirty'], worktree.path);
+        if (dirty.trim()) continue;
         const du = await safely(runner, 'du', ['-sk', worktree.path], root);
         const freedBytes = Number(du.trim().split(/\s+/)[0] ?? 0) * 1024;
-        await runner.run('git', ['worktree', 'remove', worktree.path], root);
+        await runner.run('git', ['worktree', 'remove', worktree.path], await worktreeAdminDir(root), await cleanRemovalEnv(worktree.path));
         fixes.workspacesRemoved.push({ path: worktree.path, freedBytes });
         availableGb = parseDiskAvailableGb(await safely(runner, 'df', ['-Pk', root], root));
       } catch (error) {

@@ -12,6 +12,8 @@
  */
 import { execFile as nodeExecFile } from 'node:child_process';
 
+import { hostGitEnv } from '../../lib/git/folder-git.js';
+
 export type GitRunner = (args: readonly string[], cwd: string, timeoutMs: number) => Promise<{ stdout: string }>;
 
 interface GitProcessError extends Error {
@@ -35,13 +37,15 @@ async function readConfigValue(
   }
 }
 
-export const runGit: GitRunner = (args, cwd, timeoutMs) =>
-  new Promise((resolve, reject) => {
-    nodeExecFile('git', [...args], { cwd, timeout: timeoutMs, windowsHide: true }, (error, stdout) => {
+export const runGit: GitRunner = async (args, cwd, timeoutMs) => {
+  const env = await hostGitEnv(cwd);
+  return new Promise((resolve, reject) => {
+    nodeExecFile('git', [...args], { cwd, env, timeout: timeoutMs, windowsHide: true }, (error, stdout) => {
       if (error) reject(Object.assign(error, { stdout: String(stdout ?? '') }));
       else resolve({ stdout: String(stdout) });
     });
   });
+};
 
 export interface PushCheckOptions {
   /** The machine the work will start on, for the message. */

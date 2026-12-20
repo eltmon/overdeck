@@ -67,6 +67,7 @@ import { AgentBrowser, type AgentBrowserHost, type RevealRequest } from '../../.
 import { environmentOf } from '../../../lib/browser/agent-environment.js';
 import {
   BROWSER_AGENT_HEADER,
+  callerConversationName,
   resolveBrowserCaller,
   type BrowserCaller,
   type BrowserCallerCredential,
@@ -173,7 +174,7 @@ export async function forwardToBridge(
     body,
     caller: {
       agentId: caller.agentId,
-      conversation: caller.agentKind === 'conversation' ? caller.agentId.replace(/^conv-/, '') : null,
+      conversation: callerConversationName(caller),
       issueId: issue?.kind === 'issue' ? issue.issueId : null,
       label: caller.label,
     },

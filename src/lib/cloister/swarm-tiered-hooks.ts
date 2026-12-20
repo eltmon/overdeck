@@ -19,6 +19,7 @@
 
 import { exec } from 'node:child_process';
 import { promisify } from 'node:util';
+import { hostGitEnv } from '../git/folder-git.js';
 import { isAlive, isConfirmedDead } from '../agents/liveness.js';
 import { loadConfigSync as loadYamlConfig } from '../config-yaml.js';
 import { resolveTieredExecutionEnabled, type ValidatedTieredExecutionConfig } from '../agents/tier-table.js';
@@ -60,7 +61,7 @@ export interface FireTieredCommitHooksDeps {
 const defaultDeps: FireTieredCommitHooksDeps = {
   loadConfig: loadYamlConfig,
   getHeadSha: async (workspacePath) =>
-    (await execAsync('git rev-parse HEAD', { cwd: workspacePath })).stdout.trim(),
+    (await execAsync('git rev-parse HEAD', { cwd: workspacePath, env: await hostGitEnv(workspacePath) })).stdout.trim(),
   listAssignments: listSlotAssignments,
   // PAN-5652: backend-aware; only a confirmed death respawns the supervisor.
   isSessionAlive: async (agentId) => !isConfirmedDead(await isAlive(agentId)),

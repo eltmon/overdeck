@@ -1,3 +1,4 @@
+import { worktreeAdminDir } from '../git/worktree-admin.js';
 import { resolveSlotWorkspaceWorktrees, type NestedSlotWorktree } from '../project-repos.js';
 import { listSlotAssignments as listDurableSlotAssignments, type SlotReconcileResult } from './swarm-slot-reconcile.js';
 import { detachAndRemoveSlotWorkspace, forceDeleteSlotBranch, type SlotRemovalDeps } from './deacon-swarm-gc.js';
@@ -105,7 +106,7 @@ async function listSlotWorktreeIndexes(
 ): Promise<Set<number>> {
   const indexes = new Set<number>();
   try {
-    const result = await runGitCommand('git worktree list --porcelain', workspacePath) as { stdout?: unknown };
+    const result = await runGitCommand('git worktree list --porcelain', await worktreeAdminDir(workspacePath)) as { stdout?: unknown };
     const pattern = new RegExp(`^worktree ${escapeRegExp(workspacePath)}-slot-(\\d+)$`);
     for (const line of String(result?.stdout ?? '').split('\n')) {
       const match = pattern.exec(line.trim());

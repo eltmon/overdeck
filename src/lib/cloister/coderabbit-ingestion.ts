@@ -10,6 +10,7 @@
  * which `coderabbit-feedback.ts` routes to the work agent. It never gates.
  */
 
+import { hostGitEnv } from '../git/folder-git.js';
 import { lookupPullRequestNumberForBranch } from '../github-pr-lookup.js';
 import { runGh } from '../github-quota/run-gh.js';
 import type { PullRequestSettlementFacts, SettlementCommit } from './advisory-followup-settlement.js';
@@ -28,6 +29,7 @@ async function resolveOwnerRepo(workspace: string): Promise<{ owner: string; rep
     const { stdout } = await runGh(['repo', 'view', '--json', 'owner,name'], {
       caller: 'review',
       cwd: workspace,
+      env: await hostGitEnv(workspace),
       timeout: 15000,
     });
     const parsed = JSON.parse(stdout) as { owner?: { login?: string }; name?: string };

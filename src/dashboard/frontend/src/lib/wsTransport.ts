@@ -9,11 +9,14 @@
  * Console logging for every retry across every subscription floods the
  * console after a sleep/wake; each per-subscription warning instead reports
  * to the pool's WsOutageLog, which logs one line per outage (PAN-6720).
+ * A socket open ends a subscription's retry wait early, through
+ * `socketGenerations.onNextOpen()` — a relay socket can die before the
+ * backoff delay elapses (PAN-6645).
  *
  * Modeled on T3Code's WsTransport pattern.
  */
 
-import { Deferred, Duration, Effect, Exit, Layer, ManagedRuntime, Schedule, Scope, Stream } from 'effect'
+import { Deferred, Duration, Effect, Exit, Layer, ManagedRuntime, Scope, Stream } from 'effect'
 import { RpcClient, RpcSerialization } from 'effect/unstable/rpc'
 import * as Socket from 'effect/unstable/socket/Socket'
 import { PanRpcGroup } from '@overdeck/contracts'
@@ -221,13 +224,11 @@ export function reconnectBackoffDelayMs(attempt: number): number {
 }
 
 const DEFAULT_RETRY_DELAY = Duration.millis(RECONNECT_BASE_DELAY_MS)
-const MAX_RETRY_DELAY = Duration.millis(RECONNECT_MAX_DELAY_MS)
 
-function reconnectRetrySchedule(baseDelay: Duration.Input = DEFAULT_RETRY_DELAY) {
-  return Schedule.exponential(baseDelay).pipe(
-    Schedule.either(Schedule.spaced(MAX_RETRY_DELAY)),
-    Schedule.jittered,
-  )
+/** Exponential from `baseMs`, capped at RECONNECT_MAX_DELAY_MS, with 80–120 % jitter. */
+function retryDelayMs(failures: number, baseMs: number): number {
+  const capped = Math.min(baseMs * 2 ** (failures - 1), RECONNECT_MAX_DELAY_MS)
+  return capped * (0.8 + Math.random() * 0.4)
 }
 
 function formatError(error: unknown): string {
@@ -316,12 +317,14 @@ export class WsTransport {
 
     let active = true
     let currentCancel: (() => void) | null = null
-    const retryDelay = options?.retryDelay ?? DEFAULT_RETRY_DELAY
+    const retryBaseMs = Duration.toMillis(options?.retryDelay ?? DEFAULT_RETRY_DELAY)
     const onReconnect = options?.onReconnect
     const onRetry = options?.onRetry
     const restartOnSilentReconnect = options?.restartOnSilentReconnect ?? true
     let hasConnectedOnce = false
     let reconnectAttempts = 0
+    /** Failures since the socket last opened; only this drives the retry delay (PAN-6645). */
+    let failuresSinceOpen = 0
 
     const runStream = (client: PanRpcProtocolClient) =>
       Stream.runForEach(connect(client), (value) =>
@@ -345,6 +348,24 @@ export class WsTransport {
           }
         }),
       )
+
+    // PAN-6645: the delay paces retries while the socket is down. Once it opens
+    // there is nothing left to wait for, and a relay socket can live for less
+    // than the delay, so the open ends the wait.
+    const waitToRetry = (transport: WsTransport) =>
+      Effect.suspend(() => {
+        failuresSinceOpen += 1
+        return Effect.raceFirst(
+          Effect.sleep(Duration.millis(retryDelayMs(failuresSinceOpen, retryBaseMs))),
+          Effect.callback<void>((resume) => {
+            const cancel = transport.socketGenerations.onNextOpen(() => {
+              failuresSinceOpen = 0
+              resume(Effect.void)
+            })
+            return Effect.sync(cancel)
+          }),
+        )
+      })
 
     const run = () => {
       if (!active) return
@@ -386,7 +407,7 @@ export class WsTransport {
               }
             }),
           ),
-          Effect.retry(reconnectRetrySchedule(retryDelay)),
+          Effect.catch(() => waitToRetry(transport)),
           Effect.forever,
         ),
         {
@@ -396,8 +417,12 @@ export class WsTransport {
               reconnectAttempts += 1
               try { onRetry?.(reconnectAttempts) } catch { /* non-fatal */ }
               this.outageLog.recordFailure('subscription exited, reconnecting on a fresh transport')
+              // PAN-6645: a transport someone else replaced is not this stream's
+              // failure, so it never inherits the backoff of earlier failures.
+              const delayMs = transport.disposed ? RECONNECT_BASE_DELAY_MS : reconnectBackoffDelayMs(reconnectAttempts)
+              // Scheduled first: a throwing reset must not lose the restart.
+              setTimeout(run, delayMs)
               this.pool.reset(transport)
-              setTimeout(run, reconnectBackoffDelayMs(reconnectAttempts))
             }
           },
         },
@@ -413,6 +438,10 @@ export class WsTransport {
   }
 
   dispose(): void {
+    // PAN-6645: closing the scope interrupts subscriptions, whose onExit can
+    // reset the pool and land here again. A second pass threw "ManagedRuntime
+    // disposed" out of onExit and the subscription was lost for good.
+    if (this.disposed) return
     this.disposed = true
     this.runtime.runSync(Scope.close(this.clientScope, Exit.void))
     // The WebSocket lives in the runtime's protocol/socket layer, not the

@@ -11,6 +11,7 @@ import { execFile } from 'node:child_process';
 import { join, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 
+import { GitRefusedError, hostGitEnv } from '../../../lib/git/folder-git.js';
 import { parseIssueId } from '../../../lib/issue-id.js';
 import { jsonResponse } from '../http-helpers.js';
 
@@ -23,9 +24,20 @@ const execFileAsync = promisify(execFile);
  * the URL. Each read falls back the way the shell `||` chain did.
  */
 export async function collectWorkspaceGitContext(workspacePath: string): Promise<{ gitDiff: string; gitDiffFull: string; gitLog: string; filesChanged: string }> {
+  let env: NodeJS.ProcessEnv | undefined;
+  try {
+    env = await hostGitEnv(workspacePath);
+  } catch (error) {
+    if (error instanceof GitRefusedError && error.noRepository) {
+      return { gitDiff: 'No git diff available\n', gitDiffFull: '\n', gitLog: 'No git log available\n', filesChanged: 'No files changed\n' };
+    }
+    // Unknown, not unchanged: the review must not read a refusal as "no files changed".
+    const unknown = `Unknown: ${(error as Error).message}\n`;
+    return { gitDiff: unknown, gitDiffFull: unknown, gitLog: unknown, filesChanged: unknown };
+  }
   const git = async (args: string[], options: { timeout?: number; maxBuffer?: number } = {}): Promise<string | null> => {
     try {
-      const { stdout } = await execFileAsync('git', args, { cwd: workspacePath, encoding: 'utf-8', timeout: options.timeout ?? 10000, maxBuffer: options.maxBuffer ?? 1024 * 1024 });
+      const { stdout } = await execFileAsync('git', args, { cwd: workspacePath, env, encoding: 'utf-8', timeout: options.timeout ?? 10000, maxBuffer: options.maxBuffer ?? 1024 * 1024 });
       return stdout;
     } catch { return null; }
   };

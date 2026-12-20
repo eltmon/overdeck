@@ -7,6 +7,8 @@ import { exec } from 'child_process';
 import { createHash } from 'node:crypto';
 import { promisify } from 'util';
 
+import { hostGitEnv } from '../git/folder-git.js';
+
 const execAsync = promisify(exec);
 
 export async function deriveReviewRunHead8(issueId: string, workspace: string): Promise<string> {
@@ -27,6 +29,7 @@ export async function deriveReviewRunHead8(issueId: string, workspace: string): 
     const probeDir = resolvePrimaryWorkspaceRepoDir(issueId, workspace);
     const { stdout } = await execAsync(['git', 'rev-parse', '--short=8', 'HEAD'].join(' '), {
       cwd: probeDir,
+      env: await hostGitEnv(probeDir),
       encoding: 'utf-8',
       timeout: 10_000,
     });

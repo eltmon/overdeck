@@ -37,6 +37,7 @@ import { randomUUID } from 'node:crypto';
 import { chmod, lstat, mkdir, readFile, readdir, rm } from 'node:fs/promises';
 import { extname, join, posix } from 'node:path';
 import { promisify } from 'node:util';
+import { hostGitEnv } from '../git/folder-git.js';
 import { getOverdeckHome } from '../paths.js';
 import { getProjectSync } from '../projects.js';
 import { redactSensitiveText } from '../secret-redaction.js';
@@ -141,6 +142,7 @@ export type EvaluateScenarioResult =
 
 const defaultGit: GitRunner = async (cwd, args) => {
   const { stdout } = await execFileAsync('git', ['-C', cwd, ...args], {
+    env: await hostGitEnv(cwd),
     timeout: GIT_TIMEOUT_MS,
     maxBuffer: GIT_MAX_BUFFER,
     encoding: 'utf8',

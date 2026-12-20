@@ -4,6 +4,8 @@ import { mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { promisify } from 'node:util';
 
+import { addWorktreeFrom } from '../git/worktree-admin.js';
+import { hostGitEnv } from '../git/folder-git.js';
 import { createActiveSlice } from '../xbrief/dag.js';
 import { readWorkspacePlanSync } from '../xbrief/io.js';
 import { resolveWorkspaceRepoRoots } from '../project-repos.js';
@@ -61,7 +63,7 @@ export async function ensureRegisteredSlotWorktree(issueId: string, baseWorkspac
       if (missing.length === 0) {
         const branches = await Promise.all(expected.map(async root => {
           try {
-            return (await execAsync('git branch --show-current', { cwd: root.target })).stdout.trim();
+            return (await execAsync('git branch --show-current', { cwd: root.target, env: await hostGitEnv(root.target) })).stdout.trim();
           } catch {
             return '';
           }
@@ -75,10 +77,10 @@ export async function ensureRegisteredSlotWorktree(issueId: string, baseWorkspac
       for (const root of expected) {
         const branchExists = await gitBranchExists(root.dir, slot.branch);
         const args = branchExists
-          // git-config-write-ok: an existing local branch; git sets no upstream and rejects --no-track
-          ? ['worktree', 'add', '--', root.target, slot.branch]
-          : ['worktree', 'add', '--no-track', '-b', slot.branch, '--', root.target, root.sourceBranch];
-        await execFileAsync('git', args, { cwd: root.dir });
+          // An existing local branch: git sets no upstream and rejects --no-track.
+          ? ['--', root.target, slot.branch]
+          : ['--no-track', '-b', slot.branch, '--', root.target, root.sourceBranch];
+        await addWorktreeFrom(root.dir, root.target, args);
       }
     } catch (error) {
       throw new Error(`Could not create isolated polyrepo slot workspace ${slot.workspace}: ${error instanceof Error ? error.message : String(error)}`);
@@ -89,7 +91,7 @@ export async function ensureRegisteredSlotWorktree(issueId: string, baseWorkspac
   if (existsSync(slot.workspace)) {
     let branch = '';
     try {
-      branch = (await execAsync('git branch --show-current', { cwd: slot.workspace })).stdout.trim();
+      branch = (await execAsync('git branch --show-current', { cwd: slot.workspace, env: await hostGitEnv(slot.workspace) })).stdout.trim();
     } catch { /* handled by the stale-workspace error below */ }
     if (branch === slot.branch) return;
     throw new Error(`Registered slot workspace is incomplete at ${slot.workspace}; run pan swarm reset before dispatching it.`);
@@ -100,15 +102,15 @@ export async function ensureRegisteredSlotWorktree(issueId: string, baseWorkspac
     throw new Error(`Registered slot branch ${slot.branch} is not at ${repoRoots[0].sourceBranch}; refusing to reuse stale work.`);
   }
   const args = branchExists
-    // git-config-write-ok: an existing local branch; git sets no upstream and rejects --no-track
-    ? ['worktree', 'add', '--', slot.workspace, slot.branch]
-    : ['worktree', 'add', '--no-track', '-b', slot.branch, '--', slot.workspace, repoRoots[0].sourceBranch];
-  await execFileAsync('git', args, { cwd: baseWorkspace });
+    // An existing local branch: git sets no upstream and rejects --no-track.
+    ? ['--', slot.workspace, slot.branch]
+    : ['--no-track', '-b', slot.branch, '--', slot.workspace, repoRoots[0].sourceBranch];
+  await addWorktreeFrom(baseWorkspace, slot.workspace, args);
 }
 
 async function gitBranchExists(workspace: string, branch: string): Promise<boolean> {
   try {
-    await execFileAsync('git', ['show-ref', '--verify', '--quiet', `refs/heads/${branch}`], { cwd: workspace });
+    await execFileAsync('git', ['show-ref', '--verify', '--quiet', `refs/heads/${branch}`], { cwd: workspace, env: await hostGitEnv(workspace) });
     return true;
   } catch {
     return false;
@@ -117,9 +119,10 @@ async function gitBranchExists(workspace: string, branch: string): Promise<boole
 
 async function gitRefsEqual(workspace: string, left: string, right: string): Promise<boolean> {
   try {
+    const env = await hostGitEnv(workspace);
     const [leftResult, rightResult] = await Promise.all([
-      execFileAsync('git', ['rev-parse', '--verify', '--end-of-options', left], { cwd: workspace }),
-      execFileAsync('git', ['rev-parse', '--verify', '--end-of-options', right], { cwd: workspace }),
+      execFileAsync('git', ['rev-parse', '--verify', '--end-of-options', left], { cwd: workspace, env }),
+      execFileAsync('git', ['rev-parse', '--verify', '--end-of-options', right], { cwd: workspace, env }),
     ]);
     return leftResult.stdout.trim() === rightResult.stdout.trim();
   } catch {

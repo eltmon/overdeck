@@ -11,6 +11,7 @@ import { execFile } from 'node:child_process';
 import { basename } from 'node:path';
 import { promisify } from 'node:util';
 import { Effect } from 'effect';
+import { hostGitEnv } from '../git/folder-git.js';
 import { findPlanSync } from './io.js';
 import { parseXBriefFilename } from './lifecycle.js';
 import { findSpecByIssue } from '../pan-dir/specs.js';
@@ -30,7 +31,7 @@ async function issueSpecPathsOnRef(projectRoot: string, ref: string, issueId: st
     const { stdout } = await execFileAsync(
       'git',
       ['-c', 'core.quotePath=false', 'ls-tree', '--name-only', '--full-name', ref, '--', SPECS_DIR],
-      { cwd: projectRoot },
+      { cwd: projectRoot, env: await hostGitEnv(projectRoot) },
     );
     return stdout.split('\n').map(line => line.trim()).filter(path => isIssueSpecPath(path, issueId)).sort();
   } catch {

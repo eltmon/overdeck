@@ -21,6 +21,7 @@ import { join } from 'node:path';
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
+import { hostGitEnv } from '../../../../lib/git/folder-git.js';
 import { parseIssueId, extractPrefix } from '../../../../lib/issue-id.js';
 import { runGh } from '../../../../lib/github-quota/run-gh.js';
 import {
@@ -81,7 +82,7 @@ async function getMrUrlAsync(issueId: string, workspacePath: string): Promise<st
   try {
     const issueLower = issueId.toLowerCase();
     const branchName = `feature/${issueLower}`;
-    const { stdout } = await runGh(['pr', 'view', branchName, '--json', 'url', '--jq', '.url'], { caller: 'ui', cwd: workspacePath, timeout: 0 });
+    const { stdout } = await runGh(['pr', 'view', branchName, '--json', 'url', '--jq', '.url'], { caller: 'ui', cwd: workspacePath, timeout: 0, env: await hostGitEnv(workspacePath) });
     const url = stdout.trim();
     if (url) return url;
   } catch {
@@ -332,10 +333,11 @@ async function readWorkspaceUatChangedFiles(workspacePath: string): Promise<UatC
   if (!existsSync(workspacePath)) return emptyUatContextGitFields();
 
   try {
-    const base = await getDiffBase(workspacePath);
+    const env = await hostGitEnv(workspacePath);
+    const base = await getDiffBase(workspacePath, undefined, env);
     const [changedFiles, diffStat] = await Promise.all([
-      getChangedFiles(workspacePath, base),
-      getDiffStat(workspacePath, base),
+      getChangedFiles(workspacePath, base, undefined, env),
+      getDiffStat(workspacePath, base, env),
     ]);
 
     return assembleUatContextGitFields(changedFiles, diffStat);

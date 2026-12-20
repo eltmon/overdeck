@@ -13,6 +13,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { Effect } from 'effect';
+import { hostGitEnv } from '../git/folder-git.js';
 import { renderPrompt } from '../cloister/prompts.js';
 import { isNativeDirectiveProject } from './archive.js';
 import { readDeftSnapshot } from './install-snapshot.js';
@@ -21,8 +22,9 @@ const execFileAsync = promisify(execFile);
 
 /** The workspace's checked-out branch, else the conventional `feature/<issue>`. */
 async function currentBranch(workspacePath: string, issueIdLower: string): Promise<string> {
+  const env = await hostGitEnv(workspacePath); // outside the try: a refusal is not a detached HEAD
   try {
-    const { stdout } = await execFileAsync('git', ['branch', '--show-current'], { cwd: workspacePath });
+    const { stdout } = await execFileAsync('git', ['branch', '--show-current'], { cwd: workspacePath, env });
     return stdout.trim() || `feature/${issueIdLower}`;
   } catch {
     return `feature/${issueIdLower}`;

@@ -1,4 +1,5 @@
 import { jsonResponse } from "../http-helpers.js";
+import { hostGitEnv } from '../../../lib/git/folder-git.js';
 import { buildChildEnv } from '../../../lib/child-env.js';
 /**
  * Command Deck route module — Effect HttpRouter.Layer (PAN-428 B13)
@@ -786,7 +787,7 @@ export async function fetchPlanningData(
     if (cached && cached.timestamp > Date.now() - STASH_COUNT_CACHE_TTL_MS) {
       result.stashCount = cached.count;
     } else {
-      const { stdout: stashList } = await execAsync('git stash list', { cwd: workspacePath, encoding: 'utf-8' });
+      const { stdout: stashList } = await execAsync('git stash list', { cwd: workspacePath, env: await hostGitEnv(workspacePath), encoding: 'utf-8' });
       const count = stashList.trim() ? stashList.trim().split('\n').length : 0;
       stashCountCache.set(cacheKey, { timestamp: Date.now(), count });
       result.stashCount = count;

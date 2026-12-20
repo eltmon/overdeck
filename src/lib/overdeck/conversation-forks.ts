@@ -4,13 +4,14 @@ import { readFile, stat } from 'node:fs/promises';
 
 import { HttpServerResponse } from 'effect/unstable/http';
 
+import { hostGitEnv } from '../git/folder-git.js';
 import { jsonResponse } from '../../dashboard/server/http-helpers.js';
 import { loadConfigSync } from '../config-yaml.js';
 import { parseIssueId } from '../issue-id.js';
 import { MODEL_ID_PATTERN } from '../model-validation.js';
 import { resolveProjectKeyForCwdAsync } from '../projects.js';
 import { findPrimaryCheckout, primaryCheckoutLabel } from '../projects/primary-checkout.js';
-import { validateCwdContainment } from './cwd-containment.js';
+import { cwdRefusal } from './cwd-containment.js';
 import { isValidConversationEffort, resolveConversationEffort } from './conversation-effort.js';
 import { issueIdFromBranch } from '../webhook-handlers.js';
 import { execFile } from 'node:child_process';
@@ -667,6 +668,7 @@ async function detectIssueIdFromBranch(cwd: string): Promise<string | undefined>
   try {
     const { stdout } = await execFileAsync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], {
       cwd,
+      env: await hostGitEnv(cwd),
       encoding: 'utf-8',
     });
     return issueIdFromBranch(stdout.trim()) ?? undefined;
@@ -832,10 +834,9 @@ export async function handleConversationSummaryFork(
     const localSummaryOnly = body['localSummaryOnly'] === true;
     const includeThinkingInSummary = body['includeThinkingInSummary'] === true;
     const customTitle = typeof body['title'] === 'string' ? body['title'].trim() : undefined;
-    if (cwd && !(await validateCwdContainment(cwd))) {
-      return jsonResponse({ error: 'Invalid cwd' }, { status: 400 });
-    }
     if (cwd) {
+      const refusedCwd = await cwdRefusal(cwd);
+      if (refusedCwd) return jsonResponse({ error: refusedCwd }, { status: 400 });
       const primary = await findPrimaryCheckout(cwd);
       const operatorOverride = body['allowPrimary'] === true
         && (body['callerKind'] === undefined || body['callerKind'] === 'operator');

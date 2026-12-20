@@ -7,6 +7,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
+import { cleanRemovalEnv } from '../git/worktree-admin.js';
 import { editGitConfigFileInPlace, gitConfigFiles } from '../git/config-in-place.js';
 
 const execFileAsync = promisify(execFile);
@@ -14,8 +15,8 @@ const execFileAsync = promisify(execFile);
 const GIT_TIMEOUT_MS = 60_000;
 const LANE_DIR_NAME = /^[a-z0-9][a-z0-9._-]*$/;
 
-async function git(args: string[], cwd: string): Promise<string> {
-  const { stdout } = await execFileAsync('git', args, { cwd, timeout: GIT_TIMEOUT_MS });
+async function git(args: string[], cwd: string, env?: NodeJS.ProcessEnv): Promise<string> {
+  const { stdout } = await execFileAsync('git', args, { cwd, env, timeout: GIT_TIMEOUT_MS });
   return stdout;
 }
 
@@ -74,7 +75,7 @@ export async function addDetachedWorktree(projectPath: string, path: string, ref
 
 /** Removes a worktree the lane door just created (never `--force`). */
 export async function removeWorktree(projectPath: string, path: string): Promise<void> {
-  await git(['worktree', 'remove', path], projectPath);
+  await git(['worktree', 'remove', path], projectPath, await cleanRemovalEnv(path));
 }
 
 /**

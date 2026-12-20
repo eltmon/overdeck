@@ -27,6 +27,7 @@ import { promisify } from 'node:util';
 import type { Attributes, TimelapseEvent } from '@overdeck/timelapse';
 import { readGitEvents } from '@overdeck/timelapse/node';
 
+import { hostGitEnv } from '../../../lib/git/folder-git.js';
 import { attributeCommits } from '../../../lib/timelapse/attribution.js';
 import { readCommitMeta, type CommitMeta } from '../../../lib/timelapse/commit-meta.js';
 import { getWorkspaceById } from '../../../lib/workspaces/resolver.js';
@@ -64,7 +65,9 @@ export class UnknownTimelapseWorkspaceError extends Error {
 /** Variables that would point git at another repository than `repo`. */
 const REPO_OVERRIDE_VARS = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY'];
 
-function gitEnv(): NodeJS.ProcessEnv {
+async function gitEnv(repo: string): Promise<NodeJS.ProcessEnv> {
+  const pinned = await hostGitEnv(repo);
+  if (pinned) return pinned;
   const env = { ...process.env };
   for (const name of REPO_OVERRIDE_VARS) delete env[name];
   return env;
@@ -72,12 +75,12 @@ function gitEnv(): NodeJS.ProcessEnv {
 
 const defaultGit: LiveGit = {
   async revParse(repo) {
-    const { stdout } = await execFileAsync('git', ['-C', repo, 'rev-parse', '--verify', 'HEAD^{commit}'], { encoding: 'utf8', env: gitEnv() });
+    const { stdout } = await execFileAsync('git', ['-C', repo, 'rev-parse', '--verify', 'HEAD^{commit}'], { encoding: 'utf8', env: await gitEnv(repo) });
     return stdout.trim();
   },
   async isAncestor(repo, ancestor, descendant) {
     try {
-      await execFileAsync('git', ['-C', repo, 'merge-base', '--is-ancestor', ancestor, descendant], { encoding: 'utf8', env: gitEnv() });
+      await execFileAsync('git', ['-C', repo, 'merge-base', '--is-ancestor', ancestor, descendant], { encoding: 'utf8', env: await gitEnv(repo) });
       return true;
     } catch (error) {
       if ((error as { code?: unknown }).code === 1) return false;
@@ -85,7 +88,7 @@ const defaultGit: LiveGit = {
     }
   },
   async readEvents(repo, from, head) {
-    return (await readGitEvents({ repo, ref: head, from })).events;
+    return (await readGitEvents({ repo, ref: head, from, env: await hostGitEnv(repo) })).events;
   },
   readMeta: (repo, from, head) => readCommitMeta({ repo, ref: head, from }),
 };

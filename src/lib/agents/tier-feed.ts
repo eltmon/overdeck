@@ -15,6 +15,7 @@
 
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { hostGitEnv } from '../git/folder-git.js';
 import { renderWorkspaceGitShow } from '../git-utils.js';
 import { deliverAgentMessage, type DeliveryResult } from './delivery.js';
 import { estimateFeedDeliveryTokens, recordTierFeedDelivery } from './tier-metrics.js';
@@ -84,6 +85,7 @@ export interface CommitFeedCalloutContext {
 async function runGitShow(workspace: string, sha: string, args: string[] = []): Promise<string> {
   const { stdout } = await execFileAsync('git', ['show', sha, ...args], {
     cwd: workspace,
+    env: await hostGitEnv(workspace),
     encoding: 'utf-8',
     maxBuffer: 16 * 1024 * 1024,
   });
