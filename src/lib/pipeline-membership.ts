@@ -44,7 +44,11 @@ export interface IssueLensSignals {
   issueOpen: boolean;
   /** L1 — an open PR whose head branch is `feature/<id>` or `strike/<id>`. */
   hasOpenPr: boolean;
-  /** L1-merged — a merged PR exists for this issue/branch (the squash-merge oracle). */
+  /**
+   * L1-merged — a merged PR exists for this issue/branch (the squash-merge oracle).
+   * PAN-5263: on GitHub, false without asking for an open issue with no branch,
+   * open PR, spec or pipeline label, unless the process already saw the merge.
+   */
   hasMergedPr: boolean;
   /** A `feature/<id-lowercase>` or `strike/<id-lowercase>` convention branch exists (local or remote). */
   hasConventionBranch: boolean;

@@ -28,6 +28,7 @@ import {
   PipelineMembershipUnavailableError,
   projectRepositories,
   projectTrackerIssueRows,
+  resetMergedHeadsSeenForTests,
   resolveRepositoryDefaultBranch,
   snapshotBranchRefs,
   type PipelineMembershipGatherDeps,
@@ -86,6 +87,8 @@ function deps(): PipelineMembershipGatherDeps {
     }),
   };
 }
+
+beforeEach(() => resetMergedHeadsSeenForTests());
 
 describe('pipeline membership unavailability contract', () => {
   it('exports the ordered reason set used by the typed gather error', () => {
@@ -576,7 +579,7 @@ describe('gatherProjectLensSignals', () => {
 
   it('uses a merged strike PR as the oracle after its branch is deleted', async () => {
     const mocked = deps();
-    mocked.listOpenIssues = vi.fn().mockResolvedValue([{ number: 23, labels: [] }]);
+    mocked.listOpenIssues = vi.fn().mockResolvedValue([{ number: 23, labels: ['verifying-on-main'] }]);
     mocked.listPhaseLabeledIssues = vi.fn().mockResolvedValue([]);
     mocked.listOpenPullRequests = vi.fn().mockResolvedValue([]);
     mocked.listMergedPullRequestHeads = vi.fn().mockResolvedValue(['strike/pan-23']);
@@ -598,7 +601,7 @@ describe('gatherProjectLensSignals', () => {
       hasMergedPr: true,
       hasConventionBranch: false,
       branchUnmerged: false, hasMergedBranchWork: false,
-      phaseLabel: null,
+      phaseLabel: 'verifying-on-main',
       hasXbriefSpec: false,
       explicitlyReady: false,
     }]);
@@ -657,6 +660,86 @@ describe('gatherProjectLensSignals', () => {
       ['feature/pan-1', 'strike/pan-1', 'feature/pan-4', 'strike/pan-4'],
     );
     expect(mocked.run).not.toHaveBeenCalledWith('gh', expect.anything(), expect.anything());
+  });
+
+  describe('merged-head lookups (PAN-5263)', () => {
+    /** A repo with these open issues and nothing else: no branch, PR or spec. */
+    function bareDeps(openIssues: Array<{ number: number; labels: string[] }>): PipelineMembershipGatherDeps {
+      return {
+        ...deps(),
+        listOpenIssues: vi.fn().mockResolvedValue(openIssues),
+        listOpenPullRequests: vi.fn().mockResolvedValue([]),
+        listMergedPullRequestHeads: vi.fn().mockResolvedValue([]),
+        listSpecIssueIds: vi.fn().mockResolvedValue([]),
+        run: vi.fn().mockImplementation(async (_command, args, cwd) => (args[0] === 'rev-parse' ? cwd : '')),
+      };
+    }
+    const branchRun = (ref: string) => vi.fn().mockImplementation(async (_command, args, cwd) =>
+      args[0] === 'rev-parse' ? cwd : args[0] === 'rev-list' ? '' : `${ref}\n`);
+    const askedHeads = (mocked: PipelineMembershipGatherDeps) =>
+      vi.mocked(mocked.listMergedPullRequestHeads).mock.calls.map(([, , heads]) => heads);
+
+    it('does not ask about open issues without a branch, PR, spec or pipeline label, and still lists them', async () => {
+      const backlog = Array.from({ length: 780 }, (_, index) => ({ number: index + 1, labels: ['bug'] }));
+      const mocked = bareDeps([...backlog, { number: 900, labels: ['in-progress'] }]);
+
+      const result = await gatherProjectLensSignals(project, mocked);
+
+      expect(askedHeads(mocked)).toEqual([['feature/pan-900', 'strike/pan-900']]);
+      expect(result).toHaveLength(781);
+      expect(result.find((signal) => signal.issueId === 'PAN-900')).toMatchObject({
+        issueOpen: true, phaseLabel: 'in-progress', hasMergedPr: false,
+      });
+      expect(resolvePipelineMembership(result.find((signal) => signal.issueId === 'PAN-1')!))
+        .toMatchObject({ bucket: 'clean_terminal', inPipeline: false });
+    });
+
+    it.each(['ready', 'epic'])('asks about an issue whose only evidence is the %s label', async (label) => {
+      const mocked = bareDeps([{ number: 31, labels: [label] }]);
+
+      await gatherProjectLensSignals(project, mocked);
+
+      expect(askedHeads(mocked)).toEqual([['feature/pan-31', 'strike/pan-31']]);
+    });
+
+    it('remembers a merged head, also after the branch is gone', async () => {
+      const mocked = bareDeps([{ number: 32, labels: [] }]);
+      mocked.run = branchRun('feature/pan-32');
+      mocked.listMergedPullRequestHeads = vi.fn().mockResolvedValue(['feature/pan-32']);
+      await gatherProjectLensSignals(project, mocked);
+
+      const later = bareDeps([{ number: 32, labels: [] }]);
+      const [signal] = await gatherProjectLensSignals(project, later);
+
+      expect(askedHeads(mocked)).toEqual([['feature/pan-32', 'strike/pan-32']]);
+      expect(askedHeads(later)).toEqual([[]]);
+      expect(resolvePipelineMembership(signal!)).toMatchObject({ bucket: 'post_merge_limbo' });
+    });
+
+    it('asks again about a head that was not merged, and sees the merge', async () => {
+      const mocked = bareDeps([{ number: 33, labels: [] }]);
+      mocked.run = branchRun('feature/pan-33');
+      mocked.listMergedPullRequestHeads = vi.fn()
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce(['feature/pan-33']);
+
+      const [before] = await gatherProjectLensSignals(project, mocked);
+      const [after] = await gatherProjectLensSignals(project, mocked);
+
+      expect([before!.hasMergedPr, after!.hasMergedPr]).toEqual([false, true]);
+    });
+
+    it('does not use one repository\'s merged head for another', async () => {
+      const mocked = bareDeps([{ number: 34, labels: ['in-review'] }]);
+      mocked.listMergedPullRequestHeads = vi.fn().mockResolvedValue(['feature/pan-34']);
+      await gatherProjectLensSignals(project, mocked);
+
+      const other = bareDeps([{ number: 34, labels: ['in-review'] }]);
+      const [signal] = await gatherProjectLensSignals({ ...project, github_repo: 'eltmon/other' }, other);
+
+      expect(askedHeads(other)).toEqual([['feature/pan-34', 'strike/pan-34']]);
+      expect(signal!.hasMergedPr).toBe(false);
+    });
   });
 
   it('gathers tracker, branch, and spec lenses for a non-GitHub polyrepo', async () => {
