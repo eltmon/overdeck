@@ -13,30 +13,9 @@
  * default slot loads `jira-dashboard-transport.ts` when it is first used.
  */
 
-export interface JiraOAuthRequest {
-  readonly workspaceId: string;
-  readonly method: 'GET' | 'POST' | 'PUT';
-  readonly path: string;
-  readonly body?: unknown;
-}
+import { JiraOAuthError, type JiraOAuthReply, type JiraOAuthRequest } from './jira-oauth-types.js';
 
-/** `body` is the raw JSON text of a 2xx answer, and '' for every other status. */
-export interface JiraOAuthReply {
-  readonly status: number;
-  readonly retryAfter: string | null;
-  readonly body: string;
-}
-
-export type JiraOAuthErrorCode =
-  | 'reconnect_required' | 'binding_changed' | 'not_allowed' | 'bad_request'
-  | 'offline' | 'dashboard_unavailable' | 'timeout' | 'unavailable';
-
-export class JiraOAuthError extends Error {
-  constructor(readonly code: JiraOAuthErrorCode, message: string) {
-    super(message);
-    this.name = 'JiraOAuthError';
-  }
-}
+export { JiraOAuthError, type JiraOAuthErrorCode, type JiraOAuthReply, type JiraOAuthRequest } from './jira-oauth-types.js';
 
 export type JiraOAuthTransport = (request: JiraOAuthRequest) => Promise<JiraOAuthReply>;
 

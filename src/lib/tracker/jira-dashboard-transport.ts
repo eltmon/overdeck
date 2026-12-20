@@ -4,10 +4,11 @@
  * so they ask the primary to make the call over this machine's own dashboard credential.
  *
  * `jira-request.ts` loads this file when no transport is registered and turns a failure into a
- * `JiraOAuthError`. It is a plain result here, with type imports only, so the two files do not import
- * each other. Nothing is ever sent twice: a write whose answer was lost says its outcome is unknown.
+ * `JiraOAuthError`. This file must not import that one back, so the shared types are in
+ * `jira-oauth-types.ts`. Nothing is ever sent twice: a write whose answer was lost says its outcome is
+ * unknown.
  */
-import type { JiraOAuthErrorCode, JiraOAuthReply, JiraOAuthRequest } from './jira-request.js';
+import type { JiraOAuthErrorCode, JiraOAuthReply, JiraOAuthRequest } from './jira-oauth-types.js';
 
 export interface JiraDashboardFailure {
   readonly code: JiraOAuthErrorCode;
