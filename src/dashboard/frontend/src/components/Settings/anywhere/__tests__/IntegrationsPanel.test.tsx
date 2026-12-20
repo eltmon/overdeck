@@ -13,6 +13,8 @@ import type { IntegrationInstallRow, IntegrationRequestRow, IntegrationsResponse
 
 const toastError = vi.hoisted(() => vi.fn());
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: toastError } }));
+const openSection = vi.hoisted(() => vi.fn());
+vi.mock('../../../../lib/settingsSection', () => ({ openSettingsSection: openSection }));
 vi.mock('../../../../lib/wsTransport', () => ({
   dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json', 'x-overdeck-csrf-token': 'test' })),
 }));
@@ -112,6 +114,36 @@ describe('IntegrationsPanel (PAN-6528 WI-7a)', () => {
     vi.stubGlobal('fetch', fetchMock);
     renderPanel();
     expect(screen.getByText('Loading integrations…')).toBeInTheDocument();
+  });
+
+  it('shows a Jira sign-in with its site, person and machine, managed under Tracker Keys (PAN-6924)', async () => {
+    const jira: IntegrationInstallRow = {
+      ...ACTIVE,
+      provider: 'jira',
+      workspaceId: 'ab'.repeat(32),
+      workspaceName: 'https://acme.atlassian.net',
+      status: 'reconnect',
+      installer: { id: 'hash', name: 'Jo Jira' },
+      allowlist: [],
+      jira: { site: 'https://acme.atlassian.net', cloudId: 'cloud-1' },
+      target: { thisMachine: false, label: 'laptop' },
+    };
+    answerGet(200, response({ installs: [ACTIVE, jira] }));
+    renderPanel();
+    await screen.findByText('https://acme.atlassian.net');
+    const row = within(installRow(jira.workspaceId));
+    expect(row.getByText(/Jira sign-in of Jo Jira on laptop/)).toBeInTheDocument();
+    expect(row.getByText('Needs reconnect')).toBeInTheDocument();
+    expect(row.getAllByRole('button').map((button) => button.textContent)).toEqual(['Manage in Tracker Keys']);
+    expect(row.queryByText(/allow/i)).not.toBeInTheDocument();
+
+    await userEvent.click(row.getByRole('button', { name: 'Manage in Tracker Keys' }));
+    expect(openSection).toHaveBeenCalledWith('tracker-keys');
+
+    // The Linear row beside it keeps its own controls.
+    const linear = within(installRow(ACTIVE.workspaceId));
+    expect(linear.getByRole('button', { name: 'Uninstall' })).toBeInTheDocument();
+    expect(linear.getAllByText(/always allowed/).length).toBeGreaterThan(0);
   });
 
   it('shows the empty state', async () => {
