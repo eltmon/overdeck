@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6939",
   "created": "2026-12-20T20:44:49.124Z",
-  "updated": "2026-12-20T20:59:57.062Z",
+  "updated": "2026-12-20T21:00:01.044Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -80,6 +80,11 @@
     "bridge-socket-waits.ac3": {
       "status": "completed",
       "doneAt": "2026-12-20T20:59:57.062Z"
+    },
+    "cli-flush-real-io": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6939",
+      "claimedAt": "2026-12-20T21:00:01.043Z"
     }
   }
 }
