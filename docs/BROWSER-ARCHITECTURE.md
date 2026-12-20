@@ -644,6 +644,9 @@ Errors carry a PRD D-24 code in `error` with a message that names the next step.
   conversation; the internal token or root session with `x-overdeck-browser-agent: <id>` acts as
   that agent (the CLI sends it from `OVERDECK_AGENT_ID`); root without it, or a trusted local
   caller, is the operator; any other credential is `browser_agent_only`.
+- **Conversation ids.** `getConversationByAgentId` finds the conversation with or without the `conv-`
+  prefix, exact name first: the Flywheel's row is stored as `conv-flywheel`. Code that needs the stored
+  name reads it with `callerConversationName(caller)`; it never strips the prefix itself (PAN-6885).
 - **Scope (D-4).** An issue agent reaches its issue's tabs; a conversation its own and its issue's.
   Floating tabs are never in an agent's scope. An out-of-scope tab is `tab_not_found`.
 - **Current tab (D-6).** Last used, else the one tab a person watches, else the only tab; several

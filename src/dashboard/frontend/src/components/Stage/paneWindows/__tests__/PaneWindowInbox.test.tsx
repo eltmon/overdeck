@@ -377,6 +377,16 @@ describe('applyPaneWindowMessage dashboard actions (PAN-6404)', () => {
     expect(useDeckDialogs.getState().planDialogIssue).toEqual(issue)
   })
 
+  it('issue-drawer opens the drawer and leaves the deck tabs alone', () => {
+    const d = deps()
+    const before = deckPanes()
+    applyPaneWindowMessage({ kind: 'issue-drawer', ...addr, issueId: 'PAN-4' }, vi.fn(), d.value)
+    expect(useDashboardStore.getState().drawer.issueId).toBe('PAN-4')
+    expect(deckPanes()).toEqual(before)
+    expect(d.openInDeck).not.toHaveBeenCalled()
+    useDashboardStore.getState().closeIssue()
+  })
+
   it('xbrief opens the plan viewer', () => {
     applyPaneWindowMessage({ kind: 'xbrief', ...addr, issueId: 'PAN-4' }, vi.fn(), deps().value)
     expect(useDashboardStore.getState().xbriefViewerIssueId).toBe('PAN-4')
@@ -418,6 +428,7 @@ describe('applyPaneWindowMessage dashboard actions (PAN-6404)', () => {
     const messages = [
       { kind: 'created-conversation', ...addr, name: 'c', routeKey: '1', label: 'C' },
       { kind: 'select-feature', ...addr, issueId: 'PAN-1' },
+      { kind: 'issue-drawer', ...addr, issueId: 'PAN-1' },
       { kind: 'open-path', ...addr, path: '/agents' },
       { kind: 'plan-dialog', ...addr, issue: { id: 'PAN-1' } as unknown as Issue },
       { kind: 'xbrief', ...addr, issueId: 'PAN-1' },

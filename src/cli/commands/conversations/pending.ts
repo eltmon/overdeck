@@ -8,6 +8,7 @@ import chalk from 'chalk';
 import { exitCli } from '../../exit.js';
 import { printAgentTargetFailure, resolveCliSingleAgentId } from '../../agent-target.js';
 import { listScheduledMessages } from '../../../lib/overdeck/conversation-scheduled-messages.js';
+import { getConversationByAgentId } from '../../../lib/overdeck/conversations.js';
 
 const PREVIEW_CHARS = 60;
 
@@ -30,7 +31,8 @@ export async function pendingAction(conv: string, opts: { json?: boolean }): Pro
     console.error(chalk.red(`pan conv pending works only for conversations; ${target.agentId} is not one.`));
     return exitCli(1);
   }
-  const messages = listScheduledMessages(target.agentId.slice('conv-'.length));
+  const name = getConversationByAgentId(target.agentId)?.name ?? target.agentId.slice('conv-'.length);
+  const messages = listScheduledMessages(name);
   if (opts.json) {
     console.log(JSON.stringify(messages, null, 2));
     return;

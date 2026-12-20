@@ -74,7 +74,7 @@ describe('BridgeRegistry', () => {
 });
 
 describe('chooseBridge (D-18)', () => {
-  const agent = { kind: 'agent', agentId: 'conv-abc', agentKind: 'conversation' } as const;
+  const agent = { kind: 'agent', agentId: 'conv-abc', agentKind: 'conversation', scopes: [{ kind: 'conversation', name: 'abc' }] } as const;
   const deps = (environments: string[], startedBy: string | null, publicLinkOnly = false) => ({
     environments: () => environments,
     startedBy: () => startedBy,
@@ -90,6 +90,15 @@ describe('chooseBridge (D-18)', () => {
     expect(chooseBridge(agent, deps(['env-home'], null, true))).toBe('env-home');
     expect(chooseBridge(agent, deps(['env-home', 'env-laptop'], null, true))).toBeNull();
     expect(chooseBridge(agent, deps(['env-home'], null, false))).toBeNull();
+  });
+
+  it('asks for the provenance of the stored name, conv-flywheel included (PAN-6885)', () => {
+    const asked: string[] = [];
+    const recording = { ...deps(['env-home'], null), startedBy: (name: string) => (asked.push(name), 'env-home') };
+    const flywheel = { ...agent, agentId: 'conv-flywheel', scopes: [{ kind: 'conversation', name: 'conv-flywheel' }] } as const;
+    expect(chooseBridge(flywheel, recording)).toBe('env-home');
+    expect(chooseBridge(agent, recording)).toBe('env-home');
+    expect(asked).toEqual(['conv-flywheel', 'abc']);
   });
 
   it('never sends the operator', () => {

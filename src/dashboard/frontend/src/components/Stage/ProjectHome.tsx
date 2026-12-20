@@ -51,8 +51,10 @@ export interface ProjectHomeProps {
   issueCosts?: Record<string, number>
   /** Per-issue cost breakdown (by-model / by-stage). */
   issueCostDetails?: Record<string, IssueCostBreakdown>
-  /** Open an issue's cockpit tab when its pipeline row is clicked. */
+  /** Open an issue's cockpit tab (Recent changes); the Pipeline panel renders only with it. */
   onSelectFeature?: (feature: ProjectFeature) => void
+  /** Open a Pipeline issue; absent = its drawer over this page. A pane window has no drawer, so it forwards to the dashboard. */
+  onOpenPipelineIssue?: (issueId: string) => void
   /** Start an empty conversation in this deck's project (PAN-6404: a prop, so Home needs no deck navigation). */
   onNewConversation?: (projectKey: string | undefined) => Promise<CreateConversationResult>
   /** Open a needs-you item; absent = the item opens itself. A pane window forwards it to the dashboard. */
@@ -99,6 +101,7 @@ export function ProjectHome({
   issueCosts,
   issueCostDetails,
   onSelectFeature,
+  onOpenPipelineIssue,
   onNewConversation,
   onOpenNeedsYou,
   onOpenWiki,
@@ -132,6 +135,7 @@ export function ProjectHome({
   const deckProjectKey = newConversationProjectKey(api.deckKey)
 
   const derivedByIssueId = useDashboardStore((s) => s.derivedIssueStateByIssueId)
+  const openIssueDrawer = useDashboardStore((s) => s.openIssue)
   const reviewEntries = useMemo(() => {
     const entries: BucketedFeature[] = (features ?? []).map((feature) => {
       const derived = derivedForFeature(derivedByIssueId, feature.issueId)
@@ -212,7 +216,7 @@ export function ProjectHome({
             features={features!}
             issueCosts={issueCosts ?? {}}
             issueCostDetails={issueCostDetails}
-            onSelectFeature={onSelectFeature!}
+            onSelectFeature={(feature) => (onOpenPipelineIssue ?? openIssueDrawer)(feature.issueId)}
             needsYouIssueIds={needsYouIssueIds}
             inReviewRef={inReviewRef}
           />

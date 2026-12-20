@@ -97,11 +97,11 @@ describe('pan lane start', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('strips conv- from $OVERDECK_CONVERSATION, posts with an Origin, and prints the lane line', async () => {
+  it('sends $OVERDECK_CONVERSATION as the parent, posts with an Origin, and prints the lane line', async () => {
     const { deps, fetchMock, out } = harness({ env: { OVERDECK_CONVERSATION: 'conv-abc' } });
     const code = await laneStartCommand({ key: '663', role: 'builder', brief: '/b/663.md', run: 'hotel', wait: false }, deps);
     expect(code).toBe(0);
-    expect(sentBody(fetchMock)).toEqual({ parent: 'abc', key: '663', role: 'builder', brief: '# brief from file', briefSource: '/b/663.md', run: 'hotel' });
+    expect(sentBody(fetchMock)).toEqual({ parent: 'conv-abc', key: '663', role: 'builder', brief: '# brief from file', briefSource: '/b/663.md', run: 'hotel' });
     expect(fetchMock.mock.calls[0]?.[1]?.headers).toMatchObject({ Origin: 'http://localhost:3011' });
     expect(out).toEqual(['Lane hotel/663 builder i1: conv 42 (brisk-otter) in /home/u/Projects/lexerra-lanes/hotel-663']);
   });
