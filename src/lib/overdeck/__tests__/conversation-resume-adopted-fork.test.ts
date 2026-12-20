@@ -19,7 +19,7 @@ let resolvedHarnessBinary: string | null = '/usr/bin/claude';
 let createSessionCalls: Array<{ session: string; command: string }> = [];
 
 // handleConversationResume validates conv.cwd is under the real homedir()
-// (validateCwdContainment). Point homedir() at this run's temp root so a cwd
+// (cwdRefusal). Point homedir() at this run's temp root so a cwd
 // nested under it passes containment without touching the real home.
 let fakeHome = '';
 vi.mock('node:os', async (importOriginal) => {

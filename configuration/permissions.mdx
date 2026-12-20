@@ -198,7 +198,10 @@ sandbox: an absolute `/usr/bin/git` bypasses it, and file-system and network wri
 ## Primary checkout refusals
 
 `pan fork` and `pan handoff` take a `--cwd <path>`. The path must be absolute, contain no `..`, exist as a
-directory, and resolve inside your home directory, or the dashboard answers `Invalid cwd`.
+directory, and resolve inside your home directory or inside a registered project. A project on another disk counts,
+whether you registered it at that path or through a link. Links are followed first, so a link inside a project that
+points somewhere else is refused. Otherwise the dashboard answers `Invalid cwd: <path>` and the reason. Resuming a
+conversation and changing its model apply the same check to the conversation's folder.
 
 A `--cwd` inside a project's primary checkout is refused with
 `Invalid cwd: <path> is the primary checkout of <project>; use a worktree`.
