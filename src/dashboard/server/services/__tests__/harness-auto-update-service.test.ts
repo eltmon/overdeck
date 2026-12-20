@@ -42,6 +42,22 @@ function noPlanCli(): InstalledHarnessCli {
   };
 }
 
+function opencodeCli(): InstalledHarnessCli {
+  return {
+    binary: 'opencode', label: 'OpenCode', harnesses: ['opencode'], version: '0.157.1', updatable: true,
+    command: 'opencode upgrade', reason: null, binaryPath: '/home/u/.opencode/bin/opencode',
+    plan: { argv: ['/home/u/.opencode/bin/opencode', 'upgrade'], display: 'opencode upgrade', reason: null, npmPackage: null },
+  };
+}
+
+// The real shape captured during planning (PAN-6906 "Problem, with evidence").
+const OPENCODE_403_OUTPUT = [
+  '\u250c  Upgrade',
+  '\x1b[91m\x1b[1mError: \x1b[0mUnexpected error',
+  '',
+  'StatusCode: non 2xx status code (403 GET https://api.github.com/repos/anomalyco/opencode/releases/latest)',
+].join('\n');
+
 describe('harness auto-update service (PAN-5108)', () => {
   let log: ReturnType<typeof vi.fn<(line: string) => void>>;
   let emit: ReturnType<typeof vi.fn>;
@@ -59,6 +75,8 @@ describe('harness auto-update service (PAN-5108)', () => {
       latestVersion: async (_npm, pkg) => latest[pkg]!,
       runUpdate,
       readVersion: async (binaryPath) => versionsAfter[binaryPath] ?? null,
+      // NFR-4: the real blockedModel reads the real config; tests inject their own.
+      blockedModel: async () => null,
       log,
       emit: emit as unknown as HarnessAutoUpdateServiceDeps['emit'],
       now: () => Date.now(),
@@ -121,7 +139,7 @@ describe('harness auto-update service (PAN-5108)', () => {
     const row = emit.mock.calls[0]![0] as { id: string; audience: string };
     expect(row.audience).toBe('feed');
     expect(feedFamilyOf(row.id)).toBe('harness-update');
-    expect(getHarnessAutoUpdateSnapshot().failures).toEqual([]);
+    expect(getHarnessAutoUpdateSnapshot().failedUpdates).toEqual([]);
   });
 
   it('skips a current npm CLI with one log line', async () => {
@@ -163,7 +181,7 @@ describe('harness auto-update service (PAN-5108)', () => {
       const row = emit.mock.calls[0]![0] as { id: string; level: string; audience: string };
       expect(row).toMatchObject({ level: 'info', audience: 'feed' });
       expect(feedFamilyOf(row.id)).toBe('harness-update');
-      expect(getHarnessAutoUpdateSnapshot().failures).toEqual([]);
+      expect(getHarnessAutoUpdateSnapshot().failedUpdates).toEqual([]);
     });
 
     it('reports the version as current when the command exits 0 and changes nothing', async () => {
@@ -175,14 +193,14 @@ describe('harness auto-update service (PAN-5108)', () => {
 
       expect(log.mock.calls).toEqual([['[harness-auto-update] Kimi Code: 1.0.0 is current after kimi upgrade --yes.']]);
       expect(emit).not.toHaveBeenCalled();
-      expect(getHarnessAutoUpdateSnapshot().failures).toEqual([]);
+      expect(getHarnessAutoUpdateSnapshot().failedUpdates).toEqual([]);
     });
 
     it.each([
-      ['the command output', { code: 1, output: 'could not reach the update server' }, '1.0.0', 'could not reach the update server'],
-      ['the exit code when the command printed nothing', { code: 3, output: '' }, '1.0.0', 'exited with code 3'],
-      ['an unreadable version after the update', { code: 0, output: '' }, null, 'the update finished, but Kimi Code reports no readable version'],
-    ])('records a failure with %s', async (_label, result, after, reason) => {
+      ['the command output', { code: 1, output: 'could not reach the update server' }, '1.0.0', 'could not reach the update server', 'temporary'],
+      ['the exit code when the command printed nothing', { code: 3, output: '' }, '1.0.0', 'exited with code 3', 'other'],
+      ['an unreadable version after the update', { code: 0, output: '' }, null, 'the update finished, but Kimi Code reports no readable version', 'other'],
+    ])('records a failure with %s, with no Needs-you card (PAN-6906)', async (_label, result, after, reason, cause) => {
       clis = [nativeCli()];
       versionsAfter = { [KIMI]: after };
       runUpdate.mockResolvedValueOnce(result);
@@ -190,7 +208,9 @@ describe('harness auto-update service (PAN-5108)', () => {
 
       await runHarnessAutoUpdatePassOnce();
 
-      expect(getHarnessAutoUpdateSnapshot().failures).toMatchObject([{ binary: 'kimi', error: reason, command: 'kimi upgrade --yes' }]);
+      const snapshot = getHarnessAutoUpdateSnapshot();
+      expect(snapshot.failedUpdates).toMatchObject([{ binary: 'kimi', error: reason, cause, command: 'kimi upgrade --yes' }]);
+      expect(snapshot.failures).toEqual([]);
       expect(log).toHaveBeenCalledTimes(1);
       expect(emit).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn', audience: 'diagnostic' }));
     });
@@ -233,27 +253,31 @@ describe('harness auto-update service (PAN-5108)', () => {
 
     await expect(runHarnessAutoUpdatePassOnce()).resolves.toBeUndefined();
 
-    const { failures } = getHarnessAutoUpdateSnapshot();
-    expect(failures).toHaveLength(1);
-    expect(failures[0]).toMatchObject({ binary: 'claude', label: 'Claude Code', command: clis[0]!.plan.display });
-    expect(failures[0]!.error).toContain('E404');
+    const { failedUpdates, failures } = getHarnessAutoUpdateSnapshot();
+    expect(failedUpdates).toHaveLength(1);
+    expect(failedUpdates[0]).toMatchObject({ binary: 'claude', label: 'Claude Code', cause: 'other', command: clis[0]!.plan.display });
+    expect(failedUpdates[0]!.error).toContain('E404');
+    expect(failures).toEqual([]);
     expect(emit).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn', audience: 'diagnostic' }));
     expect(log).toHaveBeenCalledTimes(1);
     expect(log.mock.calls[0]![0]).toContain('Overdeck retries at the next daily check');
 
     clis = [npmCli('claude', 'Claude Code', '2.1.321', '@anthropic-ai/claude-code')];
     await runHarnessAutoUpdatePassOnce();
-    expect(getHarnessAutoUpdateSnapshot().failures).toEqual([]);
+    expect(getHarnessAutoUpdateSnapshot().failedUpdates).toEqual([]);
   });
 
-  it('records a failure when npm cannot report the latest version', async () => {
+  it('records a failure when npm cannot report the latest version, with a temporary cause for a network error', async () => {
     clis = [npmCli('codex', 'Codex CLI', '0.50.0', '@openai/codex')];
     startHarnessAutoUpdateService(makeDeps({ latestVersion: async () => { throw new Error('ETIMEDOUT'); } }));
 
     await runHarnessAutoUpdatePassOnce();
 
     expect(runUpdate).not.toHaveBeenCalled();
-    expect(getHarnessAutoUpdateSnapshot().failures[0]!.error).toContain('could not read the latest version from npm: ETIMEDOUT');
+    const { failedUpdates, failures } = getHarnessAutoUpdateSnapshot();
+    expect(failedUpdates[0]!.error).toContain('could not read the latest version from npm: ETIMEDOUT');
+    expect(failedUpdates[0]!.cause).toBe('temporary');
+    expect(failures).toEqual([]);
   });
 
   it('updates one CLI at a time', async () => {
@@ -291,11 +315,80 @@ describe('harness auto-update service (PAN-5108)', () => {
     await runHarnessAutoUpdatePassOnce();
 
     expect(detectClis).not.toHaveBeenCalled();
-    expect(getHarnessAutoUpdateSnapshot()).toMatchObject({ enabled: false, failures: [] });
+    expect(getHarnessAutoUpdateSnapshot()).toMatchObject({ enabled: false, failures: [], failedUpdates: [] });
     expect(log).toHaveBeenCalledWith('[harness-auto-update] skipped: harnesses.auto_update is off');
   });
 
+  describe('failure causes and Needs-you filtering (PAN-6906)', () => {
+    it('records the real OpenCode 403 output with cause temporary, no card, and a readable log line', async () => {
+      clis = [opencodeCli()];
+      runUpdate.mockResolvedValueOnce({ code: 1, output: OPENCODE_403_OUTPUT });
+      startHarnessAutoUpdateService(makeDeps());
+
+      await runHarnessAutoUpdatePassOnce();
+
+      const snapshot = getHarnessAutoUpdateSnapshot();
+      expect(snapshot.failures).toEqual([]);
+      expect(snapshot.failedUpdates).toHaveLength(1);
+      expect(snapshot.failedUpdates[0]).toMatchObject({
+        binary: 'opencode',
+        cause: 'temporary',
+        blocksModel: null,
+        error: 'StatusCode: non 2xx status code (403 GET https://api.github.com/repos/anomalyco/opencode/releases/latest)',
+      });
+      expect(log).toHaveBeenCalledTimes(1);
+      const line = log.mock.calls[0]![0] as string;
+      expect(line).not.toMatch(/\x1b/);
+      expect(line).toContain('StatusCode: non 2xx status code (403 GET https://api.github.com/repos/anomalyco/opencode/releases/latest)');
+      expect(line.endsWith('Overdeck retries within the hour.')).toBe(true);
+    });
+
+    it('shows a Needs-you entry when the failed CLI blocks a configured model', async () => {
+      clis = [opencodeCli()];
+      runUpdate.mockResolvedValueOnce({ code: 1, output: OPENCODE_403_OUTPUT });
+      const blocksModel = { model: 'gpt-6.3-astra', minimum: '0.177.1', installed: '0.157.1' };
+      startHarnessAutoUpdateService(makeDeps({ blockedModel: async () => blocksModel }));
+
+      await runHarnessAutoUpdatePassOnce();
+
+      const { failures } = getHarnessAutoUpdateSnapshot();
+      expect(failures).toHaveLength(1);
+      expect(failures[0]).toMatchObject({ cause: 'temporary', blocksModel });
+    });
+
+    it('shows a Needs-you entry for an EACCES failure', async () => {
+      clis = [opencodeCli()];
+      runUpdate.mockResolvedValueOnce({ code: 1, output: 'Error: EACCES: permission denied' });
+      startHarnessAutoUpdateService(makeDeps());
+
+      await runHarnessAutoUpdatePassOnce();
+
+      const { failures } = getHarnessAutoUpdateSnapshot();
+      expect(failures).toHaveLength(1);
+      expect(failures[0]).toMatchObject({ cause: 'operator' });
+    });
+
+    it('finishes the pass and records blocksModel null when the blocked-model check rejects', async () => {
+      clis = [opencodeCli()];
+      runUpdate.mockResolvedValueOnce({ code: 1, output: OPENCODE_403_OUTPUT });
+      startHarnessAutoUpdateService(makeDeps({ blockedModel: async () => { throw new Error('boom'); } }));
+
+      await expect(runHarnessAutoUpdatePassOnce()).resolves.toBeUndefined();
+
+      const { failedUpdates } = getHarnessAutoUpdateSnapshot();
+      expect(failedUpdates).toHaveLength(1);
+      expect(failedUpdates[0]!.blocksModel).toBeNull();
+    });
+  });
+
   it('returns an empty snapshot when not started', () => {
-    expect(getHarnessAutoUpdateSnapshot()).toEqual({ enabled: null, running: false, lastRunAt: null, nextRunAt: null, failures: [] });
+    expect(getHarnessAutoUpdateSnapshot()).toEqual({
+      enabled: null,
+      running: false,
+      lastRunAt: null,
+      nextRunAt: null,
+      failures: [],
+      failedUpdates: [],
+    });
   });
 });
