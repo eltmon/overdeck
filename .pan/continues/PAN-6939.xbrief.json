@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6939",
   "created": "2026-12-20T20:44:49.124Z",
-  "updated": "2026-12-20T20:51:01.364Z",
+  "updated": "2026-12-20T20:51:04.459Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -44,6 +44,11 @@
     "anywhere-integrations-wait.ac3": {
       "status": "completed",
       "doneAt": "2026-12-20T20:51:01.363Z"
+    },
+    "delivery-timeout-wait": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6939",
+      "claimedAt": "2026-12-20T20:51:04.458Z"
     }
   }
 }
