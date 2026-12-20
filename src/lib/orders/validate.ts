@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { OrderBook } from '@overdeck/contracts';
-import { emptyBookTrackerFinding, trackerFindings, unresolvedIssueMessage } from './issue-sources.js';
+import { emptyBookTrackerFinding, foreignProjectFindings, trackerFindings, unresolvedIssueMessage } from './issue-sources.js';
 import type { OrderIssueSources } from './issue-sources.js';
 import { listBooks, orderIssueStoreStatus } from './resolver.js';
 import { liveOrderIssueLookup } from './resolver.js';
@@ -168,6 +168,11 @@ export function validateBookForStart(
     const trackerBlocks = trackerFindings([...unresolvedIds], sources);
     blocks.push(...trackerBlocks);
     coveredByTracker = new Set(trackerBlocks.flatMap((finding) => finding.issues ?? [finding.issue]));
+  }
+
+  // PAN-6923 D-5: foreign-project never blocks, and does not need the issue store.
+  if (sources) {
+    warns.push(...foreignProjectFindings(book.items.map((item) => item.issue.toUpperCase()), sources));
   }
 
   if (!storeUnavailable) {

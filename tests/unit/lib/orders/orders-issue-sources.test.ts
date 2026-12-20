@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   addedIssueWarnings,
   emptyBookTrackerFinding,
+  foreignProjectFindings,
   trackerFindings,
   unresolvedIssueMessage,
   type OrderIssueSources,
@@ -301,5 +302,69 @@ describe('addedIssueWarnings', () => {
     const f = finding({ issue: 'gotu-1', issues: ['gotu-1'] });
 
     expect(addedIssueWarnings({ blocks: [f], warns: [] }, ['GOTU-1'])).toEqual([f]);
+  });
+});
+
+describe('foreignProjectFindings', () => {
+  const MYN: OrderProjectRef = { key: 'myn', name: 'MYN' };
+
+  function sourcesOwnedBy(ownerOf: (issueId: string) => OrderProjectRef | null): OrderIssueSources {
+    return {
+      bookProject: GOTU,
+      bookTracker: () => null,
+      ownerOf,
+      trackerOf: () => ({ status: 'connected', tracker: 'linear', project: GOTU }),
+      lookupFailure: () => null,
+    };
+  }
+
+  it('M-10: one foreign issue', () => {
+    const sources = sourcesOwnedBy((id) => (id === 'MYN-1' ? MYN : GOTU));
+
+    const findings = foreignProjectFindings(['MYN-1'], sources);
+
+    expect(findings).toEqual([{
+      code: 'foreign-project',
+      issue: 'MYN-1',
+      issues: ['MYN-1'],
+      message: 'MYN-1 belongs to project MYN, not Gotu. Its work runs in MYN.',
+    }]);
+  });
+
+  it('M-10: two foreign issues of the same owner use the plural text', () => {
+    const sources = sourcesOwnedBy((id) => (id.startsWith('MYN') ? MYN : GOTU));
+
+    const findings = foreignProjectFindings(['MYN-1', 'MYN-2'], sources);
+
+    expect(findings).toEqual([{
+      code: 'foreign-project',
+      issue: 'MYN-1',
+      issues: ['MYN-1', 'MYN-2'],
+      message: 'MYN-1 and MYN-2 belong to project MYN, not Gotu. Their work runs in MYN.',
+    }]);
+  });
+
+  it('gives no finding for the book project\'s own issue', () => {
+    const sources = sourcesOwnedBy(() => GOTU);
+
+    expect(foreignProjectFindings(['GOTU-1'], sources)).toEqual([]);
+  });
+
+  it('gives no finding for an issue without an owner', () => {
+    const sources = sourcesOwnedBy(() => null);
+
+    expect(foreignProjectFindings(['ZZZ-1'], sources)).toEqual([]);
+  });
+
+  it('gives no finding with no book project', () => {
+    const sources: OrderIssueSources = {
+      bookProject: null,
+      bookTracker: () => null,
+      ownerOf: () => MYN,
+      trackerOf: () => ({ status: 'connected', tracker: 'linear', project: MYN }),
+      lookupFailure: () => null,
+    };
+
+    expect(foreignProjectFindings(['MYN-1'], sources)).toEqual([]);
   });
 });

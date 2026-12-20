@@ -179,6 +179,28 @@ export function emptyBookTrackerFinding(bookId: string, sources: OrderIssueSourc
   }
 }
 
+/** M-10: one warning per owner other than the book's own project. Never blocks (D-5). */
+export function foreignProjectFindings(issueIds: readonly string[], sources: OrderIssueSources): OrderBookFinding[] {
+  const bookProject = sources.bookProject;
+  if (!bookProject) return [];
+  const groups = new Map<string, { owner: OrderProjectRef; ids: string[] }>();
+  for (const issueId of issueIds) {
+    const owner = sources.ownerOf(issueId);
+    if (!owner || owner.key === bookProject.key) continue;
+    const existing = groups.get(owner.key);
+    if (existing) existing.ids.push(issueId);
+    else groups.set(owner.key, { owner, ids: [issueId] });
+  }
+  return [...groups.values()].map(({ owner, ids }) => ({
+    code: 'foreign-project',
+    issue: ids[0]!,
+    issues: [...ids],
+    message: ids.length === 1
+      ? `${ids[0]} belongs to project ${owner.name}, not ${bookProject.name}. Its work runs in ${owner.name}.`
+      : `${formatIds(ids)} belong to project ${owner.name}, not ${bookProject.name}. Their work runs in ${owner.name}.`,
+  }));
+}
+
 /** Codes an add answer's `warnings` ever carries (PAN-6923 D-6). */
 const ADDED_WARNING_CODES = new Set<OrderBookFindingCode>([
   'issue-store-unavailable',
