@@ -46,6 +46,9 @@ export function createOrderIssueSources(
   deps: Partial<OrderIssueSourcesDeps> = {},
 ): OrderIssueSources {
   const d: OrderIssueSourcesDeps = { ...liveDeps, ...deps };
+  // PAN-6923: one `resolveProjectTracker` call per owner for the life of this
+  // object (NFR-1) — `bookTracker()` shares this memo with `trackerOf`.
+  const trackerByOwner = new Map<string, OrderIssueTracker>();
   const trackerByPrefix = new Map<string, OrderIssueTracker>();
 
   function configFor(owner: OrderProjectRef): ProjectConfig | null {
@@ -53,7 +56,7 @@ export function createOrderIssueSources(
   }
 
   /** `resolveProjectTracker`'s reasons, folded into the shape order books talk about. */
-  function trackerForOwner(owner: OrderProjectRef): OrderIssueTracker {
+  function resolveTrackerForOwner(owner: OrderProjectRef): OrderIssueTracker {
     const config = configFor(owner);
     if (!config) return { status: 'unregistered', prefix: null };
     const resolution = d.resolveProjectTracker(owner.key, config);
@@ -71,6 +74,14 @@ export function createOrderIssueSources(
     }
   }
 
+  function trackerForOwner(owner: OrderProjectRef): OrderIssueTracker {
+    const memoized = trackerByOwner.get(owner.key);
+    if (memoized) return memoized;
+    const result = resolveTrackerForOwner(owner);
+    trackerByOwner.set(owner.key, result);
+    return result;
+  }
+
   function ownerOf(issueId: string): OrderProjectRef | null {
     const prefix = extractPrefix(issueId);
     if (book && prefix && projectIssuePrefixes(book.key, book.config).includes(prefix)) {
@@ -83,15 +94,15 @@ export function createOrderIssueSources(
   function trackerOf(issueId: string): OrderIssueTracker {
     const prefix = extractPrefix(issueId);
     if (prefix === null) return { status: 'unregistered', prefix: null };
-    const memoized = trackerByPrefix.get(prefix);
-    if (memoized) return memoized;
 
     const owner = ownerOf(issueId);
-    const result = owner
-      ? trackerForOwner(owner)
-      : d.resolveGitHubIssue(issueId).isGitHub
-        ? { status: 'connected' as const, tracker: 'github' as const, project: null }
-        : { status: 'unregistered' as const, prefix };
+    if (owner) return trackerForOwner(owner);
+
+    const memoized = trackerByPrefix.get(prefix);
+    if (memoized) return memoized;
+    const result = d.resolveGitHubIssue(issueId).isGitHub
+      ? { status: 'connected' as const, tracker: 'github' as const, project: null }
+      : { status: 'unregistered' as const, prefix };
     trackerByPrefix.set(prefix, result);
     return result;
   }

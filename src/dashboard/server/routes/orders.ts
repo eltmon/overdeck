@@ -251,7 +251,7 @@ async function nextBookId(stateRoot: string, name: string, now: Date): Promise<s
   return `${base}-${suffix}`;
 }
 
-function buildOrdersReadSnapshot(deps: OrdersRouteDeps, projectKey?: string): OrdersReadSnapshot {
+function buildOrdersReadSnapshot(deps: OrdersRouteDeps, projectKey: string | undefined, sources: OrderIssueSources | undefined): OrdersReadSnapshot {
   const resolved = resolveOrdersStateRoot(deps, projectKey);
   const { stateRoot, project, projectConfig } = resolved;
   const books = listBooks(stateRoot);
@@ -270,13 +270,17 @@ function buildOrdersReadSnapshot(deps: OrdersRouteDeps, projectKey?: string): Or
     issueLookup,
     hasPrd: deps.hasPrd ?? createOrderPrdLookup(stateRoot),
     storeStarted: storeStartedFor(deps),
-    issueSources: issueSourcesFor(deps, bookRefFrom(resolved)),
+    issueSources: sources,
   };
 }
 
 /** Phase, queue position and finished for every book in the project, from the same rule dispatch uses. */
 function bookPhases(books: readonly OrderBook[], issueLookup?: OrderIssueLookup): Map<string, OrderBookPhaseView> {
   return deriveBookPhases(books, (candidate) => computeBookProgress(candidate, issueLookup));
+}
+
+function canLookUpWith(sources: OrderIssueSources | undefined): ((issueId: string) => boolean) | undefined {
+  return sources ? (id: string) => sources.trackerOf(id).status === 'connected' : undefined;
 }
 
 /**
@@ -287,12 +291,11 @@ function bookPhases(books: readonly OrderBook[], issueLookup?: OrderIssueLookup)
  */
 function backfillFor(
   deps: OrdersRouteDeps,
-  book: { key: string; config: ProjectConfig } | null,
+  sources: OrderIssueSources | undefined,
 ): (books: readonly OrderBook[]) => Promise<void> {
   if (deps.backfillIssues) return deps.backfillIssues;
   if (deps.issueLookup) return async () => {};
-  const sources = issueSourcesFor(deps, book);
-  const canLookUp = sources ? (id: string) => sources.trackerOf(id).status === 'connected' : undefined;
+  const canLookUp = canLookUpWith(sources);
   return (books) => lookUpOrderIssues(
     books.flatMap((candidate) => (candidate.status === 'complete' ? [] : candidate.items.map((item) => item.issue))),
     { canLookUp },
@@ -306,14 +309,12 @@ function backfillFor(
  */
 function lookUpAddedIssues(
   deps: OrdersRouteDeps,
-  book: { key: string; config: ProjectConfig } | null,
+  sources: OrderIssueSources | undefined,
   issueIds: readonly string[],
 ): Promise<void> {
   if (deps.lookUpIssues) return deps.lookUpIssues(issueIds);
   if (deps.issueLookup) return Promise.resolve();
-  const sources = issueSourcesFor(deps, book);
-  const canLookUp = sources ? (id: string) => sources.trackerOf(id).status === 'connected' : undefined;
-  return lookUpOrderIssues(issueIds, { canLookUp });
+  return lookUpOrderIssues(issueIds, { canLookUp: canLookUpWith(sources) });
 }
 
 /** Used only when the book is missing from the list it was derived from (a concurrent write raced the read). */
@@ -331,6 +332,7 @@ function enrichBook(
   snapshot?: OrdersReadSnapshot,
   projectKey?: string,
   phases?: Map<string, OrderBookPhaseView>,
+  sources?: OrderIssueSources,
 ) {
   const resolved = snapshot ?? resolveOrdersStateRoot(deps, projectKey);
   const stateRoot = resolved.stateRoot;
@@ -340,7 +342,9 @@ function enrichBook(
   const prerequisiteState = snapshot?.issueState ?? issueLookup?.(prerequisiteIds) ?? new Map();
   const phaseMap = phases ?? bookPhases(snapshot?.books ?? listBooks(stateRoot), issueLookup);
   const storeStarted = snapshot?.storeStarted ?? storeStartedFor(deps);
-  const issueSources = snapshot ? snapshot.issueSources : issueSourcesFor(deps, bookRefFrom(resolved));
+  // PAN-6923: reuse an already-built sources object (NFR-1) — only build one when neither a
+  // snapshot nor an explicit `sources` was handed in.
+  const issueSources = sources ?? snapshot?.issueSources ?? issueSourcesFor(deps, bookRefFrom(resolved));
   return {
     ...book,
     ...(resolved.project !== undefined ? { project: resolved.project } : {}),
@@ -371,8 +375,9 @@ async function enrichedBook(
   deps: OrdersRouteDeps,
   snapshot?: OrdersReadSnapshot,
   projectKey?: string,
+  sources?: OrderIssueSources,
 ): Promise<ReturnType<typeof enrichBook> & { projectName?: string | null }> {
-  const enriched = enrichBook(book, deps, snapshot, projectKey);
+  const enriched = enrichBook(book, deps, snapshot, projectKey, undefined, sources);
   return enriched.project === undefined ? enriched : { ...enriched, projectName: await projectNameForKey(enriched.project) };
 }
 
@@ -410,8 +415,10 @@ export async function getOrdersPayload(deps: OrdersRouteDeps = {}, projectKey?: 
   return routeResult(async () => {
     const resolved = resolveOrdersStateRoot(deps, projectKey);
     const { stateRoot } = resolved;
-    await backfillFor(deps, bookRefFrom(resolved))(listBooks(stateRoot));
-    const snapshot = buildOrdersReadSnapshot(deps, projectKey);
+    // PAN-6923 NFR-1: one sources object for both the backfill lookup and every book's validation.
+    const sources = issueSourcesFor(deps, bookRefFrom(resolved));
+    await backfillFor(deps, sources)(listBooks(stateRoot));
+    const snapshot = buildOrdersReadSnapshot(deps, projectKey, sources);
     const phases = bookPhases(snapshot.books, snapshot.issueLookup);
     if (snapshot.project === undefined) {
       return { books: snapshot.books.map((book) => enrichBook(book, deps, snapshot, undefined, phases)) };
@@ -451,8 +458,10 @@ export async function getOrderPayload(
     const primary = resolveOrdersStateRoot(deps, projectKey);
     const book = await getBookAsync(primary.stateRoot, bookId);
     if (book) {
-      await backfillFor(deps, bookRefFrom(primary))(listBooks(primary.stateRoot));
-      return enrichedBook(book, deps, undefined, projectKey);
+      // PAN-6923 NFR-1: one sources object for both the backfill lookup and this book's validation.
+      const sources = issueSourcesFor(deps, bookRefFrom(primary));
+      await backfillFor(deps, sources)(listBooks(primary.stateRoot));
+      return enrichedBook(book, deps, undefined, projectKey, sources);
     }
     if (deps.stateRoot || projectKey !== undefined) {
       throw new Error(`Order book not found: ${bookId}`);
@@ -544,8 +553,10 @@ export async function postOrderItemsPayload(
     const items = parseItems(book, input);
     const updated = await addItems(stateRoot, bookId, items, actor);
     const addedIds = items.map((item) => normalizeOrderIssueId(stateRoot, item.issue).toUpperCase());
-    await lookUpAddedIssues(deps, bookRefFrom(resolved), addedIds);
-    const enriched = await enrichedBook(updated, deps, undefined, projectKey);
+    // PAN-6923 NFR-1: one sources object for both the added-issue lookup and this book's validation.
+    const sources = issueSourcesFor(deps, bookRefFrom(resolved));
+    await lookUpAddedIssues(deps, sources, addedIds);
+    const enriched = await enrichedBook(updated, deps, undefined, projectKey, sources);
     return { warnings: addedIssueWarnings(enriched.validation, addedIds), ...enriched };
   });
 }

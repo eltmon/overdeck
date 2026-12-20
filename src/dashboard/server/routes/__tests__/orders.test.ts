@@ -822,6 +822,41 @@ describe('/api/orders routes', () => {
       };
     }
 
+    it('server-sources.ac5 (route level): the add route, the single-book route and the list route build issueSources exactly once per request', async () => {
+      const root = gitFixture();
+      const gotu = { name: 'Gotu', path: root } as ProjectConfig;
+      mockGetProjectSync.mockImplementation((key: string) => (key === 'gotu' ? gotu : null));
+      mockGetProjectPanPaths.mockReturnValue(panPaths(root));
+
+      // No issueLookup here on purpose: with it injected, backfillFor and
+      // lookUpAddedIssues already skip building sources of their own, which
+      // would hide the double build this test exists to catch.
+      const sources = fakeSources({});
+      const issueSources = vi.fn(() => sources);
+      const layer = makeOrdersRouteLayer({ issueSources });
+      const bookId = '2026-07-18-sources-once';
+      await requestOrdersRoute(layer, '/api/orders?project=gotu', mutation('POST', { id: bookId, name: 'Sources once' }));
+
+      issueSources.mockClear();
+      await requestOrdersRoute(layer, `/api/orders/${bookId}/items?project=gotu`, mutation('POST', {
+        items: [{ issue: 'GOTU-1', lane: 'A' }, { issue: 'GOTU-2', lane: 'A' }],
+      }));
+      expect(issueSources).toHaveBeenCalledTimes(1);
+
+      issueSources.mockClear();
+      await requestOrdersRoute(layer, `/api/orders/${bookId}?project=gotu`);
+      expect(issueSources).toHaveBeenCalledTimes(1);
+
+      // An empty book in the list: the list route builds one sources object
+      // for the whole request, not one per book it enriches.
+      await requestOrdersRoute(layer, '/api/orders?project=gotu', mutation('POST', { id: '2026-07-18-sources-once-empty-a', name: 'A' }));
+      await requestOrdersRoute(layer, '/api/orders?project=gotu', mutation('POST', { id: '2026-07-18-sources-once-empty-b', name: 'B' }));
+      await requestOrdersRoute(layer, '/api/orders?project=gotu', mutation('POST', { id: '2026-07-18-sources-once-empty-c', name: 'C' }));
+      issueSources.mockClear();
+      await requestOrdersRoute(layer, '/api/orders?project=gotu');
+      expect(issueSources).toHaveBeenCalledTimes(1);
+    });
+
     it('FR-3: the list route and the single-book route give one book the same validation', async () => {
       const root = gitFixture();
       const gotu = { name: 'Gotu', path: root } as ProjectConfig;
