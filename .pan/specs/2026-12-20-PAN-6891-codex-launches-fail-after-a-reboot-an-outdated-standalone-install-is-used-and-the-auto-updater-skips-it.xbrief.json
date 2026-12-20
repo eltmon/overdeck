@@ -4,17 +4,17 @@
     "created": "2026-12-20T02:06:12Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6891: Codex launches fail after a reboot: an outdated standalone install is used and the auto-updater skips it",
-    "updated": "2026-12-20T02:06:17.751Z"
+    "updated": "2026-12-20T02:06:59.674Z"
   },
   "plan": {
     "id": "pan-6891",
     "title": "Codex launches fail after a reboot: an outdated standalone install is used and the auto-updater skips it",
-    "status": "proposed",
+    "status": "running",
     "uid": "f9bb768b-e361-4df2-bb2b-96b9393a79f8",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-20T02:06:12Z",
-    "updated": "2026-12-20T02:06:17.751Z",
+    "updated": "2026-12-20T02:06:59.674Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6891",
@@ -1211,5 +1211,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
