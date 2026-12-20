@@ -29,6 +29,18 @@ function countingChildProcess(actual: typeof import('node:child_process')) {
 vi.mock('node:child_process', async (importOriginal) => countingChildProcess(await importOriginal<typeof import('node:child_process')>()));
 vi.mock('child_process', async (importOriginal) => countingChildProcess(await importOriginal<typeof import('node:child_process')>()));
 
+const toplevelDelay = vi.hoisted(() => ({ turns: 0 }));
+vi.mock('../../../../src/lib/git/folder-git.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../src/lib/git/folder-git.js')>();
+  return {
+    ...actual,
+    findFolderToplevel: async (dir: string) => {
+      for (let turn = 0; turn < toplevelDelay.turns; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+      return actual.findFolderToplevel(dir);
+    },
+  };
+});
+
 import { formatRewindSnapshotId, parseRewindSnapshotId } from '../../../../src/lib/conversations/rewind-snapshots.js';
 import {
   captureTurnSnapshot,
@@ -46,6 +58,7 @@ import {
   TURN_SNAPSHOT_KEEP,
   turnSnapshotGeneration,
 } from '../../../../src/lib/conversations/turn-snapshots.js';
+import { eventually } from '../../../helpers/eventually.js';
 
 const fixtureEnv: NodeJS.ProcessEnv = (() => {
   const env: NodeJS.ProcessEnv = {
@@ -93,6 +106,7 @@ const conv = (cwd: string) => ({ tmuxSession: SESSION, cwd });
 beforeEach(() => {
   resetTurnSnapshotState();
   spawned.git = 0;
+  toplevelDelay.turns = 0;
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
 
@@ -188,16 +202,14 @@ describe('captureTurnSnapshot (PAN-6022 FR-1, FR-3)', () => {
 
   it('resolves null once the budget runs out on a capture that never settles', async () => {
     const repo = tempRepo();
+    toplevelDelay.turns = 10_000;
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     const startedAt = Date.now();
     let settledAt: number | null = null;
     const pending = captureTurnSnapshot(conv(repo), 'begin', { budgetMs: 3_000 }, { captureCheckpoint: () => Effect.never })
       .then((value) => { settledAt = Date.now(); return value; });
-    // The git top level is found with real fs I/O before the budget timer starts, so yield to real I/O between steps.
-    for (let step = 0; step < 2_000 && settledAt === null; step += 1) {
-      await vi.advanceTimersByTimeAsync(100);
-      await new Promise((resolve) => setImmediate(resolve));
-    }
+    // The git top level is found with real fs I/O before the budget timer starts, so drive the clock until the capture settles.
+    await eventually(() => expect(settledAt).not.toBeNull(), { intervalMs: 3_000 });
     await expect(pending).resolves.toBeNull();
     expect(settledAt! - startedAt).toBeGreaterThanOrEqual(3_000);
     expect(turnSnapshotGeneration(SESSION)).toBe(0);

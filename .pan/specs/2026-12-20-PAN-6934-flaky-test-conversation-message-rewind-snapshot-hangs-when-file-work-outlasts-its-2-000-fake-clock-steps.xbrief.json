@@ -1,0 +1,307 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-20T19:23:15Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6934: Flaky test: conversation-message-rewind-snapshot hangs when file work outlasts its 2,000 fake-clock steps",
+    "updated": "2026-12-20T19:29:40.763Z"
+  },
+  "plan": {
+    "id": "pan-6934",
+    "title": "Flaky test: conversation-message-rewind-snapshot hangs when file work outlasts its 2,000 fake-clock steps",
+    "status": "proposed",
+    "uid": "6d0b9dff-5f93-44c0-85e5-13923d231557",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-20T19:23:15Z",
+    "updated": "2026-12-20T19:29:40.763Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6934",
+        "label": "PAN-6934",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "flaky-test",
+      "testing",
+      "ci"
+    ],
+    "narratives": {
+      "Problem": "Four tests advance a fake clock for at most 2,000 steps while real git and file work runs before the budget timer starts. 2,000 steps last about 9 to 86 ms, so CPU contention lets the loop end first. Nothing then fires the timer and the test hangs until its 5 s timeout. It failed CI run 50664108162 and was hidden by the retry in three more recent runs.",
+      "Proposal": "Replace each loop with eventually(), which advances the fake clock by one budget per attempt until the work settles. Put a 10,000-turn delay before the budget timer in each test so that a bounded loop fails every time. Document the pattern in docs/TESTING.md.",
+      "NonGoals": "- No production file changes.\n- No timeout is raised; no test is skipped, retried, quarantined or removed.\n- eventually() does not change.\n- The test 'creates exactly one rw-* ref before the message is delivered' does not change.\n- No change to scripts/test-wall-clock-baseline.txt.\n- No changelog entry."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Drive the fake clock with eventually() until the work settles, not by waiting for vi.getTimerCount().",
+        "rationale": "The timer-count form the issue suggests as an example was prototyped and failed once with two timers on the clock, right after an earlier test timed out. The settled form passed 604 of 604 runs under contention."
+      },
+      {
+        "summary": "Also fix rewind-snapshots.test.ts and turn-snapshots.test.ts, which the issue does not name.",
+        "rationale": "They hold the identical loop and hung in 24 and 28 of 201 runs under contention, though never in about 110 CI runs."
+      },
+      {
+        "summary": "Commit the deliberate delay as 10,000 setImmediate turns inside the existing tests.",
+        "rationale": "It makes a return to a bounded loop fail every time. A real sleep would trip the wall-clock ratchet, and fewer turns let the old loop pass sometimes."
+      },
+      {
+        "summary": "No shared helper beyond the existing eventually().",
+        "rationale": "It already provides the deadline-free wait and stops when its test ends."
+      },
+      {
+        "summary": "No changelog entry.",
+        "rationale": "Only tests and a developer doc change."
+      }
+    ],
+    "items": [
+      {
+        "id": "message-hang-tests",
+        "title": "Drive the two message hang tests until the send settles",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T19:23:15Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6934",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/__tests__/conversation-message-rewind-snapshot.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-message-rewind-snapshot.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "conversation-message-rewind-snapshot.test.ts: 4 tests pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Add captureMode.turnsBeforeBudget to the findPrimaryCheckout mock, reset it in beforeEach, add sendWithHungCapture() built on eventually() with intervalMs 5_000, and use it in the tests at lines 130 and 163 in place of the 2,000-step loops. Do not wait on vi.getTimerCount() (D-2)."
+        },
+        "items": [
+          {
+            "id": "message-hang-tests.ac1",
+            "title": "Given 10,000 setImmediate turns awaited in findPrimaryCheckout before the budget timer, when the capture never resolves, then both hang tests pass: status 200, one delivery, no snapshot ref",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "message-hang-tests.ac2",
+            "title": "Given the old 2,000-step loop put back with the same delay, then both hang tests time out at 5000 ms, and the item's commit message records that control run",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "message-hang-tests.ac3",
+            "title": "The file contains no step-limited clock loop, and both test titles and their three assertions are unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "message-hang-tests.ac4",
+            "title": "The diff contains no timeout, skip, retry or quarantine change and no production file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "rewind-budget-test",
+        "title": "Drive the rewind budget test until the capture settles",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T19:23:15Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6934",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/unit/lib/conversations/rewind-snapshots.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/conversations/rewind-snapshots.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "rewind-snapshots.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In 'returns null once the 5 s budget runs out on a capture that never resolves', await 10,000 setImmediate turns in the injected isSnapshotTarget and replace the 2,000-step loop with eventually() on settledAt, intervalMs REWIND_CAPTURE_BUDGET_MS."
+        },
+        "items": [
+          {
+            "id": "rewind-budget-test.ac1",
+            "title": "Given 10,000 setImmediate turns awaited in isSnapshotTarget, when the capture never resolves, then captureRewindSnapshot resolves to null and the test passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rewind-budget-test.ac2",
+            "title": "Given the old 2,000-step loop put back with the same delay, then the test times out at 5000 ms, and the item's commit message records that control run",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "turn-budget-test",
+        "title": "Drive the turn budget test until the capture settles",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T19:23:15Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6934",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/unit/lib/conversations/turn-snapshots.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/conversations/turn-snapshots.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "turn-snapshots.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Mock src/lib/git/folder-git.js with the actual module plus a findFolderToplevel that awaits toplevelDelay.turns setImmediate turns. Reset the delay to 0 in beforeEach, set 10_000 in 'resolves null once the budget runs out on a capture that never settles', and replace its 2,000-step loop with eventually() on settledAt, intervalMs 3_000."
+        },
+        "items": [
+          {
+            "id": "turn-budget-test.ac1",
+            "title": "Given 10,000 setImmediate turns awaited in findFolderToplevel, when the capture never settles, then captureTurnSnapshot resolves to null, the generation stays 0 and the test passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "turn-budget-test.ac2",
+            "title": "Given the old 2,000-step loop put back with the same delay, then the test times out at 5000 ms, and the item's commit message records that control run",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "turn-budget-test.ac3",
+            "title": "When any other test in the file runs, then toplevelDelay.turns is 0 and the mock returns the actual findFolderToplevel result",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "testing-guide",
+        "title": "Document waiting for real I/O that comes before a faked timer",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T19:23:15Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6934",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/TESTING.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Insert the given paragraph in docs/TESTING.md, section 'Fake timers over real I/O', before its closing 'Examples:' line."
+        },
+        "items": [
+          {
+            "id": "testing-guide.ac1",
+            "title": "The section 'Fake timers over real I/O' shows the eventually(() => expect(settled).toBe(true), { intervalMs: budgetMs }) form and names conversation-message-rewind-snapshot.test.ts as the example",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "testing-guide.ac2",
+            "title": "The section rejects step-limited clock loops and warns against waiting for an exact vi.getTimerCount() when an earlier test can time out, and gives the reason for each",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-20-PAN-6934-flaky-test-conversation-message-rewind-snapshot-hangs-when-file-work-outlasts-its-2-000-fake-clock-steps.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}

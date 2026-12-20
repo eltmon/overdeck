@@ -1,0 +1,81 @@
+{
+  "version": "1",
+  "issueId": "PAN-6934",
+  "created": "2026-12-20T19:30:53.904Z",
+  "updated": "2026-12-20T19:37:24.610Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "message-hang-tests": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6934",
+      "claimedAt": "2026-12-20T19:30:53.904Z",
+      "doneAt": "2026-12-20T19:34:27.453Z"
+    },
+    "message-hang-tests.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T19:34:27.453Z"
+    },
+    "message-hang-tests.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T19:34:27.453Z"
+    },
+    "message-hang-tests.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T19:34:27.453Z"
+    },
+    "message-hang-tests.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T19:34:27.453Z"
+    },
+    "rewind-budget-test": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6934",
+      "claimedAt": "2026-12-20T19:34:32.694Z",
+      "doneAt": "2026-12-20T19:35:39.639Z"
+    },
+    "rewind-budget-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T19:35:39.639Z"
+    },
+    "rewind-budget-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T19:35:39.639Z"
+    },
+    "turn-budget-test": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6934",
+      "claimedAt": "2026-12-20T19:35:43.513Z",
+      "doneAt": "2026-12-20T19:37:01.258Z"
+    },
+    "turn-budget-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T19:37:01.258Z"
+    },
+    "turn-budget-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T19:37:01.258Z"
+    },
+    "turn-budget-test.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T19:37:01.258Z"
+    },
+    "testing-guide": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6934",
+      "claimedAt": "2026-12-20T19:37:04.495Z",
+      "doneAt": "2026-12-20T19:37:24.610Z"
+    },
+    "testing-guide.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T19:37:24.610Z"
+    },
+    "testing-guide.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T19:37:24.610Z"
+    }
+  }
+}

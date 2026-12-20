@@ -14,12 +14,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { EnsureMainResult } from '../../agents/input-target.js';
 
-const captureMode = vi.hoisted(() => ({ hang: false, primary: false }));
+import { eventually } from '../../../../tests/helpers/eventually.js';
+
+const captureMode = vi.hoisted(() => ({ hang: false, primary: false, turnsBeforeBudget: 0 }));
 vi.mock('../../projects/primary-checkout.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../projects/primary-checkout.js')>();
   return {
     ...actual,
-    findPrimaryCheckout: async (path: string) => (captureMode.primary ? { projectKey: 'proj', repoName: null, root: path } : null),
+    findPrimaryCheckout: async (path: string) => {
+      for (let turn = 0; turn < captureMode.turnsBeforeBudget; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+      return captureMode.primary ? { projectKey: 'proj', repoName: null, root: path } : null;
+    },
   };
 });
 vi.mock('../../conversations/turn-snapshots.js', async (importOriginal) => {
@@ -67,6 +72,7 @@ beforeEach(async () => {
   git(repo, 'commit', '-q', '-m', 'init');
   captureMode.hang = false;
   captureMode.primary = false;
+  captureMode.turnsBeforeBudget = 0;
   const { resetTurnSnapshotState, noteTurnBegin } = await import('../../conversations/turn-snapshots.js');
   resetTurnSnapshotState();
   vi.mocked(noteTurnBegin).mockClear();
@@ -109,6 +115,20 @@ async function send(deliver: () => Promise<{ ok: true; path: 'herdr' }>) {
   })) as unknown as { status: number; body: Record<string, unknown> };
 }
 
+/**
+ * Sends while the capture hangs. The fake clock moves one budget per attempt until the send
+ * settles, however long the real work before the budget timer takes (PAN-6934).
+ */
+async function sendWithHungCapture(deliver: () => Promise<{ ok: true; path: 'herdr' }>) {
+  captureMode.hang = true;
+  captureMode.turnsBeforeBudget = 10_000;
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  let settled = false;
+  const pending = send(deliver).finally(() => { settled = true; });
+  await eventually(() => expect(settled).toBe(true), { intervalMs: 5_000 });
+  return pending;
+}
+
 describe('dashboard send captures a rewind snapshot (PAN-5852 FR-6)', () => {
   it('creates exactly one rw-* ref before the message is delivered', async () => {
     let refsAtDelivery: string[] = [];
@@ -128,17 +148,8 @@ describe('dashboard send captures a rewind snapshot (PAN-5852 FR-6)', () => {
   });
 
   it('still delivers after 5 s when the capture never resolves', async () => {
-    captureMode.hang = true;
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const deliver = vi.fn(async () => ({ ok: true as const, path: 'herdr' as const }));
-    let done = false;
-    const pending = send(deliver).then((response) => { done = true; return response; });
-    // Real git and fs work happens before the budget timer starts, so yield to real I/O between steps.
-    for (let step = 0; step < 2_000 && !done; step += 1) {
-      await vi.advanceTimersByTimeAsync(100);
-      await new Promise((resolve) => setImmediate(resolve));
-    }
-    const response = await pending;
+    const response = await sendWithHungCapture(deliver);
     expect(response.status).toBe(200);
     expect(deliver).toHaveBeenCalledTimes(1);
     expect(snapshotRefs()).toEqual([]);
@@ -162,17 +173,8 @@ describe('dashboard send in a primary checkout captures a turn begin snapshot (P
 
   it('still delivers exactly once after 5 s when the begin capture never resolves', async () => {
     captureMode.primary = true;
-    captureMode.hang = true;
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const deliver = vi.fn(async () => ({ ok: true as const, path: 'herdr' as const }));
-    let done = false;
-    const pending = send(deliver).then((response) => { done = true; return response; });
-    // Real fs work happens before the budget timer starts, so yield to real I/O between steps.
-    for (let step = 0; step < 2_000 && !done; step += 1) {
-      await vi.advanceTimersByTimeAsync(100);
-      await new Promise((resolve) => setImmediate(resolve));
-    }
-    const response = await pending;
+    const response = await sendWithHungCapture(deliver);
     expect(response.status).toBe(200);
     expect(deliver).toHaveBeenCalledTimes(1);
     expect(snapshotRefs()).toEqual([]);
