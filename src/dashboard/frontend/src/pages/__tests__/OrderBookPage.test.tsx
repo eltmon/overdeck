@@ -3,7 +3,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OrderBookStatus } from '@overdeck/contracts';
 
-import type { OrderBookView } from '../../components/orders/types';
+import type { OrderBookFindingView, OrderBookView } from '../../components/orders/types';
+import { SETTINGS_SECTION_INTENT_KEY } from '../../lib/settingsSection';
 import { OrderBookPage } from '../OrderBookPage';
 
 vi.mock('../../lib/wsTransport', () => ({
@@ -25,6 +26,7 @@ interface FixtureBook {
   status: OrderBookStatus;
   issues?: string[];
   finished?: boolean;
+  validation?: { blocks: OrderBookFindingView[]; warns: OrderBookFindingView[] };
 }
 
 /** The server's phase rule (PAN-5599): the running book, else the first ready book that isn't finished, is active. */
@@ -53,7 +55,7 @@ function withPhases(books: FixtureBook[]): OrderBookView[] {
         drained: book.finished ?? false,
         items: issues.map((issue) => ({ issue, closed: book.finished ?? false, parked: false, terminal: book.finished ?? false })),
       },
-      validation: { blocks: [], warns: [] },
+      validation: book.validation ?? { blocks: [], warns: [] },
     };
   });
 }
@@ -321,5 +323,69 @@ describe('OrderBookPage', () => {
 
     await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
     expect(listReads()).toBe(2);
+  });
+
+  describe('PAN-6923: the problems box links to Tracker Keys', () => {
+    it('renders Open Tracker Keys for a tracker-not-connected finding and opens Settings on click (ac1/ac2)', async () => {
+      const books: FixtureBook[] = [{
+        id: 'active',
+        name: 'Active book',
+        status: 'ready',
+        validation: {
+          blocks: [{
+            code: 'tracker-not-connected',
+            issue: 'GOTU-1',
+            issues: ['GOTU-1'],
+            settingsSection: 'tracker-keys',
+            message: 'No connected tracker knows GOTU-1.',
+          }],
+          warns: [],
+        },
+      }];
+      fakeServer(books);
+      render(<OrderBookPage />);
+
+      const link = await screen.findByRole('link', { name: 'Open Tracker Keys' });
+      expect(link).toHaveAttribute('href', '/settings#tracker-keys');
+
+      fireEvent.click(link);
+      await waitFor(() => expect(window.location.pathname).toBe('/settings'));
+      expect(sessionStorage.getItem(SETTINGS_SECTION_INTENT_KEY)).toBe('tracker-keys');
+    });
+
+    it('shows "1 warning for this book" for a draft book with only a warning (ac3)', async () => {
+      const books: FixtureBook[] = [{
+        id: 'draft',
+        name: 'Draft book',
+        status: 'draft',
+        validation: {
+          blocks: [],
+          warns: [{ code: 'foreign-project', issue: 'MYN-1', message: 'MYN-1 belongs to project MYN, not Overdeck. Its work runs in MYN.' }],
+        },
+      }];
+      fakeServer(books);
+      window.history.replaceState(null, '', '/orders?book=draft');
+      render(<OrderBookPage />);
+
+      await waitFor(() => expect(screen.getByText('1 warning for this book')).toBeInTheDocument());
+      expect(screen.queryByText(/to fix before you can queue/)).toBeNull();
+    });
+
+    it('counts only blocks in the draft heading when a warning is also present (ac4)', async () => {
+      const books: FixtureBook[] = [{
+        id: 'draft',
+        name: 'Draft book',
+        status: 'draft',
+        validation: {
+          blocks: [{ code: 'issue-not-open', issue: 'PAN-1', message: 'PAN-1 could not be resolved as an open issue' }],
+          warns: [{ code: 'foreign-project', issue: 'MYN-1', message: 'MYN-1 belongs to project MYN, not Overdeck. Its work runs in MYN.' }],
+        },
+      }];
+      fakeServer(books);
+      window.history.replaceState(null, '', '/orders?book=draft');
+      render(<OrderBookPage />);
+
+      await waitFor(() => expect(screen.getByText('1 thing to fix before you can queue this book')).toBeInTheDocument());
+    });
   });
 });

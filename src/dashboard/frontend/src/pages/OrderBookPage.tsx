@@ -22,6 +22,7 @@ import { MoreSettings } from '../components/orders/MoreSettings';
 import { bookPath, errorMessage, orderBookRequest } from '../components/orders/orderBookApi';
 import type { OrderBookFindingView, OrderBookView } from '../components/orders/types';
 import { FLYWHEEL_STATUS_QUERY_KEY, useFlywheelRunning } from '../lib/flywheelApi';
+import { openSettingsSection } from '../lib/settingsSection';
 import { useDashboardStore } from '../lib/store';
 
 interface OrdersPayload {
@@ -290,6 +291,7 @@ function BookNotices({ book, onResume, onRemove }: {
   const blocks = book.validation?.blocks ?? [];
   const warns = book.validation?.warns ?? [];
   const problemCount = blocks.length + warns.length;
+  const hasBlocks = blocks.length > 0;
   const paused = book.settings.posture === 'drain';
   const pausedOn = formatShortDate(book.settings.postureSetAt);
 
@@ -297,7 +299,24 @@ function BookNotices({ book, onResume, onRemove }: {
     <li key={`${finding.code}-${finding.issue}-${finding.message}`} className="flex items-start gap-2">
       {warning && <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" aria-label="Warning" />}
       <span className="shrink-0 font-mono text-foreground">{finding.issue}</span>
-      <span className="min-w-0 flex-1 text-body-foreground">{finding.message}</span>
+      <span className="min-w-0 flex-1 text-body-foreground">
+        {finding.message}
+        {finding.settingsSection && (
+          <>
+            {' '}
+            <a
+              href={`/settings#${finding.settingsSection}`}
+              className="text-foreground underline"
+              onClick={(event) => {
+                event.preventDefault();
+                openSettingsSection(finding.settingsSection!);
+              }}
+            >
+              Open Tracker Keys
+            </a>
+          </>
+        )}
+      </span>
       {!warning && REMOVABLE_FINDINGS.has(finding.code) && (
         <button type="button" onClick={() => onRemove(finding.issue)} className="shrink-0 rounded-md border border-border bg-card px-1.5 py-0.5 text-[11px] text-foreground hover:bg-accent">
           Remove
@@ -320,11 +339,18 @@ function BookNotices({ book, onResume, onRemove }: {
         </div>
       )}
       {problemCount > 0 && (
-        <div data-notice="problems" className="rounded-lg border border-destructive/[0.32] bg-destructive/[0.08] p-3 text-xs">
-          <h3 className="mb-2 font-medium text-destructive">
-            {book.phase === 'draft'
-              ? `${plural(problemCount, 'thing', 'things')} to fix before you can queue this book`
-              : `${plural(problemCount, 'problem', 'problems')} in this book`}
+        <div
+          data-notice="problems"
+          className={hasBlocks
+            ? 'rounded-lg border border-destructive/[0.32] bg-destructive/[0.08] p-3 text-xs'
+            : 'rounded-lg border border-warning/[0.32] bg-warning/[0.08] p-3 text-xs'}
+        >
+          <h3 className={`mb-2 font-medium ${hasBlocks ? 'text-destructive' : 'text-warning'}`}>
+            {!hasBlocks
+              ? `${plural(warns.length, 'warning', 'warnings')} for this book`
+              : book.phase === 'draft'
+                ? `${plural(blocks.length, 'thing', 'things')} to fix before you can queue this book`
+                : `${plural(problemCount, 'problem', 'problems')} in this book`}
           </h3>
           <ul className="grid gap-1.5">
             {blocks.map((finding) => findingLine(finding, false))}

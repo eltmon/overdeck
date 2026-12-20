@@ -21,6 +21,10 @@ export interface OrderBookFindingView {
   code: string;
   issue: string;
   message: string;
+  /** Every issue the finding is about, when it is about more than `issue` (PAN-6923). */
+  issues?: string[];
+  /** The Settings section that fixes it (PAN-6923). */
+  settingsSection?: string;
 }
 
 /** What the orders page shows for a book (PAN-5597). Derived by the server on every read, never stored. */
