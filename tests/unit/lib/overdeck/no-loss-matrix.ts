@@ -70,6 +70,8 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'GET /api/github/app',                           kind: 'http', disposition: 'READ',       door: 'github-app view (PAN-6896): App files on disk, the pending setup slot and the last check; never a key or a secret' },
   { surface: 'POST /api/github/app/connect',                  kind: 'http', disposition: 'WRITE',      door: 'github-app-connect.begin (PAN-6896): relay channel and the pending setup slot' },
   { surface: 'POST /api/github/app/check',                    kind: 'http', disposition: 'READ',       door: 'runGitHubAppCheck (PAN-6896): GET /app and /app/installations against the one list, kept in memory' },
+  { surface: 'GET /oauth/github-app/start',                   kind: 'http', disposition: 'READ',       door: 'github-app-connect.startPage (PAN-6896): the form that posts the manifest to GitHub' },
+  { surface: 'GET /oauth/github-app/callback',                kind: 'http', disposition: 'WRITE',      door: 'github-app-connect.complete (PAN-6896): code exchange + commitNewApp + installation watch' },
   { surface: 'GET /api/disk-alert',                           kind: 'http', disposition: 'READ',       door: 'getDiskAlertSnapshot (PAN-5093): disk alert level, free bytes and space holders' },
   { surface: 'GET /api/harness-auto-update',                  kind: 'http', disposition: 'READ',       door: 'getHarnessAutoUpdateSnapshot (PAN-5108): background harness CLI updater state and failures' },
   { surface: 'GET /api/backend-restart-recovery',              kind: 'http', disposition: 'READ',       door: 'getBackendRestartRecoverySnapshot (PAN-5091): conversations a terminal-backend restart left stopped, and the Resume all run' },
