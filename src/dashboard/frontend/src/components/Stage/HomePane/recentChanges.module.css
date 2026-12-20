@@ -1,0 +1,22 @@
+/* PAN-6898 — the Recent changes row. The breakpoint reads Home's `project-home`
+   container (home.module.css): a narrow pane drops the author. */
+.row {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr) 150px 44px;
+  align-items: center;
+  gap: 14px;
+}
+
+.author {
+  display: flex;
+}
+
+@container project-home (max-width: 800px) {
+  .row {
+    grid-template-columns: 62px minmax(0, 1fr) 44px;
+  }
+
+  .author {
+    display: none;
+  }
+}
