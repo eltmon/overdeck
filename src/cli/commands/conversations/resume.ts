@@ -5,7 +5,8 @@
  * `POST /api/conversations/:name/resume` route (scope `operate`), the same
  * door as the dashboard's Resume button. A conversation whose harness still
  * runs is reattached, not started twice. `@<machine>/<name>` resumes one on a
- * linked machine.
+ * linked machine. `--no-message` leaves out the resume message, so the
+ * conversation starts idle instead of taking a turn (PAN-6884).
  *
  * Exit codes: 0 resumed or already running; 1 refused or failed; 2 not found.
  */
@@ -29,14 +30,14 @@ const defaultDeps: ResumeCliDeps = {
 /** Resume one conversation; resolves with the exit code. */
 export async function resumeConversation(
   name: string,
-  opts: { json?: boolean },
+  opts: { json?: boolean; message?: boolean },
   overrides: Partial<ResumeCliDeps> = {},
 ): Promise<number> {
   const deps = { ...defaultDeps, ...overrides };
   let response: Response;
   try {
     // `@<machine>/<name>` encodes to one segment; the linked-conversation proxy splits it.
-    response = await deps.call(`/api/conversations/${encodeURIComponent(name)}/resume`, { method: 'POST', body: {} });
+    response = await deps.call(`/api/conversations/${encodeURIComponent(name)}/resume`, { method: 'POST', body: opts.message === false ? { sendResumeContract: false } : {} });
   } catch (error) {
     if (!isDashboardUnreachable(error)) throw error;
     deps.error(`Error: the dashboard is not running (${(error as Error).message}). Start it with pan up.`);
@@ -57,7 +58,7 @@ export async function resumeConversation(
   return 0;
 }
 
-export async function resumeAction(name: string, opts: { json?: boolean }): Promise<void> {
+export async function resumeAction(name: string, opts: { json?: boolean; message?: boolean }): Promise<void> {
   const code = await resumeConversation(name, opts);
   if (code !== 0) await exitCli(code);
 }

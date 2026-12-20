@@ -9,7 +9,9 @@
  *   when there is nothing to resume. An optional JSON body
  *   `{ "conversations"?: string[], "agents"?: string[] }` resumes only the
  *   offered items it names (PAN-5803); a malformed body is 400
- *   `invalid-selection`.
+ *   `invalid-selection`. `"idle"?: string[]` names idle conversations a
+ *   shutdown stopped: they resume without the resume message, and never
+ *   without being named (PAN-6884).
  * - `POST /api/backend-restart-recovery/stop` (`operate`, PAN-5803): stop a
  *   running Resume all before its next resume and keep the offer; 200, or 409
  *   `not-running`.
@@ -51,12 +53,14 @@ export function parseResumeSelection(text: string): ResumeSelection | undefined 
     return null;
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
-  const { conversations, agents } = parsed as Record<string, unknown>;
+  const { conversations, agents, idle } = parsed as Record<string, unknown>;
   if (conversations !== undefined && !isStringArray(conversations)) return null;
   if (agents !== undefined && !isStringArray(agents)) return null;
+  if (idle !== undefined && !isStringArray(idle)) return null;
   return {
     ...(conversations !== undefined ? { conversations } : {}),
     ...(agents !== undefined ? { agents } : {}),
+    ...(idle !== undefined ? { idle } : {}),
   };
 }
 
@@ -70,7 +74,7 @@ const resumeAllRoute = HttpRouter.add(
     const selection = parseResumeSelection(yield* request.text.pipe(Effect.orElseSucceed(() => '')));
     if (selection === null) {
       return jsonResponse(
-        { error: 'Selection must be { conversations?: string[], agents?: string[] }', code: 'invalid-selection' },
+        { error: 'Selection must be { conversations?: string[], agents?: string[], idle?: string[] }', code: 'invalid-selection' },
         { status: 400 },
       );
     }

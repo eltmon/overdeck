@@ -4,14 +4,13 @@
  * Cancel (in the dashboard that runs the drain) and dashboard boot (after a
  * reboot, a `pan up`, or a crash mid-drain) both call `endShutdown(record)`: it
  * deletes the record, which reopens every admission door, then seeds the
- * PAN-5091 resume offer with every agent the drain stopped, the
- * conversations that were mid-turn when the drain started, and the Flywheel
- * conversation idle or not (D-9, PAN-5671; `isOfferedAfterShutdown`). Other
- * idle conversations are not offered; they resume when the operator opens them.
+ * PAN-5091 resume offer with every session the drain stopped. The recovery
+ * service sorts them (`restart-recovery/shutdown-stopped.ts`): interrupted
+ * work, open idle conversations as their own group, and settled conversations,
+ * which are only counted (PAN-6884).
  */
 import {
   deleteShutdownRecord,
-  isOfferedAfterShutdown,
   type ShutdownRecord,
   type ShutdownStoppedSession,
 } from '../../../../lib/shutdown/drain-record.js';
@@ -32,19 +31,15 @@ const defaultEndDeps: EndShutdownDeps = {
   seedShutdownOffer: seedShutdownOfferLazily,
 };
 
-/** The sessions the resume offer lists for this record (D-9). */
-export function resumeOfferSessions(record: ShutdownRecord): ShutdownStoppedSession[] {
-  return (record.stopped ?? []).filter(isOfferedAfterShutdown);
-}
-
+/** Answers how many sessions the drain stopped. */
 export async function endShutdown(record: ShutdownRecord, overrides: Partial<EndShutdownDeps> = {}): Promise<number> {
   const deps = { ...defaultEndDeps, ...overrides };
   await deps.deleteRecord();
-  const offered = resumeOfferSessions(record);
+  const stopped = record.stopped ?? [];
   try {
-    await deps.seedShutdownOffer(offered);
+    await deps.seedShutdownOffer(stopped);
   } catch (err) {
     console.warn('[shutdown] could not seed the resume offer:', err instanceof Error ? err.message : err);
   }
-  return offered.length;
+  return stopped.length;
 }
