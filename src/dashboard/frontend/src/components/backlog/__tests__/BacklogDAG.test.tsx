@@ -96,6 +96,23 @@ describe('BacklogDAG epic rendering', () => {
     expect(edge.getAttribute('data-stroke-width')).toBe('1.2');
     expect(edge.getAttribute('data-stroke-dasharray')).toBe('2 5');
   });
+
+  it('renders an unblocks edge solid and a contains edge dashed "2 5" (frontend-edge-cleanup.ac3)', () => {
+    const data: SequenceResponse = {
+      nodes: [node('PAN-1', { rank: 1 }), node('PAN-2', { rank: 2, isEpic: true }), node('PAN-3', { rank: 3 })],
+      edges: [
+        { from: 'PAN-1', to: 'PAN-2', type: 'unblocks' },
+        { from: 'PAN-2', to: 'PAN-3', type: 'contains' },
+      ],
+    };
+
+    render(<BacklogDAG data={data} />);
+
+    const unblocksEdge = screen.getByTestId('edge-e-0-PAN-1-PAN-2');
+    expect(unblocksEdge.getAttribute('data-stroke-dasharray')).toBe('');
+    const containsEdge = screen.getByTestId('edge-e-1-PAN-2-PAN-3');
+    expect(containsEdge.getAttribute('data-stroke-dasharray')).toBe('2 5');
+  });
 });
 
 function withQueryClient(children: ReactNode) {
