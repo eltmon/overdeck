@@ -19,7 +19,11 @@
  *
  * Jira (PAN-6924) is a person's sign-in, not a workspace install: it has no members and no allowlist
  * here, and only its target machine may remove it. The list also says whether overdeck.ai offers the
- * Jira sign-in yet (`jiraSignIn`).
+ * Jira sign-in yet (`jiraSignIn`) and which grant each site uses here (`jiraBindings`).
+ * `POST …/jira/activate` makes a verified grant the one a site uses, as a compare-and-set on the grant
+ * the caller saw; the site and cloudId come from the directory's view, never from the caller. Removing
+ * a grant leaves a disconnected marker on the site that used it, written only once the directory has
+ * let it go, so an old API token never takes over by itself.
  *
  * Errors map through one table (D-5, PRD 6.3). Log lines carry the route and an error code only:
  * never a token, an install URL or a member name.
@@ -29,14 +33,18 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstab
 import { DELEGATION_PROVIDERS, type DirectoryMachineView, type IntegrationInstallView, type IntegrationProvider, type IntegrationUser } from '@overdeck/contracts';
 
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
+import { readAccount } from '../../../lib/account/store.js';
 import { ensureEnvironmentIdentity } from '../../../lib/environment-identity.js';
+import { canonicalJiraSite, JiraBindingConflictError, jiraBindingsSnapshot, markDisconnected, selectBinding } from '../../../lib/tracker/jira-bindings.js';
 import { channelOfRequest } from '../channel-peer.js';
 import { jsonResponse } from '../http-helpers.js';
 import { currentDirectoryClient } from '../services/directory-client.js';
-import { currentIntegrationInstalls } from '../services/integration-installs.js';
+import { currentIntegrationInstalls, type IntegrationInstalls } from '../services/integration-installs.js';
 import { currentIntegrationLedger, type RecordedRequest } from '../services/integration-ledger.js';
 import { INTEGRATION_OFFLINE_MESSAGE, IntegrationRequestError, requestIntegration } from '../services/integration-requests.js';
 import { currentIntegrationTokens, ProviderUnauthorizedError } from '../services/integration-tokens.js';
+import { getSharedIssueService } from '../services/issue-service-singleton.js';
+import { currentJiraOAuthClient } from '../services/jira-oauth.js';
 import { jiraSignInAvailability, type JiraSignInAvailability } from '../services/jira-sign-in-availability.js';
 import { INTEGRATION_NAME_MAX_CHARS, INTEGRATION_USER_ID_RE, LinearApiError, listLinearMembers } from '../services/linear-agent-api.js';
 import { rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
@@ -59,6 +67,18 @@ export interface IntegrationsResponse {
   readonly delegation: { readonly linear: boolean };
   /** PAN-6924 D-1: the last known answer; `unknown` while signed out. */
   readonly jiraSignIn: JiraSignInAvailability;
+  /** Which grant each Jira site uses on this machine; null when the local file cannot be read. */
+  readonly jiraBindings: JiraBindingsView | null;
+}
+
+export interface JiraBindingsView {
+  readonly defaultSite: string | null;
+  /** `workspaceId` is null for a disconnected site. */
+  readonly sites: ReadonlyArray<{ readonly site: string; readonly state: 'selected' | 'disconnected'; readonly workspaceId: string | null }>;
+}
+
+export interface JiraBindingsResponse {
+  readonly jiraBindings: JiraBindingsView;
 }
 
 export interface IntegrationInstallsResponse {
@@ -178,6 +198,23 @@ async function linearDelegationEnabled(): Promise<boolean> {
   }
 }
 
+function jiraBindingsView(): JiraBindingsView {
+  const { defaultSite, sites } = jiraBindingsSnapshot();
+  return {
+    defaultSite,
+    sites: Object.entries(sites).map(([site, entry]) => ({ site, state: entry.state, workspaceId: entry.state === 'selected' ? entry.workspaceId : null })),
+  };
+}
+
+function readableJiraBindings(): JiraBindingsView | null {
+  try {
+    return jiraBindingsView();
+  } catch (error) {
+    console.warn(`[integrations] ${error instanceof Error ? error.message : 'jira bindings unreadable'}`);
+    return null;
+  }
+}
+
 export async function buildIntegrationsResponse(fresh: boolean): Promise<IntegrationsResponse> {
   const status = currentDirectoryClient()?.status();
   const { environmentId } = await ensureEnvironmentIdentity();
@@ -197,6 +234,7 @@ export async function buildIntegrationsResponse(fresh: boolean): Promise<Integra
     requests: await recordedRequests(),
     delegation: { linear: await linearDelegationEnabled() },
     jiraSignIn: jiraSignInAvailability(status?.signedIn ?? false),
+    jiraBindings: readableJiraBindings(),
   };
 }
 
@@ -393,19 +431,95 @@ const allowlistRoute = HttpRouter.add(
   }),
 );
 
-/** PAN-6924 D-16: checked here before the frame, so the answer can name the machine. */
-async function refuseForeignJira(workspaceId: string): Promise<HttpServerResponse.HttpServerResponse | null> {
-  const install = await currentIntegrationInstalls()?.get('jira', workspaceId);
-  if (install === undefined) return json({ error: INTEGRATION_OFFLINE_MESSAGE, code: 'offline' }, 503);
-  if (install === null) return json({ error: UNKNOWN_INSTALL, code: 'unknown_install' }, 404);
-  if (install.environmentId === (await ensureEnvironmentIdentity()).environmentId) return null;
-  const label = directoryMachines().find((machine) => machine.environmentId === install.environmentId)?.label ?? null;
-  return json({ error: `Only ${label ?? 'the machine this sign-in was made on'} can disconnect this Jira sign-in`, code: 'not_target_machine', targetLabel: label }, 409);
+/** After a binding changed: no warning from the old one, and no issues read with the old identity. */
+function jiraBindingChanged(workspaceId: string): void {
+  currentJiraOAuthClient()?.forget(workspaceId);
+  void getSharedIssueService().invalidateTracker('jira').catch(() => console.warn('[integrations] jira issue cache not cleared'));
 }
 
+/** PAN-6924 D-16: the target machine is checked here before the frame, so the answer can name it. */
+async function removeJira(workspaceId: string): Promise<HttpServerResponse.HttpServerResponse> {
+  const cache = currentIntegrationInstalls();
+  if (!cache) return json({ error: INTEGRATION_OFFLINE_MESSAGE, code: 'offline' }, 503);
+  const install = await cache.get('jira', workspaceId);
+  if (install !== null && install.environmentId !== (await ensureEnvironmentIdentity()).environmentId) {
+    const label = directoryMachines().find((machine) => machine.environmentId === install.environmentId)?.label ?? null;
+    return json({ error: `Only ${label ?? 'the machine this sign-in was made on'} can disconnect this Jira sign-in`, code: 'not_target_machine', targetLabel: label }, 409);
+  }
+  if (install !== null) await uninstallJira(cache, workspaceId);
+  // The grant is gone from the directory, so the site that used it, if any, is disconnected here.
+  const wasSelected = await markDisconnected(workspaceId);
+  if (wasSelected) jiraBindingChanged(workspaceId);
+  if (install === null && !wasSelected) return json({ error: UNKNOWN_INSTALL, code: 'unknown_install' }, 404);
+  return json(await installRows(await cache.list()));
+}
+
+/** Returns only when the directory no longer has the grant; after a lost answer it reads the list again. */
+async function uninstallJira(cache: IntegrationInstalls, workspaceId: string): Promise<void> {
+  try {
+    await requestIntegration(currentDirectoryClient(), { type: 'integration-uninstall', provider: 'jira', workspaceId });
+  } catch (error) {
+    if (!(error instanceof IntegrationRequestError) || (error.code !== 'timeout' && error.code !== 'unknown_install')) throw error;
+    if ((await cache.get('jira', workspaceId, { fresh: true })) !== null) throw error;
+  }
+}
+
+const JIRA_GRANT_RE = /^[0-9a-f]{64}$/;
+
+interface JiraActivation {
+  readonly workspaceId: string;
+  readonly expectedPreviousId: string | null;
+}
+
+/** Exactly `{ workspaceId, expectedPreviousId }`; the second is the grant the caller saw on the site, or null. */
+function activationOf(body: unknown): JiraActivation | null {
+  if (!isRecord(body) || Object.keys(body).length !== 2) return null;
+  const { workspaceId, expectedPreviousId } = body;
+  if (typeof workspaceId !== 'string' || !JIRA_GRANT_RE.test(workspaceId)) return null;
+  if (expectedPreviousId !== null && (typeof expectedPreviousId !== 'string' || !JIRA_GRANT_RE.test(expectedPreviousId))) return null;
+  return { workspaceId, expectedPreviousId };
+}
+
+async function activateJira({ workspaceId, expectedPreviousId }: JiraActivation): Promise<HttpServerResponse.HttpServerResponse> {
+  const cache = currentIntegrationInstalls();
+  if (!cache) return json({ error: INTEGRATION_OFFLINE_MESSAGE, code: 'offline' }, 503);
+  const view = await cache.get('jira', workspaceId, { fresh: true });
+  if (view === null) return json({ error: 'This account has no such Jira sign-in', code: 'unknown_install' }, 404);
+  if (view.environmentId !== (await ensureEnvironmentIdentity()).environmentId) {
+    return json({ error: 'This Jira sign-in was made on another machine. Connect Jira from this one', code: 'not_target_machine' }, 409);
+  }
+  if (view.status !== 'active') return json({ error: 'This Jira sign-in no longer works. Connect Jira again', code: 'reconnect_required' }, 409);
+  const site = view.jira === undefined ? null : canonicalJiraSite(view.jira.site);
+  if (view.jira === undefined || site !== view.jira.site) return json({ error: 'overdeck.ai sent a Jira sign-in without a usable site', code: 'malformed_answer' }, 502);
+  const account = await readAccount();
+  if (account === null) return json({ error: INTEGRATION_OFFLINE_MESSAGE, code: 'offline' }, 503);
+  try {
+    await selectBinding(site, { cloudId: view.jira.cloudId, workspaceId, deviceId: account.deviceId }, expectedPreviousId);
+  } catch (error) {
+    if (error instanceof JiraBindingConflictError) return json({ error: error.message, code: 'binding_changed' }, 409);
+    throw error;
+  }
+  jiraBindingChanged(workspaceId);
+  return json({ jiraBindings: jiraBindingsView() } satisfies JiraBindingsResponse);
+}
+
+const activateJiraRoute = HttpRouter.add(
+  'POST',
+  '/api/anywhere/integrations/jira/activate',
+  Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const refused = refuse(request, true);
+    if (refused) return refused;
+    const activation = activationOf(parseJsonBody(yield* request.text.pipe(Effect.orElseSucceed(() => ''))));
+    if (activation === null) return json({ error: 'The body must be { "workspaceId": …, "expectedPreviousId": … or null }', code: 'bad_request' }, 400);
+    return yield* Effect.promise(() =>
+      activateJira(activation).catch((error: unknown) => errorAnswer(error, 'POST /api/anywhere/integrations/jira/activate', 'jira')),
+    );
+  }),
+);
+
 async function uninstallAnswer(provider: IntegrationProvider, workspaceId: string): Promise<HttpServerResponse.HttpServerResponse> {
-  const refused = provider === 'jira' ? await refuseForeignJira(workspaceId) : null;
-  if (refused) return refused;
+  if (provider === 'jira') return removeJira(workspaceId);
   const answer = await requestIntegration(currentDirectoryClient(), { type: 'integration-uninstall', provider, workspaceId });
   return json(await installRows(answer.installs));
 }
@@ -428,4 +542,4 @@ const uninstallRoute = HttpRouter.add(
   }),
 );
 
-export const anywhereIntegrationsRouteLayer = Layer.mergeAll(listRoute, installRoute, membersRoute, allowlistRoute, uninstallRoute);
+export const anywhereIntegrationsRouteLayer = Layer.mergeAll(listRoute, installRoute, membersRoute, allowlistRoute, uninstallRoute, activateJiraRoute);
