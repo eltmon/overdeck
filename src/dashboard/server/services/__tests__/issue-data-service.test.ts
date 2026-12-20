@@ -583,6 +583,19 @@ describe('IssueDataService.addCreatedIssue (PAN-6887)', () => {
     expect(mockResolveMissingIssue).not.toHaveBeenCalled();
   });
 
+  it('lists a new GitHub issue without labels, which takes its state from the GitHub mapping', () => {
+    const svc = makeService();
+    const onChange = vi.fn();
+    svc.onIssuesChanged(onChange);
+    const githubUrl = 'https://github.com/eltmon/dfai/issues/12';
+
+    svc.addCreatedIssue({ ...created(), id: '12', ref: '#12', tracker: 'github', url: githubUrl }, 'DFAI-12');
+
+    const row = expect.objectContaining({ identifier: 'DFAI-12', title: 'New thing', url: githubUrl, sourceRepo: 'eltmon/dfai' });
+    expect(onChange.mock.calls[0]![0]).toContainEqual(row);
+    expect(svc.getIssues()).toContainEqual(row);
+  });
+
   it('keeps the row when a later poll does not return the issue', () => {
     const svc = makeService();
     svc.addCreatedIssue(created(), 'MIN-900');
