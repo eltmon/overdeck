@@ -208,6 +208,28 @@ describe('pan orders commands', () => {
     expect(added.items[0]).toMatchObject({ issue: 'PAN-2', prereqs: ['PAN-1', 'PAN-3'], planAtPickup: true });
   });
 
+  it('cli-add-warnings.ac4: add prints the book to stdout alone and the check line to stderr', async () => {
+    const panDir = gitFixture();
+    const deps = { panDir, now: () => new Date(at), actor: 'operator' };
+    const created = await runOrdersCreate('Add Warnings Book', deps);
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockGetProjectPanPaths.mockImplementation(() => ({ panDir }));
+    mockGetProjectSync.mockImplementation((key: string) => (key === 'p' ? ({ path: '/fake/p' } as ProjectConfig) : null));
+
+    const command = createOrdersCommand();
+    await command.parseAsync(['add', created.id, 'PAN-1', '--project', 'p'], { from: 'user' });
+
+    expect(logSpy).toHaveBeenCalledTimes(1);
+    const printed = JSON.parse(logSpy.mock.calls[0]![0] as string) as { id: string };
+    expect(printed.id).toBe(created.id);
+    // No dashboard runs in this test, so the check could not run — the one
+    // stderr line still proves the split: book on stdout, warnings on stderr.
+    expect(errorSpy).toHaveBeenCalledTimes(1);
+    expect(errorSpy.mock.calls[0]![0]).toContain('Could not check the added issues');
+    expect(process.exitCode).not.toBe(1);
+  });
+
   it('list --json prints the books as JSON', async () => {
     const panDir = gitFixture();
     const deps = { panDir, now: () => new Date(at), actor: 'operator' };
