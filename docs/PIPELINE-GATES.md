@@ -1172,8 +1172,16 @@ worker already ran:
   (`requestReviewGuarded`, behind `pan review request`) applies the same rule:
   when the derived state says `merged`, it asks the forge, because the cached
   PR listing can predate the follow-up, and it refuses unless the forge reports
-  an open follow-up PR. A follow-up on a different branch (for example
-  `feature/pan-5698-followup`) is not detected. When the refusal stands, the door
+  an open follow-up PR. A follow-up goes on `feature/<issue>`; one on a
+  different branch (for example `feature/pan-5698-followup`) is never reviewed
+  (PAN-5868). For that case `refuseMergedReview`
+  (`cloister/merged-review-refusal.ts`) reads the project's open PR listing and
+  the refusal names the PR, its branch and the steps that move it to
+  `feature/<issue>`. It matches a PR by the issue id in its branch name, not its
+  title, and it only chooses the refusal's text. With no such PR the refusal
+  says to reopen the issue. When a PR read fails, the request answers 503 with
+  the reason (`follow-up-unreadable`), never "no follow-up". When the dispatch
+  guard refuses, the door
   (`cloister/review-merged-skip.ts`) clears `dispatchOwed` and journals
   `review.skipped-merged`. Boot adoption then has nothing owed to re-adopt, and
   the tail is terminal, so neither deacon-lite routine re-requests it. Before

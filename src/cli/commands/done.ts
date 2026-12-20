@@ -338,6 +338,9 @@ export async function startReviewPipeline(
       line: chalk.yellow(`  ⚠ Review not started (${reason}): run pan review request ${issueId}`),
     };
   }
+  if (response.result.success === false) {
+    return { started: false, line: chalk.yellow(`  ⚠ Review not started: ${response.result.message ?? response.result.error}`) };
+  }
   return {
     started: true,
     line: chalk.green(`  ✓ ${response.result.message ?? `Review pipeline started for ${issueId}`}`),

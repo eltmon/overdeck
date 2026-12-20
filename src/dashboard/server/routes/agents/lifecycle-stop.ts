@@ -335,7 +335,9 @@ async function requestReviewInProcess(issueId: string): Promise<ReviewRequestOut
       // A request already in flight will dispatch the review itself.
       return { requested: true, message: 'a review request was already running' };
     case 'already-merged':
-      return { requested: false, noReviewNeeded: true, reason: `${issueId} is already merged` };
+      return { requested: false, noReviewNeeded: true, reason: outcome.message };
+    case 'follow-up-unreadable':
+      return { requested: false, reason: outcome.error };
     case 'already-passed':
       return { requested: false, noReviewNeeded: true, reason: 'the PR is approved at its current head' };
     case 'tests-requeued':

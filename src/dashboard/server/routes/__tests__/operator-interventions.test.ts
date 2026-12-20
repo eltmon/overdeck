@@ -425,8 +425,10 @@ describe('operator.intervention dashboard routes', () => {
     // The guard's refusals come back as what they are, never as a request.
     reviewPipelineMocks.requestReviewGuarded.mockResolvedValue({ kind: 'already-passed' });
     expect(await deps.requestReview('PAN-1')).toMatchObject({ requested: false, noReviewNeeded: true });
-    reviewPipelineMocks.requestReviewGuarded.mockResolvedValue({ kind: 'already-merged' });
-    expect(await deps.requestReview('PAN-1')).toMatchObject({ requested: false, noReviewNeeded: true });
+    reviewPipelineMocks.requestReviewGuarded.mockResolvedValue({ kind: 'already-merged', message: 'PAN-1 is already merged, and its open PR #7 is on feature/pan-1-followup.' });
+    expect(await deps.requestReview('PAN-1')).toEqual({ requested: false, noReviewNeeded: true, reason: expect.stringContaining('PR #7') });
+    reviewPipelineMocks.requestReviewGuarded.mockResolvedValue({ kind: 'follow-up-unreadable', error: 'rate limited' });
+    expect(await deps.requestReview('PAN-1')).toEqual({ requested: false, reason: 'rate limited' });
     reviewPipelineMocks.requestReviewGuarded.mockResolvedValue({ kind: 'circuit-breaker', autoRequeueCount: 25 });
     expect(await deps.requestReview('PAN-1')).toMatchObject({ requested: false, reason: expect.stringContaining('re-review limit') });
   });

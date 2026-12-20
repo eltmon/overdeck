@@ -304,6 +304,17 @@ describe('shouldSkipDispatchAsMerged', () => {
 
     expect(result.skip).toBe(false);
     expect(result.reason).toContain('rate limited');
+    expect(result.unreadable).toBe(true);
+  });
+
+  it('marks a failed PR read as unreadable, so it is never taken for "no follow-up" (PAN-5868)', async () => {
+    appCoversRepoMock.mockResolvedValue(true);
+    resolveGitHubIssueMock.mockReturnValue({ isGitHub: true, owner: 'eltmon', repo: 'overdeck' });
+    listPullRequestsForHeadMock.mockRejectedValue(new Error('HTTP 502'));
+
+    const result = await shouldSkipDispatchAsMerged('PAN-2420', { resolveProject: () => ({ projectPath: '/tmp/project' }) });
+
+    expect(result).toEqual({ skip: false, reason: expect.stringContaining('HTTP 502'), unreadable: true });
   });
 
   it('uses the default branch naming convention', async () => {

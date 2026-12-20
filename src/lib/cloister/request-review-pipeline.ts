@@ -105,7 +105,10 @@ export function getRequestReviewStarter(): RequestReviewStarter | null {
 
 /** What the guarded review request did (PAN-3911). */
 export type GuardedReviewRequestOutcome =
-  | { kind: 'already-merged' }
+  /** PAN-5868: `message` is the whole refusal, naming an open follow-up PR on another branch. */
+  | { kind: 'already-merged'; message: string }
+  /** PAN-5868: the issue merged, and whether it has an open follow-up PR could not be read. */
+  | { kind: 'follow-up-unreadable'; error: string }
   | { kind: 'already-passed' }
   | { kind: 'tests-requeued' }
   | { kind: 'circuit-breaker'; autoRequeueCount: number }

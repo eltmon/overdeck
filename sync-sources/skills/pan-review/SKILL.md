@@ -45,7 +45,10 @@ change it. See `docs/REVIEW-AGENT-ARCHITECTURE.md` "Review modes".
 - **`request <id>`** — After fixing the issues a reviewer flagged, this
   re-triggers the review pipeline against the current branch state. Use this
   when the worker has committed fixes and you want the existing review pass
-  to re-evaluate.
+  to re-evaluate. After the issue's first PR merged, put follow-up commits on
+  `feature/<id>` and open a new PR from it; this reviews that PR without
+  reopening the issue. A follow-up PR on another branch is refused, and the
+  refusal names the PR, its branch and the steps to move it.
 - **`abort <id>`** — Kills any currently running reviewer sessions but
   leaves the work agent alone. Use when reviewers are stuck or running
   against the wrong commit and you want to halt without waiting them out.
@@ -72,6 +75,7 @@ change it. See `docs/REVIEW-AGENT-ARCHITECTURE.md` "Review modes".
 | "What's waiting on me?" | `gh pr list --search "review-requested:@me"` |
 | "What's ready to merge?" | `gh pr list --search "review:approved status:success"` |
 | Worker pushed a fix, want re-review | `pan review request <id>` |
+| Follow-up work after the issue's PR merged | push to `feature/<id>`, open a PR from it, then `pan review request <id>` |
 | Project should always run the full convoy | set `roles.review.mode: full` in `config.yaml` |
 | Reviewer is hung, just kill it | `pan review abort <id>` |
 | Reviewer crashed, resume the convoy with a different model | `pan review restart <id> --model gpt-5.4` |
