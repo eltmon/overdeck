@@ -346,6 +346,7 @@ src/components/Stage/HomePane/HomeMetaLine.test.tsx
 src/components/Stage/HomePane/HomeNeedsYou.test.tsx
 src/components/Stage/HomePane/KnowledgeHomeCard.test.tsx
 src/components/Stage/HomePane/RecentChanges.test.tsx
+src/components/Stage/HomePane/StartIssueDialog.connect.test.tsx
 src/components/Stage/HomePane/StartIssueDialog.create.test.tsx
 src/components/Stage/HomePane/StartIssueDialog.test.tsx
 src/components/Stage/HomePane/StartIssueDialogHost.test.tsx

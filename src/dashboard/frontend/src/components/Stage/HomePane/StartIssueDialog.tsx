@@ -12,6 +12,7 @@ import type { Issue } from '../../../types'
 import { Modal } from '../../shared/Modal'
 import form from '../../shared/ModalForm.module.css'
 import { startIssueAgent } from './startIssue'
+import { ConnectTrackerNotice } from './ConnectTrackerNotice'
 import { CreateIssueActions, CreateIssueForm, CreateIssueProblem } from './CreateIssueForm'
 import { fetchIssueTracker, issueTrackerQueryKey } from './projectIssuesApi'
 import { StartIssueSearch } from './StartIssueSearch'
@@ -232,6 +233,9 @@ export function StartIssueDialog({ project, projectField, features, onClose }: S
     >
       {!creating && projectField && <div className="pb-3">{projectField}</div>}
       {creating && <CreateIssueForm draft={draft} view={tracker} projectName={projectName} />}
+      {!creating && project && tracker?.status === 'suggest-github' && (
+        <ConnectTrackerNotice projectKey={project.key} projectName={projectName} githubRepo={tracker.githubRepo} />
+      )}
       {!creating && project && (
         <StartIssueSearch
           query={query}

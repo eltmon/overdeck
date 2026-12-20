@@ -68,3 +68,21 @@ export async function createProjectIssue(projectKey: string, body: CreateProject
   }
   return { kind: 'uncertain' }
 }
+
+export type ConnectGithubResult =
+  | { kind: 'connected'; view: ProjectIssueTrackerView }
+  /** The repository or the project entry is no longer what the person saw. */
+  | { kind: 'changed' }
+  | { kind: 'failed' }
+
+/** Accept the offer to keep the project's issues in `githubRepo`. */
+export async function connectGithubIssues(projectKey: string, githubRepo: string): Promise<ConnectGithubResult> {
+  try {
+    const headers = await dashboardMutationJsonHeaders()
+    const res = await fetch(projectIssueTrackerPath(projectKey), { method: 'POST', headers, body: JSON.stringify({ githubRepo }) })
+    if (res.ok) return { kind: 'connected', view: await res.json() as ProjectIssueTrackerView }
+    return { kind: res.status === 409 ? 'changed' : 'failed' }
+  } catch {
+    return { kind: 'failed' }
+  }
+}
