@@ -460,7 +460,15 @@ describe('reloadCommand when the new dashboard never becomes healthy (PAN-3899)'
       `require('http').createServer((_, r) => r.writeHead(404).end()).listen(${port}, '127.0.0.1', () => console.log('up'))`,
     ], { stdio: ['ignore', 'pipe', 'ignore'] });
     children.push(holder);
-    await once(holder.stdout!, 'data');
+    // reservePort() releases the port before this spawn, so another process
+    // can take it first in that window; race bind confirmation against the
+    // holder exiting (EADDRINUSE), instead of hanging until the test's own
+    // timeout (PAN-6932 review / CodeRabbit).
+    const bound = once(holder.stdout!, 'data').then(() => true as const);
+    const exited = once(holder, 'exit').then(() => false as const);
+    if (!(await Promise.race([bound, exited]))) {
+      throw new Error(`holder process exited before binding port ${port} (lost the reserve-then-bind race)`);
+    }
     const kill = vi.spyOn(process, 'kill');
 
     await fixture.run();

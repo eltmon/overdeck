@@ -432,6 +432,15 @@ reading `/proc/<pid>/stat` — which is how a test's own code can kill a
 different file's worker (PAN-6932). The guard does not cover macOS (no
 `/proc`), a `kill` run through a shell, or `ChildProcess.kill()`.
 
+The signal itself is always refused, so no real process is ever killed; what
+can be missed is only the *test failure* for a refusal the code under test
+swallows. `tests/setup/no-worker-signals.ts` checks for a pending refusal
+from both `afterEach` and `afterAll` (the latter catches a swallow in a test
+file's own `afterAll`, since Vitest runs `afterAll` hooks in reverse
+registration order and this setup file's hook runs last). It does not check
+from the cleanup function a `beforeAll` returns — that cleanup can still
+swallow a refusal silently (PAN-6932 review).
+
 **Port teardown on reserved ports (PAN-6932):** a test that calls
 `stopDashboard`, `restartDashboard`, or a command that reaches either, on a
 port it reserved and released (or any other port not permanently owned by
@@ -453,7 +462,7 @@ another process killed it — look at what else ran in that shard around the
 same time, as PAN-6932 did. `SIGSEGV` or `SIGABRT` means it crashed.
 
 ```sh
-gh api repos/eltmon/overdeck/actions/jobs/<job-id>/logs \
+gh api --allow-escape-sequences repos/eltmon/overdeck/actions/jobs/<job-id>/logs \
   | sed -n '/\[unfinished-files:begin\]/,/\[unfinished-files:end\]/p'
 ```
 
