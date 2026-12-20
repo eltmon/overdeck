@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6899",
   "created": "2026-12-20T04:15:20.861Z",
-  "updated": "2026-12-20T04:31:53.191Z",
+  "updated": "2026-12-20T04:31:53.767Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -192,6 +192,11 @@
     "docs-message-box.ac4": {
       "status": "completed",
       "doneAt": "2026-12-20T04:31:53.190Z"
+    },
+    "browser-spec": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6899",
+      "claimedAt": "2026-12-20T04:31:53.767Z"
     }
   }
 }
