@@ -1,0 +1,204 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-20T01:50:16Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6889: Dashboard log: one line per GitHub webhook event drowns out everything else during CI",
+    "updated": "2026-12-20T01:56:31.958Z"
+  },
+  "plan": {
+    "id": "pan-6889",
+    "title": "Dashboard log: one line per GitHub webhook event drowns out everything else during CI",
+    "status": "proposed",
+    "uid": "e1ce8324-aba5-45bc-9ca1-5fe92cd43edb",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-20T01:50:16Z",
+    "updated": "2026-12-20T01:56:31.958Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6889",
+        "label": "PAN-6889",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "webhooks",
+      "logging",
+      "bug"
+    ],
+    "narratives": {
+      "Problem": "src/dashboard/server/routes/webhooks.ts logs one line for every accepted GitHub delivery. A pull request in CI sends dozens of check_run events, so these lines were 12 % of the operator's dashboard.log and hid everything else.",
+      "Proposal": "Count accepted deliveries by repository and event in a new module, services/webhook-event-counter.ts, and print one summary line for each 60-second window when the next accepted delivery arrives, as src/lib/gitlab-quota/call-counter.ts does. Failures, refused signatures, stale and duplicate deliveries keep their own immediate lines.",
+      "NonGoals": "- No timer, interval or shutdown flush\n- No change to src/lib/gitlab-quota/call-counter.ts and no shared counter helper\n- No change to the '[webhook] ...; skipping' lines in src/lib/webhook-handlers.ts\n- No new log line for refusals that have none today\n- No setting or verbose mode that brings the per-event line back\n- No change to HTTP status codes, response bodies, dispatch order or the replay guard"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Separate repositories with '; ' and events with ', ', both ordered by count and then by name.",
+        "rationale": "The issue's example shows one repository only. A fixed tie-break keeps the line and its tests deterministic."
+      },
+      {
+        "summary": "Count a delivery whose dispatch later fails; do not count refused, stale or duplicate deliveries.",
+        "rationale": "The route logs the received line for exactly the same set today, and the issue says accepted deliveries."
+      },
+      {
+        "summary": "Leave the per-event 'skipping' lines in src/lib/webhook-handlers.ts as they are.",
+        "rationale": "The issue names only the received line. The skip lines state a reason and were about 12,900 lines against 418,000 received lines in the operator's log."
+      },
+      {
+        "summary": "Write a separate small module and leave the GitLab call counter untouched.",
+        "rationale": "The key shape and the line differ, and a shared helper would change a file this issue does not need."
+      },
+      {
+        "summary": "Accept that the last window before a stop is lost and that a summary can print late.",
+        "rationale": "The issue asks for the call-counter.ts behaviour, which has no timer."
+      }
+    ],
+    "items": [
+      {
+        "id": "summarize-accepted-deliveries",
+        "title": "Log accepted webhook deliveries as one count a minute",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-20T01:50:16Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6889",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/webhook-event-counter.ts",
+            "src/dashboard/server/services/__tests__/webhook-event-counter.test.ts",
+            "src/dashboard/server/routes/webhooks.ts",
+            "tests/unit/dashboard/routes/webhooks.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/webhooks.test.ts src/dashboard/server/services/__tests__/webhook-event-counter.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "webhooks.test.ts and webhook-event-counter.test.ts pass with six new tests",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 in .pan/drafts/PAN-6889.md, which holds the full tested code. Create src/dashboard/server/services/webhook-event-counter.ts with countWebhookEvent(eventType, repository) and its test reset. In src/dashboard/server/routes/webhooks.ts replace the console.log that prints `[webhook] Received ...` with countWebhookEvent(eventType, repoFullName), add the import and extend the module header. Change no other line of the route. Add the three counter tests and the three route tests from WI-1. In the route tests fake only Date, give every delivery a different body, and reset the counter in beforeEach."
+        },
+        "items": [
+          {
+            "id": "summarize-accepted-deliveries.ac1",
+            "title": "Given 38 check_run and 4 check_suite accepted deliveries in one minute, the route logs nothing; when one more arrives after 60 seconds, the only line is `[webhook] 42 events in 60s: test-owner/test-repo check_run=38, check_suite=4`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "summarize-accepted-deliveries.ac2",
+            "title": "Given accepted deliveries from several repositories, when the window ends, the line separates repositories with `; `, busiest first, and orders equal counts by name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "summarize-accepted-deliveries.ac3",
+            "title": "Given no delivery for an hour, nothing logs; when the next one arrives it prints the old window, and the following count starts at zero",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "summarize-accepted-deliveries.ac4",
+            "title": "Given a handler that rejects, the route logs `[webhook] Dispatch failed for check_run:` with the error before any time passes, and the next summary includes that delivery",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "summarize-accepted-deliveries.ac5",
+            "title": "Given a bad signature, a stale delivery and a duplicate delivery, each logs its existing line at once, and the next summary does not count them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "document-webhook-summary-line",
+        "title": "Document the webhook summary line",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T01:50:16Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6889",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/EXTERNAL-EVENT-STREAM.md",
+            "changelog.d/pan-6889.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 in .pan/drafts/PAN-6889.md. Add the **Log (PAN-6889)** paragraph to docs/EXTERNAL-EVENT-STREAM.md after the State store paragraph in the section Webhooks drive PR freshness, and create changelog.d/pan-6889.md with one Fixed bullet. Use the text given in WI-2."
+        },
+        "items": [
+          {
+            "id": "document-webhook-summary-line.ac1",
+            "title": "The section `Webhooks drive PR freshness` in docs/EXTERNAL-EVENT-STREAM.md shows the line `[webhook] 42 events in 60s: eltmon/overdeck check_run=38, check_suite=4` and states that a minute is written when the next accepted delivery arrives",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "document-webhook-summary-line.ac2",
+            "title": "changelog.d/pan-6889.md contains one bullet under `#### Fixed` that links issue 6889, and `npm run lint:docs` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-20-PAN-6889-dashboard-log-one-line-per-github-webhook-event-drowns-out-everything-else-during-ci.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
