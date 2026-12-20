@@ -185,6 +185,18 @@ describe('lint-test-turn-count.mjs', () => {
     expect(output).toContain('tests/unit/real-pause.test.ts:');
   });
 
+  it('flags a counted loop that yields through Promise.resolve in any spelling', () => {
+    const root = makeTempRoot();
+    writeFixture(root, 'tests/unit/generic-resolve.test.ts', helperYieldFixture('Promise.resolve<void>()'));
+    writeFixture(root, 'tests/unit/spaced-resolve.test.ts', helperYieldFixture('Promise.resolve ()'));
+
+    const { ok, output } = run(root);
+
+    expect(ok).toBe(false);
+    expect(output).toContain('tests/unit/generic-resolve.test.ts:');
+    expect(output).toContain('tests/unit/spaced-resolve.test.ts:');
+  });
+
   it('ignores slow tests, the frontend and non-test sources', () => {
     const root = makeTempRoot();
     writeFixture(root, 'src/x/__tests__/a.slow.test.ts', UNTIL_FIXTURE);

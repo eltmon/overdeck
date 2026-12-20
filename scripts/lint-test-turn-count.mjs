@@ -27,7 +27,10 @@ const SKIP_SUBTREES = new Set(['src/dashboard/frontend']);
 const WALK_ROOTS = ['tests', 'src', 'packages'];
 
 // Speed prefilter only: must match every yield name rule 4(c) (below) checks for.
-const PREFILTER = /setimmediate|settimeout|nexttick|queuemicrotask|timers|promise\.resolve\(|real|sleep|pause|delay|tick|turn/i;
+// `promise` alone (not `promise\.resolve\(`) covers every spelling operandYields
+// accepts — `Promise.resolve()`, `Promise.resolve<void>()`, `Promise.resolve ()` —
+// since the detector only requires an identifier whose text is `Promise`.
+const PREFILTER = /setimmediate|settimeout|nexttick|queuemicrotask|timers|promise|real|sleep|pause|delay|tick|turn/i;
 
 const EXACT_YIELD_NAMES = new Set([
   'setImmediate',

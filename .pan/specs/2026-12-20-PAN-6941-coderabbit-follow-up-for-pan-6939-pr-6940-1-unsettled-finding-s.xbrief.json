@@ -1,0 +1,189 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-20T22:12:11Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6941: CodeRabbit follow-up for PAN-6939 (PR #6940): 1 unsettled finding(s)",
+    "updated": "2026-12-20T22:14:39.163Z"
+  },
+  "plan": {
+    "id": "pan-6941",
+    "title": "CodeRabbit follow-up for PAN-6939 (PR #6940): 1 unsettled finding(s)",
+    "status": "running",
+    "uid": "de57dd02-e75e-4e2c-9ba3-c7710d4c4891",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-20T22:12:11Z",
+    "updated": "2026-12-20T22:14:39.163Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6941",
+        "label": "PAN-6941",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/6940#discussion_r4995188864",
+        "label": "CodeRabbit finding",
+        "type": "review"
+      }
+    ],
+    "tags": [
+      "lint",
+      "tests",
+      "coderabbit-followup",
+      "turn-count-guard"
+    ],
+    "narratives": {
+      "Problem": "scripts/lint-test-turn-count.mjs skips any file whose text does not match its PREFILTER regex (line 30, used at line 315). The prefilter alternative for the Promise.resolve yield is `promise\\.resolve\\(`, but the AST detector (operandYields, lines 213-222) also accepts `Promise.resolve<void>()` and `Promise.resolve ()`. A test file whose only yield is one of those spellings is never parsed, and the guard reports success. Verified during planning: both fixtures pass the current guard.",
+      "Proposal": "Replace the prefilter alternative `promise\\.resolve\\(` with `promise` (case-insensitive), which every file that can produce a Promise.resolve hit must contain because the detector requires the identifier `Promise`. Update the line-29 comment. Add a regression test with both spellings that fails before the change. Add one sentence to docs/TESTING.md 'Turn-count waits' naming the yields the guard recognizes. Planning measured the broadened guard over the whole repo: 2.8 s, no hits.",
+      "NonGoals": "- Changing the AST detector, loop rules 4(a)-4(c), the turn-count-ok marker syntax, or the scanned file set\n- Catching element-access spellings such as Promise['resolve']() (the detector does not accept them)\n- Catching unicode-escaped identifiers\n- Adding a changelog.d entry (internal lint fix)\n- Replying on the merged PR #6940 review thread\n- Weakening the guard or adding turn-count-ok markers to silence a real hit"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Use `promise` as the prefilter alternative (CodeRabbit's suggestion) instead of a narrower `promise\\s*\\.\\s*resolve` regex.",
+        "rationale": "The detector requires an identifier whose text is Promise, so `promise` is provably complete; a narrower regex still misses comments between tokens. The speed cost is nil because `turn` already matches every file containing `return`."
+      },
+      {
+        "summary": "No changelog.d entry and no reply on the merged PR thread.",
+        "rationale": "The fix is an internal lint correction with no user-facing change; closing this follow-up issue settles the CodeRabbit finding."
+      },
+      {
+        "summary": "Add a docs sentence to docs/TESTING.md listing the recognized yields.",
+        "rationale": "The section names the guard but not what it counts as a yield; one sentence makes the Promise.resolve coverage explicit and satisfies the docs work-item rule."
+      }
+    ],
+    "items": [
+      {
+        "id": "prefilter-promise",
+        "title": "Broaden the turn-count prefilter to match every Promise.resolve spelling, with a regression test",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T22:12:11Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6941",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/lint-test-turn-count.mjs",
+            "tests/unit/scripts/lint-test-turn-count.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/lint-test-turn-count.test.ts",
+            "node scripts/lint-test-turn-count.mjs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "tests/unit/scripts/lint-test-turn-count.test.ts passes all cases",
+            "node scripts/lint-test-turn-count.mjs prints '✓ test turn-count guard passed' and exits 0",
+            "npm run lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 (.pan/drafts/PAN-6941.md). (1) In scripts/lint-test-turn-count.mjs replace lines 29-30: the comment becomes three lines naming the Promise identifier, and PREFILTER becomes /setimmediate|settimeout|nexttick|queuemicrotask|timers|promise|real|sleep|pause|delay|tick|turn/i. Change nothing else in the script. (2) In tests/unit/scripts/lint-test-turn-count.test.ts add one it('flags a counted loop that yields through Promise.resolve in any spelling') after the 'yields through a helper' test, writing helperYieldFixture('Promise.resolve<void>()') to tests/unit/generic-resolve.test.ts and helperYieldFixture('Promise.resolve ()') to tests/unit/spaced-resolve.test.ts, asserting ok false and both paths in output. (3) Prove red-before-green: the new test must fail with the old regex and pass with the new one; note the red run in the commit body. (4) Run node scripts/lint-test-turn-count.mjs on the repo; if a new hit appears, rewrite it with eventually() or mark a fake-clock-only loop with a reasoned turn-count-ok marker, never weaken the guard. No real delays, no .skip/.only/skipIf, named Vitest files only."
+        },
+        "items": [
+          {
+            "id": "prefilter-promise.ac1",
+            "title": "Given a temp root whose tests/unit/generic-resolve.test.ts holds a counted loop awaiting Promise.resolve<void>(), when the guard runs, then it exits 1 and its output contains 'tests/unit/generic-resolve.test.ts:'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prefilter-promise.ac2",
+            "title": "Given the same counted loop spelled 'await Promise.resolve ()' in tests/unit/spaced-resolve.test.ts, when the guard runs, then it exits 1 and reports that file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prefilter-promise.ac3",
+            "title": "When npx vitest run tests/unit/scripts/lint-test-turn-count.test.ts runs, then all cases pass, and the unchanged plain-flush fixture 'for (let i = 0; i < 10; i++) await Promise.resolve();' still exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prefilter-promise.ac4",
+            "title": "When node scripts/lint-test-turn-count.mjs runs on the repository, then it exits 0 and prints '✓ test turn-count guard passed'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-recognized-yields",
+        "title": "Name the yields the turn-count guard recognizes in docs/TESTING.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T22:12:11Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6941",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/TESTING.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n \"Promise.resolve<void>()\" docs/TESTING.md",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "grep prints one line inside the '### Turn-count waits' section",
+            "npm run lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ],
+          "acJustification": "A single-sentence doc addition has two observable checks: the sentence's content and that the docs lint still passes."
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. In docs/TESTING.md, section '### Turn-count waits' (line 348), insert this sentence right after the sentence ending 'with the same file set as the wall-clock ratchet.' (line 362): \"It counts these awaits as yields: `setImmediate`, `setTimeout`, `process.nextTick`, `queueMicrotask`, the async fake-clock steps (`vi.advanceTimersByTimeAsync` and its siblings), a no-argument `Promise.resolve()` in any spelling (`Promise.resolve<void>()` included), and helpers named `sleep`, `pause`, `delay`, `tick`, `turn`, `nextTurn` or `yieldTurn` (any case), or starting with `real`.\" Keep surrounding text unchanged."
+        },
+        "items": [
+          {
+            "id": "docs-recognized-yields.ac1",
+            "title": "Given docs/TESTING.md, when a reader opens '### Turn-count waits', then the section contains a sentence that names a no-argument Promise.resolve() in any spelling as a recognized yield and shows Promise.resolve<void>() as the example",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-recognized-yields.ac2",
+            "title": "When npm run lint:docs runs after the edit, then it exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-20-PAN-6941-coderabbit-follow-up-for-pan-6939-pr-6940-1-unsettled-finding-s.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}
