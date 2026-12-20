@@ -4,6 +4,7 @@
  * adding a module's palette row never grows that file past its size cap.
  */
 import { computerUsePaletteActions } from './palette-computer-use-actions';
+import { issuePaletteActions } from './palette-issue-actions';
 import { useNotificationPausePaletteActions } from './palette-notification-actions';
 import { restartRecoveryPaletteActions } from './palette-restart-recovery-actions';
 import { usagePaletteActions } from './palette-usage-actions';
@@ -11,6 +12,7 @@ import { usagePaletteActions } from './palette-usage-actions';
 export function useModulePaletteActions(onNavigate: (tab: string) => void) {
   const notificationRows = useNotificationPausePaletteActions();
   return [
+    ...issuePaletteActions(),
     ...usagePaletteActions(onNavigate),
     ...computerUsePaletteActions(onNavigate),
     ...restartRecoveryPaletteActions(),
