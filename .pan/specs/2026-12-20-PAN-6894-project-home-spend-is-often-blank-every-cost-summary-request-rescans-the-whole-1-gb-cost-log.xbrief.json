@@ -1,0 +1,487 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-20T02:28:07Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6894: Project Home spend is often blank: every cost summary request rescans the whole 1 GB cost log",
+    "updated": "2026-12-20T02:28:18.914Z"
+  },
+  "plan": {
+    "id": "pan-6894",
+    "title": "Project Home spend is often blank: every cost summary request rescans the whole 1 GB cost log",
+    "status": "proposed",
+    "uid": "6436d0e4-5161-4e38-9ffd-369a651df459",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-20T02:28:07Z",
+    "updated": "2026-12-20T02:28:18.914Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6894",
+        "label": "PAN-6894",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "costs",
+      "performance",
+      "bug"
+    ],
+    "narratives": {
+      "Problem": "GET /api/costs/summary reads and parses the whole 1.1 GB cost log on every request. It took 6 to 11 s on a scratch copy and about 60 s on the live dashboard, so Project Home gives up after 20 s and shows no spend.",
+      "Proposal": "Answer the route from the in-memory usage ledger, which reads the log once and then only appended bytes. Split the ledger row that contains local midnight so 'today' stays exact in half-hour time zones. A prototype on the real log matched the current totals and answered a project-scoped request in 33 to 124 ms.",
+      "NonGoals": "- No change to SPEND_TIMEOUT_MS or to Home's polling.\n- No saved ledger snapshot, new table or cache file.\n- No change to readLocalUsage, GET /api/fleet/usage or GET /api/costs/request-digest, which still scan the log for request ids.\n- No change to GET /api/costs/stream (#4544).\n- No request-id de-duplication.\n- No change to the conversation listing or to the project scope rule."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Serve the summary from the existing usage ledger instead of a new cache or the cost_events table.",
+        "rationale": "The issue asks to check the ledger first. On a 1.1 GB copy it gave identical tokens and counts and costs within 4.4e-10 dollars. cost_events lacks Claude Code spend from 2026-09-19 to 2026-12-05."
+      },
+      {
+        "summary": "Split the ledger row at local midnight instead of using quarter-hour rows.",
+        "rationale": "Hour rows made 'today' wrong in half-hour time zones (72 events in Asia/Kolkata). The split is exact and adds rows only in those zones."
+      },
+      {
+        "summary": "Treat costs as equal within 1e-6 dollars; tokens and counts must be identical.",
+        "rationale": "Summing rows instead of events changes the order of floating-point additions."
+      },
+      {
+        "summary": "Follow the ledger's rule for a line without a newline, without a model or with an unusable ts.",
+        "rationale": "None of the three occurs in the real log, and no writer produces them."
+      },
+      {
+        "summary": "Save no ledger checkpoint for the first read after a restart.",
+        "rationale": "The issue's target is a warm request. The server already starts the read at boot and all requests share it, so Home recovers at its next poll."
+      },
+      {
+        "summary": "Keep the conversation listing that resolves project scope.",
+        "rationale": "It takes about 33 ms, and replacing it could change which sessions count."
+      }
+    ],
+    "items": [
+      {
+        "id": "ledger-midnight-split",
+        "title": "Split the usage-ledger row that contains local midnight",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-20T02:28:07Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6894",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/usage-ledger.ts",
+            "src/dashboard/server/services/__tests__/usage-ledger.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/usage-ledger.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "usage-ledger.test.ts passes with two new time-zone tests",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ],
+          "foundationFor": [
+            "cost-summary-service"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 in .pan/drafts/PAN-6894.md. Add afterMidnightInHour (built on localDayStartIso) to createUsageLedger and append its 0/1 result to the row key. Add no field to LedgerRow. Update the module header and add the two TZ tests that WI-1 names."
+        },
+        "items": [
+          {
+            "id": "ledger-midnight-split.ac1",
+            "title": "Given TZ Asia/Kolkata and two same-key events at 18:10Z and 18:50Z, when the ledger catches up, rows() returns two rows with the same hour and count 1 each",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ledger-midnight-split.ac2",
+            "title": "Given TZ America/New_York and two same-key events on either side of 05:30Z, when the ledger catches up, rows() returns one row with count 2",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ledger-midnight-split.ac3",
+            "title": "Every existing usage-ledger.test.ts test passes with its assertions unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cost-summary-service",
+        "title": "Build today, week and month spend from usage-ledger rows",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-20T02:28:07Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6894",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/cost-summary.ts",
+            "src/dashboard/server/services/__tests__/cost-summary.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/cost-summary.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "cost-summary.test.ts passes in America/New_York and Asia/Kolkata",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-2",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 in .pan/drafts/PAN-6894.md. Create services/cost-summary.ts with buildCostSummary(projectPrefix, deps) as written there: resolve the scope first, await ledger.catchUp(), then sum rows without another await. Copy the route's current per-event algorithm into the test file as the reference before the route item deletes it."
+        },
+        "items": [
+          {
+            "id": "cost-summary-service.ac1",
+            "title": "Given the shifted usage fixture in America/New_York and in Asia/Kolkata, when buildCostSummary runs unscoped, for PAN with a conversation session, and for ZZZ, it returns the reference's totalTokens and entryCount exactly and its costs to nine decimals",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cost-summary-service.ac2",
+            "title": "Given a warm ledger, when one event is appended, the next answer contains it and the recorded read positions are 0 and the previous file size",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cost-summary-service.ac3",
+            "title": "Given nothing was appended, when buildCostSummary runs again, the open spy records no further open of the log",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cost-summary-service.ac4",
+            "title": "Given a model price override, when buildCostSummary runs, it returns the repriced totals the reference returns",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cost-summary-service.ac5",
+            "title": "Given a line without a model, a line whose ts is not a date and a last line without a newline, buildCostSummary returns the results that decision D5 states",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "summary-route-on-ledger",
+        "title": "Serve GET /api/costs/summary from buildCostSummary",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-20T02:28:07Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6894",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/costs.ts",
+            "src/lib/costs/index.ts",
+            "src/lib/costs/events.ts",
+            "src/dashboard/server/routes/__tests__/costs-summary-pricing.test.ts",
+            "src/lib/costs/__tests__/usage-rollup-totals.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/costs-summary-pricing.test.ts src/dashboard/server/routes/__tests__/usage.test.ts src/lib/costs/__tests__/usage-rollup-totals.test.ts tests/unit/lib/costs/read-events-since.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "all five test files pass",
+            "lint:changed exits 0",
+            "the commit message body shows the log size, one cold time and five warm times"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 in .pan/drafts/PAN-6894.md. Replace the route body with buildCostSummary, remove the imports and the readEventsSince re-export it orphans, correct the no-loss door, make both archive-writing test helpers replace the file by rename, add the project-scope route test, and record the WI-3 measurement in the commit message body, then as a PR comment once pan done has opened the PR."
+        },
+        "items": [
+          {
+            "id": "summary-route-on-ledger.ac1",
+            "title": "GET /api/costs/summary returns the buildCostSummary answer, and routes/costs.ts contains no import of readEventsSince",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "summary-route-on-ledger.ac2",
+            "title": "Given ?project=pan the route returns project PAN with the project's totals, and given ?project=ZZZ it returns zero totals and an empty byModel in each window",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "summary-route-on-ledger.ac3",
+            "title": "Every existing assertion in costs-summary-pricing.test.ts, usage.test.ts and usage-rollup-totals.test.ts passes unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "summary-route-on-ledger.ac4",
+            "title": "Given a copy of a cost log of at least 1 GB, the item's commit message records five warm ?project=PAN requests that each return in under 1 s",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "home-zero-spend",
+        "title": "Test that Home shows a spend figure, including zero",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:28:07Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "test",
+          "issueLabel": "pan-6894",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/ProjectHome.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ProjectHome.test.tsx passes with two new tests",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 in .pan/drafts/PAN-6894.md. Add two ProjectHome tests for the Spend this week fact, one with the existing stub and one whose summary answers zero totals. Change no component and leave SPEND_TIMEOUT_MS alone."
+        },
+        "items": [
+          {
+            "id": "home-zero-spend.ac1",
+            "title": "Given a summary of 12 for the week and 3 for today, ProjectHome renders $12.00 and $3.00 today in the Spend this week fact",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-zero-spend.ac2",
+            "title": "Given a summary of zero totals, ProjectHome renders $0.00 and $0.00 today, and the fact shows neither unavailable nor a dash",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "home-spend-browser-check",
+        "title": "Check the Home spend figure in an isolated browser",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:28:07Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6894",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6894-home-spend.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6894-home-spend.spec.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "the Playwright spec passes against its own isolated dashboard",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 in .pan/drafts/PAN-6894.md. Add a Playwright spec that starts startIsolatedDashboard on a seeded temporary HOME with one project that has cost events and one that has none, and reads the Spend this week fact on each project's Home. Never use the live dashboard on port 3011."
+        },
+        "items": [
+          {
+            "id": "home-spend-browser-check.ac1",
+            "title": "Given a project with one $12 event, when its Home opens in an isolated browser, the Spend this week fact shows $12.00",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-spend-browser-check.ac2",
+            "title": "Given a $3 event is appended to the log, when the page reloads, the fact shows $15.00",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-spend-browser-check.ac3",
+            "title": "Given a project with an issue prefix and no events, when its Home opens, the fact shows $0.00 and not unavailable",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-cost-summary",
+        "title": "Describe the ledger as the source of the cost summary",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:28:07Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6894",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/costs.mdx",
+            ".overdeck/context/codebase/concerns.md",
+            "src/dashboard/server/services/usage-spend.ts",
+            "changelog.d/pan-6894.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 in .pan/drafts/PAN-6894.md. Edit the five named files at the quoted text, because line numbers on main move. Leave the last-verified line in concerns.md unchanged."
+        },
+        "items": [
+          {
+            "id": "docs-cost-summary.ac1",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains a statement that the usage ledger serves GET /api/costs/summary and that the hour holding local midnight is split",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-cost-summary.ac2",
+            "title": "features/costs.mdx contains a sentence that the figure can show unavailable until the cost log is read once after the dashboard starts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-cost-summary.ac3",
+            "title": "concerns.md contains no claim that GET /api/costs/summary sums readEventsSince lines, and changelog.d/pan-6894.md contains one Fixed entry that lint:docs accepts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "ledger-midnight-split",
+        "to": "cost-summary-service",
+        "type": "blocks"
+      },
+      {
+        "from": "cost-summary-service",
+        "to": "summary-route-on-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "summary-route-on-ledger",
+        "to": "home-spend-browser-check",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One route changes its data source. The code change is confined to routes/costs.ts, one new service, one ledger key and an orphaned re-export; the other paths are its tests, its docs, the codebase map and the changelog entry. Split into sibling issues, the route would land without its parity tests, browser check or docs.",
+      "canonicalFilename": "2026-12-20-PAN-6894-project-home-spend-is-often-blank-every-cost-summary-request-rescans-the-whole-1-gb-cost-log.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
