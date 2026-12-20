@@ -165,6 +165,7 @@
               "configuration/currency",
               "configuration/voice",
               "configuration/issue-trackers",
+              "configuration/github-app",
               "configuration/linear-agent",
               "configuration/polyrepo",
               "configuration/progressive-polyrepo",

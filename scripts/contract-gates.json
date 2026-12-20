@@ -16,6 +16,17 @@
       "hint": "Document every event, property and allowed value in packages/contracts/src/telemetry.ts in the tables of docs/TELEMETRY.md, then commit."
     },
     {
+      "id": "github-app-docs",
+      "description": "configuration/github-app.mdx matches the GitHub App requirements list (tests/unit/docs/github-app-docs.test.ts)",
+      "paths": [
+        "src/lib/github-app-requirements.ts",
+        "configuration/github-app.mdx",
+        "tests/unit/docs/github-app-docs.test.ts"
+      ],
+      "command": "npx vitest run tests/unit/docs/github-app-docs.test.ts",
+      "hint": "Change the same row in src/lib/github-app-requirements.ts and in the tables of configuration/github-app.mdx, then commit."
+    },
+    {
       "id": "react-compiler-coverage",
       "description": "Every file the React Compiler skips has a row in scripts/react-compiler-skip-baseline.txt, and no row is stale",
       "paths": [

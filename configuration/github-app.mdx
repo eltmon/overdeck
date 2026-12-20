@@ -1,0 +1,105 @@
+---
+title: GitHub App
+description: "Create your own GitHub App from Overdeck, install it on your repositories, and see when it lacks a permission or an event."
+---
+
+Overdeck can work through a GitHub App that only you own. Agents then push, review and merge as the App's bot, and GitHub tells Overdeck about pull requests, checks and issues at once.
+
+The App is optional. Without one, Overdeck uses your `gh` login for everything and asks GitHub for changes from time to time.
+
+## Connect GitHub
+
+Do this on the machine that runs Overdeck.
+
+1. Open **Settings → GitHub** and read what the App asks for. From a terminal, run `pan github connect` instead.
+2. Choose the owner, then select **Connect GitHub** and **Open GitHub**.
+3. On GitHub, change the App's name if you like, then create the App.
+4. Select **Install it on your repositories** and choose the repositories.
+
+Overdeck finds the installation by itself within a few seconds. You type no id and copy no key, and the dashboard does not need a restart. The table below the card in **Settings → GitHub** shows which projects the App covers.
+
+The setup link works once and for 60 minutes. If something fails after GitHub created the App, Overdeck keeps no files and shows you where to delete that App.
+
+On a machine without a browser, `pan github connect` prints the links and an `ssh -L` command that lets you open them from another computer.
+
+### Choose the owner
+
+A private App installs only on the account that owns it. Pick your own account for your own repositories. Pick an organization for its repositories; you need the right to create Apps there. If an organization is not in the list, run `pan github connect --org <login>`.
+
+Overdeck uses one App per machine. To cover several owners, make the App public in its GitHub settings, then install it on each of them.
+
+## What smee.io can see
+
+GitHub events reach your machine through [smee.io](https://smee.io), a public relay. smee.io can read what the events contain, also for private repositories. GitHub signs every event, and Overdeck refuses one that is not signed.
+
+## What the App asks for
+
+**Connect GitHub** asks for the required rows. The optional ones are for some users only: add them yourself on the App's **Permissions & events** page.
+
+### Permissions
+
+| Permission | API name | Access | Need | Why |
+|---|---|---|---|---|
+| Metadata | `metadata` | read | required | GitHub requires it for every App, and Overdeck uses it to check what access a commenter has. |
+| Pull requests | `pull_requests` | write | required | Overdeck reads pull requests, posts its reviews on them and merges them. |
+| Contents | `contents` | write | required | Agents push their branches, and Overdeck merges approved pull requests. |
+| Checks | `checks` | write | required | Overdeck posts its verification result as a check and reads your CI results. |
+| Commit statuses | `statuses` | write | required | Overdeck posts commit statuses and reads the ones other tools post. |
+| Issues | `issues` | write | required | Overdeck reads your issues, comments on them and files follow-up issues. |
+| Actions | `actions` | read | required | GitHub sends workflow run events only to an App that can read Actions. |
+| Workflows | `workflows` | write | optional | Agents can push commits that change files in .github/workflows. |
+| Deployments | `deployments` | read | optional | Overdeck can follow your deployments when you use pan rollout. |
+
+### Events
+
+| Event | API name | Permission | Need | Why |
+|---|---|---|---|---|
+| Pull request | `pull_request` | `pull_requests` | required | Overdeck sees at once when a pull request opens, changes, merges or closes. |
+| Pull request review | `pull_request_review` | `pull_requests` | required | Overdeck sees at once when someone approves a pull request or asks for changes. |
+| Pull request review comment | `pull_request_review_comment` | `pull_requests` | required | Comments on a line of code reach the agent that works on the pull request. |
+| Pull request review thread | `pull_request_review_thread` | `pull_requests` | required | Overdeck sees when a review conversation is resolved or opened again. |
+| Check run | `check_run` | `checks` | required | Overdeck sees the result of each CI check when it finishes. |
+| Check suite | `check_suite` | `checks` | required | Overdeck sees when all the checks of a commit have finished. |
+| Status | `status` | `statuses` | required | Overdeck sees results from CI tools that post commit statuses. |
+| Workflow run | `workflow_run` | `actions` | required | Overdeck sees when a GitHub Actions workflow starts and finishes. |
+| Push | `push` | `contents` | required | Overdeck sees new commits on your branches without asking GitHub again and again. |
+| Issues | `issues` | `issues` | required | New and changed issues appear at once, and you can delegate an issue from GitHub. |
+| Issue comment | `issue_comment` | `issues` | required | You can delegate work in a comment, and comments on a pull request reach its agent. |
+| Deployment status | `deployment_status` | `deployments` | optional | A running pan rollout learns at once when a deployment succeeds or fails. |
+
+## When something is missing
+
+Overdeck compares your App with the required rows two minutes after the dashboard starts, so also after each update, and then every six hours. While something is missing it looks every five minutes. **Check again** in **Settings → GitHub** does it at once.
+
+If a row is missing, one **Needs you** item names it, says what it is for and links to the page that fixes it. The item goes away when the row is there. There are two cases:
+
+- **The App lacks it.** Open the App's permissions page from the link, add the row and save.
+- **An installation has not accepted it.** GitHub asks the owner of each account to accept a changed permission. Open the installation from the link and accept it.
+
+Overdeck cannot change these for you: GitHub lets only a person do it, on its own pages.
+
+`pan github status` and the `GitHub App` row of `pan doctor` show the same result, also while the dashboard is down.
+
+## Set it up by hand
+
+Use this when you already have an App, or when you do not want to use the guided setup. Overdeck never changes the files of an App you set up yourself. It only adds `installation-id` if that file is missing.
+
+1. On GitHub, open **Settings → Developer settings → GitHub Apps → New GitHub App**. For an organization, start from the organization's settings.
+2. Add the permissions and events from the tables above.
+3. Set the webhook URL to an address that forwards to `POST /api/webhooks/github` on your dashboard, such as a channel from [smee.io](https://smee.io/new), and set a webhook secret.
+4. Create the App, generate a private key and install the App on your repositories.
+5. Put these files in `~/.overdeck/github-app/`, each with mode `0600`:
+
+| File | Content |
+|---|---|
+| `app-id` | The App's id |
+| `private-key.pem` | The private key you downloaded |
+| `installation-id` | The number at the end of the installation page's address |
+| `webhook-secret` | The webhook secret |
+| `smee-url` | Optional: the smee.io channel address, if you use one |
+
+6. Restart the dashboard, then run `pan github status`.
+
+## Disconnect
+
+Delete the App on GitHub: open its settings, then **Advanced → Delete GitHub App**. Then delete the folder `~/.overdeck/github-app/`. Overdeck uses your `gh` login again, and you can connect a new App.

@@ -8,13 +8,14 @@ const repoRoot = join(import.meta.dirname, '..', '..');
 const tablePath = join(repoRoot, 'scripts', 'contract-gates.json');
 
 describe('scripts/contract-gates.json', () => {
-  it('parses to ok: true with exactly the nine overdeck rows', () => {
+  it('parses to ok: true with exactly the ten overdeck rows', () => {
     const table = parseContractGateTable(readFileSync(tablePath, 'utf8'), 'scripts/contract-gates.json');
 
     expect(table.ok).toBe(true);
     if (!table.ok) throw new Error('unreachable');
     expect(table.rows.map((row) => row.id)).toEqual([
       'telemetry-docs',
+      'github-app-docs',
       'react-compiler-coverage',
       'slash-command-manifest',
       'http-route-lists',
