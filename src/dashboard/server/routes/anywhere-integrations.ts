@@ -17,6 +17,10 @@
  * so the intake's next decision uses the new list (FR-4). `DELETE …/:provider/:workspaceId`
  * uninstalls (FR-5).
  *
+ * Jira (PAN-6924) is a person's sign-in, not a workspace install: it has no members and no allowlist
+ * here, and only its target machine may remove it. The list also says whether overdeck.ai offers the
+ * Jira sign-in yet (`jiraSignIn`).
+ *
  * Errors map through one table (D-5, PRD 6.3). Log lines carry the route and an error code only:
  * never a token, an install URL or a member name.
  */
@@ -33,6 +37,7 @@ import { currentIntegrationInstalls } from '../services/integration-installs.js'
 import { currentIntegrationLedger, type RecordedRequest } from '../services/integration-ledger.js';
 import { INTEGRATION_OFFLINE_MESSAGE, IntegrationRequestError, requestIntegration } from '../services/integration-requests.js';
 import { currentIntegrationTokens, ProviderUnauthorizedError } from '../services/integration-tokens.js';
+import { jiraSignInAvailability, type JiraSignInAvailability } from '../services/jira-sign-in-availability.js';
 import { INTEGRATION_NAME_MAX_CHARS, INTEGRATION_USER_ID_RE, LinearApiError, listLinearMembers } from '../services/linear-agent-api.js';
 import { rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 
@@ -52,6 +57,8 @@ export interface IntegrationsResponse {
   /** Newest first, at most 100. */
   readonly requests: readonly IntegrationRequestRow[];
   readonly delegation: { readonly linear: boolean };
+  /** PAN-6924 D-1: the last known answer; `unknown` while signed out. */
+  readonly jiraSignIn: JiraSignInAvailability;
 }
 
 export interface IntegrationInstallsResponse {
@@ -114,19 +121,21 @@ export function statusOfIntegrationError(code: string): number {
   }
 }
 
-const RECONNECT_MESSAGE = 'Linear refused the access token; reconnect the installation';
+const PROVIDER_NAMES: Readonly<Record<IntegrationProvider, string>> = { linear: 'Linear', slack: 'Slack', github: 'GitHub', jira: 'Jira', rally: 'Rally' };
 
 /**
  * D-5: an `IntegrationRequestError` or `LinearApiError` answers its own fixed message; a
  * `ProviderUnauthorizedError` that survived the token client's retry asks for a reconnect (PRD 6.3);
  * anything else is a logged 500 without its text.
  */
-function errorAnswer(error: unknown, route: string): HttpServerResponse.HttpServerResponse {
+function errorAnswer(error: unknown, route: string, provider: IntegrationProvider = 'linear'): HttpServerResponse.HttpServerResponse {
   if (error instanceof IntegrationRequestError) {
     return json({ error: error.message, code: error.code }, statusOfIntegrationError(error.code));
   }
   if (error instanceof LinearApiError) return json({ error: error.message, code: `linear_${error.code}` }, 502);
-  if (error instanceof ProviderUnauthorizedError) return json({ error: RECONNECT_MESSAGE, code: 'reconnect_required' }, 409);
+  if (error instanceof ProviderUnauthorizedError) {
+    return json({ error: `${PROVIDER_NAMES[provider]} refused the access token; reconnect the installation`, code: 'reconnect_required' }, 409);
+  }
   console.warn(`[integrations] ${route} internal`);
   return json({ error: 'Integration request failed', code: 'internal' }, 500);
 }
@@ -187,6 +196,7 @@ export async function buildIntegrationsResponse(fresh: boolean): Promise<Integra
     installsError,
     requests: await recordedRequests(),
     delegation: { linear: await linearDelegationEnabled() },
+    jiraSignIn: jiraSignInAvailability(status?.signedIn ?? false),
   };
 }
 
@@ -221,9 +231,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** D-10: the install body is exactly `{ provider: "linear" }`, the only provider the Worker serves. */
-function isLinearInstallBody(body: unknown): boolean {
-  return isRecord(body) && Object.keys(body).length === 1 && body['provider'] === 'linear';
+/** Providers that are connected from here. Slack's button comes with its own issue (PAN-6603). */
+const CONNECTABLE = ['linear', 'jira'] as const;
+type ConnectableProvider = (typeof CONNECTABLE)[number];
+
+/** D-10: the install body is exactly `{ provider }`, with a provider that can be connected from here. */
+function installProviderOf(body: unknown): ConnectableProvider | null {
+  if (!isRecord(body) || Object.keys(body).length !== 1) return null;
+  return CONNECTABLE.find((provider) => provider === body['provider']) ?? null;
 }
 
 /** FR-5: a single-use install URL; the same route reconnects. The URL appears only in this body (NFR-1). */
@@ -235,11 +250,12 @@ const installRoute = HttpRouter.add(
     const refused = refuse(request, true);
     if (refused) return refused;
     const body = parseJsonBody(yield* request.text.pipe(Effect.orElseSucceed(() => '')));
-    if (!isLinearInstallBody(body)) return json({ error: 'The body must be { "provider": "linear" }', code: 'bad_request' }, 400);
+    const provider = installProviderOf(body);
+    if (provider === null) return json({ error: 'The body must be { "provider": "linear" } or { "provider": "jira" }', code: 'bad_request' }, 400);
     return yield* Effect.promise(() =>
-      requestIntegration(currentDirectoryClient(), { type: 'integration-install-start', provider: 'linear' }).then(
+      requestIntegration(currentDirectoryClient(), { type: 'integration-install-start', provider }).then(
         (answer) => json({ url: answer.url, expiresAt: answer.expiresAt } satisfies IntegrationInstallUrlResponse),
-        (error: unknown) => errorAnswer(error, 'POST /api/anywhere/integrations/install'),
+        (error: unknown) => errorAnswer(error, 'POST /api/anywhere/integrations/install', provider),
       ),
     );
   }),
@@ -252,6 +268,11 @@ function installParams(params: Readonly<Record<string, string | undefined>>): { 
   if (!(DELEGATION_PROVIDERS as readonly string[]).includes(provider)) return json({ error: 'Unknown integration provider', code: 'bad_request' }, 400);
   if (!INTEGRATION_USER_ID_RE.test(workspaceId)) return json({ error: 'The workspace id is not valid', code: 'bad_request' }, 400);
   return { provider: provider as IntegrationProvider, workspaceId };
+}
+
+/** Jira has no members or allowlist here; refused before any request. */
+function refuseJiraPeople(provider: IntegrationProvider): HttpServerResponse.HttpServerResponse | null {
+  return provider === 'jira' ? json({ error: 'A Jira sign-in has no member list or allowlist', code: 'bad_request' }, 400) : null;
 }
 
 const UNKNOWN_INSTALL = 'This account has no install in that workspace';
@@ -289,9 +310,11 @@ const membersRoute = HttpRouter.add(
     if (refused) return refused;
     const params = installParams(yield* HttpRouter.params);
     if (HttpServerResponse.isHttpServerResponse(params)) return params;
+    const noPeople = refuseJiraPeople(params.provider);
+    if (noPeople) return noPeople;
     return yield* Effect.promise(() =>
       membersAnswer(params.provider, params.workspaceId).catch((error: unknown) =>
-        errorAnswer(error, 'GET /api/anywhere/integrations/:provider/:workspaceId/members'),
+        errorAnswer(error, 'GET /api/anywhere/integrations/:provider/:workspaceId/members', params.provider),
       ),
     );
   }),
@@ -358,15 +381,34 @@ const allowlistRoute = HttpRouter.add(
     if (refused) return refused;
     const params = installParams(yield* HttpRouter.params);
     if (HttpServerResponse.isHttpServerResponse(params)) return params;
+    const noPeople = refuseJiraPeople(params.provider);
+    if (noPeople) return noPeople;
     const edit = parseAllowlistEdit(parseJsonBody(yield* request.text.pipe(Effect.orElseSucceed(() => ''))));
     if (typeof edit === 'string') return json({ error: edit, code: 'bad_request' }, 400);
     return yield* Effect.promise(() =>
       allowlistAnswer(params.provider, params.workspaceId, edit).catch((error: unknown) =>
-        errorAnswer(error, 'POST /api/anywhere/integrations/:provider/:workspaceId/allowlist'),
+        errorAnswer(error, 'POST /api/anywhere/integrations/:provider/:workspaceId/allowlist', params.provider),
       ),
     );
   }),
 );
+
+/** PAN-6924 D-16: checked here before the frame, so the answer can name the machine. */
+async function refuseForeignJira(workspaceId: string): Promise<HttpServerResponse.HttpServerResponse | null> {
+  const install = await currentIntegrationInstalls()?.get('jira', workspaceId);
+  if (install === undefined) return json({ error: INTEGRATION_OFFLINE_MESSAGE, code: 'offline' }, 503);
+  if (install === null) return json({ error: UNKNOWN_INSTALL, code: 'unknown_install' }, 404);
+  if (install.environmentId === (await ensureEnvironmentIdentity()).environmentId) return null;
+  const label = directoryMachines().find((machine) => machine.environmentId === install.environmentId)?.label ?? null;
+  return json({ error: `Only ${label ?? 'the machine this sign-in was made on'} can disconnect this Jira sign-in`, code: 'not_target_machine', targetLabel: label }, 409);
+}
+
+async function uninstallAnswer(provider: IntegrationProvider, workspaceId: string): Promise<HttpServerResponse.HttpServerResponse> {
+  const refused = provider === 'jira' ? await refuseForeignJira(workspaceId) : null;
+  if (refused) return refused;
+  const answer = await requestIntegration(currentDirectoryClient(), { type: 'integration-uninstall', provider, workspaceId });
+  return json(await installRows(answer.installs));
+}
 
 /** FR-5: `integration-uninstall` revokes the tokens and deletes the install, its allowlist and held events. */
 const uninstallRoute = HttpRouter.add(
@@ -379,9 +421,9 @@ const uninstallRoute = HttpRouter.add(
     const params = installParams(yield* HttpRouter.params);
     if (HttpServerResponse.isHttpServerResponse(params)) return params;
     return yield* Effect.promise(() =>
-      requestIntegration(currentDirectoryClient(), { type: 'integration-uninstall', provider: params.provider, workspaceId: params.workspaceId })
-        .then(async (answer) => json(await installRows(answer.installs)))
-        .catch((error: unknown) => errorAnswer(error, 'DELETE /api/anywhere/integrations/:provider/:workspaceId')),
+      uninstallAnswer(params.provider, params.workspaceId).catch((error: unknown) =>
+        errorAnswer(error, 'DELETE /api/anywhere/integrations/:provider/:workspaceId', params.provider),
+      ),
     );
   }),
 );

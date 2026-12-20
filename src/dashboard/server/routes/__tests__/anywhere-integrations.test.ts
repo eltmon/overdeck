@@ -46,6 +46,7 @@ const { setDirectoryClient } = await import('../../services/directory-client.js'
 const { IntegrationInstalls, setIntegrationInstalls } = await import('../../services/integration-installs.js');
 const { IntegrationLedgerStore, setIntegrationLedger } = await import('../../services/integration-ledger.js');
 const { IntegrationTokens, setIntegrationTokens } = await import('../../services/integration-tokens.js');
+const { resetJiraSignInAvailabilityForTests } = await import('../../services/jira-sign-in-availability.js');
 const { anywhereIntegrationsRouteLayer } = await import('../anywhere-integrations.js');
 
 interface Sodium {
@@ -170,6 +171,8 @@ let savedEnv: Record<string, string | undefined>;
 let home: string;
 let directory: FakeDirectory;
 let installs: InstanceType<typeof IntegrationInstalls>;
+/** overdeck.ai's /healthz, the only request these routes make besides directory frames. */
+const healthz = vi.fn<typeof fetch>();
 
 beforeEach(async () => {
   savedEnv = {};
@@ -186,6 +189,10 @@ beforeEach(async () => {
   _resetDashboardSessionTokenForTests();
   mocks.channelOfRequest.mockReturnValue(null);
   mocks.delegation = false;
+  resetJiraSignInAvailabilityForTests();
+  healthz.mockReset();
+  healthz.mockImplementation(async () => Response.json({ ok: true, jira: false }));
+  vi.stubGlobal('fetch', healthz);
   directory = new FakeDirectory();
   setDirectoryClient(directory as unknown as DirectoryClientType);
   installs = new IntegrationInstalls(directory);
@@ -195,6 +202,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   installs.stop();
+  vi.unstubAllGlobals();
   setIntegrationInstalls(null);
   setIntegrationTokens(null);
   setIntegrationLedger(null);
@@ -356,8 +364,8 @@ describe('POST /api/anywhere/integrations/install (PAN-6528 WI-2)', () => {
     expect(loggedLines(spies).some((line) => line.includes('state='))).toBe(false);
   });
 
-  it('rejects a provider other than linear, or any extra field, with 400 and sends no frame', async () => {
-    for (const body of [{ provider: 'slack' }, { provider: 'linear', extra: 1 }, {}, 'linear']) {
+  it('rejects a provider that cannot be connected here, or any extra field, with 400 and sends no frame', async () => {
+    for (const body of [{ provider: 'slack' }, { provider: 'other' }, { provider: 'linear', extra: 1 }, { provider: 'jira', site: 'https://a.atlassian.net' }, { provider: ['jira'] }, {}, 'linear']) {
       const response = await call('POST', '/api/anywhere/integrations/install', { body });
       expect(response.status).toBe(400);
       expect(response.headers['cache-control']).toBe('no-store');
@@ -396,6 +404,64 @@ describe('POST /api/anywhere/integrations/install (PAN-6528 WI-2)', () => {
     expect(response.status).toBe(403);
     expect(response.headers['cache-control']).toBe('no-store');
     expect(directory.sent).toHaveLength(0);
+  });
+});
+
+describe('Jira sign-ins (PAN-6924 WI-4)', () => {
+  const GRANT = 'ab'.repeat(32);
+  const jira = (environmentId: string) => view(GRANT, environmentId, { provider: 'jira', workspaceName: 'https://acme.atlassian.net', allowlist: [], jira: { site: 'https://acme.atlassian.net', cloudId: 'cloud-1' } });
+
+  it('starts a sign-in with one jira frame and answers its URL with no-store', async () => {
+    const url = 'https://overdeck.ai/i/jira/install?state=acct-do.nonce';
+    const pending = call('POST', '/api/anywhere/integrations/install', { body: { provider: 'jira' } });
+    await until(() => directory.framesOf('integration-install-start').length === 1);
+    const frame = directory.sent[0] as { requestId: string };
+    expect(directory.sent).toEqual([{ type: 'integration-install-start', provider: 'jira', requestId: frame.requestId }]);
+    directory.emit({ type: 'integration-install-url', requestId: frame.requestId, url, expiresAt: 1_800_000_000_000 });
+    const response = await pending;
+    expect(response).toMatchObject({ status: 200, json: { url, expiresAt: 1_800_000_000_000 } });
+    expect(response.headers['cache-control']).toBe('no-store');
+  });
+
+  it('has no members and no allowlist, and refuses both before any frame', async () => {
+    fillCache([jira(THIS_ENV)]);
+    const members = await call('GET', `/api/anywhere/integrations/jira/${GRANT}/members`);
+    const allowlist = await call('POST', `/api/anywhere/integrations/jira/${GRANT}/allowlist`, { body: { add: [{ id: 'u', name: 'U' }], remove: [] } });
+    for (const response of [members, allowlist]) {
+      expect(response).toMatchObject({ status: 400, json: { code: 'bad_request' } });
+      expect(response.headers['cache-control']).toBe('no-store');
+    }
+    expect(directory.sent).toEqual([]);
+  });
+
+  it('removes only a sign-in made on this machine', async () => {
+    fillCache([jira(OTHER_ENV)]);
+    const foreign = await call('DELETE', `/api/anywhere/integrations/jira/${GRANT}`);
+    expect(foreign).toMatchObject({ status: 409, json: { code: 'not_target_machine', targetLabel: 'laptop', error: expect.stringContaining('laptop') } });
+    expect((await call('DELETE', `/api/anywhere/integrations/jira/${'cd'.repeat(32)}`)).status).toBe(404);
+    expect(directory.sent).toEqual([]);
+  });
+
+  it('answers at once while /healthz hangs, then with what it said', async () => {
+    let answer: (response: Response) => void = () => {};
+    healthz.mockImplementation(() => new Promise<Response>((resolve) => { answer = resolve; }));
+    fillCache([]);
+    expect((await call('GET', '/api/anywhere/integrations')).json.jiraSignIn).toBe('unknown');
+    await until(() => healthz.mock.calls.length === 1);
+    expect(String(healthz.mock.calls[0]?.[0])).toMatch(/\/healthz$/);
+    expect((await call('GET', '/api/anywhere/integrations')).json.jiraSignIn).toBe('unknown');
+    answer(Response.json({ ok: true, jira: true }));
+    await new Promise((resolve) => setImmediate(resolve));
+    expect((await call('GET', '/api/anywhere/integrations')).json.jiraSignIn).toBe('available');
+    expect(healthz).toHaveBeenCalledTimes(1);
+  });
+
+  it('a signed-out machine asks overdeck.ai nothing', async () => {
+    fillCache([]);
+    setDirectoryClient(null);
+    expect((await call('GET', '/api/anywhere/integrations')).json).toMatchObject({ directory: { signedIn: false }, jiraSignIn: 'unknown' });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(healthz).not.toHaveBeenCalled();
   });
 });
 
