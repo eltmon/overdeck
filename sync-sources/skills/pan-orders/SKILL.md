@@ -41,7 +41,7 @@ pan orders list --json
 ```
 
 - `create` makes a draft book with a date-and-name id.
-- `add` defaults to Lane A. `--after` must name an item already in the target lane. `--reverify` requires PRD re-verification before pickup. `--prereqs <issues>` (comma-separated) and `--plan-at-pickup` set the new item's requirements. Adding always succeeds: an issue that no connected tracker knows, that is closed, or that belongs to another project prints a `WARN <issue> <message>` line to stderr after the book's JSON, through the running dashboard (one line saying the check could not run when it is not reachable).
+- `add` defaults to Lane A. `--after` must name an item already in the target lane. `--reverify` requires PRD re-verification before pickup. `--prereqs <issues>` (comma-separated) and `--plan-at-pickup` set the new item's requirements. Adding always succeeds: an issue that no connected tracker knows, that is closed, or that belongs to another project prints a `WARN <issue> <message>` line to stderr after the book's JSON, through the running dashboard (one line saying the check could not run when it is not reachable or does not answer within 15 seconds).
 - `move` accepts `--lane <A|B>`, `--order <n>`, or both.
 - `rename` changes the book's name.
 - `set` changes `--parallel <n>` (1 to 8) or `--brief <path>` (a `.md` path; `--no-brief` clears it). One of them is required.
@@ -55,7 +55,7 @@ pan orders list --json
 - `start` validates and starts the same orders-bound path as the Flywheel loop; validation blocks leave the book unchanged.
 - `preview` prints the brief the Flywheel receives for the book.
 - `candidates` lists the top backlog issues that are in no order book (`--limit`, 1 to 100, default 10).
-- `check <id>` prints the blocking problems and warnings through the running dashboard; start it with `pan up` first.
+- `check <id>` prints the blocking problems and warnings through the running dashboard; start it with `pan up` first; it stops after 15 seconds without an answer.
 - `list` and `show` accept `--json` to print the raw order book(s).
 - Every verb accepts `--project <key>` to resolve the order book in another registered project instead of the current directory's project. Omit it to keep resolving from cwd, as before. An unregistered key exits non-zero with `Unknown project: <key>`.
 

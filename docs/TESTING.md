@@ -407,9 +407,12 @@ first).
 Fetch a shard's block from its job log:
 
 ```sh
-gh api repos/eltmon/overdeck/actions/jobs/<job-id>/logs \
+gh api --allow-escape-sequences repos/eltmon/overdeck/actions/jobs/<job-id>/logs \
   | sed -n '/\[timeout-headroom:begin\]/,/\[timeout-headroom:end\]/p'
 ```
+
+(Without `--allow-escape-sequences`, `gh api` refuses a log that contains
+terminal escape sequences and prints nothing, PAN-6932.)
 
 Run the reporter locally against any files, sharded or not:
 
@@ -432,13 +435,51 @@ holding that PID. The test must spy `process.kill` (`vi.spyOn(process,
 `tests/setup/worker-signal-guard.ts`) refuses a non-zero signal to the
 worker, the Vitest main process, PID `0`, and PID `-1`, and fails the test
 with a `[test-guard] refused process.kill(…)` error even when the code
-under test catches it. It does not protect other workers.
+under test catches it. On Linux it also refuses a signal to a sibling —
+another process whose parent is the same Vitest main process, found by
+reading `/proc/<pid>/stat` — which is how a test's own code can kill a
+different file's worker (PAN-6932). The guard does not cover macOS (no
+`/proc`), a `kill` run through a shell, or `ChildProcess.kill()`.
 
-To diagnose "Worker exited unexpectedly" with every test green: download the
-failed and a passing shard log, strip ANSI codes, extract the sorted
-`✓  root  <file>` lines from each, and `comm -3` them. The file present only
-in the passing log is the one whose worker died. PAN-4925 found
-`tests/unit/lib/smee-process.test.ts` this way.
+The signal itself is always refused, so no real process is ever killed; what
+can be missed is only the *test failure* for a refusal the code under test
+swallows. `tests/setup/no-worker-signals.ts` checks for a pending refusal
+from both `afterEach` and `afterAll` (the latter catches a swallow in a test
+file's own `afterAll`, since Vitest runs `afterAll` hooks in reverse
+registration order and this setup file's hook runs last). It does not check
+from the cleanup function a `beforeAll` returns — that cleanup can still
+swallow a refusal silently (PAN-6932 review).
+
+**Port teardown on reserved ports (PAN-6932):** a test that calls
+`stopDashboard`, `restartDashboard`, or a command that reaches either, on a
+port it reserved and released (or any other port not permanently owned by
+the dashboard under test) must inject `portOwnerProbe`. The real probe
+(`lsof`/`fuser`/`ss`) cannot tell that port apart from one the kernel has
+since handed to another Vitest worker, and will `SIGTERM`/`SIGKILL` whatever
+it finds there. The signal guard is only a backstop here, not a fix: it
+refuses the signal when the held port belongs to a sibling worker on Linux,
+but not on macOS, and not when the port's holder is not a direct child of
+the Vitest main process. Inject the probe so the teardown never reaches a
+real PID in the first place.
+
+To diagnose "Worker exited unexpectedly" with every test green, start from
+the `unfinished-files` reporter's report (`tests/reporters/unfinished-files.ts`,
+registered whenever `CI` or `OVERDECK_TEST_HEADROOM` is set): it names every
+file whose worker never reported a result, and the PID, exit code and signal
+of any such worker Node could still see exit. `SIGTERM` or `SIGKILL` means
+another process killed it — look at what else ran in that shard around the
+same time, as PAN-6932 did. `SIGSEGV` or `SIGABRT` means it crashed.
+
+```sh
+gh api --allow-escape-sequences repos/eltmon/overdeck/actions/jobs/<job-id>/logs \
+  | sed -n '/\[unfinished-files:begin\]/,/\[unfinished-files:end\]/p'
+```
+
+For a job log from before this reporter existed, fall back to the older
+recipe: download the failed and a passing shard log, strip ANSI codes,
+extract the sorted `✓  root  <file>` lines from each, and `comm -3` them.
+The file present only in the passing log is the one whose worker died.
+PAN-4925 found `tests/unit/lib/smee-process.test.ts` this way.
 
 ## Dashboard UI Testing
 
