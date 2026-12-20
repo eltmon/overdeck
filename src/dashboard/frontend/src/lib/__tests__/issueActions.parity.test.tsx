@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DialogProvider } from '../../components/DialogProvider';
@@ -23,6 +24,10 @@ import {
 } from '../issueActions';
 import { useDashboardStore } from '../store';
 import type { Agent, Issue } from '../../types';
+
+vi.mock('sonner', () => ({
+  toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() },
+}));
 
 export const ISSUE_SCOPED_PAN_VERBS = [
   // PAN-4198 D6: 'plan --auto' (autoPlan), 'start --auto' (startSkipPlanning)
@@ -441,6 +446,8 @@ function registryEntriesForVerb(verb: string) {
 
 describe('issue action CLI ↔ dashboard parity', () => {
   beforeEach(() => {
+    vi.mocked(toast.success).mockClear();
+    vi.mocked(toast.warning).mockClear();
     vi.stubGlobal('fetch', mockFetch());
     useDashboardStore.setState({
       issuesRaw: [issue()],
@@ -515,6 +522,38 @@ describe('issue action CLI ↔ dashboard parity', () => {
       method: 'POST',
       body: JSON.stringify({ item: { issue: 'PAN-1331', lane: 'A' } }),
     })));
+    await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith('PAN-1331 added to the order book'));
+    expect(toast.warning).not.toHaveBeenCalled();
+  });
+
+  it('shows a warning toast and no success toast when the add answer carries a warning (add-surfaces.ac1)', async () => {
+    useDashboardStore.setState({
+      agentsById: {},
+      derivedIssueStateByIssueId: { 'PAN-1331': { issueId: 'PAN-1331', state: 'planned' } },
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+    const baseFetch = mockFetch();
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === '/api/orders/active-book/items') {
+        return Response.json({
+          warnings: [{ code: 'tracker-not-connected', issue: 'PAN-1331', message: 'No connected tracker knows PAN-1331.' }],
+          id: 'active-book',
+          items: [],
+        });
+      }
+      return baseFetch(input, init);
+    }));
+    renderLiveGroupedMenu();
+
+    await screen.findByTestId('issue-action-addToOrderBook');
+    await vi.waitFor(() => expect(screen.getByTestId('issue-action-addToOrderBook')).not.toHaveAttribute('data-disabled'));
+    fireEvent.click(screen.getByTestId('issue-action-addToOrderBook'));
+    fireEvent.click(await screen.findByText('Active campaign'));
+
+    await vi.waitFor(() => expect(toast.warning).toHaveBeenCalledWith(
+      'PAN-1331 added to the order book. No connected tracker knows PAN-1331.',
+      { duration: 10000 },
+    ));
+    expect(toast.success).not.toHaveBeenCalled();
   });
 
   it('keeps client-only dashboard actions explicitly out of CLI parity', () => {

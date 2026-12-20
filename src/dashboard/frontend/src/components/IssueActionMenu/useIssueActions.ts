@@ -13,6 +13,7 @@ import {
   type IssueActionState,
   type PipelinePhase,
 } from '../../lib/issueActions';
+import { addWarningText } from '../orders/orderBookApi';
 import { refreshDashboardState } from '../../lib/refresh-dashboard-state';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import { recoveryFromBody, useResumeRecovery } from '../../lib/resumeRecovery';
@@ -376,10 +377,13 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
         body: JSON.stringify({ item: { issue: issueId, lane: 'A' } }),
       });
       if (!response.ok) throw new Error(await responseError(response, 'Failed to add issue to order book'));
+      return response.json().catch(() => null) as Promise<unknown>;
     },
-    onSuccess: async () => {
+    onSuccess: async (payload) => {
       await queryClient.invalidateQueries({ queryKey: ['order-books'] });
-      toast.success(`${issueId} added to the order book`);
+      const warningText = addWarningText(payload);
+      if (warningText) toast.warning(`${issueId} added to the order book. ${warningText}`, { duration: 10000 });
+      else toast.success(`${issueId} added to the order book`);
     },
     onError: (error: Error) => alert({ message: error.message, variant: 'error' }),
     onSettled: () => setPendingKey(null),
@@ -408,8 +412,11 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
         body: JSON.stringify({ item: { issue: issueId, lane: 'A' } }),
       });
       if (!addResponse.ok) throw new Error(await responseError(addResponse, 'Failed to add issue to the new order book'));
+      const addPayload = await addResponse.json().catch(() => null) as unknown;
       await queryClient.invalidateQueries({ queryKey: ['order-books'] });
-      toast.success(`${issueId} added to ${created.name}`);
+      const warningText = addWarningText(addPayload);
+      if (warningText) toast.warning(`${issueId} added to ${created.name}. ${warningText}`, { duration: 10000 });
+      else toast.success(`${issueId} added to ${created.name}`);
     } catch (cause) {
       const error = cause instanceof Error ? cause : new Error(String(cause));
       await alert({ message: error.message, variant: 'error' });
