@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6394",
   "created": "2026-12-20T02:10:05.995Z",
-  "updated": "2026-12-20T02:25:23.468Z",
+  "updated": "2026-12-20T02:40:21.425Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,30 @@
       "doneAt": "2026-12-20T02:25:10.627Z"
     },
     "canonicalize-sequence": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6394",
-      "claimedAt": "2026-12-20T02:25:23.467Z"
+      "claimedAt": "2026-12-20T02:25:23.467Z",
+      "doneAt": "2026-12-20T02:40:21.424Z"
+    },
+    "canonicalize-sequence.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:40:21.424Z"
+    },
+    "canonicalize-sequence.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:40:21.424Z"
+    },
+    "canonicalize-sequence.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:40:21.424Z"
+    },
+    "canonicalize-sequence.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:40:21.424Z"
+    },
+    "canonicalize-sequence.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:40:21.424Z"
     }
   }
 }
