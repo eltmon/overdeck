@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6924",
   "created": "2026-12-20T17:25:26.390Z",
-  "updated": "2026-12-20T18:15:08.759Z",
+  "updated": "2026-12-20T18:15:09.484Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -560,6 +560,11 @@
     "docs-jira-setup.ac4": {
       "status": "completed",
       "doneAt": "2026-12-20T18:15:08.759Z"
+    },
+    "docs-connect-rollout": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6924",
+      "claimedAt": "2026-12-20T18:15:09.484Z"
     }
   }
 }
