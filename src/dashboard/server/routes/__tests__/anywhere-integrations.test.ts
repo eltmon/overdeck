@@ -22,7 +22,12 @@ const OTHER_ENV = '22222222-2222-4222-8222-222222222222';
 const mocks = vi.hoisted(() => ({
   channelOfRequest: vi.fn((): unknown => null),
   delegation: false,
+  peer: false,
   invalidateTracker: vi.fn(async (_tracker: string) => undefined),
+}));
+vi.mock('../../../../lib/boot-gates.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../lib/boot-gates.js')>()),
+  isPeerDashboardProcess: () => mocks.peer,
 }));
 vi.mock('../../services/issue-service-singleton.js', () => ({ getSharedIssueService: () => ({ invalidateTracker: mocks.invalidateTracker }) }));
 
@@ -196,6 +201,7 @@ beforeEach(async () => {
   mocks.delegation = false;
   resetJiraSignInAvailabilityForTests();
   clearJiraBindingsSnapshot();
+  mocks.peer = false;
   mocks.invalidateTracker.mockClear();
   healthz.mockReset();
   healthz.mockImplementation(async () => Response.json({ ok: true, jira: false }));
@@ -588,6 +594,9 @@ describe('Jira sign-ins (PAN-6924 WI-4)', () => {
       }
       mocks.channelOfRequest.mockReturnValue({ mode: 'link' });
       expect((await clear({ site: SITE, expectedPreviousId: GRANT })).status).toBe(403);
+      mocks.channelOfRequest.mockReturnValue(null);
+      mocks.peer = true;
+      expect((await clear({ site: SITE, expectedPreviousId: GRANT })).status).toBe(503);
       expect(jiraBindingsSnapshot().sites[SITE]).toEqual(selected(GRANT));
     });
   });

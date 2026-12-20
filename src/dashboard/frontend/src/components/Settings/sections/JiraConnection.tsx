@@ -67,6 +67,18 @@ function isCloudSite(site: string): boolean {
   }
 }
 
+/** A request's body, or null after showing why it failed. It never rejects. */
+async function bodyOrToast<T>(call: () => Promise<ApiResult<T>>): Promise<T | null> {
+  try {
+    const result = await call();
+    if (isOk(result)) return result.body;
+    toast.error(apiError(result));
+  } catch (err) {
+    toast.error((err as Error).message);
+  }
+  return null;
+}
+
 interface JiraConnectionProps {
   /** An API token is configured, and the site it was saved for, if any. */
   readonly hasToken: boolean;
@@ -110,19 +122,11 @@ function JiraPanel({ data, cloudToken }: { data: IntegrationsResponse; cloudToke
     void queryClient.invalidateQueries({ queryKey: ['tracker-status'] });
   };
 
-  /** Runs one request; an error is shown and answers null. */
   const run = async <T,>(call: () => Promise<ApiResult<T>>): Promise<T | null> => {
     setBusy(true);
-    try {
-      const result = await call();
-      if (isOk(result)) return result.body;
-      toast.error(apiError(result));
-    } catch (err) {
-      toast.error((err as Error).message);
-    } finally {
-      setBusy(false);
-    }
-    return null;
+    const body = await bodyOrToast(call);
+    setBusy(false);
+    return body;
   };
 
   const readFresh = async (): Promise<IntegrationsResponse | null> => {
@@ -168,31 +172,32 @@ function JiraPanel({ data, cloudToken }: { data: IntegrationsResponse; cloudToke
     setNote(`${hostOf(site)} is connected as ${grant.installer.name}.`);
   };
 
+  /** One look at the list for the sign-in in `started`. */
+  const lookFor = async (started: Waiting, asked: boolean) => {
+    const current = await readFresh();
+    if (current === null) return;
+    const changed = ownGrants(current).filter((grant) => grant.status === 'active' && started.before.get(grant.workspaceId) !== grant.installedAt);
+    const [only, ...others] = changed;
+    if (only === undefined) {
+      if (Date.now() >= started.expiresAt) {
+        setWaiting(null);
+        setNote('The sign-in link expired. Choose Connect Jira to start again.');
+      } else if (asked) {
+        setNote('No new sign-in yet. Finish on the Atlassian page, then check again.');
+      }
+      return;
+    }
+    setWaiting(null);
+    setNote(null);
+    if (others.length > 0) setChoices(changed);
+    else await adopt(only, current, !started.before.has(only.workspaceId));
+  };
+
   const check = async (asked: boolean) => {
     if (waiting === null || checking.current) return;
     checking.current = true;
-    try {
-      const current = await readFresh();
-      if (current === null) return;
-      const { before } = waiting;
-      const changed = ownGrants(current).filter((grant) => grant.status === 'active' && before.get(grant.workspaceId) !== grant.installedAt);
-      const [only, ...others] = changed;
-      if (only === undefined) {
-        if (Date.now() >= waiting.expiresAt) {
-          setWaiting(null);
-          setNote('The sign-in link expired. Choose Connect Jira to start again.');
-        } else if (asked) {
-          setNote('No new sign-in yet. Finish on the Atlassian page, then check again.');
-        }
-        return;
-      }
-      setWaiting(null);
-      setNote(null);
-      if (others.length > 0) setChoices(changed);
-      else await adopt(only, current, !before.has(only.workspaceId));
-    } finally {
-      checking.current = false;
-    }
+    await lookFor(waiting, asked);
+    checking.current = false;
   };
 
   useEffect(() => {

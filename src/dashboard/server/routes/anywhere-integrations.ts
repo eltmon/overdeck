@@ -540,6 +540,8 @@ const useTokenRoute = HttpRouter.add(
     if (refused) return refused;
     const choice = useTokenOf(parseJsonBody(yield* request.text.pipe(Effect.orElseSucceed(() => ''))));
     if (choice === null) return json({ error: 'The body must be { "site": …, "expectedPreviousId": … or null }', code: 'bad_request' }, 400);
+    // Only the primary writes the bindings file: it holds a memory copy that another writer would leave stale.
+    if (isPeerDashboardProcess()) return json({ error: 'Change this on the main dashboard', code: 'offline' }, 503);
     return yield* Effect.promise(() =>
       clearBinding(choice.site, choice.expectedPreviousId).then(
         () => {
