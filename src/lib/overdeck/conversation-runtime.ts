@@ -1017,6 +1017,8 @@ export async function startConversationRuntime(
   const captureTurnBegin = deps.captureTurnBegin ?? ((c: { tmuxSession: string; cwd: string }) => captureTurnSnapshot(c, 'begin'));
   const caps = getHarnessBehavior(harness).capabilities;
   const contextInFirstMessage = caps.contextChannel === 'initial-message-envelope' && !launchContext.bareContext;
+  // PAN-6891: a launch can wait minutes for a CLI update; the lifecycle poller must not end the row meanwhile.
+  const respawn = markRespawnPending(tmuxSession);
   try {
     await spawn(tmuxSession, cwd, claudeSessionId, model, effort, issueId, false, harness, false, launchContext);
     console.log(`[conversations] tmux session ${tmuxSession} spawned, sessionId: ${claudeSessionId}`);
@@ -1044,6 +1046,8 @@ export async function startConversationRuntime(
     if (caps.stopRuntimeOnStartFailure) await stop(conv, name);
     updateSpawnError(name, msg);
     getEventStore().emitOnly({ type: 'conversation.created', timestamp: new Date().toISOString(), payload: { conversationName: name } });
+  } finally {
+    respawn.done();
   }
 }
 export async function handleConversationCreate(
