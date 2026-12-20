@@ -17,6 +17,7 @@ export class SocketGenerationTracker {
   private openGeneration = 0
   private connected = false
   private readonly attempts = new Map<TrackedAttempt, number>()
+  private readonly openWaiters = new Set<() => void>()
 
   /** The attempt is about to send its request. */
   begin(attempt: TrackedAttempt): void {
@@ -48,7 +49,28 @@ export class SocketGenerationTracker {
         /* non-fatal: one bad callback must not stop the other restarts */
       }
     }
+    for (const wake of [...this.openWaiters]) {
+      this.openWaiters.delete(wake)
+      try {
+        wake()
+      } catch {
+        /* non-fatal: one bad callback must not stop the other wake-ups */
+      }
+    }
     return orphaned
+  }
+
+  /** Calls `wake` once, on the next successful open (PAN-6645). Returns the canceller. */
+  onNextOpen(wake: () => void): () => void {
+    this.openWaiters.add(wake)
+    return () => {
+      this.openWaiters.delete(wake)
+    }
+  }
+
+  /** Waiting wake-ups — for tests. */
+  get waiting(): number {
+    return this.openWaiters.size
   }
 
   /** Live attempt count — for tests. */
