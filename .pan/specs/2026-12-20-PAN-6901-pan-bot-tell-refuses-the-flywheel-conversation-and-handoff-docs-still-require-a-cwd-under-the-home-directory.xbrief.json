@@ -4,17 +4,17 @@
     "created": "2026-12-20T03:13:16Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6901: pan bot tell refuses the Flywheel conversation, and handoff docs still require a --cwd under the home directory",
-    "updated": "2026-12-20T03:13:22.920Z"
+    "updated": "2026-12-20T03:13:51.269Z"
   },
   "plan": {
     "id": "pan-6901",
     "title": "pan bot tell refuses the Flywheel conversation, and handoff docs still require a --cwd under the home directory",
-    "status": "proposed",
+    "status": "running",
     "uid": "77cbbc26-1027-4bc1-8cad-70ea0eeb5939",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-20T03:13:16Z",
-    "updated": "2026-12-20T03:13:22.920Z",
+    "updated": "2026-12-20T03:13:51.269Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6901",
@@ -288,5 +288,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
