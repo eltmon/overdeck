@@ -21,10 +21,14 @@ function renderHost() {
 const issueField = () => screen.queryByLabelText('Issue')
 const projectSelect = () => screen.queryByRole('combobox', { name: 'Project' })
 
-beforeEach(renderHost)
+beforeEach(() => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ status: 'ready', tracker: 'github', issuesUrl: null })))
+  renderHost()
+})
 afterEach(() => {
   act(() => useStartIssueDialogStore.getState().close())
   cleanup()
+  vi.unstubAllGlobals()
 })
 
 describe('StartIssueDialogHost', () => {

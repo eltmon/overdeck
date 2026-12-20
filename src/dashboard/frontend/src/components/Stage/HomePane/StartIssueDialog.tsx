@@ -12,9 +12,12 @@ import type { Issue } from '../../../types'
 import { Modal } from '../../shared/Modal'
 import form from '../../shared/ModalForm.module.css'
 import { startIssueAgent } from './startIssue'
+import { CreateIssueActions, CreateIssueForm, CreateIssueProblem } from './CreateIssueForm'
+import { fetchIssueTracker, issueTrackerQueryKey } from './projectIssuesApi'
 import { StartIssueSearch } from './StartIssueSearch'
 import { useStartIssueDialogStore, type StartIssueDialogOptions } from './startIssueDialogStore'
-import { buildIssueOptions, parseProjectIssueId, type IssueOption } from './startIssueOptions'
+import { buildIssueOptions, createRowLabel, parseProjectIssueId, type IssueOption } from './startIssueOptions'
+import { useCreateIssue } from './useCreateIssue'
 
 export interface StartIssueDialogProps {
   /** The project to search; undefined until one is chosen. */
@@ -90,7 +93,8 @@ function StartIssueDialogForProject({ projectKey, chooseProject, onClose }: Star
  * Start an issue (PAN-5294 G-D9, PAN-6887): search the project's issues and
  * choose one. An issue somebody works on opens at once. A planned or unplanned
  * one goes into the field first, and a second Enter or the button starts its
- * agent or opens the plan dialog, so one key press never spends money.
+ * agent or opens the plan dialog, so one key press never spends money. The last
+ * row opens the create step, which makes an issue in the project's own tracker.
  */
 export function StartIssueDialog({ project, projectField, features, onClose }: StartIssueDialogProps) {
   const queryClient = useQueryClient()
@@ -100,6 +104,14 @@ export function StartIssueDialog({ project, projectField, features, onClose }: S
   const [query, setQuery] = useState('')
   const [pending, setPending] = useState(false)
   const [notice, setNotice] = useState<StartNotice | null>(null)
+  const [creating, setCreating] = useState(false)
+  const { data: tracker } = useQuery({
+    queryKey: issueTrackerQueryKey(project?.key),
+    queryFn: () => fetchIssueTracker(project!.key),
+    enabled: project !== undefined,
+    // A key or repository added since the last open must count.
+    staleTime: 0,
+  })
 
   const prefixes = project?.issuePrefixes ?? []
   const activeIssueIds = new Set(
@@ -162,7 +174,23 @@ export function StartIssueDialog({ project, projectField, features, onClose }: S
     else if (by === 'key') submit()
   }
 
-  const pinned = shown?.warnings ? (
+  const draft = useCreateIssue(project?.key, (created, plan) => {
+    if (plan) {
+      const now = new Date().toISOString()
+      useDeckDialogs.getState().setPlanDialogIssue({
+        id: created.issueId, identifier: created.issueId, title: created.title, description: created.description, status: 'Todo',
+        priority: 0, labels: [], url: created.url, createdAt: now, updatedAt: now,
+      })
+      onClose()
+      return
+    }
+    toast.success(`Created ${created.issueId}`)
+    setCreating(false)
+    changeQuery(created.issueId)
+  })
+  const projectName = project?.name ?? project?.key ?? ''
+
+  const startProblem = shown?.warnings ? (
     <div role="alert" className="flex flex-col gap-2 text-[13px]">
       <p className="text-state-needs-you">Starting {shown.issueId} needs your acknowledgement:</p>
       <ul className="list-disc pl-5 text-body-foreground">
@@ -177,12 +205,21 @@ export function StartIssueDialog({ project, projectField, features, onClose }: S
     <Modal
       title="Start an issue"
       onClose={onClose}
+      dismissible={draft.phase.kind !== 'sending'}
+      onKeyDown={(event) => {
+        if (!creating || event.key !== 'Escape') return
+        // Escape leaves the create step, not the dialog, and never a running request.
+        event.preventDefault()
+        event.stopPropagation()
+        if (draft.phase.kind !== 'sending') setCreating(false)
+      }}
       onSubmit={(event) => {
         event.preventDefault()
-        submit()
+        if (creating) draft.submit()
+        else submit()
       }}
-      pinned={pinned}
-      footer={<>
+      pinned={creating ? <CreateIssueProblem draft={draft} view={tracker} /> : startProblem}
+      footer={creating ? <CreateIssueActions draft={draft} onBack={() => setCreating(false)} /> : <>
         <button type="button" className={form.button} onClick={onClose}>Cancel</button>
         {shown?.warnings ? (
           <button type="button" className={form.primaryButton} disabled={pending} onClick={() => void start(shown.issueId, true)}>
@@ -193,8 +230,9 @@ export function StartIssueDialog({ project, projectField, features, onClose }: S
         )}
       </>}
     >
-      {projectField && <div className="pb-3">{projectField}</div>}
-      {project && (
+      {!creating && projectField && <div className="pb-3">{projectField}</div>}
+      {creating && <CreateIssueForm draft={draft} view={tracker} projectName={projectName} />}
+      {!creating && project && (
         <StartIssueSearch
           query={query}
           onQueryChange={changeQuery}
@@ -202,6 +240,14 @@ export function StartIssueDialog({ project, projectField, features, onClose }: S
           options={options}
           hidden={hidden}
           onChoose={choose}
+          tracker={tracker}
+          projectName={projectName}
+          createLabel={createRowLabel(query, prefixes)}
+          onCreate={() => {
+            draft.begin(parseProjectIssueId(query, prefixes) === null ? query.trim() : '')
+            setCreating(true)
+          }}
+          onLeave={onClose}
         />
       )}
     </Modal>

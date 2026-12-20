@@ -49,7 +49,8 @@ function postedBodies(): unknown[] {
 }
 
 const field = () => screen.getByRole('combobox', { name: 'Issue' })
-const rowIds = () => screen.queryAllByRole('option').map((row) => row.firstElementChild?.textContent)
+/** The issue rows, without the last row, which creates an issue. */
+const rowIds = () => screen.getAllByRole('option').slice(0, -1).map((row) => row.firstElementChild?.textContent)
 
 function render(onClose = vi.fn()) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -65,6 +66,7 @@ beforeEach(() => {
   agentResponses = []
   fetchControl = installStrictFetchMock(({ method, url }) => {
     if (method === 'POST' && url === '/api/agents') return agentResponses.shift()?.()
+    if (method === 'GET' && url === '/api/projects/workflow/issue-tracker') return Response.json({ status: 'ready', tracker: 'github', issuesUrl: null })
     return undefined
   })
   useDashboardStore.setState({
@@ -214,7 +216,7 @@ describe('StartIssueDialog (PAN-5294 G-D9)', () => {
   it('plans an ID that is not in the list', () => {
     const onClose = render()
     fireEvent.change(field(), { target: { value: 'wfx-99' } })
-    expect(screen.getByRole('option')).toHaveTextContent('Not in the loaded list')
+    expect(screen.getAllByRole('option')[0]).toHaveTextContent('Not in the loaded list')
     fireEvent.keyDown(field(), { key: 'Enter' })
     expect(useDeckDialogs.getState().planDialogIssue?.identifier).toBe('WFX-99')
     expect(onClose).toHaveBeenCalledTimes(1)
