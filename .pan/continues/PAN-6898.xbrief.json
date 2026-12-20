@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6898",
   "created": "2026-12-20T02:39:29.885Z",
-  "updated": "2026-12-20T03:00:17.478Z",
+  "updated": "2026-12-20T03:00:18.865Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -132,6 +132,11 @@
     "meta-line.ac5": {
       "status": "completed",
       "doneAt": "2026-12-20T03:00:17.477Z"
+    },
+    "facts-figures": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6898",
+      "claimedAt": "2026-12-20T03:00:18.865Z"
     }
   }
 }
