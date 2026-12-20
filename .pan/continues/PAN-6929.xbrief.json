@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6929",
   "created": "2026-12-20T18:34:35.033Z",
-  "updated": "2026-12-20T18:40:34.108Z",
+  "updated": "2026-12-20T18:40:40.515Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "bulk-tests-control-liveness.ac3": {
       "status": "completed",
       "doneAt": "2026-12-20T18:40:34.107Z"
+    },
+    "close-out-reads-full-view": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6929",
+      "claimedAt": "2026-12-20T18:40:40.515Z"
     }
   }
 }
