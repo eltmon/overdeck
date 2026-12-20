@@ -3472,7 +3472,9 @@ call Overdeck makes, direct or through `glab`, goes through `gitLabCall`
   boards' facts read counts as the background caller `pr-cache`.
 - **Only the merge door and verdict recording wait.** Inside `waitForGitLab` an
   essential call waits for the pause to end and tries again, for at most three
-  minutes in all (a merge that is under way: its own 15-minute limit). A pause
+  minutes in all (a merge that is under way: its own 15-minute limit). One
+  scope covers the whole verdict command: review, test and UAT verdicts, on a
+  single repo or on every member of a polyrepo. A pause
   that ends later refuses with the reason. The automatic polyrepo merge's
   single readiness check never waits; it reads `pending` and defers.
 - **A refused read is never an answer.** It is an error, not "no MR", and it is

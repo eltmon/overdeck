@@ -214,6 +214,8 @@ export async function retryGitLabRefusals<T>(op: () => Promise<T>): Promise<T> {
       }
       const scope = isWaitingForGitLab() ? waitScope.getStore() : undefined;
       if (!scope || !(error instanceof GitLabRateLimitedError) || error.untilMs > scope.deadline) throw error;
+      // On stderr, so a waiting `pan` command does not look stuck.
+      console.warn(`[gitlab-quota] GitLab's rate limit is reached on ${error.host}; waiting until ${new Date(error.untilMs).toISOString()}`);
       await new Promise<void>((resolve) => setTimeout(resolve, Math.max(error.untilMs - Date.now(), 0)));
     }
   }

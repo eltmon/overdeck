@@ -21,6 +21,7 @@ import {
   cancelGitLabAutoMerge,
   gitLabMergeReadiness,
   mergeGitLabMrNow,
+  urlHost,
   viewGitLabMr,
   type AutoMergeCancel,
   type MergeReadiness,
@@ -282,9 +283,13 @@ async function getExistingGitHubArtifact(
   };
 }
 
-/** PAN-5824: run one `glab` command line through the GitLab rate-limit gate. */
-function glabExec(command: string, options: ExecOptionsWithStringEncoding): Promise<{ stdout: string; stderr: string }> {
-  return gitLabCall({ op: command.split(' ').slice(1, 3).join(' ') }, () => execAsync(command, options));
+/** PAN-5824: run one `glab` command line through the GitLab rate-limit gate. `artifactUrl` names the host when the caller has it. */
+function glabExec(
+  command: string,
+  options: ExecOptionsWithStringEncoding,
+  artifactUrl?: string,
+): Promise<{ stdout: string; stderr: string }> {
+  return gitLabCall({ op: command.split(' ').slice(1, 3).join(' '), host: urlHost(artifactUrl) }, () => execAsync(command, options));
 }
 
 async function getExistingGitLabArtifact(
@@ -441,7 +446,7 @@ async function findMergedGitLabArtifact(
     encoding: 'utf-8',
     timeout: FORGE_OBSERVATION_TIMEOUT_MS,
     ...(input.env ? { env: input.env } : {}),
-  });
+  }, input.artifactUrl);
   const artifacts = (target ? [JSON.parse(stdout.trim())] : JSON.parse(stdout.trim() || '[]')) as GlabMergedMr[];
   // PAN-5990: a fork's MR can share the branch name, as with GitHub; a listed
   // MR known to come from another project is dropped, as `gh pr list` rows are.
@@ -716,7 +721,8 @@ const gitlabForgeAdapter: ForgeAdapter = {
       const bodyFlag = bodyFile ? ` --message-file "${bodyFile}"` : ` --message "${input.body.replace(/"/g, '\\"')}"`;
       await glabExec(
         `glab mr note ${target}${buildRepositoryFlag(input.repository)}${bodyFlag}`,
-        { cwd: input.cwd, encoding: 'utf-8', ...(input.env ? { env: input.env } : {}) }
+        { cwd: input.cwd, encoding: 'utf-8', ...(input.env ? { env: input.env } : {}) },
+        input.url,
       );
     });
   },
@@ -725,7 +731,8 @@ const gitlabForgeAdapter: ForgeAdapter = {
     const target = buildGitLabReviewTarget(input);
     await glabExec(
       `glab mr approve ${target}${buildRepositoryFlag(input.repository)}`,
-      { cwd: input.cwd, encoding: 'utf-8', ...(input.env ? { env: input.env } : {}) }
+      { cwd: input.cwd, encoding: 'utf-8', ...(input.env ? { env: input.env } : {}) },
+      input.url,
     );
   },
 

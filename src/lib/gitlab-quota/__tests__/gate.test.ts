@@ -118,6 +118,20 @@ describe('waitForGitLab', () => {
     expect(run).toHaveBeenCalledTimes(3);
   });
 
+  it('bounds nested waits by the outer scope, however many calls are refused', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const refuseOnce = () => {
+      const run = vi.fn(async () => 'ok');
+      run.mockRejectedValueOnce(limited());
+      return waitForGitLab(() => call(run));
+    };
+    const settled = expect(waitForGitLab(async () => {
+      for (let step = 0; step < 5; step += 1) await refuseOnce();
+    }, 180_000)).rejects.toBeInstanceOf(GitLabRateLimitedError);
+    await vi.advanceTimersByTimeAsync(180_000);
+    await settled;
+  });
+
   it('never makes a background caller wait', async () => {
     recordGitLabRefusal(HOST);
     await expect(waitForGitLab(() => withGitHubCaller('pr-cache', () => call(async () => 'ok'))))

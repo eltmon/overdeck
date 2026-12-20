@@ -147,7 +147,7 @@ function delay(ms: number): Promise<void> {
 }
 
 /** The host of an MR URL, or null for an IID or anything else. */
-function urlHost(url: string | undefined): string | null {
+export function urlHost(url: string | undefined): string | null {
   try {
     const host = url ? new URL(url).host : '';
     return /^[A-Za-z0-9.-]+(:\d+)?$/.test(host) ? host : null;

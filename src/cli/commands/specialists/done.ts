@@ -25,7 +25,7 @@ import {
   type ForgeType,
 } from '../../../lib/forge.js';
 import { isTransientForgeError } from '../../../lib/forge-transient.js';
-import { waitForGitLab } from '../../../lib/gitlab-quota/gate.js';
+import { waitForGitLab, withoutGitLabWait } from '../../../lib/gitlab-quota/gate.js';
 import { deferReviewVerdict } from '../../../lib/cloister/deferred-verdict.js';
 import { forgeApprovalAtHead, getPrFacts, resetPrFactsCache, type PrFacts } from '../../../lib/cloister/pr-facts.js';
 import { getAgentState } from '../../../lib/agents/agent-state-read.js';
@@ -167,19 +167,41 @@ function rejectionVisibleIn(facts: PrFacts): boolean {
   return facts.changesRequested || (facts.forge === 'gitlab' && facts.open && !facts.approved);
 }
 
-/** PAN-5638: a polyrepo rejection is visible once any member PR/MR, read again now, reports it. */
-async function polyrepoRejectionVisible(
-  issueId: string,
-  found: ReadonlyArray<{ target: ReviewArtifactTarget; artifact: { url: string } }>,
-): Promise<boolean> {
-  for (const { target, artifact } of found) {
-    const facts = await readMemberMrFacts(issueId, target.sourceBranch, artifact.url);
-    if (!facts.error && rejectionVisibleIn(facts)) return true;
-  }
-  return false;
+/** What a fresh forge read says about a rejection just posted; `unread` is why no read could tell. */
+interface RejectionReadBack {
+  visible: boolean;
+  unread?: string;
 }
 
-export async function doneCommand(
+function rejectionReadBack(facts: PrFacts): RejectionReadBack {
+  return facts.error ? { visible: rejectionVisibleIn(facts), unread: facts.error } : { visible: rejectionVisibleIn(facts) };
+}
+
+/** PAN-5638: a polyrepo rejection is visible once any member PR/MR, read again now, reports it. */
+async function polyrepoRejectionReadBack(
+  issueId: string,
+  found: ReadonlyArray<{ target: ReviewArtifactTarget; artifact: { url: string } }>,
+): Promise<RejectionReadBack> {
+  let unread: string | undefined;
+  for (const { target, artifact } of found) {
+    const facts = await readMemberMrFacts(issueId, target.sourceBranch, artifact.url);
+    if (!facts.error && rejectionVisibleIn(facts)) return { visible: true };
+    unread ??= facts.error;
+  }
+  return { visible: false, ...(unread ? { unread } : {}) };
+}
+
+/**
+ * Record a verdict. PAN-5824: every GitLab call of the command, on either repo
+ * shape and for every role, waits out a rate limit inside this one scope, so
+ * the command waits three minutes at most in all. A deferred verdict's replay
+ * is killed after five (`deferred-verdict-replay.ts`).
+ */
+export function doneCommand(specialist: string, issueId: string, options: DoneOptions): Promise<void> {
+  return waitForGitLab(() => recordVerdict(specialist, issueId, options));
+}
+
+async function recordVerdict(
   specialist: string,
   issueId: string,
   options: DoneOptions,
@@ -326,10 +348,9 @@ export async function doneCommand(
   for (const target of targets) {
     let discovered: CreateReviewArtifactResult | null;
     try {
-      // PAN-5824: wait out a GitLab rate limit before saving the verdict for later.
-      discovered = await waitForGitLab(() => Effect.runPromise(
+      discovered = await Effect.runPromise(
         discoverArtifact(target.forge, { sourceBranch: target.sourceBranch, cwd: target.cwd, ...(target.env ? { env: target.env } : {}) }),
-      ));
+      );
     } catch (err) {
       // A failed lookup is not an absent PR: say which, so nobody opens a second PR.
       const reason = err instanceof Error ? err.message : String(err);
@@ -359,10 +380,11 @@ export async function doneCommand(
   // the SHA was not reported, fall back to the PR head: a push during the run
   // then mis-anchors the verdict onto the newer commit. An unreadable PR head
   // leaves the verdict unanchored (merge readiness then dates it instead); so
-  // does a lookup that stalls past UAT_ANCHOR_LOOKUP_TIMEOUT_MS.
+  // does a lookup that stalls past UAT_ANCHOR_LOOKUP_TIMEOUT_MS, which is
+  // shorter than a GitLab rate-limit wait, so this read never waits for one.
   const uatOutcome = role === 'test' ? options.uatStatus : role === 'uat' ? options.status : undefined;
   const uatAnchor = uatOutcome === 'passed' || uatOutcome === 'failed'
-    ? options.testedSha?.toLowerCase() ?? await withFeedbackDeadline(getPrFacts(normalizedIssueId), UAT_ANCHOR_LOOKUP_TIMEOUT_MS)
+    ? options.testedSha?.toLowerCase() ?? await withFeedbackDeadline(withoutGitLabWait(() => getPrFacts(normalizedIssueId)), UAT_ANCHOR_LOOKUP_TIMEOUT_MS)
       .then((facts) => facts.headSha?.toLowerCase() ?? undefined, (err: unknown) => {
         if (err instanceof FeedbackDeliveryTimeoutError) {
           console.warn(chalk.yellow(
@@ -393,7 +415,7 @@ export async function doneCommand(
     // verdict only as the issue's review session, and never reverses an
     // approval proven to stand on the exact head, unless the operator asked
     // for this run. Unproven means the verdict goes through.
-    const facts = caller.kind === 'agent' ? await waitForGitLab(() => getPrFacts(normalizedIssueId, {}, prRead)) : undefined;
+    const facts = caller.kind === 'agent' ? await getPrFacts(normalizedIssueId, {}, prRead) : undefined;
     let guardFacts: Pick<PrFacts, 'approved' | 'approvedAtHead' | 'headSha'> | null = facts ?? null;
     let operatorRequested = false;
     if (caller.kind === 'agent' && options.status !== 'passed' && facts?.approved === true) {
@@ -420,7 +442,7 @@ export async function doneCommand(
     });
     if (refusal) return refuseReviewVerdict(refusal, artifact.url);
     const reviewedHead = reviewedHeadFromRunId(runId, normalizedIssueId);
-    const verdictFacts = facts ?? (strike ? await waitForGitLab(() => getPrFacts(normalizedIssueId, {}, prRead)) : undefined);
+    const verdictFacts = facts ?? (strike ? await getPrFacts(normalizedIssueId, {}, prRead) : undefined);
     // A strike approval is what lets the strike auto-merge, so it must land on
     // the commit this run reviewed. A push since then gets its own review.
     let pinHead: string | undefined;
@@ -563,19 +585,22 @@ export async function doneCommand(
     // GitHub member of a GitLab project.
     resetPrFactsCache();
     bumpIssuePrTabCacheGeneration(normalizedIssueId);
-    const rejectionVisible = resolved.polyrepo && !strike
-      ? await polyrepoRejectionVisible(normalizedIssueId, found)
-      : rejectionVisibleIn(await waitForGitLab(() => getPrFacts(normalizedIssueId)));
-    if (!rejectionVisible) {
+    const readBack = resolved.polyrepo && !strike
+      ? await polyrepoRejectionReadBack(normalizedIssueId, found)
+      : rejectionReadBack(await getPrFacts(normalizedIssueId));
+    if (!readBack.visible) {
       // PAN-5819: nothing re-runs this verdict, so the operator is told. On
       // GitLab this is an approval the reviewer could not revoke (another
       // approver's), which also still counts toward merge readiness.
       const onGitLab = found.some((f) => f.target.forge === 'gitlab');
-      const reason = `the ${options.status} review verdict is on ${artifact.url}, but the forge does not report the rejection, so the work agent was not told. `
-        + (onGitLab
-          ? 'An approval the reviewer could not revoke still stands: revoke it, then forward the review to the work agent.'
-          : 'Forward the review to the work agent.');
-      console.warn(chalk.yellow(`${artifact.url} does not report the rejection — not driving the work agent. Needs you: ${reason}`));
+      // PAN-5824: a failed read says nothing about the rejection, so it is reported as what it is.
+      const reason = readBack.unread
+        ? `the ${options.status} review verdict is on ${artifact.url}, but the forge could not be read back (${readBack.unread}), so the work agent was not told. Forward the review to the work agent.`
+        : `the ${options.status} review verdict is on ${artifact.url}, but the forge does not report the rejection, so the work agent was not told. `
+          + (onGitLab
+            ? 'An approval the reviewer could not revoke still stands: revoke it, then forward the review to the work agent.'
+            : 'Forward the review to the work agent.');
+      console.warn(chalk.yellow(`${artifact.url} ${readBack.unread ? 'could not be read back' : 'does not report the rejection'} — not driving the work agent. Needs you: ${reason}`));
       // PAN-6190: the agent was not told; say so where the board reads it.
       recordFeedbackUndelivered(workspacePath, {
         issueId: normalizedIssueId,
