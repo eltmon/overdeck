@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-20T00:28:03.000Z · model: claude-opus-5-5 · open: 785_
+_Last sequenced: 2026-12-20T00:28:37.000Z · model: claude-opus-5-5 · open: 785_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -1120,7 +1120,7 @@ New test-only follow-up from #6314: the behavior already holds, so it is a cheap
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-20T00:28:03.000Z",
+  "generatedAt": "2026-12-20T00:28:37.000Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 785,
@@ -12266,13 +12266,6 @@ New test-only follow-up from #6314: the behavior already holds, so it is a cheap
       "type": "contains",
       "source": "github-ref",
       "confidence": 1
-    },
-    {
-      "from": "PAN-6855",
-      "to": "PAN-6876",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.9
     },
     {
       "from": "PAN-6855",
