@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6929",
   "created": "2026-12-20T18:34:35.033Z",
-  "updated": "2026-12-20T18:34:35.033Z",
+  "updated": "2026-12-20T18:40:34.108Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,22 @@
   "sessionHistory": [],
   "items": {
     "bulk-tests-control-liveness": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6929",
-      "claimedAt": "2026-12-20T18:34:35.033Z"
+      "claimedAt": "2026-12-20T18:34:35.033Z",
+      "doneAt": "2026-12-20T18:40:34.107Z"
+    },
+    "bulk-tests-control-liveness.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:40:34.107Z"
+    },
+    "bulk-tests-control-liveness.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:40:34.107Z"
+    },
+    "bulk-tests-control-liveness.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:40:34.107Z"
     }
   }
 }
