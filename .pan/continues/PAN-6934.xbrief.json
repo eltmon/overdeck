@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6934",
   "created": "2026-12-20T19:30:53.904Z",
-  "updated": "2026-12-20T19:37:01.258Z",
+  "updated": "2026-12-20T19:37:04.495Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -62,6 +62,11 @@
     "turn-budget-test.ac3": {
       "status": "completed",
       "doneAt": "2026-12-20T19:37:01.258Z"
+    },
+    "testing-guide": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6934",
+      "claimedAt": "2026-12-20T19:37:04.495Z"
     }
   }
 }
