@@ -34,7 +34,7 @@
  *     subscription is in play, so the ToS bar is not engaged)
  */
 
-import { CODEX_CLI_INSTALL_COMMAND, codexModelMinimumVersion, compareVersions } from './codex/model-floors.js'
+import { codexModelMinimumVersion, compareVersions, formatCodexTooOldMessage } from './codex/model-floors.js'
 import type { RuntimeName } from './runtimes/types.js'
 import type { AuthMode } from './subscription-types.js'
 import { getProviderForModel } from './providers.js'
@@ -55,6 +55,10 @@ export type HarnessPolicyDecision = {
 export interface HarnessPolicyContext {
   /** Installed Codex CLI version; set only when a codex floor could apply. */
   codexCliVersion?: string
+  /** The Codex binary that reported `codexCliVersion` (PAN-6891). */
+  codexBinaryPath?: string
+  /** The command that updates that binary (PAN-6891). */
+  codexUpdateCommand?: string
 }
 
 const ALLOWED: HarnessPolicyDecision = { allowed: true }
@@ -167,9 +171,13 @@ function codexModelFloorDecision(
   }
   return {
     allowed: false,
-    reason:
-      `${model} needs Codex CLI ${floor} or newer under ChatGPT sign-in; this host has ${installed}, and OpenAI rejects the model with HTTP 400 below that version. ` +
-      `Upgrade with \`${CODEX_CLI_INSTALL_COMMAND}\`, then check \`codex --version\`, or pick a different model.`,
+    reason: formatCodexTooOldMessage({
+      model,
+      minimum: floor,
+      installed,
+      binaryPath: context?.codexBinaryPath,
+      updateCommand: context?.codexUpdateCommand,
+    }),
   }
 }
 
