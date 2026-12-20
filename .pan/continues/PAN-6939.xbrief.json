@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6939",
   "created": "2026-12-20T20:44:49.124Z",
-  "updated": "2026-12-20T21:13:39.348Z",
+  "updated": "2026-12-20T21:15:40.983Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -128,9 +128,18 @@
       "doneAt": "2026-12-20T21:13:36.228Z"
     },
     "fake-clock-markers": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6939",
-      "claimedAt": "2026-12-20T21:13:39.348Z"
+      "claimedAt": "2026-12-20T21:13:39.348Z",
+      "doneAt": "2026-12-20T21:15:40.983Z"
+    },
+    "fake-clock-markers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T21:15:40.983Z"
+    },
+    "fake-clock-markers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T21:15:40.983Z"
     }
   }
 }
