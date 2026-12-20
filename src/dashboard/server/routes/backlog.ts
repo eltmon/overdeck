@@ -8,6 +8,9 @@ import { httpHandler } from './http-handler.js';
 import { jsonResponse } from '../http-helpers.js';
 import { rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 import { parseSequenceMd, writeSequenceMd } from '../../../lib/backlog/sequence-io.js';
+import { SequenceCycleError } from '../../../lib/backlog/sequence-canonical.js';
+import { applyDependencyEdit } from '../../../lib/backlog/operator-edits.js';
+import type { SequenceEditResult } from '../../../lib/backlog/operator-edits.js';
 import type { SequenceDoc, SequenceEdge, SequenceNode, SequenceZone } from '../../../lib/backlog/types.js';
 import {
   applyIssueVetoedLabel, removeIssueVetoedLabel,
@@ -252,6 +255,59 @@ const postBacklogRegenerateRoute = HttpRouter.add(
   })),
 );
 
+// ─── Operator-edit queue (PAN-6394 FR-32) ──────────────────────────────────────
+
+/** Operator edits run one at a time: each reads the file the previous one wrote. */
+let sequenceEditTail: Promise<unknown> = Promise.resolve();
+function editSequence<T>(edit: (doc: SequenceDoc) => T): Promise<T> {
+  const run = sequenceEditTail.then(async () => {
+    const projectRoot = process.cwd();
+    const seqPath = sequencePath(projectRoot);
+    const doc = await readSequenceForEdit(seqPath);
+    const result = edit(doc);
+    if ((result as { ok?: boolean } | undefined)?.ok !== false) {
+      writeSequenceMd(projectRoot, doc, { operatorEdit: true });
+      sequenceCache.delete(seqPath);
+    }
+    return result;
+  });
+  sequenceEditTail = run.catch(() => undefined);
+  return run;
+}
+
+const SEQUENCE_EDIT_STATUS_BY_CODE: Record<Extract<SequenceEditResult, { ok: false }>['code'], number> = {
+  invalid: 400,
+  'not-found': 404,
+  conflict: 409,
+};
+
+/**
+ * Runs an operator edit through the queue and maps its outcome to a response:
+ * a SequenceEditResult failure code to its status, a thrown SequenceCycleError
+ * to 409 with a dismiss hint, a missing sequence.md to 404, success to 200
+ * with `extra` merged in. Any other thrown error still reaches httpHandler's
+ * 500 path.
+ */
+async function correctSequence(
+  edit: (doc: SequenceDoc) => SequenceEditResult,
+  extra: Record<string, unknown> = {},
+): Promise<ReturnType<typeof jsonResponse>> {
+  let result: SequenceEditResult;
+  try {
+    result = await editSequence(edit);
+  } catch (e) {
+    if (e instanceof SequenceCycleError) {
+      return jsonResponse({ error: `${e.message} Dismiss one of these dependencies first.` }, { status: 409 });
+    }
+    if (e instanceof Error && e.message === 'sequence.md not found') {
+      return jsonResponse({ error: e.message }, { status: 404 });
+    }
+    throw e;
+  }
+  if (result.ok) return jsonResponse({ status: 'ok', ...extra });
+  return jsonResponse({ error: result.error }, { status: SEQUENCE_EDIT_STATUS_BY_CODE[result.code] });
+}
+
 // ─── Route: POST /api/backlog/sequence/gate ───────────────────────────────────
 
 const postBacklogGateRoute = HttpRouter.add(
@@ -273,17 +329,13 @@ const postBacklogGateRoute = HttpRouter.add(
     const gate = normalizeGate(rawGate); // 'auto' | 'promote' | 'vetoed'
 
     return yield* Effect.promise(async () => {
-      const projectRoot = process.cwd();
-      const seqPath = sequencePath(projectRoot);
-      const doc = await readSequenceForEdit(seqPath);
-      const node = doc.nodes.find((n) => n.issue.toUpperCase() === issueId.toUpperCase());
-      if (!node) throw new Error(`issue ${issueId} not found in sequence`);
-
-      // sequence.md keeps the legacy NodeGate spelling (auto/ready/blocked) to avoid a
-      // schema migration; promote→ready, vetoed→blocked. The vocabulary is normalized on read.
-      node.gate = gate === 'vetoed' ? 'blocked' : gate === 'promote' ? 'ready' : 'auto';
-      writeSequenceMd(projectRoot, doc, { operatorEdit: true });
-      sequenceCache.delete(seqPath);
+      await editSequence((doc) => {
+        const node = doc.nodes.find((n) => n.issue.toUpperCase() === issueId.toUpperCase());
+        if (!node) throw new Error(`issue ${issueId} not found in sequence`);
+        // sequence.md keeps the legacy NodeGate spelling (auto/ready/blocked) to avoid a
+        // schema migration; promote→ready, vetoed→blocked. The vocabulary is normalized on read.
+        node.gate = gate === 'vetoed' ? 'blocked' : gate === 'promote' ? 'ready' : 'auto';
+      });
 
       // Mirror the hard veto to the `vetoed` GitHub label so it's visible + queryable
       // and honored by the Flywheel's pickup; clear it when the gate is relaxed.
@@ -313,18 +365,37 @@ const postBacklogPlanningRoute = HttpRouter.add(
       return yield* Effect.fail(new Error('planning must be skip, auto, or interactive') as never);
 
     return yield* Effect.promise(async () => {
-      const projectRoot = process.cwd();
-      const seqPath = sequencePath(projectRoot);
-      const doc = await readSequenceForEdit(seqPath);
-      const node = doc.nodes.find((n) => n.issue.toUpperCase() === issueId.toUpperCase());
-      if (!node) throw new Error(`issue ${issueId} not found in sequence`);
-
-      node.planning = planning as 'skip' | 'auto' | 'interactive';
-      writeSequenceMd(projectRoot, doc, { operatorEdit: true });
-      sequenceCache.delete(seqPath);
+      await editSequence((doc) => {
+        const node = doc.nodes.find((n) => n.issue.toUpperCase() === issueId.toUpperCase());
+        if (!node) throw new Error(`issue ${issueId} not found in sequence`);
+        node.planning = planning as 'skip' | 'auto' | 'interactive';
+      });
 
       return jsonResponse({ status: 'ok', issueId, planning });
     });
+  })),
+);
+
+// ─── Route: POST /api/backlog/sequence/dependency ──────────────────────────────
+// PAN-6394 FR-6/FR-30: no route-scopes.ts row (D-12) — unlisted means admin, so
+// an agent token cannot correct the sequence.
+
+const postBacklogDependencyRoute = HttpRouter.add(
+  'POST',
+  '/api/backlog/sequence/dependency',
+  httpHandler(Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const authError = rejectUnsafeDashboardMutationRequest(request);
+    if (authError) return authError;
+    const body = yield* readJsonBody;
+
+    return yield* Effect.promise(() =>
+      correctSequence((doc) => applyDependencyEdit(doc, body), {
+        from: String(body['from'] ?? '').trim().toUpperCase(),
+        to: String(body['to'] ?? '').trim().toUpperCase(),
+        action: body['action'],
+      }),
+    );
   })),
 );
 
@@ -626,6 +697,7 @@ export const backlogRouteLayer = Layer.mergeAll(
   postBacklogRegenerateRoute,
   postBacklogGateRoute,
   postBacklogPlanningRoute,
+  postBacklogDependencyRoute,
   getBacklogForecastRoute,
   postBacklogLabelsRoute,
   getBacklogIssueStateRoute,

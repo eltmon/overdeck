@@ -1,0 +1,171 @@
+import { describe, it, expect } from 'vitest';
+import { applyDependencyEdit } from '../operator-edits.js';
+import type { SequenceDoc, SequenceNode } from '../types.js';
+
+function node(overrides: Partial<SequenceNode> & { issue: string }): SequenceNode {
+  return {
+    rank: 1,
+    size: 'M',
+    importance: 'high',
+    score: 50,
+    condition: 'ok',
+    dependsOn: [],
+    zones: [],
+    why: 'Why.',
+    gate: 'auto',
+    planning: 'auto',
+    ...overrides,
+  };
+}
+
+function baseDoc(overrides: Partial<SequenceDoc>): SequenceDoc {
+  return {
+    version: 2,
+    project: 'overdeck',
+    generatedAt: '2026-12-20T00:00:00Z',
+    model: 'claude-opus-5-5',
+    pass: 'creation',
+    openCount: 1,
+    zones: [],
+    nodes: [],
+    edges: [],
+    ...overrides,
+  };
+}
+
+describe('applyDependencyEdit – add', () => {
+  it('adds an operator edge for the pair', () => {
+    const doc = baseDoc({ nodes: [node({ issue: 'PAN-1' }), node({ issue: 'PAN-2' })] });
+    const result = applyDependencyEdit(doc, { from: 'pan-1', to: 'pan-2', action: 'add' });
+    expect(result).toEqual({ ok: true });
+    expect(doc.edges).toEqual([{ from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'operator', confidence: 1 }]);
+  });
+
+  it('upper-cases and trims the ids', () => {
+    const doc = baseDoc({ nodes: [node({ issue: 'PAN-1' }), node({ issue: 'PAN-2' })] });
+    applyDependencyEdit(doc, { from: '  pan-1  ', to: ' pan-2 ', action: 'add' });
+    expect(doc.edges[0]).toMatchObject({ from: 'PAN-1', to: 'PAN-2' });
+  });
+
+  it('replaces an existing operator edge for the pair rather than duplicating it', () => {
+    const doc = baseDoc({
+      nodes: [node({ issue: 'PAN-1' }), node({ issue: 'PAN-2' })],
+      edges: [{ from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'operator', confidence: 1, dismissed: true }],
+    });
+    const result = applyDependencyEdit(doc, { from: 'PAN-1', to: 'PAN-2', action: 'add' });
+    expect(result).toEqual({ ok: true });
+    expect(doc.edges).toEqual([{ from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'operator', confidence: 1 }]);
+  });
+
+  it('leaves a non-operator edge for the pair in place (the write door drops it on the next write)', () => {
+    const doc = baseDoc({
+      nodes: [node({ issue: 'PAN-1' }), node({ issue: 'PAN-2' })],
+      edges: [{ from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'ai-inferred', confidence: 0.9 }],
+    });
+    applyDependencyEdit(doc, { from: 'PAN-1', to: 'PAN-2', action: 'add' });
+    expect(doc.edges).toHaveLength(2);
+    expect(doc.edges).toContainEqual({ from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'operator', confidence: 1 });
+    expect(doc.edges).toContainEqual({ from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'ai-inferred', confidence: 0.9 });
+  });
+
+  it('rejects from === to as invalid', () => {
+    const doc = baseDoc({ nodes: [node({ issue: 'PAN-1' })] });
+    const result = applyDependencyEdit(doc, { from: 'PAN-1', to: 'PAN-1', action: 'add' });
+    expect(result).toEqual({ ok: false, code: 'invalid', error: expect.stringContaining('PAN-1') });
+  });
+
+  it('returns not-found when from is not a node', () => {
+    const doc = baseDoc({ nodes: [node({ issue: 'PAN-2' })] });
+    const result = applyDependencyEdit(doc, { from: 'PAN-1', to: 'PAN-2', action: 'add' });
+    expect(result).toEqual({ ok: false, code: 'not-found', error: expect.stringContaining('PAN-1') });
+  });
+
+  it('returns not-found when to is not a node', () => {
+    const doc = baseDoc({ nodes: [node({ issue: 'PAN-1' })] });
+    const result = applyDependencyEdit(doc, { from: 'PAN-1', to: 'PAN-2', action: 'add' });
+    expect(result).toEqual({ ok: false, code: 'not-found', error: expect.stringContaining('PAN-2') });
+  });
+
+  it('rejects an edge between an epic and its own member (FR-30), either direction', () => {
+    const doc = baseDoc({
+      nodes: [node({ issue: 'PAN-1', isEpic: true }), node({ issue: 'PAN-2' })],
+      edges: [{ from: 'PAN-1', to: 'PAN-2', type: 'contains', source: 'github-ref', confidence: 1 }],
+    });
+    expect(applyDependencyEdit(doc, { from: 'PAN-1', to: 'PAN-2', action: 'add' }).ok).toBe(false);
+    expect(applyDependencyEdit(doc, { from: 'PAN-2', to: 'PAN-1', action: 'add' }).ok).toBe(false);
+    expect(doc.edges).toHaveLength(1);
+  });
+});
+
+describe('applyDependencyEdit – dismiss', () => {
+  it('replaces an existing edge with a dismissed operator edge', () => {
+    const doc = baseDoc({
+      nodes: [node({ issue: 'PAN-1' }), node({ issue: 'PAN-2' })],
+      edges: [{ from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'ai-inferred', confidence: 0.9 }],
+    });
+    const result = applyDependencyEdit(doc, { from: 'PAN-1', to: 'PAN-2', action: 'dismiss' });
+    expect(result).toEqual({ ok: true });
+    expect(doc.edges).toContainEqual({ from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'operator', confidence: 1, dismissed: true });
+  });
+
+  it('returns not-found when no unblocks edge exists for the pair', () => {
+    const doc = baseDoc({ nodes: [node({ issue: 'PAN-1' }), node({ issue: 'PAN-2' })] });
+    const result = applyDependencyEdit(doc, { from: 'PAN-1', to: 'PAN-2', action: 'dismiss' });
+    expect(result).toEqual({ ok: false, code: 'not-found', error: expect.any(String) });
+  });
+
+  it('dismisses an existing operator edge in place', () => {
+    const doc = baseDoc({
+      nodes: [node({ issue: 'PAN-1' }), node({ issue: 'PAN-2' })],
+      edges: [{ from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'operator', confidence: 1 }],
+    });
+    applyDependencyEdit(doc, { from: 'PAN-1', to: 'PAN-2', action: 'dismiss' });
+    expect(doc.edges).toEqual([{ from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'operator', confidence: 1, dismissed: true }]);
+  });
+});
+
+describe('applyDependencyEdit – remove', () => {
+  it('deletes an existing operator edge', () => {
+    const doc = baseDoc({
+      nodes: [node({ issue: 'PAN-1' }), node({ issue: 'PAN-2' })],
+      edges: [{ from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'operator', confidence: 1 }],
+    });
+    const result = applyDependencyEdit(doc, { from: 'PAN-1', to: 'PAN-2', action: 'remove' });
+    expect(result).toEqual({ ok: true });
+    expect(doc.edges).toEqual([]);
+  });
+
+  it('returns not-found with a hint to use dismiss when the pair has only a sequencer edge', () => {
+    const doc = baseDoc({
+      nodes: [node({ issue: 'PAN-1' }), node({ issue: 'PAN-2' })],
+      edges: [{ from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'ai-inferred', confidence: 0.9 }],
+    });
+    const result = applyDependencyEdit(doc, { from: 'PAN-1', to: 'PAN-2', action: 'remove' });
+    expect(result).toEqual({
+      ok: false,
+      code: 'not-found',
+      error: 'No operator dependency PAN-1 \u2192 PAN-2. Use dismiss to reject the sequencer\'s.',
+    });
+    expect(doc.edges).toHaveLength(1);
+  });
+
+  it('returns not-found when there is no edge at all for the pair', () => {
+    const doc = baseDoc({ nodes: [node({ issue: 'PAN-1' }), node({ issue: 'PAN-2' })] });
+    const result = applyDependencyEdit(doc, { from: 'PAN-1', to: 'PAN-2', action: 'remove' });
+    expect(result.ok).toBe(false);
+  });
+});
+
+describe('applyDependencyEdit – invalid action', () => {
+  it('rejects an action other than add, dismiss or remove', () => {
+    const doc = baseDoc({ nodes: [node({ issue: 'PAN-1' }), node({ issue: 'PAN-2' })] });
+    const result = applyDependencyEdit(doc, { from: 'PAN-1', to: 'PAN-2', action: 'frobnicate' });
+    expect(result).toEqual({ ok: false, code: 'invalid', error: expect.any(String) });
+  });
+
+  it('rejects a missing from or to', () => {
+    const doc = baseDoc({ nodes: [] });
+    expect(applyDependencyEdit(doc, { to: 'PAN-2', action: 'add' }).ok).toBe(false);
+    expect(applyDependencyEdit(doc, { from: 'PAN-1', action: 'add' }).ok).toBe(false);
+  });
+});
