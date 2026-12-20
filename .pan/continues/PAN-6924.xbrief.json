@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6924",
   "created": "2026-12-20T17:25:26.390Z",
-  "updated": "2026-12-20T18:09:15.069Z",
+  "updated": "2026-12-20T18:09:15.857Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -480,6 +480,11 @@
     "connect-jira-settings.ac5": {
       "status": "completed",
       "doneAt": "2026-12-20T18:09:15.069Z"
+    },
+    "jira-health-banner": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6924",
+      "claimedAt": "2026-12-20T18:09:15.857Z"
     }
   }
 }
