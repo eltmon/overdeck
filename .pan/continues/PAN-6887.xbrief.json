@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6887",
   "created": "2026-12-20T01:58:59.830Z",
-  "updated": "2026-12-20T02:16:47.791Z",
+  "updated": "2026-12-20T02:16:49.242Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -136,6 +136,11 @@
     "shared-combobox.ac4": {
       "status": "completed",
       "doneAt": "2026-12-20T02:16:47.790Z"
+    },
+    "issue-options": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6887",
+      "claimedAt": "2026-12-20T02:16:49.242Z"
     }
   }
 }
