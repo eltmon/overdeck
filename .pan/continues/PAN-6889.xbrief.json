@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6889",
   "created": "2026-12-20T01:57:53.831Z",
-  "updated": "2026-12-20T02:03:03.099Z",
+  "updated": "2026-12-20T02:03:07.375Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "summarize-accepted-deliveries.ac5": {
       "status": "completed",
       "doneAt": "2026-12-20T02:03:03.099Z"
+    },
+    "document-webhook-summary-line": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6889",
+      "claimedAt": "2026-12-20T02:03:07.374Z"
     }
   }
 }
