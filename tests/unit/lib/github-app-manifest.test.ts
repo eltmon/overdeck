@@ -44,11 +44,11 @@ describe('manifestFormAction', () => {
 });
 
 describe('logins', () => {
-  it.each(['octo', 'a', 'octo-cat', 'A1', 'a'.repeat(39)])('accepts %s', (login) => {
+  it.each(['octo', 'a', 'octo-cat', 'octo_acme', 'A1', 'a'.repeat(39)])('accepts %s', (login) => {
     expect(isGitHubLogin(login)).toBe(true);
   });
 
-  it.each(['', '-octo', 'a/b', '../x', 'a b', 'a"><script>', 'a'.repeat(40)])('refuses %j', (login) => {
+  it.each(['', '-octo', '_octo', 'a/b', '../x', 'a b', 'a"><script>', 'a'.repeat(40)])('refuses %j', (login) => {
     expect(isGitHubLogin(login)).toBe(false);
     expect(() => manifestFormAction({ kind: 'organization', login }, 's')).toThrow('not a valid GitHub login');
     expect(() => appNameFor({ kind: 'organization', login }, 's')).toThrow('not a valid GitHub login');

@@ -8,12 +8,13 @@
 
 import { resetAppBotLoginCache } from '../../../lib/github-app.js';
 import { collectGitHubIdentities } from '../../../lib/github-repo-identity.js';
-import { startSmeeProcess } from '../../../lib/smee.js';
+import { isSmeeProcessRunning, startSmeeProcess } from '../../../lib/smee.js';
 import { forgetWebhookSecret } from '../routes/webhooks.js';
 
 const STEPS: ReadonlyArray<readonly [name: string, run: () => unknown]> = [
   ['read the new webhook secret', () => forgetWebhookSecret()],
-  ['start the webhook relay', () => startSmeeProcess()],
+  // startSmeeProcess finds a running relay only through /proc, so on macOS the second run would start another.
+  ['start the webhook relay', () => { if (!isSmeeProcessRunning()) startSmeeProcess(); }],
   ['read the new bot name', () => resetAppBotLoginCache()],
   ['refresh who acts on each repository', () => collectGitHubIdentities({ fresh: true })],
 ];

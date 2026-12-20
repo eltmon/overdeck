@@ -21,8 +21,9 @@ export interface GitHubAppManifest {
   default_events: string[];
 }
 
+/** An Enterprise Managed User's login is `name_company`, so an underscore is valid; such a user can create Apps. */
 export function isGitHubLogin(value: string): boolean {
-  return /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(value);
+  return /^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,38})$/.test(value);
 }
 
 function assertOwner(owner: AppOwner): void {

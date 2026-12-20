@@ -17,7 +17,10 @@ const PRIMARY_BUTTON =
   'inline-block rounded-md bg-primary px-3 py-1.5 text-xs text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50';
 const POLL_MS = 2_000;
 
-const isWaiting = (view: GitHubAppView | undefined): boolean => view?.connect?.state === 'pending' || view?.state === 'created';
+/** Connected, and the first check has answered. That check runs last, after the App is in use. */
+const isReady = (view: GitHubAppView | undefined): boolean => view?.state === 'connected' && view.check !== null;
+const isWaiting = (view: GitHubAppView | undefined): boolean =>
+  view?.connect?.state === 'pending' || view?.state === 'created' || (view?.state === 'connected' && !isReady(view));
 
 function ownerText({ kind, login }: GitHubAppOwnerChoice): string {
   if (kind === 'organization') return `${login} (organization)`;
@@ -164,14 +167,12 @@ export function GitHubConnectCard() {
   });
 
   // A new App changes who acts on each repository, so refresh the table below once.
-  const state = data?.state ?? null;
-  const previousState = useRef<string | null>(null);
+  const ready = data === undefined ? null : isReady(data);
+  const previousReady = useRef<boolean | null>(null);
   useEffect(() => {
-    if (state === 'connected' && previousState.current !== null && previousState.current !== 'connected') {
-      void queryClient.invalidateQueries({ queryKey: ['github-identities'] });
-    }
-    previousState.current = state;
-  }, [state, queryClient]);
+    if (ready && previousReady.current === false) void queryClient.invalidateQueries({ queryKey: ['github-identities'] });
+    previousReady.current = ready;
+  }, [ready, queryClient]);
 
   return (
     <section

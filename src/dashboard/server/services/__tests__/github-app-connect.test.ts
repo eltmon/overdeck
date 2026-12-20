@@ -2,7 +2,7 @@
  * PAN-6896 WI-9. HOME is a temp folder before the service is imported, so APP_DIR can never be the
  * real one. GitHub, the relay and the activation are fakes.
  */
-import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { GitHubAppSetupState } from '@overdeck/contracts';
@@ -72,6 +72,7 @@ function harness(over: Partial<GitHubAppConnectDeps> = {}) {
     store: {
       readSetupState: async () => memory.state,
       readMissingAppFile: async () => 'private-key.pem' as const,
+      readUnexpectedEntries: async () => [] as string[],
       commitNewApp: async (app: NewGitHubApp) => { memory.app = app; memory.state = 'created'; },
       writeInstallationId: async (id: string) => { memory.installation = id; memory.state = 'connected'; },
     },
@@ -134,6 +135,34 @@ describe('begin', () => {
     const h = harness();
     h.memory.state = state;
     expect(await h.service.begin(OCTO)).toMatchObject({ ok: false, status: 409, error: expect.stringContaining(text) });
+  });
+
+  it.each([
+    [['webhook-secret']],
+    [['app-slug']],
+    [['installation-id', 'smee-url', 'webhook-secret']],
+  ])('refuses with 409 before GitHub when the real folder holds only %j', async (files) => {
+    await mkdir(appDir, { recursive: true });
+    try {
+      for (const name of files) await writeFile(join(appDir, name), 'mine');
+      const h = harness({ store: connect.defaultGitHubAppConnectDeps().store });
+      const named = files.filter((name) => name !== 'smee-url').join(', ');
+      expect(await h.service.begin(OCTO)).toMatchObject({ ok: false, status: 409, error: expect.stringContaining(`: ${named}. Move them away`) });
+      expect(h.deps.createRelayChannel).not.toHaveBeenCalled();
+      expect((await readdir(appDir)).sort()).toEqual(files);
+    } finally {
+      await rm(appDir, { recursive: true, force: true });
+    }
+  });
+
+  it('starts when the folder holds only what an old script left', async () => {
+    await mkdir(appDir, { recursive: true });
+    try {
+      for (const name of ['smee-url', 'smee.pid']) await writeFile(join(appDir, name), 'old');
+      expect(await harness({ store: connect.defaultGitHubAppConnectDeps().store }).service.begin(OCTO)).toMatchObject({ ok: true });
+    } finally {
+      await rm(appDir, { recursive: true, force: true });
+    }
   });
 
   it('refuses a login that GitHub would not accept', async () => {
@@ -261,6 +290,7 @@ describe('complete', () => {
       store: {
         readSetupState: () => store.readSetupState(),
         readMissingAppFile: () => store.readMissingAppFile(),
+        readUnexpectedEntries: () => store.readUnexpectedEntries(),
         commitNewApp: (app) => store.commitNewApp(app, { writeFile: failing }),
         writeInstallationId: (id) => store.writeInstallationId(id),
       },
@@ -305,6 +335,14 @@ describe('the installation watch', () => {
     h.advance(connect.INSTALL_WATCH_MS);
     await vi.advanceTimersByTimeAsync(connect.INSTALL_WATCH_MS);
     expect(h.deps.findInstallation).toHaveBeenCalledTimes(2);
+
+    // An open dashboard starts it again, at one look a minute.
+    h.service.watchInstallation();
+    await vi.advanceTimersByTimeAsync(connect.INSTALL_SLOW_POLL_MS - 1);
+    expect(h.deps.findInstallation).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(h.deps.findInstallation).toHaveBeenCalledTimes(3);
+    h.service.stop();
 
     const peer = harness({ isPeer: () => true });
     peer.memory.state = 'created';

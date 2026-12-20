@@ -123,12 +123,17 @@ describe('with an App', () => {
     expect(screen.getByText('Waiting for the installation…')).toBeInTheDocument();
     await settle(2_000);
     expect(reads()).toBe(2);
+    // The id is stored a moment before the first check answers; the card must not stop there.
+    view = { ...BASE, state: 'connected', slug: 'overdeck-octo', canConnect: false, check: null };
+    await settle(2_000);
+    expect(screen.getByText('Not checked yet')).toBeInTheDocument();
+    expect(invalidate).not.toHaveBeenCalled();
     view = { ...BASE, state: 'connected', slug: 'overdeck-octo', canConnect: false, check: COMPLETE };
     await settle(2_000);
     expect(screen.getByText('Permissions and events are complete.')).toBeInTheDocument();
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['github-identities'] });
     await settle(20_000);
-    expect(reads()).toBe(3);
+    expect(reads()).toBe(4);
   });
 
   it('shows each missing row with its link, and checks again', async () => {

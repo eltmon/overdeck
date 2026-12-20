@@ -132,13 +132,22 @@ async function entriesOf(appDir: string): Promise<string[]> {
   }
 }
 
+/**
+ * Files in the App folder that stop a new setup although there is no id and no key, such as a
+ * `webhook-secret` from a manual setup that was not finished. Ask before the user leaves for
+ * GitHub: afterwards the App exists and its only key would be lost.
+ */
+export async function readUnexpectedEntries(options: CredentialStoreOptions = {}): Promise<string[]> {
+  return (await entriesOf(locations(options).appDir)).filter((name) => !REPLACEABLE_ENTRIES.has(name)).sort();
+}
+
 /** Writes every file of a new App, or none. Refuses when any App file is already there (FR-7). */
 export async function commitNewApp(app: NewGitHubApp, options: CredentialStoreOptions = {}): Promise<void> {
   const { appDir, stagingRoot } = locations(options);
   const write = options.writeFile ?? writeFile;
   const state = await readSetupState(options);
   if (state !== 'none') throw new GitHubAppAlreadyConfiguredError(state);
-  const unexpected = (await entriesOf(appDir)).filter((name) => !REPLACEABLE_ENTRIES.has(name));
+  const unexpected = await readUnexpectedEntries(options);
   if (unexpected.length > 0) throw new GitHubAppDirNotEmptyError(appDir, unexpected);
 
   await mkdir(stagingRoot, { recursive: true, mode: 0o700 });

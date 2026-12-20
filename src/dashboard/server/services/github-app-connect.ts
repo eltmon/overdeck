@@ -23,6 +23,7 @@ import {
   GitHubAppDirNotEmptyError,
   readMissingAppFile,
   readSetupState,
+  readUnexpectedEntries,
   writeInstallationId,
   type NewGitHubApp,
 } from '../../../lib/github-app-credential-store.js';
@@ -37,6 +38,8 @@ export const START_PATH = '/oauth/github-app/start';
 export const CALLBACK_PATH = '/oauth/github-app/callback';
 export const RELAY_TIMEOUT_MS = 15_000;
 export const INSTALL_POLL_MS = 5_000;
+/** The pace once the first 30 minutes are over and a dashboard still shows the App as waiting. */
+export const INSTALL_SLOW_POLL_MS = 60_000;
 export const INSTALL_WATCH_MS = 30 * 60_000;
 
 /** Binds that accept a connection on localhost, as in account-sign-in.ts. */
@@ -55,6 +58,7 @@ export interface GitHubAppConnectDeps {
   store: {
     readSetupState: () => ReturnType<typeof readSetupState>;
     readMissingAppFile: () => ReturnType<typeof readMissingAppFile>;
+    readUnexpectedEntries: () => Promise<string[]>;
     commitNewApp: (app: NewGitHubApp) => Promise<void>;
     writeInstallationId: (id: string) => Promise<void>;
   };
@@ -132,6 +136,7 @@ export class GitHubAppConnectService {
   private completing = false;
   private last: GitHubAppConnectView = IDLE;
   private watch: ReturnType<typeof setTimeout> | null = null;
+  private fastWatchEndsAt: number | null = null;
 
   constructor(private readonly deps: GitHubAppConnectDeps) {}
 
@@ -153,7 +158,11 @@ export class GitHubAppConnectService {
     const problem = this.processProblem();
     if (problem !== null) return problem;
     const state = await this.deps.store.readSetupState();
-    if (state === 'none') return null;
+    if (state === 'none') {
+      // FR-7: any App file refuses, not only the id and the key.
+      const unexpected = await this.deps.store.readUnexpectedEntries();
+      return unexpected.length > 0 ? new GitHubAppDirNotEmptyError(APP_DIR, unexpected).message : null;
+    }
     if (state !== 'incomplete') return ALREADY_SET_UP_MESSAGE;
     return `The GitHub App setup is incomplete: ${await this.deps.store.readMissingAppFile()} is missing in ${APP_DIR}.`;
   }
@@ -231,6 +240,7 @@ export class GitHubAppConnectService {
     }
     // The page does not wait for this: it asks GitHub about every project.
     void this.deps.activate().catch(() => undefined);
+    this.fastWatchEndsAt = null;
     this.watchInstallation();
     this.last = { ...IDLE, state: 'succeeded', message: `GitHub App ${slug} created.` };
     return { kind: 'succeeded', slug, installUrl: installUrlFor(slug) };
@@ -238,11 +248,14 @@ export class GitHubAppConnectService {
 
   /**
    * Looks for the installation every 5 s for 30 minutes while the App is created but not
-   * installed. Does nothing while a watch runs, and nothing in a dashboard that may not write.
+   * installed. An open dashboard calls this on every read, so a watch that starts again later looks
+   * once a minute. Does nothing while a watch runs, and nothing in a dashboard that may not write.
    */
   watchInstallation(): void {
     if (this.watch !== null || this.processProblem() !== null) return;
     const endsAt = this.deps.now() + INSTALL_WATCH_MS;
+    this.fastWatchEndsAt ??= endsAt;
+    const pace = this.deps.now() < this.fastWatchEndsAt ? INSTALL_POLL_MS : INSTALL_SLOW_POLL_MS;
     const poll = async (): Promise<void> => {
       let done = false;
       try {
@@ -254,7 +267,7 @@ export class GitHubAppConnectService {
       if (!done && this.deps.now() < endsAt) next();
     };
     const next = (): void => {
-      this.watch = setTimeout(() => { void poll(); }, INSTALL_POLL_MS);
+      this.watch = setTimeout(() => { void poll(); }, pace);
       this.watch.unref?.();
     };
     next();
@@ -305,6 +318,7 @@ export function defaultGitHubAppConnectDeps(): GitHubAppConnectDeps {
     store: {
       readSetupState: () => readSetupState(),
       readMissingAppFile: () => readMissingAppFile(),
+      readUnexpectedEntries: () => readUnexpectedEntries(),
       commitNewApp: (app) => commitNewApp(app),
       writeInstallationId: (id) => writeInstallationId(id),
     },

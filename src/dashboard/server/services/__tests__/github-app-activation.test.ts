@@ -2,11 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const steps = vi.hoisted(() => ({
   startSmeeProcess: vi.fn(),
+  isSmeeProcessRunning: vi.fn(() => false),
   resetAppBotLoginCache: vi.fn(),
   collectGitHubIdentities: vi.fn(async () => ({})),
   forgetWebhookSecret: vi.fn(),
 }));
-vi.mock('../../../../lib/smee.js', () => ({ startSmeeProcess: steps.startSmeeProcess }));
+vi.mock('../../../../lib/smee.js', () => ({ startSmeeProcess: steps.startSmeeProcess, isSmeeProcessRunning: steps.isSmeeProcessRunning }));
 vi.mock('../../../../lib/github-app.js', () => ({ resetAppBotLoginCache: steps.resetAppBotLoginCache }));
 vi.mock('../../../../lib/github-repo-identity.js', () => ({ collectGitHubIdentities: steps.collectGitHubIdentities }));
 vi.mock('../../routes/webhooks.js', () => ({ forgetWebhookSecret: steps.forgetWebhookSecret }));
@@ -28,6 +29,13 @@ describe('activateGitHubApp', () => {
     expect(steps.resetAppBotLoginCache).toHaveBeenCalledTimes(1);
     expect(steps.collectGitHubIdentities).toHaveBeenCalledWith({ fresh: true });
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('does not start a second relay when it runs again for the installation', async () => {
+    steps.isSmeeProcessRunning.mockReturnValueOnce(true);
+    await activateGitHubApp();
+    expect(steps.startSmeeProcess).not.toHaveBeenCalled();
+    expect(steps.collectGitHubIdentities).toHaveBeenCalledTimes(1);
   });
 
   it('logs a relay that does not start and still clears the identity caches', async () => {
