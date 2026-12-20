@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-20T02:03:54.000Z · model: claude-opus-5-5 · open: 786_
+_Last sequenced: 2026-12-20T02:36:06.000Z · model: claude-opus-5-5 · open: 793_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -76,13 +76,14 @@ _Last sequenced: 2026-12-20T02:03:54.000Z · model: claude-opus-5-5 · open: 786
 | 27 | PAN-5962 | S | medium | ok |  |  | vault-service: a cycle that resumes after stopVaultService recreates and starts a sync loop, which later runs beside the new one. |
 | 27 | PAN-6623 | S | medium | ok |  |  | PAN-6621 excluded the left-column divider spec from CI; fix its geometry/pointer flakes over 40 runs and remove the exclusion marker. |
 | 28 | PAN-4217 | S | critical | ok |  |  | vbrief-ac gate reads AC statuses nothing writes; plans with nested ACs fail verification and pan done with no verb to clear it |
+| 29 | PAN-6900 | S | high | ok |  |  | GitHub state comparison reads queued vs pending as a divergence, so the 48 clean hours before PAN-6698 Phase 5 never complete. |
 | 30 | PAN-4708 | M | high | needs-refinement |  |  | docs.json nav is a hot file: concurrent docs PRs conflict, each costing a merge-main and re-review. Pick a fix option first. |
 | 30 | PAN-6124 | M | high | ok |  |  | Low-severity browser-stream follow-ups after PAN-6038: prompt focus, unbounded input, viewer caps. Item 6 must land before P6 agent access. |
 | 30 | PAN-6288 | M | high | ok |  |  | Grouped low-severity hardening: side-effecting GET, usage fan-out as operator, guard path normalising, viewer cookie SameSite. |
 | 30 | PAN-6303 | S | high | ok |  |  | Order-book read tools pass ?project=, so an agent can read any project's order books; scope to the caller or document it. |
 | 30 | PAN-6333 | XS | medium | ok |  |  | Pin that the sign-in confirm endpoint rejects a request with no Origin header; behavior is correct today, only the test is missing. |
 | 31 | PAN-6875 | M | high | ok |  |  | Workspace git card and other host readers run a filter from a record's config.worktree; polyrepo wrapper case is undecided. |
-| 31 | PAN-6876 | S | high | ok |  | PAN-6875 | UAT promotion merges and pushes from a /tmp worktree agents can write; PR #6881 (PAN-6875) already fixes it. Do not start. |
+| 31 | PAN-6876 | S | high | needs-refinement |  | PAN-6875 | Fixed on main by merged PR #6881: promotion now uses a private worktree outside /tmp. Verify, then close. Do not start. |
 | 32 | PAN-3050 | S | high | ok |  |  | Reaper's full-stack tier never fires for any project: it JSON-parses Docker's label string, so compose project is always undefined. |
 | 32 | PAN-3566 | XS | critical | ok |  |  | Test-role launcher execs claude with no user prompt, so the role boots an idle REPL — the deterministic producer of zombie test agents. |
 | 32 | PAN-5537 | M | high | ok |  |  | Nothing emits review.approved, so the test role and browser UAT never run after review approval; re-emit it or retire the step. |
@@ -151,6 +152,7 @@ _Last sequenced: 2026-12-20T02:03:54.000Z · model: claude-opus-5-5 · open: 786
 | 83 | PAN-5998 | S | medium | needs-refinement |  |  | Uncredentialed loopback requests relayed by a local proxy are judged by the relay; relay identification rule still undecided. |
 | 84 | PAN-6002 | M | medium | needs-refinement |  |  | Isolated agents can add new top-level files to the shared git dir; a plain deny breaks git, so the fix approach is still open. |
 | 84 | PAN-6490 | S | medium | ok |  |  | Isolation exclude block written to shared info/exclude leaks into a worktree added later; could hide a real .gitmodules from git status. |
+| 84 | PAN-6895 | S | medium | ok |  |  | Workspace page can answer 500 when a worktree record is gone; addWorktreeFrom writes settings to another repo under an inherited GIT_DIR. |
 | 85 | PAN-5668 | S | medium | needs-refinement |  |  | Suspected: same-name recreated Codex/ACP/Kimi convs serve old transcript by tmux name; verify, then filter by createdAt |
 | 85 | PAN-6004 | XL | high | ok | ✓ |  | Epic, isolation layer 2: no operator-authority process runs, installs or builds agent-writable files; layer 1 (#5754) merged. |
 | 86 | PAN-3118 | S | critical | needs-refinement |  |  | Model-specific quota exhaustion is invisible everywhere but the pane: four planning agents read 'running' at $0.00 with no fallback. |
@@ -169,10 +171,12 @@ _Last sequenced: 2026-12-20T02:03:54.000Z · model: claude-opus-5-5 · open: 786
 | 97 | PAN-2337 | XS | critical | ok |  |  | Reload/build atomicity: an in-place `npm run build` under a live dashboard breaks new PTY-supervisor spawns until restart |
 | 97 | PAN-6026 | S | medium | ok |  |  | Create summary fork and Hand off stay on the original conversation, so follow-ups typed during a slow fork land in the wrong one. |
 | 97 | PAN-6158 | S | medium | ok |  |  | Project home Needs-you rows for Flywheel items repeat the bare issue id as title; show needs-you text. Same family as PAN-6118/6130. |
-| 97 | PAN-6885 | S | medium | ok |  |  | Browser tools answer 403 in the Flywheel conversation: lookup strips conv- from conv-flywheel. Use one resolver for both name forms. |
+| 97 | PAN-6885 | S | medium | needs-refinement |  |  | Fixed on main by merged PR #6892, which names this issue: the caller lookup now finds conv-flywheel. Verify, then close. Do not start. |
 | 98 | PAN-6293 | XS | medium | ok |  |  | Read ChatGPT's /mcp refusal entry on a live connect; close if it is the version probe, else fix per spec. |
 | 98 | PAN-6384 | XS | medium | ok |  |  | Follow-up to merged PAN-6382: measure PRD document-variant open latency (NFR-1) in a browser; lower the limit if 5 s is missed. |
+| 98 | PAN-6901 | S | medium | ok |  |  | pan bot tell answers 404 in the Flywheel conversation (workaround: --from conv-flywheel); handoff docs state the old --cwd rule. |
 | 100 | PAN-2957 | XS | high | ok |  | PAN-2337 | npm run build intermittently produces stale frontend bundles |
+| 101 | PAN-6894 | M | medium | ok |  |  | Home spend is often blank: each cost summary request rescans the 1.1 GB cost log (10-28 s) and repeats every 60 s. Use the usage ledger. |
 | 102 | PAN-2758 | S | critical | needs-refinement |  |  | Provider capacity error silently zombies a spawned agent: willRetry=false, turn reported completed, state stays status=running forever |
 | 103 | PAN-2817 | M | high | needs-refinement |  |  | Idle-at-prompt work/review agents are never redriven: gpt-5.6-sol sessions stop at the composer mid-task and sit for hours |
 | 104 | PAN-5943 | S | high | ok |  |  | Sprites exec puts base64 credentials in the WebSocket URL, now on main; move secrets to exec stdin. Needs live stdin-frame check. |
@@ -186,6 +190,7 @@ _Last sequenced: 2026-12-20T02:03:54.000Z · model: claude-opus-5-5 · open: 786
 | 112 | PAN-3697 | XS | high | ok |  |  | Deployed dashboard PATH omits Bun, so verification workers hit 'bun: not found' before the required install gate. |
 | 113 | PAN-3633 | S | high | ok |  |  | Strike workspaces spawn without @types, so the contract's own typecheck gate fails and agents abort reporting a false red main. |
 | 114 | PAN-4420 | S | high | ok |  |  | npx @overdeck/core on native Windows serves 404 for every page: static root is built from a URL path |
+| 115 | PAN-6896 | L | medium | ok |  |  | Guided GitHub App setup through the manifest flow, with a check for missing permissions and events; replaces manual key and file setup. |
 | 116 | PAN-4418 | S | high | ok |  |  | vault join fails on native Windows: core.autocrlf=true rewrites the VAULT-FORMAT marker; blocks Windows continue flow |
 | 117 | PAN-3040 | S | critical | ok |  |  | pan strike is monorepo-shaped end to end and fails immediately on polyrepo projects; same defect as PAN-3708. |
 | 119 | PAN-1618 | S | high | ok |  |  | Substrate: work-spawn docker-health gate has no autonomous recovery |
@@ -202,8 +207,10 @@ _Last sequenced: 2026-12-20T02:03:54.000Z · model: claude-opus-5-5 · open: 786
 | 133 | PAN-6398 | M | medium | ok |  | PAN-6394, PAN-6395 | Add to order book on an epic builds the book from its sub-tree in build order, conflict zones chained, with a preview first. |
 | 133 | PAN-6882 | S | medium | ok |  |  | Project Home: a Pipeline row opens the issue drawer over Home instead of replacing Home with the issue tab. In review. |
 | 133 | PAN-6887 | L | medium | ok |  |  | Start an issue becomes a search box with issue creation and a one-click GitHub tracker connection; PAN-6397 waits for it. |
-| 134 | PAN-6397 | M | medium | ok |  | PAN-6887 | Home shows the backlog under the pipeline and builds the shared view PAN-6396 reuses; after PAN-6887, and needs mockup approval. |
+| 133 | PAN-6898 | L | medium | ok |  |  | Project Home header rebuilt as one band (approved mockup A); CI failures show in colour, bookkeeping commits are left out. PAN-6899 waits. |
+| 134 | PAN-6397 | M | medium | ok |  | PAN-6887 | Design approved 2026-12-19: the whole backlog scrolls in place under Home's pipeline, as a shared list PAN-6396 reuses; after PAN-6887. |
 | 135 | PAN-6396 | L | medium | ok |  | PAN-6395, PAN-6397 | Backlog page redesign (mockup first): extends the shared view from PAN-6397 with pickup reasons, a focus graph and dependency edits. |
+| 135 | PAN-6899 | M | medium | ok |  | PAN-6887, PAN-6898 | New conversation expands a message box in Home's header, with issue search and create; builds on PAN-6898 and PAN-6887. |
 | 136 | PAN-2680 | M | high | ok |  |  | pan close: Docker teardown silently skips a running stack in multi-repo projects (MYN), aborting close-out |
 | 137 | PAN-4419 | S | high | ok |  | PAN-4418 | pan vault resume cannot spawn claude on native Windows (ENOENT, needs shell/.cmd resolution); --no-launch works |
 | 138 | PAN-3734 | S | high | ok |  |  | Completed swarm slot reuse can start a new item from a stale polyrepo branch — silent wrong-parent work. |
@@ -1078,6 +1085,10 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
 
 New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done preflight both count acceptance-criterion sub-items, but updateSubItemStatus has no production caller and the feedback names a nonexistent 'pan task close' verb, so every plan with nested ACs fails verification until an agent hand-writes a script. It blocks the pipeline's verification step directly, so it ranks critical in the free slot right after the other in-pipeline pickup blockers.
 
+### PAN-6900 (rank 29)
+
+New issue: it repeats on every queued main run and holds the last phase of the critical GitHub-polling epic, so it ranks near that epic.
+
 ### PAN-4708 (rank 30)
 
 New substrate-improvement issue, the second hot-file conflict source after in-pipeline PAN-4697; on 2026-11-01 it forced merge-main cycles and fresh head reviews on three PRs. It takes the free rank 27 beside its sibling so no other node moves, and it stays needs-refinement because the body asks for a decision among three fixes (frontmatter-generated nav, per-group fragments, JSON merge driver) before work starts.
@@ -1104,15 +1115,11 @@ Rank held: its prerequisite PAN-6860 merged in PR #6871, so the dependency is cl
 
 ### PAN-6876 (rank 31)
 
-Rank held: open PR #6881 closes this together with PAN-6875, so it now depends on PAN-6875 and needs no separate pickup.
+Rank held: PR #6881 merged on 2026-12-20 and names this issue as one it closes, but the issue is still open, so it needs a check and a close, not a pickup.
 
 ### PAN-3050 (rank 32)
 
 Raised from 205: a 2026-11-23 comment found the 2h full-stack reap tier inert for every project (labels mis-parsed), feeding today's gate-queue memory starvation (PAN-5621). Fix is small but turns on stopping postgres/redis, so it needs its own review.
-
-### PAN-3566 (rank 32)
-
-New this pass and the highest-leverage fix in the batch: the test-role launcher's final exec has no -p, no positional prompt and no piped stdin, so the role boots an interactive REPL and never takes a turn. That single missing argument is the deterministic producer of the zombie test agents tracked in PAN-2706, PAN-3563 and PAN-3274 — three separate hardening issues chasing one root cause. Reproduced across eight session IDs, so there is no diagnosis left to do.
 
 
 <!-- machine-readable; do not hand-edit below this line -->
@@ -1121,10 +1128,10 @@ New this pass and the highest-leverage fix in the batch: the test-role launcher'
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-20T02:03:54.000Z",
+  "generatedAt": "2026-12-20T02:36:06.000Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 786,
+  "openCount": 793,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -2052,6 +2059,19 @@ New this pass and the highest-leverage fix in the batch: the test-role launcher'
       "planning": "auto"
     },
     {
+      "issue": "PAN-6900",
+      "rank": 29,
+      "size": "S",
+      "importance": "high",
+      "score": 74,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "GitHub state comparison reads queued vs pending as a divergence, so the 48 clean hours before PAN-6698 Phase 5 never complete.",
+      "rationale": "New issue: it repeats on every queued main run and holds the last phase of the critical GitHub-polling epic, so it ranks near that epic.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4708",
       "rank": 30,
       "size": "M",
@@ -2135,12 +2155,12 @@ New this pass and the highest-leverage fix in the batch: the test-role launcher'
       "size": "S",
       "importance": "high",
       "score": 55,
-      "condition": "ok",
+      "condition": "needs-refinement",
       "dependsOn": [
         "PAN-6875"
       ],
-      "why": "UAT promotion merges and pushes from a /tmp worktree agents can write; PR #6881 (PAN-6875) already fixes it. Do not start.",
-      "rationale": "Rank held: open PR #6881 closes this together with PAN-6875, so it now depends on PAN-6875 and needs no separate pickup.",
+      "why": "Fixed on main by merged PR #6881: promotion now uses a private worktree outside /tmp. Verify, then close. Do not start.",
+      "rationale": "Rank held: PR #6881 merged on 2026-12-20 and names this issue as one it closes, but the issue is still open, so it needs a check and a close, not a pickup.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3032,6 +3052,19 @@ New this pass and the highest-leverage fix in the batch: the test-role launcher'
       "planning": "auto"
     },
     {
+      "issue": "PAN-6895",
+      "rank": 84,
+      "size": "S",
+      "importance": "medium",
+      "score": 52,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Workspace page can answer 500 when a worktree record is gone; addWorktreeFrom writes settings to another repo under an inherited GIT_DIR.",
+      "rationale": "New issue: two reproduced but narrow leftovers from the PAN-6875 review, so it ranks with the other isolation follow-ups.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-5668",
       "rank": 85,
       "size": "S",
@@ -3274,10 +3307,10 @@ New this pass and the highest-leverage fix in the batch: the test-role launcher'
       "size": "S",
       "importance": "medium",
       "score": 58,
-      "condition": "ok",
+      "condition": "needs-refinement",
       "dependsOn": [],
-      "why": "Browser tools answer 403 in the Flywheel conversation: lookup strips conv- from conv-flywheel. Use one resolver for both name forms.",
-      "rationale": "New issue: it blocks browser checks by the Flywheel only; the cause is known and the fix is small.",
+      "why": "Fixed on main by merged PR #6892, which names this issue: the caller lookup now finds conv-flywheel. Verify, then close. Do not start.",
+      "rationale": "Rank held: PR #6892 merged on 2026-12-20 and names this issue as one it closes, but the issue is still open, so it needs a check and a close, not a pickup.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3308,6 +3341,19 @@ New this pass and the highest-leverage fix in the batch: the test-role launcher'
       "planning": "auto"
     },
     {
+      "issue": "PAN-6901",
+      "rank": 98,
+      "size": "S",
+      "importance": "medium",
+      "score": 44,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "pan bot tell answers 404 in the Flywheel conversation (workaround: --from conv-flywheel); handoff docs state the old --cwd rule.",
+      "rationale": "New issue: a small leftover from PR #6892 with a known cause and a workaround, so it ranks just after the related PAN-6885.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-2957",
       "rank": 100,
       "size": "XS",
@@ -3319,6 +3365,19 @@ New this pass and the highest-leverage fix in the batch: the test-role launcher'
       ],
       "why": "npm run build intermittently produces stale frontend bundles",
       "rationale": "npm run build intermittently produces stale frontend bundles, deploying pre-edit code.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6894",
+      "rank": 101,
+      "size": "M",
+      "importance": "medium",
+      "score": 62,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Home spend is often blank: each cost summary request rescans the 1.1 GB cost log (10-28 s) and repeats every 60 s. Use the usage ledger.",
+      "rationale": "New issue: the work grows with the log and repeats every minute per open Home, but it does not block the event loop, so it ranks below PAN-4544.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3485,6 +3544,19 @@ New this pass and the highest-leverage fix in the batch: the test-role launcher'
       "condition": "ok",
       "dependsOn": [],
       "why": "npx @overdeck/core on native Windows serves 404 for every page: static root is built from a URL path",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6896",
+      "rank": 115,
+      "size": "L",
+      "importance": "medium",
+      "score": 62,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Guided GitHub App setup through the manifest flow, with a check for missing permissions and events; replaces manual key and file setup.",
+      "rationale": "New issue: an operator-requested setup feature that gives every user webhook-fed GitHub state, but work continues through gh without it, so it ranks below pipeline faults.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3697,17 +3769,30 @@ New this pass and the highest-leverage fix in the batch: the test-role launcher'
       "planning": "auto"
     },
     {
+      "issue": "PAN-6898",
+      "rank": 133,
+      "size": "L",
+      "importance": "medium",
+      "score": 58,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Project Home header rebuilt as one band (approved mockup A); CI failures show in colour, bookkeeping commits are left out. PAN-6899 waits.",
+      "rationale": "New issue: the operator approved the design on 2026-12-19, so it ranks with the other Project Home work and ahead of PAN-6899, which builds on it.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-6397",
       "rank": 134,
       "size": "M",
       "importance": "medium",
-      "score": 50,
+      "score": 58,
       "condition": "ok",
       "dependsOn": [
         "PAN-6887"
       ],
-      "why": "Home shows the backlog under the pipeline and builds the shared view PAN-6396 reuses; after PAN-6887, and needs mockup approval.",
-      "rationale": "Moved from 135 to 134: the operator changed the build order on 2026-12-19, so it now comes before PAN-6396 and starts after PAN-6887.",
+      "why": "Design approved 2026-12-19: the whole backlog scrolls in place under Home's pipeline, as a shared list PAN-6396 reuses; after PAN-6887.",
+      "rationale": "Rank held behind PAN-6887, score raised from 50 to 58: the operator approved the design on 2026-12-19 and lifted the hold, so only PAN-6887 is left to wait for.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3724,6 +3809,22 @@ New this pass and the highest-leverage fix in the batch: the test-role launcher'
       ],
       "why": "Backlog page redesign (mockup first): extends the shared view from PAN-6397 with pickup reasons, a focus graph and dependency edits.",
       "rationale": "Moved from 134 to 135: the operator changed the build order on 2026-12-19, so it now reuses the component that PAN-6397 builds first.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6899",
+      "rank": 135,
+      "size": "M",
+      "importance": "medium",
+      "score": 52,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6887",
+        "PAN-6898"
+      ],
+      "why": "New conversation expands a message box in Home's header, with issue search and create; builds on PAN-6898 and PAN-6887.",
+      "rationale": "New issue: approved Home design work that cannot start before the header and the issue search land, so it ranks just after them.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11520,6 +11621,13 @@ New this pass and the highest-leverage fix in the batch: the test-role launcher'
       "confidence": 0.6
     },
     {
+      "from": "PAN-3873",
+      "to": "PAN-6896",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.6
+    },
+    {
       "from": "PAN-3946",
       "to": "PAN-3944",
       "type": "informs",
@@ -11653,6 +11761,13 @@ New this pass and the highest-leverage fix in the batch: the test-role launcher'
       "confidence": 0.4
     },
     {
+      "from": "PAN-4544",
+      "to": "PAN-6894",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.6
+    },
+    {
       "from": "PAN-4552",
       "to": "PAN-2416",
       "type": "informs",
@@ -11721,6 +11836,13 @@ New this pass and the highest-leverage fix in the batch: the test-role launcher'
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.4
+    },
+    {
+      "from": "PAN-5263",
+      "to": "PAN-6896",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.5
     },
     {
       "from": "PAN-5312",
@@ -12255,6 +12377,13 @@ New this pass and the highest-leverage fix in the batch: the test-role launcher'
       "confidence": 0.5
     },
     {
+      "from": "PAN-6698",
+      "to": "PAN-6896",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.5
+    },
+    {
       "from": "PAN-6875",
       "to": "PAN-6876",
       "type": "unblocks",
@@ -12262,11 +12391,53 @@ New this pass and the highest-leverage fix in the batch: the test-role launcher'
       "confidence": 0.9
     },
     {
+      "from": "PAN-6875",
+      "to": "PAN-6895",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-6885",
+      "to": "PAN-6901",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.4
+    },
+    {
       "from": "PAN-6887",
       "to": "PAN-6397",
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 0.95
+    },
+    {
+      "from": "PAN-6887",
+      "to": "PAN-6899",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6898",
+      "to": "PAN-6397",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-6898",
+      "to": "PAN-6899",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6900",
+      "to": "PAN-6698",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.9
     },
     {
       "from": "PAN-750",
