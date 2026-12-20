@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6891",
   "created": "2026-12-20T02:07:32.429Z",
-  "updated": "2026-12-20T02:26:08.324Z",
+  "updated": "2026-12-20T02:26:09.556Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -240,6 +240,11 @@
     "doctor-floors.ac3": {
       "status": "completed",
       "doneAt": "2026-12-20T02:26:08.324Z"
+    },
+    "claude-pick-install": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6891",
+      "claimedAt": "2026-12-20T02:26:09.556Z"
     }
   }
 }
