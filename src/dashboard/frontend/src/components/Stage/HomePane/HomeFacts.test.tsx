@@ -36,7 +36,7 @@ function renderFacts(props: Partial<HomeFactsProps> = {}) {
   }
   render(
     <HomeFacts
-      agents={agents()}
+      agents={agents({ building: 1 })}
       needsYou={needs([])}
       inReview={{ count: 0, prNumbers: [] }}
       changes={landed([])}
@@ -89,7 +89,7 @@ describe('HomeFacts (PAN-5294 G-D10, PAN-6898)', () => {
     expect(fact('Agents working').sub).toHaveTextContent('2 conversations')
     cleanup()
 
-    renderFacts()
+    renderFacts({ agents: agents(), inReview: { count: 1, prNumbers: [] } })
     expect(fact('Agents working').value).toHaveTextContent('0')
     expect(fact('Agents working').sub).toHaveTextContent('none right now')
   })
@@ -209,6 +209,60 @@ describe('HomeFacts (PAN-5294 G-D10, PAN-6898)', () => {
     expect(h.onNeedsYou).toHaveBeenCalledTimes(1)
     expect(h.onInReview).toHaveBeenCalledTimes(1)
     expect(h.onLanded).toHaveBeenCalledTimes(1)
+    expect(h.onSpend).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('HomeFacts quiet state (PAN-6898)', () => {
+  const quiet: Partial<HomeFactsProps> = { agents: agents() }
+  const sentence = () => screen.getByRole('group', { name: 'Project facts' }).textContent
+
+  it('says all quiet in one sentence whose parts call the same handlers', () => {
+    const h = renderFacts({ ...quiet, changes: landed([commit('chore(workspace): backlog sequence', 1)]) })
+    expect(sentence()).toBe(
+      'All quiet: no agents working, nothing needs you here, nothing in review, nothing landed this week, $0.00 spent.',
+    )
+    for (const [part, handler] of [
+      ['no agents working', h.onAgents],
+      ['nothing needs you here', h.onNeedsYou],
+      ['nothing in review', h.onInReview],
+      ['nothing landed this week', h.onLanded],
+      ['$0.00 spent', h.onSpend],
+    ] as const) {
+      fireEvent.click(screen.getByRole('button', { name: part }))
+      expect(handler).toHaveBeenCalledTimes(1)
+    }
+  })
+
+  it('counts the items outside this project', () => {
+    renderFacts({ ...quiet, needsYou: needs([], 3) })
+    expect(screen.getByRole('button', { name: 'nothing needs you here (3 outside this project)' })).toBeInTheDocument()
+  })
+
+  it.each<[string, Partial<HomeFactsProps>]>([
+    ['an agent works', { agents: agents({ conversation: 1 }) }],
+    ['something needs you here', { needsYou: needs(['Approve the plan']) }],
+    ['something is in review', { inReview: { count: 1, prNumbers: [] } }],
+    ['a work commit landed', { changes: landed([commit('fix: thing', 1)]) }],
+    ['Landed is loading', { changes: { isLoading: true, isError: false } }],
+    ['Landed failed', { changes: { isLoading: false, isError: true } }],
+    ['Landed failed over stale data', { changes: { ...landed([]), isError: true } }],
+    ['Landed is at the cap', { changes: landed(Array.from({ length: 500 }, (_, i) => commit('chore(workspace): backlog sequence', i))) }],
+  ])('shows the five figures when %s', (_, props) => {
+    renderFacts({ ...quiet, ...props })
+    expect(sentence()).not.toContain('All quiet')
+    expect(screen.getAllByRole('button')).toHaveLength(5)
+    expect(fact('Landed this week').value).toBeInTheDocument()
+  })
+
+  it.each<[string, Partial<HomeFactsProps>, string]>([
+    ['loading', { spend: null }, 'nothing landed this week, spend is loading.'],
+    ['failed', { spend: null, spendError: true }, 'nothing landed this week, spend could not be read.'],
+    ['without a prefix', { spend: null, spendUnavailable: true }, 'nothing landed this week, spend unknown until the project has an issue prefix.'],
+  ])('keeps the sentence with spend %s', (_, props, ending) => {
+    const h = renderFacts({ ...quiet, ...props })
+    expect(sentence()).toContain(ending)
+    fireEvent.click(screen.getByRole('button', { name: /^spend/ }))
     expect(h.onSpend).toHaveBeenCalledTimes(1)
   })
 })

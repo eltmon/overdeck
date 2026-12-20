@@ -186,6 +186,25 @@
   white-space: nowrap;
 }
 
+/* A quiet project's facts, as one sentence. */
+.quiet {
+  margin-top: 20px;
+  max-width: 78ch;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--body-foreground);
+}
+
+.quiet button {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--foreground) 24%, transparent);
+  text-underline-offset: 4px;
+}
+
+.quiet button:hover {
+  text-decoration-color: currentColor;
+}
+
 /* The tool row: one line at every pane width. */
 .tools {
   position: relative;

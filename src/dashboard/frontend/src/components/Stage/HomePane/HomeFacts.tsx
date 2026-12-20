@@ -120,9 +120,25 @@ function landedFact({ data, isError }: HomeFactsProps['changes']): Omit<FactProp
 }
 
 /**
+ * Nothing is happening here. Spend never decides it: that read can take 20 s,
+ * and the band must not switch layout when it arrives (D-6).
+ */
+function isQuiet({ agents, needsYou, inReview, changes }: Pick<HomeFactsProps, 'agents' | 'needsYou' | 'inReview' | 'changes'>): boolean {
+  if (agents.count > 0 || needsYou.here.length > 0 || inReview.count > 0) return false
+  if (changes.isError || !changes.data) return false
+  const { count, capped } = landedSummary(changes.data.commits)
+  return count === 0 && !capped
+}
+
+function QuietPart({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
+  return <button type="button" data-fact={label} onClick={onClick}>{children}</button>
+}
+
+/**
  * The project Home facts (PAN-5294 G-D10, PAN-6898). Pure: ProjectHome passes
  * the shared selectors' results (the same counts the project switcher and the
- * Needs you panel show) and the Home data hooks' answers.
+ * Needs you panel show) and the Home data hooks' answers. A quiet project gets
+ * one sentence in place of five zeros.
  */
 export function HomeFacts({
   agents,
@@ -140,6 +156,26 @@ export function HomeFacts({
 }: HomeFactsProps) {
   const { formatCost } = useMoneyFormat()
   const money = (usd: number) => formatCost(usd, { mode: 'compact' })
+
+  if (isQuiet({ agents, needsYou, inReview, changes })) {
+    return (
+      <p role="group" aria-label="Project facts" className={styles.quiet}>
+        All quiet: <QuietPart label="Agents working" onClick={onAgents}>no agents working</QuietPart>,{' '}
+        <QuietPart label="Needs you" onClick={onNeedsYou}>
+          {needsYou.outside > 0 ? `nothing needs you here (${needsYou.outside} outside this project)` : 'nothing needs you here'}
+        </QuietPart>
+        , <QuietPart label="In review" onClick={onInReview}>nothing in review</QuietPart>,{' '}
+        <QuietPart label="Landed this week" onClick={onLanded}>nothing landed this week</QuietPart>,{' '}
+        <QuietPart label="Spend this week" onClick={onSpend}>
+          {spendUnavailable ? 'spend unknown'
+            : spendError ? 'spend could not be read'
+            : spend ? <><Money usd={spend.week} mode="compact" className="text-signal-cost-foreground" /> spent</>
+            : 'spend is loading'}
+        </QuietPart>
+        {spendUnavailable ? ' until the project has an issue prefix.' : '.'}
+      </p>
+    )
+  }
 
   const spendFact: Omit<FactProps, 'label' | 'onClick'> = spendUnavailable || spendError
     ? { value: '–', word: 'spent', caption: spendUnavailable ? 'needs an issue prefix' : 'could not be read', color: 'text-muted-foreground' }
