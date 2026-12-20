@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-20T00:33:45.000Z · model: claude-opus-5-5 · open: 784_
+_Last sequenced: 2026-12-20T01:04:10.000Z · model: claude-opus-5-5 · open: 781_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -11,7 +11,6 @@ _Last sequenced: 2026-12-20T00:33:45.000Z · model: claude-opus-5-5 · open: 784
 | 14 | PAN-5527 | M | high | needs-refinement |  |  | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
 | 15 | PAN-5824 | L | high | ok |  |  | GitLab free-plan 100/min limit exhausted by MR polling; merge door fails on HTTP 429. Measure, share cache, back off on Retry-After. |
 | 15 | PAN-5868 | S | high | ok |  |  | Follow-up PRs on a branch other than feature/<issue> still cannot be reviewed after #5861; make the convention explicit. |
-| 15 | PAN-6868 | L | high | ok |  |  | Phase 4 of PAN-6698: one webhook-fed GitHub state store in shadow mode; phases 5 and 6 wait on 48 h of clean divergence logs. |
 | 16 | PAN-6008 | S | high | ok |  |  | Refused pan tell (open dialog) is never redelivered and its backup is named .delivered; handoff reports to the Flywheel were lost. |
 | 16 | PAN-6012 | M | high | ok |  |  | Remote Fly kickoff pasted but never submitted after echo-confirm 502; machine billed idle 16h. Confirm turn start, read remote liveness. |
 | 16 | PAN-6077 | S | high | ok |  |  | Security follow-up to PAN-5986: agent tokens can list every pending request; conversation delivery dir not bound to its id. |
@@ -37,7 +36,6 @@ _Last sequenced: 2026-12-20T00:33:45.000Z · model: claude-opus-5-5 · open: 784
 | 18 | PAN-5913 | S | high | needs-refinement |  |  | Polyrepo merge run that finds no changed repos ends with no merge.completed or merge.failed; journal outcome undecided. |
 | 18 | PAN-6009 | S | high | ok |  |  | UAT promote follow-ups from the #6003 review: abandon/resume race (re-check then 409), two untested guards, no-head batches. |
 | 18 | PAN-6423 | S | high | ok |  |  | pan task done counts Item: trailers on main from other issues, so an item closes with no branch work; count origin/main..HEAD only. |
-| 18 | PAN-6872 | S | high | ok |  |  | A relaunched read-only worker falls back to the default git guard and can commit; pass gitGuardMode on three relaunch paths. |
 | 19 | PAN-4544 | S | high | ok |  |  | /api/costs/stream blocks the event loop ~1.6 s per poll with a sync scan of a 386 MB events.jsonl |
 | 19 | PAN-5969 | S | high | ok |  |  | Hook heartbeats that time out stay buffered until the agent next fires a hook, so runtime state goes stale on a busy dashboard. |
 | 19 | PAN-5971 | S | high | ok |  |  | heartbeat-hook appends a sessions.json line per tool call (files up to 9 MB); dedupe while keeping the restart-recovery signal. |
@@ -85,9 +83,8 @@ _Last sequenced: 2026-12-20T00:33:45.000Z · model: claude-opus-5-5 · open: 784
 | 30 | PAN-6288 | M | high | ok |  |  | Grouped low-severity hardening: side-effecting GET, usage fan-out as operator, guard path normalising, viewer cookie SameSite. |
 | 30 | PAN-6303 | S | high | ok |  |  | Order-book read tools pass ?project=, so an agent can read any project's order books; scope to the caller or document it. |
 | 30 | PAN-6333 | XS | medium | ok |  |  | Pin that the sign-in confirm endpoint rejects a request with no Origin header; behavior is correct today, only the test is missing. |
-| 30 | PAN-6860 | M | high | ok |  |  | trustedGitEnv accepts a forged record's config.worktree; host refs and terminal hooks are also open. #6856 has landed. |
-| 31 | PAN-6875 | M | high | needs-refinement |  |  | Workspace git card and other host readers run a filter from a record's config.worktree; polyrepo wrapper case is undecided. |
-| 31 | PAN-6876 | S | high | ok |  |  | UAT promotion merges and pushes from a predictable /tmp worktree that isolated agents can write; move it under host-git. |
+| 31 | PAN-6875 | M | high | ok |  |  | Workspace git card and other host readers run a filter from a record's config.worktree; polyrepo wrapper case is undecided. |
+| 31 | PAN-6876 | S | high | ok |  | PAN-6875 | UAT promotion merges and pushes from a /tmp worktree agents can write; PR #6881 (PAN-6875) already fixes it. Do not start. |
 | 32 | PAN-3050 | S | high | ok |  |  | Reaper's full-stack tier never fires for any project: it JSON-parses Docker's label string, so compose project is always undefined. |
 | 32 | PAN-3566 | XS | critical | ok |  |  | Test-role launcher execs claude with no user prompt, so the role boots an idle REPL — the deterministic producer of zombie test agents. |
 | 32 | PAN-5537 | M | high | ok |  |  | Nothing emits review.approved, so the test role and browser UAT never run after review approval; re-emit it or retire the step. |
@@ -816,10 +813,6 @@ New substrate issue: unshared glab polling exhausts the GitLab rate limit and th
 
 Rank unchanged; dependency PAN-5851 merged (#5861), so it is dropped from dependsOn and this issue is now unblocked.
 
-### PAN-6868 (rank 15)
-
-New child of PAN-6698: phases 1 to 3 are on main and the PRD specifies WI-12 to WI-15, so it can start now; it ranks with the top substrate work because the reader switch that relieves the shared GitHub quota cannot begin until shadow mode has run for 48 hours.
-
 ### PAN-6008 (rank 16)
 
 New substrate-improvement bug with a concrete incident: two handoff reports never reached the Flywheel because delivery was refused during a permission dialog and never retried. Lost agent-to-agent messages stall the pipeline silently, so it ranks with the other high delivery-reliability fixes; the fix sites are named and the acceptance tests are clear.
@@ -919,10 +912,6 @@ New substrate follow-up to the just-merged PAN-5995; ranked high by the substrat
 ### PAN-6423 (rank 18)
 
 New issue: the xBRIEF completion guard passes silently on reused item ids (seen on PAN-6404), a pipeline-integrity gap with a one-line fix scope, so it joins the high-importance pipeline-fix band at rank 18.
-
-### PAN-6872 (rank 18)
-
-Rank held: its prerequisite PAN-6869 merged in #6870, so the dependency is cleared and it can start now.
 
 ### PAN-4544 (rank 19)
 
@@ -1112,6 +1101,14 @@ New PAN-6231 follow-up with a substrate label. The body rates it low risk (seque
 
 New test-only follow-up from #6314: the behavior already holds, so it is a cheap regression guard ranked below the functional audit fixes.
 
+### PAN-6875 (rank 31)
+
+Rank held: its prerequisite PAN-6860 merged in PR #6871, so the dependency is cleared, but the polyrepo wrapper case still needs a decision.
+
+### PAN-6876 (rank 31)
+
+Rank held: open PR #6881 closes this together with PAN-6875, so it now depends on PAN-6875 and needs no separate pickup.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1119,10 +1116,10 @@ New test-only follow-up from #6314: the behavior already holds, so it is a cheap
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-20T00:33:45.000Z",
+  "generatedAt": "2026-12-20T01:04:10.000Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 784,
+  "openCount": 781,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -1201,19 +1198,6 @@ New test-only follow-up from #6314: the behavior already holds, so it is a cheap
       "dependsOn": [],
       "why": "Follow-up PRs on a branch other than feature/<issue> still cannot be reviewed after #5861; make the convention explicit.",
       "rationale": "Rank unchanged; dependency PAN-5851 merged (#5861), so it is dropped from dependsOn and this issue is now unblocked.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6868",
-      "rank": 15,
-      "size": "L",
-      "importance": "high",
-      "score": 76,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Phase 4 of PAN-6698: one webhook-fed GitHub state store in shadow mode; phases 5 and 6 wait on 48 h of clean divergence logs.",
-      "rationale": "New child of PAN-6698: phases 1 to 3 are on main and the PRD specifies WI-12 to WI-15, so it can start now; it ranks with the top substrate work because the reader switch that relieves the shared GitHub quota cannot begin until shadow mode has run for 48 hours.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1539,19 +1523,6 @@ New test-only follow-up from #6314: the behavior already holds, so it is a cheap
       "dependsOn": [],
       "why": "pan task done counts Item: trailers on main from other issues, so an item closes with no branch work; count origin/main..HEAD only.",
       "rationale": "New issue: the xBRIEF completion guard passes silently on reused item ids (seen on PAN-6404), a pipeline-integrity gap with a one-line fix scope, so it joins the high-importance pipeline-fix band at rank 18.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6872",
-      "rank": 18,
-      "size": "S",
-      "importance": "high",
-      "score": 68,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "A relaunched read-only worker falls back to the default git guard and can commit; pass gitGuardMode on three relaunch paths.",
-      "rationale": "Rank held: its prerequisite PAN-6869 merged in #6870, so the dependency is cleared and it can start now.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2167,25 +2138,12 @@ New test-only follow-up from #6314: the behavior already holds, so it is a cheap
       "planning": "auto"
     },
     {
-      "issue": "PAN-6860",
-      "rank": 30,
-      "size": "M",
-      "importance": "high",
-      "score": 56,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "trustedGitEnv accepts a forged record's config.worktree; host refs and terminal hooks are also open. #6856 has landed.",
-      "rationale": "Rank held: its prerequisite PAN-6850 merged in #6856, so the dependency is cleared and it can start now; the scope is unchanged.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-6875",
       "rank": 31,
       "size": "M",
       "importance": "high",
       "score": 54,
-      "condition": "needs-refinement",
+      "condition": "ok",
       "dependsOn": [],
       "why": "Workspace git card and other host readers run a filter from a record's config.worktree; polyrepo wrapper case is undecided.",
       "rationale": "Rank held: its prerequisite PAN-6860 merged in PR #6871, so the dependency is cleared, but the polyrepo wrapper case still needs a decision.",
@@ -2199,9 +2157,11 @@ New test-only follow-up from #6314: the behavior already holds, so it is a cheap
       "importance": "high",
       "score": 55,
       "condition": "ok",
-      "dependsOn": [],
-      "why": "UAT promotion merges and pushes from a predictable /tmp worktree that isolated agents can write; move it under host-git.",
-      "rationale": "Rank held: its prerequisite PAN-6860 merged in PR #6871, so withPrivateWorktree is on main and this can start now.",
+      "dependsOn": [
+        "PAN-6875"
+      ],
+      "why": "UAT promotion merges and pushes from a /tmp worktree agents can write; PR #6881 (PAN-6875) already fixes it. Do not start.",
+      "rationale": "Rank held: open PR #6881 closes this together with PAN-6875, so it now depends on PAN-6875 and needs no separate pickup.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12245,16 +12205,9 @@ New test-only follow-up from #6314: the behavior already holds, so it is a cheap
       "confidence": 0.5
     },
     {
-      "from": "PAN-6698",
-      "to": "PAN-6868",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6860",
-      "to": "PAN-6875",
-      "type": "informs",
+      "from": "PAN-6875",
+      "to": "PAN-6876",
+      "type": "unblocks",
       "source": "github-ref",
       "confidence": 0.9
     },
