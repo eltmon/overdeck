@@ -100,7 +100,7 @@ import {
   setDelivery,
   setFileTokenHashes,
 } from '../../../lib/overdeck/bot-task-records.js';
-import { getConversationByName } from '../../../lib/overdeck/conversations.js';
+import { getConversationByAgentId, getConversationByName } from '../../../lib/overdeck/conversations.js';
 import { getOverdeckHome } from '../../../lib/paths.js';
 import { triggerFunnelBaseUrl } from '../../../lib/triggers/setup.js';
 import type { DashboardCredential } from '../routes/dashboard-auth.js';
@@ -138,6 +138,8 @@ export interface BotTaskServiceDeps {
   emitActivity: (entry: EmitActivityOptions) => void;
   getAgentState: SelfCallerDeps['getAgentState'];
   getConversationByName: SelfCallerDeps['getConversationByName'];
+  /** D-4: the row a `from` id names, with or without its `conv-` prefix (PAN-6901). */
+  getConversationByAgentId: (agentId: string) => { name: string } | null;
   /** The D-5 check of one file; a dep so a test can fake a file's size. */
   resolveFile: (path: string, rule: SendFileRule) => Promise<ResolvedSendFile>;
   /** D-17: the account device label when signed in, else the hostname. */
@@ -468,7 +470,8 @@ export function createBotTaskService(deps: BotTaskServiceDeps): BotTaskService {
     if (credential !== null && (credential.kind === 'internal-token' || credential.kind === 'root-session')) {
       const rule: SendFileRule = { kind: 'root', overdeckHome };
       if (from === null) return { ok: true, sender: { kind: 'operator', id: null, label: 'the operator', rule } };
-      if (deps.getConversationByName(from) !== null) return { ok: true, sender: { kind: 'conversation', id: from, label: from, rule } };
+      const conversation = deps.getConversationByAgentId(from);
+      if (conversation !== null) return { ok: true, sender: { kind: 'conversation', id: conversation.name, label: conversation.name, rule } };
       let agent: ReturnType<SelfCallerDeps['getAgentState']> = null;
       try {
         agent = deps.getAgentState(from);
@@ -835,6 +838,7 @@ export function defaultBotTaskService(): BotTaskService {
     emitActivity: emitActivityEntry,
     getAgentState,
     getConversationByName,
+    getConversationByAgentId,
     resolveFile: resolveSendFile,
     machineLabel: async () => (await readAccount())?.label ?? hostname(),
     pendingInputKinds: triggerDeliveryDependencies.pendingInputKinds,
