@@ -3790,13 +3790,16 @@ root renders so App's first tab is already `usage`.
   re-exported by `src/lib/plan-usage/plan-capacity.ts`); the math is
   `components/usage/limits/poolMath.ts`.
 - **The usage ledger** (`src/dashboard/server/services/usage-ledger.ts`,
-  `getUsageLedger()`) is the only source of Cost and Tokens. It reads
+  `getUsageLedger()`) is the only source of Cost and Tokens. It also serves
+  `GET /api/costs/summary` through `services/cost-summary.ts` (PAN-6894). It reads
   `~/.overdeck/costs/events.jsonl` once, then only the bytes appended since the
   last `catchUp()`, in async 1 MiB chunks; an inode change or a file shorter
   than the offset drops every row and rescans. Rows are per UTC hour ×
   provider × model × issue × agent × session × `accountKey` × `storedPriced`
-  (stored cost above 0), kept 91 days; a line without a parseable `ts` lands in
-  hour -1, which every period counts. Like `GET /api/costs/summary` it does not
+  (stored cost above 0), kept 91 days; an hour that contains a local midnight
+  (half-hour time zones) is split into two rows, one per local day, so
+  "today" is exact there too; a line without a parseable `ts` lands in
+  hour -1, which every period counts. It does not
   de-duplicate request ids. Building `usageRouteLayer` starts the first scan.
 - **Routes** (`routes/usage.ts`, scope `read:costs`): `GET /api/usage/spend
   ?period=24h|7d|30d|90d&providers=&machines=` folds priced ledger rows with
@@ -5359,7 +5362,7 @@ The permanent `Home` tab of a project deck (`paneType: 'home'`), mounted by `Com
 - `useAgentsWorking({ projectKey })` (`lib/selectors/agentsWorking.ts`) — the Agents working fact, the same count as the project switcher.
 - `useNeedsYouItems({ projectKey })` (`lib/selectors/needsYou.ts`) — the Needs you fact and panel, and the `needs you` row tag (an issue is tagged when the list has key `issue:<ID>`).
 - `GET /api/projects/:key/changes?since=7d` (query key `['project-changes', key, '7d']`, 60 s poll) — the Landed fact, the metadata line's branch and Recent changes.
-- `GET /api/costs/summary?project=<prefix>` (query key `['project-recent-spend', prefix]`, 60 s poll) — the Spend fact. The prefix is the registered issue prefix, else the single prefix of the loaded issues. The read gives up after 20 s (`SPEND_TIMEOUT_MS`); on an error or timeout the fact shows `—` / `unavailable`, as Landed does.
+- `GET /api/costs/summary?project=<prefix>` (query key `['project-recent-spend', prefix]`, 60 s poll) — the Spend fact. The answer comes from the usage ledger (PAN-6894); a request that arrives before the ledger's first read has finished waits for it. The prefix is the registered issue prefix, else the single prefix of the loaded issues. The read gives up after 20 s (`SPEND_TIMEOUT_MS`); on an error or timeout the fact shows `—` / `unavailable`, as Landed does.
 - `GET /api/projects/:key/release-status` (query key `['projectReleaseStatus', key]`, shared with `ProjectReleasePanel`) — the release word.
 - The project CI record, `selectProjectCi(key)` + `deriveProjectCi` — the CI word.
 
