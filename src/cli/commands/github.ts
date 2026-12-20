@@ -11,6 +11,7 @@ import type { Command } from 'commander';
 import {
   GITHUB_APP_RELAY_NOTICE,
   gitHubAppMissingCount,
+  gitHubAppRowId,
   type GitHubAppCheck,
   type GitHubAppMissing,
   type GitHubAppRequirement,
@@ -33,6 +34,8 @@ export interface GitHubCommandDeps {
   /** False where no browser can open, as over SSH. */
   hasBrowser: () => boolean;
   openBrowser: (url: string) => Promise<void>;
+  /** The optional rows to also ask for, as picked ids; null when there is no terminal to ask on. */
+  chooseOptional: (rows: readonly GitHubAppRequirement[]) => Promise<string[] | null>;
   stdout: (text: string) => void;
   stderr: (text: string) => void;
 }
@@ -44,6 +47,18 @@ async function openInBrowser(url: string): Promise<void> {
     import('@effect/platform-node/NodeServices'),
   ]);
   await Effect.runPromise(openBrowser(url).pipe(Effect.provide(nodeServicesLayer)));
+}
+
+async function defaultChooseOptional(rows: readonly GitHubAppRequirement[]): Promise<string[] | null> {
+  if (!process.stdin.isTTY || !process.stdout.isTTY) return null;
+  const inquirer = (await import('inquirer')).default;
+  const answer = await inquirer.prompt<{ optional: string[] }>([{
+    type: 'checkbox',
+    name: 'optional',
+    message: 'Pick any optional rows to also ask for:',
+    choices: rows.map((row) => ({ name: `${row.label}${accessText(row.access)}: ${row.reason}`, value: gitHubAppRowId(row), checked: false })),
+  }]);
+  return answer.optional;
 }
 
 export function defaultGitHubCommandDeps(): GitHubCommandDeps {
@@ -66,6 +81,7 @@ export function defaultGitHubCommandDeps(): GitHubCommandDeps {
     },
     hasBrowser: () => process.platform !== 'linux' || Boolean(process.env.DISPLAY || process.env.WAYLAND_DISPLAY),
     openBrowser: openInBrowser,
+    chooseOptional: defaultChooseOptional,
     stdout: (text) => console.log(text),
     stderr: (text) => console.error(text),
   };
@@ -109,6 +125,19 @@ export interface ConnectOptions {
   org?: string;
   /** Commander's `--no-open` sets it to false. */
   open?: boolean;
+  /** Comma-separated optional row ids, e.g. `issues:write,issue_comment`. Wins over the picker and asks nothing. */
+  with?: string;
+}
+
+/** `--with` wins and asks nothing; else the terminal picks, or else each row and how to ask for one are printed. */
+async function settleOptionalPicks(view: GitHubAppView, options: ConnectOptions, deps: GitHubCommandDeps): Promise<string[]> {
+  if (options.with !== undefined) return options.with.split(',').map((id) => id.trim()).filter((id) => id.length > 0);
+  const optionalRows = view.requirements.filter(({ tier }) => tier === 'optional');
+  const chosen = await deps.chooseOptional(optionalRows);
+  if (chosen !== null) return chosen;
+  for (const row of optionalRows) deps.stdout(`  ${gitHubAppRowId(row)}: ${row.reason}`);
+  if (optionalRows.length > 0) deps.stdout('Ask for one with: pan github connect --with <id>');
+  return [];
 }
 
 /** Exit code: 0 once the App is connected, 1 on a refusal, a failure or after 60 minutes. */
@@ -125,7 +154,9 @@ export async function runGitHubConnect(options: ConnectOptions = {}, deps: GitHu
     // An App that only waits for its installation goes on from there.
     if (view.state !== 'created') {
       printRequirements(view, deps);
-      const owner = options.org === undefined ? { kind: 'user' } : { kind: 'organization', login: options.org };
+      const optional = await settleOptionalPicks(view, options, deps);
+      const ownerFields = options.org === undefined ? { kind: 'user' } : { kind: 'organization', login: options.org };
+      const owner = optional.length > 0 ? { ...ownerFields, optional } : ownerFields;
       const started = await deps.call('POST', '/api/github/app/connect', owner);
       if (started.status !== 200) {
         deps.stderr((started.json as { error?: string }).error ?? `HTTP ${started.status}`);
@@ -254,6 +285,7 @@ export function registerGitHubCommands(program: Command): void {
     .description('Create your GitHub App, install it and connect it to this machine')
     .option('--org <login>', 'Create the App in this organization instead of your account')
     .option('--no-open', 'Print the links without opening a browser')
+    .option('--with <rows>', 'Also ask for these optional rows, separated by commas (for example issues:write,issue_comment)')
     .action((options: ConnectOptions) => exitWith(runGitHubConnect(options)));
   github
     .command('status')

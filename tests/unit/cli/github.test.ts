@@ -42,6 +42,7 @@ function harness(views: Array<GitHubAppView | Error>, over: Partial<GitHubComman
     check: async () => COMPLETE,
     hasBrowser: () => true,
     openBrowser: vi.fn(async () => undefined),
+    chooseOptional: vi.fn(async () => null),
     stdout: (text) => { out.push(text); },
     stderr: (text) => { err.push(text); },
     ...over,
@@ -57,13 +58,11 @@ const finish = async (code: Promise<number>) => {
 };
 
 describe('pan github connect', () => {
-  it('prints what it asks for, opens both pages in turn and ends once connected', async () => {
+  it('cli-picker.ac2: prints every row, offers the optional ones with no terminal, opens both pages in turn and ends once connected', async () => {
     const h = harness([NONE, PENDING, new Error('restarting'), CREATED, CREATED, CONNECTED]);
     expect(await finish(runGitHubConnect({}, h.deps))).toBe(0);
-    for (const { reason, tier } of gitHubAppRequirements()) {
-      if (tier === 'required') expect(h.out()).toContain(reason);
-      else expect(h.out()).not.toContain(reason);
-    }
+    for (const { reason } of gitHubAppRequirements()) expect(h.out()).toContain(reason);
+    expect(h.out()).toContain('Ask for one with: pan github connect --with <id>');
     expect(h.out()).toContain(GITHUB_APP_RELAY_NOTICE);
     expect(h.out().indexOf(GITHUB_APP_RELAY_NOTICE)).toBeLessThan(h.out().indexOf(START_URL));
     expect(vi.mocked(h.deps.openBrowser).mock.calls).toEqual([[START_URL], [INSTALL_URL]]);
@@ -72,6 +71,35 @@ describe('pan github connect', () => {
     expect(h.out()).toContain('Web (octo/web)');
     expect(h.out()).not.toContain('octo/old');
     expect(h.err()).toBe('');
+    expect(h.deps.chooseOptional).toHaveBeenCalledTimes(1);
+  });
+
+  it('cli-picker.ac1: --with sends the picked rows and never asks the terminal', async () => {
+    const h = harness([NONE, CONNECTED]);
+    await finish(runGitHubConnect({ with: 'issues:write, issue_comment' }, h.deps));
+    expect(h.calls).toContainEqual(['POST', '/api/github/app/connect', { kind: 'user', optional: ['issues:write', 'issue_comment'] }]);
+    expect(h.deps.chooseOptional).not.toHaveBeenCalled();
+  });
+
+  it('cli-picker.ac3: sends the ids the terminal picks, and no optional field when it picks none', async () => {
+    const picked = harness([NONE, CONNECTED], { chooseOptional: vi.fn(async () => ['workflow_run']) });
+    await finish(runGitHubConnect({}, picked.deps));
+    expect(picked.calls).toContainEqual(['POST', '/api/github/app/connect', { kind: 'user', optional: ['workflow_run'] }]);
+
+    const none = harness([NONE, CONNECTED], { chooseOptional: vi.fn(async () => []) });
+    await finish(runGitHubConnect({}, none.deps));
+    expect(none.calls).toContainEqual(['POST', '/api/github/app/connect', { kind: 'user' }]);
+    expect(none.out()).not.toContain('Ask for one with:');
+  });
+
+  it('cli-picker.ac4: a 400 from the server prints its error and exits 1', async () => {
+    const h = harness([NONE], {
+      call: async (method, path, body) => (method === 'POST' && path.endsWith('/connect')
+        ? { status: 400, json: { error: 'This is not an optional permission or event.' } }
+        : { status: 200, json: NONE }),
+    });
+    expect(await finish(runGitHubConnect({ with: 'nonsense' }, h.deps))).toBe(1);
+    expect(h.err()).toBe('This is not an optional permission or event.');
   });
 
   it('creates the App in an organization', async () => {
