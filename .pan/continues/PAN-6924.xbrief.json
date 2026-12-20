@@ -1,0 +1,602 @@
+{
+  "version": "1",
+  "issueId": "PAN-6924",
+  "created": "2026-12-20T17:25:26.390Z",
+  "updated": "2026-12-20T18:39:36.284Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-20T18:39Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-20T18:39:36.284Z"
+    }
+  ],
+  "items": {
+    "connect-jira-config": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6924",
+      "claimedAt": "2026-12-20T17:25:26.390Z",
+      "doneAt": "2026-12-20T17:31:11.127Z"
+    },
+    "connect-jira-config.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:31:11.127Z"
+    },
+    "connect-jira-config.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:31:11.127Z"
+    },
+    "connect-jira-config.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:31:11.127Z"
+    },
+    "connect-jira-config.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:31:11.127Z"
+    },
+    "connect-jira-config.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:31:11.127Z"
+    },
+    "jira-atlassian-client": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6924",
+      "claimedAt": "2026-12-20T17:32:00.232Z",
+      "doneAt": "2026-12-20T17:34:24.829Z"
+    },
+    "jira-atlassian-client.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:34:24.829Z"
+    },
+    "jira-atlassian-client.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:34:24.829Z"
+    },
+    "jira-atlassian-client.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:34:24.829Z"
+    },
+    "jira-atlassian-client.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:34:24.829Z"
+    },
+    "jira-install-host": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6924",
+      "claimedAt": "2026-12-20T17:34:25.619Z",
+      "doneAt": "2026-12-20T17:39:02.937Z"
+    },
+    "jira-install-host.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:39:02.937Z"
+    },
+    "jira-install-host.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:39:02.937Z"
+    },
+    "jira-install-host.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:39:02.937Z"
+    },
+    "jira-install-host.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:39:02.937Z"
+    },
+    "jira-install-host.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:39:02.937Z"
+    },
+    "jira-token-refresh": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6924",
+      "claimedAt": "2026-12-20T17:39:04.697Z",
+      "doneAt": "2026-12-20T17:42:06.944Z"
+    },
+    "jira-token-refresh.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:42:06.944Z"
+    },
+    "jira-token-refresh.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:42:06.944Z"
+    },
+    "jira-token-refresh.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:42:06.944Z"
+    },
+    "jira-token-refresh.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:42:06.944Z"
+    },
+    "jira-token-refresh.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:42:06.944Z"
+    },
+    "jira-oauth-routes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6924",
+      "claimedAt": "2026-12-20T17:42:10.329Z",
+      "doneAt": "2026-12-20T17:47:24.464Z"
+    },
+    "jira-oauth-routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:47:24.464Z"
+    },
+    "jira-oauth-routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:47:24.464Z"
+    },
+    "jira-oauth-routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:47:24.464Z"
+    },
+    "jira-oauth-routes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:47:24.464Z"
+    },
+    "jira-oauth-routes.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:47:24.464Z"
+    },
+    "jira-worker-integration-test": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6924",
+      "claimedAt": "2026-12-20T17:47:25.273Z",
+      "doneAt": "2026-12-20T17:48:36.503Z"
+    },
+    "jira-request-contract": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6924",
+      "claimedAt": "2026-12-20T17:48:30.337Z",
+      "doneAt": "2026-12-20T17:49:26.261Z"
+    },
+    "jira-bindings-store": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6924",
+      "claimedAt": "2026-12-20T17:48:31.561Z",
+      "doneAt": "2026-12-20T17:49:30.534Z"
+    },
+    "jira-worker-integration-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:48:36.503Z"
+    },
+    "jira-worker-integration-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:48:36.503Z"
+    },
+    "jira-worker-integration-test.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:48:36.503Z"
+    },
+    "jira-worker-integration-test.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:48:36.503Z"
+    },
+    "jira-rest-oauth-branch": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6924",
+      "claimedAt": "2026-12-20T17:48:39.074Z",
+      "doneAt": "2026-12-20T17:54:21.453Z"
+    },
+    "jira-request-contract.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:49:26.261Z"
+    },
+    "jira-request-contract.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:49:26.261Z"
+    },
+    "jira-request-contract.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:49:26.261Z"
+    },
+    "jira-request-contract.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:49:26.261Z"
+    },
+    "jira-bindings-store.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:49:30.534Z"
+    },
+    "jira-bindings-store.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:49:30.534Z"
+    },
+    "jira-bindings-store.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:49:30.534Z"
+    },
+    "jira-bindings-store.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:49:30.534Z"
+    },
+    "jira-bindings-store.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:49:30.534Z"
+    },
+    "jira-mirror-identity-change": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6924",
+      "claimedAt": "2026-12-20T17:54:16.909Z",
+      "doneAt": "2026-12-20T17:54:25.034Z"
+    },
+    "jira-rest-oauth-branch.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:54:21.453Z"
+    },
+    "jira-rest-oauth-branch.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:54:21.453Z"
+    },
+    "jira-rest-oauth-branch.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:54:21.453Z"
+    },
+    "jira-rest-oauth-branch.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:54:21.453Z"
+    },
+    "jira-mirror-identity-change.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:54:25.034Z"
+    },
+    "jira-mirror-identity-change.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:54:25.034Z"
+    },
+    "jira-mirror-identity-change.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:54:25.034Z"
+    },
+    "jira-credential-selector": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6924",
+      "claimedAt": "2026-12-20T17:54:25.740Z",
+      "doneAt": "2026-12-20T17:58:22.425Z"
+    },
+    "primary-oauth-transport": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6924",
+      "claimedAt": "2026-12-20T17:54:26.542Z",
+      "doneAt": "2026-12-20T17:58:26.892Z"
+    },
+    "install-route-providers": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6924",
+      "claimedAt": "2026-12-20T17:57:57.746Z",
+      "doneAt": "2026-12-20T17:59:39.871Z"
+    },
+    "jira-credential-selector.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:58:22.425Z"
+    },
+    "jira-credential-selector.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:58:22.425Z"
+    },
+    "jira-credential-selector.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:58:22.425Z"
+    },
+    "jira-credential-selector.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:58:22.425Z"
+    },
+    "jira-credential-selector.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:58:22.425Z"
+    },
+    "primary-oauth-transport.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:58:26.892Z"
+    },
+    "primary-oauth-transport.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:58:26.892Z"
+    },
+    "primary-oauth-transport.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:58:26.892Z"
+    },
+    "primary-oauth-transport.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:58:26.892Z"
+    },
+    "install-route-providers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:59:39.871Z"
+    },
+    "install-route-providers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:59:39.871Z"
+    },
+    "install-route-providers.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:59:39.871Z"
+    },
+    "install-route-providers.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:59:39.871Z"
+    },
+    "install-route-providers.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:59:39.871Z"
+    },
+    "jira-activate-route": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6924",
+      "claimedAt": "2026-12-20T17:59:40.694Z",
+      "doneAt": "2026-12-20T17:59:45.592Z"
+    },
+    "jira-activate-route.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:59:45.592Z"
+    },
+    "jira-activate-route.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:59:45.592Z"
+    },
+    "jira-activate-route.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:59:45.592Z"
+    },
+    "jira-activate-route.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:59:45.592Z"
+    },
+    "jira-activate-route.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:59:45.592Z"
+    },
+    "integrations-panel-jira-row": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6924",
+      "claimedAt": "2026-12-20T17:59:46.712Z",
+      "doneAt": "2026-12-20T18:02:30.782Z"
+    },
+    "jira-use-token-route": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6924",
+      "claimedAt": "2026-12-20T18:00:17.798Z",
+      "doneAt": "2026-12-20T18:02:34.684Z"
+    },
+    "integrations-panel-jira-row.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:02:30.782Z"
+    },
+    "integrations-panel-jira-row.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:02:30.782Z"
+    },
+    "integrations-panel-jira-row.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:02:30.782Z"
+    },
+    "jira-use-token-route.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:02:34.684Z"
+    },
+    "jira-use-token-route.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:02:34.684Z"
+    },
+    "jira-use-token-route.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:02:34.684Z"
+    },
+    "jira-use-token-route.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:02:34.684Z"
+    },
+    "cli-request-route": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6924",
+      "claimedAt": "2026-12-20T18:02:35.583Z",
+      "doneAt": "2026-12-20T18:05:46.493Z"
+    },
+    "cli-request-route.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:05:46.493Z"
+    },
+    "cli-request-route.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:05:46.493Z"
+    },
+    "cli-request-route.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:05:46.493Z"
+    },
+    "cli-request-route.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:05:46.493Z"
+    },
+    "cli-request-route.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:05:46.493Z"
+    },
+    "doctor-jira-oauth": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6924",
+      "claimedAt": "2026-12-20T18:05:47.341Z",
+      "doneAt": "2026-12-20T18:05:51.974Z"
+    },
+    "doctor-jira-oauth.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:05:51.974Z"
+    },
+    "doctor-jira-oauth.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:05:51.974Z"
+    },
+    "doctor-jira-oauth.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:05:51.974Z"
+    },
+    "doctor-jira-oauth.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:05:51.974Z"
+    },
+    "tracker-status-sites": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6924",
+      "claimedAt": "2026-12-20T18:05:52.963Z",
+      "doneAt": "2026-12-20T18:05:58.045Z"
+    },
+    "tracker-status-sites.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:05:58.045Z"
+    },
+    "tracker-status-sites.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:05:58.045Z"
+    },
+    "tracker-status-sites.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:05:58.045Z"
+    },
+    "tracker-status-sites.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:05:58.045Z"
+    },
+    "connect-jira-settings": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6924",
+      "claimedAt": "2026-12-20T18:05:59.091Z",
+      "doneAt": "2026-12-20T18:09:15.069Z"
+    },
+    "connect-jira-settings.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:09:15.069Z"
+    },
+    "connect-jira-settings.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:09:15.069Z"
+    },
+    "connect-jira-settings.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:09:15.069Z"
+    },
+    "connect-jira-settings.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:09:15.069Z"
+    },
+    "connect-jira-settings.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:09:15.069Z"
+    },
+    "jira-health-banner": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6924",
+      "claimedAt": "2026-12-20T18:09:15.857Z",
+      "doneAt": "2026-12-20T18:09:20.575Z"
+    },
+    "jira-health-banner.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:09:20.575Z"
+    },
+    "jira-health-banner.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:09:20.575Z"
+    },
+    "jira-health-banner.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:09:20.575Z"
+    },
+    "jira-health-banner.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:09:20.575Z"
+    },
+    "project-form-site-choice": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6924",
+      "claimedAt": "2026-12-20T18:09:21.268Z",
+      "doneAt": "2026-12-20T18:09:25.790Z"
+    },
+    "project-form-site-choice.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:09:25.790Z"
+    },
+    "project-form-site-choice.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:09:25.790Z"
+    },
+    "project-form-site-choice.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:09:25.790Z"
+    },
+    "jira-ui-browser-check": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6924",
+      "claimedAt": "2026-12-20T18:09:26.543Z",
+      "doneAt": "2026-12-20T18:15:03.570Z"
+    },
+    "jira-ui-browser-check.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:15:03.570Z"
+    },
+    "jira-ui-browser-check.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:15:03.570Z"
+    },
+    "jira-ui-browser-check.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:15:03.570Z"
+    },
+    "docs-jira-setup": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6924",
+      "claimedAt": "2026-12-20T18:15:04.303Z",
+      "doneAt": "2026-12-20T18:15:08.759Z"
+    },
+    "docs-jira-setup.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:15:08.759Z"
+    },
+    "docs-jira-setup.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:15:08.759Z"
+    },
+    "docs-jira-setup.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:15:08.759Z"
+    },
+    "docs-jira-setup.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:15:08.759Z"
+    },
+    "docs-connect-rollout": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6924",
+      "claimedAt": "2026-12-20T18:15:09.484Z",
+      "doneAt": "2026-12-20T18:15:13.658Z"
+    },
+    "docs-connect-rollout.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:15:13.658Z"
+    },
+    "docs-connect-rollout.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:15:13.658Z"
+    },
+    "docs-connect-rollout.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:15:13.658Z"
+    },
+    "docs-connect-rollout.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:15:13.658Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-20T18:39:36Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6924\n\n# Review — PAN-6924\n## Verdict: CHANGES REQUESTED — after a Jira identity change the delegation mirror retries a refused status edit forever, because Jira Cloud refuses with HTTP 400, not 401/403\n## Context\n- Run ID: agent-pan-6924-review-29b20657\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6924/.pan/review/agent-pan-6924-review-29b20657/context.json\n- Branch / workspace: feature/pan-6924, /home/eltmon/Projects/overdeck/workspaces/feature-pan-6924\n- HEAD reviewed: 29b20657216d556e21fec391f0c9655825e5d1e6 (PR #6930 head is the same)\n- Base / prior cycle SHA: 9a09caa1520f1026b2f27055fca1cfab7b27774f / none (first cycle)\n\n## Blocking Findings\n### [correctness] The identity-change recovery never runs on Jira Cloud — `src/dashboard/server/services/jira-mirror-service.ts` (catch block of `reconcile`, `op === 'edit' && error instanceof TrackerAuthError`)\n- Severity: ! (explicit acceptance criterion not met)\n- Classification / requirement scope: specification defect in D-14, carried into the code, the test and the user docs; in_pr_scope. AC 51: \"Given a refused edit and a working currentUser, the next tick creates one new status comment and stores its id.\"\n- Requirement at fault, D-14 in `.pan/drafts/pan-6924.md`: \"On a `TrackerAuthError` during an edit, call `currentUser()`. If that succeeds, the credential works and the comment is not editable, so clear `statusCommentId` and let the next tick create one.\" The code does exactly this; the premise about the error type is wrong for Cloud.\n- Baseline: retrying a 400 forever is older than this PR. New here are the acceptance criterion, the promise in the user docs, and Connect Jira as a routine way to change identity.\n- Trigger and changed-code connection: a Jira-delegated run has a status comment written by the old identity (the API token's account). The person then connects Jira as another account, or reconnects as another person. Both are flows this PR adds. At the next state change, the mirror edits the old comment.\n- Expected: the edit is refused, `currentUser()` works, and the next tick creates one new status comment.\n- Observed: Atlassian's OpenAPI document (swagger-v3.v3.json, `PUT /rest/api/3/issue/{issueIdOrKey}/comment/{id}`) documents HTTP **400** as \"Returned if the user does not have permission to edit the comment or the request is invalid\", and lists no 403 for this operation. `JiraRestApi` turns a 400 into `TrackerError`, not `TrackerAuthError` (only 401/403 become that), so the new branch is skipped and the older \"try again next tick\" branch returns without saving.\n- Impact: this is the exact failure D-14 was written to prevent. The status comment stays stale for the life of the run, `lastState` and the finished state are never saved, and the mirror sends one failing PUT every 30 s. `configuration/issue-trackers.mdx` (Limitations) also promises \"Overdeck posts a new status comment on a running issue\", which does not happen.\n- Evidence: scratch probe (outside the repo, temporary `OVERDECK_HOME`) driving the real `startJiraMirror`, `JiraTracker` and `JiraRestApi` over a fake OAuth transport. With a 403 refusal: one new comment `102:new-account`, `lastState: changes-requested`. With the documented 400: four ticks sent four identical `PUT /issue/ACME-12/comment/101`, no new comment, `statusCommentId` still 101, `lastState` still `in-review`. Limitation: the 400 comes from Atlassian's published contract; no live Jira call was made, and neither the PAN-6508 draft nor the Jira tests record a real refused edit. The existing test passes because it injects `TrackerAuthError('HTTP 403')`.\n- Fix: correct D-14 to \"a refused edit, which Jira Cloud answers with 400\". For `op === 'edit'`, also treat an HTTP 400 as refused when `currentUser()` works, and keep 429, 5xx and network failures on the retry path. This stays safe for an invalid body or an account without \"Edit own comments\": the next pass looks for its own marked comment before it posts, so it does not add duplicates. Add a test that goes through `JiraRestApi` with a 400 answer.\n\n## Non-blocking Findings\n### [correctness] Disconnecting Jira stops updates for running delegations until a restart — `src/dashboard/server/services/jira-mirror-service.ts` (`trackerFor` catch)\n- Severity: ~ ; implementation defect, in_pr_scope (the catch is older; the routine disconnected state that reaches it is new)\n- A disconnected site makes `createJiraTrackerForProject` throw (`selectJiraCredentials` -> `jiraDisconnectedError`). The mirror then calls `refuse(run, 'tracker')`, which drops that run for the life of the process. After **Reconnect**, the run still gets no status, question or result comments until its record is written by something else or the dashboard restarts. Probe: after a throwing `trackerFor` recovered, two more passes sent no requests. The probe used a generic throw; the link from the real selector is a static trace.\n- Fix: return (retry next tick) when `trackerFor` throws `TrackerAuthError`. It is the same function as the blocker, so fix both together.\n\n### [requirements] The banner and Settings can disagree about a failed sign-in — `src/dashboard/frontend/src/components/Settings/sections/JiraConnection.tsx` (`SiteRow`)\n- Severity: ~ ; in_pr_scope. `SiteRow` reads only the directory's grant status. If Jira refuses two fresh tokens in a row, the tracker status is `needs_reconnect` and the banner says **Reconnect Jira**, but Settings says **Connected** and offers neither **Reconnect** nor **Use an API token instead**. Workaround: Disconnect, or Connect another site. How often Atlassian does this while the refresh token still works is not established. Static trace.\n\n### [requirements] A signed-out machine gets no useful banner — `src/dashboard/server/routes/misc/trackers.ts` (`jiraStateOf`)\n- Severity: ~ ; in_pr_scope, FR-5. With a connected site and no overdeck.ai sign-in, the banner says \"The last Jira request did not get through; Overdeck will try again\", which cannot succeed until the person signs in. Settings also hides **Use an API token instead** there, because an unreadable list is \"Not checked\". Name the sign-in as the action.\n\n### [requirements] `pan integrations` describes Jira rows as Linear installs — `src/cli/commands/integrations.ts` (`installLines`)\n- Severity: ~ ; unchanged file that now receives Jira rows. It prints \"events go to this machine\" and an allowlist for a Jira sign-in, and for a dead one advises `pan integrations install`, which installs Linear. Skip Jira rows or give them their own text.\n\n### [requirements] A dead sign-in that no site uses cannot be removed in Settings — `JiraConnection.tsx` (`unused`)\n- Severity: ~ ; `unused` keeps only `active` grants, so a `reconnect` grant left by **Use an API token instead** or by an account change is listed in Integrations with **Manage in Tracker Keys**, and Tracker Keys does not show it.\n\n### [security] Sign-in links are not tied to the browser that started them — `services/connect/src/integrations/jira-routes.ts`\n- Severity: ~ ; specification defect, in_pr_scope. WI-2 step 1 says to check the state \"as Slack does\", and the code follows it. The state names only the account and machine that asked. Any overdeck.ai account holder can send their own install link to someone else; if that person approves at Atlassian, read and write access to Jira as them goes to the sender's machine. It needs the victim's consent and nothing is reachable until the Worker rollout, so it does not block this PR. The docs warn \"Approve only a sign-in that you started yourself\". Add a page before the redirect that names the overdeck.ai account and machine, or tie the link to the signed-in browser. Decide before the rollout in issue 6928.\n\n### Stub UI findings in the manifest\nAll three are false positives: the two `return null` lines are the loading state and the deliberate \"sign-in not offered\" state (D-1), and `busy` is written by `run`.\n\n### CodeRabbit and Semgrep\nCodeRabbit posted no findings (review limit reached). Semgrep was absent.\n\n## Coverage\n**Correctness:** traced sign-in, storage, refresh races, uninstall, token delivery, activation, the binding re-check, both transports, the selector, the mirror and the UI flow. One blocker.\n**Security:** fixed hosts, no redirects, state spent before the exchange, ciphertext bound to the grant, target-machine checks, strict request allowlist, internal-token-only request route, no token or provider text in errors or logs. The requested scopes match Atlassian's OpenAPI document for every call checked. No reachable vulnerability found.\n**Performance:** one refresh per revision (two 4 s attempts, inside the machine's 10 s), no network call in the tracker-status poll, sign-in availability cached. The blocker adds one wasted call per 30 s per affected run.\n**Requirements / UX:** see the matrix.\n\n| AC | Item | Result | Evidence |\n| --- | --- | --- | --- |\n| 1-5 | connect-jira-config | met | integration-jira-config.test.ts; account-store.ts answer/handleIntegrationInternal/integrationEvent traced |\n| 6-9 | jira-atlassian-client | met | integration-jira-api.test.ts; jira-api.ts call/tokenCall traced |\n| 10-14 | jira-install-host | met | integration-jira-install.test.ts; jira-install.ts replace/store/wipe traced |\n| 15-19 | jira-token-refresh | met | integration-jira-install.test.ts; refreshOnce/commitRefresh traced |\n| 20-24 | jira-oauth-routes | met | integration-jira-routes.test.ts; jira-routes.ts traced |\n| 25-28 | jira-worker-integration-test | met | miniflare-jira.test.ts (a)-(h), run locally |\n| 29-32 | jira-request-contract | met | jira-request.test.ts; allowlist compared with every path in jira.ts |\n| 33-37 | jira-bindings-store | met | jira-bindings.test.ts; serialized read-modify-write traced |\n| 38-41 | jira-rest-oauth-branch | met | jira-api.test.ts; sender/transportFailure traced |\n| 42-46 | jira-credential-selector | met | factory-jira-credentials.test.ts, jira-config.test.ts |\n| 47-50 | primary-oauth-transport | met | jira-oauth.test.ts; withToken traced |\n| 51-53 | jira-mirror-identity-change | **AC 51 UNMET on Jira Cloud** (HTTP 400); the other two met | jira-mirror-service.test.ts plus scratch probe with the real JiraTracker |\n| 54-58 | install-route-providers | met | anywhere-integrations.test.ts, jira-sign-in-availability.test.ts |\n| 59-63 | jira-activate-route | met | anywhere-integrations.test.ts; activateJira/removeJira traced |\n| 64-67 | jira-use-token-route | met | anywhere-integrations.test.ts |\n| 68-72 | cli-request-route | met | anywhere-jira-request.test.ts, jira-dashboard-transport.test.ts; hasDashboardInternalToken traced |\n| 73-76 | doctor-jira-oauth | met | doctor-jira.test.ts |\n| 77-80 | tracker-status-sites | met | tracker-status-jira.test.ts |\n| 81-85 | connect-jira-settings | met | JiraConnection.test.tsx, TrackerKeysSection.test.tsx |\n| 86-88 | integrations-panel-jira-row | met | IntegrationsPanel.test.tsx |\n| 89-92 | jira-health-banner | met | App.test.tsx run locally; AppHealthHosts.tsx traced |\n| 93-95 | project-form-site-choice | met | ProjectCreateForm.jira.test.tsx |\n| 96-98 | jira-ui-browser-check | unverified | pan-6924-jira-connection.spec.ts read (6 states x 2 widths x 2 themes) and asserts all three; its CI job, test-e2e, is pending, and this review did not run it |\n| 99-102 | docs-jira-setup | met | docs read; `npm run lint:docs` run locally, exit 0 |\n| 103-106 | docs-connect-rollout | met | docs read; issue 6928 is OPEN; `npm run lint:docs` run locally, exit 0 |\n\n| Changed file | Coverage |\n| --- | --- |\n| `src/dashboard/server/services/jira-oauth.ts` | reviewed |\n| `src/lib/tracker/jira-oauth-types.ts` | reviewed |\n| `configuration/issue-trackers.mdx` | reviewed |\n| `configuration/remote-access.mdx` | reviewed |\n| `reference/settings.mdx` | reviewed |\n| `services/connect/src/env.ts` | reviewed |\n| `services/connect/src/integrations/jira-api.ts` | reviewed |\n| `services/connect/src/integrations/jira-routes.ts` | reviewed |\n| `services/connect/src/integrations/slack-routes.ts` | reviewed |\n| `services/connect/src/routes.ts` | reviewed |\n| `src/dashboard/frontend/src/App/api.ts` | reviewed |\n| `src/dashboard/frontend/src/components/Settings/anywhere/IntegrationsPanel.tsx` | reviewed |\n| `src/dashboard/frontend/src/components/Settings/anywhere/integrationsApi.ts` | reviewed |\n| `src/dashboard/frontend/src/components/Settings/sections/JiraConnection.tsx` | reviewed |\n| `src/dashboard/frontend/src/components/Settings/sections/TrackerKeysSection.tsx` | reviewed |\n| `src/dashboard/server/routes/anywhere-integrations.ts` | reviewed |\n| `src/dashboard/server/routes/misc/trackers.ts` | reviewed |\n| `src/lib/tracker/jira-api.ts` | reviewed |\n| `src/lib/tracker/jira-config.ts` | reviewed |\n| `features/skill-packs.mdx` | reviewed |\n| `packages/contracts/src/connect.ts` | reviewed |\n| `services/connect/src/index.ts` | reviewed |\n| `services/connect/src/integrations/account-store.ts` | reviewed |\n| `services/connect/src/integrations/jira-install.ts` | reviewed |\n| `services/connect/src/integrations/slack-install.ts` | reviewed |\n| `src/cli/commands/doctor-jira.ts` | reviewed |\n| `src/dashboard/frontend/src/App/AppHealthHosts.tsx` | reviewed |\n| `src/dashboard/frontend/src/components/project/new/ProjectCreateForm.tsx` | reviewed |\n| `src/dashboard/server/services/anywhere-boot.ts` | reviewed |\n| `src/dashboard/server/services/integration-installs.ts` | reviewed |\n| `src/dashboard/server/services/jira-mirror-service.ts` | reviewed - blocking finding |\n| `src/dashboard/server/services/jira-sign-in-availability.ts` | reviewed |\n| `src/lib/tracker/factory.ts` | reviewed |\n| `src/lib/tracker/index.ts` | reviewed |\n| `src/lib/tracker/jira-bindings.ts` | reviewed |\n| `src/lib/tracker/jira-dashboard-transport.ts` | reviewed |\n| `src/lib/tracker/jira-request.ts` | reviewed |\n| `src/lib/tracker/jira.ts` | reviewed |\n| `.pan/continues/PAN-6924.xbrief.json` | not applicable - generated planning record |\n| `.pan/drafts/pan-6924.md` | reviewed (PRD read in full) |\n| `.pan/specs/2026-12-20-PAN-6924-jira-tracker-support-oauth-sign-in-since-atlassian-api-tokens-now-expire.xbrief.json` | not applicable - generated planning record |\n| `docs/CONNECT-SERVICE.md` | reviewed |\n| `docs/USAGE.md` | reviewed |\n| `scripts/frontend-test-subset.txt` | reviewed |\n| `src/dashboard/frontend/src/App.test.tsx` | case names read; behavior covered by the runs under Verification |\n| `src/dashboard/frontend/src/components/Settings/anywhere/__tests__/IntegrationsPanel.test.tsx` | case names read; behavior covered by the runs under Verification |\n| `src/dashboard/frontend/src/components/Settings/sections/JiraConnection.test.tsx` | case names read; behavior covered by the runs under Verification |\n| `src/dashboard/frontend/src/components/Settings/sections/TrackerKeysSection.test.tsx` | case names read; behavior covered by the runs under Verification |\n| `src/dashboard/frontend/src/components/project/new/ProjectCreateForm.jira.test.tsx` | case names read; behavior covered by the runs under Verification |\n| `src/dashboard/frontend/tests/pan-6924-jira-connection.spec.ts` | read in full, run by CI only (test-e2e, pending) |\n| `src/dashboard/server/routes/__tests__/anywhere-integrations.test.ts` | case names read; behavior covered by the runs under Verification |\n| `src/dashboard/server/routes/__tests__/anywhere-jira-request.test.ts` | case names read; behavior covered by the runs under Verification |\n| `src/dashboard/server/services/__tests__/jira-mirror-service.test.ts` | reviewed - encodes HTTP 403 only |\n| `src/dashboard/server/services/__tests__/jira-oauth.test.ts` | case names read; behavior covered by the runs under Verification |\n| `src/dashboard/server/services/__tests__/jira-sign-in-availability.test.ts` | case names read; behavior covered by the runs under Verification |\n| `tests/cli/commands/doctor-jira.test.ts` | case names read; behavior covered by the runs under Verification |\n| `tests/integration/services/connect/miniflare-jira.test.ts` | case names read; behavior covered by the runs under Verification |\n| `tests/integration/services/connect/miniflare.test.ts` | diff read in full; not run locally, CI root shards own it |\n| `tests/unit/dashboard/routes/tracker-status-jira.test.ts` | case names read; behavior covered by the runs under Verification |\n| `tests/unit/lib/overdeck/no-loss-matrix.ts` | reviewed |\n| `tests/unit/lib/tracker/factory-jira-credentials.test.ts` | case names read; behavior covered by the runs under Verification |\n| `tests/unit/lib/tracker/jira-api.test.ts` | case names read; behavior covered by the runs under Verification |\n| `tests/unit/lib/tracker/jira-bindings.test.ts` | case names read; behavior covered by the runs under Verification |\n| `tests/unit/lib/tracker/jira-config.test.ts` | case names read; behavior covered by the runs under Verification |\n| `tests/unit/lib/tracker/jira-dashboard-transport.test.ts` | case names read; behavior covered by the runs under Verification |\n| `tests/unit/lib/tracker/jira-request.test.ts` | case names read; behavior covered by the runs under Verification |\n| `tests/unit/services/connect/integration-jira-api.test.ts` | case names read; behavior covered by the runs under Verification |\n| `tests/unit/services/connect/integration-jira-config.test.ts` | case names read; behavior covered by the runs under Verification |\n| `tests/unit/services/connect/integration-jira-install.test.ts` | case names read; behavior covered by the runs under Verification |\n| `tests/unit/services/connect/integration-jira-routes.test.ts` | case names read; behavior covered by the runs under Verification |\n| `tests/unit/services/connect/integration-slack-install.test.ts` | diff read in full; not run locally, CI root shards own it |\n| `tests/unit/services/connect/routes.test.ts` | diff read in full; not run locally, CI root shards own it |\n\n## Verification\n- Run by this review at the exact HEAD, all green: 19 root test files (220 tests), including the Miniflare Jira sequence and the no-loss matrix, and 5 frontend files (103 tests, `App.test.tsx` included). Not run locally: the edited `miniflare.test.ts`, `routes.test.ts` and `integration-slack-install.test.ts`; the root shards own them.\n- Test inclusion: every new or changed frontend test is in `scripts/frontend-test-subset.txt`; the root suite includes the Miniflare Jira test; `run-playwright-ci.mjs` picks up the new spec with no exclusion, in `test-e2e`. No validation gap.\n- `npm run lint:docs`: exit 0.\n- Scratch probe of the mirror, described above. No tracked file was changed.\n- CI on PR #6930 at this HEAD, when last read: passed `lint` (all four groups, so `lint:effect-diagnostics` is covered), `build (22)`, `test-browser`, `integrations`, `test-shard 2/4` and `3/4`, and `overdeck/test` (install and typecheck). **Still pending, so unverified:** `test-frontend`, `test-e2e` and `bare-host-linux`. A later read no longer listed `test-shard 1/4`, `4/4` or `bare-host-macos` as pending or failed.\n- Not run: the Playwright spec (screenshots were not inspected) and any live Atlassian or connect.overdeck.ai call (a stated non-goal).\n\n## Scope Note\n**Before the rollout (issue 6928), the operator should decide on the sign-in link finding above:** a link can be sent to another person, whose approval then gives the sender's machine Jira access as that person.\n\n72 files and about 9,700 changed lines. Source and documentation changes were read in full. For the test files, the case names were read and the suites above were run; not every assertion was read. The plan's generated `.xbrief.json` files were not reviewed.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6924/.pan/review/agent-pan-6924-review-29b20657/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6924 -m \"Fixed review issues\"`"
+    }
+  ]
+}

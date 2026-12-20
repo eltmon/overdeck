@@ -805,6 +805,8 @@ pan skills set --pack atlassian on --issue <id>
 
 Without those keys, a Claude Code agent reuses your own sign-in: run `claude mcp add --transport http atlassian https://mcp.atlassian.com/v2/mcp` and `/mcp` once, from your own Claude Code session, with the same server name and URL the launch file uses. Agents cannot complete that interactive sign-in themselves. Codex agents have no such session to reuse, so without the Jira email and API token a Codex launch gets no `atlassian` server at all.
 
+**Connect Jira** (Settings → Tracker Keys) does not sign agents in to this pack. It is for Overdeck's own issue tracking, and its token is never given to an agent. If you use only Connect Jira, sign in to the pack with `/mcp` as above.
+
 For OAuth with Jira credentials also set, or for a Bearer service-account key, declare a project `mcp_servers` entry named `atlassian` (see [MCP servers](/configuration/mcp)); a project server with that name overrides the pack's.
 
 **Harnesses.** Claude Code and Codex agents get the server (Codex with `defaultToolsApprovalMode: "approve"`, and only when it has an Authorization header). `acp`, `opencode` and `grok` get no server: the ACP host drops non-`stdio` entries. `pi`, `ohmypi`, `kimi-code`, `muse` and `prime-agent` provision no MCP at all.

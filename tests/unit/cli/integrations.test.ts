@@ -110,6 +110,21 @@ describe('pan integrations list (PAN-6528 WI-10)', () => {
     expect(h.stdout()).toContain('events go to laptop');
   });
 
+  it('prints a Jira sign-in without events, an allowlist or Linear advice (PAN-6924)', async () => {
+    const jira = install({ provider: 'jira', workspaceId: 'ab'.repeat(32), workspaceName: 'https://acme.atlassian.net', status: 'reconnect', installer: { id: 'hash', name: 'Jo Jira' }, allowlist: [], target: { thisMachine: false, label: 'laptop' } });
+    const h = fakeDeps(() => listAnswer({ installs: [jira, install()] }));
+    expect(await runIntegrationsList({}, h.deps)).toBe(0);
+    const text = h.stdout().split('Acme (ws-acme)')[0]!;
+    expect(text).toContain('https://acme.atlassian.net · Needs reconnect · Jira sign-in of Jo Jira on laptop');
+    expect(text).toContain('Settings → Tracker Keys');
+    expect(text).not.toMatch(/events go|Allowed|pan integrations install/);
+    expect(h.stdout()).toContain('Installer: Iris Installer');
+
+    const only = fakeDeps(() => listAnswer({ installs: [jira] }));
+    await runIntegrationsList({}, only.deps);
+    expect(only.stdout()).toContain('No Linear installation.');
+  });
+
   it('prints the requests and the installs error and exits 1 when the installs cannot be read', async () => {
     const h = fakeDeps(() =>
       listAnswer({

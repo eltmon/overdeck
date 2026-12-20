@@ -209,9 +209,8 @@ export class JiraTracker implements IssueTracker {
     this.projectKey = options.projectKey.toUpperCase();
     this.statusMap = jiraStatusMap(options.project);
     this.api = new JiraRestApi({
+      ...options.credentials,
       site: options.project?.site || options.credentials.site,
-      token: options.credentials.token,
-      email: options.credentials.email,
       deployment: options.project?.deployment,
       fetchImpl: options.fetchImpl,
     });

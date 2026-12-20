@@ -47,6 +47,7 @@ import {
   user,
 } from './install-base.ts';
 import type { IntegrationInstallHost } from './install.ts';
+import type { JiraInstallHost } from './jira-install.ts';
 import type { SlackApiContext } from './slack-api.ts';
 import {
   escapeSlack,
@@ -98,13 +99,16 @@ interface Slack {
   readonly api: SlackApiContext;
 }
 
-/** Slack's host for a request that names it, created on first use; Linear's host for everything else. */
+/** Slack's or Jira's host for a request that names it, created on first use; Linear's host for everything else. */
 export function installHostFor(
   req: Request,
   linear: IntegrationInstallHost,
   slack: () => SlackInstallHost,
-): IntegrationInstallHost | SlackInstallHost {
-  return req.headers.get(HDR_PROVIDER) === 'slack' ? slack() : linear;
+  jira: () => JiraInstallHost,
+): IntegrationInstallHost | SlackInstallHost | JiraInstallHost {
+  const provider = req.headers.get(HDR_PROVIDER);
+  if (provider === 'jira') return jira();
+  return provider === 'slack' ? slack() : linear;
 }
 
 export class SlackInstallHost extends InstallHostBase {

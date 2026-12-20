@@ -10,7 +10,11 @@
  * Jira account wrote, so a crash between a write and its record update never posts it twice
  * (D-13). Only the status comment is edited after it is posted; the edit notifies nobody (D-12).
  *
- * Failures: an edit that finds no comment forgets the comment id, so the next pass creates one;
+ * Failures: an edit that finds no comment forgets the comment id, so the next pass creates one; so
+ * does an edit refused while the credentials work (401, 403, or the 400 Jira Cloud answers), because
+ * a new Jira identity cannot edit the comment its predecessor wrote (PAN-6924 D-14). The next pass
+ * looks for Overdeck's own marked comment first, so a 400 about the text never posts a second one;
+ * a site that is disconnected, or has no credentials yet, also waits for the next tick;
  * a Jira or auth error keeps the record for the next tick; anything else refuses the record for
  * the rest of this process. Logs name the issue and the step only.
  */
@@ -23,6 +27,7 @@ import { TrackerError } from '../../../lib/errors.js';
 import { getProjectSync } from '../../../lib/projects.js';
 import { IssueNotFoundError, TrackerAuthError } from '../../../lib/tracker/interface.js';
 import type { JiraTracker } from '../../../lib/tracker/jira.js';
+import { isJiraBadRequest } from '../../../lib/tracker/jira-api.js';
 import { listTriggers } from '../../../lib/triggers/store.js';
 import { getTrustedOrigins } from '../routes/origin-validation.js';
 import { answerableFromTracker, pendingQuestionsOf, runningAgentOf } from './delegation-agents.js';
@@ -96,8 +101,9 @@ export function startJiraMirror(deps: JiraMirrorDeps): JiraMirror {
     let tracker: JiraMirrorTracker | null;
     try {
       tracker = await trackerFor(run.projectKey);
-    } catch {
-      refuse(run, 'tracker');
+    } catch (error) {
+      // A disconnected site can be reconnected, so its runs must not be dropped for the whole process.
+      if (!(error instanceof TrackerAuthError)) refuse(run, 'tracker');
       return;
     }
     if (tracker === null || tracker.site !== run.site) {
@@ -127,6 +133,15 @@ export function startJiraMirror(deps: JiraMirrorDeps): JiraMirror {
       if (found === null) return (await Effect.runPromise(jira.addComment(run.issueId, body))).id;
       if (status) await Effect.runPromise(jira.updateComment(run.issueId, found.id, body));
       return found.id;
+    }
+
+    async function credentialsWork(): Promise<boolean> {
+      try {
+        await Effect.runPromise(jira.currentUser());
+        return true;
+      } catch {
+        return false;
+      }
     }
 
     try {
@@ -174,6 +189,10 @@ export function startJiraMirror(deps: JiraMirrorDeps): JiraMirror {
       await save({ statusCommentId, statusHash, statusDirty: false, lastState, state: finished ? 'finished' : run.state });
     } catch (error) {
       if (op === 'edit' && error instanceof IssueNotFoundError) {
+        await save({ statusCommentId: null, statusHash: null, statusDirty: true });
+        return;
+      }
+      if (op === 'edit' && (error instanceof TrackerAuthError || isJiraBadRequest(error)) && await credentialsWork()) {
         await save({ statusCommentId: null, statusHash: null, statusDirty: true });
         return;
       }

@@ -6,9 +6,11 @@
  */
 import { directoryToken, verifyIdentity } from './account.ts';
 import type { Config, Deps, Env } from './env.ts';
-import { HDR_IDENTITY, INTERNAL, parseConfig, parseLinearConfig, parseSlackConfig, parseTurnConfig } from './env.ts';
+import { HDR_IDENTITY, INTERNAL, jiraInstallsOpen, parseConfig, parseLinearConfig, parseSlackConfig, parseTurnConfig } from './env.ts';
 import { isWebSocketUpgrade, json, matchPattern, withSecurityHeaders } from './http.ts';
 import { inboxIntake } from './inbox-intake.ts';
+import { JIRA_PATHS } from './integrations/jira-api.ts';
+import { jiraCallback, jiraInstall } from './integrations/jira-routes.ts';
 import { linearCallback, linearIdentify, linearInstall, linearWebhook } from './integrations/linear-routes.ts';
 import { SLACK_PATHS } from './integrations/slack-api.ts';
 import { slackCallback, slackEvents, slackInstall, slackInteractivity } from './integrations/slack-routes.ts';
@@ -30,10 +32,10 @@ interface Route {
   handler: Handler;
 }
 
-/** GET /healthz: liveness, whether PUBLIC_BASE_URL is set, and whether TURN, APNs, FCM, Linear and Slack are available; reveals no value. */
+/** GET /healthz: liveness, whether PUBLIC_BASE_URL is set, and whether TURN, APNs, FCM, Linear, Slack and new Jira sign-ins are available; reveals no value. */
 function healthz(env: Env): Response {
   const push = parsePushConfig(env);
-  return json({ ok: true, configured: parseConfig(env).ok, turn: parseTurnConfig(env) !== null, apns: push.apns !== null, fcm: push.fcm !== null, linear: parseLinearConfig(env) !== null, slack: parseSlackConfig(env) !== null });
+  return json({ ok: true, configured: parseConfig(env).ok, turn: parseTurnConfig(env) !== null, apns: push.apns !== null, fcm: push.fcm !== null, linear: parseLinearConfig(env) !== null, slack: parseSlackConfig(env) !== null, jira: jiraInstallsOpen(env) });
 }
 
 /** The account's Durable Object stub, named by the account user id (D-2356-2). */
@@ -81,6 +83,9 @@ const ROUTES: Route[] = [
   { method: 'GET', pattern: SLACK_PATHS.callback, handler: slackCallback },
   { method: 'POST', pattern: SLACK_PATHS.events, handler: slackEvents },
   { method: 'POST', pattern: SLACK_PATHS.interactivity, handler: slackInteractivity },
+  // PAN-6924: the Jira sign-in (integrations/jira-routes.ts). Jira sends no webhooks here.
+  { method: 'GET', pattern: JIRA_PATHS.install, handler: jiraInstall },
+  { method: 'GET', pattern: JIRA_PATHS.callback, handler: jiraCallback },
 ];
 
 function methodNotAllowed(allow: string[]): Response {

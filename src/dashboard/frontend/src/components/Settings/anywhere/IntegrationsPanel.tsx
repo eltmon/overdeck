@@ -9,12 +9,16 @@
  *
  * WI-7b: **Install Linear** and **Reconnect** share one pop-up-safe handler (D-11); **Uninstall**
  * asks for an in-app confirmation first (D-13). WI-8: each row carries its allowlist editor.
+ *
+ * A Jira sign-in (PAN-6924) is listed too, but managed under Tracker Keys: disconnecting it must also
+ * change which account this machine uses for the site.
  */
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
 import { formatRelativeTime } from '../../../lib/dashboard-utils';
+import { openSettingsSection } from '../../../lib/settingsSection';
 import { useConfirm } from '../../DialogProvider';
 import { apiError, isOk } from './anywhereApi';
 import { IntegrationAllowlist } from './IntegrationAllowlist';
@@ -80,17 +84,44 @@ interface InstallActions {
   onInstalls(installs: readonly IntegrationInstallRow[]): void;
 }
 
+function InstallTitle({ install }: { install: IntegrationInstallRow }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 min-w-0">
+      <span className="text-sm font-medium text-foreground break-words min-w-0">{install.workspaceName}</span>
+      <span className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[11px] font-medium ${STATUS_TONE[install.status]}`}>
+        {STATUS_LABEL[install.status]}
+      </span>
+    </div>
+  );
+}
+
+/** One person's Jira sign-in: the site, who signed in and on which machine. */
+function JiraInstallRow({ install }: { install: IntegrationInstallRow }) {
+  const machine = install.target.thisMachine ? 'this machine' : (install.target.label ?? 'another machine');
+  return (
+    <li data-install-id={install.workspaceId} className="px-4 py-3 rounded-lg hover:bg-muted/30 transition-colors">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <InstallTitle install={install} />
+          <p className="text-xs text-muted-foreground mt-0.5 break-words">
+            Jira sign-in of {install.installer.name} on {machine}
+            {' · '}Connected {relativeTime(install.installedAt)}
+          </p>
+        </div>
+        <button type="button" onClick={() => openSettingsSection('tracker-keys')} className={buttonClass}>
+          Manage in Tracker Keys
+        </button>
+      </div>
+    </li>
+  );
+}
+
 function InstallRow({ install, actions }: { install: IntegrationInstallRow; actions: InstallActions }) {
   return (
     <li data-install-id={install.workspaceId} className="px-4 py-3 rounded-lg hover:bg-muted/30 transition-colors">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2 min-w-0">
-            <span className="text-sm font-medium text-foreground break-words min-w-0">{install.workspaceName}</span>
-            <span className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[11px] font-medium ${STATUS_TONE[install.status]}`}>
-              {STATUS_LABEL[install.status]}
-            </span>
-          </div>
+          <InstallTitle install={install} />
           <p className="text-xs text-muted-foreground mt-0.5 break-words">
             {targetText(install)}
             {' · '}Installed {relativeTime(install.installedAt)}
@@ -152,9 +183,12 @@ function InstallsBody({ data, actions }: { data: IntegrationsResponse; actions: 
   }
   return (
     <ul className="space-y-1">
-      {data.installs.map((install) => (
-        <InstallRow key={`${install.provider}:${install.workspaceId}`} install={install} actions={actions} />
-      ))}
+      {data.installs.map((install) => {
+        const key = `${install.provider}:${install.workspaceId}`;
+        return install.provider === 'jira'
+          ? <JiraInstallRow key={key} install={install} />
+          : <InstallRow key={key} install={install} actions={actions} />;
+      })}
     </ul>
   );
 }

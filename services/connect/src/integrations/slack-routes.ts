@@ -54,15 +54,16 @@ const expiredPage = (): Response => htmlPage(400, 'Install link expired', SLACK_
 const cancelledPage = (): Response => htmlPage(200, 'Install cancelled', SLACK_PAGE_TEXT.cancelled);
 const unavailablePage = (): Response => htmlPage(502, 'Slack did not answer', SLACK_PAGE_TEXT.unavailable);
 
-interface InstallState {
-  /** The state exactly as Slack echoes it back. */
+export interface InstallState {
+  /** The state exactly as the provider echoes it back. */
   readonly raw: string;
   readonly accountDoId: string;
   readonly nonceHash: string;
   readonly stub: DurableObjectStub;
 }
 
-async function stateOf(rc: RequestContext, url: URL): Promise<InstallState | null> {
+/** Reads `<doId>.<nonce>`; null when it is malformed. Jira's routes use it too. */
+export async function stateOf(rc: RequestContext, url: URL): Promise<InstallState | null> {
   const raw = url.searchParams.get('state') ?? '';
   const match = STATE_RE.exec(raw);
   if (!match) return null;
@@ -93,7 +94,7 @@ async function stateOp(state: InstallState, body: Record<string, unknown>): Prom
   return { ok: res.status === 200, body: answer };
 }
 
-function redirect(location: string): Response {
+export function redirect(location: string): Response {
   return new Response(null, { status: 302, headers: { Location: location, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
 }
 

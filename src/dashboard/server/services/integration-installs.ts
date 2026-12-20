@@ -44,6 +44,11 @@ export class IntegrationInstalls {
     this.installs = null;
   }
 
+  /** The cached list as it is, or null; never sends a frame (PAN-6924: the tracker status reads it on each poll). */
+  peek(): readonly IntegrationInstallView[] | null {
+    return this.installs;
+  }
+
   /** The cached list, or one `integration-list` request shared by every concurrent caller. */
   list(): Promise<readonly IntegrationInstallView[]> {
     if (this.installs) return Promise.resolve(this.installs);

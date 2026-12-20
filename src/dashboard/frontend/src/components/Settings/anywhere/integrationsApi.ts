@@ -1,6 +1,7 @@
 /**
  * Client for the integration management routes (PAN-6528 WI-7a, FR-1): `/api/anywhere/integrations`
- * and its install, members, allowlist and uninstall routes. The wire types mirror
+ * and its install, members, allowlist and uninstall routes, plus the Jira choices of this machine
+ * (PAN-6924): which sign-in a site uses, and going back to an API token. The wire types mirror
  * `src/dashboard/server/routes/anywhere-integrations.ts` (D-4). Every fetcher returns
  * `{ status, body }` (see anywhereApi.ts) so the panel can show the server's error text.
  */
@@ -34,6 +35,20 @@ export interface IntegrationsResponse {
   /** Newest first, at most 100. */
   readonly requests: readonly IntegrationRequestRow[];
   readonly delegation: { readonly linear: boolean };
+  /** Whether overdeck.ai offers the Jira sign-in; `unknown` while signed out or not yet checked. */
+  readonly jiraSignIn: 'available' | 'unavailable' | 'unknown';
+  /** Which sign-in each Jira site uses on this machine; null when the local file cannot be read. */
+  readonly jiraBindings: JiraBindingsView | null;
+}
+
+export interface JiraBindingsView {
+  readonly defaultSite: string | null;
+  /** `workspaceId` is null for a disconnected site. `refused`: Jira refused the last call with the sign-in. */
+  readonly sites: ReadonlyArray<{ readonly site: string; readonly state: 'selected' | 'disconnected'; readonly workspaceId: string | null; readonly refused: boolean }>;
+}
+
+export interface JiraBindingsResponse {
+  readonly jiraBindings: JiraBindingsView;
 }
 
 export interface IntegrationInstallsResponse {
@@ -102,13 +117,23 @@ export async function loadIntegrations(): Promise<IntegrationsResponse> {
   return result.body;
 }
 
-/** Install or reconnect: a single-use URL that opens Linear's install page. */
-export function startInstall(provider: 'linear'): Promise<ApiResult<IntegrationInstallUrlResponse>> {
+/** Install or reconnect: a single-use URL that opens the provider's approval page. */
+export function startInstall(provider: 'linear' | 'jira'): Promise<ApiResult<IntegrationInstallUrlResponse>> {
   return send('POST', '/api/anywhere/integrations/install', { provider });
 }
 
 export function uninstallIntegration(provider: string, workspaceId: string): Promise<ApiResult<IntegrationInstallsResponse>> {
   return send('DELETE', installPath(provider, workspaceId));
+}
+
+/** Makes a Jira sign-in the one its site uses here; `expectedPreviousId` is the one shown before, or null. */
+export function activateJira(workspaceId: string, expectedPreviousId: string | null): Promise<ApiResult<JiraBindingsResponse>> {
+  return send('POST', '/api/anywhere/integrations/jira/activate', { workspaceId, expectedPreviousId });
+}
+
+/** Puts a site back on its configured API token; the sign-in on overdeck.ai is left alone. */
+export function putJiraSiteOnToken(site: string, expectedPreviousId: string | null): Promise<ApiResult<JiraBindingsResponse>> {
+  return send('POST', '/api/anywhere/integrations/jira/use-token', { site, expectedPreviousId });
 }
 
 export function setAllowlist(

@@ -8,6 +8,15 @@ export interface TrackerStatusItem {
   hasKey: boolean;
   envVar: string;
   isPrimary: boolean;
+  /** Jira only (PAN-6924): one row per site the projects use. */
+  jiraSites?: JiraSiteStatus[];
+}
+
+/** Mirrors `JiraSiteStatus` in src/dashboard/server/routes/misc/trackers.ts. */
+export interface JiraSiteStatus {
+  site: string;
+  state: 'connected' | 'needs_reconnect' | 'no_permission' | 'unavailable' | 'signed_out' | 'disconnected' | 'token' | 'missing';
+  message: string;
 }
 
 export interface TrackerStatus {

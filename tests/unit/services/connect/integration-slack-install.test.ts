@@ -410,11 +410,12 @@ describe('installHostFor (PAN-6141 D-8)', () => {
       made++;
       return new SlackInstallHost(ctx, {} as Env, deps);
     };
-    for (const provider of [undefined, 'linear', 'Slack', 'teams']) expect(installHostFor(request(provider), linear, slack)).toBe(linear);
+    const jira = (): never => { throw new Error('the Jira host was created'); };
+    for (const provider of [undefined, 'linear', 'Slack', 'teams']) expect(installHostFor(request(provider), linear, slack, jira)).toBe(linear);
     expect(made).toBe(0);
     expect(tables(db)).not.toContain('slack_threads');
 
-    const picked = installHostFor(request('slack'), linear, slack);
+    const picked = installHostFor(request('slack'), linear, slack, jira);
     expect(picked).toBeInstanceOf(SlackInstallHost);
     expect(made).toBe(1);
     expect(tables(db)).toContain('slack_threads');

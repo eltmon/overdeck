@@ -12,7 +12,9 @@
  */
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { FolderPicker } from '../../CommandDeck/FolderPicker.js';
+import { INTEGRATIONS_QUERY_KEY, loadIntegrations } from '../../Settings/anywhere/integrationsApi.js';
 import type { useProjectCreateIntent } from './useProjectCreateIntent.js';
 import type {
   ProjectCreateMode,
@@ -34,6 +36,29 @@ export function ProjectWorkspaceGuide() {
       </a>
       .
     </p>
+  );
+}
+
+/**
+ * This machine's connected Jira sites as suggestions for the site field, and the way to connect one
+ * (PAN-6924). The field takes any URL either way, and a list that cannot be read adds nothing. The
+ * link opens a new tab so the half-filled form stays.
+ */
+function JiraSiteSuggestions({ listId }: { listId: string }) {
+  const { data } = useQuery({ queryKey: INTEGRATIONS_QUERY_KEY, queryFn: loadIntegrations, retry: false });
+  if (!data) return null;
+  const sites = (data.jiraBindings?.sites ?? []).filter((entry) => entry.state === 'selected');
+  return (
+    <>
+      <datalist id={listId}>
+        {sites.map((entry) => (
+          <option key={entry.site} value={entry.site} />
+        ))}
+      </datalist>
+      <a className="mt-1 inline-block text-sm text-muted-foreground underline" href="/settings#tracker-keys" target="_blank" rel="noopener noreferrer">
+        {data.jiraSignIn === 'available' ? 'Connect Jira' : 'Jira settings'}
+      </a>
+    </>
   );
 }
 
@@ -430,6 +455,7 @@ export function ProjectCreateForm({ create, titleId, banner, onChange, onCancel 
                   className={`${inputClass} font-mono`}
                   value={jiraSite}
                   placeholder="https://acme.atlassian.net"
+                  list={`${jiraSiteId}-sites`}
                   aria-invalid={findingsFor('jiraSite').length > 0}
                   aria-describedby={findingsFor('jiraSite').length ? `${jiraSiteId}-error` : undefined}
                   onChange={(event) => setJiraSite(event.target.value)}
@@ -437,6 +463,7 @@ export function ProjectCreateForm({ create, titleId, banner, onChange, onCancel 
                 <p className="mt-1 text-sm text-muted-foreground">
                   The issue prefix is your Jira project key, for example ACME.
                 </p>
+                <JiraSiteSuggestions listId={`${jiraSiteId}-sites`} />
                 <Findings findings={findingsFor('jiraSite')} id={`${jiraSiteId}-error`} />
               </div>
             )}

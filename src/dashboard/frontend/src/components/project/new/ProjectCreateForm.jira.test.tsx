@@ -59,11 +59,16 @@ beforeEach(() => {
     if (url === '/api/projects') return Promise.resolve(json({ key: 'acme', name: 'acme', path: '/home/op/Projects/acme' }));
     return Promise.resolve(json({}));
   });
+  // Choosing Jira reads this machine's connected sites; here there are none to read.
+  vi.stubGlobal('fetch', vi.fn(async () => json({ error: 'down' }, 503)));
   sessionStorage.clear();
   window.history.replaceState({}, '', '/');
 });
 
-afterEach(() => vi.clearAllMocks());
+afterEach(() => {
+  vi.clearAllMocks();
+  vi.unstubAllGlobals();
+});
 
 describe('Add-project issue tracker choice (PAN-5152)', () => {
   it('shows the Jira site field and sends tracker: jira with the site', async () => {
@@ -94,5 +99,58 @@ describe('Add-project issue tracker choice (PAN-5152)', () => {
 
     await waitFor(() => expect(bodiesFor('/api/projects')).toHaveLength(1));
     expect(bodiesFor('/api/projects')[0]).toMatchObject({ tracker: 'jira', jiraSite: 'https://acme.atlassian.net' });
+  });
+});
+
+describe('connected Jira sites as suggestions (PAN-6924)', () => {
+  /** Opens the Jira site field with `integrations` as the dashboard's answer. */
+  async function openField(integrations: Response) {
+    const read = vi.fn(async (_url: string) => integrations);
+    vi.stubGlobal('fetch', read);
+    const user = userEvent.setup();
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <AddProjectDialog variant="modal" initialMode="new" onCreated={vi.fn()} onCancel={() => {}} />
+      </QueryClientProvider>,
+    );
+    await user.type(screen.getByLabelText('Project name'), 'acme');
+    await user.click(screen.getByRole('button', { name: 'Options' }));
+    await user.selectOptions(screen.getByLabelText('Issue tracker'), 'jira');
+    await waitFor(() => expect(read).toHaveBeenCalledWith('/api/anywhere/integrations'));
+    return { user, site: screen.getByLabelText('Jira site URL') as HTMLInputElement };
+  }
+  const suggestions = (site: HTMLInputElement) => [...(document.getElementById(site.getAttribute('list') ?? '')?.querySelectorAll('option') ?? [])].map((option) => option.value);
+  const connected = () => json({
+    jiraSignIn: 'available',
+    jiraBindings: { defaultSite: null, sites: [
+      { site: 'https://a.atlassian.net', state: 'selected', workspaceId: '1' },
+      { site: 'https://b.atlassian.net', state: 'selected', workspaceId: '2' },
+      { site: 'https://off.atlassian.net', state: 'disconnected', workspaceId: null },
+    ] },
+  });
+
+  it('suggests each connected site, links to Connect Jira, and takes a suggestion', async () => {
+    const { user, site } = await openField(connected());
+    await waitFor(() => expect(suggestions(site)).toEqual(['https://a.atlassian.net', 'https://b.atlassian.net']));
+    expect(screen.getByRole('link', { name: 'Connect Jira' })).toHaveAttribute('href', '/settings#tracker-keys');
+    await user.type(site, 'https://b.atlassian.net');
+    await waitFor(() => expect(bodiesFor('/api/projects/resolve').at(-1)).toMatchObject({ tracker: 'jira', jiraSite: 'https://b.atlassian.net' }));
+  });
+
+  it('still sends a typed Data Center URL', async () => {
+    const { user, site } = await openField(connected());
+    await user.type(site, 'https://jira.example.com/jira');
+    await waitFor(() => expect(bodiesFor('/api/projects/resolve').at(-1)).toMatchObject({ jiraSite: 'https://jira.example.com/jira' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Create project' })).toBeEnabled());
+    await user.click(screen.getByRole('button', { name: 'Create project' }));
+    await waitFor(() => expect(bodiesFor('/api/projects')[0]).toMatchObject({ jiraSite: 'https://jira.example.com/jira' }));
+  });
+
+  it('is the plain field when the list cannot be read', async () => {
+    const { user, site } = await openField(json({ error: 'down' }, 503));
+    expect(suggestions(site)).toEqual([]);
+    expect(screen.queryByRole('link', { name: /Jira/ })).toBeNull();
+    await user.type(site, 'https://a.atlassian.net');
+    expect(site.value).toBe('https://a.atlassian.net');
   });
 });
