@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6934",
   "created": "2026-12-20T19:30:53.904Z",
-  "updated": "2026-12-20T19:34:27.453Z",
+  "updated": "2026-12-20T19:34:32.695Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "message-hang-tests.ac4": {
       "status": "completed",
       "doneAt": "2026-12-20T19:34:27.453Z"
+    },
+    "rewind-budget-test": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6934",
+      "claimedAt": "2026-12-20T19:34:32.694Z"
     }
   }
 }
