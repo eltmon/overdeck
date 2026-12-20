@@ -35,8 +35,9 @@ describe('unfinished-files reporter against a real nested Vitest run (PAN-6932)'
 
   async function runNested(): Promise<NestedRunResult> {
     cacheDir = await mkdtemp(join(tmpdir(), 'overdeck-vitest-worker-crash-cache-'));
-    const summaryDir = await mkdtemp(join(tmpdir(), 'overdeck-vitest-worker-crash-summary-'));
-    summaryPath = join(summaryDir, 'summary.md');
+    // Put the summary file inside cacheDir so afterEach's one rm cleans up
+    // both, rather than leaking a second temp directory per run (PAN-6932 review).
+    summaryPath = join(cacheDir, 'summary.md');
 
     // Drop the parent's own Vitest/CI env so the nested run behaves like a
     // standalone invocation, not a worker of the run executing this test.
@@ -98,6 +99,10 @@ describe('unfinished-files reporter against a real nested Vitest run (PAN-6932)'
         expect(text).toContain('SIGTERM');
         expect(text).toContain('SIGKILL');
         expect(text).not.toContain('passes.fixture.ts');
+        // Exactly the two workers this fixture run kills — never the third,
+        // passing worker, which Vitest stops itself (killed: true).
+        const exitRows = text.match(/^\| \d+ \| [^|]* \| SIG\w+ \|$/gm) ?? [];
+        expect(exitRows).toHaveLength(2);
       }
     },
     30_000,

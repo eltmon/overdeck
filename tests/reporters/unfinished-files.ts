@@ -117,6 +117,18 @@ export default class UnfinishedFilesReporter implements Reporter {
 
       if (unfinished.length === 0) return;
 
+      // No module ever reported in and no worker exit was seen either: this
+      // run most likely failed before any worker could start — a throwing
+      // globalSetup, for example — which is not evidence that a worker died.
+      // Say so once instead of blaming every scheduled file (PAN-6932).
+      if (testModules.length === 0 && this.exits.length === 0) {
+        this.log(
+          "[unfinished-files] no test file in this run reported a result, and no worker exit was recorded; "
+            + "check this run's own unhandled error instead of treating the scheduled files as dead workers",
+        );
+        return;
+      }
+
       const shard = vitest?.config.shard;
       const label = shard ? `shard ${shard.index}/${shard.count}` : 'full run';
       const markdown = renderUnfinished({ label, files: unfinished, exits: this.exits });

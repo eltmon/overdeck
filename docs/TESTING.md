@@ -398,9 +398,12 @@ first).
 Fetch a shard's block from its job log:
 
 ```sh
-gh api repos/eltmon/overdeck/actions/jobs/<job-id>/logs \
+gh api --allow-escape-sequences repos/eltmon/overdeck/actions/jobs/<job-id>/logs \
   | sed -n '/\[timeout-headroom:begin\]/,/\[timeout-headroom:end\]/p'
 ```
+
+(Without `--allow-escape-sequences`, `gh api` refuses a log that contains
+terminal escape sequences and prints nothing, PAN-6932.)
 
 Run the reporter locally against any files, sharded or not:
 
@@ -435,8 +438,11 @@ port it reserved and released (or any other port not permanently owned by
 the dashboard under test) must inject `portOwnerProbe`. The real probe
 (`lsof`/`fuser`/`ss`) cannot tell that port apart from one the kernel has
 since handed to another Vitest worker, and will `SIGTERM`/`SIGKILL` whatever
-it finds there. The signal guard cannot catch this on its own: inject the
-probe so the teardown never reaches a real PID.
+it finds there. The signal guard is only a backstop here, not a fix: it
+refuses the signal when the held port belongs to a sibling worker on Linux,
+but not on macOS, and not when the port's holder is not a direct child of
+the Vitest main process. Inject the probe so the teardown never reaches a
+real PID in the first place.
 
 To diagnose "Worker exited unexpectedly" with every test green, start from
 the `unfinished-files` reporter's report (`tests/reporters/unfinished-files.ts`,

@@ -73,6 +73,24 @@ describe('UnfinishedFilesReporter', () => {
     expect(annotations[0]).toContain('a.test.ts');
   });
 
+  it('prints one diagnostic line instead of blaming files when no module reported and no worker exit was seen (throwing globalSetup)', async () => {
+    const write = vi.fn();
+    const lines: string[] = [];
+    const reporter = new UnfinishedFilesReporter({ write, log: (line) => lines.push(line), env: {}, subscribe: noSubscribe });
+    reporter.onInit(fakeVitest({ shard: undefined, root: '/repo' }));
+    await reporter.onTestRunStart([fakeSpecification('/repo/a.test.ts'), fakeSpecification('/repo/b.test.ts')]);
+
+    // A throwing globalSetup means Vitest calls onTestRunEnd with zero
+    // modules and no worker ever started, let alone exited.
+    reporter.onTestRunEnd([], [], 'failed');
+
+    expect(write).not.toHaveBeenCalled();
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).not.toContain('a.test.ts');
+    expect(lines[0]).not.toContain('b.test.ts');
+    expect(lines[0]).toContain('no worker exit was recorded');
+  });
+
   it('reports a scheduled file that is absent from testModules, even when reason is failed', async () => {
     const lines: string[] = [];
     const reporter = new UnfinishedFilesReporter({ write: () => {}, log: (line) => lines.push(line), env: {}, subscribe: noSubscribe });
@@ -123,9 +141,11 @@ describe('UnfinishedFilesReporter', () => {
       fakeSpecification('/repo/shard2.test.ts'),
     ]);
 
-    // Both files are absent from testModules; only the shard's own file
-    // belongs on this reporter's list.
-    reporter.onTestRunEnd([], [], 'passed');
+    // Both shard files are absent from testModules; only the shard's own
+    // file belongs on this reporter's list. An unrelated passed module
+    // keeps testModules non-empty, so this exercises shard narrowing rather
+    // than the "nothing ever started" heuristic.
+    reporter.onTestRunEnd([fakeModule('/repo/unrelated.test.ts', 'passed')], [], 'passed');
 
     expect(lines.some((line) => line.includes('shard1.test.ts'))).toBe(true);
     expect(lines.some((line) => line.includes('shard2.test.ts'))).toBe(false);

@@ -11,6 +11,10 @@ import { defineConfig } from 'vitest/config';
 const here = dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({
+  // cacheDir is a top-level Vite option, not a `test` option; inside `test`
+  // it is silently ignored and Vitest falls back to node_modules/.vite in
+  // this fixture directory (PAN-6932 review).
+  cacheDir: process.env['OVERDECK_WORKER_CRASH_FIXTURE_CACHE_DIR'],
   test: {
     root: here,
     globals: true,
@@ -21,6 +25,5 @@ export default defineConfig({
     // kills only the one worker assigned early.fixture.ts (PAN-6932).
     execArgv: ['--require', join(here, 'die-before-queue.cjs')],
     reporters: ['default', fileURLToPath(new URL('../../reporters/unfinished-files.ts', import.meta.url))],
-    cacheDir: process.env['OVERDECK_WORKER_CRASH_FIXTURE_CACHE_DIR'],
   },
 });
