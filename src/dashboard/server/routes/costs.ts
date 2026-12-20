@@ -24,7 +24,6 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import {
   readEvents,
-  readEventsSince,
   tailEvents,
   migrateAllSessions,
   rebuildCache,
@@ -43,12 +42,7 @@ import {
 } from '../../../lib/overdeck/cost-sync.js';
 import { syncWalFromAllProjects } from '../../../lib/costs/sync-wal.js';
 import { readComputeCostSnapshot } from '../../../lib/costs/compute-cost.js';
-import { usageWindowStarts } from '../../../lib/costs/request-digest.js';
-import { currentReadPricing, effectiveCost } from '../../../lib/costs/read-pricing.js';
-import { ensureLiteLlmPrices } from '../../../lib/costs/litellm-prices.js';
-import { listArchivedConversations, listConversations } from '../../../lib/overdeck/conversations.js';
-import { listProjectsAsync } from '../../../lib/projects.js';
-import { conversationSessionsForProject, inProjectSpend, projectKeysForPrefix } from '../services/project-spend.js';
+import { buildCostSummary } from '../services/cost-summary.js';
 import { httpHandler } from './http-handler.js';
 // PAN-1938: overdeck read door — CostResolver replaces direct DB calls for read endpoints.
 // CostWriter is deferred until CostArchiveLive is wired (write endpoints stay on legacy path).
@@ -69,75 +63,9 @@ const getCostsSummaryRoute = HttpRouter.add(
     const urlOpt = HttpServerRequest.toURL(request);
     const projectPrefix = (Option.isSome(urlOpt) ? urlOpt.value.searchParams.get('project') : null)?.toUpperCase() ?? null;
 
+    // PAN-6894: read from the usage ledger; a request never rescans events.jsonl.
     return yield* Effect.tryPromise({
-      try: async () => {
-        // PAN-5288 D-10: "today" starts at the server's local midnight, the same
-        // windows GET /api/fleet/usage uses.
-        const starts = usageWindowStarts(Date.now());
-
-        type Entry = {
-          ts?: string;
-          issueId?: string;
-          agentId?: string;
-          cost?: number;
-          input?: number;
-          output?: number;
-          cacheRead?: number;
-          cacheWrite?: number;
-          model?: string;
-          provider?: string;
-        };
-        // PAN-5288 A-D17: a project's spend includes its conversations' events.
-        let scope = (entries: Entry[]) => entries;
-        if (projectPrefix) {
-          const projects = await listProjectsAsync();
-          const sessions = conversationSessionsForProject(
-            projectKeysForPrefix(projectPrefix, projects),
-            projects,
-            [...listConversations(), ...listArchivedConversations()],
-          );
-          scope = (entries) => entries.filter((e) => inProjectSpend(e, projectPrefix, sessions));
-        }
-
-        // PAN-4543: one async scan of the month window; week and today are
-        // subsets. Three sync full-log scans stalled the event loop ~4.8 s.
-        const monthEntries = scope(await readEventsSince(starts.month));
-        const since = (start: string) => (e: Entry) => e.ts === undefined || e.ts >= start;
-        const weekEntries = monthEntries.filter(since(starts.week));
-        const todayEntries = weekEntries.filter(since(starts.today));
-
-        // PAN-6056: effective cost (read-time price overrides, mappings, LiteLLM
-        // inferred prices), one pricing snapshot per request.
-        const pricing = currentReadPricing();
-        const costOf = new Map<Entry, number>();
-        let sawUnpriced = false;
-        for (const e of monthEntries) {
-          const priced = effectiveCost(e, pricing);
-          if (priced.source === 'unpriced') sawUnpriced = true;
-          costOf.set(e, priced.cost);
-        }
-        if (sawUnpriced) void ensureLiteLlmPrices(Date.now());
-
-        const summarize = (entries: Entry[]) => ({
-          totalCost: entries.reduce((sum, e) => sum + (costOf.get(e) ?? 0), 0),
-          totalTokens: entries.reduce(
-            (sum, e) => sum + ((e.input || 0) + (e.output || 0) + (e.cacheRead || 0) + (e.cacheWrite || 0)),
-            0,
-          ),
-          entryCount: entries.length,
-          byModel: entries.reduce<Record<string, number>>((acc, e) => {
-            if (e.model) acc[e.model] = (acc[e.model] || 0) + (costOf.get(e) ?? 0);
-            return acc;
-          }, {}),
-        });
-
-        return jsonResponse({
-          project: projectPrefix,
-          today: summarize(todayEntries),
-          week: summarize(weekEntries),
-          month: summarize(monthEntries),
-        });
-      },
+      try: async () => jsonResponse(await buildCostSummary(projectPrefix)),
       catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
     });
   })),

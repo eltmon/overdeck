@@ -3,7 +3,7 @@
  * cost (read-time price overrides), never rewriting events.jsonl.
  */
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
@@ -42,7 +42,7 @@ function line(ageMs: number | null, model: string, provider: string, input: numb
 
 function writeArchive(): void {
   mkdirSync(join(home, '.overdeck', 'costs'), { recursive: true });
-  writeFileSync(archive, [
+  const content = [
     line(DAY, 'claude-sonnet-4-6', 'anthropic', 1_000_000, 0, 3, 'r1'),
     line(DAY, 'claude-sonnet-4-6', 'anthropic', 1_000_000, 0, 3, 'r1'), // duplicate request id: counted, as before
     line(2 * DAY, 'gpt-5.5', 'openai', 0, 100_000, 3, 'r2'),
@@ -50,16 +50,26 @@ function writeArchive(): void {
     line(45 * DAY, 'claude-sonnet-4-6', 'anthropic', 1_000_000, 0, 3, 'r4'),
     line(null, 'claude-sonnet-4-6', 'anthropic', 1_000_000, 0, 3, 'r5'),
     line(DAY, 'future-model-x', 'custom', 500, 0, 0, 'r6'),
-  ].join('\n') + '\n');
+  ].join('\n') + '\n';
+  // PAN-6894: the summary route's ledger keys on inode, not just size; write
+  // to a temp file and rename over the archive so a rewrite is always seen,
+  // even when the new content happens to be the same size as the old.
+  const tmp = `${archive}.tmp`;
+  writeFileSync(tmp, content);
+  renameSync(tmp, archive);
 }
 
 function sha(): string {
   return createHash('sha256').update(readFileSync(archive)).digest('hex');
 }
 
-async function summary(): Promise<{ week: { totalCost: number; byModel: Record<string, number> }; month: { totalCost: number } }> {
+type SummaryWindow = { totalCost: number; totalTokens: number; entryCount: number; byModel: Record<string, number> };
+type SummaryResponse = { project: string | null; today: SummaryWindow; week: SummaryWindow; month: SummaryWindow };
+
+async function summary(project?: string): Promise<SummaryResponse> {
   const { costsRouteLayer } = await import('../costs.js');
-  const req = HttpServerRequest.fromWeb(new Request('http://localhost/api/costs/summary'));
+  const url = project ? `http://localhost/api/costs/summary?project=${project}` : 'http://localhost/api/costs/summary';
+  const req = HttpServerRequest.fromWeb(new Request(url));
   const response = await Effect.runPromise(
     Effect.scoped(Effect.flatMap(HttpRouter.toHttpEffect(costsRouteLayer), (app) =>
       Effect.provideService(app, HttpServerRequest.HttpServerRequest, req))),
@@ -112,5 +122,18 @@ describe('GET /api/costs/summary effective cost (PAN-6056)', () => {
   it('asks for LiteLLM prices when an unpriced event is read', async () => {
     await summary();
     expect(litellm.ensure).toHaveBeenCalled();
+  });
+
+  it('scopes to a project and answers zeros for a prefix with no events', async () => {
+    const unscoped = await summary();
+    const pan = await summary('pan');
+    // Every fixture line is PAN-1, so the scoped answer equals the unscoped one.
+    expect(pan.project).toBe('PAN');
+    expect(pan.week.totalCost).toBe(unscoped.week.totalCost);
+
+    const zzz = await summary('ZZZ');
+    expect(zzz.today).toEqual({ totalCost: 0, totalTokens: 0, entryCount: 0, byModel: {} });
+    expect(zzz.week).toEqual({ totalCost: 0, totalTokens: 0, entryCount: 0, byModel: {} });
+    expect(zzz.month).toEqual({ totalCost: 0, totalTokens: 0, entryCount: 0, byModel: {} });
   });
 });

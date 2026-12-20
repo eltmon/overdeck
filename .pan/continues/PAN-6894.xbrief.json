@@ -1,0 +1,129 @@
+{
+  "version": "1",
+  "issueId": "PAN-6894",
+  "created": "2026-12-20T02:29:19.119Z",
+  "updated": "2026-12-20T02:56:24.280Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "ledger-midnight-split": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6894",
+      "claimedAt": "2026-12-20T02:29:19.119Z",
+      "doneAt": "2026-12-20T02:33:26.737Z"
+    },
+    "ledger-midnight-split.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:33:26.737Z"
+    },
+    "ledger-midnight-split.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:33:26.737Z"
+    },
+    "ledger-midnight-split.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:33:26.737Z"
+    },
+    "cost-summary-service": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6894",
+      "claimedAt": "2026-12-20T02:33:34.918Z",
+      "doneAt": "2026-12-20T02:39:42.250Z"
+    },
+    "cost-summary-service.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:39:42.250Z"
+    },
+    "cost-summary-service.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:39:42.250Z"
+    },
+    "summary-route-on-ledger": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6894",
+      "claimedAt": "2026-12-20T02:39:48.775Z",
+      "doneAt": "2026-12-20T02:46:06.144Z"
+    },
+    "summary-route-on-ledger.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:46:06.144Z"
+    },
+    "summary-route-on-ledger.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:46:06.144Z"
+    },
+    "summary-route-on-ledger.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:46:06.144Z"
+    },
+    "summary-route-on-ledger.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:46:06.144Z"
+    },
+    "home-zero-spend": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6894",
+      "claimedAt": "2026-12-20T02:46:12.860Z",
+      "doneAt": "2026-12-20T02:48:27.564Z"
+    },
+    "home-zero-spend.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:48:27.564Z"
+    },
+    "home-zero-spend.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:48:27.564Z"
+    },
+    "docs-cost-summary": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6894",
+      "claimedAt": "2026-12-20T02:48:34.840Z",
+      "doneAt": "2026-12-20T02:50:32.163Z"
+    },
+    "docs-cost-summary.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:50:32.163Z"
+    },
+    "docs-cost-summary.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:50:32.163Z"
+    },
+    "docs-cost-summary.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:50:32.163Z"
+    },
+    "home-spend-browser-check": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6894",
+      "claimedAt": "2026-12-20T02:50:38.788Z",
+      "doneAt": "2026-12-20T02:54:52.607Z"
+    },
+    "home-spend-browser-check.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:54:52.607Z"
+    },
+    "home-spend-browser-check.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:54:52.607Z"
+    },
+    "home-spend-browser-check.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:54:52.607Z"
+    },
+    "cost-summary-service.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:56:24.280Z"
+    },
+    "cost-summary-service.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:56:24.280Z"
+    },
+    "cost-summary-service.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:56:24.280Z"
+    }
+  }
+}
