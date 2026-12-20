@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6896",
   "created": "2026-12-20T02:33:09.068Z",
-  "updated": "2026-12-20T03:23:11.333Z",
+  "updated": "2026-12-20T03:23:16.106Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -460,9 +460,30 @@
       "doneAt": "2026-12-20T03:23:10.474Z"
     },
     "fake-github-flow": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6896",
-      "claimedAt": "2026-12-20T03:23:11.332Z"
+      "claimedAt": "2026-12-20T03:23:11.332Z",
+      "doneAt": "2026-12-20T03:23:16.105Z"
+    },
+    "fake-github-flow.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:23:16.105Z"
+    },
+    "fake-github-flow.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:23:16.105Z"
+    },
+    "fake-github-flow.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:23:16.105Z"
+    },
+    "fake-github-flow.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:23:16.105Z"
+    },
+    "fake-github-flow.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:23:16.105Z"
     }
   }
 }
