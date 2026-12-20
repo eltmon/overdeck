@@ -5,7 +5,7 @@ import { withGitHubCaller } from '../../github-quota/caller-context.js';
 import { _resetGitLabGateForTests, gitLabCall, recordGitLabBudget, recordGitLabRefusal, waitForGitLab } from '../../gitlab-quota/gate.js';
 import { listOpenGitLabMergeRequests } from '../../gitlab-merge-requests.js';
 import { _resetGitLabMrListingCacheForTests, readRepoMergeRequests } from '../gitlab-mr-listing.js';
-import { type GlabMrRow, listOpenRepoMergeRequests } from '../gitlab-mr-rows.js';
+import { type GlabMrRow, lastOpenMergeRequest, listOpenRepoMergeRequests } from '../gitlab-mr-rows.js';
 
 const REPO = '/rows/api';
 let open: GlabMrRow[];
@@ -62,6 +62,39 @@ describe('the shared open listing', () => {
 
     await refused;
     await expect(merge).resolves.toEqual(open);
+  });
+});
+
+describe('the last open rows', () => {
+  it('gives an MR its row and the read time, and sends nothing', async () => {
+    open = [{ ...open[0], updated_at: '2026-12-19T01:40:03Z' }];
+    expect(lastOpenMergeRequest(REPO, 1)).toBeUndefined();
+    await listOpenRepoMergeRequests(REPO, api);
+    const readAt = Date.now();
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    expect(lastOpenMergeRequest(REPO, 1)).toEqual({ row: open[0], readAt });
+    expect(api).toHaveBeenCalledTimes(1);
+  });
+
+  it('forgets an MR that left the open listing', async () => {
+    await listOpenRepoMergeRequests(REPO, api);
+    open = [];
+    await vi.advanceTimersByTimeAsync(30_000);
+    await listOpenRepoMergeRequests(REPO, api);
+
+    expect(lastOpenMergeRequest(REPO, 1)).toBeUndefined();
+  });
+
+  it('keeps the rows of the last good listing when a later one fails', async () => {
+    await listOpenRepoMergeRequests(REPO, api);
+    const before = lastOpenMergeRequest(REPO, 1);
+    await vi.advanceTimersByTimeAsync(30_000);
+    api.mockRejectedValueOnce(new Error('GitLab API 502 Bad Gateway'));
+    await expect(listOpenRepoMergeRequests(REPO, api)).rejects.toThrow('502');
+
+    expect(before?.row).toEqual(open[0]);
+    expect(lastOpenMergeRequest(REPO, 1)).toEqual(before);
   });
 });
 

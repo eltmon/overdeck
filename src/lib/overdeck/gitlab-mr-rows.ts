@@ -41,6 +41,8 @@ export interface GlabMrRow {
   title?: string;
   merged_at?: string | null;
   merge_commit_sha?: string | null;
+  /** GitLab skips this change when the MR was updated in the last minute (PAN-6908). */
+  updated_at?: string;
 }
 
 const MR_PAGE_SIZE = 100;
@@ -90,15 +92,28 @@ const openListings = createSettledTtlPromiseCache<string, readonly GlabMrRow[]>(
 const mergedListings = createSettledTtlPromiseCache<string, { readonly rows: readonly GlabMrRow[]; readonly ttlMs: number }>(
   LISTING_TTL_MS, () => Date.now(), (entry) => entry.ttlMs,
 );
-/** The open MR numbers last seen per repo, and when one last left that listing. */
-const lastOpen = new Map<string, { readonly iids: ReadonlySet<number>; readonly departedAt: number }>();
+interface OpenSnapshot {
+  readonly rows: ReadonlyMap<number, GlabMrRow>;
+  readonly readAt: number;
+  readonly departedAt: number;
+}
+/** The open MRs last seen per repo, when they were read, and when one last left that listing. */
+const lastOpen = new Map<string, OpenSnapshot>();
 
-function noteOpenRows(projectPath: string, rows: readonly GlabMrRow[]): void {
-  const iids = new Set(rows.flatMap((row) => (typeof row.iid === 'number' ? [row.iid] : [])));
+function noteOpenRows(projectPath: string, listed: readonly GlabMrRow[]): void {
+  const rows = new Map(listed.flatMap((row) => (typeof row.iid === 'number' ? [[row.iid, row] as const] : [])));
   const previous = lastOpen.get(projectPath);
-  const departed = previous !== undefined && [...previous.iids].some((iid) => !iids.has(iid));
+  const departed = previous !== undefined && [...previous.rows.keys()].some((iid) => !rows.has(iid));
   if (departed) mergedListings.invalidate(projectPath, { includeInFlight: true });
-  lastOpen.set(projectPath, { iids, departedAt: departed ? Date.now() : previous?.departedAt ?? 0 });
+  const readAt = Date.now();
+  lastOpen.set(projectPath, { rows, readAt, departedAt: departed ? readAt : previous?.departedAt ?? 0 });
+}
+
+/** The MR's row in the last open listing this process read, and when. Sends nothing. */
+export function lastOpenMergeRequest(projectPath: string, iid: number): { readonly row: GlabMrRow; readonly readAt: number } | undefined {
+  const snapshot = lastOpen.get(projectPath);
+  const row = snapshot?.rows.get(iid);
+  return snapshot && row ? { row, readAt: snapshot.readAt } : undefined;
 }
 
 /** The repo's open MRs, at most 30 seconds old. Throws when they could not be read. */
