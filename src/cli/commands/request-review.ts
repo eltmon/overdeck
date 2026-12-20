@@ -109,6 +109,12 @@ export async function requestReviewCommand(
     return exitCli(1);
   }
 
+  if (result.success === false) {
+    // The route answers 200 for a merged issue it refused; that is not a success.
+    console.log(chalk.yellow(`\n⚠ ${result.message ?? result.error}`));
+    return;
+  }
+
   console.log(chalk.green(`\n✓ ${result.message}`));
 
   if (result.remainingRequeues !== undefined) {

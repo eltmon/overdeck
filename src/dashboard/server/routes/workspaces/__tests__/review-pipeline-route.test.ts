@@ -42,7 +42,10 @@ const routeMocks = vi.hoisted(() => ({
   confirmResumedDispatch: vi.fn(),
   strikeReviewRequestAnswer: vi.fn(),
   worktreeDoorRefusal: vi.fn(),
+  refuseMergedReview: vi.fn(),
 }));
+
+vi.mock('../../../../../lib/cloister/merged-review-refusal.js', () => ({ refuseMergedReview: routeMocks.refuseMergedReview }));
 
 // PAN-5932: the paths here are fixtures, not worktrees; the door check passes unless a test refuses it.
 vi.mock('../../../../../lib/cloister/workspace-worktree-check.js', async (importOriginal) => ({
@@ -433,6 +436,29 @@ describe('POST /api/review/:issueId/request — operator standing (#3853)', () =
 // PAN-4256: the manual test re-dispatch (an approved PR whose checks are not
 // green) must honor roles.test.effort instead of launching the test role
 // unconditionally at the role file's hardcoded high.
+describe('POST /api/review/:issueId/request — merged issue (PAN-5868)', () => {
+  const requestMerged = () => post('/api/review/PAN-3340/request', { method: 'POST', headers: authHeaders, body: '{}' });
+
+  beforeEach(() => {
+    routeMocks.getDerivedIssueState.mockResolvedValue(derived({ state: 'merged' }));
+  });
+
+  it('answers with the refusal that names the follow-up PR', async () => {
+    const message = 'PAN-3340 is already merged, and its open PR #9 is on feature/pan-3340-followup.';
+    routeMocks.refuseMergedReview.mockResolvedValue({ kind: 'already-merged', message });
+
+    expect(await requestMerged()).toEqual({ status: 200, body: { success: false, alreadyMerged: true, message } });
+    expect(routeMocks.runVerificationForIssue).not.toHaveBeenCalled();
+  });
+
+  it('answers 503 with the reason when the PR listing cannot be read', async () => {
+    routeMocks.refuseMergedReview.mockResolvedValue({ kind: 'follow-up-unreadable', error: 'could not check: rate limited' });
+
+    expect(await requestMerged()).toMatchObject({ status: 503, body: { success: false, error: 'could not check: rate limited' } });
+    expect(routeMocks.runVerificationForIssue).not.toHaveBeenCalled();
+  });
+});
+
 describe('requestReviewGuarded — test re-dispatch resolves effort (PAN-4256)', () => {
   it('threads roles.test.effort into the re-dispatched test role', async () => {
     routeMocks.resolveEffort.mockReturnValue({ effort: 'medium', source: 'role', requested: 'medium', clamped: false });

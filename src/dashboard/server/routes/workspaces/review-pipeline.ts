@@ -40,7 +40,7 @@ import { getDerivedIssueState } from '../../services/derived-issue-state.js';
 import { getReleaseSet } from '../../../../lib/release-set.js';
 import { getCachedConflictGateMergeability } from '../../../../lib/cloister/conflict-gate.js';
 import { readApprovalStandsAtHead } from '../../../../lib/cloister/merge-gate.js';
-import { shouldSkipDispatchAsMerged } from '../../../../lib/cloister/merge-verification.js';
+import { refuseMergedReview } from '../../../../lib/cloister/merged-review-refusal.js';
 import { transitionIssueToInReview } from '../../../../lib/agents.js';
 import { runVerificationForIssue } from '../../../../lib/cloister/verification-runner.js';
 import { isMetadataOnlyWorkspaceDir, worktreeDoorRefusal } from '../../../../lib/cloister/workspace-worktree-check.js';
@@ -619,9 +619,10 @@ export async function requestReviewGuarded(
   // PAN-5851: the cached listing can predate a follow-up PR on the branch, so only a follow-up the
   // forge positively reports lifts the refusal; the merged PR's approval says nothing about it.
   const merged = derived.state === 'merged';
-  if (merged && (await shouldSkipDispatchAsMerged(canonicalIssueId)).followUpPr === undefined) {
-    console.log(`[request-review] Rejecting ${issueId}: already merged`);
-    return { kind: 'already-merged' };
+  const refusal = merged ? await refuseMergedReview(canonicalIssueId) : null;
+  if (refusal) {
+    console.log(`[request-review] Rejecting ${issueId}: ${refusal.kind}`);
+    return refusal;
   }
   const pr = merged ? undefined : derived.pr;
 
@@ -905,11 +906,9 @@ const postWorkspaceRequestReviewRoute = HttpRouter.add(
 
     switch (guarded.kind) {
       case 'already-merged':
-        return jsonResponse({
-          success: false,
-          alreadyMerged: true,
-          message: `${issueId} is already merged. Reopen the issue first.`,
-        });
+        return jsonResponse({ success: false, alreadyMerged: true, message: guarded.message });
+      case 'follow-up-unreadable':
+        return jsonResponse({ success: false, error: guarded.error, hint: 'Request review again once the forge answers.' }, { status: 503 });
       case 'tests-requeued':
         return jsonResponse({
           success: true,

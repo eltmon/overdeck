@@ -48,10 +48,10 @@ started for <id>; review will start automatically when it passes`.
 
 Depending on the issue's state, the request can instead:
 
-- refuse, if the issue is already merged (the command still exits 0 and
-  prints `<id> is already merged. Reopen the issue first.`), the workspace has
-  uncommitted changes, or the workspace does not exist and there is no open
-  `feature/<id>` PR to adopt;
+- refuse, if the issue is already merged (the command still exits 0; see
+  [Follow-up work on a merged issue](#follow-up-work-on-a-merged-issue)), the
+  workspace has uncommitted changes, or the workspace does not exist and there
+  is no open `feature/<id>` PR to adopt;
 - answer that verification is already running
   (`Verification already running for <id>; review will start automatically
   when it passes`);
@@ -70,6 +70,27 @@ If the pull request lookup fails, Overdeck skips the workspace check. A push
 from another clone can also go undetected while GitHub still reports the old
 commit on both reads. In either case, the command may report that review
 already passed or re-queue only the tests.
+
+### Follow-up work on a merged issue
+
+Overdeck reviews one branch per issue, `feature/<id>`. After that branch's
+pull request merged, put follow-up commits on the same branch and open a new
+pull request from it. The request then reviews the new pull request, and you do
+not reopen the issue.
+
+A follow-up on another branch, such as `feature/<id>-followup`, is refused. If
+the branch name contains the issue ID, the refusal names the open pull request
+and its branch, and gives the steps:
+
+1. In the issue's workspace, `workspaces/feature-<id>`, merge the other branch
+   and push `feature/<id>`. If the workspace is gone, run
+   `pan workspace create <id>` first.
+2. Open a pull request from `feature/<id>` and close the other one.
+3. Run `pan review request <id>` again.
+
+If Overdeck finds no open follow-up pull request, it prints `<id> is already
+merged. Reopen the issue first.` If it cannot read the pull requests, it prints
+the reason and exits 1; request the review again later.
 
 **Circuit breaker:** an issue gets at most 25 automatic re-review requests.
 After that the command exits 1 with `Circuit breaker triggered!`, and an

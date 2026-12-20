@@ -141,6 +141,8 @@ export interface MergeVerdict {
   merged: boolean;
   reason: string;
   followUpPr?: number;
+  /** PAN-5868: the forge read failed, so `merged: false` says nothing about the PR. */
+  unreadable?: true;
 }
 
 export async function verifyMergedBeforeLifecycle(
@@ -270,7 +272,7 @@ export async function verifyMergedBeforeLifecycle(
     return { merged: false, reason: `GitHub PR for ${branchName} is open and not merged` };
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message.slice(0, 200) : 'unknown';
-    return { merged: false, reason: `Unable to verify merge state for ${branchName} via GitHub PR API: ${message}` };
+    return { merged: false, reason: `Unable to verify merge state for ${branchName} via GitHub PR API: ${message}`, unreadable: true };
   }
 }
 
@@ -296,7 +298,7 @@ export interface SkipDispatchAsMergedDeps {
 export async function shouldSkipDispatchAsMerged(
   issueId: string,
   deps: SkipDispatchAsMergedDeps = {},
-): Promise<{ skip: boolean; reason: string; followUpPr?: number }> {
+): Promise<{ skip: boolean; reason: string; followUpPr?: number; unreadable?: true }> {
   try {
     const resolveProject = deps.resolveProject ?? resolveProjectFromIssueSync;
     const project = resolveProject(issueId);
@@ -314,9 +316,9 @@ export async function shouldSkipDispatchAsMerged(
         followUpPr: result.followUpPr,
       };
     }
-    return { skip: result.merged, reason: result.reason };
+    return { skip: result.merged, reason: result.reason, ...(result.unreadable ? { unreadable: true as const } : {}) };
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
-    return { skip: false, reason: `Merged-PR guard error: ${message}` };
+    return { skip: false, reason: `Merged-PR guard error: ${message}`, unreadable: true };
   }
 }

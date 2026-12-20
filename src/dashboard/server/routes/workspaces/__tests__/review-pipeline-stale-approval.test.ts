@@ -16,6 +16,11 @@ const routeMocks = vi.hoisted(() => ({
   resolveProjectFromIssueSync: vi.fn(),
   readApprovalStandsAtHead: vi.fn(),
   shouldSkipDispatchAsMerged: vi.fn(),
+  listProjectPullRequests: vi.fn(),
+}));
+
+vi.mock('../../../../../lib/overdeck/project-pr-listing.js', () => ({
+  listProjectPullRequests: routeMocks.listProjectPullRequests,
 }));
 
 vi.mock('../../../../../lib/cloister/merge-verification.js', () => ({
@@ -91,6 +96,7 @@ beforeEach(() => {
   routeMocks.getWorkspaceInfoForIssue.mockReturnValue({ exists: false, isRemote: false });
   routeMocks.resolveProjectFromIssueSync.mockReturnValue({ projectKey: 'overdeck', projectPath: '/repo' });
   routeMocks.spawnRun.mockResolvedValue({ id: 'test-run' });
+  routeMocks.listProjectPullRequests.mockResolvedValue([]);
 });
 
 describe('requestReviewGuarded — head-bound approval (PAN-4384)', () => {
@@ -204,14 +210,29 @@ describe('requestReviewGuarded — merged issue with a follow-up PR (PAN-5851)',
     routeMocks.shouldSkipDispatchAsMerged.mockResolvedValue({ skip: true, reason: 'GitHub PR #5817 is merged' });
 
     expect(await requestReviewGuarded('PAN-5805', { source: 'pan-review-request', derived: mergedState }))
-      .toEqual({ kind: 'already-merged' });
+      .toEqual({ kind: 'already-merged', message: 'PAN-5805 is already merged. Reopen the issue first.' });
+    expect(routeMocks.getWorkspaceInfoForIssue).not.toHaveBeenCalled();
   });
 
-  it('still refuses when the forge cannot be read: only a positive follow-up lifts the refusal', async () => {
-    routeMocks.shouldSkipDispatchAsMerged.mockResolvedValue({ skip: false, reason: 'Merged-PR guard error: rate limited' });
+  it('refuses a follow-up PR on another branch, naming the PR and its branch (PAN-5868)', async () => {
+    routeMocks.shouldSkipDispatchAsMerged.mockResolvedValue({ skip: true, reason: 'GitHub PR #5817 is merged' });
+    routeMocks.listProjectPullRequests.mockResolvedValue([
+      { branch: 'feature/pan-5805-followup', pr: { number: 5820, url: 'https://github.com/eltmon/overdeck/pull/5820' } },
+    ]);
+
+    const outcome = await requestReviewGuarded('PAN-5805', { source: 'pan-review-request', derived: mergedState });
+
+    expect(outcome).toEqual({ kind: 'already-merged', message: expect.stringContaining('#5820') });
+    expect(outcome).toEqual({ kind: 'already-merged', message: expect.stringContaining('feature/pan-5805-followup') });
+    expect(outcome).toEqual({ kind: 'already-merged', message: expect.not.stringContaining('Reopen the issue') });
+    expect(routeMocks.getWorkspaceInfoForIssue).not.toHaveBeenCalled();
+  });
+
+  it('refuses with the reason when the forge cannot be read: only a positive follow-up lifts the refusal', async () => {
+    routeMocks.shouldSkipDispatchAsMerged.mockResolvedValue({ skip: false, reason: 'Merged-PR guard error: rate limited', unreadable: true });
 
     expect(await requestReviewGuarded('PAN-5805', { source: 'pan-review-request', derived: mergedState }))
-      .toEqual({ kind: 'already-merged' });
+      .toEqual({ kind: 'follow-up-unreadable', error: expect.stringContaining('rate limited') });
     expect(routeMocks.getWorkspaceInfoForIssue).not.toHaveBeenCalled();
   });
 });
