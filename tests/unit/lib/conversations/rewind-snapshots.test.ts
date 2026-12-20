@@ -34,6 +34,7 @@ import {
   REWIND_CAPTURE_BUDGET_MS,
   resetRewindSnapshotTargetCache,
 } from '../../../../src/lib/conversations/rewind-snapshots.js';
+import { eventually } from '../../../helpers/eventually.js';
 
 const SESSION = 'conv-rewind-test';
 let dirs: string[] = [];
@@ -144,14 +145,14 @@ describe('captureRewindSnapshot (PAN-5852 FR-6)', () => {
     const startedAt = Date.now();
     let settledAt: number | null = null;
     const pending = captureRewindSnapshot({ tmuxSession: SESSION, cwd: repo }, {}, {
-      isSnapshotTarget: async () => true,
+      isSnapshotTarget: async () => {
+        for (let turn = 0; turn < 10_000; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+        return true;
+      },
       captureCheckpoint: () => Effect.never,
     }).then((value) => { settledAt = Date.now(); return value; });
-    // HEAD is read with a real git process before the budget timer starts, so yield to real I/O between steps.
-    for (let step = 0; step < 2_000 && settledAt === null; step += 1) {
-      await vi.advanceTimersByTimeAsync(100);
-      await new Promise((resolve) => setImmediate(resolve));
-    }
+    // HEAD is read with a real git process before the budget timer starts, so drive the clock until the capture settles.
+    await eventually(() => expect(settledAt).not.toBeNull(), { intervalMs: REWIND_CAPTURE_BUDGET_MS });
     await expect(pending).resolves.toBeNull();
     expect(settledAt! - startedAt).toBeGreaterThanOrEqual(REWIND_CAPTURE_BUDGET_MS);
   });
