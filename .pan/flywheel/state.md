@@ -1156,3 +1156,14 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - **`pan tell` takes a conversation name (`conv-…`), not its number.** A bare number finds an issue agent first.
 - **Never-cleaned handoff worktrees** were the cause of the full disk: the handoff brief counted as a file to keep (#6828), and `--fresh` handoffs had no parent link (#6840). Both are fixed.
 - **An issue fixed in another issue's PR does not close through `pan close`** (canonical state `todo`). Close it with `gh issue close` and evidence.
+
+## 2026-12-20 — release 0.98.0 and the evening after the reboot
+
+- **Read a ticket to its end before recommending what it asks for.** The operator's GitHub App got `issues: read` on the Flywheel's advice, partly for #5263. The "Cost warning" further down in #5263 said that this makes membership ask about every open issue. GraphQL use doubled (1,783 to 3,713 of 5,000 an hour) until #6916.
+- **The quota that matters is the dashboard's login.** `gh api rate_limit` in the Flywheel's shell can answer for a different login. Read the `quota-sampler` rows (`"kind":"sample"`, `pool: user`) in `~/.overdeck/github-quota/ledger-*.jsonl`. The per-caller points in `pan doctor github-quota` are estimates and run higher.
+- **Measure a saving after the deploy before reporting it.** #6879 was reported as "about 20 GitLab requests a minute"; that was only the listings, and the real median was 52 (#6908).
+- **Test a risky merge live before npm gets it.** The 0.98.0 script waited for a GO file. The live checks then found the raw OpenCode card (#6906) and cut-off piped output (#6907), neither caused by the release.
+- **A new npm package needs the operator twice:** the first publish (one-time code) and its Trusted Publisher (security key, asked again on save). Set both up before the release day.
+- **`main` lint can break from a docs commit.** A design mockup with the old product name failed `lint:overdeck-boundaries` for every PR, because CI tests each PR merged with `main`.
+- **Point a deploy at the version CI already runs.** Moving it to a newer merge costs another full run. Check the merge order with `git merge-base --is-ancestor` after a fetch that worked.
+- **`pan shutdown` stops idle conversations too.** Before #6897 the resume dialog did not say so. To resume without starting a turn, send `sendResumeContract: false` (the dialog's checkbox).
