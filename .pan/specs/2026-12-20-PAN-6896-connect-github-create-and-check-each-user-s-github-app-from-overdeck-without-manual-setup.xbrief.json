@@ -4,17 +4,17 @@
     "created": "2026-12-20T02:22:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6896: Connect GitHub: create and check each user's GitHub App from Overdeck, without manual setup",
-    "updated": "2026-12-20T02:31:02.989Z"
+    "updated": "2026-12-20T02:31:36.319Z"
   },
   "plan": {
     "id": "pan-6896",
     "title": "Connect GitHub: create and check each user's GitHub App from Overdeck, without manual setup",
-    "status": "proposed",
+    "status": "running",
     "uid": "eee4438f-6abc-464e-8046-4784931b16e1",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-20T02:22:00Z",
-    "updated": "2026-12-20T02:31:02.989Z",
+    "updated": "2026-12-20T02:31:36.319Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6896",
@@ -1840,5 +1840,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
