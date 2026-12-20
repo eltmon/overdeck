@@ -6,6 +6,8 @@ import { spawn, spawnSync, ChildProcess } from 'node:child_process';
 import { request as httpRequest } from 'node:http';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 
+import { eventually } from '../../../../tests/helpers/eventually.js';
+
 import { BRIDGE_TOKEN_HEADER, writeBridgeToken } from '../../bridge-token.js';
 import {
   handlePermissionRequestNotification,
@@ -261,18 +263,9 @@ describe('overdeck-bridge subprocess (Bun.serve unix listener)', () => {
       // Hold stdin open
       proc.stdin?.write(' ');
       const sockPath = join(tmpHome, 'sockets', `agent-${agentId}.sock`);
-      // Wait up to 3s for socket
-      for (let i = 0; i < 30 && !existsSync(sockPath); i++) {
-        await new Promise((r) => setTimeout(r, 100));
-      }
-      expect(existsSync(sockPath)).toBe(true);
+      await eventually(() => expect(existsSync(sockPath)).toBe(true));
       // chmod(0o600) races with socket creation; retry until it lands.
-      let mode = statSync(sockPath).mode & 0o777;
-      for (let i = 0; i < 20 && mode !== 0o600; i++) {
-        await new Promise((r) => setTimeout(r, 100));
-        mode = statSync(sockPath).mode & 0o777;
-      }
-      expect(mode).toBe(0o600);
+      await eventually(() => expect(statSync(sockPath).mode & 0o777).toBe(0o600));
 
       // SIGTERM should terminate the bridge and unlink the socket. Bun may
       // report either an explicit code 0 (handler calls process.exit) or a
@@ -286,10 +279,7 @@ describe('overdeck-bridge subprocess (Bun.serve unix listener)', () => {
       proc.kill('SIGTERM');
       const exit = await exitPromise;
       expect(exit.code === 0 || exit.signal === 'SIGTERM').toBe(true);
-      for (let i = 0; i < 30 && existsSync(sockPath); i++) {
-        await new Promise((r) => setTimeout(r, 100));
-      }
-      expect(existsSync(sockPath)).toBe(false);
+      await eventually(() => expect(existsSync(sockPath)).toBe(false));
     },
     15_000,
   );
@@ -309,10 +299,7 @@ describe('overdeck-bridge subprocess (Bun.serve unix listener)', () => {
       });
       proc.stdin?.write(' ');
       const sockPath = join(tmpHome, 'sockets', `agent-${agentId}.sock`);
-      for (let i = 0; i < 30 && !existsSync(sockPath); i++) {
-        await new Promise((r) => setTimeout(r, 100));
-      }
-      expect(existsSync(sockPath)).toBe(true);
+      await eventually(() => expect(existsSync(sockPath)).toBe(true));
 
       const forbidden = await postToUnixSocket(sockPath, null, {
         type: 'permission_response',
