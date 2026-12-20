@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6924",
   "created": "2026-12-20T17:25:26.390Z",
-  "updated": "2026-12-20T17:54:25.035Z",
+  "updated": "2026-12-20T17:54:25.740Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -244,6 +244,11 @@
     "jira-mirror-identity-change.ac3": {
       "status": "completed",
       "doneAt": "2026-12-20T17:54:25.034Z"
+    },
+    "jira-credential-selector": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6924",
+      "claimedAt": "2026-12-20T17:54:25.740Z"
     }
   }
 }
