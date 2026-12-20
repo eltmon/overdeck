@@ -1,6 +1,11 @@
 import { spawn } from 'node:child_process';
 import { describe, expect, it, vi } from 'vitest';
-import { createWorkerSignalGuard, installWorkerSignalGuard } from '../setup/worker-signal-guard.js';
+import {
+  createWorkerSignalGuard,
+  installWorkerSignalGuard,
+  isSiblingWorker,
+  readParentPid,
+} from '../setup/worker-signal-guard.js';
 
 const WORKER_PID = 1001;
 const PARENT_PID = 1000;
@@ -42,6 +47,88 @@ describe('createWorkerSignalGuard', () => {
 
     expect(() => guard.assertNoPendingRefusals()).toThrow('[test-guard]');
     expect(() => guard.assertNoPendingRefusals()).not.toThrow();
+  });
+});
+
+describe('createWorkerSignalGuard — sibling refusal (PAN-6932)', () => {
+  const SIBLING_PID = 5000;
+  const isSibling = (pid: number) => Math.abs(pid) === SIBLING_PID;
+
+  it('refuses a non-zero signal to a sibling PID, positive or negative, and never calls the wrapped kill', () => {
+    const fakeKill = vi.fn(() => true);
+    const guard = createWorkerSignalGuard({ kill: fakeKill, protectedPids: PROTECTED_PIDS, isSibling });
+
+    expect(() => guard.kill(SIBLING_PID, 'SIGTERM')).toThrow('another Vitest worker');
+    expect(() => guard.kill(-SIBLING_PID, 'SIGTERM')).toThrow('another Vitest worker');
+    expect(fakeKill).not.toHaveBeenCalled();
+  });
+
+  it('passes signal 0 to a sibling through to the wrapped kill', () => {
+    const fakeKill = vi.fn(() => true);
+    const guard = createWorkerSignalGuard({ kill: fakeKill, protectedPids: PROTECTED_PIDS, isSibling });
+
+    expect(guard.kill(SIBLING_PID, 0)).toBe(true);
+    expect(fakeKill).toHaveBeenCalledWith(SIBLING_PID, 0);
+  });
+
+  it('passes a child the worker spawned through, since it is not a sibling', () => {
+    const fakeKill = vi.fn(() => true);
+    const guard = createWorkerSignalGuard({ kill: fakeKill, protectedPids: PROTECTED_PIDS, isSibling });
+
+    expect(guard.kill(6000, 'SIGTERM')).toBe(true);
+    expect(fakeKill).toHaveBeenCalledWith(6000, 'SIGTERM');
+  });
+
+  it('fails the hook when a sibling refusal is swallowed by the code under test', () => {
+    const fakeKill = vi.fn(() => true);
+    const guard = createWorkerSignalGuard({ kill: fakeKill, protectedPids: PROTECTED_PIDS, isSibling });
+
+    try {
+      guard.kill(SIBLING_PID, 'SIGTERM');
+    } catch {
+      // swallowed, like code that catches process.kill failures
+    }
+
+    expect(() => guard.assertNoPendingRefusals()).toThrow('another Vitest worker');
+    expect(() => guard.assertNoPendingRefusals()).not.toThrow();
+  });
+});
+
+describe('isSiblingWorker', () => {
+  it('reports a sibling when the PID\'s parent matches the main PID', () => {
+    const parentOf = vi.fn((pid: number) => (pid === 5000 ? 42 : null));
+
+    expect(isSiblingWorker(5000, 42, parentOf)).toBe(true);
+    expect(parentOf).toHaveBeenCalledWith(5000);
+  });
+
+  it('uses the absolute value of a negative PID (a process group)', () => {
+    const parentOf = vi.fn((pid: number) => (pid === 5000 ? 42 : null));
+
+    expect(isSiblingWorker(-5000, 42, parentOf)).toBe(true);
+    expect(parentOf).toHaveBeenCalledWith(5000);
+  });
+
+  it('returns false when the main PID is 1', () => {
+    expect(isSiblingWorker(5000, 1, () => 1)).toBe(false);
+  });
+
+  it('returns false when the parent PID cannot be read', () => {
+    expect(isSiblingWorker(5000, 42, () => null)).toBe(false);
+  });
+});
+
+describe('readParentPid', () => {
+  it('parses the ppid field past a comm that itself contains parentheses', () => {
+    const read = () => '42 (node (vitest) 1) S 1000 42 42 0';
+
+    expect(readParentPid(42, read)).toBe(1000);
+  });
+
+  it('matches process.ppid on Linux, or is null where /proc is unavailable', () => {
+    const expected = process.platform === 'linux' ? process.ppid : null;
+
+    expect(readParentPid(process.pid)).toBe(expected);
   });
 });
 
