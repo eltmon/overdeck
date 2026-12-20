@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6891",
   "created": "2026-12-20T02:07:32.429Z",
-  "updated": "2026-12-20T02:31:37.911Z",
+  "updated": "2026-12-20T02:36:12.547Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -242,9 +242,10 @@
       "doneAt": "2026-12-20T02:26:08.324Z"
     },
     "claude-pick-install": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6891",
-      "claimedAt": "2026-12-20T02:26:09.556Z"
+      "claimedAt": "2026-12-20T02:26:09.556Z",
+      "doneAt": "2026-12-20T02:36:12.547Z"
     },
     "doctor-installs": {
       "status": "in_progress",
@@ -290,6 +291,18 @@
     "docs.ac3": {
       "status": "completed",
       "doneAt": "2026-12-20T02:31:37.911Z"
+    },
+    "claude-pick-install.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:36:12.547Z"
+    },
+    "claude-pick-install.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:36:12.547Z"
+    },
+    "claude-pick-install.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:36:12.547Z"
     }
   }
 }
