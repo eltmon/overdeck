@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6926",
   "created": "2026-12-20T17:45:38.730Z",
-  "updated": "2026-12-20T17:55:18.791Z",
+  "updated": "2026-12-20T17:55:23.941Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "close-out-completed-at.ac5": {
       "status": "completed",
       "doneAt": "2026-12-20T17:55:18.790Z"
+    },
+    "child-count-refresh-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6926",
+      "claimedAt": "2026-12-20T17:55:23.941Z"
     }
   }
 }
