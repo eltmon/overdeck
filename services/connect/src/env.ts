@@ -211,7 +211,7 @@ export const INSTALL_PATHS = {
 /** The calling account DO's id (hex), sent on every account DO → install DO request. */
 export const HDR_ACCOUNT_DO = 'X-Connect-Account-Do';
 /**
- * PAN-6141: which provider's host an IntegrationInstall request is for (`slack`); absent means
+ * PAN-6141: which provider's host an IntegrationInstall request is for (`slack`, `jira`); absent means
  * Linear, so every request from before Slack keeps reaching the Linear host.
  */
 export const HDR_PROVIDER = 'X-Connect-Provider';

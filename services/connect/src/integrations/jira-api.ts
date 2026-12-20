@@ -107,7 +107,7 @@ export async function listJiraSites(ctx: JiraApiContext, accessToken: string): P
     const scopes: readonly unknown[] = Array.isArray(entry['scopes']) ? entry['scopes'] : [];
     const held = JIRA_SITE_SCOPES.filter((scope) => scopes.includes(scope));
     if (held.length === 0) continue;
-    const site = canonicalOrigin(entry['url']);
+    const site = canonicalJiraOrigin(entry['url']);
     const cloudId = entry['id'];
     if (site === null || typeof cloudId !== 'string' || !JIRA_CLOUD_ID_RE.test(cloudId)) {
       rejected += 1;
@@ -174,7 +174,7 @@ function bearer(accessToken: string): RequestInit {
 }
 
 /** The https origin, only when `value` is that origin (a trailing slash is allowed) and nothing else. */
-function canonicalOrigin(value: unknown): string | null {
+export function canonicalJiraOrigin(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   let url: URL;
   try {
