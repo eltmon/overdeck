@@ -125,33 +125,107 @@
   color: var(--destructive-foreground);
 }
 
-.toolSlot {
-  display: flex;
-  align-items: flex-start;
-  gap: 2px;
-  padding: 16px 0;
-}
-
-.toolSlotMain {
-  flex: 1;
-  min-width: 0;
-}
-
-.settingsButton {
+/* Start an issue…, beside the filled New conversation button. */
+.startIssue {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  gap: 8px;
   height: 36px;
-  padding: 0 10px;
-  border-radius: 6px;
-  color: var(--muted-foreground);
+  padding: 0 13px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--foreground);
   font-size: 13px;
+  font-weight: 500;
   white-space: nowrap;
 }
 
-.settingsButton:hover {
+.startIssue:hover {
+  background: var(--accent);
+}
+
+/* The tool row: one line at every pane width. */
+.tools {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 16px -10px 0;
+  padding: 7px 0;
+}
+
+.tools::before {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: 0;
+  border-top: 1px solid var(--border);
+}
+
+.tool {
+  flex: none;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--body-foreground);
+  white-space: nowrap;
+}
+
+.tool svg {
+  flex: none;
+  color: var(--muted-foreground);
+}
+
+.tool:hover,
+.tool[aria-expanded='true'] {
   background: var(--accent);
   color: var(--foreground);
+}
+
+.tool:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* A long editor name gives way before the row overflows. */
+.tool[data-tool='editor'] {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.tool[data-tool='editor'] > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.separator {
+  width: 1px;
+  height: 16px;
+  margin: 0 6px;
+  background: var(--border);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.more {
+  position: relative;
+  display: none;
+  flex: none;
+}
+
+/* More's copies of tools that the row itself shows on wider panes. */
+.tinyOnly {
+  display: none;
 }
 
 /* Metadata line: mono 11.5px muted, segments joined by a middle dot. Empty
@@ -215,6 +289,24 @@
 }
 
 /* Breakpoints. A container query adds no specificity, so these stay after the plain rules they change. */
+@container project-home (max-width: 1080px) {
+  .separator,
+  .tool[data-tool='checkout'],
+  .tool[data-tool='workspace'] {
+    display: none;
+  }
+
+  .more {
+    display: inline-flex;
+  }
+}
+
+@container project-home (max-width: 900px) {
+  .wide {
+    display: none;
+  }
+}
+
 @container project-home (max-width: 800px) {
   .tile {
     width: 44px;
@@ -246,11 +338,40 @@
     grid-row: 3;
     margin-top: 12px;
   }
+
+  .tool:not([data-tool='team']):not([data-tool='settings']):not([data-tool='more']) svg {
+    display: none;
+  }
+
+  .tool {
+    padding: 0 7px;
+  }
+
+  .tools {
+    margin-inline: -7px;
+  }
+
+  .tools::before {
+    left: 7px;
+    right: 7px;
+  }
 }
 
 @container project-home (max-width: 620px) {
   .col {
     padding: 0 20px;
+  }
+}
+
+@container project-home (max-width: 560px) {
+  /* Only where More can hold them: the no-project deck has no More and keeps Browser. */
+  .tools[data-has-more] .tool[data-tool='browser'],
+  .tools[data-has-more] .tool[data-tool='editor'] {
+    display: none;
+  }
+
+  .tinyOnly {
+    display: flex;
   }
 }
 
@@ -262,6 +383,20 @@
   .actions {
     display: grid;
     grid-template-columns: 1fr;
+  }
+
+  .tool {
+    padding: 0 5px;
+  }
+
+  .tools {
+    gap: 0;
+    margin-inline: -5px;
+  }
+
+  .tools::before {
+    left: 5px;
+    right: 5px;
   }
 
   :global([data-theme='broadsheet']) .title {

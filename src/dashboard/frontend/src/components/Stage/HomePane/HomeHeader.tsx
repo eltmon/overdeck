@@ -1,10 +1,7 @@
-import { useState, type ReactNode } from 'react'
-import { Pencil, Settings, Users } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { Pencil } from 'lucide-react'
 import { abbreviateHome } from '../../chat/header/ConversationStatusLine'
 import { ProjectMark } from '../../frame/ProjectMark'
-import { Modal } from '../../shared/Modal'
-import { ProjectSettingsSection } from '../../CommandDeck/ProjectSettingsDisclosure'
-import { useProjectTeamDialog } from '../../project/team/projectTeamDialog'
 import type { ProjectRenameControls } from './useProjectRename'
 import styles from './home.module.css'
 
@@ -17,7 +14,7 @@ export interface HomeHeaderProps {
   path?: string
   /** Inline rename controls (PAN-3156); the pencil renders only when given. */
   rename?: ProjectRenameControls
-  /** Colours the tile and enables Team and Settings; absent on the no-project deck, which shows the muted mark. */
+  /** Colours the tile; absent on the no-project deck, which shows the muted mark. */
   projectKey?: string
   /** Start an issue and New conversation. */
   actions?: ReactNode
@@ -36,8 +33,6 @@ export interface HomeHeaderProps {
  * ProjectHome fills the slots.
  */
 export function HomeHeader({ title, subtitle, path, rename, projectKey, actions, meta, errorText, facts, tools }: HomeHeaderProps) {
-  const [settingsOpen, setSettingsOpen] = useState(false)
-
   return (
     <header className={styles.band} aria-label="Project header">
       <div className={styles.col}>
@@ -86,31 +81,8 @@ export function HomeHeader({ title, subtitle, path, rename, projectKey, actions,
         </div>
         {errorText && <p role="alert" className={styles.error}>{errorText}</p>}
         {facts}
-        {(tools || projectKey) && (
-          <div className={styles.toolSlot}>
-            <div className={styles.toolSlotMain}>{tools}</div>
-            {projectKey && (
-              <>
-                <button
-                  type="button"
-                  className={styles.settingsButton}
-                  onClick={() => useProjectTeamDialog.getState().show({ projectKey, projectName: title, issueId: null })}
-                >
-                  <Users size={14} /> Team
-                </button>
-                <button type="button" className={styles.settingsButton} onClick={() => setSettingsOpen(true)}>
-                  <Settings size={14} /> Settings
-                </button>
-              </>
-            )}
-          </div>
-        )}
+        {tools}
       </div>
-      {projectKey && settingsOpen && (
-        <Modal title="Project settings" size="wide" onClose={() => setSettingsOpen(false)}>
-          <ProjectSettingsSection projectKey={projectKey} />
-        </Modal>
-      )}
     </header>
   )
 }

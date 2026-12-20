@@ -178,7 +178,8 @@ describe('ProjectHome', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'New conversation' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Unknown project: overdeck')
+    const band = within(screen.getByRole('banner', { name: 'Project header' }))
+    expect(await band.findByRole('alert')).toHaveTextContent('Unknown project: overdeck')
     expect(onNewConversation).toHaveBeenCalledWith('overdeck')
     expect(openOrFocusAgentPane).not.toHaveBeenCalled()
   })
@@ -250,8 +251,21 @@ describe('ProjectHome', () => {
 
     expect(screen.queryByRole('button', { name: /^Files/ })).toBeNull()
     expect(screen.getByRole('button', { name: 'Browser' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /^More/ }))
-    expect(screen.queryByRole('menuitem', { name: 'Browser' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Start an issue…' })).toBeNull()
+  })
+
+  it('Start an issue… opens its dialog for a project with an issue prefix', async () => {
+    render(<ProjectHome projectName="Overdeck" projectKey="overdeck" api={api()} />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Start an issue…' }))
+    expect(screen.getByRole('dialog', { name: 'Start an issue' })).toBeInTheDocument()
+  })
+
+  it('hides Start an issue… for a project with no issue prefix', async () => {
+    render(<ProjectHome projectName="myn" projectKey="myn" api={api({ deckKey: 'myn' })} />)
+
+    expect(await screen.findByRole('heading', { name: 'Mind Your Now' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Start an issue…' })).toBeNull()
   })
 
   it('opens the main checkout of a registered project through More ▾', () => {
@@ -290,7 +304,7 @@ describe('ProjectHome', () => {
     expect(screen.getByRole('heading', { name: 'No project' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'New conversation' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^Terminal/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /^More/ })).toBeInTheDocument()
+    for (const name of ['More', 'Team', 'Settings']) expect(screen.queryByRole('button', { name })).toBeNull()
     expect(screen.queryByRole('group', { name: 'Project facts' })).toBeNull()
     expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull()
     expect(screen.queryByRole('region', { name: 'Pipeline' })).toBeNull()

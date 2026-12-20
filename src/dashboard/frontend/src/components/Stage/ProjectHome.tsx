@@ -17,7 +17,7 @@ import type { DerivedIssueState } from '../../types'
 import { useProjectRename } from './HomePane/useProjectRename'
 import { HomeHeader } from './HomePane/HomeHeader'
 import { HomeMetaLine } from './HomePane/HomeMetaLine'
-import { HomeActions } from './HomePane/HomeActions'
+import { HomePrimaryActions, HomeTools } from './HomePane/HomeActions'
 import { HomeFacts } from './HomePane/HomeFacts'
 import { HomeNeedsYou } from './HomePane/HomeNeedsYou'
 import { RecentChanges } from './HomePane/RecentChanges'
@@ -168,6 +168,15 @@ export function ProjectHome({
           path={registered?.path}
           rename={projectKey ? rename : undefined}
           projectKey={projectKey}
+          actions={(
+            <HomePrimaryActions
+              newConversationProjectKey={deckProjectKey}
+              busy={launchBusy}
+              onNewConversation={quickCreate}
+              onStartIssue={registered?.linearTeam ? () => setStartIssueOpen(true) : undefined}
+            />
+          )}
+          errorText={launchError ?? undefined}
           meta={projectKey ? (
             <HomeMetaLine projectKey={projectKey} path={registered?.path} branch={changes.data?.branch ?? branch} />
           ) : undefined}
@@ -191,19 +200,14 @@ export function ProjectHome({
             />
           ) : undefined}
           tools={(
-            <HomeActions
+            <HomeTools
               projectKey={projectKey}
-              newConversationProjectKey={deckProjectKey}
+              title={title}
               projectPath={registered?.path}
-              hasIssuePrefix={Boolean(registered?.linearTeam)}
-              busy={launchBusy}
-              errorText={launchError ?? undefined}
-              onNewConversation={quickCreate}
               onFiles={() => api.openDock?.({ tab: 'files' })}
               onChanges={() => api.openDock?.({ tab: 'changes' })}
               onTerminal={api.toggleTerminal}
               onBrowser={() => api.openPane({ paneType: 'browser', label: 'Browser', browserOwner: { kind: 'floating' } })}
-              onStartIssue={() => setStartIssueOpen(true)}
             />
           )}
         />

@@ -1,42 +1,60 @@
-import { useRef, useState, type ReactNode } from 'react'
-import { ChevronDown, Code2, FileCode, GitCommit, Globe, ListPlus, Terminal } from 'lucide-react'
+import { useRef, useState, type ButtonHTMLAttributes } from 'react'
+import { ChevronDown, Code2, FileCode, Folder, GitCommit, Globe, ListPlus, Plus, Settings, Terminal, Users, type LucideIcon } from 'lucide-react'
 import { currentPlatform, formatSpec } from '../../../lib/shortcuts/keys'
+import { ProjectSettingsSection } from '../../CommandDeck/ProjectSettingsDisclosure'
 import { EDITOR_LABELS, openFolderInEditor, useAvailableEditors } from '../../PanOpenInPicker'
+import { useProjectTeamDialog } from '../../project/team/projectTeamDialog'
 import { useOpenMainCheckout } from '../../workspace/openMainWorkspace'
 import { NewConversationControl } from '../../frame/NewConversationButton'
 import { MenuItemButton, MenuOverlay, PopoverSurface } from '../../shared/ContextMenu'
+import { Modal } from '../../shared/Modal'
+import styles from './home.module.css'
 
-export interface HomeActionsProps {
-  /** The registered project key; project-only actions render only with it. */
-  projectKey?: string
-  /**
-   * The project the New conversation dialog preselects: the deck's project
-   * key, as the left column's NewConversationButton passes. Defaults to
-   * `projectKey`.
-   */
+export interface HomePrimaryActionsProps {
+  /** The project New conversation creates in: the deck's, as the left column's button uses. */
   newConversationProjectKey?: string
-  /** The registered checkout path, for Open in <editor>. */
-  projectPath?: string
-  /** The project has an issue prefix, so Start an issue… can resolve ids. */
-  hasIssuePrefix: boolean
   /** A conversation is being created; quick creation is disabled. */
   busy: boolean
-  /** The last conversation-creation error, shown inline. */
-  errorText?: string
   onNewConversation: () => void
+  /** Given only when the project has an issue prefix, so Start an issue… can resolve ids. */
+  onStartIssue?: () => void
+}
+
+/**
+ * PAN-6898 — the band's two primary actions. It never registers the `N`
+ * shortcut: the left column's NewConversationButton owns `deck.new-conversation`.
+ */
+export function HomePrimaryActions({ newConversationProjectKey, busy, onNewConversation, onStartIssue }: HomePrimaryActionsProps) {
+  return (
+    <>
+      {onStartIssue && (
+        <button type="button" className={styles.startIssue} onClick={onStartIssue}>
+          <ListPlus size={15} aria-hidden />
+          Start an issue…
+        </button>
+      )}
+      <NewConversationControl
+        variant="primary"
+        projectKey={newConversationProjectKey}
+        quickCreate={onNewConversation}
+        busy={busy}
+      />
+    </>
+  )
+}
+
+export interface HomeToolsProps {
+  /** The registered project key; project-only tools render only with it. */
+  projectKey?: string
+  /** The project name, for the Team dialog. */
+  title: string
+  /** The registered checkout path, for Open in <editor>. */
+  projectPath?: string
   onFiles?: () => void
   onChanges?: () => void
   onTerminal: () => void
   onBrowser: () => void
-  onStartIssue?: () => void
   onNewWorkspace?: (projectKey: string) => void
-}
-
-const ACT = 'inline-flex h-9 items-center gap-2 rounded-lg border border-border bg-card px-2.5 text-[13px] text-foreground hover:bg-accent disabled:cursor-not-allowed disabled:opacity-60'
-const KEYCAP = 'keycap ml-1 rounded-md px-1.5 font-mono text-xs text-muted-foreground'
-
-function Keycap({ children }: { children: ReactNode }) {
-  return <span className={KEYCAP} aria-hidden>{children}</span>
 }
 
 function openWorkspaceCreation(projectKey: string) {
@@ -44,137 +62,140 @@ function openWorkspaceCreation(projectKey: string) {
   window.dispatchEvent(new PopStateEvent('popstate'))
 }
 
+function Tool({ name, label, title = label, icon: Icon, children, ...rest }: {
+  name: string
+  label: string
+  icon: LucideIcon
+} & ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button type="button" className={styles.tool} data-tool={name} aria-label={label} title={title} {...rest}>
+      <Icon size={14} aria-hidden />
+      {children}
+    </button>
+  )
+}
+
 /**
- * PAN-5294 G-D4 — the project Home action row: New conversation (split
- * button with the sidebar defaults), Files, Changes on main, Terminal, Open in
- * <editor>, Start an issue…, Browser, and More ▾ (Main checkout, New workspace).
- * It never registers the `N` shortcut: the left column's
- * NewConversationButton owns `deck.new-conversation`.
+ * PAN-6898 — the band's one tool row. It never wraps: home.module.css hides
+ * labels, then whole tools, as the pane narrows, and More ▾ holds the hidden
+ * ones. Both copies of a tool call the same handler; only CSS decides which shows.
  */
-export function HomeActions({
-  projectKey,
-  newConversationProjectKey = projectKey,
-  projectPath,
-  hasIssuePrefix,
-  busy,
-  errorText,
-  onNewConversation,
-  onFiles,
-  onChanges,
-  onTerminal,
-  onBrowser,
-  onStartIssue,
-  onNewWorkspace,
-}: HomeActionsProps) {
+export function HomeTools({ projectKey, title, projectPath, onFiles, onChanges, onTerminal, onBrowser, onNewWorkspace }: HomeToolsProps) {
   const [moreOpen, setMoreOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const moreRef = useRef<HTMLButtonElement>(null)
   const { editors, preferred } = useAvailableEditors()
   const mainCheckout = useOpenMainCheckout()
   const platform = currentPlatform()
-  const editor = preferred && editors.includes(preferred) ? preferred : null
-  const close = () => setMoreOpen(false)
+  const editor = projectPath && preferred && editors.includes(preferred) ? preferred : null
+  const editorLabel = editor ? EDITOR_LABELS[editor] : ''
+
+  const closeMore = () => setMoreOpen(false)
+  const openEditor = () => {
+    if (projectPath && editor) void openFolderInEditor(projectPath, editor)
+  }
+  const openCheckout = () => {
+    if (projectKey) void mainCheckout.open(projectKey)
+  }
+  const newWorkspace = () => {
+    if (projectKey) (onNewWorkspace ?? openWorkspaceCreation)(projectKey)
+  }
+  const fromMore = (run: () => void) => () => {
+    closeMore()
+    run()
+  }
 
   return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex flex-wrap items-center gap-1.5" role="toolbar" aria-label="Project actions">
-        <div className="w-[224px] max-w-full">
-          <NewConversationControl
-            projectKey={newConversationProjectKey}
-            quickCreate={onNewConversation}
-            busy={busy}
-          />
-        </div>
-
-        {projectKey && onFiles && (
-          <button type="button" className={ACT} onClick={onFiles}>
-            <FileCode size={14} aria-hidden />
-            Files
-            <Keycap>{formatSpec(platform === 'mac' ? 'Meta+Shift+E' : 'Ctrl+Shift+E', platform)}</Keycap>
-          </button>
+    <>
+      <div role="toolbar" aria-label="Project tools" className={styles.tools} data-has-more={projectKey ? '' : undefined}>
+        {projectKey && (
+          <>
+            <Tool
+              name="files"
+              label="Files"
+              title={`Files (${formatSpec(platform === 'mac' ? 'Meta+Shift+E' : 'Ctrl+Shift+E', platform)})`}
+              icon={FileCode}
+              onClick={onFiles}
+            >
+              Files
+            </Tool>
+            <Tool name="changes" label="Changes on main" icon={GitCommit} onClick={onChanges}>
+              <span>Changes<span className={styles.wide}> on main</span></span>
+            </Tool>
+          </>
         )}
-
-        {projectKey && onChanges && (
-          <button type="button" className={ACT} onClick={onChanges}>
-            <GitCommit size={14} aria-hidden />
-            Changes on main
-          </button>
-        )}
-
-        <button type="button" className={ACT} onClick={onTerminal}>
-          <Terminal size={14} aria-hidden />
+        <Tool name="terminal" label="Terminal" title={platform === 'mac' ? 'Terminal (⌘T)' : 'Terminal'} icon={Terminal} onClick={onTerminal}>
           Terminal
-          {platform === 'mac' && <Keycap>⌘T</Keycap>}
-        </button>
-
-        <button type="button" className={ACT} onClick={onBrowser}>
-          <Globe size={14} aria-hidden />
-          Browser
-        </button>
-
-        {editor && projectPath && (
-          <button type="button" className={ACT} onClick={() => void openFolderInEditor(projectPath, editor)}>
-            <Code2 size={14} aria-hidden />
-            {`Open in ${EDITOR_LABELS[editor]}`}
-          </button>
+        </Tool>
+        <Tool name="browser" label="Browser" icon={Globe} onClick={onBrowser}>Browser</Tool>
+        {editor && (
+          <Tool name="editor" label={`Open in ${editorLabel}`} icon={Code2} onClick={openEditor}>
+            <span><span className={styles.wide}>Open in </span>{editorLabel}</span>
+          </Tool>
         )}
-
-        {hasIssuePrefix && onStartIssue && (
-          <button type="button" className={ACT} onClick={onStartIssue}>
-            <ListPlus size={14} aria-hidden />
-            Start an issue…
-          </button>
-        )}
-
-        <div className="relative inline-flex">
-          <button
-            ref={moreRef}
-            type="button"
-            className={ACT}
-            aria-haspopup="menu"
-            aria-expanded={moreOpen}
-            onClick={() => setMoreOpen(!moreOpen)}
-          >
-            More
-            <ChevronDown size={14} aria-hidden />
-          </button>
-          {moreOpen && (
-            <>
-              <MenuOverlay onClick={close} />
-              <PopoverSurface
-                role="menu"
-                aria-label="More actions"
-                onClose={close}
-                returnFocusRef={moreRef}
-                className="absolute left-0 top-full z-[1000] mt-1 w-[220px]"
+        {projectKey && (
+          <>
+            <span aria-hidden className={styles.separator} />
+            <Tool name="checkout" label="Main checkout" icon={Folder} disabled={mainCheckout.opening} onClick={openCheckout}>
+              Main checkout
+            </Tool>
+            <Tool name="workspace" label="New workspace" icon={Plus} onClick={newWorkspace}>New workspace</Tool>
+            <div className={styles.more}>
+              <button
+                ref={moreRef}
+                type="button"
+                className={styles.tool}
+                data-tool="more"
+                aria-label="More"
+                title="More"
+                aria-haspopup="menu"
+                aria-expanded={moreOpen}
+                onClick={() => setMoreOpen(!moreOpen)}
               >
-                {projectKey && (
-                  <MenuItemButton
-                    disabled={mainCheckout.opening}
-                    onClick={() => {
-                      close()
-                      void mainCheckout.open(projectKey)
-                    }}
+                More
+                <ChevronDown size={14} aria-hidden />
+              </button>
+              {moreOpen && (
+                <>
+                  <MenuOverlay onClick={closeMore} />
+                  <PopoverSurface
+                    role="menu"
+                    aria-label="More actions"
+                    onClose={closeMore}
+                    returnFocusRef={moreRef}
+                    className="absolute right-0 top-full z-[1000] mt-1 w-[220px]"
                   >
-                    Main checkout
-                  </MenuItemButton>
-                )}
-                {projectKey && (
-                  <MenuItemButton
-                    onClick={() => {
-                      close()
-                      if (onNewWorkspace) onNewWorkspace(projectKey)
-                      else openWorkspaceCreation(projectKey)
-                    }}
-                  >
-                    New workspace
-                  </MenuItemButton>
-                )}
-              </PopoverSurface>
-            </>
-          )}
-        </div>
+                    {/* The always-visible items come first: the surface focuses its first button, and a hidden one takes no focus. */}
+                    <MenuItemButton disabled={mainCheckout.opening} onClick={fromMore(openCheckout)}>Main checkout</MenuItemButton>
+                    <MenuItemButton onClick={fromMore(newWorkspace)}>New workspace</MenuItemButton>
+                    <MenuItemButton className={styles.tinyOnly} onClick={fromMore(onBrowser)}>Browser</MenuItemButton>
+                    {editor && (
+                      <MenuItemButton className={styles.tinyOnly} onClick={fromMore(openEditor)}>{`Open in ${editorLabel}`}</MenuItemButton>
+                    )}
+                  </PopoverSurface>
+                </>
+              )}
+            </div>
+            <span className={styles.spacer} />
+            <Tool
+              name="team"
+              label="Team"
+              icon={Users}
+              onClick={() => useProjectTeamDialog.getState().show({ projectKey, projectName: title, issueId: null })}
+            >
+              <span className={styles.wide}>Team</span>
+            </Tool>
+            <Tool name="settings" label="Settings" title="Project settings" icon={Settings} onClick={() => setSettingsOpen(true)}>
+              <span className={styles.wide}>Settings</span>
+            </Tool>
+          </>
+        )}
       </div>
-      {errorText && <p role="alert" className="text-[12px] text-destructive">{errorText}</p>}
-    </div>
+      {projectKey && settingsOpen && (
+        <Modal title="Project settings" size="wide" onClose={() => setSettingsOpen(false)}>
+          <ProjectSettingsSection projectKey={projectKey} />
+        </Modal>
+      )}
+    </>
   )
 }
