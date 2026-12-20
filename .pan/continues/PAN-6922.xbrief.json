@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6922",
   "created": "2026-12-20T16:29:28.473Z",
-  "updated": "2026-12-20T16:40:15.846Z",
+  "updated": "2026-12-20T16:42:48.742Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -62,9 +62,26 @@
       "doneAt": "2026-12-20T16:40:10.464Z"
     },
     "who-cell-real-agent": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6922",
-      "claimedAt": "2026-12-20T16:40:15.846Z"
+      "claimedAt": "2026-12-20T16:40:15.846Z",
+      "doneAt": "2026-12-20T16:42:48.741Z"
+    },
+    "who-cell-real-agent.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T16:42:48.741Z"
+    },
+    "who-cell-real-agent.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T16:42:48.741Z"
+    },
+    "who-cell-real-agent.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T16:42:48.741Z"
+    },
+    "who-cell-real-agent.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T16:42:48.741Z"
     }
   }
 }
