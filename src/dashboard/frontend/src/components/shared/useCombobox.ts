@@ -10,7 +10,7 @@ import { useId, useState, type KeyboardEvent, type MouseEvent } from 'react';
 
 export interface ComboboxOptions {
   count: number;
-  onChoose: (index: number) => void;
+  onChoose: (index: number, by: 'key' | 'mouse') => void;
   /** The list is part of the page, not a popup: always expanded, Escape is left to the caller. */
   inline?: boolean;
 }
@@ -29,10 +29,10 @@ export function useCombobox({ count, onChoose, inline = false }: ComboboxOptions
     document.getElementById(optionId(index))?.scrollIntoView?.({ block: 'nearest' });
   };
 
-  const choose = (index: number) => {
+  const choose = (index: number, by: 'key' | 'mouse') => {
     setActive(0);
     setPopupOpen(false);
-    onChoose(index);
+    onChoose(index, by);
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -47,7 +47,8 @@ export function useCombobox({ count, onChoose, inline = false }: ComboboxOptions
       moveTo(Math.max(active - 1, 0));
     } else if (event.key === 'Enter' && open && count > 0) {
       event.preventDefault();
-      choose(active);
+      // A held key repeats: it must not choose and then act on the choice.
+      if (!event.repeat) choose(active, 'key');
     } else if (event.key === 'Escape' && !inline) {
       if (open) event.stopPropagation();
       setPopupOpen(false);
@@ -80,7 +81,7 @@ export function useCombobox({ count, onChoose, inline = false }: ComboboxOptions
       // mousedown, not click: the input's blur would close a popup first.
       onMouseDown: (event: MouseEvent) => {
         event.preventDefault();
-        choose(index);
+        choose(index, 'mouse');
       },
     }),
   };

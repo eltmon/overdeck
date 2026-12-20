@@ -77,6 +77,14 @@ describe('useCombobox as a popup', () => {
     expect(onOuterKey.mock.calls).toEqual([['Escape']]);
   });
 
+  it('ignores the repeats of a held Enter key', () => {
+    const { input, onChoose, onSubmit } = setup();
+    fireEvent.focus(input);
+    expect(fireEvent.keyDown(input, { key: 'Enter', repeat: true })).toBe(false);
+    expect(onChoose).not.toHaveBeenCalled();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
   it('does not choose while an input method composes text', () => {
     const { input, onChoose } = setup();
     fireEvent.focus(input);
