@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6891",
   "created": "2026-12-20T02:07:32.429Z",
-  "updated": "2026-12-20T02:11:38.177Z",
+  "updated": "2026-12-20T02:14:25.234Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -46,14 +46,35 @@
       "doneAt": "2026-12-20T02:11:16.743Z"
     },
     "pick-install": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6891",
-      "claimedAt": "2026-12-20T02:11:36.429Z"
+      "claimedAt": "2026-12-20T02:11:36.429Z",
+      "doneAt": "2026-12-20T02:14:25.234Z"
     },
     "refusal-text": {
       "status": "in_progress",
       "claimedBy": "agent-pan-6891",
       "claimedAt": "2026-12-20T02:11:38.177Z"
+    },
+    "pick-install.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:14:25.234Z"
+    },
+    "pick-install.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:14:25.234Z"
+    },
+    "pick-install.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:14:25.234Z"
+    },
+    "pick-install.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:14:25.234Z"
+    },
+    "pick-install.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:14:25.234Z"
     }
   }
 }
