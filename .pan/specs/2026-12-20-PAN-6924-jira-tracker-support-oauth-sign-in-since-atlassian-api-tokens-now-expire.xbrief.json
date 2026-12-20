@@ -1,0 +1,2118 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-20T17:18:59Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6924: Jira tracker: support OAuth sign-in, since Atlassian API tokens now expire",
+    "updated": "2026-12-20T17:24:39.350Z"
+  },
+  "plan": {
+    "id": "pan-6924",
+    "title": "Jira tracker: support OAuth sign-in, since Atlassian API tokens now expire",
+    "status": "proposed",
+    "uid": "b0361aab-c071-44f9-b1ae-8db880ff5345",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-20T17:18:59Z",
+    "updated": "2026-12-20T17:24:39.350Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6924",
+        "label": "PAN-6924",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-6924/.pan/drafts/pan-6924.md",
+        "label": "PRD draft (.pan/drafts/pan-6924.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "jira",
+      "oauth",
+      "connect",
+      "tracker",
+      "settings"
+    ],
+    "metadata": {
+      "sizeJustification": "A sign-in is useful only when the hosted grant, this machine's selection, every Jira caller and the recovery UI agree, so the parts cannot ship to users apart. The code stays inactive until the Worker secrets are set. About half the files are tests and docs, and edges keep the Worker, machine and UI tracks separate for parallel work.",
+      "canonicalFilename": "2026-12-20-PAN-6924-jira-tracker-support-oauth-sign-in-since-atlassian-api-tokens-now-expire.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Jira Cloud works only with a hand-made API token that expires within a year and is revoked after 90 unused days. The connection then fails with no clear recovery, and each operator must create a new token.",
+      "Proposal": "Add one Overdeck-owned Atlassian OAuth app behind the Connect Worker, which keeps the client secret and rotates tokens. Each person's grant is stored per machine and site. This machine records which grant each site uses, and every Jira call goes through it. Settings → Tracker Keys gets Connect Jira with reconnect and disconnect. Existing tokens keep working until replaced, and Data Center is unchanged.",
+      "NonGoals": "- Registering the Atlassian app, setting Worker secrets or deploying the Worker (rollout issue, operator-only)\n- Customer-created OAuth apps or a Jira MCP tracker\n- Jira admin or webhook scopes, or any change to Jira triggers and who may start work\n- Sending the OAuth token to the Atlassian skill pack, agents, browsers or environment variables\n- Choosing among several sites in one consent\n- Matching a Jira Cloud custom domain to a grant; such a site keeps its token\n- A new forwarded verb for isolated agents\n- Deleting or rewriting existing Jira tokens\n- Changes to Slack or Linear behavior\n- A live sign-in against Atlassian or connect.overdeck.ai in tests, review or UAT; use stubs and intercepted routes\n- Changes to the shared integration token client\n- A changelog entry before rollout"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Plan one issue with a size justification instead of sibling issues.",
+        "rationale": "The issue and its committed PRD define one feature. The operator can still split it at the Worker, machine and UI seams, which the edges keep separate."
+      },
+      {
+        "summary": "Keep the Jira token rows until the directory reports that Jira sign-in is live.",
+        "rationale": "The release can ship before the Atlassian app is registered, and Cloud users would otherwise have no way to connect."
+      },
+      {
+        "summary": "Track Atlassian registration, deployment and external-account tests in a separate rollout issue.",
+        "rationale": "Connect deployment is operator-only and the checks need a deployed Worker. Slack uses the same split in #6604."
+      },
+      {
+        "summary": "Use resource-level consent and one grant per person, machine and site.",
+        "rationale": "Atlassian documents per-site tokens for it. The live check needs an Atlassian sign-in a work agent lacks, so it is the first rollout step. If it fails, jira-install-host, jira-token-refresh and jira-oauth-routes are redone."
+      },
+      {
+        "summary": "Processes other than the primary call Jira through the primary dashboard.",
+        "rationale": "Only the primary holds the directory socket and token cache, and the PRD forbids exporting tokens."
+      },
+      {
+        "summary": "Leave the Atlassian skill pack on its current sign-in.",
+        "rationale": "Sending the Jira OAuth token to the Rovo server is outside the issue, and the pack already documents its own sign-in."
+      },
+      {
+        "summary": "Signing in again to the same overdeck.ai account keeps the Jira connection.",
+        "rationale": "A new device id alone does not change the owner, and the install key already covers the account."
+      },
+      {
+        "summary": "Going back to an API token is an explicit action per site.",
+        "rationale": "A silent fallback would switch identity, but no way back would leave a site unusable while sign-ins are paused."
+      }
+    ],
+    "items": [
+      {
+        "id": "connect-jira-config",
+        "title": "Serve jira in the Connect configuration and refuse its event and allowlist operations",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T17:18:59Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6924",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/connect.ts",
+            "services/connect/src/env.ts",
+            "services/connect/src/routes.ts",
+            "services/connect/src/integrations/account-store.ts",
+            "tests/unit/services/connect/integration-jira-config.test.ts",
+            "tests/unit/services/connect/routes.test.ts",
+            "tests/integration/services/connect/miniflare.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-jira-config.test.ts tests/unit/services/connect/routes.test.ts tests/integration/services/connect/miniflare.test.ts",
+            "npm run typecheck:connect"
+          ],
+          "expected_outputs": [
+            "integration-jira-config.test.ts, routes.test.ts, miniflare.test.ts reports every case green",
+            "exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1, D-5, D-6, D-7. Add optional `jira?: { site, cloudId }` to IntegrationInstallView. Add JIRA_CLIENT_ID, JIRA_CLIENT_SECRET and JIRA_INSTALLS_PAUSED to Env and `parseJiraConfig` (needs both secrets, an https PUBLIC_BASE_URL and INTEGRATION_TOKEN_KEYS). Report a boolean `jira` in /healthz (false while paused). Add 'jira' to SERVED_INTEGRATION_PROVIDERS and an explicit branch in providerConfigured. In account-store.ts refuse a Jira allowlist frame and integrationEvent body, refuse a paused install-start, let a Jira uninstall through without config but only from its target machine (D-16), and answer 404 unknown_machine from integrationInstalled when a Jira target machine is gone. Update the three exact health assertions."
+        },
+        "items": [
+          {
+            "id": "connect-jira-config.ac1",
+            "title": "Given no Jira secrets, when a machine starts a Jira install, then the Worker returns integration_not_configured and Linear and Slack frames still answer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-jira-config.ac2",
+            "title": "GET /healthz returns jira as a boolean that is true only with both Jira secrets, the token keys and no JIRA_INSTALLS_PAUSED.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-jira-config.ac3",
+            "title": "The account object refuses an allowlist frame or integration-event body naming jira before any install object call.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-jira-config.ac4",
+            "title": "Given a machine that left the directory, integration-installed for jira returns 404 unknown_machine and stores no index row.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-jira-config.ac5",
+            "title": "An integration-uninstall for a Jira grant from a machine that is not its target returns not_target_machine and preserves the grant.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "jira-atlassian-client",
+        "title": "Add the Worker client for the Atlassian token, resource and identity endpoints",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T17:18:59Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6924",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/connect/src/integrations/jira-api.ts",
+            "tests/unit/services/connect/integration-jira-api.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-jira-api.test.ts",
+            "npm run typecheck:connect"
+          ],
+          "expected_outputs": [
+            "integration-jira-api.test.ts reports every case green",
+            "exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2 steps 2-3, D-4, D-11. Create jira-api.ts with injected fetch and fixed hosts: exchangeJiraCode, refreshJiraTokens, listJiraSites, readJiraIdentity, plus the authorize URL and scope constants. Bodies are JSON. Time out after 5 s (4 s for refresh) with AbortController plus setTimeout. Return typed outcomes: ok, invalid_grant (by body, any status), service_fault, unavailable. Require access and refresh tokens and a positive finite expires_in. Validate site origin, cloudId, the three Jira scopes and accountId. Errors carry codes only, never provider text."
+        },
+        "items": [
+          {
+            "id": "jira-atlassian-client.ac1",
+            "title": "Given HTTP 403 with error invalid_grant, refreshJiraTokens returns invalid_grant; given invalid_client it returns service_fault.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-atlassian-client.ac2",
+            "title": "Given an answer with no refresh_token or a non-positive expires_in, the exchange returns a refusal and no tokens.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-atlassian-client.ac3",
+            "title": "Given a site URL with a path, query, credentials or http scheme, listJiraSites rejects that site.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-atlassian-client.ac4",
+            "title": "Under fake timers, a refresh that never answers returns unavailable after 4 seconds.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "jira-install-host",
+        "title": "Store one encrypted Jira grant per person, machine and site",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T17:18:59Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6924",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "services/connect/src/integrations/jira-install.ts",
+            "services/connect/src/integrations/slack-install.ts",
+            "services/connect/src/index.ts",
+            "tests/unit/services/connect/integration-jira-install.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-jira-install.test.ts tests/unit/services/connect/integration-slack-install.test.ts",
+            "npm run typecheck:connect"
+          ],
+          "expected_outputs": [
+            "integration-jira-install.test.ts, integration-slack-install.test.ts reports every case green",
+            "exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "jira-token-refresh",
+            "jira-oauth-routes",
+            "jira-worker-integration-test"
+          ],
+          "parallelSafeReason": "Files shared with other items are covered by blocks edges; everything else it touches is its own."
+        },
+        "narrative": {
+          "Action": "PRD WI-3 steps 1 and 4, D-6, D-7, D-11. Create JiraInstallHost extending InstallHostBase with a single-row jira_meta table (cloud_id, revision). Implement /install, /status and /uninstall; answer 404 to /event, /allowlist, /revoked and /expired. Encrypt both tokens with aad('jira', workspaceId, kind). Commit tokens, expiry, metadata and revision in one storage transaction; refuse an owner or target change on an existing key; restore the previous row (or wipe) when integrationInstalled fails. Serialize installs during index publication. Status and uninstall need no Jira config. Uninstall deletes everything but the revision counter. Extend installHostFor with a lazy Jira host, leaving a missing provider header on Linear."
+        },
+        "items": [
+          {
+            "id": "jira-install-host.ac1",
+            "title": "After an install, no SQLite column contains either plaintext token, and the view returns the site and cloudId.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-install-host.ac2",
+            "title": "Given a failed index publication, the previous grant is restored, or a first-time grant is wiped.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-install-host.ac3",
+            "title": "An install for an existing key from another account or machine returns an error and preserves the stored row.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-install-host.ac4",
+            "title": "With the Jira secrets unset, uninstall still deletes the grant and preserves the revision counter.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-install-host.ac5",
+            "title": "A request with no provider header routes to the Linear host as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "jira-token-refresh",
+        "title": "Rotate Jira tokens once per revision in the install host",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T17:18:59Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6924",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/connect/src/integrations/jira-install.ts",
+            "tests/unit/services/connect/integration-jira-install.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-jira-install.test.ts",
+            "npm run typecheck:connect"
+          ],
+          "expected_outputs": [
+            "integration-jira-install.test.ts reports every case green",
+            "exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "Files shared with other items are covered by blocks edges; everything else it touches is its own."
+        },
+        "narrative": {
+          "Action": "PRD WI-3 steps 2-3, D-4. Add /token to JiraInstallHost with the owner and target checks before and after awaiting. Refresh within REFRESH_MARGIN_MS of expiry or when forced, sharing one pending promise per revision. Retry once on timeout, network error or 5xx with the same token; not on 429. Replace both tokens only where refresh_ct and revision still match, incrementing the revision in the same transaction. On invalid_grant or a malformed pair, clear both ciphertexts, mark reconnect and notify the account, under the same guard. Discard a result that lost to a disconnect or replacement."
+        },
+        "items": [
+          {
+            "id": "jira-token-refresh.ac1",
+            "title": "Given ten concurrent callers near expiry, the Worker sends one refresh request and returns the same new token to all ten.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-token-refresh.ac2",
+            "title": "A refresh that finishes after an uninstall returns unknown_install and stores no token.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-token-refresh.ac3",
+            "title": "A late invalid_grant for an old revision preserves the replacement grant and its active status.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-token-refresh.ac4",
+            "title": "Given a timeout, 429 or 5xx, both ciphertexts survive and the caller receives upstream_unavailable.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-token-refresh.ac5",
+            "title": "A request from a machine other than the target returns 403 not_target_machine and no token.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "jira-oauth-routes",
+        "title": "Add the hosted Jira install and callback routes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T17:18:59Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-6924",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/connect/src/integrations/jira-routes.ts",
+            "services/connect/src/routes.ts",
+            "tests/unit/services/connect/integration-jira-routes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-jira-routes.test.ts tests/unit/services/connect/routes.test.ts",
+            "npm run typecheck:connect"
+          ],
+          "expected_outputs": [
+            "integration-jira-routes.test.ts, routes.test.ts reports every case green",
+            "exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-3"
+          ],
+          "parallelSafeReason": "Files shared with other items are covered by blocks edges; everything else it touches is its own."
+        },
+        "narrative": {
+          "Action": "PRD WI-2, D-3, D-5. Create jiraInstall and jiraCallback on the Slack pattern in slack-routes.ts, passing provider 'jira' to every state op, and register GET /i/jira/install and /i/jira/callback. Build the authorize URL with the exact parameters and four scopes in the PRD. Consume the state before any exchange, denial included. Require exactly one Jira site. Derive the key only through the exported jiraWorkspaceId function and send the verified data to the install object. Use static htmlPage answers for success, denial, expired, more than one site, missing permission, unavailable and paused; the two site pages say how to approve one site."
+        },
+        "items": [
+          {
+            "id": "jira-oauth-routes.ac1",
+            "title": "The install route redirects to auth.atlassian.com with audience, client_id, redirect_uri, state, response_type=code, prompt=consent and exactly the four requested scopes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-oauth-routes.ac2",
+            "title": "A denied, replayed, expired or other-provider state sends no request to Atlassian and stores nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-oauth-routes.ac3",
+            "title": "Given zero or two Jira sites, the callback renders the one-site explanation and creates no install.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-oauth-routes.ac4",
+            "title": "Two people at one cloudId, or one person on two machines, produces distinct install keys.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-oauth-routes.ac5",
+            "title": "No page or log line contains the code, state, tokens or provider error text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "jira-worker-integration-test",
+        "title": "Exercise the whole hosted Jira grant in Miniflare",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T17:18:59Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6924",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/integration/services/connect/miniflare-jira.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/services/connect/miniflare-jira.test.ts"
+          ],
+          "expected_outputs": [
+            "miniflare-jira.test.ts reports every case green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7 step 2. On the pattern of miniflare-slack.test.ts, run real Worker objects against stubbed Atlassian endpoints through state, grant, sealed token, rotation and disconnect. Cover the wrong account, the wrong machine, machine removal, and Slack and Linear installs beside Jira. Build secret sentinels at runtime and search captured logs and responses for them."
+        },
+        "items": [
+          {
+            "id": "jira-worker-integration-test.ac1",
+            "title": "The sealed token opens with the target machine's key and contains the stubbed access token.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-worker-integration-test.ac2",
+            "title": "After rotation the next token answer contains the new access token, and after disconnect the list returns no Jira install.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-worker-integration-test.ac3",
+            "title": "Another account or machine receives an error frame and no sealed token.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-worker-integration-test.ac4",
+            "title": "Captured logs and HTTP responses contains no sentinel secret, while Slack and Linear installs still list.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "jira-request-contract",
+        "title": "Define the Jira OAuth transport interface and its request allowlist",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T17:18:59Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6924",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/tracker/jira-request.ts",
+            "tests/unit/lib/tracker/jira-request.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/tracker/jira-request.test.ts"
+          ],
+          "expected_outputs": [
+            "jira-request.test.ts reports every case green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "jira-rest-oauth-branch",
+            "primary-oauth-transport",
+            "cli-request-route"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD D-2 and WI-5 step 6. Create jira-request.ts with the exact types in D-2, setJiraOAuthTransport, currentJiraOAuthTransport and parseJiraOAuthRequest(value: unknown). The parser accepts only the v3 method and path combinations and query parameters that jira.ts generates, listed in WI-5 step 6, including expand=changelog, notifyUsers and getChildIssues searches. Read jira.ts 208-583 and cover every call it makes. Reject unknown fields, absolute URLs, traversal, encoded separators, repeated parameters and bodies over 1 MiB. No network code here."
+        },
+        "items": [
+          {
+            "id": "jira-request-contract.ac1",
+            "title": "Given a Cloud stub that drives every public JiraTracker method, the parser accepts each generated path.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-request-contract.ac2",
+            "title": "The parser rejects absolute URLs, dot segments, %2F or %5C, unknown parameters, extra fields, DELETE and other REST paths.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-request-contract.ac3",
+            "title": "The parser rejects a body over 1 MiB with code bad_request.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-request-contract.ac4",
+            "title": "With no transport registered, currentJiraOAuthTransport returns the default slot rather than throwing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "jira-bindings-store",
+        "title": "Persist which grant this machine uses for each Jira site",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T17:18:59Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6924",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/tracker/jira-bindings.ts",
+            "tests/unit/lib/tracker/jira-bindings.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/tracker/jira-bindings.test.ts"
+          ],
+          "expected_outputs": [
+            "jira-bindings.test.ts reports every case green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "jira-credential-selector",
+            "primary-oauth-transport",
+            "jira-activate-route",
+            "jira-use-token-route"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4 steps 3-4, D-8. Create jira-bindings.ts for getOverdeckHome()/integrations/jira-sites.json: version 1, a default site, and per canonical origin either a selected entry (cloudId, workspaceId, deviceId) or a disconnected marker. Write atomically with mode 0600 on the pattern of src/lib/account/store.ts and serialize writes in one promise queue. Export canonicalJiraSite (URL origin, lower case), primeJiraBindings, jiraBindingsSnapshot (primed memory in the primary, else a sync read), selectBinding with a compare-and-set on the previous workspaceId, markDisconnected and updateBindingDevice. A corrupt file throws an error naming the file. No token is ever stored."
+        },
+        "items": [
+          {
+            "id": "jira-bindings-store.ac1",
+            "title": "selectBinding with a stale previous id rejects with a conflict and preserves the file.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-bindings-store.ac2",
+            "title": "The first activated site becomes the default, and a second activation preserves that default.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-bindings-store.ac3",
+            "title": "A disconnected marker survives a process restart and is returned for that site.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-bindings-store.ac4",
+            "title": "Two concurrent selections for different sites are both in the file afterwards; the store persists it with mode 0600.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-bindings-store.ac5",
+            "title": "A corrupt file throws an error naming its path instead of being replaced.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "jira-rest-oauth-branch",
+        "title": "Send OAuth Jira calls through the transport in JiraRestApi",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T17:18:59Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6924",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/tracker/jira-config.ts",
+            "src/lib/tracker/jira-api.ts",
+            "src/lib/tracker/jira.ts",
+            "tests/unit/lib/tracker/jira-api.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/tracker/jira-api.test.ts tests/unit/lib/tracker/jira-delegation.test.ts tests/unit/lib/tracker/jira-lifecycle.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "jira-api.test.ts, jira-delegation.test.ts, jira-lifecycle.test.ts reports every case green",
+            "exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "parallelSafeReason": "Files shared with other items are covered by blocks edges; everything else it touches is its own."
+        },
+        "narrative": {
+          "Action": "PRD WI-5 steps 1, 3, 4, D-2. Change JiraCredentials to the token/oauth union and let JiraRestApiOptions take it. In the OAuth branch skip deployment detection (always cloud), call the registered transport with the relative v3 path, and keep the existing 429 loop and 404 mapping over JiraOAuthReply. Map 401 and reconnect_required to a TrackerAuthError that says reconnect Jira; map 403 to one that names missing site or project permission. A timeout on POST or PUT says the outcome is unknown. JiraTracker passes credentials through and keeps site for browse links. Token and Data Center requests stay byte for byte as they are."
+        },
+        "items": [
+          {
+            "id": "jira-rest-oauth-branch.ac1",
+            "title": "An OAuth issue read sends a transport request with a relative /rest/api/3 path and returns an issue URL on the customer's site.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-rest-oauth-branch.ac2",
+            "title": "When the transport returns 429, the call is retried after Retry-After at most three times under fake timers, while a timed-out comment is sent once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-rest-oauth-branch.ac3",
+            "title": "A 403 reply fails with a permission message and a 401 reply fails with a reconnect message.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-rest-oauth-branch.ac4",
+            "title": "Token Cloud and Data Center requests keep their existing URL and Authorization header, and existing jira-api cases stay green when run.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "jira-credential-selector",
+        "title": "Choose Jira credentials in one selector for the factory and doctor",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T17:18:59Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6924",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/tracker/jira-config.ts",
+            "src/lib/tracker/factory.ts",
+            "tests/unit/lib/tracker/jira-config.test.ts",
+            "tests/unit/lib/tracker/factory-jira-credentials.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/tracker/jira-config.test.ts tests/unit/lib/tracker/factory-jira-credentials.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "jira-config.test.ts, factory-jira-credentials.test.ts reports every case green",
+            "exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5 steps 1-2. Add a pure selectJiraCredentials({ site, deployment, keys, bindings }) to jira-config.ts and use it from resolveJiraCredentials and createJiraTracker. Site order stays config.site, project jira.site, Settings, JIRA_BASE_URL, then the default binding. An explicit datacenter deployment always uses the token. A selected binding gives OAuth; a disconnected one fails closed until D-13 removes its entry; a site with no entry keeps the token path. Connecting one site never changes another: an unconnected site keeps today's token, and a failed or disconnected binding never borrows another site's grant or token. Compare sites with canonicalJiraSite. Update jiraCredentialFix to name Connect Jira for Cloud and the token for Data Center. The factory stays synchronous."
+        },
+        "items": [
+          {
+            "id": "jira-credential-selector.ac1",
+            "title": "For the same project, createJiraTracker and resolveJiraCredentials resolves to the same site and credential kind.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-credential-selector.ac2",
+            "title": "A disconnected site throws TrackerAuthError even when JIRA_API_TOKEN is set.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-credential-selector.ac3",
+            "title": "With no binding for a site, its Cloud or Data Center configuration resolves exactly as before, even when another site is connected.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-credential-selector.ac4",
+            "title": "A project with deployment datacenter returns token credentials even when a binding names its site.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-credential-selector.ac5",
+            "title": "A site URL with a trailing slash or upper-case host resolves to the same binding.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "primary-oauth-transport",
+        "title": "Run OAuth Jira calls from the primary dashboard with the cached token",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T17:18:59Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6924",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/jira-oauth.ts",
+            "src/dashboard/server/services/anywhere-boot.ts",
+            "src/dashboard/server/services/__tests__/jira-oauth.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/jira-oauth.test.ts src/dashboard/server/services/__tests__/integration-tokens.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "jira-oauth.test.ts, integration-tokens.test.ts reports every case green",
+            "exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "Files shared with other items are covered by blocks edges; everything else it touches is its own."
+        },
+        "narrative": {
+          "Action": "PRD WI-5 steps 3-4, D-2, D-8. Create jira-oauth.ts: re-resolve the binding by workspaceId, check account, target and active status (revalidating a changed deviceId per D-8), then call api.atlassian.com/ex/jira/{cloudId} inside IntegrationTokens.withToken with redirect 'manual' and a 30 s timeout. Check the binding again after the token arrives. Throw ProviderUnauthorizedError on 401 only. Return JiraOAuthReply. Record the last outcome and time per site for tracker status. Do not change integration-tokens.ts (D-15). Prime bindings and register the transport after setIntegrationTokens; unregister and clear in stopAnywhere."
+        },
+        "items": [
+          {
+            "id": "primary-oauth-transport.ac1",
+            "title": "A 401 sends one forced refresh and one retry; a second 401 rejects with reconnect_required; a 403 sends no refresh.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "primary-oauth-transport.ac2",
+            "title": "A binding changed or disconnected while the token was pending rejects with binding_changed and sends nothing to Atlassian.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "primary-oauth-transport.ac3",
+            "title": "The transport rejects a redirect answer and never sends the bearer token to another host.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "primary-oauth-transport.ac4",
+            "title": "After a new sign-in to the same account the binding's deviceId updates; another account's sign-in rejects with reconnect_required.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "jira-mirror-identity-change",
+        "title": "Post a new delegation status comment when the old one is no longer editable",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T17:18:59Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6924",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/jira-mirror-service.ts",
+            "src/dashboard/server/services/__tests__/jira-mirror-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/jira-mirror-service.test.ts"
+          ],
+          "expected_outputs": [
+            "jira-mirror-service.test.ts reports every case green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD D-14. In reconcile's catch block of jira-mirror-service.ts, when op is 'edit' and the error is a TrackerAuthError, call jira.currentUser(). If it succeeds, save statusCommentId null, statusHash null and statusDirty true, exactly as the IssueNotFoundError branch does. If it fails, return and retry next tick as today. Change nothing else in the mirror."
+        },
+        "items": [
+          {
+            "id": "jira-mirror-identity-change.ac1",
+            "title": "Given a refused edit and a working currentUser, the next tick creates one new status comment and stores its id.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-mirror-identity-change.ac2",
+            "title": "Given a refused edit and a failing currentUser, the run preserves its statusCommentId and creates no comment.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-mirror-identity-change.ac3",
+            "title": "A refused new comment produces no second comment on later ticks until one is accepted.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "install-route-providers",
+        "title": "Start a Jira sign-in from the dashboard and report whether it is available",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T17:18:59Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6924",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/anywhere-integrations.ts",
+            "src/dashboard/server/services/jira-sign-in-availability.ts",
+            "src/dashboard/server/routes/__tests__/anywhere-integrations.test.ts",
+            "src/dashboard/server/services/__tests__/jira-sign-in-availability.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/anywhere-integrations.test.ts src/dashboard/server/services/__tests__/jira-sign-in-availability.test.ts"
+          ],
+          "expected_outputs": [
+            "anywhere-integrations.test.ts, jira-sign-in-availability.test.ts reports every case green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-5",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4 step 1, D-1. Replace isLinearInstallBody with a strict reader that accepts exactly one provider field, 'linear' or 'jira' (keep 'slack' if it landed). Refuse Jira in the members and allowlist handlers with 400 before any provider call, and refuse a Jira uninstall for another machine with 409 not_target_machine. Add jira-sign-in-availability.ts per D-1 and return its last known value as jiraSignIn from GET /api/anywhere/integrations, refreshing in the background. Make the reconnect message name the right provider."
+        },
+        "items": [
+          {
+            "id": "install-route-providers.ac1",
+            "title": "POST install with provider jira sends one integration-install-start frame for jira and returns its URL with no-store.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-route-providers.ac2",
+            "title": "An extra field or an unknown provider returns 400 and sends no frame.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-route-providers.ac3",
+            "title": "Members and allowlist requests for jira return 400, and an uninstall for another machine's grant returns 409, with no frame sent.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-route-providers.ac4",
+            "title": "When the health request hangs, GET /api/anywhere/integrations still returns at once with jiraSignIn unknown; a later read returns available or unavailable.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-route-providers.ac5",
+            "title": "A signed-out machine sends no health request and returns jiraSignIn unknown.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "jira-activate-route",
+        "title": "Activate and disconnect a verified Jira grant on this machine",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T17:18:59Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-6924",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/anywhere-integrations.ts",
+            "src/dashboard/server/routes/__tests__/anywhere-integrations.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/anywhere-integrations.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts src/dashboard/server/__tests__/route-scopes.test.ts"
+          ],
+          "expected_outputs": [
+            "anywhere-integrations.test.ts, no-loss-matrix.test.ts, route-scopes.test.ts reports every case green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ],
+          "parallelSafeReason": "Files shared with other items are covered by blocks edges; everything else it touches is its own."
+        },
+        "narrative": {
+          "Action": "PRD WI-4 steps 2-5. Add POST /api/anywhere/integrations/jira/activate taking exactly { workspaceId, expectedPreviousId }. Use refuse(request, true), a fresh installs read, and the view's own site and cloudId. Answer 409 on a stale previous id, an inactive grant or another machine's grant. Return the active workspaceId per site with the integrations list. On a Jira uninstall, write the disconnected marker after the directory confirms, or after a fresh list shows it gone following a timeout; skip the marker when the grant was never selected. Invalidate the Jira tracker cache and the installs cache. Add the WRITE row to the no-loss matrix; leave the route at the default admin scope."
+        },
+        "items": [
+          {
+            "id": "jira-activate-route.ac1",
+            "title": "Activation persists the binding and returns only after the file is written; no response or file contains a token.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-activate-route.ac2",
+            "title": "Given two activations with the same expectedPreviousId, one returns 200 and the other returns 409.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-activate-route.ac3",
+            "title": "A grant targeting another machine returns 409, and a channel or non-admin caller is refused with 403.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-activate-route.ac4",
+            "title": "After a disconnect, credential selection for that site throws even with JIRA_API_TOKEN configured.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-activate-route.ac5",
+            "title": "Removing an unselected grant preserves the site's current binding.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "jira-use-token-route",
+        "title": "Let a site go back to its API token on request",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T17:18:59Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6924",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/anywhere-integrations.ts",
+            "src/dashboard/server/routes/__tests__/anywhere-integrations.test.ts",
+            "src/lib/tracker/jira-bindings.ts",
+            "tests/unit/lib/tracker/jira-bindings.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/anywhere-integrations.test.ts tests/unit/lib/tracker/jira-bindings.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts"
+          ],
+          "expected_outputs": [
+            "the three named files report every case green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD D-13. Add clearBinding(site, expectedPreviousId) to jira-bindings.ts, which removes a site's selected entry or disconnected marker and clears the default when it named that site. Add POST /api/anywhere/integrations/jira/use-token taking exactly { site, expectedPreviousId } behind refuse(request, true), then invalidate the Jira tracker cache. Leave the grant on Connect alone. Add the WRITE row to the no-loss matrix."
+        },
+        "items": [
+          {
+            "id": "jira-use-token-route.ac1",
+            "title": "After use-token on a disconnected site, credential selection returns that site's configured token again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-use-token-route.ac2",
+            "title": "A stale expectedPreviousId returns 409 and preserves the binding.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-use-token-route.ac3",
+            "title": "Clearing the default site removes the default and preserves every other site's binding.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-use-token-route.ac4",
+            "title": "A channel caller is refused with 403, and the response contains no token.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-request-route",
+        "title": "Let other local processes use the primary dashboard for Jira calls",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T17:18:59Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-6924",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/routes/anywhere-integrations.ts",
+            "src/dashboard/server/routes/__tests__/anywhere-jira-request.test.ts",
+            "src/lib/tracker/jira-dashboard-transport.ts",
+            "src/lib/tracker/jira-request.ts",
+            "tests/unit/lib/tracker/jira-dashboard-transport.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/anywhere-jira-request.test.ts tests/unit/lib/tracker/jira-dashboard-transport.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "anywhere-jira-request.test.ts, jira-dashboard-transport.test.ts, no-loss-matrix.test.ts reports every case green",
+            "exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "doctor-jira-oauth"
+          ],
+          "parallelSafeReason": "Files shared with other items are covered by blocks edges; everything else it touches is its own."
+        },
+        "narrative": {
+          "Action": "PRD WI-5 steps 5-6, D-2, D-10. Add POST /api/anywhere/integrations/jira/request: require hasDashboardInternalToken, refuse channel, browser-session and agent-token callers, refuse on a non-primary process with 503, parse with parseJiraOAuthRequest, then call the direct transport itself, never currentJiraOAuthTransport. Return JiraOAuthReply or { error, code } with no-store. Add jira-dashboard-transport.ts as the default transport over a lazily imported dashboardFetch with a 40 s timeout, and wire it as the default slot. An unreachable dashboard gives dashboard_unavailable with the text 'run pan up'. Add the no-loss row."
+        },
+        "items": [
+          {
+            "id": "cli-request-route.ac1",
+            "title": "A request with a browser session, agent token or linked channel returns 403 and sends nothing to Atlassian.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-request-route.ac2",
+            "title": "A path outside the allowlist returns 400 bad_request and sends nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-request-route.ac3",
+            "title": "With no registered transport, a JiraTracker call sends one dashboard request and returns the issue.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-request-route.ac4",
+            "title": "With the dashboard down, the call fails with dashboard_unavailable and tells the user to run pan up.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-request-route.ac5",
+            "title": "The primary with no token service returns 503 offline and never calls its own route.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "doctor-jira-oauth",
+        "title": "Report the connected Jira identity and its failures in pan doctor",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T17:18:59Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6924",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/doctor-jira.ts",
+            "tests/cli/commands/doctor-jira.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/cli/commands/doctor-jira.test.ts"
+          ],
+          "expected_outputs": [
+            "doctor-jira.test.ts reports every case green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5 step 7. Keep checkSite and feed it the selector's credentials. For OAuth sites print the verified identity, and map reconnect_required, missing permission, dashboard_unavailable and offline to distinct messages with their own fix. A disconnected site prints as disconnected rather than as a missing token. Token and Data Center rows keep their current text."
+        },
+        "items": [
+          {
+            "id": "doctor-jira-oauth.ac1",
+            "title": "For a connected site the row prints Authenticated as the Jira display name.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doctor-jira-oauth.ac2",
+            "title": "A revoked grant prints an error whose fix says to reconnect Jira in Settings → Tracker Keys.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doctor-jira-oauth.ac3",
+            "title": "With the dashboard down, the row is a warning whose fix prints pan up.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doctor-jira-oauth.ac4",
+            "title": "Two projects on different sites produces two rows, each naming its own site.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tracker-status-sites",
+        "title": "Return Jira connection status for each site",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T17:18:59Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6924",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/misc/trackers.ts",
+            "tests/unit/dashboard/routes/tracker-status-jira.test.ts",
+            "src/dashboard/server/services/integration-installs.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/tracker-status-jira.test.ts"
+          ],
+          "expected_outputs": [
+            "tracker-status-jira.test.ts reports every case green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6 step 4, server half. Add jiraSites rows { site, state, message } to the jira entry of GET /api/tracker-status. State is connected, needs_reconnect, no_permission, unavailable, disconnected, token or missing. Take it from project sites, the bindings snapshot, the cached installs view (add a synchronous peek() to IntegrationInstalls that never sends a frame) and the last outcome recorded by jira-oauth.ts; make no Jira or directory request. hasKey stays true when every configured site has a usable binding or token."
+        },
+        "items": [
+          {
+            "id": "tracker-status-sites.ac1",
+            "title": "Given one disconnected and one connected site, the response contains both rows with their own states.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tracker-status-sites.ac2",
+            "title": "When a newer call succeeds, that site returns connected in place of its earlier unavailable state.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tracker-status-sites.ac3",
+            "title": "A project using only OAuth returns hasKey true with no Jira token configured.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tracker-status-sites.ac4",
+            "title": "The response contains no token, account email or workspaceId, and the request sends no network call.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "connect-jira-settings",
+        "title": "Add Connect Jira to Settings → Tracker Keys",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T17:18:59Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6924",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/sections/JiraConnection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/JiraConnection.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/TrackerKeysSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/TrackerKeysSection.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/integrationsApi.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Settings/sections/JiraConnection.test.tsx src/components/Settings/sections/TrackerKeysSection.test.tsx"
+          ],
+          "expected_outputs": [
+            "JiraConnection.test.tsx, TrackerKeysSection.test.tsx reports every case green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-5",
+            "NFR-1",
+            "NFR-3"
+          ],
+          "parallelSafeReason": "Files shared with other items are covered by blocks edges; everything else it touches is its own."
+        },
+        "narrative": {
+          "Action": "PRD WI-6 steps 1-3, D-1. Create JiraConnection.tsx above the key rows. Signed out (jiraSignIn is then unknown, rows stay visible): say why an overdeck.ai account is needed and reuse SignInArea. Signed in: Connect Jira opens a tab inside the click with the blocked-popup link fallback from IntegrationsPanel. Snapshot this machine's grant ids and installedAt first; on window focus or Check connection reload with fresh=1 and activate only when exactly one grant is new or renewed. Confirm before replacing an existing credential or identity; a cancelled replacement removes only a new unselected grant. Show each site's identity and status with Reconnect, Disconnect and Connect another site, and Use an API token instead (D-13) on a disconnected or failed site. When jiraSignIn is available, put the three Jira rows in the disclosure from D-1; otherwise leave them as they are. Follow the pan-style-guide skill. List the new test in frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "connect-jira-settings.ac1",
+            "title": "With sign-in available and no credential, returning with one new grant activates it and shows the site and Jira name.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-jira-settings.ac2",
+            "title": "With an existing Cloud token, the panel shows a confirmation naming the site and identity, and Cancel preserves the current credential.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-jira-settings.ac3",
+            "title": "When several grants changed, the panel renders a choice and activates nothing until one is picked.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-jira-settings.ac4",
+            "title": "When jiraSignIn is unavailable or unknown, the three Jira rows renders as they do today, and a failed site shows Use an API token instead.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-jira-settings.ac5",
+            "title": "A signed-out user sees the reason and sign-in action, and unsaved tracker key edits survives the sign-in tab.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "integrations-panel-jira-row",
+        "title": "Show Jira grants in the Integrations panel without Linear controls",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T17:18:59Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6924",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/anywhere/IntegrationsPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/IntegrationsPanel.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Settings/anywhere/__tests__/IntegrationsPanel.test.tsx"
+          ],
+          "expected_outputs": [
+            "IntegrationsPanel.test.tsx reports every case green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6 step 2. In InstallRow, for provider jira show the site, person, machine and status, and one Manage in Tracker Keys button that calls openSettingsSection('tracker-keys'). Render no allowlist editor, Reconnect or Uninstall there, because disconnecting must also update the binding. Linear rows stay unchanged."
+        },
+        "items": [
+          {
+            "id": "integrations-panel-jira-row.ac1",
+            "title": "A Jira row shows its site, person and machine and renders no allowlist editor.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "integrations-panel-jira-row.ac2",
+            "title": "Manage in Tracker Keys opens the tracker-keys settings section.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "integrations-panel-jira-row.ac3",
+            "title": "A Linear row still renders its allowlist, Reconnect and Uninstall controls.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "jira-health-banner",
+        "title": "Name each failing Jira site in the tracker banner",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T17:18:59Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6924",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/api.ts",
+            "src/dashboard/frontend/src/App/AppHealthHosts.tsx",
+            "src/dashboard/frontend/src/App.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/App.test.tsx"
+          ],
+          "expected_outputs": [
+            "App.test.tsx reports every case green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6 step 4, client half. Type jiraSites in api.ts. In MissingTrackerKeysBanner render each affected Jira site once: Reconnect Jira for needs_reconnect or disconnected, a permission sentence for no_permission, a retry sentence for unavailable. The action calls requestSettingsSection('tracker-keys') before onOpenSettings. Jira with site rows no longer shows the JIRA_API_TOKEN missing-key text. The other trackers' text and the search banner stay unchanged."
+        },
+        "items": [
+          {
+            "id": "jira-health-banner.ac1",
+            "title": "Given one failing and one healthy site, the banner shows only the failing site.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-health-banner.ac2",
+            "title": "Reconnect Jira opens Settings at the tracker-keys section.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-health-banner.ac3",
+            "title": "When the next poll reports the site connected, the banner closes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-health-banner.ac4",
+            "title": "A missing Linear key still shows Missing API key and LINEAR_API_KEY.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "project-form-site-choice",
+        "title": "Offer connected Jira sites when adding a project",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T17:18:59Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6924",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/project/new/ProjectCreateForm.tsx",
+            "src/dashboard/frontend/src/components/project/new/ProjectCreateForm.jira.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/project/new/ProjectCreateForm.jira.test.tsx"
+          ],
+          "expected_outputs": [
+            "ProjectCreateForm.jira.test.tsx reports every case green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6 step 3, last sentence. When the tracker is Jira, offer this machine's connected sites as datalist suggestions on the existing Jira site URL input, and a Connect Jira link that opens the tracker-keys section. Read the list with loadIntegrations. The input still accepts any URL, so Data Center works, and a failed list read changes nothing."
+        },
+        "items": [
+          {
+            "id": "project-form-site-choice.ac1",
+            "title": "With two connected sites, the Jira site field shows both as suggestions and accepts either.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-form-site-choice.ac2",
+            "title": "The form sends a typed Data Center URL as jiraSite.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-form-site-choice.ac3",
+            "title": "When the integrations read fails, the field renders as it does today.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "jira-ui-browser-check",
+        "title": "Capture the Jira sign-in states at phone and desktop widths",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T17:18:59Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6924",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6924-jira-connection.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6924-jira-connection.spec.ts"
+          ],
+          "expected_outputs": [
+            "every state in the spec reports ok and test-results/pan-6924/ holds its screenshots"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6 tests. On the pattern of pan-6528-integrations-panel.spec.ts, start an isolated dashboard with its own OVERDECK_HOME and browser context and intercept the integrations and tracker-status routes. Screenshot signed out, available, connected, two sites with one failing, denied (no new grant) and unavailable, in light and dark. Run npm run build first. Read every PNG and fix layout faults in the components they show."
+        },
+        "items": [
+          {
+            "id": "jira-ui-browser-check.ac1",
+            "title": "The spec renders each of the six states at 390 px and 1440 px and saves a screenshot for each.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-ui-browser-check.ac2",
+            "title": "At 390 px no state produces horizontal page scrolling.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jira-ui-browser-check.ac3",
+            "title": "The spec uses its own dashboard and browser context and sends no request to overdeck.ai or Atlassian.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-jira-setup",
+        "title": "Document Connect Jira for users",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T17:18:59Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-6924",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/issue-trackers.mdx",
+            "configuration/remote-access.mdx",
+            "docs/USAGE.md",
+            "reference/settings.mdx",
+            "features/skill-packs.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7 step 1, D-1, D-9, D-10. In Setup (Jira Cloud) describe both cases per D-17: Connect Jira when Settings shows it, the token steps when it does not. Cover migration, going back to a token, two sites, permissions, reconnect, disconnect against revoking in Atlassian, and that pan commands need the primary dashboard running. Correct 'One Jira credential serves every Jira site' at line 625. Keep the Data Center section. Add a Jira sign-ins bullet to remote-access.mdx beside the Slack one. Update the Jira rows in USAGE.md and settings.mdx, and state D-9 in skill-packs.mdx. Add no changelog entry (D-17)."
+        },
+        "items": [
+          {
+            "id": "docs-jira-setup.ac1",
+            "title": "issue-trackers.mdx contains the Connect Jira steps, the token steps for when the button is absent, and reconnect, disconnect and back-to-token procedures.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-jira-setup.ac2",
+            "title": "remote-access.mdx contains what overdeck.ai stores for a Jira sign-in, for which machine, and when it is deleted.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-jira-setup.ac3",
+            "title": "skill-packs.mdx states that Connect Jira does not sign agents in to the Atlassian pack and shows the /mcp route.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-jira-setup.ac4",
+            "title": "npm run lint:docs exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-connect-rollout",
+        "title": "Document the hosted Jira provider and its rollout checklist",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T17:18:59Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-6924",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/CONNECT-SERVICE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7 steps 1, 3, 4, D-3, D-5, D-12. Replace the Jira (PAN-6508) paragraph with a Jira section that separates sign-in from the unchanged trigger path: endpoints, storage, refresh rules, bindings file, activation and request routes, secrets by name, JIRA_INSTALLS_PAUSED and rollback. Add jira to the health, Configuration and Deploy sections; keep Deploy operator-only. Write the rollout checklist from WI-7 steps 3-4 starting with the D-3 two-site and two-machine checks on a private development app, and ending with the changelog entry. Open a GitHub issue that tracks the rollout, citing this PRD, and link it from the checklist. Do not deploy, register an app or set a secret."
+        },
+        "items": [
+          {
+            "id": "docs-connect-rollout.ac1",
+            "title": "The Jira section contains both routes, the install key parts, the 4 s refresh rule and the rollback by JIRA_INSTALLS_PAUSED.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-connect-rollout.ac2",
+            "title": "The rollout checklist contains the exact callback URL, the four scopes, the two-site and two-machine refresh checks, and the evidence to record.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-connect-rollout.ac3",
+            "title": "The checklist contains a link to an open GitHub issue that tracks registration, deployment and the external-account test.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-connect-rollout.ac4",
+            "title": "npm run lint:docs exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "connect-jira-config",
+        "to": "jira-install-host",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-atlassian-client",
+        "to": "jira-token-refresh",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-install-host",
+        "to": "jira-token-refresh",
+        "type": "blocks"
+      },
+      {
+        "from": "connect-jira-config",
+        "to": "jira-oauth-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-atlassian-client",
+        "to": "jira-oauth-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-install-host",
+        "to": "jira-oauth-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-token-refresh",
+        "to": "jira-worker-integration-test",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-oauth-routes",
+        "to": "jira-worker-integration-test",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-request-contract",
+        "to": "jira-rest-oauth-branch",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-bindings-store",
+        "to": "jira-credential-selector",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-rest-oauth-branch",
+        "to": "jira-credential-selector",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-request-contract",
+        "to": "primary-oauth-transport",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-bindings-store",
+        "to": "primary-oauth-transport",
+        "type": "blocks"
+      },
+      {
+        "from": "connect-jira-config",
+        "to": "primary-oauth-transport",
+        "type": "blocks"
+      },
+      {
+        "from": "connect-jira-config",
+        "to": "install-route-providers",
+        "type": "blocks"
+      },
+      {
+        "from": "install-route-providers",
+        "to": "jira-activate-route",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-bindings-store",
+        "to": "jira-activate-route",
+        "type": "blocks"
+      },
+      {
+        "from": "primary-oauth-transport",
+        "to": "cli-request-route",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-request-contract",
+        "to": "cli-request-route",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-rest-oauth-branch",
+        "to": "cli-request-route",
+        "type": "blocks"
+      },
+      {
+        "from": "cli-request-route",
+        "to": "doctor-jira-oauth",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-credential-selector",
+        "to": "doctor-jira-oauth",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-credential-selector",
+        "to": "jira-activate-route",
+        "type": "blocks"
+      },
+      {
+        "from": "primary-oauth-transport",
+        "to": "tracker-status-sites",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-credential-selector",
+        "to": "tracker-status-sites",
+        "type": "blocks"
+      },
+      {
+        "from": "connect-jira-config",
+        "to": "integrations-panel-jira-row",
+        "type": "blocks"
+      },
+      {
+        "from": "tracker-status-sites",
+        "to": "jira-health-banner",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-activate-route",
+        "to": "project-form-site-choice",
+        "type": "blocks"
+      },
+      {
+        "from": "connect-jira-settings",
+        "to": "jira-ui-browser-check",
+        "type": "blocks"
+      },
+      {
+        "from": "integrations-panel-jira-row",
+        "to": "jira-ui-browser-check",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-health-banner",
+        "to": "jira-ui-browser-check",
+        "type": "blocks"
+      },
+      {
+        "from": "project-form-site-choice",
+        "to": "jira-ui-browser-check",
+        "type": "blocks"
+      },
+      {
+        "from": "connect-jira-settings",
+        "to": "docs-jira-setup",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-worker-integration-test",
+        "to": "docs-connect-rollout",
+        "type": "blocks"
+      },
+      {
+        "from": "cli-request-route",
+        "to": "docs-connect-rollout",
+        "type": "blocks"
+      },
+      {
+        "from": "install-route-providers",
+        "to": "cli-request-route",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-activate-route",
+        "to": "jira-use-token-route",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-use-token-route",
+        "to": "cli-request-route",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-use-token-route",
+        "to": "connect-jira-settings",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-bindings-store",
+        "to": "jira-use-token-route",
+        "type": "blocks"
+      },
+      {
+        "from": "install-route-providers",
+        "to": "jira-use-token-route",
+        "type": "blocks"
+      },
+      {
+        "from": "jira-activate-route",
+        "to": "cli-request-route",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
