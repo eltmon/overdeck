@@ -167,8 +167,8 @@ per request — a stdio server serves one caller for its whole life.
     `moveWorkspace`: `read-tree -m -u` for the files, then `update-ref` with the expected old commit, so a commit the
     agent makes meanwhile is kept and uncommitted work is never overwritten. It opens no submodule. Callers:
     `pan done`, `pan sync-main`, the server rebase, the merge train, verification's merge and clean-merge probe,
-    the polyrepo door's `merge-tree`, slot merges, merged-slot cleanup, the conflict probe. **New host code that
-    merges an agent's branch must use it.**
+    the polyrepo door's `merge-tree`, slot merges, merged-slot cleanup, the conflict probe, UAT promotion (merge and
+    push, PAN-6876). **New host code that merges an agent's branch must use it.**
   - A submodule that both sides moved is always a conflict there, also where git could have fast-forwarded it in an
     initialized submodule.
   - Refs still follow the record's `commondir` in git 2.43.0, and Codex can write that file. This runs no command
