@@ -16,6 +16,8 @@
  */
 import { execFile } from 'node:child_process';
 
+import { cleanUpdateOutput } from './harness-update-output.js';
+
 /** An update result keeps this much of the command output. */
 export const UPDATE_OUTPUT_TAIL_CHARS = 2_000;
 const MAX_BUFFER_BYTES = 16 * 1024 * 1024;
@@ -31,7 +33,8 @@ export interface RunUpdateCommandOptions {
   pathDir?: string;
 }
 
-function tail(text: string): string {
+function tail(raw: string): string {
+  const text = cleanUpdateOutput(raw);
   return text.length > UPDATE_OUTPUT_TAIL_CHARS ? text.slice(-UPDATE_OUTPUT_TAIL_CHARS) : text;
 }
 
@@ -57,7 +60,8 @@ export function runHarnessUpdateCommand(argv: string[], opts: RunUpdateCommandOp
           // Node also sets `killed` when it kills the child for a maxBuffer overflow; that is not a timeout.
           const overflow = (error as { code?: unknown }).code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER';
           const timedOut = !overflow && (error as { killed?: boolean }).killed === true;
-          const message = timedOut ? `timed out after ${Math.round(opts.timeoutMs / 1000)} seconds` : error.message;
+          // A failed command's message repeats its whole stderr after the first line; `output` already has it.
+          const message = timedOut ? `timed out after ${Math.round(opts.timeoutMs / 1000)} seconds` : error.message.split('\n', 1)[0]!;
           const code = typeof (error as { code?: unknown }).code === 'number' ? (error as { code: number }).code : -1;
           resolve({ code: timedOut ? -1 : code, output: tail(`${output}\n${message}`) });
         },
