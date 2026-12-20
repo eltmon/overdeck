@@ -21,6 +21,7 @@ import { promisify } from 'node:util';
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
+import { hostGitEnv } from '../../../../lib/git/folder-git.js';
 import { ProcessSpawnError, VcsError } from '../../../../lib/errors.js';
 import { parseIssueId, extractPrefix } from '../../../../lib/issue-id.js';
 import {
@@ -52,7 +53,7 @@ const execFileAsync = promisify(execFile);
  * such file, which the caller counts as a new file.
  */
 export async function readCommittedFile(gitRoot: string, branchName: string, relativePath: string): Promise<string> {
-  const options = { cwd: gitRoot, encoding: 'utf-8' as const, maxBuffer: 10 * 1024 * 1024 };
+  const options = { cwd: gitRoot, env: await hostGitEnv(gitRoot), encoding: 'utf-8' as const, maxBuffer: 10 * 1024 * 1024 };
   let compareRef = 'master';
   for (const candidate of [branchName, 'main']) {
     try {

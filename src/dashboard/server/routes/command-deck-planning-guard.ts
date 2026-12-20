@@ -11,6 +11,7 @@ import { execFile } from 'node:child_process';
 import { join, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 
+import { hostGitEnv } from '../../../lib/git/folder-git.js';
 import { parseIssueId } from '../../../lib/issue-id.js';
 import { jsonResponse } from '../http-helpers.js';
 
@@ -25,7 +26,7 @@ const execFileAsync = promisify(execFile);
 export async function collectWorkspaceGitContext(workspacePath: string): Promise<{ gitDiff: string; gitDiffFull: string; gitLog: string; filesChanged: string }> {
   const git = async (args: string[], options: { timeout?: number; maxBuffer?: number } = {}): Promise<string | null> => {
     try {
-      const { stdout } = await execFileAsync('git', args, { cwd: workspacePath, encoding: 'utf-8', timeout: options.timeout ?? 10000, maxBuffer: options.maxBuffer ?? 1024 * 1024 });
+      const { stdout } = await execFileAsync('git', args, { cwd: workspacePath, env: await hostGitEnv(workspacePath), encoding: 'utf-8', timeout: options.timeout ?? 10000, maxBuffer: options.maxBuffer ?? 1024 * 1024 });
       return stdout;
     } catch { return null; }
   };

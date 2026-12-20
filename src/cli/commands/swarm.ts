@@ -5,6 +5,8 @@ import { promisify } from 'node:util';
 import { Effect } from 'effect';
 import { Command } from 'commander';
 import chalk from 'chalk';
+import { worktreeAdminDir } from '../../lib/git/worktree-admin.js';
+import { hostGitEnv } from '../../lib/git/folder-git.js';
 import { cliHeadroomWarnings } from '../../lib/plan-usage/headroom.js';
 import { resolveProjectFromIssueSync } from '../../lib/projects.js';
 import { getIssueWorkspacePath } from '../../lib/overdeck/issue-projects.js';
@@ -501,7 +503,7 @@ export interface SwarmResetCommandDeps extends SwarmStopCommandDeps {
 const defaultResetDeps: SwarmResetCommandDeps = {
   ...defaultStopDeps,
   resolveProjectFromIssueSync,
-  runGitCommand: (command, cwd) => execAsync(command, { cwd }),
+  runGitCommand: async (command, cwd) => execAsync(command, { cwd, env: await hostGitEnv(cwd) }),
   deleteLocalBranch: (repo, branch) => deleteLocalBranch(repo, branch, { force: true }),
   clearAllSlotAssignments,
   clearSupersededSwarmAttempts,
@@ -542,6 +544,14 @@ export async function swarmResetCommand(
       `Aborting reset for ${issue}: stopping slot agents failed (see above). Nothing was deleted. `
       + 'Stop the failing agents manually, then re-run the reset.',
     ));
+    return { ok: false };
+  }
+
+  // Before any read: a refusal further down would look like a workspace without slot branches.
+  try {
+    await hostGitEnv(workspacePath);
+  } catch (error) {
+    deps.console.error(chalk.red(`Aborting reset for ${issue}: ${(error as Error).message}. Nothing was deleted.`));
     return { ok: false };
   }
 
@@ -635,7 +645,7 @@ export async function swarmResetCommand(
   // Worktrees first (a branch checked out in a worktree cannot be deleted),
   // then local slot branches.
   for (const worktreePath of worktrees) {
-    await deps.runGitCommand(`git worktree remove --force ${JSON.stringify(worktreePath)}`, workspacePath);
+    await deps.runGitCommand(`git worktree remove --force ${JSON.stringify(worktreePath)}`, await worktreeAdminDir(workspacePath));
   }
   for (const { slotWorkspace, branch, nested } of stalePolyrepoSlots) {
     for (const worktree of nested) {
@@ -796,7 +806,7 @@ async function listSlotWorktreePaths(
   runGitCommand: SwarmResetCommandDeps['runGitCommand'],
 ): Promise<string[]> {
   try {
-    const result = await runGitCommand('git worktree list --porcelain', workspacePath) as { stdout?: unknown };
+    const result = await runGitCommand('git worktree list --porcelain', await worktreeAdminDir(workspacePath)) as { stdout?: unknown };
     const prefix = `worktree ${workspacePath}-slot-`;
     return String(result?.stdout ?? '')
       .split('\n')

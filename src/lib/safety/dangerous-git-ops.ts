@@ -24,6 +24,7 @@
 
 import { exec } from 'child_process';
 import { promisify } from 'util';
+import { hostGitEnv } from '../git/folder-git.js';
 import { GIT_CLEAN_EXCLUDES, gitCleanExcludeFlags } from './protected-paths.js';
 
 const execAsync = promisify(exec);
@@ -104,6 +105,7 @@ export async function runGitClean(opts: {
   console.warn(`[dangerous-git-ops] running: ${cmd}`);
   return execAsync(cmd, {
     cwd: opts.workspacePath,
+    env: await hostGitEnv(opts.workspacePath),
     encoding: 'utf-8',
     timeout: opts.timeoutMs ?? 30_000,
   });
@@ -117,6 +119,7 @@ export async function dryRunGitClean(opts: {
   const excludes = gitCleanExcludeFlags(opts.extraExcludes ?? []);
   const { stdout } = await execAsync(`git clean -fdn ${excludes}`, {
     cwd: opts.workspacePath,
+    env: await hostGitEnv(opts.workspacePath),
     encoding: 'utf-8',
     timeout: 15_000,
   });
@@ -138,6 +141,7 @@ export async function runGitResetHard(opts: {
   dangerBanner('git_reset_hard', opts.workspacePath, `${opts.reason} → ${opts.ref}`);
   return execAsync(`git reset --hard ${shellEscape(opts.ref)}`, {
     cwd: opts.workspacePath,
+    env: await hostGitEnv(opts.workspacePath),
     encoding: 'utf-8',
     timeout: opts.timeoutMs ?? 15_000,
   });

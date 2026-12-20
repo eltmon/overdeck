@@ -16,6 +16,7 @@
  */
 import { mkdirSync } from 'fs';
 import { dirname, join } from 'path';
+import { hostGitEnv } from './git/folder-git.js';
 import { getOverdeckHome } from './paths.js';
 
 /**
@@ -37,6 +38,7 @@ export async function resolveWorkspaceRemote(
   const execAsync = promisify(exec);
   const { stdout } = await execAsync('git remote get-url origin', {
     cwd: workspacePath,
+    env: await hostGitEnv(workspacePath),
     encoding: 'utf-8',
   });
   const match = stdout.trim().match(/github\.com[:/]([^/]+)\/(.+?)(?:\.git)?$/);

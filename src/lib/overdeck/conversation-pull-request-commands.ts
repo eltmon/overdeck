@@ -28,6 +28,7 @@ import {
   type PullRequestState,
 } from '@overdeck/contracts';
 
+import { hostGitEnv } from '../git/folder-git.js';
 import { resolveEffectiveProjectKey } from '../conversations/effective-project.js';
 import { getProjectSync, listProjectsSync, loadProjectsConfigSync, type ProjectConfig } from '../projects.js';
 import { findContainingProject } from '../projects/path-containment.js';
@@ -61,6 +62,7 @@ async function defaultReadOriginRemote(dir: string): Promise<string | null> {
   try {
     const { stdout } = await execFileAsync('git', ['remote', 'get-url', 'origin'], {
       cwd: dir,
+      env: await hostGitEnv(dir),
       encoding: 'utf-8',
       timeout: 5_000,
     });

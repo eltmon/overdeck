@@ -20,6 +20,7 @@ import { join } from 'path';
 import { exec } from 'child_process';
 import { promisify } from 'util';
 import { Effect } from 'effect';
+import { hostGitEnv } from './git/folder-git.js';
 import { GitHubApiError, ConfigError, FsError } from './errors.js';
 import { ensureBotCredentialFile, resolveWorkspaceRemote } from './github-credentials.js';
 import { withConcurrencyLimit } from './concurrency.js';
@@ -838,6 +839,7 @@ export async function postOverdeckTestsStatus(
     const resolvedSha = sha ?? await (async () => {
       const { stdout } = await execAsync('git rev-parse HEAD', {
         cwd: workspacePath,
+        env: await hostGitEnv(workspacePath),
         encoding: 'utf-8',
         timeout: 5000,
       });

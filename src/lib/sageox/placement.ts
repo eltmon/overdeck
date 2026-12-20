@@ -32,6 +32,7 @@ import { randomBytes } from 'node:crypto';
 import { copyFile, lstat, mkdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
+import { hostGitEnv } from '../git/folder-git.js';
 import { setExcludeBlock } from '../git/worktree-exclude.js';
 import { bindingDir, readBinding } from './binding.js';
 
@@ -54,7 +55,7 @@ interface PlacementMarker {
 /** True when git tracks `.sageox/<file>` in `root`. */
 async function isTracked(root: string, file: string): Promise<boolean> {
   try {
-    await execFileAsync('git', ['ls-files', '--error-unmatch', '--', `${SAGEOX_DIR}/${file}`], { cwd: root });
+    await execFileAsync('git', ['ls-files', '--error-unmatch', '--', `${SAGEOX_DIR}/${file}`], { cwd: root, env: await hostGitEnv(root) });
     return true;
   } catch {
     return false;

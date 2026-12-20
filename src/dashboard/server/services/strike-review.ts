@@ -47,6 +47,7 @@ import { resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { Effect } from 'effect';
 
+import { hostGitEnv } from '../../../lib/git/folder-git.js';
 import { resolveReviewTarget, type ReviewTarget } from '../../../lib/cloister/review-target.js';
 import {
   appendPipelineEntry,
@@ -112,7 +113,7 @@ async function defaultFacts(issueId: string, branch: string): Promise<PrFacts> {
 
 async function defaultWorkspaceHead(workspacePath: string): Promise<string | null> {
   try {
-    const { stdout } = await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: workspacePath, encoding: 'utf-8', timeout: 15_000 });
+    const { stdout } = await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: workspacePath, env: await hostGitEnv(workspacePath), encoding: 'utf-8', timeout: 15_000 });
     return stdout.trim() || null;
   } catch {
     return null;

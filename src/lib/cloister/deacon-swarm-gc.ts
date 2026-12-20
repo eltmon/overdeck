@@ -1,7 +1,11 @@
+import { exec } from 'node:child_process';
+import { promisify } from 'node:util';
 import { existsSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { Effect } from 'effect';
+import { hostGitEnv } from '../git/folder-git.js';
+import { worktreeAdminDir } from '../git/worktree-admin.js';
 import type { ReconciledSlotItem } from './swarm-slot-reconcile.js';
 import { getAgentState } from '../agents/agent-state.js';
 import { stopAgent } from '../agents/termination.js';
@@ -56,6 +60,11 @@ export interface MergedSlotGcResult {
    * be gated on this set.
    */
   uncleared: ReconciledSlotItem[];
+}
+
+/** The swarm's git: a shell command in `cwd`, with `hostGitEnv` (PAN-6875) unless the caller resolved an environment. */
+export async function runSwarmGitCommand(command: string, cwd: string, env?: NodeJS.ProcessEnv): Promise<{ stdout: string; stderr: string }> {
+  return promisify(exec)(command, { cwd, env: env ?? await hostGitEnv(cwd) });
 }
 
 export async function gcMergedSlots(
@@ -359,7 +368,7 @@ export async function detachAndRemoveSlotWorkspace(
   }
 
   try {
-    await deps.runGitCommand(`git worktree remove --force ${JSON.stringify(slotWorkspace)}`, workspacePath);
+    await deps.runGitCommand(`git worktree remove --force ${JSON.stringify(slotWorkspace)}`, await worktreeAdminDir(workspacePath));
     return null;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -393,7 +402,7 @@ export async function isRegisteredWorktree(
   worktreeDir: string,
 ): Promise<boolean | null> {
   try {
-    const result = await runGitCommand('git worktree list --porcelain', repoDir) as { stdout?: unknown };
+    const result = await runGitCommand('git worktree list --porcelain', await worktreeAdminDir(repoDir)) as { stdout?: unknown };
     const paths = String(result?.stdout ?? '')
       .split('\n')
       .filter(line => line.startsWith('worktree '))

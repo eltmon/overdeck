@@ -17,6 +17,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { ensureSyncGitQuiescent } from '../cloister/sync-main-git.js';
+import { hostGitEnv } from '../git/folder-git.js';
 import type {
   PullResult,
   RemoteCommit,
@@ -47,10 +48,23 @@ interface GitResult {
  */
 const MAX_GIT_OUTPUT_BYTES = 16 * 1024 * 1024;
 
-async function git(cwd: string, args: string[], timeout = GIT_TIMEOUT_MS): Promise<GitResult> {
+/** PAN-6875: a checkout with the environment its git must run with (`hostGitEnv`), or why git is refused there. */
+interface Checkout {
+  readonly path: string;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly refused?: string;
+}
+
+async function openCheckout(path: string): Promise<Checkout> {
+  return hostGitEnv(path).then((env) => ({ path, env }), (error: Error) => ({ path, refused: error.message }));
+}
+
+async function git({ path: cwd, env, refused }: Checkout, args: string[], timeout = GIT_TIMEOUT_MS): Promise<GitResult> {
+  if (refused !== undefined) return { ok: false, stdout: '', stderr: refused };
   try {
     const { stdout, stderr } = await execFileAsync('git', args, {
       cwd,
+      env,
       encoding: 'utf-8',
       timeout,
       maxBuffer: MAX_GIT_OUTPUT_BYTES,
@@ -76,12 +90,12 @@ interface UpstreamInfo {
   remoteBranch: string;
 }
 
-async function resolveUpstream(cwd: string, branch: string): Promise<UpstreamInfo | null> {
-  const ref = await git(cwd, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']);
+async function resolveUpstream(checkout: Checkout, branch: string): Promise<UpstreamInfo | null> {
+  const ref = await git(checkout, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']);
   if (!ref.ok || !ref.stdout) return null;
 
-  const remote = await git(cwd, ['config', '--get', `branch.${branch}.remote`]);
-  const merge = await git(cwd, ['config', '--get', `branch.${branch}.merge`]);
+  const remote = await git(checkout, ['config', '--get', `branch.${branch}.remote`]);
+  const merge = await git(checkout, ['config', '--get', `branch.${branch}.merge`]);
   if (!remote.ok || !remote.stdout) return null;
 
   const remoteBranch = merge.ok && merge.stdout
@@ -92,8 +106,8 @@ async function resolveUpstream(cwd: string, branch: string): Promise<UpstreamInf
 }
 
 /** Does `origin/HEAD` resolve? Used as the fallback comparison ref. */
-async function originHeadRef(cwd: string): Promise<string | null> {
-  const result = await git(cwd, ['rev-parse', '--verify', '--quiet', 'origin/HEAD']);
+async function originHeadRef(checkout: Checkout): Promise<string | null> {
+  const result = await git(checkout, ['rev-parse', '--verify', '--quiet', 'origin/HEAD']);
   return result.ok && result.stdout ? 'origin/HEAD' : null;
 }
 
@@ -108,8 +122,8 @@ async function originHeadRef(cwd: string): Promise<string | null> {
  * output, and one line is one entry — whereas `-z` emits a rename as two
  * NUL-separated paths and would count it twice.
  */
-async function countDirtyFiles(cwd: string): Promise<number | null> {
-  const status = await git(cwd, ['status', '--porcelain', '--ignore-submodules=dirty']);
+async function countDirtyFiles(checkout: Checkout): Promise<number | null> {
+  const status = await git(checkout, ['status', '--porcelain', '--ignore-submodules=dirty']);
   if (!status.ok) return null;
   if (!status.stdout) return 0;
   return status.stdout.split('\n').filter((line) => line.length > 0).length;
@@ -120,8 +134,8 @@ async function countDirtyFiles(cwd: string): Promise<number | null> {
  * renders as "up to date", which is the same "unknown presented as good news"
  * mistake the dirty-status count already avoids.
  */
-async function countAheadBehind(cwd: string, ref: string): Promise<{ ahead: number; behind: number } | null> {
-  const result = await git(cwd, ['rev-list', '--left-right', '--count', `HEAD...${ref}`]);
+async function countAheadBehind(checkout: Checkout, ref: string): Promise<{ ahead: number; behind: number } | null> {
+  const result = await git(checkout, ['rev-list', '--left-right', '--count', `HEAD...${ref}`]);
   if (!result.ok) return null;
   const [left, right] = result.stdout.split(/\s+/);
   return {
@@ -130,9 +144,9 @@ async function countAheadBehind(cwd: string, ref: string): Promise<{ ahead: numb
   };
 }
 
-async function listRemoteCommits(cwd: string, ref: string): Promise<RemoteCommit[]> {
+async function listRemoteCommits(checkout: Checkout, ref: string): Promise<RemoteCommit[]> {
   const format = ['%H', '%s', '%an', '%aI'].join(UNIT_SEP);
-  const result = await git(cwd, [
+  const result = await git(checkout, [
     'log',
     `HEAD..${ref}`,
     `--format=${format}`,
@@ -211,23 +225,24 @@ export async function getWorkspaceGitState(
   workspacePath: string,
   options: { fetch?: boolean } = {},
 ): Promise<WorkspaceGitState> {
+  const checkout = await openCheckout(workspacePath);
   let fetchedAt: number | null = null;
   let fetchFailed = false;
   if (options.fetch) {
-    const headRef = await git(workspacePath, ['rev-parse', '--abbrev-ref', 'HEAD']);
+    const headRef = await git(checkout, ['rev-parse', '--abbrev-ref', 'HEAD']);
     const fetchBranch = !headRef.ok || headRef.stdout === 'HEAD' || headRef.stdout === '' ? null : headRef.stdout;
-    const fetchUpstream = fetchBranch ? await resolveUpstream(workspacePath, fetchBranch) : null;
+    const fetchUpstream = fetchBranch ? await resolveUpstream(checkout, fetchBranch) : null;
     const args = fetchUpstream
       ? ['fetch', fetchUpstream.remote, fetchUpstream.remoteBranch]
       : ['fetch', 'origin'];
-    const fetched = await git(workspacePath, args, FETCH_TIMEOUT_MS);
+    const fetched = await git(checkout, args, FETCH_TIMEOUT_MS);
     if (fetched.ok) fetchedAt = Date.now();
     // The counts below still come back, but from refs nobody just refreshed —
     // the card has to say so rather than imply they are current.
     else fetchFailed = true;
   }
 
-  const status = await git(workspacePath, ['status', '--porcelain=v2', '--branch', '--ignore-submodules=dirty']);
+  const status = await git(checkout, ['status', '--porcelain=v2', '--branch', '--ignore-submodules=dirty']);
   const parsed = status.ok ? parsePorcelainV2Status(status.stdout) : null;
 
   let branch: string | null;
@@ -243,19 +258,19 @@ export async function getWorkspaceGitState(
   } else {
     // git could not report status (an overflowed buffer, a broken index): ask
     // the old questions one by one, and leave the dirty count unknown.
-    const headRef = await git(workspacePath, ['rev-parse', '--abbrev-ref', 'HEAD']);
+    const headRef = await git(checkout, ['rev-parse', '--abbrev-ref', 'HEAD']);
     detached = !headRef.ok || headRef.stdout === 'HEAD' || headRef.stdout === '';
     branch = detached ? null : headRef.stdout;
-    upstreamRef = branch ? (await resolveUpstream(workspacePath, branch))?.ref ?? null : null;
+    upstreamRef = branch ? (await resolveUpstream(checkout, branch))?.ref ?? null : null;
   }
 
-  const comparisonRef = upstreamRef ?? (await originHeadRef(workspacePath));
+  const comparisonRef = upstreamRef ?? (await originHeadRef(checkout));
   // Null with no comparison ref as well as on a failed probe: a checkout with
   // no remote to compare against is not "up to date" with anything, and 0/0
   // is exactly how the card renders that claim.
-  if (comparisonRef && !counts) counts = await countAheadBehind(workspacePath, comparisonRef);
+  if (comparisonRef && !counts) counts = await countAheadBehind(checkout, comparisonRef);
   const recentRemoteCommits = comparisonRef && (counts === null || counts.behind > 0)
-    ? await listRemoteCommits(workspacePath, comparisonRef)
+    ? await listRemoteCommits(checkout, comparisonRef)
     : [];
 
   return {
@@ -283,8 +298,9 @@ export async function getWorkspaceGitState(
  * `git log`. Null when neither ref resolves.
  */
 export async function countUnpushedCommits(workspacePath: string): Promise<number | null> {
+  const checkout = await openCheckout(workspacePath);
   for (const range of ['@{u}..HEAD', 'origin/HEAD..HEAD']) {
-    const result = await git(workspacePath, ['rev-list', '--count', range]);
+    const result = await git(checkout, ['rev-list', '--count', range]);
     if (result.ok && /^\d+$/.test(result.stdout)) return Number.parseInt(result.stdout, 10);
   }
   return null;
@@ -297,13 +313,15 @@ const NOT_FAST_FORWARD = /not possible to fast-forward|non-fast-forward|divergin
  * every unsafe condition comes back as a typed refusal the UI renders verbatim.
  */
 export async function pullWorkspaceFastForward(workspacePath: string): Promise<PullResult> {
-  const headRef = await git(workspacePath, ['rev-parse', '--abbrev-ref', 'HEAD']);
+  const checkout = await openCheckout(workspacePath);
+  if (checkout.refused !== undefined) return { ok: false, reason: 'error', detail: checkout.refused };
+  const headRef = await git(checkout, ['rev-parse', '--abbrev-ref', 'HEAD']);
   if (!headRef.ok || headRef.stdout === 'HEAD' || headRef.stdout === '') {
     return { ok: false, reason: 'detached', detail: 'HEAD is detached — check out a branch before pulling.' };
   }
   const branch = headRef.stdout;
 
-  const upstream = await resolveUpstream(workspacePath, branch);
+  const upstream = await resolveUpstream(checkout, branch);
   if (!upstream) {
     return {
       ok: false,
@@ -312,7 +330,7 @@ export async function pullWorkspaceFastForward(workspacePath: string): Promise<P
     };
   }
 
-  const dirtyFiles = await countDirtyFiles(workspacePath);
+  const dirtyFiles = await countDirtyFiles(checkout);
   // Fail closed on "git could not tell us". Treating an unreadable status as
   // clean would fast-forward over uncommitted work — the exact thing the dirty
   // refusal exists to prevent.
@@ -333,7 +351,7 @@ export async function pullWorkspaceFastForward(workspacePath: string): Promise<P
 
   try {
     // abortMerge: false — an in-flight merge/rebase is a refusal, never something we clean up.
-    await ensureSyncGitQuiescent(workspacePath, false);
+    await ensureSyncGitQuiescent(workspacePath, false, undefined, checkout.env);
   } catch (error) {
     return {
       ok: false,
@@ -343,7 +361,7 @@ export async function pullWorkspaceFastForward(workspacePath: string): Promise<P
   }
 
   const pulled = await git(
-    workspacePath,
+    checkout,
     ['pull', '--ff-only', upstream.remote, upstream.remoteBranch],
     FETCH_TIMEOUT_MS,
   );

@@ -1,3 +1,4 @@
+import { hostGitEnv } from '../../lib/git/folder-git.js';
 import { exitCli } from '../exit.js';
 import chalk from 'chalk';
 import ora, { type Ora } from 'ora';
@@ -479,14 +480,14 @@ async function failPostCreateValidation(options: PostCreateValidationFailureOpti
   return exitCli(1);
 }
 
-async function repairMainBranchWorkspace(workspace: string, normalizedId: string): Promise<string | null> {
+/** Put a clean workspace that is on main back on its feature branch; null when it changed nothing. Exported for tests. */
+export async function repairMainBranchWorkspace(workspace: string, normalizedId: string): Promise<string | null> {
   const featureBranch = `feature/${normalizedId}`;
-  // PAN-6850: an agent may have written this workspace, so git runs none of its hooks or submodule filters
-  // (`--quiet`: the change summary `git switch` prints would enter a submodule).
-  const env = { ...process.env };
-  applyGitRepoExecGuard(env);
-
+  // PAN-6850, PAN-6875: an agent may have written this workspace and its worktree record, so git runs none of
+  // its hooks or filters (`--quiet`: the change summary `git switch` prints would enter a submodule).
   try {
+    const env = { ...(await hostGitEnv(workspace) ?? process.env) };
+    applyGitRepoExecGuard(env);
     const [{ stdout: topLevel }, { stdout: status }] = await Promise.all([
       execFileAsync('git', ['rev-parse', '--show-toplevel'], { cwd: workspace, encoding: 'utf-8', env }),
       execFileAsync('git', ['status', '--porcelain', '--ignore-submodules=dirty'], { cwd: workspace, encoding: 'utf-8', env }),
@@ -813,6 +814,7 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
         try {
           branch = execSync('git branch --show-current', {
             cwd: root.dir,
+            env: await hostGitEnv(root.dir),
             encoding: 'utf8'
           }).trim();
         } catch { /* post-sync verification emits the canonical failure */ }
@@ -866,6 +868,7 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
       try {
         branch = execSync('git branch --show-current', {
           cwd: root.dir,
+          env: await hostGitEnv(root.dir),
           encoding: 'utf8'
         }).trim();
       } catch { /* empty branch below produces the canonical failure */ }
@@ -991,7 +994,7 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
     } else {
       const plan = readWorkspacePlanSync(workspace);
       // Only paths HEAD deleted after the plan was written are drift (PAN-4212).
-      const freshness = plan ? checkPlanFreshness(plan, workspace, existsSync, headDeletionEpoch(workspace)) : null;
+      const freshness = plan ? checkPlanFreshness(plan, workspace, existsSync, headDeletionEpoch(workspace, await hostGitEnv(workspace))) : null;
       if (freshness && freshness.missing.length > 0) {
         await failPostCreateValidation({
           spinner,

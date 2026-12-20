@@ -11,6 +11,7 @@ import { execFile } from 'node:child_process';
 import { lstat, readdir, readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
+import { hostGitEnv } from '../git/folder-git.js';
 import { withoutGitRepoExecGuard } from '../git-repo-exec-guard.js';
 
 const execFileAsync = promisify(execFile);
@@ -124,7 +125,7 @@ async function readTextAtRef(root: string, ref: string, path: string): Promise<s
     const { stdout } = await execFileAsync('git', ['-C', root, 'show', `${ref}:${path}`], {
       timeout: GIT_TIMEOUT_MS,
       maxBuffer: 16 * 1024 * 1024,
-      env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+      env: { ...(await hostGitEnv(root) ?? process.env), GIT_TERMINAL_PROMPT: '0' },
     });
     return stdout;
   } catch {

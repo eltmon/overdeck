@@ -26,6 +26,7 @@ import { execFile } from 'node:child_process';
 import { lstat, mkdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
+import { hostGitEnv } from '../git/folder-git.js';
 import { editGitConfig } from '../git/config-in-place.js';
 import { readExcludeBlock, removeExcludeBlock } from '../git/worktree-exclude.js';
 import { installPreRebaseHook } from '../workspace-manager/worktree-ops.js';
@@ -97,7 +98,7 @@ async function confined(worktree: string, path: string, forWrite: boolean): Prom
 }
 
 async function git(worktree: string, args: string[]): Promise<string> {
-  return (await execFileAsync('git', args, { cwd: worktree })).stdout;
+  return (await execFileAsync('git', args, { cwd: worktree, env: await hostGitEnv(worktree) })).stdout;
 }
 
 /** `git config --worktree --unset <key>`, in place (PAN-6734); nothing when the key is not set. */
@@ -107,7 +108,8 @@ async function unsetWorktreeConfig(worktree: string, key: string): Promise<void>
 
 async function worktreeConfig(worktree: string, key: string): Promise<string | null> {
   try {
-    return (await git(worktree, ['config', '--worktree', '--get', key])).trim() || null;
+    // Plain git: the pinned environment does not read the file this asks about, and `config --get` runs no command.
+    return (await execFileAsync('git', ['config', '--worktree', '--get', key], { cwd: worktree })).stdout.trim() || null;
   } catch {
     return null;
   }

@@ -28,6 +28,7 @@ import { realpath } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { Effect } from 'effect';
+import { hostGitEnv } from '../git/folder-git.js';
 import { resolvePlanHome } from '../pan-dir/paths.js';
 import { defaultBranchForRepo, resolveWorkspaceRepoRoots, type WorkspaceRepoRoot } from '../project-repos.js';
 import { findProjectByPath, getProjectSync, resolveProjectFromIssueSync, type ProjectConfig } from '../projects.js';
@@ -103,7 +104,7 @@ const defaultDeps: AcceptanceVerificationDeps = {
   readPlan: (workspacePath) => Effect.runPromise(readWorkspacePlan(workspacePath)),
   repoRoots: resolveWorkspaceRepoRoots,
   planHome: resolvePlanHome,
-  git: async (cwd, args) => (await execFileAsync('git', ['-C', cwd, ...args], { encoding: 'utf8', timeout: 30_000 })).stdout,
+  git: async (cwd, args) => (await execFileAsync('git', ['-C', cwd, ...args], { env: await hostGitEnv(cwd), encoding: 'utf8', timeout: 30_000 })).stdout,
   // The same base-branch rule as the planning-time check in factory-cases-load.ts.
   loadManifest: (planHome) =>
     loadTrustedScenarioManifest(planHome, defaultBranchForRepo(findProjectByPath(planHome), planHome)),

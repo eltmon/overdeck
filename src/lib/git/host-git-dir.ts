@@ -137,7 +137,7 @@ const SETTINGS = '^(core\\.(excludesfile|sparsecheckout|sparsecheckoutcone)|inde
  * is then told these values and never reads the file. Every other setting is ignored, `core.hooksPath`
  * too: host git runs no hooks in an agent's worktree.
  */
-async function worktreeSettings(record: string): Promise<ConfigEntry[]> {
+export async function worktreeSettings(record: string): Promise<ConfigEntry[]> {
   const file = join(record, 'config.worktree');
   const info = await lstat(file).catch(() => null);
   if (!info?.isFile() || info.size > SETTINGS_FILE_MAX) return [];

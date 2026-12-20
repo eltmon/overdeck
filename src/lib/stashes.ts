@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
+import { hostGitEnv, NO_WORKTREE_RECORD } from './git/folder-git.js';
 import { createSettledTtlPromiseCache } from './concurrency.js';
 import { resolveGitCommonDir } from './git/git-dir-fs.js';
 
@@ -174,6 +175,7 @@ export async function listStashes(repoPath: string): Promise<ParsedStashEntry[]>
   try {
     ({ stdout } = await execFileAsync('git', ['stash', 'list', '--format=%gd%x09%H%x09%cI%x09%gs'], {
       cwd: repoPath,
+      env: await hostGitEnv(repoPath),
       encoding: 'utf-8',
     }));
   } catch (error) {
@@ -181,7 +183,8 @@ export async function listStashes(repoPath: string): Promise<ParsedStashEntry[]>
     // own); enumerating its stashes is honestly "none", not a 500 on every
     // workspaces read (2026-07-26 MIN-864 GET /api/workspaces storm).
     const message = error instanceof Error ? error.message : String(error);
-    if (message.includes('not a git repository')) return [];
+    // PAN-6875: nor has a workspace folder that holds only plan files so far, and no worktree.
+    if (message.includes('not a git repository') || message.includes(NO_WORKTREE_RECORD)) return [];
     throw error;
   }
   return stdout
@@ -212,6 +215,7 @@ async function resolveStashOperationRef(repoPath: string, ref: string, stackRef?
   if (candidateRef) {
     const { stdout: resolvedSha } = await execFileAsync('git', ['rev-parse', '--verify', '--end-of-options', candidateRef], {
       cwd: repoPath,
+      env: await hostGitEnv(repoPath),
       encoding: 'utf-8',
     });
     if (/^stash@\{\d+\}$/.test(ref) || resolvedSha.trim() === ref) {
@@ -228,6 +232,7 @@ async function resolveStashOperationRef(repoPath: string, ref: string, stackRef?
 
   const { stdout: resolvedSha } = await execFileAsync('git', ['rev-parse', '--verify', '--end-of-options', matchingEntry.stackRef], {
     cwd: repoPath,
+    env: await hostGitEnv(repoPath),
     encoding: 'utf-8',
   });
   if (resolvedSha.trim() !== ref) {
@@ -240,7 +245,7 @@ async function resolveStashOperationRef(repoPath: string, ref: string, stackRef?
 /** Drop a stash by SHA (preferred) or stack ref. */
 export async function dropStash(repoPath: string, ref: string, stackRef?: string): Promise<void> {
   const operationRef = await resolveStashOperationRef(repoPath, ref, stackRef);
-  await execFileAsync('git', ['stash', 'drop', operationRef], { cwd: repoPath, encoding: 'utf-8' });
+  await execFileAsync('git', ['stash', 'drop', operationRef], { cwd: repoPath, env: await hostGitEnv(repoPath), encoding: 'utf-8' });
   stashListCache.invalidate(await resolveGitCommonDir(repoPath), { includeInFlight: true });
 }
 
@@ -257,6 +262,7 @@ export async function createRecoveryBranchFromStash(
   const branchName = `recovery/${normalizedIssueId}-${sanitizeShortDescription(shortDescription)}`;
   await execFileAsync('git', ['branch', '--no-track', branchName, operationRef], {
     cwd: repoPath,
+    env: await hostGitEnv(repoPath),
     encoding: 'utf-8',
   });
   return branchName;

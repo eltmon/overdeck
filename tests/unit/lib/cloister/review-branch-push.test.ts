@@ -60,12 +60,15 @@ describe('pushLocalReviewBranches', () => {
     let pushAttempts = 0;
     let finish!: () => void;
     const firstFinished = new Promise<void>((resolve) => { finish = resolve; });
+    let started!: () => void;
+    const pushStarted = new Promise<void>((resolve) => { started = resolve; });
     const runGit: ReviewGitRunner = vi.fn(async (args, options) => {
       if (args[0] === 'rev-parse') return;
       pushAttempts += 1;
       if (pushAttempts === 1) {
         await new Promise<void>((_resolve, reject) => {
           setTimeout(() => reject(new Error('git push timed out')), options.timeout);
+          started();
         });
       }
     });
@@ -82,6 +85,8 @@ describe('pushLocalReviewBranches', () => {
     };
 
     expect(pipeline.start('PAN-3135', deps)).toBe(true);
+    // The push reads the project registry first, which is real I/O the fake clock does not wait for.
+    await pushStarted;
     await vi.advanceTimersByTimeAsync(30_000);
     await firstFinished;
     expect(pipeline.isInFlight('PAN-3135')).toBe(false);

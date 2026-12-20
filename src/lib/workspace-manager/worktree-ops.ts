@@ -1,3 +1,6 @@
+import { trustedGitEnv } from '../git/trusted-git-env.js';
+import { registeredCommonDir } from '../git/host-git-dir.js';
+import { hostGitEnv } from '../git/folder-git.js';
 import { isHarnessNativeTarget } from '../context-layers/native-instructions.js';
 import { chmodSync, existsSync, mkdirSync, writeFileSync, readFileSync, readdirSync, copyFileSync, statSync, renameSync, rmSync, rmdirSync, realpathSync } from 'fs';
 import { join, dirname, extname, relative, resolve } from 'path';
@@ -59,17 +62,33 @@ function ensureGeneratedHooksDirIsIgnored(targetPath: string, hooksDir: string):
   }
 }
 
-/** Install the agent-only rebase guard in Git's configured hooks directory. */
-export async function installPreRebaseHook(targetPath: string): Promise<string> {
-  // The dashboard's git guard sets core.hooksPath=/dev/null for every git it runs (PAN-5754), so
-  // this read-only lookup drops the guard's entries to see the repository's real hooks dir. It
-  // runs no hook and no fsmonitor. A copy: the guard stays on process.env (#6110).
+async function repositoryHooksDir(targetPath: string, sourceRepo?: string): Promise<string> {
+  const pinned = sourceRepo ? await trustedGitEnv(targetPath, sourceRepo) : await hostGitEnv(targetPath);
   const { stdout } = await execFileAsync('git', ['rev-parse', '--git-path', 'hooks'], {
     cwd: targetPath,
     encoding: 'utf-8',
-    env: withoutGitRepoExecGuard({ ...process.env }),
+    env: withoutGitRepoExecGuard({ ...(pinned ?? process.env) }),
   });
-  const hooksDir = resolve(targetPath, stdout.trim());
+  const dir = resolve(targetPath, stdout.trim());
+  // Without a hooks path git names the folder Overdeck made; the hooks are the registered repository's.
+  return pinned && dirname(dir) === pinned.GIT_COMMON_DIR ? join(await registeredCommonDir(pinned.GIT_COMMON_DIR!), 'hooks') : dir;
+}
+
+/**
+ * Install the agent-only rebase guard in Git's configured hooks directory, or in `hooksPath` (relative to
+ * the worktree) when the caller has just configured that for this worktree. `sourceRepo`: the checkout the
+ * worktree was made from, when no project registers it yet (`pan workspace add-repo --new`).
+ */
+export async function installPreRebaseHook(
+  targetPath: string,
+  { hooksPath, sourceRepo }: { hooksPath?: string; sourceRepo?: string } = {},
+): Promise<string> {
+  // The dashboard's git guard sets core.hooksPath=/dev/null for every git it runs (PAN-5754), so
+  // this read-only lookup drops the guard's entries to see the repository's real hooks dir. It
+  // runs no hook and no fsmonitor. A copy: the guard stays on process.env (#6110).
+  // Pinned (PAN-6875): a hooks path an agent wrote in its worktree's own config must not choose where
+  // this writes. Deft sets one there on purpose and passes it.
+  const hooksDir = hooksPath ? resolve(targetPath, hooksPath) : await repositoryHooksDir(targetPath, sourceRepo);
   const hookPath = join(hooksDir, 'pre-rebase');
 
   mkdirSync(hooksDir, { recursive: true });
@@ -171,7 +190,7 @@ export async function createWorktree(
     worktreeAdded = true;
 
     await configureFeatureBranchUpstream(targetPath, branchName);
-    await installPreRebaseHook(targetPath);
+    await installPreRebaseHook(targetPath, { sourceRepo: repoPath });
 
     // Clear unstaged deletions from the new worktree (e.g. .planning/ files that exist on the
     // feature branch but not on main appear as deleted in a fresh worktree). Without this,

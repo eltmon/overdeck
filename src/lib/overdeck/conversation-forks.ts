@@ -4,6 +4,7 @@ import { readFile, stat } from 'node:fs/promises';
 
 import { HttpServerResponse } from 'effect/unstable/http';
 
+import { hostGitEnv } from '../git/folder-git.js';
 import { jsonResponse } from '../../dashboard/server/http-helpers.js';
 import { loadConfigSync } from '../config-yaml.js';
 import { parseIssueId } from '../issue-id.js';
@@ -667,6 +668,7 @@ async function detectIssueIdFromBranch(cwd: string): Promise<string | undefined>
   try {
     const { stdout } = await execFileAsync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], {
       cwd,
+      env: await hostGitEnv(cwd),
       encoding: 'utf-8',
     });
     return issueIdFromBranch(stdout.trim()) ?? undefined;

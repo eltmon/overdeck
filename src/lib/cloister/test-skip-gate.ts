@@ -23,6 +23,8 @@
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 
+import { hostGitEnv } from '../git/folder-git.js';
+
 const execFileAsync = promisify(execFile);
 
 export interface TestSkipViolation {
@@ -172,7 +174,7 @@ export async function runTestSkipGate(
       ['diff', '-U0', `${changedBase}...HEAD`],
       // execFile's 1 MiB default buffer failed the gate closed on a 2.8 MB
       // diff (a rebuilt hook bundle, PAN-4429).
-      { cwd: workspacePath, encoding: 'utf-8', timeout: 30_000, maxBuffer: 64 * 1024 * 1024 },
+      { cwd: workspacePath, env: await hostGitEnv(workspacePath), encoding: 'utf-8', timeout: 30_000, maxBuffer: 64 * 1024 * 1024 },
     );
     diff = stdout;
   } catch (err) {

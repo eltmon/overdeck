@@ -27,6 +27,7 @@ import { execFile } from 'child_process';
 import { realpathSync } from 'fs';
 import { promisify } from 'util';
 
+import { hostGitEnv } from '../git/folder-git.js';
 import { resolvePlanHome } from '../pan-dir/paths.js';
 import { parseXBriefFilename } from '../xbrief/lifecycle.js';
 import { PLAN_FINALIZED_TRAILER, isLegacyFinalizeSubject, planFinalizedHash } from '../xbrief/plan-finalized.js';
@@ -64,6 +65,7 @@ export interface PlanIntegrityRepoRoot {
 async function git(cwd: string, args: string[]): Promise<string> {
   const { stdout } = await execFileAsync('git', ['-c', 'core.quotePath=false', ...args], {
     cwd,
+    env: await hostGitEnv(cwd),
     encoding: 'utf-8',
     maxBuffer: GIT_MAX_BUFFER,
   });
@@ -71,7 +73,7 @@ async function git(cwd: string, args: string[]): Promise<string> {
 }
 
 async function gitBytes(cwd: string, args: string[]): Promise<Buffer> {
-  const { stdout } = await execFileAsync('git', args, { cwd, encoding: 'buffer', maxBuffer: GIT_MAX_BUFFER });
+  const { stdout } = await execFileAsync('git', args, { cwd, env: await hostGitEnv(cwd), encoding: 'buffer', maxBuffer: GIT_MAX_BUFFER });
   return stdout;
 }
 

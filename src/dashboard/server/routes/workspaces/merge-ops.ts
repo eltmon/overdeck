@@ -18,6 +18,7 @@ import { basename, dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { hostGitEnv } from '../../../../lib/git/folder-git.js';
 import { syncMainIntoWorkspace } from '../../../../lib/cloister/merge-agent.js';
 import { listGitOperations } from '../../../../lib/git-activity.js';
 import { extractPrefix, parseIssueId } from '../../../../lib/issue-id.js';
@@ -83,7 +84,7 @@ const setStatus = (issueId: string, patch: MergeRunPatch): void => {
 };
 
 const gitIn = async (args: string[], cwd: string): Promise<string> =>
-  (await execFileAsync('git', args, { cwd, encoding: 'utf-8' })).stdout.trim();
+  (await execFileAsync('git', args, { cwd, env: await hostGitEnv(cwd), encoding: 'utf-8' })).stdout.trim();
 export const shouldBlockApproveForDirtyStatus = (status: string): boolean =>
   status.trim() !== '' && !isOverdeckOwnedOnlyStatus(status);
 
@@ -1280,12 +1281,21 @@ const postForgeApproveRoute = HttpRouter.add(
 
         let artifactUrl = repo.artifactUrl;
         let artifactId = repo.artifactId;
+        const cwd = existsSync(workspacePath) ? workspacePath : repo.repoPath;
+        let env: NodeJS.ProcessEnv | undefined;
+        try {
+          env = await hostGitEnv(cwd);
+        } catch (err: any) {
+          results.push({ repoKey: repo.repoKey, approved: false, error: err.message });
+          continue;
+        }
 
         if (!artifactUrl && !artifactId) {
           try {
             const discovered = await adapter.discoverArtifact({
               sourceBranch: repo.sourceBranch,
-              cwd: existsSync(workspacePath) ? workspacePath : repo.repoPath,
+              cwd,
+              env,
             });
             if (discovered?.url || discovered?.id) {
               artifactUrl = discovered.url;
@@ -1308,7 +1318,8 @@ const postForgeApproveRoute = HttpRouter.add(
             forge: repo.forge,
             url: artifactUrl,
             id: artifactId,
-            cwd: existsSync(workspacePath) ? workspacePath : repo.repoPath,
+            cwd,
+            env,
           });
           results.push({ repoKey: repo.repoKey, approved: true });
         } catch (err: any) {

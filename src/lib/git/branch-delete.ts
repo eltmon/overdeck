@@ -14,6 +14,8 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 import { editGitConfigFileInPlace, gitConfigFiles } from './config-in-place.js';
+import { hostGitEnv } from './folder-git.js';
+import { worktreeAdminDir } from './worktree-admin.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -29,7 +31,7 @@ export type BranchDeleteOutcome =
 export interface DeleteLocalBranchOptions {
   /** `git branch -D` semantics; without it, `git branch -d` (merged branches only). */
   force?: boolean;
-  /** PAN-6702's trusted git environment, when the caller has one. */
+  /** PAN-6702's trusted git environment, when the caller has one; `hostGitEnv` of the repository by default. */
   env?: NodeJS.ProcessEnv;
 }
 
@@ -42,7 +44,7 @@ async function gitOk(repo: string, args: string[], env?: NodeJS.ProcessEnv): Pro
 }
 
 async function checkedOut(repo: string, ref: string, env?: NodeJS.ProcessEnv): Promise<boolean> {
-  const listing = await git(repo, ['worktree', 'list', '--porcelain'], env);
+  const listing = await git(await worktreeAdminDir(repo, env), ['worktree', 'list', '--porcelain']);
   return listing.split('\n').some((line) => line === `branch ${ref}`);
 }
 
@@ -52,7 +54,7 @@ export async function deleteLocalBranch(
   branch: string,
   options: DeleteLocalBranchOptions = {},
 ): Promise<BranchDeleteOutcome> {
-  const { env } = options;
+  const env = options.env ?? await hostGitEnv(repo);
   const ref = `refs/heads/${branch}`;
   const sha = await gitOk(repo, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], env);
   if (!sha) return 'absent';
@@ -79,19 +81,19 @@ export async function deleteLocalBranch(
  * is missing or `<to>` exists, as git does.
  */
 export async function renameLocalBranch(repo: string, from: string, to: string): Promise<void> {
-  // No trusted-env option: `symbolic-ref` runs in each worktree, where one GIT_DIR would be wrong.
+  const env = await hostGitEnv(repo);
   const fromRef = `refs/heads/${from}`;
   const toRef = `refs/heads/${to}`;
-  const sha = await gitOk(repo, ['rev-parse', '--verify', '--quiet', `${fromRef}^{commit}`]);
+  const sha = await gitOk(repo, ['rev-parse', '--verify', '--quiet', `${fromRef}^{commit}`], env);
   if (!sha) throw new Error(`cannot rename ${from}: no such branch`);
   // The empty old value makes update-ref refuse an existing <to>.
-  await git(repo, ['update-ref', '-m', `branch: renamed ${fromRef} to ${toRef}`, toRef, sha, '']);
-  const listing = await git(repo, ['worktree', 'list', '--porcelain']);
+  await git(repo, ['update-ref', '-m', `branch: renamed ${fromRef} to ${toRef}`, toRef, sha, ''], env);
+  const listing = await git(await worktreeAdminDir(repo, env), ['worktree', 'list', '--porcelain']);
   let worktree: string | null = null;
   for (const line of listing.split('\n')) {
     if (line.startsWith('worktree ')) worktree = line.slice('worktree '.length);
-    else if (line === `branch ${fromRef}` && worktree) await git(worktree, ['symbolic-ref', 'HEAD', toRef]);
+    else if (line === `branch ${fromRef}` && worktree) await git(worktree, ['symbolic-ref', 'HEAD', toRef], await hostGitEnv(worktree)); // each has its own git dir
   }
-  await git(repo, ['update-ref', '-d', fromRef, sha]);
-  await editGitConfigFileInPlace((await gitConfigFiles(repo)).local, [{ op: 'rename-section', from: `branch.${from}`, to: `branch.${to}` }]);
+  await git(repo, ['update-ref', '-d', fromRef, sha], env);
+  await editGitConfigFileInPlace((await gitConfigFiles(repo, env)).local, [{ op: 'rename-section', from: `branch.${from}`, to: `branch.${to}` }]);
 }

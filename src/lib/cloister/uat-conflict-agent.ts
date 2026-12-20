@@ -21,6 +21,7 @@
  */
 import { execFile } from 'child_process';
 import { promisify } from 'util';
+import { hostGitEnv } from '../git/folder-git.js';
 import type { ConflictContext, ConflictResolutionResult } from './uat-generation-engine.js';
 
 const execFileAsync = promisify(execFile);
@@ -102,20 +103,20 @@ function buildMergeCommitMessage(ctx: ConflictContext, files: readonly string[])
 }
 
 function defaultDeps(): ConflictAgentDeps {
-  const run = (cmd: string, args: string[], cwd: string, timeoutMs?: number) =>
-    execFileAsync(cmd, args, { cwd, maxBuffer: 16 * 1024 * 1024, ...(timeoutMs ? { timeout: timeoutMs } : {}) });
+  const git = async (args: string[], cwd: string) =>
+    execFileAsync('git', args, { cwd, env: await hostGitEnv(cwd), maxBuffer: 16 * 1024 * 1024 });
 
   return {
     listConflictedFiles: async (cwd) => {
-      const { stdout } = await run('git', ['diff', '--ignore-submodules=dirty', '--name-only', '--diff-filter=U'], cwd);
+      const { stdout } = await git(['diff', '--ignore-submodules=dirty', '--name-only', '--diff-filter=U'], cwd);
       return stdout.split('\n').map((l) => l.trim()).filter(Boolean);
     },
     stagedFiles: async (cwd) => {
-      const { stdout } = await run('git', ['diff', '--cached', '--name-only', '-z'], cwd);
+      const { stdout } = await git(['diff', '--cached', '--name-only', '-z'], cwd);
       return splitNul(stdout);
     },
     runAgent: async ({ prompt, cwd, timeoutMs }) => {
-      await run('claude', ['-p', prompt, '--permission-mode', 'acceptEdits'], cwd, timeoutMs);
+      await execFileAsync('claude', ['-p', prompt, '--permission-mode', 'acceptEdits'], { cwd, maxBuffer: 16 * 1024 * 1024, timeout: timeoutMs });
     },
     filesWithConflictMarkers: async (cwd, files) => {
       if (files.length === 0) return [];
@@ -132,29 +133,29 @@ function defaultDeps(): ConflictAgentDeps {
     unsafeChangedFiles: async (cwd, files) => {
       const allowed = allowlist(files);
       const [{ stdout: unstaged }, { stdout: untracked }] = await Promise.all([
-        run('git', ['diff', '--ignore-submodules=dirty', '--name-only', '-z'], cwd),
-        run('git', ['ls-files', '--others', '--exclude-standard', '-z'], cwd),
+        git(['diff', '--ignore-submodules=dirty', '--name-only', '-z'], cwd),
+        git(['ls-files', '--others', '--exclude-standard', '-z'], cwd),
       ]);
       return [...new Set([...splitNul(unstaged), ...splitNul(untracked)])]
         .filter((file) => !allowed.has(file.replace(/\\/g, '/')));
     },
     discardFiles: async (cwd, files) => {
       if (files.length === 0) return;
-      await run('git', ['restore', '--staged', '--worktree', '--', ...files], cwd).catch(() => {});
-      await run('git', ['clean', '-fd', '--', ...files], cwd).catch(() => {});
+      await git(['restore', '--staged', '--worktree', '--', ...files], cwd).catch(() => {});
+      await git(['clean', '-fd', '--', ...files], cwd).catch(() => {});
     },
     stageFiles: async (cwd, files) => {
       if (files.length === 0) return;
-      await run('git', ['add', '--', ...files], cwd);
+      await git(['add', '--', ...files], cwd);
     },
     hasUnmergedEntries: async (cwd) => {
-      const { stdout } = await run('git', ['ls-files', '-u'], cwd);
+      const { stdout } = await git(['ls-files', '-u'], cwd);
       return stdout.trim().length > 0;
     },
     commitMerge: async (cwd, message) => {
-      await run('git', ['commit', '-m', message], cwd);
+      await git(['commit', '-m', message], cwd);
     },
-    headSha: async (cwd) => (await run('git', ['rev-parse', 'HEAD'], cwd)).stdout.trim(),
+    headSha: async (cwd) => (await git(['rev-parse', 'HEAD'], cwd)).stdout.trim(),
   };
 }
 
