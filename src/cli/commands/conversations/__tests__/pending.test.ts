@@ -53,6 +53,17 @@ describe('pan conv pending (PAN-4641)', () => {
     expect(printed[2]).toContain('last error: Session has ended');
   });
 
+  it('lists the messages of conv-flywheel under its stored name (PAN-6885)', async () => {
+    const { createConversation } = await import('../../../../lib/overdeck/conversations.js');
+    createConversation({ name: 'conv-flywheel', tmuxSession: 'conv-flywheel', cwd: '/tmp' });
+    doorMocks.listScheduledMessages.mockReturnValue([]);
+    const { pendingAction } = await import('../pending.js');
+
+    await pendingAction('conv-flywheel', {});
+
+    expect(doorMocks.listScheduledMessages).toHaveBeenCalledWith('conv-flywheel');
+  });
+
   it('says so when nothing is queued', async () => {
     doorMocks.listScheduledMessages.mockReturnValue([]);
     const { pendingAction } = await import('../pending.js');

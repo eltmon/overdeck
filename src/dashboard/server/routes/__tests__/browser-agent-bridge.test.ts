@@ -35,7 +35,7 @@ function deps(): BrowserAgentRouteDeps {
     trustedLocal: () => false,
     callerDeps: {
       agentState: () => null,
-      conversation: (name) => (name === 'abc' ? { name: 'abc', title: 'Fix login', issueId: 'PAN-1', projectKey: 'acme', cwd: workspace } : null),
+      conversation: (name) => (name === 'conv-flywheel' ? { name, title: 'Flywheel', issueId: null, projectKey: 'acme', cwd: workspace } : name === 'abc' || name === 'conv-abc' ? { name: 'abc', title: 'Fix login', issueId: 'PAN-1', projectKey: 'acme', cwd: workspace } : null),
       projectForIssue: () => 'acme',
       overdeckTmpDir: () => join(workspace, 'tmp'),
     },
@@ -107,6 +107,13 @@ describe('agent browser routes over the bridge (PAN-6047)', () => {
     bridgeFor = () => null;
     expect((await callRoute(harness, '/api/browser/agent/tabs', AGENT)).status).toBe(200);
     expect(sent).toEqual([]);
+  });
+
+  it('names conv-flywheel by its stored name (PAN-6885)', async () => {
+    const flywheel = JSON.stringify({ kind: 'token', agentId: 'conv-flywheel', agentKind: 'conversation' });
+    const answer = await callRoute(hostHarness(), '/api/browser/agent/act', flywheel, { action: 'click' });
+    expect(answer.status).toBe(200);
+    expect(sent[0]).toMatchObject({ caller: { agentId: 'conv-flywheel', conversation: 'conv-flywheel', issueId: null } });
   });
 
   it('sends upload files as bytes with blanked paths, and refuses a path outside the roots locally', async () => {
