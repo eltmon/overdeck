@@ -140,6 +140,52 @@
   background: var(--accent);
 }
 
+/* The five facts. The value's colour is a utility class, so .factLine b sets none. */
+.facts {
+  display: grid;
+  grid-template-columns: 1.45fr 1fr 1fr 1.15fr 1.15fr;
+  margin: 22px -12px 0;
+}
+
+.fact {
+  align-self: start;
+  min-width: 0;
+  padding: 8px 12px 9px;
+  border-radius: 8px;
+  line-height: 1.35;
+  text-align: left;
+}
+
+.fact:hover {
+  background: var(--accent);
+}
+
+.factLine {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--body-foreground);
+  white-space: nowrap;
+}
+
+.factLine b {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  font-variant-numeric: tabular-nums;
+}
+
+.factSub {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* The tool row: one line at every pane width. */
 .tools {
   position: relative;
@@ -303,6 +349,10 @@
   .metaItem[data-meta='path'] {
     display: none;
   }
+
+  .factSub {
+    white-space: normal;
+  }
 }
 
 @container project-home (max-width: 900px) {
@@ -326,6 +376,24 @@
     gap: 2px 13px;
   }
 
+  .facts {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    margin-inline: -8px;
+  }
+
+  .fact {
+    padding: 7px 8px;
+  }
+
+  .factLine {
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .factLine b {
+    font-size: 19px;
+  }
+
   :global([data-theme='broadsheet']) .title {
     --display-lg-size: 28px;
   }
@@ -345,6 +413,10 @@
     grid-column: 1 / 3;
     grid-row: 3;
     margin-top: 12px;
+  }
+
+  .facts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .tool:not([data-tool='team']):not([data-tool='settings']):not([data-tool='more']) svg {
@@ -391,6 +463,10 @@
   .actions {
     display: grid;
     grid-template-columns: 1fr;
+  }
+
+  .facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .tool {

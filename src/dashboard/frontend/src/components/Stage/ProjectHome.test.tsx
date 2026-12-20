@@ -12,14 +12,14 @@ import { usePanesStore } from '../../lib/panesStore'
 const mocks = vi.hoisted(() => ({
   openMainCheckout: vi.fn<(projectKey: string) => Promise<void>>(),
   useAgentsWorking: vi.fn(),
-  useNeedsYouItems: vi.fn(),
+  useNeedsYouByProject: vi.fn(),
 }))
 
 vi.mock('../workspace/openMainWorkspace', () => ({
   useOpenMainCheckout: () => ({ open: mocks.openMainCheckout, opening: false }),
 }))
 vi.mock('../../lib/selectors/agentsWorking', () => ({ useAgentsWorking: mocks.useAgentsWorking }))
-vi.mock('../../lib/selectors/needsYou', () => ({ useNeedsYouItems: mocks.useNeedsYouItems }))
+vi.mock('../../lib/selectors/needsYou', () => ({ useNeedsYouByProject: mocks.useNeedsYouByProject }))
 vi.mock('../PanOpenInPicker', () => ({
   EDITOR_LABELS: {},
   useAvailableEditors: () => ({ editors: [], defaultCwd: null, preferred: null }),
@@ -110,7 +110,7 @@ function feature(issueId: string, overrides: Partial<ProjectFeature> = {}): Proj
 beforeEach(() => {
   installFetch()
   mocks.useAgentsWorking.mockReturnValue(agents())
-  mocks.useNeedsYouItems.mockReturnValue([])
+  mocks.useNeedsYouByProject.mockReturnValue({ here: [], outside: 0 })
   useDashboardStore.setState({ derivedIssueStateByIssueId: {} })
 })
 
@@ -151,7 +151,7 @@ describe('ProjectHome', () => {
 
   it('passes onOpenNeedsYou to the Needs you panel', () => {
     const item = { key: 'issue:PAN-1', kind: 'issue', title: 'PAN-1', ask: 'Approve the plan', open: vi.fn(), issueId: 'PAN-1' } as NeedsYouItem
-    mocks.useNeedsYouItems.mockReturnValue([item])
+    mocks.useNeedsYouByProject.mockReturnValue({ here: [item], outside: 0 })
     const onOpenNeedsYou = vi.fn()
     render(<ProjectHome projectName="Overdeck" projectKey="overdeck" onOpenNeedsYou={onOpenNeedsYou} api={api({ deckKey: 'overdeck' })} />)
 
@@ -289,7 +289,7 @@ describe('ProjectHome', () => {
     render(<ProjectHome projectName="Overdeck" projectKey="overdeck" api={api()} />)
 
     expect(mocks.useAgentsWorking).toHaveBeenCalledWith({ projectKey: 'overdeck' })
-    expect(mocks.useNeedsYouItems).toHaveBeenCalledWith({ projectKey: 'overdeck' })
+    expect(mocks.useNeedsYouByProject).toHaveBeenCalledWith('overdeck')
     const fact = screen.getByRole('button', { name: /^Agents working/ })
     expect(fact.querySelector('[data-fact-value]')).toHaveTextContent('4')
     expect(await screen.findByRole('heading', { name: 'Overdeck' })).toBeInTheDocument()
@@ -302,7 +302,6 @@ describe('ProjectHome', () => {
   })
 
   it('renders only the title and the core actions on the no-project deck', () => {
-    mocks.useNeedsYouItems.mockReturnValue([{ key: 'issue:PAN-1', kind: 'issue', title: 'x', ask: 'y', open: vi.fn() }] satisfies NeedsYouItem[])
     render(<ProjectHome projectName="No project" api={api({ deckKey: '__no-project__' })} />)
 
     expect(screen.getByRole('heading', { name: 'No project' })).toBeInTheDocument()
@@ -339,9 +338,9 @@ describe('ProjectHome', () => {
   })
 
   it('renders the Pipeline with needs-you tags from the shared list when issues are loaded', () => {
-    mocks.useNeedsYouItems.mockReturnValue([
+    mocks.useNeedsYouByProject.mockReturnValue({ outside: 0, here: [
       { key: 'issue:PAN-2', kind: 'issue', title: 'PAN-2 title', ask: 'Approve the plan', open: vi.fn(), issueId: 'PAN-2' },
-    ] satisfies NeedsYouItem[])
+    ] satisfies NeedsYouItem[] })
     render(
       <ProjectHome
         projectName="Overdeck"
@@ -358,6 +357,39 @@ describe('ProjectHome', () => {
     expect(row).toHaveAttribute('data-needs-you', 'true')
     const inReview = screen.getByRole('button', { name: /^In review/ })
     expect(inReview.querySelector('[data-fact-value]')).toHaveTextContent('1')
+  })
+
+  it('the Needs you fact scrolls to the panel with items here, else opens the Activity feed', () => {
+    const scrollIntoView = vi.fn()
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(scrollIntoView)
+    window.history.replaceState(null, '', '/')
+    try {
+      mocks.useNeedsYouByProject.mockReturnValue({
+        here: [{ key: 'issue:PAN-2', kind: 'issue', title: 'PAN-2', ask: 'Approve', open: vi.fn(), issueId: 'PAN-2' }] satisfies NeedsYouItem[],
+        outside: 3,
+      })
+      const view = render(<ProjectHome projectName="Overdeck" projectKey="overdeck" api={api()} />)
+      fireEvent.click(screen.getByRole('button', { name: /^Needs you/ }))
+      expect(scrollIntoView.mock.contexts).toEqual([screen.getByRole('region', { name: 'Needs you' })])
+      expect(window.location.pathname).toBe('/')
+      view.unmount()
+
+      mocks.useNeedsYouByProject.mockReturnValue({ here: [], outside: 3 })
+      render(<ProjectHome projectName="Overdeck" projectKey="overdeck" api={api()} />)
+      fireEvent.click(screen.getByRole('button', { name: /^Needs you/ }))
+      expect(window.location.pathname + window.location.search).toBe('/activity?view=feed')
+      expect(scrollIntoView).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.restoreAllMocks()
+      window.history.replaceState(null, '', '/')
+    }
+  })
+
+  it('the In review fact opens the Work board filtered to the project without a Pipeline panel', () => {
+    render(<ProjectHome projectName="Overdeck" projectKey="overdeck" api={api()} />)
+    fireEvent.click(screen.getByRole('button', { name: /^In review/ }))
+    expect(window.location.pathname + window.location.search).toBe('/work/board?project=overdeck')
+    window.history.replaceState(null, '', '/')
   })
 
   it('a Pipeline row opens the issue drawer, not the issue tab', () => {
@@ -379,9 +411,9 @@ describe('ProjectHome', () => {
   })
 
   it("tags a feature's pipeline row needs-you from a Flywheel item's issueId (PAN-5684)", () => {
-    mocks.useNeedsYouItems.mockReturnValue([
+    mocks.useNeedsYouByProject.mockReturnValue({ outside: 0, here: [
       { key: 'flywheel:decide-pan-1', kind: 'flywheel', title: 'PAN-1', ask: 'decide the merge order', open: vi.fn(), issueId: 'PAN-1' },
-    ] satisfies NeedsYouItem[])
+    ] satisfies NeedsYouItem[] })
     render(
       <ProjectHome
         projectName="Overdeck"
@@ -398,9 +430,9 @@ describe('ProjectHome', () => {
   })
 
   it('does not tag any pipeline row needs-you for an item without an issueId (PAN-5684)', () => {
-    mocks.useNeedsYouItems.mockReturnValue([
+    mocks.useNeedsYouByProject.mockReturnValue({ outside: 0, here: [
       { key: 'flywheel:approve-the-restart', kind: 'flywheel', title: 'Flywheel', ask: 'approve the restart', open: vi.fn() },
-    ] satisfies NeedsYouItem[])
+    ] satisfies NeedsYouItem[] })
     render(
       <ProjectHome
         projectName="Overdeck"

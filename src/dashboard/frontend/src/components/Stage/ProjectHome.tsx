@@ -9,8 +9,10 @@ import { ProjectOverview, type IssueCostBreakdown } from '../CommandDeck/Project
 import { bucketFeaturePhase, groupPipelineEntries, type BucketedFeature } from '../CommandDeck/pipeline-helpers'
 import type { ProjectFeature } from '../CommandDeck/ProjectTree/ProjectNode'
 import { useDashboardStore } from '../../lib/store'
+import { openActivityFeed } from '../../lib/activityFeedRoute'
+import { workLink } from '../../lib/work/workRoute'
 import { useAgentsWorking } from '../../lib/selectors/agentsWorking'
-import { useNeedsYouItems, type NeedsYouItem } from '../../lib/selectors/needsYou'
+import { useNeedsYouByProject, type NeedsYouItem } from '../../lib/selectors/needsYou'
 import { MergeTrain } from '../merge-train/train/MergeTrain'
 import { navigateToIssue } from '../AgentPillPopoverRow'
 import type { DerivedIssueState } from '../../types'
@@ -128,8 +130,8 @@ export function ProjectHome({
 
   // Called unconditionally (hooks cannot be conditional); ignored without a key.
   const agentsWorking = useAgentsWorking({ projectKey })
-  const needsYouAll = useNeedsYouItems({ projectKey })
-  const needsYou = projectKey ? needsYouAll : []
+  const needsYouSplit = useNeedsYouByProject(projectKey)
+  const needsYou = needsYouSplit.here
   const needsYouIssueIds = useMemo(
     () => new Set(needsYou.flatMap((item) => (item.issueId ? [item.issueId.toUpperCase()] : []))),
     [needsYou],
@@ -166,6 +168,17 @@ export function ProjectHome({
   const title = registered?.name ?? projectName
   const showPipeline = Boolean(projectKey && features && features.length > 0 && onSelectFeature)
 
+  // With no items here there is no panel to scroll to; the others wait in the Activity feed (D-5).
+  const openNeedsYou = () => {
+    if (needsYou.length > 0) needsYouRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    else openActivityFeed()
+  }
+  // Without a Pipeline panel there is no lane to scroll to (D-7).
+  const openInReview = () => {
+    if (showPipeline) inReviewRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    else navigate(workLink('board', { project: projectKey }), 'kanban')
+  }
+
   return (
     <div className={home.scroll} data-testid="project-home">
       <div className={home.page}>
@@ -194,7 +207,7 @@ export function ProjectHome({
           facts={projectKey ? (
             <HomeFacts
               agents={agentsWorking}
-              needsYou={needsYou}
+              needsYou={needsYouSplit}
               inReview={{
                 count: reviewEntries.length,
                 prNumbers: reviewEntries.flatMap((entry) => (entry.derived?.pr ? [entry.derived.pr.number] : [])),
@@ -204,8 +217,8 @@ export function ProjectHome({
               spendUnavailable={!prefix}
               spendError={spend.isError}
               onAgents={() => navigate('/agents', 'agents')}
-              onNeedsYou={() => needsYouRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-              onInReview={() => inReviewRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+              onNeedsYou={openNeedsYou}
+              onInReview={openInReview}
               onLanded={() => api.openDock?.({ tab: 'changes' })}
               onSpend={() => navigateToUsage(projectSpendUsageQuery(prefix))}
             />
