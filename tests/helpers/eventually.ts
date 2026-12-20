@@ -25,6 +25,8 @@
  * is pending, so such a promise never settles and the wait hangs until its
  * test's own timeout. Use `vi.advanceTimersByTimeAsync()` directly for that
  * case instead.
+ *
+ * Pass `advanceFakeTimers: false` to wait for real I/O without moving an installed fake clock.
  */
 import { setTimeout as realPause } from 'node:timers/promises'
 
@@ -35,7 +37,10 @@ export interface EventuallyOptions {
   intervalMs?: number
   /** Real pause between attempts (default 10). */
   pauseMs?: number
-  /** Advance an installed fake clock per attempt (default true). Pass `advanceFakeTimers: false` to wait for real I/O without moving an installed fake clock (PAN-6939). */
+  /**
+   * Advance installed fake timers by intervalMs between attempts (default true). Pass false when
+   * the wait is for real I/O and the test must keep the fake clock where it is (PAN-6939).
+   */
   advanceFakeTimers?: boolean
 }
 
