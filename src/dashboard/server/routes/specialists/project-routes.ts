@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { Effect, Layer } from 'effect';
 import { HttpRouter } from 'effect/unstable/http';
 
+import { hostGitEnv } from '../../../../lib/git/folder-git.js';
 import { getClaudePermissionFlagsString } from '../../../../lib/claude-permissions.js';
 import { normalizeModelName } from '../../../../lib/cost-parsers/jsonl-parser.js';
 import { calculateCost, getPricing, type TokenUsage } from '../../../../lib/cost.js';
@@ -233,9 +234,10 @@ const postProjectReviewRestartRoute = HttpRouter.add(
     const primaryRepo = resolveWorkspaceRepoRoots(issueId, workspacePath)[0];
     let branch = primaryRepo.sourceBranch;
     try {
-      const { stdout } = yield* Effect.promise(() => execAsync(
+      const repoDir = resolvePrimaryWorkspaceRepoDir(issueId, workspacePath);
+      const { stdout } = yield* Effect.promise(async () => execAsync(
         'git branch --show-current',
-        { cwd: resolvePrimaryWorkspaceRepoDir(issueId, workspacePath), encoding: 'utf-8', timeout: 5000 },
+        { cwd: repoDir, env: await hostGitEnv(repoDir), encoding: 'utf-8', timeout: 5000 },
       ));
       branch = stdout.trim() || primaryRepo.sourceBranch;
     } catch { /* non-fatal */ }

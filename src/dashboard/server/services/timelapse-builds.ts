@@ -29,6 +29,7 @@ import { promisify } from 'node:util';
 import { pack, type Attributes, type PackedTimelapseData, type TimelapseData, type Track } from '@overdeck/timelapse';
 import { buildTimelapseData } from '@overdeck/timelapse/node';
 
+import { hostGitEnv } from '../../../lib/git/folder-git.js';
 import { projectOf, type ProjectResolver } from '../../../lib/costs/usage-rollup-breakdowns.js';
 import { resolveDefaultBranchForRepo } from '../../../lib/project-repos.js';
 import { getProjectSync, type ProjectConfig } from '../../../lib/projects.js';
@@ -88,13 +89,14 @@ const REPO_OVERRIDE_VARS = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_C
 
 const defaultDeps: BuildDeps = {
   async git(repo, args) {
-    const env = { ...process.env };
-    for (const name of REPO_OVERRIDE_VARS) delete env[name];
+    const pinned = await hostGitEnv(repo);
+    const env = { ...(pinned ?? process.env) };
+    if (!pinned) for (const name of REPO_OVERRIDE_VARS) delete env[name];
     const { stdout } = await execFileAsync('git', ['-C', repo, ...args], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, env });
     return stdout;
   },
   async buildGit({ repo, ref, title }) {
-    const [data, commits] = await Promise.all([buildTimelapseData({ repo, ref, title }), readCommitMeta({ repo, ref })]);
+    const [data, commits] = await Promise.all([buildTimelapseData({ repo, ref, title, env: await hostGitEnv(repo) }), readCommitMeta({ repo, ref })]);
     return { data, commits };
   },
   attribute: (commits) => attributeCommits(commits),

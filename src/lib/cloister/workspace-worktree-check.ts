@@ -17,6 +17,7 @@ import { lstat, realpath } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { promisify } from 'node:util';
 
+import { hostGitEnv, NO_WORKTREE_RECORD } from '../git/folder-git.js';
 import { resolveWorkspaceRepoRoots } from '../project-repos.js';
 import { holdsOnlyPreWorktreeMetadata } from '../workspace-manager/setup-marker.js';
 import { appendPipelineEntry } from './pipeline-journal.js';
@@ -27,7 +28,7 @@ import type { VerificationRunnerOutcome } from './verification-types.js';
 export type WorktreeGit = (args: readonly string[], cwd: string) => Promise<string>;
 
 async function defaultGit(args: readonly string[], cwd: string): Promise<string> {
-  const { stdout } = await promisify(execFile)('git', [...args], { cwd, encoding: 'utf-8', timeout: 10_000 });
+  const { stdout } = await promisify(execFile)('git', [...args], { cwd, env: await hostGitEnv(cwd), encoding: 'utf-8', timeout: 10_000 });
   return stdout.trim();
 }
 
@@ -80,7 +81,7 @@ export async function worktreeMismatch(
     toplevel = await git(['rev-parse', '--show-toplevel'], dir);
   } catch (err) {
     const why = gitFailure(err);
-    return /not a git repository/i.test(why)
+    return /not a git repository/i.test(why) || why.includes(NO_WORKTREE_RECORD)
       ? { kind: 'not-a-worktree', detail: `${dir} is not inside a git worktree (${why})` }
       : couldNotRead(dir, err);
   }

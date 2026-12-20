@@ -24,6 +24,7 @@ import { copyFile, mkdir, readdir, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { Effect } from 'effect';
+import { hostGitEnv } from '../git/folder-git.js';
 import { defaultBranchForRepo } from '../project-repos.js';
 import { loadProjectsConfig } from '../projects.js';
 import { findContainingProjectAsync } from '../projects/path-containment.js';
@@ -101,12 +102,13 @@ export async function planDeftArchive(worktree: string, issueId: string): Promis
 }
 
 async function git(worktree: string, args: string[]): Promise<string> {
-  return (await execFileAsync('git', args, { cwd: worktree, maxBuffer: MAX_BUFFER })).stdout;
+  return (await execFileAsync('git', args, { cwd: worktree, env: await hostGitEnv(worktree), maxBuffer: MAX_BUFFER })).stdout;
 }
 
 async function gitExitCode(worktree: string, args: string[]): Promise<number> {
+  const env = await hostGitEnv(worktree); // a refusal is no exit code
   try {
-    await execFileAsync('git', args, { cwd: worktree, timeout: GIT_TIMEOUT_MS });
+    await execFileAsync('git', args, { cwd: worktree, env, timeout: GIT_TIMEOUT_MS });
     return 0;
   } catch (error) {
     const code = (error as { code?: unknown }).code;

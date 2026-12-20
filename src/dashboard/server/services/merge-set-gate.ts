@@ -33,6 +33,8 @@ import { execFile } from 'node:child_process';
 import { access } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { mergeTreeEnv, readHead, withPrivateWorktree } from '../../../lib/git/private-worktree.js';
+import { hostGitEnv } from '../../../lib/git/folder-git.js';
 import { isAutoMergeEligible, type AutoMergeEligibility } from '../../../lib/cloister/auto-merge-eligibility.js';
 import { issuePolyrepoAutoMergeOptedIn } from '../../../lib/cloister/auto-merge-policy.js';
 import { readGitHubMemberReadyFacts } from '../../../lib/cloister/github-member-pr-facts.js';
@@ -138,16 +140,23 @@ function short(sha: string | null | undefined): string {
  * faithfully and is refused rather than guessed at.
  */
 export function memberGit(repoDir: string): GitRun {
-  return async (args: string) => {
-    if (/['"`\\]/.test(args)) throw new Error(`the merge-set gate runs git without a shell and cannot pass a quoted argument: git ${args}`);
+  const run = async (args: string, cwd: string, env: NodeJS.ProcessEnv) => {
     const { stdout } = await execFileAsync('git', args.trim().split(/\s+/), {
-      cwd: repoDir,
+      cwd,
       encoding: 'utf-8',
       timeout: MEMBER_GIT_TIMEOUT_MS,
-      env: { ...process.env, ...DOOR_GIT_ENV },
+      env: { ...env, ...DOOR_GIT_ENV },
       maxBuffer: DOOR_GIT_MAX_BUFFER,
     });
     return { stdout };
+  };
+  return async (args: string) => {
+    if (/['"`\\]/.test(args)) throw new Error(`the merge-set gate runs git without a shell and cannot pass a quoted argument: git ${args}`);
+    const env = await hostGitEnv(repoDir);
+    if (!args.startsWith('merge-tree ')) return run(args, repoDir, env ?? process.env);
+    // PAN-6855: as the door does, so no submodule repository in the workspace is opened.
+    const workspace = { dir: repoDir, env };
+    return withPrivateWorktree(workspace, await readHead(workspace), (tree) => run(args, tree.dir, mergeTreeEnv(tree)));
   };
 }
 

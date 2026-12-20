@@ -13,6 +13,7 @@ import { execFile } from 'child_process';
 import { rm } from 'fs/promises';
 import { isAbsolute, relative, resolve, sep } from 'path';
 import { promisify } from 'util';
+import { hostGitEnv } from '../git/folder-git.js';
 import {
   insertUatGeneration,
   listUatGenerationNames,
@@ -34,8 +35,8 @@ const execFileAsync = promisify(execFile);
  * Generous, because assembly merges and pushes whole batches.
  */
 export const GIT_CALL_TIMEOUT_MS = 10 * 60_000;
-const runGit = (args: string[], cwd: string) =>
-  execFileAsync('git', args, { cwd, maxBuffer: 16 * 1024 * 1024, timeout: GIT_CALL_TIMEOUT_MS });
+const runGit = async (args: string[], cwd: string) =>
+  execFileAsync('git', args, { cwd, env: await hostGitEnv(cwd), maxBuffer: 16 * 1024 * 1024, timeout: GIT_CALL_TIMEOUT_MS });
 
 /** PAN-5966: cleanup git calls get a tighter bound; a branch delete is quick or stuck. */
 export const CLEANUP_GIT_TIMEOUT_MS = 60_000;

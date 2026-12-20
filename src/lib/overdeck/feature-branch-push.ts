@@ -9,6 +9,8 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
+import { hostGitEnv } from '../git/folder-git.js';
+
 const execFileAsync = promisify(execFile);
 const PUSH_TIMEOUT_MS = 120_000;
 
@@ -26,14 +28,20 @@ function firstStderrLine(error: unknown): string {
 export async function pushFeatureBranch(input: {
   cwd: string;
   branch: string;
-  /** PAN-6735: the workspace's trusted git environment (`resolvePlanningWorkspaceGit`). */
+  /** PAN-6735: the workspace's trusted git environment (`resolvePlanningWorkspaceGit`); `hostGitEnv` by default. */
   env?: NodeJS.ProcessEnv;
   execImpl?: typeof execFileAsync;
 }): Promise<FeatureBranchPushResult> {
   const { branch } = input;
   const exec = input.execImpl ?? execFileAsync;
   const cwd = input.cwd;
-  const opts = input.env ? { cwd, env: input.env } : { cwd };
+  let opts: { cwd: string; env?: NodeJS.ProcessEnv };
+  try {
+    const env = input.env ?? await hostGitEnv(cwd);
+    opts = env ? { cwd, env } : { cwd };
+  } catch (error) {
+    return { pushed: false, reason: (error as Error).message };
+  }
 
   let head: string;
   try {

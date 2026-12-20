@@ -17,6 +17,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { promisify } from 'node:util';
 
+import { hostGitEnv } from '../git/folder-git.js';
 import {
   isLaneVerdict,
   isWorkerReportStatus,
@@ -76,7 +77,7 @@ async function critiqueVerdict(name: string, input: LaneReportInput): Promise<Wo
 }
 
 async function git(cwd: string, args: string[]): Promise<string> {
-  const { stdout } = await execFileAsync('git', args, { cwd, timeout: GIT_TIMEOUT_MS });
+  const { stdout } = await execFileAsync('git', args, { cwd, env: await hostGitEnv(cwd), timeout: GIT_TIMEOUT_MS });
   return stdout.trim();
 }
 

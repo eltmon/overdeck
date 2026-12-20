@@ -18,6 +18,7 @@
 
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { hostGitEnv } from '../git/folder-git.js';
 import { resolvePlanHome } from '../pan-dir/paths.js';
 import { defaultBranchForRepo } from '../project-repos.js';
 import { findProjectByPath } from '../projects.js';
@@ -47,6 +48,7 @@ const LS_TREE_LINE = /^(\d{6}) (\w+) ([0-9a-f]{40}(?:[0-9a-f]{24})?)\t/;
 
 const defaultGit: ScenarioGit = async (repoRoot, args) => {
   const { stdout } = await execFileAsync('git', ['-C', repoRoot, ...args], {
+    env: await hostGitEnv(repoRoot),
     encoding: 'utf8',
     timeout: GIT_TIMEOUT_MS,
     maxBuffer: GIT_MAX_BUFFER,

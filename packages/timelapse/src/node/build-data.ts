@@ -24,11 +24,13 @@ export interface BuildTimelapseOptions {
   /** A captions file (`<epoch>|<label>` lines) or a `.json` Milestone[] file. */
   milestonesFile?: string;
   title?: string;
+  /** The environment git runs with; the process's, without its repository variables, by default. */
+  env?: NodeJS.ProcessEnv;
 }
 
 export async function buildTimelapseData(options: BuildTimelapseOptions): Promise<TimelapseData> {
-  const { repo, ref = 'HEAD', from, excludes = DEFAULT_EXCLUDES, authorMap = {}, milestonesFile, title } = options;
-  const { events, refSha, refDate } = await readGitEvents({ repo, ref, from, excludes, authorMap });
+  const { repo, ref = 'HEAD', from, excludes = DEFAULT_EXCLUDES, authorMap = {}, milestonesFile, title, env } = options;
+  const { events, refSha, refDate } = await readGitEvents({ repo, ref, from, excludes, authorMap, env });
   const meta: TimelapseMeta = {};
   if (title !== undefined) meta.title = title;
   meta.ref = refSha;

@@ -17,6 +17,7 @@
  */
 
 import { execFile } from 'node:child_process';
+import { hostGitEnv } from '../git/folder-git.js';
 import { applyGitRepoExecGuard } from '../git-repo-exec-guard.js';
 import { redactSensitiveText } from '../secret-redaction.js';
 
@@ -39,8 +40,10 @@ const MAX_SUBJECT_CHARS = 200;
 const ISSUE_PATTERN = /^([A-Z]+-\d+)[:\s]/;
 const PR_PATTERN = /\(#(\d+)\)\s*$/;
 
-export const defaultGit: GitRunner = (args, cwd, timeoutMs) => {
-  const env: NodeJS.ProcessEnv = { ...process.env };
+export const defaultGit: GitRunner = async (args, cwd, timeoutMs) => {
+  const base = await hostGitEnv(cwd).then((pinned) => pinned ?? process.env, () => null);
+  if (base === null) return { stdout: '', code: -1 }; // git is refused in this folder
+  const env: NodeJS.ProcessEnv = { ...base };
   applyGitRepoExecGuard(env);
   return new Promise((resolve) => {
     execFile('git', args, { cwd, env, timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024 }, (error, stdout) => {

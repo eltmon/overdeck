@@ -21,6 +21,7 @@ import { existsSync } from 'node:fs';
 import { access, mkdir, rename, rm, rmdir, writeFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { dirname, join, relative, resolve } from 'node:path';
+import { hostGitEnv } from '../git/folder-git.js';
 import { gitEnvForWorkspaceDir } from '../git/trusted-git-env.js';
 import { resolvePlanHome } from '../pan-dir/paths.js';
 
@@ -60,7 +61,12 @@ export async function commitPlanArtifacts(
   const pathspecs = (options.paths ?? ['.pan']).map((p) =>
     p.startsWith('/') ? relative(cwd, p) || '.' : p,
   );
-  const exec = { cwd, ...(options.env ? { env: options.env } : {}) };
+  let exec: { cwd: string; env?: NodeJS.ProcessEnv };
+  try {
+    exec = { cwd, env: options.env ?? await hostGitEnv(cwd) };
+  } catch (cause) {
+    return { committed: false, reason: (cause as Error).message };
+  }
 
   try {
     await execFileAsync('git', ['add', '--', ...pathspecs], exec);

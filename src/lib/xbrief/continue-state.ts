@@ -26,6 +26,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import type { EffortLevel } from '@overdeck/contracts';
+import { hostGitEnv } from '../git/folder-git.js';
 import type { XBriefDifficulty } from './types.js';
 
 const execFileAsync = promisify(execFile);
@@ -380,7 +381,7 @@ async function hasTrailerCommit(repoRoot: string, trailer: string): Promise<bool
     const { stdout } = await execFileAsync(
       'git',
       ['log', '-n', '1', '--format=%H', '-E', `--grep=^${escapeRegExp(trailer)}[[:space:]]*$`],
-      { cwd: repoRoot },
+      { cwd: repoRoot, env: await hostGitEnv(repoRoot) },
     );
     return stdout.trim().length > 0;
   } catch {
@@ -394,17 +395,17 @@ async function hasTrailerCommit(repoRoot: string, trailer: string): Promise<bool
  * `pan task push` never sets an upstream (a host write to `config` would detach the sandbox's
  * read-only mount of it), so the remote-tracking ref its push updates stands in for one.
  */
-async function pushedRef(repoRoot: string): Promise<string | null> {
+async function pushedRef(repoRoot: string, env: NodeJS.ProcessEnv | undefined): Promise<string | null> {
   try {
-    const { stdout } = await execFileAsync('git', ['rev-parse', '--abbrev-ref', '@{upstream}'], { cwd: repoRoot });
+    const { stdout } = await execFileAsync('git', ['rev-parse', '--abbrev-ref', '@{upstream}'], { cwd: repoRoot, env });
     return stdout.trim();
   } catch {
     // No upstream configured: fall back to origin/<branch> below.
   }
   try {
-    const { stdout } = await execFileAsync('git', ['symbolic-ref', '--quiet', '--short', 'HEAD'], { cwd: repoRoot });
+    const { stdout } = await execFileAsync('git', ['symbolic-ref', '--quiet', '--short', 'HEAD'], { cwd: repoRoot, env });
     const tracking = `refs/remotes/origin/${stdout.trim()}`;
-    await execFileAsync('git', ['rev-parse', '--verify', '--quiet', tracking], { cwd: repoRoot });
+    await execFileAsync('git', ['rev-parse', '--verify', '--quiet', tracking], { cwd: repoRoot, env });
     return tracking;
   } catch {
     return null;
@@ -413,11 +414,12 @@ async function pushedRef(repoRoot: string): Promise<string | null> {
 
 /** Commits on the current branch that origin has not seen yet. */
 async function unpushedCommitCount(repoRoot: string): Promise<number> {
-  const pushed = await pushedRef(repoRoot);
+  const env = await hostGitEnv(repoRoot);
+  const pushed = await pushedRef(repoRoot, env);
   if (pushed === null) {
     throw new ItemNotVerifiable(`the branch in ${repoRoot} has no upstream — push it with \`pan task push <issue>\` before completing the item`);
   }
-  const { stdout } = await execFileAsync('git', ['rev-list', '--count', `${pushed}..HEAD`], { cwd: repoRoot });
+  const { stdout } = await execFileAsync('git', ['rev-list', '--count', `${pushed}..HEAD`], { cwd: repoRoot, env });
   return Number.parseInt(stdout.trim(), 10) || 0;
 }
 

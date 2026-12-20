@@ -64,7 +64,7 @@ describe('PAN-5995: uatBranchHead', () => {
     // Given the verified SHA, the trial merge merges that commit, not what the ref names now.
     const prepared = await deps.trialMerge(BRANCH, 'Merge UAT batch', assembled);
     try {
-      expect(await git(prepared.handle, 'rev-parse', 'HEAD^2')).toBe(assembled);
+      expect(await git(promoter, 'rev-parse', `${prepared.mergeSha}^2`)).toBe(assembled);
     } finally {
       await deps.discardPrepared(prepared);
     }

@@ -16,6 +16,7 @@ import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { promisify } from 'node:util';
 
+import { hostGitEnv } from '../../../lib/git/folder-git.js';
 import { extractPrefix } from '../../../lib/issue-id.js';
 import type { StrikeMergeRequest, TriggerMergeResult } from '../routes/workspaces/merge-strike.js';
 import { getProjectPath } from './project-path.js';
@@ -43,7 +44,7 @@ async function defaultResolveProjectPath(issueId: string): Promise<string | null
 }
 
 async function defaultGit(args: string[], cwd: string): Promise<string> {
-  return (await execFileAsync('git', args, { cwd, encoding: 'utf-8', timeout: 15_000 })).stdout.trim();
+  return (await execFileAsync('git', args, { cwd, env: await hostGitEnv(cwd), encoding: 'utf-8', timeout: 15_000 })).stdout.trim();
 }
 
 /**

@@ -4,6 +4,7 @@ import { createHash } from 'crypto';
 import { exec } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { DomainEvent } from '@overdeck/contracts';
+import { hostGitEnv } from '../git/folder-git.js';
 import { CONTEXT_OVERFLOW_TAIL_LINES } from '../context-overflow.js';
 import { getAgentRuntimeStateSync, getAgentState, saveAgentStateSync } from '../agents.js';
 import { resolveRelaunchEffort } from '../agents/relaunch-effort.js';
@@ -134,7 +135,7 @@ export async function progressFingerprint(_host: CrashHost, agentId: string): Pr
         const { snapshotWorkspaceHeads } = await import('../git-utils.js');
         head = await snapshotWorkspaceHeads(state.issueId, state.workspace) ?? '';
       } else {
-        const { stdout } = await execAsync('git rev-parse HEAD', { cwd: state.workspace, encoding: 'utf-8' });
+        const { stdout } = await execAsync('git rev-parse HEAD', { cwd: state.workspace, env: await hostGitEnv(state.workspace), encoding: 'utf-8' });
         head = stdout.trim();
       }
     } catch { /* workspace may be gone; pane still fingerprints */ }

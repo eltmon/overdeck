@@ -16,6 +16,7 @@ import { promisify } from 'node:util';
 
 import type { ProjectChanges, ProjectCommit } from '@overdeck/contracts';
 
+import { hostGitEnv } from '../git/folder-git.js';
 import { resolveDefaultBranchForRepo } from '../project-repos.js';
 import { getProjectSync } from '../projects.js';
 import { getConversationByTmuxSession } from './conversations.js';
@@ -28,6 +29,7 @@ const MAX_PROJECT_COMMITS = 500;
 
 async function git(repoPath: string, args: string[]): Promise<string> {
   const { stdout } = await execFileAsync('git', ['-C', repoPath, '-c', 'log.showSignature=false', ...args], {
+    env: await hostGitEnv(repoPath),
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
   });

@@ -7,6 +7,7 @@
  */
 import { realpath as fsRealpath } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import { registeredCommonDir } from '../../../lib/git/host-git-dir.js';
 import { runGit } from './explorer/git-exec.js';
 
 export interface OutsideSuggestion {
@@ -33,7 +34,7 @@ export async function gitTopInfo(dir: string): Promise<GitTopInfo | null> {
   if (!line1 || !line2) return null;
   try {
     const toplevel = await fsRealpath(line1);
-    const commonDir = await fsRealpath(resolve(dir, line2));
+    const commonDir = await fsRealpath(await registeredCommonDir(resolve(dir, line2))); // pinned git names Overdeck's folder
     return { toplevel, commonDir };
   } catch {
     return null;

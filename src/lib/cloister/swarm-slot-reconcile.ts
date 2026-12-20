@@ -10,6 +10,7 @@
  */
 import { exec } from 'node:child_process';
 import { promisify } from 'node:util';
+import { hostGitEnv } from '../git/folder-git.js';
 import { findProjectByPath, getProjectSwarmHotspots } from '../projects.js';
 import { analyzeSwarmReadiness } from '../xbrief/swarm-readiness.js';
 import type { XBriefDocument } from '../xbrief/types.js';
@@ -197,7 +198,7 @@ export function listSlotCompletions(issueId: string, workspace: string): Record<
 async function gitBranchNames(workspace: string, pattern: string, merged: boolean): Promise<string[]> {
   const { stdout } = await execAsync(
     `git branch ${merged ? '--merged HEAD ' : ''}--list ${JSON.stringify(pattern)}`,
-    { cwd: workspace },
+    { cwd: workspace, env: await hostGitEnv(workspace) },
   );
   return stdout
     .split('\n')

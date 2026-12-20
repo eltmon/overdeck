@@ -26,6 +26,7 @@ import { createHash } from 'node:crypto';
 import { access, lstat, readFile, readlink, realpath } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
+import { hostGitEnv } from '../git/folder-git.js';
 import { editGitConfig } from '../git/config-in-place.js';
 import { setExcludeBlock } from '../git/worktree-exclude.js';
 import { installPreRebaseHook } from '../workspace-manager/worktree-ops.js';
@@ -76,9 +77,10 @@ async function run(
   args: string[],
   cwd: string,
   timeout = 60_000,
+  env?: NodeJS.ProcessEnv,
 ): Promise<DeftInstallRun> {
   try {
-    const { stdout, stderr } = await execFileAsync(file, args, { cwd, timeout, maxBuffer: GIT_MAX_BUFFER });
+    const { stdout, stderr } = await execFileAsync(file, args, { cwd, env, timeout, maxBuffer: GIT_MAX_BUFFER });
     return { exitCode: 0, stdout, stderr };
   } catch (error) {
     const e = error as { code?: unknown; stdout?: string; stderr?: string; message?: string; killed?: boolean };
@@ -89,7 +91,19 @@ async function run(
 }
 
 async function git(cwd: string, args: string[]): Promise<DeftInstallRun> {
-  return run('git', args, cwd);
+  return run('git', args, cwd, undefined, await hostGitEnv(cwd));
+}
+
+/** Plain git, for paths and single config files of the repository (see `hostGitEnv`). It runs no command a config names. */
+async function locate(cwd: string, args: string[]): Promise<string> {
+  const result = await run('git', args, cwd);
+  if (result.exitCode !== 0) throw new Error(`git ${args.join(' ')} failed: ${result.stderr.trim()}`);
+  return result.stdout.trim();
+}
+
+/** The shared `core.hooksPath`, or null when it is not set. */
+async function sharedHooksPath(worktree: string): Promise<string | null> {
+  return locate(worktree, ['config', '--local', '--get', 'core.hooksPath']).then((value) => value || null, () => null);
 }
 
 async function gitOut(cwd: string, args: string[]): Promise<string> {
@@ -99,7 +113,7 @@ async function gitOut(cwd: string, args: string[]): Promise<string> {
 }
 
 async function gitBytes(cwd: string, args: string[]): Promise<Buffer> {
-  const { stdout } = await execFileAsync('git', args, { cwd, encoding: 'buffer', maxBuffer: GIT_MAX_BUFFER });
+  const { stdout } = await execFileAsync('git', args, { cwd, env: await hostGitEnv(cwd), encoding: 'buffer', maxBuffer: GIT_MAX_BUFFER });
   return stdout;
 }
 
@@ -330,7 +344,7 @@ async function computeChanges(worktree: string, before: BeforeState): Promise<In
 
 /** Put the shared `core.hooksPath` back to its pre-install value when an installer changed it. */
 async function restoreSharedHooksPath(worktree: string, before: string | null): Promise<void> {
-  const now = (await git(worktree, ['config', '--local', '--get', 'core.hooksPath'])).stdout.trim() || null;
+  const now = await sharedHooksPath(worktree);
   if (now === before) return;
   // In place (PAN-6734): a rename would detach a running agent sandbox's read-only mount.
   await editGitConfig(worktree, [before === null ? { op: 'unset', key: 'core.hooksPath' } : { op: 'set', key: 'core.hooksPath', value: before }]);
@@ -360,9 +374,9 @@ async function rollbackInstall(worktree: string, before: BeforeState, sharedHook
  */
 async function linkedWorktreeRootError(worktree: string): Promise<string | null> {
   try {
-    const top = (await gitOut(worktree, ['rev-parse', '--show-toplevel'])).trim();
-    const gitDir = resolve(worktree, (await gitOut(worktree, ['rev-parse', '--git-dir'])).trim());
-    const commonDir = resolve(worktree, (await gitOut(worktree, ['rev-parse', '--git-common-dir'])).trim());
+    const top = await locate(worktree, ['rev-parse', '--show-toplevel']);
+    const gitDir = resolve(worktree, await locate(worktree, ['rev-parse', '--git-dir']));
+    const commonDir = resolve(worktree, await locate(worktree, ['rev-parse', '--git-common-dir']));
     if ((await realpath(top)) !== (await realpath(worktree))) return `${worktree} is not the root of its git worktree (${top})`;
     if ((await realpath(gitDir)) === (await realpath(commonDir))) return `${worktree} is a primary checkout, not a linked issue worktree`;
     return null;
@@ -401,7 +415,7 @@ export async function installDeftIntoWorktree(
   // setup see `.githooks`, so it neither refuses a foreign value nor writes
   // the shared config.
   const before = await captureBefore(worktree);
-  const sharedHooksPathBefore = (await git(worktree, ['config', '--local', '--get', 'core.hooksPath'])).stdout.trim() || null;
+  const sharedHooksPathBefore = await sharedHooksPath(worktree);
   // Any failure before the snapshot exists is rolled back here: nothing
   // else could undo it later.
   let snapshotWritten = false;
@@ -426,7 +440,7 @@ export async function installDeftIntoWorktree(
       return { ok: false, error: `directive install failed: ${tail(installRun.stderr || installRun.stdout, 20)}` };
     }
     // Re-point the rebase guard at the new hooks path, then diff again so its files are hidden too.
-    await installPreRebaseHook(worktree);
+    await installPreRebaseHook(worktree, { hooksPath: HOOKS_PATH });
     changes = await computeChanges(worktree, before);
     const { createdPaths, modifiedTracked, modifiedUntracked, touchedPreexisting } = changes;
 

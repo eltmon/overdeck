@@ -14,6 +14,8 @@
 import chalk from 'chalk';
 import type { Command } from 'commander';
 
+import { hostGitEnv } from '../../lib/git/folder-git.js';
+
 interface JsonOption { json?: boolean }
 interface UseOptions extends JsonOption { start?: boolean }
 
@@ -112,7 +114,7 @@ export async function skillsDeftShowCommand(issue: string, options: JsonOption =
     const snapshot = await readDeftSnapshot(workspace);
     const mode = snapshot ? 'temporary-install' : (await isNativeDirectiveProject(workspace)) ? 'directive-project' : 'not installed';
     const drift = await detectDrift(workspace, snapshot);
-    const head = (await promisify(execFile)('git', ['rev-parse', 'HEAD'], { cwd: workspace })).stdout.trim();
+    const head = (await promisify(execFile)('git', ['rev-parse', 'HEAD'], { cwd: workspace, env: await hostGitEnv(workspace) })).stdout.trim();
     const guard = await deftMergeGuardForIssue(issueId, head);
     const report = {
       issueId,

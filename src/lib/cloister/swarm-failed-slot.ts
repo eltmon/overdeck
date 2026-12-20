@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import { worktreeAdminDir } from '../git/worktree-admin.js';
 import type { ReconciledSlotItem, SlotReconcileResult } from './swarm-slot-reconcile.js';
 import {
   clearSwarmSlotCompletion,
@@ -42,7 +43,7 @@ export async function archiveFailedSwarmSlot(
   const archivedBranch = `feature/${issueId.toLowerCase()}-${archivedStem}`;
 
   if (existsSync(oldWorktree)) {
-    await deps.runGitCommand(`git worktree move ${JSON.stringify(oldWorktree)} ${JSON.stringify(archivedWorktree)}`, workspacePath);
+    await deps.runGitCommand(`git worktree move ${JSON.stringify(oldWorktree)} ${JSON.stringify(archivedWorktree)}`, await worktreeAdminDir(workspacePath));
   }
   await (deps.renameLocalBranch ?? renameLocalBranch)(workspacePath, oldBranch, archivedBranch);
 

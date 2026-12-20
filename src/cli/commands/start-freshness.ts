@@ -9,14 +9,14 @@
 
 import { execFileSync } from 'node:child_process';
 
-/** Returns a probe giving the epoch seconds of the last commit on HEAD that deleted `scope`, or null. */
-export function headDeletionEpoch(workspace: string): (scope: string) => number | null {
+/** `env`: `hostGitEnv(workspace)`. Returns a probe giving the epoch seconds of the last commit on HEAD that deleted `scope`, or null. */
+export function headDeletionEpoch(workspace: string, env?: NodeJS.ProcessEnv): (scope: string) => number | null {
   return (scope) => {
     try {
       const out = execFileSync(
         'git',
         ['log', '-1', '--no-renames', '--diff-filter=D', '--format=%ct', 'HEAD', '--', scope],
-        { cwd: workspace, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
+        { cwd: workspace, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
       ).trim();
       return out ? Number(out) : null;
     } catch {

@@ -17,6 +17,7 @@ import { promisify } from 'node:util';
 
 import type { ImpactChange } from '@overdeck/contracts';
 
+import { hostGitEnv } from '../git/folder-git.js';
 import { isBookkeepingPath } from '../cloister/bookkeeping-paths.js';
 import { resolvePlanHome } from '../pan-dir/paths.js';
 import { continueStatePath, readItemStatusesAsync } from '../xbrief/continue-state.js';
@@ -94,7 +95,7 @@ export async function readIssuePlan(
   if (!locator) return null;
   const onRef = REF_LOCATOR.exec(locator);
   const raw = onRef
-    ? (await execFileAsync('git', ['-C', planHome, 'show', `${onRef[1]}:${onRef[2]}`], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 })).stdout
+    ? (await execFileAsync('git', ['-C', planHome, 'show', `${onRef[1]}:${onRef[2]}`], { env: await hostGitEnv(planHome), encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 })).stdout
     : await readFile(locator, 'utf8');
   const workspaceHome = workspacePath ? resolvePlanHome(workspacePath) : null;
   const statusHome = workspaceHome && (await exists(continueStatePath(workspaceHome, issueId))) ? workspaceHome : planHome;

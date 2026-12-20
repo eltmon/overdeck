@@ -30,6 +30,8 @@ export interface ReadGitEventsOptions {
   excludes?: readonly string[];
   /** Maps a git author name to the name written into events. */
   authorMap?: Readonly<Record<string, string>>;
+  /** The environment git runs with; the process's, without its repository variables, by default. */
+  env?: NodeJS.ProcessEnv;
 }
 
 export interface GitEventsResult {
@@ -58,9 +60,9 @@ function gitEnv(): NodeJS.ProcessEnv {
  * Runs git and streams stdout to `onChunk` as decoded UTF-8 text. Resolves
  * when git exits 0; rejects with git's stderr otherwise.
  */
-function runGit(repo: string, args: readonly string[], onChunk: (text: string) => void): Promise<void> {
+function runGit(repo: string, args: readonly string[], onChunk: (text: string) => void, env: NodeJS.ProcessEnv = gitEnv()): Promise<void> {
   return new Promise((resolve, reject) => {
-    const child = spawn('git', ['-C', repo, ...args], { env: gitEnv(), stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn('git', ['-C', repo, ...args], { env, stdio: ['ignore', 'pipe', 'pipe'] });
     const decoder = new StringDecoder('utf8');
     const stderr: Buffer[] = [];
     child.stdout.on('data', (chunk: Buffer) => onChunk(decoder.write(chunk)));
@@ -75,16 +77,16 @@ function runGit(repo: string, args: readonly string[], onChunk: (text: string) =
   });
 }
 
-async function gitText(repo: string, args: readonly string[]): Promise<string> {
+async function gitText(repo: string, args: readonly string[], env?: NodeJS.ProcessEnv): Promise<string> {
   let text = '';
   await runGit(repo, args, (chunk) => {
     text += chunk;
-  });
+  }, env);
   return text;
 }
 
-async function resolveRef(repo: string, ref: string): Promise<{ sha: string; date: number }> {
-  const out = await gitText(repo, ['show', '-s', '--format=%H%x1f%ct', '--end-of-options', `${ref}^{commit}`]);
+async function resolveRef(repo: string, ref: string, env?: NodeJS.ProcessEnv): Promise<{ sha: string; date: number }> {
+  const out = await gitText(repo, ['show', '-s', '--format=%H%x1f%ct', '--end-of-options', `${ref}^{commit}`], env);
   const [sha, ct] = out.trim().split(FIELD_SEPARATOR);
   const date = Number(ct);
   if (!/^[0-9a-f]{40,64}$/.test(sha ?? '') || !Number.isFinite(date)) {
@@ -187,9 +189,9 @@ export class GitLogParser {
 }
 
 export async function readGitEvents(options: ReadGitEventsOptions): Promise<GitEventsResult> {
-  const { repo, ref = 'HEAD', from, excludes = DEFAULT_EXCLUDES, authorMap = {} } = options;
-  const { sha, date } = await resolveRef(repo, ref);
-  const revision = from === undefined ? sha : `${(await resolveRef(repo, from)).sha}..${sha}`;
+  const { repo, ref = 'HEAD', from, excludes = DEFAULT_EXCLUDES, authorMap = {}, env } = options;
+  const { sha, date } = await resolveRef(repo, ref, env);
+  const revision = from === undefined ? sha : `${(await resolveRef(repo, from, env)).sha}..${sha}`;
   const context: ParseContext = { excludes: compileGlobs(excludes), authorMap, events: [] };
 
   const parser = new GitLogParser(context);
@@ -197,6 +199,7 @@ export async function readGitEvents(options: ReadGitEventsOptions): Promise<GitE
     repo,
     ['-c', 'core.quotePath=false', 'log', '--root', '--reverse', '--first-parent', '-m', '-z', '-M', '--name-status', LOG_FORMAT, revision],
     (chunk) => parser.push(chunk),
+    env,
   );
   parser.end();
 

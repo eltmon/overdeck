@@ -144,7 +144,8 @@ per request — a stdio server serves one caller for its whole life.
 - **Two ways host git runs in an agent's workspace (PAN-6860, PAN-6855).** Neither checks a file the agent can
   write and then trusts it. Do not add such a check: five of them were outrun or parsed differently from git.
   - *In the workspace* (status, diff, add, commit, fetch, push, moving to a commit): `trustedGitEnv`, or
-    `gitEnvForFolder` for a caller that knows only a folder. Both use `pinnedGitEnv` (`src/lib/git/host-git-dir.ts`).
+    `gitEnvForFolder` or `hostGitEnv` (below) for a caller that knows only a folder. All use `pinnedGitEnv`
+    (`src/lib/git/host-git-dir.ts`).
     `GIT_DIR` is the registered checkout's record of the worktree. `GIT_COMMON_DIR` is a folder Overdeck makes,
     `<OVERDECK_HOME>/host-git/shared/<hash>/`: links to the registered git dir's entries, and a `config` that
     restates the repository's format without `extensions.worktreeConfig` and then includes the registered `config`.
@@ -167,10 +168,40 @@ per request — a stdio server serves one caller for its whole life.
     `moveWorkspace`: `read-tree -m -u` for the files, then `update-ref` with the expected old commit, so a commit the
     agent makes meanwhile is kept and uncommitted work is never overwritten. It opens no submodule. Callers:
     `pan done`, `pan sync-main`, the server rebase, the merge train, verification's merge and clean-merge probe,
-    the polyrepo door's `merge-tree`, slot merges, merged-slot cleanup, the conflict probe. **New host code that
-    merges an agent's branch must use it.**
+    the polyrepo door's `merge-tree`, slot merges, merged-slot cleanup, the conflict probe, UAT promotion (merge and
+    push, PAN-6876). **New host code that merges an agent's branch must use it.**
   - A submodule that both sides moved is always a conflict there, also where git could have fast-forwarded it in an
     initialized submodule.
+  - *Every other reader of a workspace* (PAN-6875): `hostGitEnv(dir)` (`src/lib/git/folder-git.ts`) is the default
+    `env` of the git runners that know only a folder: the workspace git card and its pull, the explorer and edit
+    workspaces, the planning status review, `pan lane report`, `pan hygiene`, Deft, UAT assembly and its conflict
+    agent, the `pan start` branch repair, the swarm janitor, acceptance checks, the SAST and test-skip gates, stashes,
+    plan commits, the review and feature-branch pushes, the time-lapse. **New host git that has only a folder passes
+    `env: await hostGitEnv(dir)`.** It answers:
+    - a linked worktree that a registered checkout records: the pinned environment;
+    - the wrapper of a registered project with `type: polyrepo`: undefined, so plain git, as before. No checkout
+      records a wrapper, and Overdeck initialises its repository before any agent starts. A worktree made from the
+      wrapper (`<wrapper>/.swarm/<name>`) is pinned to the wrapper's own record of it;
+    - a registered checkout itself, or a folder that belongs to no project's workspaces: undefined;
+    - anything else is refused: a workspace folder of a single-repository project with no record (an agent that can
+      write its record could delete it), a polyrepo member without one, a nested repository. A refusal must reach the
+      caller as an error or as unknown, never as clean, empty or zero. It is a `GitRefusedError`: resolve the
+      environment before a `try` whose `catch` means "no such branch" or "not tracked", or let that error through.
+      `noRepository` on it marks a workspace folder that holds only plan files so far, where there is nothing to read.
+  - Some commands get a wrong answer from a pinned environment and run no command a config names, so they stay plain:
+    `rev-parse --git-dir`, `--git-common-dir` and `--git-path` (the sandbox's deny list, the exclude files, the
+    task-state lock), `config --local` and `config --worktree`, and `rev-parse --show-toplevel` where the question is
+    which checkout a folder belongs to.
+  - *`git worktree` commands* (`src/lib/git/worktree-admin.ts`, PAN-6875) run with plain git in the registered git dir
+    (`worktreeAdminDir`). `git worktree add` run in an agent's worktree copies that worktree's `config.worktree` into
+    the new record and checks the files out with it, so a filter named there ran on the host for every worker, item
+    and slot worktree. `addWorktreeFrom` carries over only the excludes file and the sparse checkout.
+    `cleanRemovalEnv(path)` is the environment for a removal without `--force`.
+  - Workspace creation finds the hooks folder of the worktree it has just made with plain git: no agent has written
+    its settings yet, and `pan workspace add-repo --new` registers the repository only afterwards. A resumed setup
+    uses the pinned lookup.
+  - The rebase guard goes into the repository's hooks folder, never into one the worktree's own config names
+    (`installPreRebaseHook`); Deft passes the folder it has just configured.
   - Refs still follow the record's `commondir` in git 2.43.0, and Codex can write that file. This runs no command
     and gives an agent nothing new: it can write the shared `refs/`, and a symlink there redirects a ref write in
     the same way.

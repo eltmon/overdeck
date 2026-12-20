@@ -9,6 +9,7 @@
  * ignored. Git runs with `cwd` = the primary checkout only for these three
  * commands, none of which touches its working tree or index (NFR-2).
  */
+import { cleanRemovalEnv } from '../../../../lib/git/worktree-admin.js';
 import { deleteWorkspace } from '../../../../lib/workspaces/writer.js';
 import type { WorkspaceRow } from '../../../../lib/workspaces/types.js';
 import { EditWorkspaceError } from './edit-workspace-errors.js';
@@ -37,8 +38,13 @@ export async function removeEditWorkspace(
   const git = deps.runGit ?? runGit;
   const removeRow = deps.deleteWorkspace ?? deleteWorkspace;
 
+  // Without --force git runs `git status` inside the worktree, which must not read its record's settings.
+  const env = opts.force ? undefined : await cleanRemovalEnv(row.path).catch((error: unknown) => {
+    throw new EditWorkspaceError('REMOVE_FAILED', 409, `Removing edit workspace ${row.name} failed: ${error instanceof Error ? error.message : String(error)}`);
+  });
   const remove = await git(primaryPath, ['worktree', 'remove', ...(opts.force ? ['--force'] : []), '--', row.path], {
     timeoutMs: REMOVE_TIMEOUT_MS,
+    ...(env ? { env } : {}),
   });
   if (remove.code !== 0 || remove.timedOut) {
     const reason = remove.timedOut ? 'git worktree remove timed out' : tail(remove.stderr);

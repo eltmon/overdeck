@@ -17,6 +17,7 @@
  * survives only while its PR stays open (D-F10).
  */
 import type { EditWorkspaceCreatePrResult, EditWorkspaceStatus } from '@overdeck/contracts';
+import { hostGitEnv } from '../../../../lib/git/folder-git.js';
 import { getForgeAdapter, type MergeReviewArtifactInput } from '../../../../lib/forge.js';
 import { EditWorkspaceError } from './edit-workspace-errors.js';
 import { commitAll, headSha, isClean, pushHead } from './edit-workspace-git.js';
@@ -151,7 +152,7 @@ async function mergeEditWorkspaceLocked(workspaceId: string, deps: EditWorkspace
 
   const merge = deps.mergePr ?? ((input: MergeReviewArtifactInput) => getForgeAdapter('github').mergeReviewArtifact(input));
   try {
-    await merge({ forge: 'github', url: pr.url, method: 'squash', matchHeadCommit: pr.headSha, cwd: root.absPath, repository: repo });
+    await merge({ forge: 'github', url: pr.url, method: 'squash', matchHeadCommit: pr.headSha, cwd: root.absPath, repository: repo, env: await hostGitEnv(root.absPath) });
   } catch (error) {
     throw new EditWorkspaceError('MERGE_FAILED', 502, `Merging PR #${pr.number} failed: ${messageOf(error)}`);
   }

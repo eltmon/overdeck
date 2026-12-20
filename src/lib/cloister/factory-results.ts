@@ -33,6 +33,7 @@ import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { Effect } from 'effect';
+import { hostGitEnv } from '../git/folder-git.js';
 import { getProjectSync, resolveProjectFromIssueSync, type ProjectConfig } from '../projects.js';
 import { extractACFromDocument } from '../xbrief/acceptance-criteria.js';
 import { collectScenarioRefs } from '../xbrief/factory-cases.js';
@@ -131,7 +132,7 @@ const defaultDeps: AcceptanceViewDeps = {
   readPlan: (workspacePath) => Effect.runPromise(readWorkspacePlan(workspacePath)),
   git: async (cwd, args) => {
     try {
-      return (await execFileAsync('git', ['-C', cwd, ...args], { encoding: 'utf8', timeout: GIT_TIMEOUT_MS })).stdout;
+      return (await execFileAsync('git', ['-C', cwd, ...args], { env: await hostGitEnv(cwd), encoding: 'utf8', timeout: GIT_TIMEOUT_MS })).stdout;
     } catch {
       return null;
     }

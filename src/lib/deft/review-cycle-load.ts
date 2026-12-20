@@ -10,6 +10,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { DeftIssueState, DeftReviewCycle } from '@overdeck/contracts';
+import { hostGitEnv } from '../git/folder-git.js';
 import { fetchIssueDiscussions } from '../overdeck/discussions.js';
 import { getIssueWorkspacePath } from '../overdeck/issue-projects.js';
 import { fetchIssueCheckRuns, fetchIssuePullRequest } from '../overdeck/pull-requests.js';
@@ -38,6 +39,7 @@ export async function listFixBatchCommits(worktree: string): Promise<FixCommit[]
   const range = `${await directiveBaseRef(worktree)}..HEAD`;
   const { stdout } = await execFileAsync('git', ['log', '--reverse', '--format=%H%x1f%cI%x1f%s', range], {
     cwd: worktree,
+    env: await hostGitEnv(worktree),
     timeout: GIT_TIMEOUT_MS,
   });
   return stdout.split('\n').flatMap(line => {

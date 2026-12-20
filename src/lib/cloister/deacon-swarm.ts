@@ -1,8 +1,9 @@
-import { exec, execFile } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { promisify } from 'node:util';
 import { Effect } from 'effect';
 import { join, resolve } from 'path';
+import { hostGitEnv } from '../git/folder-git.js';
 import { getAgentRuntimeSnapshot } from '../agent-runtime.js';
 import { spawnRun } from '../agents/spawn.js';
 import { verifyAndMergeSlot } from '../agents/slot-merge.js';
@@ -50,7 +51,7 @@ import {
 } from './deacon-swarm-completion.js';
 import type { CoordinateSwarmSlotsDeps } from './deacon-swarm-types.js';
 export type { CoordinateSwarmSlotsDeps } from './deacon-swarm-types.js';
-import { gcMergedSlots, reapMergedSlotAgent, teardownSlotWorkspaceDocker } from './deacon-swarm-gc.js';
+import { gcMergedSlots, reapMergedSlotAgent, teardownSlotWorkspaceDocker, runSwarmGitCommand } from './deacon-swarm-gc.js';
 import { gcMergedSlotsAndAdvance } from './deacon-swarm-advance.js';
 import {
   clearReleasedBlockedSwarmSlot,
@@ -75,7 +76,6 @@ import { archiveBlockedSwarmSlot, defaultIsSlotBranchPushed, prepareReleasedSwar
 export { gcOrphanedSlots } from './deacon-swarm-orphan-gc.js';
 export { gcMergedSlots } from './deacon-swarm-gc.js';
 export { releaseBlockedSlots } from './swarm-blocked-slot.js';
-const execAsync = promisify(exec);
 const SLOT_MERGE_REFIRE_COOLDOWN_MS = 5_000;
 const SWARM_ADVANCE_FAILURE_THRESHOLD = 3;
 const SWARM_ADVANCE_FAILURE_COOLDOWN_MS = 60_000;
@@ -118,7 +118,7 @@ const defaultDeps: CoordinateSwarmSlotsDeps = {
   getPaneOutputDigest: async (sessionName) => capturePane(sessionName, 200),
   getBranchTipCommitTime: async (workspacePath, branch) => {
     try {
-      const { stdout } = await promisify(execFile)('git', ['log', '-1', '--format=%ct', branch, '--'], { cwd: workspacePath }); // PAN-5702: argv, no shell
+      const { stdout } = await promisify(execFile)('git', ['log', '-1', '--format=%ct', branch, '--'], { cwd: workspacePath, env: await hostGitEnv(workspacePath) }); // PAN-5702: argv, no shell
       const seconds = Number(stdout.trim());
       return Number.isFinite(seconds) ? seconds * 1000 : null;
     } catch {
@@ -142,7 +142,7 @@ const defaultDeps: CoordinateSwarmSlotsDeps = {
   fireTieredCommitHooks,
   recordSlotAssignment,
   clearSlotAssignment,
-  runGitCommand: (command, cwd, env) => execAsync(command, { cwd, ...(env ? { env } : {}) }),
+  runGitCommand: runSwarmGitCommand,
   teardownSlotDocker: teardownSlotWorkspaceDocker,
   registeredSlotCapacityAvailable: async (issueId, n) => registeredSlotCapacityAvailable(issueId, n, await countLiveSwarmSlotsForIssue(issueId)),
   tryReserveSwarmSlot: async () => tryReserveSwarmSlot(await countRunningAgents()),

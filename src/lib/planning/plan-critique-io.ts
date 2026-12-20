@@ -13,6 +13,7 @@ import { writeFile } from 'node:fs/promises';
 import { basename, dirname, join, relative } from 'node:path';
 import { promisify } from 'node:util';
 
+import { GitRefusedError, hostGitEnv } from '../git/folder-git.js';
 import { planDigest } from '../xbrief/plan-digest.js';
 import {
   evaluateCritiqueGate,
@@ -23,10 +24,10 @@ import {
   type CritiqueGateResult,
 } from './plan-critique.js';
 
-export type ExecFileLike = (file: string, args: string[], options: { cwd: string }) => Promise<{ stdout: string }>;
+export type ExecFileLike = (file: string, args: string[], options: { cwd: string; env?: NodeJS.ProcessEnv }) => Promise<{ stdout: string }>;
 
 const defaultExecFile: ExecFileLike = async (file, args, options) => {
-  const { stdout } = await promisify(execFile)(file, args, { cwd: options.cwd, encoding: 'utf-8' });
+  const { stdout } = await promisify(execFile)(file, args, { cwd: options.cwd, env: options.env, encoding: 'utf-8' });
   return { stdout };
 };
 
@@ -55,9 +56,11 @@ async function everCommitted(workspacePath: string, path: string, execFileImpl: 
   try {
     const { stdout } = await execFileImpl('git', ['log', '--format=%H', '--', relative(workspacePath, path)], {
       cwd: workspacePath,
+      env: await hostGitEnv(workspacePath),
     });
     return stdout.trim().length > 0;
-  } catch {
+  } catch (error) {
+    if (error instanceof GitRefusedError && !error.noRepository) throw error; // the history is there, unread
     return false;
   }
 }

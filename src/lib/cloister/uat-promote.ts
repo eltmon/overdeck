@@ -16,14 +16,14 @@
  *
  * Pure orchestration with injected deps; real git in buildUatPromoteGitDeps.
  */
-import { join } from 'path';
-import { tmpdir } from 'os';
 import { promisify } from 'util';
 import { execFile } from 'child_process';
+import { withPrivateWorktree } from '../git/private-worktree.js';
 import type { UatGeneration, UatGenerationRepo, UatGenerationStatus } from '../overdeck/merge-sync.js';
 import type { VerifiedMergedRepo } from './merge-verification.js';
 import type { GenerationStorePort } from './uat-generation-engine.js';
 import { isUatGenerationPartiallyPromoted, isUatGenerationPromoting, withUatGenerationPromoting } from './uat-promote-inflight.js';
+import { mergeBatch, PROMOTE_GIT_TIMEOUT_MS, pushMerge } from './uat-promote-merge.js';
 import { ABANDON_HINT, landedStampRefusal, movedUatHeads } from './uat-promote-resume.js';
 
 const execFileAsync = promisify(execFile);
@@ -40,7 +40,7 @@ export interface UatPromoteGitDeps {
   fetchMain(): Promise<string>;
   /**
    * Merge the generation branch into main with the given message (no-ff, in a
-   * throwaway worktree — NEVER the primary checkout) and push. Returns the
+   * private tree — NEVER the primary checkout) and push. Returns the
    * merge commit SHA.
    */
   mergeIntoMain(branchName: string, message: string): Promise<string>;
@@ -51,10 +51,10 @@ export interface UatPromoteGitDeps {
 }
 
 /**
- * A merge prepared in a throwaway worktree but NOT pushed. Phase A produces one
- * per repo; phase B publishes them. The opaque `handle` is whatever the git
- * implementation needs to find the prepared tree again (a worktree path in the
- * real wiring).
+ * A merge prepared locally but NOT pushed. Phase A produces one per repo;
+ * phase B publishes them. The opaque `handle` is whatever the git
+ * implementation needs to find the prepared merge again (the merge commit in
+ * the real wiring).
  */
 export interface PreparedRepoMerge {
   repoKey: string;
@@ -78,7 +78,7 @@ export interface PolyrepoRepoPromoteGit {
   trialMerge(branchName: string, message: string, sha?: string): Promise<PreparedRepoMerge>;
   /** Push an already-prepared merge to the target branch. */
   publishPrepared(prepared: PreparedRepoMerge): Promise<void>;
-  /** Drop a prepared merge's worktree. Must be safe to call twice. */
+  /** Drop whatever a prepared merge still holds. Must be safe to call twice. */
   discardPrepared(prepared: PreparedRepoMerge): Promise<void>;
   /**
    * If this repo's uat branch is ALREADY contained in its target branch, the
@@ -811,26 +811,25 @@ async function finishPromote(
 /**
  * Real per-repo promote wiring for a polyrepo project (PAN-3093), keyed by
  * repoKey. Each repo merges its own uat branch into its own target branch in a
- * throwaway detached worktree.
+ * private tree.
  *
  * The split that makes phase A safe: trialMerge does everything EXCEPT the
- * push, and leaves the worktree in place so publishPrepared only has to push
- * it. Nothing reaches a remote until every repo has produced a merge commit
- * locally.
+ * push, and its merge commit stays in the repository so publishPrepared only
+ * has to push it. Nothing reaches a remote until every repo has produced a
+ * merge commit locally.
  */
 export function buildPolyrepoUatPromoteGitDeps(
   repos: ReadonlyArray<{ repoKey: string; repoPath: string; targetBranch?: string }>,
 ): Map<string, PolyrepoRepoPromoteGit> {
   // PAN-5995: bounded, like assembly's git (`GIT_CALL_TIMEOUT_MS`): a resumed promote must not hang a click forever.
   const runGit = (args: string[], cwd: string) =>
-    execFileAsync('git', args, { cwd, maxBuffer: 16 * 1024 * 1024, timeout: 10 * 60_000 });
+    execFileAsync('git', args, { cwd, maxBuffer: 16 * 1024 * 1024, timeout: PROMOTE_GIT_TIMEOUT_MS });
 
   return new Map(
     repos.map((repo) => {
       const target = repo.targetBranch ?? 'main';
       const originTarget = `origin/${target}`;
-      const worktreeFor = (branchName: string) =>
-        join(tmpdir(), `uat-promote-${repo.repoKey}-${branchName.replace(/[^a-z0-9]/gi, '-')}`);
+      const commitOf = async (ref: string) => (await runGit(['rev-parse', '--verify', `${ref}^{commit}`], repo.repoPath)).stdout.trim();
 
       const git: PolyrepoRepoPromoteGit = {
         targetHeadSha: async () => {
@@ -857,35 +856,20 @@ export function buildPolyrepoUatPromoteGitDeps(
         trialMerge: async (branchName, message, sha) => {
           const safeBranch = safeUatBranchName(branchName);
           if (sha !== undefined && !/^[0-9a-f]{7,40}$/i.test(sha)) throw new Error(`unsafe uat head sha: ${sha}`);
-          const worktreePath = worktreeFor(safeBranch);
-          await runGit(['worktree', 'remove', '--force', worktreePath], repo.repoPath).catch(() => {});
-          await runGit(['worktree', 'prune'], repo.repoPath).catch(() => {});
-          await runGit(['worktree', 'add', '--detach', worktreePath, originTarget], repo.repoPath);
-          try {
-            const originRef = `origin/${safeBranch}`;
-            const ref = sha ?? await runGit(['rev-parse', '--verify', originRef], worktreePath)
-              .then(() => originRef)
-              .catch(() => safeBranch);
-            await runGit(['merge', '--no-ff', ref, '-m', message], worktreePath);
-            const mergeSha = (await runGit(['rev-parse', 'HEAD'], worktreePath)).stdout.trim();
-            return { repoKey: repo.repoKey, handle: worktreePath, mergeSha };
-          } catch (err) {
-            // Clean up our own worktree before propagating; the caller discards
-            // the ones that already succeeded.
-            await runGit(['worktree', 'remove', '--force', worktreePath], repo.repoPath).catch(() => {});
-            await runGit(['worktree', 'prune'], repo.repoPath).catch(() => {});
-            throw err;
-          }
+          const batch = await commitOf(sha ?? `origin/${safeBranch}`).catch((error: unknown) => {
+            if (sha !== undefined) throw error;
+            return commitOf(safeBranch);
+          });
+          const mergeSha = await mergeBatch(repo.repoPath, { target: await commitOf(originTarget), batch, message });
+          return { repoKey: repo.repoKey, handle: mergeSha, mergeSha };
         },
 
         publishPrepared: async (prepared) => {
-          await runGit(['push', 'origin', `HEAD:${target}`], prepared.handle);
+          await withPrivateWorktree({ dir: repo.repoPath }, prepared.handle, (tree) => pushMerge(tree, prepared.handle, target));
         },
 
-        discardPrepared: async (prepared) => {
-          await runGit(['worktree', 'remove', '--force', prepared.handle], repo.repoPath).catch(() => {});
-          await runGit(['worktree', 'prune'], repo.repoPath).catch(() => {});
-        },
+        // The private tree is gone once trialMerge returns; only an unreferenced commit is left, which git prunes.
+        discardPrepared: async () => {},
 
         uatBranchHead: async (branchName) => {
           const safeBranch = safeUatBranchName(branchName);
@@ -953,7 +937,7 @@ export function buildPolyrepoUatPromoteGitDeps(
   );
 }
 
-/** Real git wiring: throwaway detached worktree off origin/main, no-ff merge, push. */
+/** Real git wiring: private tree off origin/main, no-ff merge, push. */
 export function buildUatPromoteGitDeps(projectRoot: string): UatPromoteGitDeps {
   const runGit = (args: string[], cwd: string) =>
     execFileAsync('git', args, { cwd, maxBuffer: 16 * 1024 * 1024 });
@@ -965,22 +949,9 @@ export function buildUatPromoteGitDeps(projectRoot: string): UatPromoteGitDeps {
     },
     mergeIntoMain: async (branchName, message) => {
       const safeBranch = safeUatBranchName(branchName);
-      const worktreePath = join(tmpdir(), `uat-promote-${safeBranch.replace(/[^a-z0-9]/gi, '-')}`);
-      await runGit(['worktree', 'remove', '--force', worktreePath], projectRoot).catch(() => {});
-      await runGit(['worktree', 'prune'], projectRoot).catch(() => {});
-      await runGit(['worktree', 'add', '--detach', worktreePath, 'origin/main'], projectRoot);
-      try {
-        const originRef = `origin/${safeBranch}`;
-        const ref = await runGit(['rev-parse', '--verify', originRef], worktreePath)
-          .then(() => originRef)
-          .catch(() => safeBranch);
-        await runGit(['merge', '--no-ff', ref, '-m', message], worktreePath);
-        await runGit(['push', 'origin', 'HEAD:main'], worktreePath);
-        return (await runGit(['rev-parse', 'HEAD'], worktreePath)).stdout.trim();
-      } finally {
-        await runGit(['worktree', 'remove', '--force', worktreePath], projectRoot).catch(() => {});
-        await runGit(['worktree', 'prune'], projectRoot).catch(() => {});
-      }
+      const commitOf = async (ref: string) => (await runGit(['rev-parse', '--verify', `${ref}^{commit}`], projectRoot)).stdout.trim();
+      const batch = await commitOf(`origin/${safeBranch}`).catch(() => commitOf(safeBranch));
+      return mergeBatch(projectRoot, { target: await commitOf('origin/main'), batch, message }, (tree, mergeSha) => pushMerge(tree, mergeSha, 'main'));
     },
     changedFilesSince: async (baseSha) => {
       if (!/^[0-9a-f]{7,40}$/i.test(baseSha)) throw new Error(`unsafe base sha: ${baseSha}`);

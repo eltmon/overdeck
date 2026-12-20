@@ -17,6 +17,7 @@
  */
 import { access } from 'node:fs/promises';
 import type { EditWorkspaceCreatePrResult } from '@overdeck/contracts';
+import { hostGitEnv } from '../../../../lib/git/folder-git.js';
 import { adoptPrAndStartReview } from '../../../../lib/cloister/pr-adoption-review.js';
 import { getIssuePrefix } from '../../../../lib/projects.js';
 import { getWorkspacePathForIssue } from '../../workspace-paths.js';
@@ -31,7 +32,7 @@ export const PIPELINE_ISSUE_FOOTER = 'Created from the Overdeck file explorer.';
 
 export type EnsurePr = (
   issueId: string,
-  options: { cwd: string; branchName: string; targetBranch: string; issueTitle?: string },
+  options: { cwd: string; branchName: string; targetBranch: string; issueTitle?: string; env?: NodeJS.ProcessEnv },
 ) => Promise<{ created: boolean; prUrl?: string; error?: string }>;
 
 export interface EditWorkspacePipelineDeps extends EditWorkspacePrDeps {
@@ -106,7 +107,7 @@ async function sendThroughPipelineLocked(
     throw new EditWorkspaceError('PUSH_FAILED', 502, `Created ${issueId} (${issue.url}), but ${lowerFirst(messageOf(error))}`);
   }
 
-  const pr = await deps.ensurePr(issueId, { cwd: root.absPath, branchName: featureBranch, targetBranch: root.defaultBranch, issueTitle: input.title });
+  const pr = await deps.ensurePr(issueId, { cwd: root.absPath, branchName: featureBranch, targetBranch: root.defaultBranch, issueTitle: input.title, env: await hostGitEnv(root.absPath) });
   const prNumberMatch = pr.prUrl ? /\/pull\/(\d+)/.exec(pr.prUrl) : null;
   if (pr.error || !pr.prUrl || !prNumberMatch) {
     throw new EditWorkspaceError('PR_CREATE_FAILED', 502, `Created ${issueId}, but opening its PR failed: ${pr.error ?? 'no PR URL'}`);
