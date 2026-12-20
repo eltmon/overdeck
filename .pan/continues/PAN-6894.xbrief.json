@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6894",
   "created": "2026-12-20T02:29:19.119Z",
-  "updated": "2026-12-20T02:48:27.564Z",
+  "updated": "2026-12-20T02:48:34.841Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -76,6 +76,11 @@
     "home-zero-spend.ac2": {
       "status": "completed",
       "doneAt": "2026-12-20T02:48:27.564Z"
+    },
+    "docs-cost-summary": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6894",
+      "claimedAt": "2026-12-20T02:48:34.840Z"
     }
   }
 }
