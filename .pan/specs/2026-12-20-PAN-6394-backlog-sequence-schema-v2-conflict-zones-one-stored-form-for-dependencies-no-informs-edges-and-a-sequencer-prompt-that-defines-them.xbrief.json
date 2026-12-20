@@ -4,17 +4,17 @@
     "created": "2026-12-20T02:05:45Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6394: Backlog sequence schema v2: conflict zones, one stored form for dependencies, no informs edges, and a sequencer prompt that defines them",
-    "updated": "2026-12-20T02:05:50.856Z"
+    "updated": "2026-12-20T02:06:29.144Z"
   },
   "plan": {
     "id": "pan-6394",
     "title": "Backlog sequence schema v2: conflict zones, one stored form for dependencies, no informs edges, and a sequencer prompt that defines them",
-    "status": "proposed",
+    "status": "running",
     "uid": "83cafe25-9e56-4851-b573-2872f767b7e3",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-20T02:05:45Z",
-    "updated": "2026-12-20T02:05:50.856Z",
+    "updated": "2026-12-20T02:06:29.144Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6394",
@@ -1264,5 +1264,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
