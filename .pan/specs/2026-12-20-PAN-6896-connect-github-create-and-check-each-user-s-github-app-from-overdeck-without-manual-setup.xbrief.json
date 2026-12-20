@@ -1,0 +1,1844 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-20T02:22:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6896: Connect GitHub: create and check each user's GitHub App from Overdeck, without manual setup",
+    "updated": "2026-12-20T02:31:36.319Z"
+  },
+  "plan": {
+    "id": "pan-6896",
+    "title": "Connect GitHub: create and check each user's GitHub App from Overdeck, without manual setup",
+    "status": "running",
+    "uid": "eee4438f-6abc-464e-8046-4784931b16e1",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-20T02:22:00Z",
+    "updated": "2026-12-20T02:31:36.319Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6896",
+        "label": "PAN-6896",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-6896.md",
+        "label": "PRD draft (.pan/drafts/pan-6896.md)",
+        "type": "prd"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The issue's acceptance list covers both the guided setup and the check, so neither half closes it. Of the 22 items, 12 only add new modules with their own tests; most other files are one-line registrations, tests and docs. Each item is one commit that leaves the tree working. The PRD names the seam if it must be split.",
+      "canonicalFilename": "2026-12-20-PAN-6896-connect-github-create-and-check-each-user-s-github-app-from-overdeck-without-manual-setup.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "tags": [
+      "github-app",
+      "onboarding",
+      "settings",
+      "security"
+    ],
+    "narratives": {
+      "Problem": "Every user must create a GitHub App by hand, choose its permissions and events from scattered docs and place its key files. Nothing tells them when a permission or event is missing, and the five places in the code that state the needs disagree.",
+      "Proposal": "One requirements list in code drives a guided connection: a start page on this machine posts a manifest to GitHub, the callback exchanges the one-time code, and the files are written all at once. Overdeck finds the installation itself, checks the registration and every installation on a schedule, and raises one Needs you item with the exact link. Settings, pan github, pan install, pan doctor and the docs all use the same list.",
+      "NonGoals": "- A shared Overdeck App, or more than one App per machine\n- A second event transport, gh webhook forwarding, or an App without a webhook (#3873)\n- Changing an App's permissions or events for the user\n- Rewriting, renaming or chmodding any file of an App that already exists\n- Creating a real GitHub App, or calling github.com or smee.io, in any test, review or UAT\n- Fixing the pipeline membership cost of the issues permission (#5263)\n- Changing the fixed bot login in the Flywheel's author gate (#5544)\n- GitHub Enterprise Server (#5154)\n- Storing the App's client secret, or deleting or rotating an App\n- A warning or Needs you item for a user who has no App\n- A push notification for the new item"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Each manifest field, permission and event comes from one list built from today's call sites, not from the old script.",
+        "rationale": "The old manifest asks read access where the code writes; least privilege needs the real uses."
+      },
+      {
+        "summary": "workflows: write and deployments: read are optional rows, outside the manifest and the check.",
+        "rationale": "Only some users need them, and workflows: write is a strong permission."
+      },
+      {
+        "summary": "Connect uses smee.io and says so before the user leaves for GitHub.",
+        "rationale": "The issue says to use the transport that exists today; smee.io can read event contents, so the user must know first."
+      },
+      {
+        "summary": "No App without a webhook in this issue.",
+        "rationale": "GitHub's docs do not say a manifest may omit the webhook, and #3873 owns the transport choice."
+      },
+      {
+        "summary": "Overdeck finds the installation by polling GET /app/installations and uses no setup URL.",
+        "rationale": "GitHub's docs call the installation_id on the setup URL spoofable."
+      },
+      {
+        "summary": "The state value lives 60 minutes, not 10 as in account sign-in.",
+        "rationale": "GitHub allows one hour; a shorter life would strand an App the user already created."
+      },
+      {
+        "summary": "The CLI verb is pan github connect.",
+        "rationale": "pan setup and pan auth github do not exist, and #3873 already plans verbs under pan github."
+      },
+      {
+        "summary": "The scheduled check replaces the boot-time merge permission warning.",
+        "rationale": "Two reports of the same fact could disagree, and main.ts has two spare lines."
+      },
+      {
+        "summary": "Both old App scripts are deleted.",
+        "rationale": "One sends no state and cannot finish a setup; the other calls an endpoint GitHub does not document."
+      },
+      {
+        "summary": "Connect refuses when OVERDECK_HOME is not the folder that holds github-app.",
+        "rationale": "The App folder ignores OVERDECK_HOME, so a test dashboard could otherwise write the real one."
+      },
+      {
+        "summary": "The plan stays one issue although it passes the projected-surface limit.",
+        "rationale": "The issue's acceptance list covers both the setup and the check; the PRD names the fallback split."
+      },
+      {
+        "summary": "Issues: write is a required row although #5263 is open.",
+        "rationale": "Delegation and follow-ups need it; the cost applies to repositories with hundreds of open issues and is recorded as a hazard."
+      }
+    ],
+    "items": [
+      {
+        "id": "requirements-list",
+        "title": "Add the one list of GitHub App permissions and events",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:22:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6896",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/github-app-requirements.ts",
+            "tests/unit/lib/github-app-requirements.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/github-app-requirements.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "github-app-requirements.test.ts passes",
+            "lint:changed reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ],
+          "foundationFor": [
+            "rewire-lists",
+            "manifest-builder",
+            "app-check",
+            "docs-page",
+            "doctor-row"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1 in .pan/drafts/pan-6896.md. Create src/lib/github-app-requirements.ts with the two tables from the PRD, the types, accessSatisfies, permissionsFor and eventsFor. Copy names, access, tier and features exactly from the tables; write one plain sentence of reason per row."
+        },
+        "items": [
+          {
+            "id": "requirements-list.ac1",
+            "title": "Given the list, when the test reads it, then it contains the 7 required and 2 optional permissions and the 11 required and 1 optional events of the PRD tables",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "requirements-list.ac2",
+            "title": "accessSatisfies returns true for admin and write when write is needed, and false for read, none and undefined",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "requirements-list.ac3",
+            "title": "Given any event row, when its permission is looked up, then the list contains that permission with an equal or stronger tier",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "requirements-list.ac4",
+            "title": "permissionsFor('merge') returns pull_requests then contents, both with write access, and no other row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "rewire-lists",
+        "title": "Make the state store, delegation doctor and merge check read the list",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:22:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "refactor",
+          "issueLabel": "pan-6896",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/github-state-service.ts",
+            "src/cli/commands/doctor-github-delegation.ts",
+            "src/lib/github-app.ts",
+            "src/dashboard/server/services/__tests__/github-state-service.test.ts",
+            "src/cli/commands/__tests__/doctor-github-delegation.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/github-state-service.test.ts src/cli/commands/__tests__/doctor-github-delegation.test.ts tests/unit/lib/github-app.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "github-state-service.test.ts passes",
+            "doctor-github-delegation.test.ts passes",
+            "github-app.test.ts passes",
+            "lint:changed reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2 in .pan/drafts/pan-6896.md. Derive STORE_WEBHOOK_EVENTS, the delegation doctor's events and permission, and verifyAppCanMerge's scopes from the list. Keep every current message and the order pull_requests:write, contents:write."
+        },
+        "items": [
+          {
+            "id": "rewire-lists.ac1",
+            "title": "STORE_WEBHOOK_EVENTS contains the same eight event names as before the change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rewire-lists.ac2",
+            "title": "verifyAppCanMerge returns missing ['pull_requests:write', 'contents:write'] when the token has neither permission",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rewire-lists.ac3",
+            "title": "Given an installation without issues write or issue_comment, when the delegation doctor runs, then its row shows the same text as before the change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ledger-code-template",
+        "title": "Keep the one-time manifest code out of the quota ledger",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:22:00Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "backend",
+          "issueLabel": "pan-6896",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/github-quota/family.ts",
+            "src/lib/github-quota/__tests__/family.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/github-quota/__tests__/family.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "family.test.ts passes",
+            "lint:changed reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 in .pan/drafts/pan-6896.md. Add the app-manifests rule to opForRestPath beside the repos rules, so the second segment is written as :code."
+        },
+        "items": [
+          {
+            "id": "ledger-code-template.ac1",
+            "title": "opForRestPath('POST', '/app-manifests/abc123xyz/conversions') returns 'POST app-manifests/:code/conversions'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ledger-code-template.ac2",
+            "title": "opForRestPath returns the same operation names as before for repos, issues and sha paths",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "credential-store",
+        "title": "Write App credentials all at once and never over an existing App",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:22:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6896",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/github-app-credential-store.ts",
+            "tests/unit/lib/github-app-credential-store.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/github-app-credential-store.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "github-app-credential-store.test.ts passes",
+            "lint:changed reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "FR-12",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "connect-service",
+            "check-service",
+            "fake-github-flow"
+          ],
+          "parallelSafeReason": "New module with its own test file; nothing else edits it."
+        },
+        "narrative": {
+          "Action": "PRD WI-4 in .pan/drafts/pan-6896.md. Create the store with readSetupState, readAppKey, commitNewApp and writeInstallationId, with the folder injectable. Stage under ~/.overdeck/credentials, which agents cannot read, then rename into place."
+        },
+        "items": [
+          {
+            "id": "credential-store.ac1",
+            "title": "Given an empty home, when commitNewApp succeeds, then it creates five files with mode 0600 in a folder with mode 0700",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "credential-store.ac2",
+            "title": "Given a write that fails part way, when commitNewApp throws, then neither an App file nor a staging folder is left and readSetupState returns none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "credential-store.ac3",
+            "title": "commitNewApp rejects the incomplete, created and connected states, and rejects a folder that contains any file other than smee-url and smee.pid",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "credential-store.ac4",
+            "title": "Given a hand-made App folder, when every store function has run, then the folder preserves each file's bytes, mode and mtime",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "credential-store.ac5",
+            "title": "writeInstallationId creates the file only in state created and preserves an id that is already there",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "manifest-builder",
+        "title": "Build the manifest, App name and form target",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:22:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6896",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/github-app-manifest.ts",
+            "tests/unit/lib/github-app-manifest.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/github-app-manifest.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "github-app-manifest.test.ts passes",
+            "lint:changed reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5 in .pan/drafts/pan-6896.md. Create the pure functions appNameFor, buildManifest, manifestFormAction, isGitHubLogin and ownerChoices as the PRD specifies them."
+        },
+        "items": [
+          {
+            "id": "manifest-builder.ac1",
+            "title": "buildManifest produces default_permissions and default_events equal to the required rows, contains no optional row, and defaults to public false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "manifest-builder.ac2",
+            "title": "Given a 39-character login, when appNameFor runs, then it returns a name of at most 34 characters",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "manifest-builder.ac3",
+            "title": "manifestFormAction returns the personal target for a user owner and the organization target for an organization owner, with the state URL-encoded",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "manifest-builder.ac4",
+            "title": "ownerChoices returns the gh login first and each other project owner once as an organization",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "manifest-exchange",
+        "title": "Exchange the one-time code for the App's credentials",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:22:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6896",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/github-app-exchange.ts",
+            "tests/unit/lib/github-app-exchange.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/github-app-exchange.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "github-app-exchange.test.ts passes",
+            "lint:changed reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6 in .pan/drafts/pan-6896.md. Create exchangeManifestCode through appAuthFetch and withGitHubTimeout, with the retry, validation and result type from the PRD. Use fake timers in the tests."
+        },
+        "items": [
+          {
+            "id": "manifest-exchange.ac1",
+            "title": "Given a valid answer, when the exchange runs, then it returns the App id, slug, key, webhook secret and an htmlUrl built from the slug",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "manifest-exchange.ac2",
+            "title": "Given two 502 answers and then a 201, when the exchange runs, then it returns ok after waits of 1 s and 3 s",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "manifest-exchange.ac3",
+            "title": "Given a 404, when the exchange runs, then it returns reason refused after one request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "manifest-exchange.ac4",
+            "title": "Given an answer without a webhook secret, when the exchange runs, then it returns reason bad-answer and keeps the slug",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "manifest-exchange.ac5",
+            "title": "No failed result or thrown message contains the code, the key, the secret or GitHub's response text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "view-contract",
+        "title": "Add the shared GitHub App view types",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:22:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6896",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/github-app.ts",
+            "packages/contracts/src/index.ts",
+            "packages/contracts/src/github-app.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/github-app.test.ts",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "github-app.test.ts passes",
+            "typecheck completes without errors",
+            "lint:changed reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8 in .pan/drafts/pan-6896.md. Add the types and gitHubAppMissingCount exactly as the PRD lists them and export them from the contracts index."
+        },
+        "items": [
+          {
+            "id": "view-contract.ac1",
+            "title": "gitHubAppMissingCount returns 0 for null and for a complete check",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "view-contract.ac2",
+            "title": "gitHubAppMissingCount returns the sum of the registration rows and every installation's rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "app-check",
+        "title": "Compare the App's registration and installations with the list",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:22:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6896",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/github-app-check.ts",
+            "tests/unit/lib/github-app-check.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/github-app-check.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "github-app-check.test.ts passes",
+            "lint:changed reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-10",
+            "NFR-4"
+          ],
+          "parallelSafeReason": "New module with its own test file; it only imports finished modules."
+        },
+        "narrative": {
+          "Action": "PRD WI-7 in .pan/drafts/pan-6896.md. Create fetchAppRegistration, fetchAppInstallations, pickHomeInstallation and checkGitHubApp. Authenticate with the App JWT, and use the link table and the two-level rule from the PRD."
+        },
+        "items": [
+          {
+            "id": "app-check.ac1",
+            "title": "Given a registration without one event and one permission, when the check runs, then it returns both rows with their reasons and the App's permissions link",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "app-check.ac2",
+            "title": "Given a registration that has a permission one installation lacks, when the check runs, then it returns the row under that installation with its html_url",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "app-check.ac3",
+            "title": "Given an organization-owned App, when a row is missing, then permissionsUrl contains /organizations/<login>/settings/apps/<slug>/permissions",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "app-check.ac4",
+            "title": "Given a 401 from GitHub, when the check runs, then it returns an error sentence with the status and no missing rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "app-check.ac5",
+            "title": "pickHomeInstallation returns the owner's installation and falls back to the lowest id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "connect-service",
+        "title": "Add the pending-slot service that runs a connection",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:22:00Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-6896",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/services/github-app-connect.ts",
+            "src/dashboard/server/services/__tests__/github-app-connect.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/github-app-connect.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "github-app-connect.test.ts passes",
+            "lint:changed reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "NFR-1",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "api-routes",
+            "loopback-pages",
+            "fake-github-flow"
+          ],
+          "parallelSafeReason": "New service file with its own test; route files are later items."
+        },
+        "narrative": {
+          "Action": "PRD WI-9 in .pan/drafts/pan-6896.md. Create GitHubAppConnectService with begin, startPage, complete, view and the install watch, modelled on services/account-sign-in.ts. Inject the clock, home, store, exchange, relay channel, activation and installation lookup, and use fakes for all of them in the tests."
+        },
+        "items": [
+          {
+            "id": "connect-service.ac1",
+            "title": "begin refuses with 409 in a peer dashboard, when OVERDECK_HOME is not the folder that holds github-app, and when any App file exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-service.ac2",
+            "title": "Given an unexpired slot for the same owner, when begin runs again, then it returns the same startUrl",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-service.ac3",
+            "title": "complete refuses a wrong state and keeps the slot, and refuses a reused state or one older than 60 minutes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-service.ac4",
+            "title": "Given a failed exchange or a failed write, when complete returns, then the setup state is none and the result contains a link for deleting the App on GitHub",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-service.ac5",
+            "title": "Given a created App, when an installation appears on the third 5-second poll, then the service stores its id and the state becomes connected",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "live-activation",
+        "title": "Start webhooks and the relay without a restart",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:22:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6896",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/webhooks.ts",
+            "src/dashboard/server/services/github-app-activation.ts",
+            "src/dashboard/server/services/__tests__/github-app-activation.test.ts",
+            "tests/unit/dashboard/server/routes/webhook-secret-reload.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/github-app-activation.test.ts tests/unit/dashboard/server/routes/webhook-secret-reload.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "github-app-activation.test.ts passes",
+            "webhook-secret-reload.test.ts passes",
+            "lint:changed reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10 in .pan/drafts/pan-6896.md. Stop caching a missing webhook secret in routes/webhooks.ts, fix its 503 hint, and add activateGitHubApp, which starts the relay and clears the identity caches."
+        },
+        "items": [
+          {
+            "id": "live-activation.ac1",
+            "title": "Given no webhook-secret file, when a delivery arrives, then the route returns 503 with a hint that contains pan github connect",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-activation.ac2",
+            "title": "Given the file appears afterwards, when a correctly signed delivery arrives, then the route returns 200 with no cache reset in between",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-activation.ac3",
+            "title": "Given the relay fails to start, when activateGitHubApp runs, then it logs the failure and still clears the identity caches",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "check-service",
+        "title": "Check the App on a schedule in the primary dashboard",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:22:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6896",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/github-app-check-service.ts",
+            "src/dashboard/server/services/__tests__/github-app-check-service.test.ts",
+            "src/dashboard/server/main.ts",
+            "src/dashboard/server/services/merge-app-scopes-health.ts",
+            "tests/unit/dashboard/server/services/merge-app-scopes-health.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/github-app-check-service.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "github-app-check-service.test.ts passes",
+            "lint:changed reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "FR-11",
+            "FR-16",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11 in .pan/drafts/pan-6896.md. Create the service with the timings from the PRD and start it in main.ts for the primary dashboard only. Delete merge-app-scopes-health.ts, its test and its two lines in main.ts, so main.ts stays at or under 1000 lines."
+        },
+        "items": [
+          {
+            "id": "check-service.ac1",
+            "title": "Given fake timers, when the service starts, then the first pass runs after 2 minutes, the next after 6 hours, and after 5 minutes while rows are missing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "check-service.ac2",
+            "title": "Given a pass that fails after one that found missing rows, when the snapshot is read, then it preserves those rows and shows the error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "check-service.ac3",
+            "title": "Given the missing rows are granted, when the next pass ends, then missingSince returns to null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "check-service.ac4",
+            "title": "Given setup state none, when a pass runs, then the service sends no request and the snapshot's check is null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "check-service.ac5",
+            "title": "main.ts contains no reference to warnIfAppCannotMerge and has at most 1000 lines when lint-file-size runs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "api-routes",
+        "title": "Serve the GitHub App view, connect and check routes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:22:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6896",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/github-app.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "src/dashboard/server/__tests__/github-app-routes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/github-app-routes.test.ts src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts tests/unit/telemetry-docs.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "github-app-routes.test.ts passes",
+            "route-scopes.test.ts passes",
+            "no-loss-matrix.test.ts passes",
+            "telemetry-client-route.test.ts passes",
+            "telemetry-docs.test.ts passes",
+            "lint:changed reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-7",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12 in .pan/drafts/pan-6896.md. Create routes/github-app.ts with the three /api routes, the guards from the PRD table and no-store answers. Register the layer and add the scope, matrix and telemetry rows."
+        },
+        "items": [
+          {
+            "id": "api-routes.ac1",
+            "title": "GET /api/github/app returns canConnect true and a startUrl only to a root session on this machine, and returns startUrl null to a paired device",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "api-routes.ac2",
+            "title": "POST /api/github/app/connect returns 403 for an agent token, a device token and a request forwarded from another machine",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "api-routes.ac3",
+            "title": "POST /api/github/app/connect returns 409 when an App is already configured",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "api-routes.ac4",
+            "title": "POST /api/github/app/check runs one pass and returns the new view",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "api-routes.ac5",
+            "title": "No answer of the three routes contains the private key or the webhook secret",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "loopback-pages",
+        "title": "Serve the start page and the callback on this machine only",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:22:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-6896",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/github-app.ts",
+            "src/dashboard/server/route-auth-policy.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/__tests__/github-app-loopback.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/github-app-loopback.test.ts src/dashboard/server/__tests__/route-auth-policy.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "github-app-loopback.test.ts passes",
+            "route-auth-policy.test.ts passes",
+            "no-loss-matrix.test.ts passes",
+            "lint:changed reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "NFR-1"
+          ],
+          "parallelSafeReason": "Serialized after api-routes by an edge, because both edit routes/github-app.ts and the matrix."
+        },
+        "narrative": {
+          "Action": "PRD WI-13 in .pan/drafts/pan-6896.md. Add GET /oauth/github-app/start and GET /oauth/github-app/callback to routes/github-app.ts behind one loopback guard, with escaped values and the CSP from the PRD. Declare both in UNGATED_ROUTE_POLICIES and the matrix."
+        },
+        "items": [
+          {
+            "id": "loopback-pages.ac1",
+            "title": "Given a LAN peer, a request with a forwarding header or a relay request, when it asks for either page, then the route returns 404",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loopback-pages.ac2",
+            "title": "Given a live state, when the start page loads, then it renders a POST form to github.com with the manifest and a visible Continue to GitHub button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loopback-pages.ac3",
+            "title": "Given a callback that already succeeded, when the same URL loads again, then it returns 400 with the expired page",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loopback-pages.ac4",
+            "title": "Given an owner value that contains markup, when the start page renders, then the value is escaped and the CSP header allows forms only to https://github.com",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "settings-card",
+        "title": "Show Connect GitHub in Settings",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:22:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6896",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/sections/GitHubConnectCard.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/githubAppApi.ts",
+            "src/dashboard/frontend/src/components/Settings/sections/GitHubIdentitiesSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/settingsPageConstants.ts",
+            "scripts/frontend-test-subset.txt",
+            "src/dashboard/frontend/src/components/Settings/sections/__tests__/GitHubConnectCard.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/__tests__/GitHubIdentitiesSection.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/Settings/sections/__tests__/GitHubConnectCard.test.tsx src/components/Settings/sections/__tests__/GitHubIdentitiesSection.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "GitHubConnectCard.test.tsx passes",
+            "GitHubIdentitiesSection.test.tsx passes",
+            "lint:changed reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-8"
+          ],
+          "parallelSafeReason": "Edits only Settings files; the Needs-you item edits other files."
+        },
+        "narrative": {
+          "Action": "PRD WI-14 in .pan/drafts/pan-6896.md. Create the card with one view per setup state from the PRD table and render it above the identities table. Rename the label to GitHub and keep the section id. Add the new test to scripts/frontend-test-subset.txt, or CI never runs it. Follow the pan-style-guide skill. Browser checks use an isolated Playwright profile with mocked routes."
+        },
+        "items": [
+          {
+            "id": "settings-card.ac1",
+            "title": "Given state none, when the card renders, then it shows every required row with its reason and the smee.io sentence before Connect GitHub is pressed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-card.ac2",
+            "title": "Given state created, when the card renders, then it shows a link to the App's install page and polls every 2 seconds until the state is connected",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-card.ac3",
+            "title": "Given state connected with missing rows, when the card renders, then it shows each row, its link and a Check again button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-card.ac4",
+            "title": "Given the desktop bridge, when the GitHub link is pressed, then the card opens startUrl through overdeckBridge.openExternal and not in a child window",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-card.ac5",
+            "title": "Given a viewer that may not connect, when the card renders, then it shows the reason or the pan github connect hint and no button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "needs-you-item",
+        "title": "Raise one Needs you item for missing rows",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:22:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6896",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/useDecisions.ts",
+            "src/dashboard/frontend/src/lib/pendingInput.ts",
+            "src/dashboard/frontend/src/components/GitHubAppCard.tsx",
+            "src/dashboard/frontend/src/components/DecisionCard.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileNeedsYou.tsx",
+            "scripts/frontend-test-subset.txt",
+            "src/dashboard/frontend/src/lib/__tests__/githubAppDecisions.test.ts",
+            "src/dashboard/frontend/src/components/__tests__/GitHubAppCard.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/lib/__tests__/githubAppDecisions.test.ts src/components/__tests__/GitHubAppCard.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "githubAppDecisions.test.ts passes",
+            "GitHubAppCard.test.tsx passes",
+            "lint:changed reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "FR-16"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-15 in .pan/drafts/pan-6896.md. Add githubAppDecisions, the query, the githubAppIncomplete kind, the desktop card and the phone line. Reuse GITHUB_APP_QUERY_KEY and the loaders from settings-card. Add both new tests to scripts/frontend-test-subset.txt, or CI never runs them."
+        },
+        "items": [
+          {
+            "id": "needs-you-item.ac1",
+            "title": "Given one missing event and one missing permission, when the decisions are built, then there is exactly one item and its card shows both names with their reasons",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "needs-you-item.ac2",
+            "title": "Given a complete check, a null check or a body of another shape, when the decisions are built, then githubAppDecisions returns no item",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "needs-you-item.ac3",
+            "title": "Given a row that waits for an installation owner, when the card renders, then it shows a separate link to that installation's page",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "needs-you-item.ac4",
+            "title": "Given the phone view, when the item is listed, then it shows a read-only line that points to the desktop dashboard",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-github",
+        "title": "Add pan github connect and pan github status",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:22:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6896",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/github.ts",
+            "src/cli/command-groups.ts",
+            "src/cli/index.ts",
+            "src/cli/command-group-help-stubs.generated.ts",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "scripts/slash-commands-curation.json",
+            "tests/unit/cli/github.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/github.test.ts",
+            "bash scripts/lint-slash-commands.sh --from-source",
+            "npx tsx scripts/generate-cli-help-stubs.ts --check",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "github.test.ts passes",
+            "slash-command manifest matches the command registry",
+            "CLI help stubs match the registry",
+            "lint:changed reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-16 in .pan/drafts/pan-6896.md. Create the command group with injected dependencies, register it after integrations, and regenerate the help stubs and the slash-command manifest."
+        },
+        "items": [
+          {
+            "id": "cli-github.ac1",
+            "title": "Given a running dashboard, when pan github connect runs, then it prints every required row and the smee.io sentence, opens the start page, then the install page, and exits 0 once connected",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-github.ac2",
+            "title": "Given the dashboard refuses, when pan github connect runs, then it prints the reason and exits 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-github.ac3",
+            "title": "pan github status prints the setup state and the missing rows with the dashboard stopped",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-github.ac4",
+            "title": "pan github status --json returns JSON that contains no key, secret or state value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "install-step",
+        "title": "Offer Connect GitHub in pan install",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:22:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6896",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/install-github.ts",
+            "src/cli/commands/install.ts",
+            "tests/unit/cli/install-github.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/install-github.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "install-github.test.ts passes",
+            "lint:changed reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13",
+            "FR-16"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-17 in .pan/drafts/pan-6896.md. Create setupGitHubForInstall on the pattern of install-file-manager.ts, call it as the last step of pan install, and add the --skip-github option."
+        },
+        "items": [
+          {
+            "id": "install-step.ac1",
+            "title": "Given no terminal or no running dashboard, when the step runs, then it prints the pan github connect hint and asks nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-step.ac2",
+            "title": "Given a terminal, a running dashboard and no App, when the user accepts, then the step runs the same function as pan github connect",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-step.ac3",
+            "title": "Given an existing App or --skip-github, when the step runs, then it prints one line and asks nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-step.ac4",
+            "title": "Given connect throws, when the step runs, then it prints a warning and pan install exits as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "doctor-row",
+        "title": "Report the App in pan doctor",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:22:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6896",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/doctor-github-app.ts",
+            "src/cli/commands/doctor.ts",
+            "tests/unit/cli/doctor-github-app.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/doctor-github-app.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "doctor-github-app.test.ts passes",
+            "lint:changed reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-14"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-18 in .pan/drafts/pan-6896.md. Create checkGitHubAppRows with one row per case of the PRD table, call it before checkGitHubIdentityRows, and correct the fix text of the smee row."
+        },
+        "items": [
+          {
+            "id": "doctor-row.ac1",
+            "title": "Given no App, when pan doctor runs, then the GitHub App row shows ok and says Overdeck uses the gh login",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doctor-row.ac2",
+            "title": "Given missing rows, when pan doctor runs, then the row shows a warning that contains every missing label and the link to the exact page",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doctor-row.ac3",
+            "title": "Given an App that is created but not installed, when pan doctor runs, then the row shows a warning with the install link",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doctor-row.ac4",
+            "title": "Given the check throws, when pan doctor runs, then the row shows a warning and the other checks still print",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "retire-scripts",
+        "title": "Remove the two old App scripts and their hints",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:22:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "refactor",
+          "issueLabel": "pan-6896",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/create-github-app.mjs",
+            "scripts/update-github-app-webhooks.mjs",
+            "src/lib/github-app-auth.ts",
+            "src/lib/github-app.ts",
+            "src/cli/commands/cloister/status.ts",
+            "src/cli/commands/doctor-github-delegation.ts",
+            "tests/unit/lib/pipeline-membership-gather.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/pipeline-membership-gather.test.ts tests/unit/lib/github-app.test.ts tests/unit/cli/cloister/status-github-app.test.ts src/cli/commands/__tests__/doctor-github-delegation.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pipeline-membership-gather.test.ts passes",
+            "github-app.test.ts passes",
+            "status-github-app.test.ts passes",
+            "doctor-github-delegation.test.ts passes",
+            "lint:changed reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12",
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-19 in .pan/drafts/pan-6896.md. Delete both scripts and replace every mention of them and of the nonexistent pan auth github command with pan github connect, at the places the PRD lists."
+        },
+        "items": [
+          {
+            "id": "retire-scripts.ac1",
+            "title": "git grep for create-github-app, update-github-app-webhooks and 'pan auth github' in src, scripts, docs, configuration and tests returns no line outside docs/token-spend-report",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "retire-scripts.ac2",
+            "title": "Given no App, when an installation token is requested, then the thrown error contains pan github connect",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-page",
+        "title": "Write the GitHub App page and the test that ties it to the list",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:22:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-6896",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/github-app.mdx",
+            "docs.json",
+            "tests/unit/docs/github-app-docs.test.ts",
+            "scripts/contract-gates.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/docs/github-app-docs.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "github-app-docs.test.ts passes",
+            "lint:changed reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-15"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-20 in .pan/drafts/pan-6896.md. Write configuration/github-app.mdx with the sections the PRD names and the two tables, add it to docs.json, and add the test and the contract-gates row."
+        },
+        "items": [
+          {
+            "id": "docs-page.ac1",
+            "title": "Given a row added to, removed from or changed in the code list, when github-app-docs.test.ts runs, then it fails and names the row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-page.ac2",
+            "title": "The page contains the steps for Connect GitHub, the smee.io disclosure, and a section that covers the manual way with each file name and mode 0600",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-page.ac3",
+            "title": "pan done runs the github-app-docs gate when a branch touches the list or the page, and the gate passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-existing",
+        "title": "Replace the manual steps in the existing docs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:22:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6896",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/GITHUB-STATE.md",
+            "docs/ARCHITECTURE-CACHING.md",
+            "docs/DASHBOARD-AUTH.md",
+            "configuration/issue-trackers.mdx",
+            "features/dashboard-views.mdx",
+            "cli/core-commands.mdx",
+            "CLAUDE.md",
+            "changelog.d/pan-6896.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs reports no error",
+            "lint:changed reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-15"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-21 in .pan/drafts/pan-6896.md. Replace the click-path paragraphs with Connect GitHub and a link to configuration/github-app.mdx at each place the PRD lists, document the CLI verbs, and add the changelog entry."
+        },
+        "items": [
+          {
+            "id": "docs-existing.ac1",
+            "title": "Given GITHUB-STATE.md, ARCHITECTURE-CACHING.md and issue-trackers.mdx, when a reader looks for the App setup, then each contains a link to the GitHub App page in place of the Developer settings click path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-existing.ac2",
+            "title": "cli/core-commands.mdx shows pan github connect, pan github status, the --skip-github option and the GitHub App doctor row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-existing.ac3",
+            "title": "changelog.d/pan-6896.md contains one New bullet that lint:docs accepts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fake-github-flow",
+        "title": "Prove the whole flow against a fake GitHub",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:22:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-6896",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/__tests__/github-app-flow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/github-app-flow.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "github-app-flow.test.ts passes",
+            "lint:changed reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "FR-10",
+            "FR-11",
+            "FR-12",
+            "NFR-1",
+            "NFR-5"
+          ],
+          "parallelSafeReason": "Adds one test file only."
+        },
+        "narrative": {
+          "Action": "PRD WI-22 in .pan/drafts/pan-6896.md. Run the real routes, service, store, exchange and check in a temp folder with a fake fetch and a fake relay channel, for the six cases in the PRD. Set HOME to a temp folder before any dynamic import and inject a fake activate, because APP_DIR and the relay paths are fixed at import. Never call github.com or smee.io."
+        },
+        "items": [
+          {
+            "id": "fake-github-flow.ac1",
+            "title": "Given no App, when the fake user confirms and installs, then the state becomes connected and no request they made contains an App id or a key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fake-github-flow.ac2",
+            "title": "Given a wrong, reused or expired state or a failed conversion, when the callback runs, then it returns a refusal and the App folder does not exist",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fake-github-flow.ac3",
+            "title": "Given one missing event and one missing permission, when the check runs, then GET /api/github/app returns both with a missingSince, and when they are granted it returns none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fake-github-flow.ac4",
+            "title": "Given a connected hand-made App, when a check, a connect attempt and an installation poll have run, then the folder preserves every byte and mode",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fake-github-flow.ac5",
+            "title": "Console output, response bodies and ledger lines captured in the run contain no code, key or secret when the test searches them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "requirements-list",
+        "to": "rewire-lists",
+        "type": "blocks"
+      },
+      {
+        "from": "requirements-list",
+        "to": "manifest-builder",
+        "type": "blocks"
+      },
+      {
+        "from": "requirements-list",
+        "to": "app-check",
+        "type": "blocks"
+      },
+      {
+        "from": "requirements-list",
+        "to": "docs-page",
+        "type": "blocks"
+      },
+      {
+        "from": "view-contract",
+        "to": "app-check",
+        "type": "blocks"
+      },
+      {
+        "from": "ledger-code-template",
+        "to": "manifest-exchange",
+        "type": "blocks"
+      },
+      {
+        "from": "credential-store",
+        "to": "connect-service",
+        "type": "blocks"
+      },
+      {
+        "from": "manifest-builder",
+        "to": "connect-service",
+        "type": "blocks"
+      },
+      {
+        "from": "manifest-exchange",
+        "to": "connect-service",
+        "type": "blocks"
+      },
+      {
+        "from": "app-check",
+        "to": "connect-service",
+        "type": "blocks"
+      },
+      {
+        "from": "view-contract",
+        "to": "connect-service",
+        "type": "blocks"
+      },
+      {
+        "from": "live-activation",
+        "to": "connect-service",
+        "type": "blocks"
+      },
+      {
+        "from": "credential-store",
+        "to": "check-service",
+        "type": "blocks"
+      },
+      {
+        "from": "app-check",
+        "to": "check-service",
+        "type": "blocks"
+      },
+      {
+        "from": "connect-service",
+        "to": "api-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "check-service",
+        "to": "api-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "api-routes",
+        "to": "loopback-pages",
+        "type": "blocks"
+      },
+      {
+        "from": "view-contract",
+        "to": "settings-card",
+        "type": "blocks"
+      },
+      {
+        "from": "settings-card",
+        "to": "needs-you-item",
+        "type": "blocks"
+      },
+      {
+        "from": "api-routes",
+        "to": "cli-github",
+        "type": "blocks"
+      },
+      {
+        "from": "cli-github",
+        "to": "install-step",
+        "type": "blocks"
+      },
+      {
+        "from": "app-check",
+        "to": "doctor-row",
+        "type": "blocks"
+      },
+      {
+        "from": "credential-store",
+        "to": "doctor-row",
+        "type": "blocks"
+      },
+      {
+        "from": "rewire-lists",
+        "to": "retire-scripts",
+        "type": "blocks"
+      },
+      {
+        "from": "docs-page",
+        "to": "docs-existing",
+        "type": "blocks"
+      },
+      {
+        "from": "loopback-pages",
+        "to": "fake-github-flow",
+        "type": "blocks"
+      },
+      {
+        "from": "live-activation",
+        "to": "retire-scripts",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

@@ -1,0 +1,132 @@
+/**
+ * Keeps the last comparison of the user's GitHub App with the one list (PAN-6896 WI-11).
+ *
+ * The first pass runs 2 minutes after the primary dashboard starts, so also after every update.
+ * The next one runs 6 hours after a pass ends, or 5 minutes while a row is missing. A request
+ * (Settings, `pan github connect`) runs one at once. The result lives in memory, because GitHub
+ * holds the truth (D-11).
+ *
+ * A pass that fails keeps the rows of the last good one and adds the error, so a network fault
+ * neither raises nor clears the Needs-you item. Without an App nothing is asked of GitHub (FR-16).
+ */
+
+import { dirname, resolve } from 'node:path';
+import { gitHubAppMissingCount, type GitHubAppCheck, type GitHubAppSetupState } from '@overdeck/contracts';
+import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
+import { APP_DIR } from '../../../lib/github-app-auth.js';
+import { checkGitHubApp, findHomeInstallationId } from '../../../lib/github-app-check.js';
+import { readSetupState, writeInstallationId } from '../../../lib/github-app-credential-store.js';
+import { getOverdeckHome } from '../../../lib/paths.js';
+import { activateGitHubApp } from './github-app-activation.js';
+
+export const GITHUB_APP_CHECK_BOOT_DELAY_MS = 2 * 60_000;
+export const GITHUB_APP_CHECK_INTERVAL_MS = 6 * 60 * 60_000;
+export const GITHUB_APP_CHECK_MISSING_INTERVAL_MS = 5 * 60_000;
+
+export interface GitHubAppCheckServiceDeps {
+  readState: () => Promise<GitHubAppSetupState>;
+  check: () => Promise<GitHubAppCheck>;
+  findInstallation: () => Promise<string | null>;
+  writeInstallationId: (id: string) => Promise<void>;
+  activate: () => Promise<void>;
+  /** D-13: a peer dashboard, or one with another home, never writes the real App folder. */
+  mayWrite: () => boolean;
+  now: () => number;
+}
+
+const DEFAULT_DEPS: GitHubAppCheckServiceDeps = {
+  readState: () => readSetupState(),
+  check: () => checkGitHubApp(),
+  findInstallation: () => findHomeInstallationId(),
+  writeInstallationId: (id) => writeInstallationId(id),
+  activate: () => activateGitHubApp(),
+  mayWrite: () => !isPeerDashboardProcess() && resolve(getOverdeckHome()) === dirname(APP_DIR),
+  now: () => Date.now(),
+};
+
+export interface GitHubAppCheckSnapshot {
+  check: GitHubAppCheck | null;
+  /** When a row first went missing; null while nothing is missing. */
+  missingSince: string | null;
+}
+
+const EMPTY: GitHubAppCheckSnapshot = { check: null, missingSince: null };
+
+let deps = DEFAULT_DEPS;
+let started = false;
+let timer: ReturnType<typeof setTimeout> | null = null;
+let running: Promise<void> | null = null;
+let snapshot = EMPTY;
+
+/** An App that was installed while nobody watched gets its `installation-id` here. */
+async function adoptInstallation(): Promise<void> {
+  if (!deps.mayWrite()) return;
+  try {
+    const id = await deps.findInstallation();
+    if (id === null) return;
+    await deps.writeInstallationId(id);
+    await deps.activate();
+  } catch (error) {
+    console.warn(`[github-app] could not look for the installation: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+async function pass(): Promise<void> {
+  const state = await deps.readState();
+  if (state === 'none' || state === 'incomplete') {
+    snapshot = EMPTY;
+    return;
+  }
+  if (state === 'created') await adoptInstallation();
+  const result = await deps.check();
+  const previous = snapshot.check;
+  const check = result.error !== null && previous !== null
+    ? { ...previous, checkedAt: result.checkedAt, error: result.error }
+    : result;
+  const missingSince = gitHubAppMissingCount(check) > 0
+    ? snapshot.missingSince ?? new Date(deps.now()).toISOString()
+    : null;
+  snapshot = { check, missingSince };
+}
+
+function schedule(delayMs: number): void {
+  if (timer !== null) clearTimeout(timer);
+  timer = setTimeout(() => { void runGitHubAppCheck(); }, delayMs);
+  timer.unref?.();
+}
+
+/** One pass. A call while one is running waits for that one. Never rejects. */
+export function runGitHubAppCheck(): Promise<void> {
+  running ??= pass()
+    .catch((error: unknown) => {
+      console.warn(`[github-app] check failed: ${error instanceof Error ? error.message : String(error)}`);
+    })
+    .finally(() => {
+      running = null;
+      if (started) {
+        schedule(gitHubAppMissingCount(snapshot.check) > 0 ? GITHUB_APP_CHECK_MISSING_INTERVAL_MS : GITHUB_APP_CHECK_INTERVAL_MS);
+      }
+    });
+  return running;
+}
+
+export function gitHubAppCheckSnapshot(): GitHubAppCheckSnapshot {
+  return snapshot;
+}
+
+/** Idempotent. main.ts starts it in the primary dashboard only. */
+export function startGitHubAppCheckService(overrides: Partial<GitHubAppCheckServiceDeps> = {}): void {
+  if (started) return;
+  started = true;
+  deps = { ...DEFAULT_DEPS, ...overrides };
+  schedule(GITHUB_APP_CHECK_BOOT_DELAY_MS);
+}
+
+export function stopGitHubAppCheckService(): void {
+  if (timer !== null) clearTimeout(timer);
+  timer = null;
+  started = false;
+  running = null;
+  snapshot = EMPTY;
+  deps = DEFAULT_DEPS;
+}

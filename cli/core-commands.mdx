@@ -28,6 +28,7 @@ This command:
 - Installs the tools Overdeck needs for managed workspaces
 - Optionally sets up Traefik and mkcert for HTTPS
 - Creates necessary configuration directories
+- Offers to connect GitHub when the dashboard is running (`--skip-github` skips the question); it is optional and never fails the install
 - Installs the Claude Code heartbeat hooks only if jq is available (git hooks for registered projects come from `pan sync`)
 
 The prerequisite gate only fails on Node, git, and (under the tmux backend) tmux. Docker, ast-grep, jq, and (under Herdr) tmux print a yellow warning instead of failing, and installation continues. A **Coding agent** line reports which coding agent (Claude Code, Codex, Pi, OpenCode or another) is ready; it only warns, and `pan install` does not install one for you.
@@ -77,6 +78,7 @@ Checks:
 - jq: installed on PATH or in `~/.overdeck/cli-bin` (a warning when missing)
 - Claude Code and GitHub CLI login state (warnings; the Claude login is a note when another coding agent is ready)
 - GitHub CLI (an optional warning)
+- `GitHub App`: whether your own App is connected, and every permission or event it lacks, with the page that fixes it (fine without an App)
 - Overdeck directories (`~/.overdeck`, skills, commands, agents) and `~/.overdeck.env`
 - Whether `LINEAR_API_KEY` is set (presence only, a warning)
 - Agent and workspace drift: closed-issue agent dirs, stopped-list classification and orphaned proposed specs
@@ -697,6 +699,23 @@ pan models preset undo
 | `pan models preset undo` | Restores the values the last preset apply replaced | `--json` |
 
 See [Apply a preset](/configuration/model-presets#apply-a-preset).
+
+## pan github
+
+Connect your own GitHub App and see what it lacks.
+
+```bash
+pan github connect
+pan github connect --org acme
+pan github status
+```
+
+| Command | What it does | Options |
+| --- | --- | --- |
+| `pan github connect` | Prints what the App asks for, opens GitHub to create and install it, and waits until it is connected. Needs a running dashboard | `--org <login>` (create it in an organization), `--no-open` (print the links only) |
+| `pan github status` | Shows the setup and every missing permission or event. Works while the dashboard is down | `--json` |
+
+See [GitHub App](/configuration/github-app).
 
 ## pan integrate
 

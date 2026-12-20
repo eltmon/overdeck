@@ -78,7 +78,6 @@ import { startBlockerWakePatrol, stopBlockerWakePatrol } from './services/blocke
 import { startOutOfBandMergePatrol, stopOutOfBandMergePatrol } from './services/out-of-band-merge-patrol.js';
 import { startScheduledMessagePatrol, stopScheduledMessagePatrol } from './services/scheduled-message-patrol.js';
 import { warnIfAutonomousMergeBackendUnavailable } from './services/merge-backend-health.js';
-import { warnIfAppCannotMerge } from './services/merge-app-scopes-health.js';
 import { startConversationSearchWatcher, stopConversationSearchWatcher } from './services/conversation-search-watcher.js';
 import { republishConversationSearchActivity } from './services/conversation-search-activity.js';
 import { startConversationRescanScheduler, stopConversationRescanScheduler } from './services/conversation-rescan-scheduler.js';
@@ -237,7 +236,6 @@ startServerBootTelemetry();
 startEventLoopMonitor();
 console.log('[overdeck] Event loop delay monitor started');
 void warnIfAutonomousMergeBackendUnavailable();
-void warnIfAppCannotMerge();
 
 // Start the shared IssueDataService — fire and forget.
 // It loads SQLite-cached data instantly and pushes an initial snapshot,
@@ -290,6 +288,7 @@ if (!isPeerDashboard) {
   startLiveActivityService();
 }
 if (!isPeerDashboard) (await import('./services/stack-reclaim-service.js')).startStackReclaimService(); // PAN-5623
+if (!isPeerDashboard) (await import('./services/github-app-check-service.js')).startGitHubAppCheckService(); // PAN-6896
 if (!isPeerDashboard) (await import('./services/claude-account-sessions.js')).startClaudeAccountUseTriggers(); // PAN-6360
 
 // Enable demand-driven agent output capture. The poller starts only while an

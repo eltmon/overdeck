@@ -730,6 +730,7 @@ export async function collectDoctorChecks(options: DoctorOptions = {}): Promise<
 
   checks.push(...await checkCodingAgentRows({ has: checkCommand })); // PAN-6202: coding agent, logins (PAN-4282 FR-24), Claude Code (PAN-4359)
   // PAN-5153: who acts on each GitHub owner; never crashes doctor.
+  checks.push(...await (await import('./doctor-github-app.js')).checkGitHubAppRows()); // PAN-6896
   checks.push(...await checkGitHubIdentityRows());
   checks.push(...await checkGitHubDelegationRows());
   checks.push(...await checkBranchProtectionRows()); // PAN-5698: read-only; warns on an unprotected default branch
@@ -883,7 +884,7 @@ export async function collectDoctorChecks(options: DoctorOptions = {}): Promise<
         name: 'smee-client Webhook Relay',
         status: 'warn',
         message: 'Not configured (optional)',
-        fix: 'Create ~/.overdeck/github-app/smee-url with your smee.io channel URL',
+        fix: 'Run: pan github connect',
       });
     } else if (isSmeeProcessRunning()) {
       checks.push({

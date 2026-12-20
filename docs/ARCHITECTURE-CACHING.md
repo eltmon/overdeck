@@ -130,8 +130,8 @@ never deletes cache rows, so the stored ETags keep the next conditional request 
 rate-limit pressure the re-armed delay is the rate-limit-adjusted interval, not 30 s.
 
 > **GitHub App setup:** the webhook reset fires only if the GitHub App subscribes to **Issues**
-> events: GitHub → Settings → Developer settings → GitHub Apps → the Overdeck app →
-> Permissions & events → Subscribe to events → Issues. This is app configuration, not code.
+> events. **Connect GitHub** asks for them, and the scheduled check raises a Needs-you item when
+> they are missing. See [GitHub App](../configuration/github-app.mdx).
 > Without the subscription the poller still works, but an issue edited on GitHub can take up
 > to 300 s to appear while the poller is backed off.
 

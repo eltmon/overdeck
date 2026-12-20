@@ -1,0 +1,504 @@
+{
+  "version": "1",
+  "issueId": "PAN-6896",
+  "created": "2026-12-20T02:33:09.068Z",
+  "updated": "2026-12-20T03:49:49.868Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-20T03:49Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-20T03:49:49.868Z"
+    }
+  ],
+  "items": {
+    "requirements-list": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6896",
+      "claimedAt": "2026-12-20T02:33:09.068Z",
+      "doneAt": "2026-12-20T02:36:35.492Z"
+    },
+    "requirements-list.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:36:35.492Z"
+    },
+    "requirements-list.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:36:35.492Z"
+    },
+    "requirements-list.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:36:35.492Z"
+    },
+    "requirements-list.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:36:35.492Z"
+    },
+    "rewire-lists": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6896",
+      "claimedAt": "2026-12-20T02:36:55.667Z",
+      "doneAt": "2026-12-20T02:41:51.535Z"
+    },
+    "rewire-lists.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:41:51.535Z"
+    },
+    "rewire-lists.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:41:51.535Z"
+    },
+    "rewire-lists.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:41:51.535Z"
+    },
+    "ledger-code-template": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6896",
+      "claimedAt": "2026-12-20T02:41:52.676Z",
+      "doneAt": "2026-12-20T02:42:26.410Z"
+    },
+    "ledger-code-template.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:42:26.410Z"
+    },
+    "ledger-code-template.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:42:26.410Z"
+    },
+    "view-contract": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6896",
+      "claimedAt": "2026-12-20T02:42:27.830Z",
+      "doneAt": "2026-12-20T02:45:12.022Z"
+    },
+    "credential-store": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6896",
+      "claimedAt": "2026-12-20T02:43:05.080Z",
+      "doneAt": "2026-12-20T02:45:47.552Z"
+    },
+    "view-contract.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:45:12.022Z"
+    },
+    "view-contract.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:45:12.022Z"
+    },
+    "credential-store.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:45:47.552Z"
+    },
+    "credential-store.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:45:47.552Z"
+    },
+    "credential-store.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:45:47.552Z"
+    },
+    "credential-store.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:45:47.552Z"
+    },
+    "credential-store.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:45:47.552Z"
+    },
+    "manifest-builder": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6896",
+      "claimedAt": "2026-12-20T02:45:48.790Z",
+      "doneAt": "2026-12-20T02:46:19.252Z"
+    },
+    "manifest-builder.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:46:19.252Z"
+    },
+    "manifest-builder.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:46:19.252Z"
+    },
+    "manifest-builder.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:46:19.252Z"
+    },
+    "manifest-builder.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:46:19.252Z"
+    },
+    "manifest-exchange": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6896",
+      "claimedAt": "2026-12-20T02:46:20.354Z",
+      "doneAt": "2026-12-20T02:50:18.866Z"
+    },
+    "manifest-exchange.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:50:18.866Z"
+    },
+    "manifest-exchange.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:50:18.866Z"
+    },
+    "manifest-exchange.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:50:18.866Z"
+    },
+    "manifest-exchange.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:50:18.866Z"
+    },
+    "manifest-exchange.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:50:18.866Z"
+    },
+    "app-check": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6896",
+      "claimedAt": "2026-12-20T02:50:20.053Z",
+      "doneAt": "2026-12-20T02:50:51.458Z"
+    },
+    "app-check.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:50:51.458Z"
+    },
+    "app-check.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:50:51.458Z"
+    },
+    "app-check.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:50:51.458Z"
+    },
+    "app-check.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:50:51.458Z"
+    },
+    "app-check.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:50:51.458Z"
+    },
+    "live-activation": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6896",
+      "claimedAt": "2026-12-20T02:50:52.648Z",
+      "doneAt": "2026-12-20T02:52:53.055Z"
+    },
+    "live-activation.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:52:53.055Z"
+    },
+    "live-activation.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:52:53.055Z"
+    },
+    "live-activation.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:52:53.055Z"
+    },
+    "connect-service": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6896",
+      "claimedAt": "2026-12-20T02:52:54.325Z",
+      "doneAt": "2026-12-20T02:58:55.455Z"
+    },
+    "check-service": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6896",
+      "claimedAt": "2026-12-20T02:57:47.734Z",
+      "doneAt": "2026-12-20T02:58:23.063Z"
+    },
+    "check-service.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:58:23.063Z"
+    },
+    "check-service.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:58:23.063Z"
+    },
+    "check-service.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:58:23.063Z"
+    },
+    "check-service.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:58:23.063Z"
+    },
+    "check-service.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:58:23.063Z"
+    },
+    "connect-service.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:58:55.455Z"
+    },
+    "connect-service.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:58:55.455Z"
+    },
+    "connect-service.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:58:55.455Z"
+    },
+    "connect-service.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:58:55.455Z"
+    },
+    "connect-service.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:58:55.455Z"
+    },
+    "api-routes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6896",
+      "claimedAt": "2026-12-20T02:58:57.144Z",
+      "doneAt": "2026-12-20T03:02:21.457Z"
+    },
+    "api-routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:02:21.457Z"
+    },
+    "api-routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:02:21.457Z"
+    },
+    "api-routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:02:21.457Z"
+    },
+    "api-routes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:02:21.457Z"
+    },
+    "api-routes.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:02:21.457Z"
+    },
+    "loopback-pages": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6896",
+      "claimedAt": "2026-12-20T03:02:22.219Z",
+      "doneAt": "2026-12-20T03:03:55.474Z"
+    },
+    "loopback-pages.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:03:55.474Z"
+    },
+    "loopback-pages.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:03:55.474Z"
+    },
+    "loopback-pages.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:03:55.474Z"
+    },
+    "loopback-pages.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:03:55.474Z"
+    },
+    "settings-card": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6896",
+      "claimedAt": "2026-12-20T03:03:56.205Z",
+      "doneAt": "2026-12-20T03:11:09.101Z"
+    },
+    "settings-card.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:11:09.101Z"
+    },
+    "settings-card.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:11:09.101Z"
+    },
+    "settings-card.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:11:09.101Z"
+    },
+    "settings-card.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:11:09.101Z"
+    },
+    "settings-card.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:11:09.101Z"
+    },
+    "needs-you-item": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6896",
+      "claimedAt": "2026-12-20T03:11:09.708Z",
+      "doneAt": "2026-12-20T03:11:13.705Z"
+    },
+    "needs-you-item.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:11:13.705Z"
+    },
+    "needs-you-item.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:11:13.705Z"
+    },
+    "needs-you-item.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:11:13.705Z"
+    },
+    "needs-you-item.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:11:13.705Z"
+    },
+    "cli-github": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6896",
+      "claimedAt": "2026-12-20T03:11:14.391Z",
+      "doneAt": "2026-12-20T03:15:59.901Z"
+    },
+    "cli-github.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:15:59.901Z"
+    },
+    "cli-github.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:15:59.901Z"
+    },
+    "cli-github.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:15:59.901Z"
+    },
+    "cli-github.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:15:59.901Z"
+    },
+    "install-step": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6896",
+      "claimedAt": "2026-12-20T03:16:00.592Z",
+      "doneAt": "2026-12-20T03:16:04.529Z"
+    },
+    "install-step.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:16:04.529Z"
+    },
+    "install-step.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:16:04.529Z"
+    },
+    "install-step.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:16:04.529Z"
+    },
+    "install-step.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:16:04.529Z"
+    },
+    "doctor-row": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6896",
+      "claimedAt": "2026-12-20T03:16:05.190Z",
+      "doneAt": "2026-12-20T03:16:08.870Z"
+    },
+    "doctor-row.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:16:08.870Z"
+    },
+    "doctor-row.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:16:08.870Z"
+    },
+    "doctor-row.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:16:08.870Z"
+    },
+    "doctor-row.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:16:08.870Z"
+    },
+    "retire-scripts": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6896",
+      "claimedAt": "2026-12-20T03:16:09.443Z",
+      "doneAt": "2026-12-20T03:22:59.477Z"
+    },
+    "retire-scripts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:22:59.477Z"
+    },
+    "retire-scripts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:22:59.477Z"
+    },
+    "docs-page": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6896",
+      "claimedAt": "2026-12-20T03:23:00.188Z",
+      "doneAt": "2026-12-20T03:23:04.836Z"
+    },
+    "docs-page.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:23:04.836Z"
+    },
+    "docs-page.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:23:04.836Z"
+    },
+    "docs-page.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:23:04.836Z"
+    },
+    "docs-existing": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6896",
+      "claimedAt": "2026-12-20T03:23:05.660Z",
+      "doneAt": "2026-12-20T03:23:10.474Z"
+    },
+    "docs-existing.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:23:10.474Z"
+    },
+    "docs-existing.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:23:10.474Z"
+    },
+    "docs-existing.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:23:10.474Z"
+    },
+    "fake-github-flow": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6896",
+      "claimedAt": "2026-12-20T03:23:11.332Z",
+      "doneAt": "2026-12-20T03:23:16.105Z"
+    },
+    "fake-github-flow.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:23:16.105Z"
+    },
+    "fake-github-flow.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:23:16.105Z"
+    },
+    "fake-github-flow.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:23:16.105Z"
+    },
+    "fake-github-flow.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:23:16.105Z"
+    },
+    "fake-github-flow.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:23:16.105Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-20T03:49:49Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6896\n\n# Review — PAN-6896\n## Verdict: CHANGES REQUESTED — Connect GitHub starts when App files are left in the folder, so GitHub creates an App whose only key Overdeck then throws away\n## Context\n- Run ID: agent-pan-6896-review-3f015280\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6896/.pan/review/agent-pan-6896-review-3f015280/context.json\n- Branch / workspace: feature/pan-6896, /home/eltmon/Projects/overdeck/workspaces/feature-pan-6896 (PR #6909)\n- HEAD reviewed: 3f015280d9948a3c95e3a4d426a7816ccae18276\n- Base / prior cycle SHA: merge base 1867494632c; no prior review cycle\n- CodeRabbit: rate limited, no findings. Semgrep: absent.\n\n## Blocking Findings\n### [correctness] Connect does not refuse a folder that holds other App files — `src/dashboard/server/services/github-app-connect.ts:152`\n- Severity: ⊗\n- Classification / requirement scope: implementation defect; in_pr_scope. FR-7: \"Connect refuses when any App file exists.\" AC `connect-service.ac1`: \"begin refuses with 409 … when any App file exists.\"\n- Trigger and changed-code connection: `~/.overdeck/github-app/` holds `webhook-secret`, `installation-id`, `app-slug` or any other file, but neither `app-id` nor `private-key.pem`. Examples are a manual setup that was started and not finished (the new docs page lists `webhook-secret` and `installation-id` as files to place), or a disconnect that removed only the id and the key. `blockedReason()` looks only at `readSetupState()`, which answers `none` in that case (`github-app-credential-store.ts:89`). `begin()` therefore succeeds. The check for unexpected files exists only in `commitNewApp()` (`github-app-credential-store.ts:141`), which runs after GitHub has created the App and after the one-time code is used.\n- Expected / observed / impact: Expected: 409 before the user leaves for GitHub, naming the files. Observed: Settings offers the button, the user creates the App on GitHub, the code is exchanged, then the write is refused. The private key is dropped, so that App can never be used. The user must delete it on GitHub, move the files, and do everything again. The state can be detected before the first click.\n- Evidence: runtime reproduction in a temporary HOME with the real service and file store, and a fake relay and exchange:\n  - Files `[webhook-secret]`: `blockedReason` null, `begin` ok, `complete` returns `failed`, \"holds files Overdeck did not expect: webhook-secret. Move them away, then connect again.\", with the exchange already called once.\n  - Files `[installation-id, smee-url, webhook-secret]`: the same result.\n  - Existing tests cover the refusal only in `commitNewApp`, not in `begin`.\n- Scope of the evidence: no Overdeck code leaves such files behind; `git grep` finds only `smee-url` and `smee.pid` written on their own. The trigger is a folder a person filled or cleaned by hand, so it is uncommon. It blocks because it fails an explicit acceptance criterion and leaves an unusable App on the user's GitHub account.\n- Wording in the plan: WI-9 says to refuse \"a setup state other than `none`\". The glossary defines `none` as \"no App files\", which agrees with FR-7 and the criterion. The code's `none` means only \"no id and no key\". The plan should also say which state a folder with other App files has.\n- Fix: run the same folder check before `begin()`. For example, export a store function that returns the unexpected entries, and have `blockedReason()` return the `GitHubAppDirNotEmptyError` text when the state is `none` and there are any. Keep `smee-url` and `smee.pid` allowed, and keep the check in `commitNewApp` for races. Add a `begin` test with only `webhook-secret` present that expects 409 and no relay channel. Settings and the CLI then show the reason without more changes.\n\n## Non-blocking Findings\n### [correctness] On macOS each connection leaves a second relay process — `src/dashboard/server/services/github-app-activation.ts:16`\n- Severity: ~\n- Classification: implementation defect on top of a pre-existing limit in `src/lib/smee.ts`; in_pr_scope for the second call.\n- `activateGitHubApp()` runs once after the files are written and again when the installation is found. `startSmeeProcess()` finds a running relay only by reading `/proc` (`smee.ts:96-110`). macOS has no `/proc`, so the second call starts another relay and overwrites the pid file. `pan down` then stops only the newer one. The webhook route's replay guard drops the duplicate signed deliveries, so the effect is an extra process. The same already happens on each dashboard start on macOS.\n- Evidence: static trace only; not run on macOS.\n- Fix: in the activation step, skip the start when `isSmeeProcessRunning()` is true. That function already handles a missing `/proc`.\n\n### [UX] The Settings card can stop at \"Not checked yet\" after a successful setup — `src/dashboard/frontend/src/components/Settings/sections/GitHubConnectCard.tsx:163`\n- Severity: ~\n- `installation-id` is written before activation and the first check (`github-app-connect.ts:268-270`). A 2 s poll in that gap sees `connected` with no check, and polling stops. The card's own query does not ask again. The Needs-you query shares the key and refreshes every 60 s, so it corrects itself where that query is mounted. The one-time refresh of the identities table can also run before activation has finished.\n- Evidence: static trace.\n- Fix: also treat `connected` with `check === null` as waiting.\n\n### [performance] The 30-minute limit on the installation watch starts again while a dashboard is open — `src/dashboard/server/routes/github-app.ts:55`\n- Severity: ~\n- Every `GET /api/github/app` in state `created` calls `watchInstallation()`, and the Needs-you query asks that route every 60 s. When a watch ends after 30 minutes, the next request starts a new one. An App that is created but never installed therefore costs one `GET /app/installations` every 5 s (about 720 an hour) and one quota ledger line each, for as long as a dashboard is open. That is well below GitHub's hourly limit for an App.\n- Evidence: static trace.\n- Fix: start the watch again only from Settings or the CLI, or poll more slowly after the first 30 minutes. The scheduled check already finds a late installation.\n\n### [requirements] A managed-user login with an underscore is refused — `src/lib/github-app-manifest.ts:24`\n- Severity: ?\n- Classification: specification concern. The PRD gives this exact pattern, so the code follows the spec. GitHub Enterprise Managed User logins have the form `name_company`. The probe shows `begin({kind:'user', login:'octo_acme'})` answers 400 \"This is not a valid GitHub login.\" Choosing an organization still works. Whether such accounts may own an App was not checked; if they may, allow `_` in the pattern.\n\n### Evidence limits\n- GitHub has never accepted this exact manifest (CP-1). NFR-5 forbids an agent from trying it, and the PR body says so. A person should run Connect GitHub once. The start page sends `Referrer-Policy: no-referrer`, as the plan asks, so browsers may send `Origin: null` with the form. That is worth watching in that run.\n\n## Coverage\n### Four dimensions\n- **Correctness:** traced setup, start page, callback, exchange, staged write, installation watch, scheduled check, CLI, install step, doctor row and card. One blocker above. The slot is single-use before any network call, concurrent `begin` calls share one link, failed checks keep the last good rows, and `writeInstallationId` uses `link`, so it never replaces an id.\n- **Security:** no finding. `connect` needs the mutation guard, root credentials and a trusted local caller. Both pages need a loopback peer, no forwarding header and no public ingress. State is 256 random bits with a timing-safe compare. Values in pages are escaped, and the start page has a nonce CSP. The code is templated out of the ledger. Paired devices and agents never get `startUrl`. Installation links are limited to github.com.\n- **Performance:** one advisory above, about the installation watch. File and network calls on the new paths are async, except the existing synchronous relay start (H-3 in the plan). Polling is 5 s while an App waits for its installation, with App JWT calls; owner lookup runs only when the viewer may connect, and the login is memoized.\n- **Requirements and UX:** AC 31 is unmet; the rest are below. No stub UI.\n\n### Acceptance criteria (numbers follow the manifest order)\n| AC | Result | Evidence |\n|---|---|---|\n| 1-4 list | met | `github-app-requirements.ts` and its test, read |\n| 5-7 rewired checks | met by reading | `github-state-service.ts:52`, `github-app.ts:182`, `doctor-github-delegation.ts:50`, with their tests |\n| 8-9 ledger template | met by reading | `family.ts:105`; the flow test also searches the ledger |\n| 10-14 credential store | met | focused test run |\n| 15-18 manifest | met by reading | `github-app-manifest.ts` and its test |\n| 19-23 exchange | met | focused test run |\n| 24-25 missing count | met by reading | `packages/contracts/src/github-app.ts` |\n| 26-30 App check | met | focused test run |\n| 31 `begin` refusals | **unmet** | peer, other home and the non-`none` states are refused; \"any App file exists\" is not (probe above) |\n| 32-35 connect service | met | focused test run |\n| 36-37 webhook secret | met | focused test run |\n| 38 activation failure | met by reading | `github-app-activation.ts` and its test |\n| 39-42 check service | met | focused test run |\n| 43 `main.ts` | met | no `warnIfAppCannotMerge`; 997 lines |\n| 44-48 API routes | met | focused test run |\n| 49-52 loopback pages | met | focused test run |\n| 53-57 Settings card | met by reading | component and its tests; CI `test-frontend` passed |\n| 58-61 Needs-you item | met by reading | components and tests; CI `test-frontend` passed |\n| 62-65 CLI | met | focused test run |\n| 66-69 install step | met by reading | `install-github.ts` and its test |\n| 70-73 doctor row | met by reading | `doctor-github-app.ts` and its test |\n| 74 old names gone | met | `git grep` over the whole tree, without `.pan` and the token report, prints nothing |\n| 75 error text | met by reading | `github-app-auth.ts:151`, `:206` |\n| 76-81 docs, gate, changelog | met by reading | page, parity test, contract gate row and docs read; CI `lint` passed |\n| 82-86 whole flow | met | focused test run |\n\n### Changed files\n- **Reviewed, server:** `route-auth-policy.ts`, `route-scopes.ts`, `routes/github-app.ts`, `routes/webhooks.ts`, `main.ts`, `server.ts`, `services/github-app-{activation,check-service,connect}.ts`, `services/github-state-service.ts`, `services/merge-app-scopes-health.ts` (deleted; replaced by the new check under D-16).\n- **Reviewed, lib and contracts:** `github-app-auth.ts`, `github-app-{check,credential-store,exchange,manifest,requirements}.ts`, `github-app.ts`, `github-quota/family.ts`, `packages/contracts/src/{github-app,index,telemetry}.ts`.\n- **Reviewed, CLI:** `command-groups.ts`, `index.ts`, `commands/{github,install-github,install,doctor,doctor-github-app,doctor-github-delegation}.ts`, `commands/cloister/status.ts`.\n- **Reviewed, frontend:** `GitHubConnectCard.tsx`, `GitHubAppMissing.tsx`, `githubAppApi.ts`, `GitHubIdentitiesSection.tsx`, `settingsPageConstants.ts`, `GitHubAppCard.tsx`, `DecisionCard.tsx`, `MobileNeedsYou.tsx`, `pendingInput.ts`, `useDecisions.ts`.\n- **Reviewed, docs and config:** `configuration/{github-app,issue-trackers}.mdx`, `reference/settings.mdx`, `cli/core-commands.mdx`, `features/dashboard-views.mdx`, `docs/{ARCHITECTURE-CACHING,DASHBOARD-AUTH,GITHUB-STATE,TELEMETRY}.md`, `CLAUDE.md`, `changelog.d/pan-6896.md`, `docs.json`, `scripts/{contract-gates.json,frontend-test-subset.txt,slash-commands-curation.json}`.\n- **Reviewed, removed scripts:** `create-github-app.mjs` (the files it wrote were compared with the new store), `update-github-app-webhooks.mjs` (no remaining reference).\n- **Reviewed, tests:** every changed test file in the manifest. The requirements, manifest, check, store, connect, route, loopback, flow, check-service, activation, webhook, CLI, install, doctor, card and decision tests were read in full or nearly so; `github-app-exchange.test.ts` and `contracts/github-app.test.ts` only in part.\n- **Generated, diff checked only:** `composer-commands.generated.ts`, `command-group-help-stubs.generated.ts`.\n- **Planning files:** `.pan/drafts/pan-6896.md` read as the specification; the `.pan/specs` file read for the connect, store and activation items; `.pan/continues` not applicable (task bookkeeping).\n\n## Verification\n- Focused Vitest run at this HEAD: 10 files, 127 tests, all passed (store, check, exchange, connect, check service, routes, loopback, flow, webhook secret reload, CLI).\n- Isolated probe of `begin` and `complete` with leftover files: reproduced the blocker twice. Temporary HOME only; no request to GitHub or smee.io.\n- `overdeck/test`: passed for install and typecheck only; it leaves tests to CI.\n- CI run 50576536198 on this HEAD, last read just before the verdict. Passed: `Clean install + server smoke test`, `CodeRabbit`, `Non-blocking flake lane`, `Prompt change trailer gate`, `bare-host-changes`, `bare-host-macos`, `build (22)`, `integrations`, `lint`, `lint-group (core)`, `lint-group (effect)`, `lint-group (skills)`, `lint-group (state)`, `mobile-android`, `overdeck/test`, `test-browser`, `test-frontend`, `test-shard (1/4)`, `test-shard (2/4)`, `test-shard (3/4)`, `test-shard (4/4)`. Not finished or not passed: in_progress: `bare-host-linux`, `test-e2e`. A pending job is **unverified**, not green. Skipped by CI: `Mintlify Deployment`, `bare-host-linux-spawner-canary`, `bare-host-macos-known-bad`.\n- Every changed or new frontend test is listed in `scripts/frontend-test-subset.txt`, so CI runs it.\n- The port in the start link and the return address uses the same rule as the server's own listen port (`src/dashboard/server/config.ts:72`) and account sign-in (`account-sign-in.ts:133`).\n- Skipped: the full test suite (not allowed here), a local run of the frontend tests (CI ran them), the relay on macOS, any live GitHub or smee.io call.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6896/.pan/review/agent-pan-6896-review-3f015280/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6896 -m \"Fixed review issues\"`"
+    }
+  ]
+}

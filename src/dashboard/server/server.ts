@@ -217,6 +217,7 @@ import { claudeAccountSessionsRouteLayer } from './routes/claude-account-session
 import { planUsageCreditsRouteLayer } from './routes/plan-usage-credits.js';
 import { planUsageReadoutsRouteLayer } from './routes/plan-usage-readouts.js';
 import { planUsageSetupRouteLayer } from './routes/plan-usage-setup.js';
+import { githubAppRouteLayer } from './routes/github-app.js';
 import { githubIdentitiesRouteLayer } from './routes/github-identities.js';
 import { diskAlertRouteLayer } from './routes/disk-alert.js';
 import { backendRestartRecoveryRouteLayer } from './routes/backend-restart-recovery.js';
@@ -603,6 +604,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   planUsageReadoutsRouteLayer,
   planUsageSetupRouteLayer,
   githubIdentitiesRouteLayer,
+  githubAppRouteLayer,
   diskAlertRouteLayer,
   backendRestartRecoveryRouteLayer,
   usageLimitHoldRouteLayer,

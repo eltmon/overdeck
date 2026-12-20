@@ -319,6 +319,7 @@ src/components/Settings/sections/__tests__/CloseOutSection.test.tsx
 src/components/Settings/sections/__tests__/ComputerUseMacPermissions.test.tsx
 src/components/Settings/sections/__tests__/ComputerUseSection.test.tsx
 src/components/Settings/sections/__tests__/CurrencySection.test.tsx
+src/components/Settings/sections/__tests__/GitHubConnectCard.test.tsx
 src/components/Settings/sections/__tests__/GitHubIdentitiesSection.test.tsx
 src/components/Settings/sections/__tests__/MergeTrainBatchingSection.test.tsx
 src/components/Settings/sections/__tests__/ProviderManagementSection.test.tsx
@@ -441,6 +442,7 @@ src/components/__tests__/DeliveryMetricsPanel.test.tsx
 src/components/__tests__/DiffPanel.compare.test.tsx
 src/components/__tests__/DiffPanel.preview.test.tsx
 src/components/__tests__/DiskAlertCard.test.tsx
+src/components/__tests__/GitHubAppCard.test.tsx
 src/components/__tests__/GitHubQuotaPill.test.tsx
 src/components/__tests__/GitHubRateLimitBanner.test.tsx
 src/components/__tests__/HarnessUpdateCard.test.tsx
@@ -945,6 +947,7 @@ src/lib/__tests__/flywheelNeedsYouLinks.test.ts
 src/lib/__tests__/flywheelTickLine.test.ts
 src/lib/__tests__/frontMatter.test.ts
 src/lib/__tests__/fullQueryRefresh.test.ts
+src/lib/__tests__/githubAppDecisions.test.ts
 src/lib/__tests__/issue-actions-surface-parity.test.tsx
 src/lib/__tests__/issue-pipeline-state.test.ts
 src/lib/__tests__/issueActions.menu-by-state.test.ts

@@ -86,7 +86,7 @@ The store works without these; the reader's REST reads stand in. The doctor name
 | `push` | a new commit on the default branch is seen when its first suite starts |
 | `issues` | issue states come from the issue poller |
 
-To add them: GitHub → Settings → Developer settings → GitHub Apps → your Overdeck app → **Permissions & events** → **Subscribe to events** → Workflow run, Push, Issues. GitHub may ask you to accept the new permissions on the installation.
+An App that Overdeck created with **Connect GitHub** has all of them. For any other App, the scheduled check names each missing one in a Needs-you item with the page that adds it. See [GitHub App](../configuration/github-app.mdx).
 
 To move a repository to the "webhooks arrive" column, install the App on it. This is optional.
 
