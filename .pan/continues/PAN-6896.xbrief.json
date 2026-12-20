@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6896",
   "created": "2026-12-20T02:33:09.068Z",
-  "updated": "2026-12-20T02:50:18.867Z",
+  "updated": "2026-12-20T02:50:20.053Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -150,6 +150,11 @@
     "manifest-exchange.ac5": {
       "status": "completed",
       "doneAt": "2026-12-20T02:50:18.866Z"
+    },
+    "app-check": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6896",
+      "claimedAt": "2026-12-20T02:50:20.053Z"
     }
   }
 }
