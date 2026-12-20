@@ -251,6 +251,11 @@ restart of Overdeck itself (step 5):
    running Resume all before its next item and keeps the offer (200, or 409 `not-running`). `POST
    /api/backend-restart-recovery/dismiss` drops the offer and stops a running Resume all before its
    next item; the one in flight finishes.
+   After a safe shutdown the snapshot also has `stopped` (the counts: total, interrupted, idle,
+   settled) and `idle`, the open conversations the drain stopped between turns (PAN-6884). They resume
+   only when the body names them under `"idle"?: string[]`, after everything else, with
+   `sendResumeContract: false`, so no turn starts. Kimi still gets its mandatory managed context.
+   A request without a body, or one that names them under `conversations`, leaves them offered.
 5. **Unclean restart (PAN-5803, PAN-6465).** The primary dashboard keeps a run marker,
    `<OVERDECK_HOME>/dashboard-run.json` (`services/restart-recovery/run-marker.ts`): its pid, start
    time, the host boot time, `aliveAt` (refreshed by a 60 s heartbeat), `cleanExitAt`, stamped as
@@ -298,7 +303,8 @@ opens `RestartRecoveryDialog`, and the top bar's **Resume N** control (shown whi
 or a run is in progress) and the command palette's **Review restart recovery…** action also open it.
 It also opens by itself once per incident (`cause:lostAt`,
 remembered in `localStorage['overdeck.restartRecovery.seenIncident']`). The dialog groups the items by
-project, every item checked to start. **Resume N selected** (Enter) posts the selection, **Resume
+project, every item checked to start. Idle conversations a shutdown stopped are one group after the
+projects, unchecked to start; the selection bar and Resume all leave them out. **Resume N selected** (Enter) posts the selection, **Resume
 all** posts no body, **Later** (or X, Escape, a scrim click) closes the dialog, keeps the Needs-you
 row and the top-bar control, and keeps the operator's unchecked items for the next open until a
 resume or Resume none acts on them, and **Resume none** dismisses the offer. During a run it offers

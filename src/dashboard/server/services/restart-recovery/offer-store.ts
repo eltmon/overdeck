@@ -15,6 +15,7 @@ import type {
   BackendRestartCause,
   BackendRestartItemDetails,
   BackendRestartNotListed,
+  BackendRestartStoppedCounts,
 } from '@overdeck/contracts';
 
 import { getOverdeckHome } from '../../../../lib/paths.js';
@@ -25,6 +26,9 @@ export interface PersistedOffer {
   lostAtMs: number;
   names: string[];
   agents: BackendRestartAgent[];
+  /** PAN-6884; a file saved before it has neither field. */
+  idle?: string[];
+  stopped?: BackendRestartStoppedCounts | null;
   settled: boolean;
   endedAtSeen: Record<string, string>;
   details: Record<string, BackendRestartItemDetails>;
@@ -71,6 +75,8 @@ function isOffer(value: unknown): value is PersistedOffer {
     && typeof value['lostAtMs'] === 'number' && Number.isFinite(value['lostAtMs'])
     && Array.isArray(value['names']) && value['names'].every((name) => typeof name === 'string')
     && Array.isArray(value['agents']) && value['agents'].every((a) => isRecord(a) && typeof a['id'] === 'string')
+    && (value['idle'] === undefined || (Array.isArray(value['idle']) && value['idle'].every((name) => typeof name === 'string')))
+    && (value['stopped'] === undefined || value['stopped'] === null || isRecord(value['stopped']))
     && typeof value['settled'] === 'boolean'
     && isRecord(value['endedAtSeen'])
     && isRecord(value['details'])

@@ -51,7 +51,7 @@
 - Outside `eslint-react-compiler-allowlist.json`, a `useState` setter inside `useEffect` fails
   `react-hooks/set-state-in-effect`. Reset or derive state during render under a condition
   ("storing information from previous renders"); an unconditional setter in render fails too.
-- `npm run lint:circular` (madge) counts type-only imports. `lib/agentConversation.ts` reaches
+- `npm run lint:circular` (madge) counts type-only and dynamic `import()` imports. `lib/agentConversation.ts` reaches
   `lib/store.ts` through a type import of `ConversationList.tsx`, so the store must not import it.
 - `components/shared/Tooltip.tsx` is Radix: it throws without a `TooltipProvider`, and none is
   mounted app-wide, so each use wraps its own `<TooltipProvider delayDuration={300}>` (see `ViewerChrome.tsx`).

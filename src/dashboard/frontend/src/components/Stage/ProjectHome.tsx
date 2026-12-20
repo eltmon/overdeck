@@ -31,7 +31,7 @@ import { archMapPaneSpec } from '../arch-map/archMapPaneSpec'
 import { openWikiPane } from '../wiki/openWikiPane'
 import { TimelapseHomeCard } from './HomePane/TimelapseHomeCard'
 import { openTimelapsePane } from '../timelapse/openTimelapsePane'
-import { StartIssueDialog } from './HomePane/StartIssueDialog'
+import { openStartIssueDialog } from './HomePane/startIssueDialogStore'
 import { useProjectChanges, useProjectSpend } from './HomePane/useHomeData'
 import type { StageApi } from './types'
 import home from './HomePane/home.module.css'
@@ -119,7 +119,6 @@ export function ProjectHome({
 }: ProjectHomeProps) {
   const [launchBusy, setLaunchBusy] = useState(false)
   const [launchError, setLaunchError] = useState<string | null>(null)
-  const [startIssueOpen, setStartIssueOpen] = useState(false)
   const needsYouRef = useRef<HTMLElement>(null)
   const inReviewRef = useRef<HTMLDivElement>(null)
 
@@ -193,7 +192,7 @@ export function ProjectHome({
               newConversationProjectKey={deckProjectKey}
               busy={launchBusy}
               onNewConversation={quickCreate}
-              onStartIssue={registered?.linearTeam ? () => setStartIssueOpen(true) : undefined}
+              onStartIssue={projectKey ? () => openStartIssueDialog({ projectKey }) : undefined}
             />
           )}
           errorText={launchError ?? undefined}
@@ -299,10 +298,6 @@ export function ProjectHome({
           )}
         </div>
       </div>
-
-      {startIssueOpen && registered?.linearTeam && (
-        <StartIssueDialog prefix={registered.linearTeam} features={features ?? []} onClose={() => setStartIssueOpen(false)} />
-      )}
     </div>
   )
 }

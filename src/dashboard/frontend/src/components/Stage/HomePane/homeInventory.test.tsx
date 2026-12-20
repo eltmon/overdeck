@@ -11,6 +11,7 @@ import { useDashboardStore } from '../../../lib/store'
 import { useProjectTeamDialog } from '../../project/team/projectTeamDialog'
 import { ProjectHome } from '../ProjectHome'
 import type { StageApi } from '../types'
+import { useStartIssueDialogStore } from './startIssueDialogStore'
 
 const mocks = vi.hoisted(() => ({
   openMainCheckout: vi.fn(async () => {}),
@@ -166,7 +167,7 @@ const INVENTORY: ReadonlyArray<[key: string, check: (ctx: Ctx) => void | Promise
   }],
   ['start', (ctx) => {
     click(ctx, 'Start an issue…')
-    expect(screen.getByRole('dialog', { name: 'Start an issue' })).toBeInTheDocument()
+    expect(useStartIssueDialogStore.getState()).toMatchObject({ open: true, projectKey: 'overdeck' })
   }],
   ['files', (ctx) => {
     click(ctx, 'Files')
@@ -274,6 +275,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   useProjectTeamDialog.getState().hide()
+  useStartIssueDialogStore.getState().close()
   useDashboardStore.setState({ ciByProjectKey: {}, deployByProjectKey: {} })
   vi.unstubAllGlobals()
   vi.restoreAllMocks()

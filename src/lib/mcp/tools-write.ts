@@ -187,7 +187,7 @@ const CONVERSATION_PROPERTY = {
 function conversationControlTool(
   name: string,
   title: string,
-  action: 'stop' | 'abort' | 'resume' | 'archive' | 'unarchive',
+  action: 'stop' | 'abort' | 'archive' | 'unarchive',
   description: string,
 ): OverdeckTool {
   return {
@@ -211,12 +211,32 @@ function conversationControlTool(
 
 const stopConversation = conversationControlTool('stop_conversation', 'Stop conversation', 'stop', 'Stop a conversation: end its agent session.');
 
-const resumeConversation = conversationControlTool(
-  'resume_conversation',
-  'Resume conversation',
-  'resume',
-  'Resume a stopped conversation: start its agent session again on its transcript. A conversation that still runs is reattached, not started twice.',
-);
+const resumeConversation: OverdeckTool = {
+  name: 'resume_conversation',
+  title: 'Resume conversation',
+  description: 'Resume a stopped conversation: start its agent session again on its transcript. A conversation that still runs is reattached, not started twice. By default it gets a resume message and takes a turn.',
+  scope: 'operate',
+  audience: 'any',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      conversation: CONVERSATION_PROPERTY,
+      sendResumeMessage: { type: 'boolean', description: 'false leaves out the resume message, so the conversation starts idle instead of taking a turn. Default true.' },
+    },
+    required: ['conversation'],
+  },
+  async run(args, ctx) {
+    const conversation = requiredString(args, 'conversation');
+    if (!conversation.ok) return conversation.error;
+    const send = args['sendResumeMessage'];
+    if (send !== undefined && typeof send !== 'boolean') return errorResult('sendResumeMessage must be a boolean');
+    return routeResult(await ctx.api.request(
+      'POST',
+      `/api/conversations/${encodeURIComponent(conversation.value)}/resume`,
+      send === false ? { sendResumeContract: false } : {},
+    ));
+  },
+};
 
 const interruptConversation = conversationControlTool(
   'interrupt_conversation',

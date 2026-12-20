@@ -16,7 +16,7 @@ export interface HomePrimaryActionsProps {
   /** A conversation is being created; quick creation is disabled. */
   busy: boolean
   onNewConversation: () => void
-  /** Given only when the project has an issue prefix, so Start an issue… can resolve ids. */
+  /** Given only for a registered project; the dialog itself handles one with no tracker (PAN-6887). */
   onStartIssue?: () => void
 }
 

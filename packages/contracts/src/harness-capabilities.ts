@@ -12,7 +12,7 @@ export type HarnessContextChannel =
   | "prime-agent-append-system-prompt"
 export type HarnessAttachmentDelivery = "native" | "inline-paths"
 export type HarnessBinaryConfigKey = "acp.kimi.binaryPath" | "kimiCode.binaryPath"
-export type HarnessLaunchPreflight = "claude-code-model-minimum"
+export type HarnessLaunchPreflight = "claude-code-model-minimum" | "codex-model-minimum"
 /** message = an AskUserQuestion answer is sent as a conversation message; pi-ask-modal = keystrokes drive the open ask modal (a queued message would be swallowed); codex-approval = answered as a numbered approval prompt (PAN-4944), not a question. */
 export type HarnessAskAnswerDelivery = "message" | "pi-ask-modal" | "codex-approval"
 /** claude-project-hash = resolve via HashResolver; agent-dir = first-message cwd, else the agent dir; first-message-only = first-message cwd, else null. */
@@ -255,7 +255,7 @@ export const CODEX_CAPABILITIES: HarnessCapabilities = {
   updateArgs: ["update"],
   npmPackage: "@openai/codex",
   binaryConfigKey: null,
-  launchPreflight: null,
+  launchPreflight: "codex-model-minimum",
   workspaceResolution: "agent-dir",
   correlatesBySessionId: true,
   answersQuestionByMessage: false,

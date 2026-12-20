@@ -32,8 +32,27 @@ export const CODEX_MODEL_MINIMUM_VERSIONS: Readonly<Record<string, string>> = {
   'gpt-6.3-astra': '0.177.1',
 };
 
-/** Copyable Codex CLI install/upgrade command; Overdeck never runs it. */
+/** Install hint for a host without Codex, and the fallback update command when the install's own is unknown. */
 export const CODEX_CLI_INSTALL_COMMAND = 'npm install -g @openai/codex';
+
+export interface CodexTooOldMessageArgs {
+  model: string;
+  minimum: string;
+  installed: string;
+  /** The binary that was checked. */
+  binaryPath?: string;
+  /** The command that updates that install. */
+  updateCommand?: string;
+}
+
+/** The one refusal text for a Codex CLI below a model's floor: the policy and the launch gate share it (PAN-6891). */
+export function formatCodexTooOldMessage(args: CodexTooOldMessageArgs): string {
+  const found = args.binaryPath ? `${args.binaryPath} is ${args.installed}` : `this host has ${args.installed}`;
+  return (
+    `${args.model} needs Codex CLI ${args.minimum} or newer under ChatGPT sign-in; ${found}, and OpenAI rejects the model with HTTP 400 below that version. ` +
+    `Update it with \`${args.updateCommand || CODEX_CLI_INSTALL_COMMAND}\`, or pick a different model.`
+  );
+}
 
 export function codexModelMinimumVersion(model: string): string | undefined {
   return Object.hasOwn(CODEX_MODEL_MINIMUM_VERSIONS, model) ? CODEX_MODEL_MINIMUM_VERSIONS[model] : undefined;

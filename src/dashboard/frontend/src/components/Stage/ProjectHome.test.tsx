@@ -8,6 +8,7 @@ import type { AgentsWorking } from '../../lib/selectors/agentsWorking'
 import type { NeedsYouItem } from '../../lib/selectors/needsYou'
 import { useDashboardStore } from '../../lib/store'
 import { usePanesStore } from '../../lib/panesStore'
+import { useStartIssueDialogStore } from './HomePane/startIssueDialogStore'
 
 const mocks = vi.hoisted(() => ({
   openMainCheckout: vi.fn<(projectKey: string) => Promise<void>>(),
@@ -43,7 +44,7 @@ function agents(count = 0): AgentsWorking {
 
 let fetchMock: ReturnType<typeof vi.fn>
 
-function installFetch() {
+function installFetch(costsSummary: unknown = { week: { totalCost: 12 }, today: { totalCost: 3 } }) {
   fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input)
     if (url === '/api/registered-projects') {
@@ -54,7 +55,7 @@ function installFetch() {
     }
     if (url.endsWith('/release-status')) return Response.json({ available: false, runs: [] })
     if (url.endsWith('/changes?since=7d')) return Response.json({ projectKey: 'overdeck', branch: 'main', commits: [] })
-    if (url.startsWith('/api/costs/summary')) return Response.json({ week: { totalCost: 12 }, today: { totalCost: 3 } })
+    if (url.startsWith('/api/costs/summary')) return Response.json(costsSummary)
     return new Response('not found', { status: 404 })
   })
   vi.stubGlobal('fetch', fetchMock)
@@ -142,6 +143,18 @@ describe('ProjectHome', () => {
     } finally {
       localStorage.removeItem('overdeck.ui.lastProjectKey')
     }
+  })
+
+  it('opens Start an issue for its project, also one without an issue prefix (PAN-6887)', async () => {
+    render(<ProjectHome projectName="Mind Your Now" projectKey="myn" api={api({ deckKey: 'Mind Your Now' })} />)
+    expect(await screen.findByText('~/myn')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Start an issue…' }))
+    expect(useStartIssueDialogStore.getState()).toMatchObject({ open: true, projectKey: 'myn', chooseProject: undefined })
+    act(() => useStartIssueDialogStore.getState().close())
+
+    cleanup()
+    render(<ProjectHome projectName="No project" api={api({ deckKey: '__no-project__' })} />)
+    expect(screen.queryByRole('button', { name: 'Start an issue…' })).not.toBeInTheDocument()
   })
 
   it('renders with no DeckNavigationProvider (PAN-6404: Home runs in a pane window)', () => {
@@ -250,20 +263,6 @@ describe('ProjectHome', () => {
 
     expect(screen.queryByRole('button', { name: /^Files/ })).toBeNull()
     expect(screen.getByRole('button', { name: 'Browser' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Start an issue…' })).toBeNull()
-  })
-
-  it('Start an issue… opens its dialog for a project with an issue prefix', async () => {
-    render(<ProjectHome projectName="Overdeck" projectKey="overdeck" api={api()} />)
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Start an issue…' }))
-    expect(screen.getByRole('dialog', { name: 'Start an issue' })).toBeInTheDocument()
-  })
-
-  it('hides Start an issue… for a project with no issue prefix', async () => {
-    render(<ProjectHome projectName="myn" projectKey="myn" api={api({ deckKey: 'myn' })} />)
-
-    expect(await screen.findByRole('heading', { name: 'Mind Your Now' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Start an issue…' })).toBeNull()
   })
 
@@ -450,5 +449,32 @@ describe('ProjectHome', () => {
     )
 
     expect(screen.getAllByTestId('pipeline-row').find((el) => el.getAttribute('data-issue-id') === 'PAN-1')).toHaveAttribute('data-needs-you', 'false')
+  })
+
+  it("shows the project's spend (PAN-6894)", async () => {
+    mocks.useAgentsWorking.mockReturnValue(agents(1)) // Not quiet, so the figures show.
+    render(<ProjectHome projectName="Overdeck" projectKey="overdeck" api={api({ deckKey: 'overdeck' })} />)
+
+    const fact = await waitFor(() => {
+      const el = screen.getByRole('button', { name: /^Spend this week/ })
+      expect(el).toHaveTextContent('$12.00')
+      return el
+    })
+    expect(fact).toHaveTextContent('$3.00 today')
+  })
+
+  it('shows $0.00 for a project with no cost events (PAN-6894)', async () => {
+    mocks.useAgentsWorking.mockReturnValue(agents(1)) // Not quiet, so the figures show.
+    installFetch({ week: { totalCost: 0 }, today: { totalCost: 0 } })
+    render(<ProjectHome projectName="Overdeck" projectKey="overdeck" api={api({ deckKey: 'overdeck' })} />)
+
+    const fact = await waitFor(() => {
+      const el = screen.getByRole('button', { name: /^Spend this week/ })
+      expect(el).toHaveTextContent('$0.00')
+      return el
+    })
+    expect(fact).toHaveTextContent('$0.00 today')
+    expect(fact.textContent).not.toMatch(/unavailable/i)
+    expect(fact.textContent).not.toContain('—')
   })
 })

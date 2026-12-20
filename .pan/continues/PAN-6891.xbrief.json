@@ -1,0 +1,317 @@
+{
+  "version": "1",
+  "issueId": "PAN-6891",
+  "created": "2026-12-20T02:07:32.429Z",
+  "updated": "2026-12-20T02:36:42.822Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "update-plan-leaf": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6891",
+      "claimedAt": "2026-12-20T02:07:32.429Z",
+      "doneAt": "2026-12-20T02:09:28.899Z"
+    },
+    "update-plan-leaf.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:09:28.899Z"
+    },
+    "update-plan-leaf.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:09:28.899Z"
+    },
+    "list-installs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6891",
+      "claimedAt": "2026-12-20T02:09:34.206Z",
+      "doneAt": "2026-12-20T02:11:16.743Z"
+    },
+    "list-installs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:11:16.743Z"
+    },
+    "list-installs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:11:16.743Z"
+    },
+    "list-installs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:11:16.743Z"
+    },
+    "list-installs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:11:16.743Z"
+    },
+    "pick-install": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6891",
+      "claimedAt": "2026-12-20T02:11:36.429Z",
+      "doneAt": "2026-12-20T02:14:25.234Z"
+    },
+    "refusal-text": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6891",
+      "claimedAt": "2026-12-20T02:11:38.177Z",
+      "doneAt": "2026-12-20T02:15:01.933Z"
+    },
+    "pick-install.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:14:25.234Z"
+    },
+    "pick-install.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:14:25.234Z"
+    },
+    "pick-install.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:14:25.234Z"
+    },
+    "pick-install.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:14:25.234Z"
+    },
+    "pick-install.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:14:25.234Z"
+    },
+    "refusal-text.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:15:01.933Z"
+    },
+    "refusal-text.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:15:01.933Z"
+    },
+    "announce-update": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6891",
+      "claimedAt": "2026-12-20T02:15:03.281Z",
+      "doneAt": "2026-12-20T02:18:08.103Z"
+    },
+    "keep-row-active": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6891",
+      "claimedAt": "2026-12-20T02:15:04.869Z",
+      "doneAt": "2026-12-20T02:18:41.773Z"
+    },
+    "background-own-command": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6891",
+      "claimedAt": "2026-12-20T02:15:06.550Z",
+      "doneAt": "2026-12-20T02:19:16.777Z"
+    },
+    "settings-copy": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6891",
+      "claimedAt": "2026-12-20T02:15:08.132Z",
+      "doneAt": "2026-12-20T02:19:51.242Z"
+    },
+    "announce-update.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:18:08.103Z"
+    },
+    "announce-update.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:18:08.103Z"
+    },
+    "announce-update.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:18:08.103Z"
+    },
+    "announce-update.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:18:08.103Z"
+    },
+    "keep-row-active.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:18:41.773Z"
+    },
+    "keep-row-active.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:18:41.773Z"
+    },
+    "background-own-command.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:19:16.777Z"
+    },
+    "background-own-command.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:19:16.777Z"
+    },
+    "background-own-command.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:19:16.777Z"
+    },
+    "background-own-command.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:19:16.777Z"
+    },
+    "settings-copy.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:19:51.242Z"
+    },
+    "settings-copy.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:19:51.242Z"
+    },
+    "codex-launch-gate": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6891",
+      "claimedAt": "2026-12-20T02:19:52.729Z",
+      "doneAt": "2026-12-20T02:22:30.318Z"
+    },
+    "codex-launch-gate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:22:30.318Z"
+    },
+    "codex-launch-gate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:22:30.318Z"
+    },
+    "codex-launch-gate.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:22:30.318Z"
+    },
+    "codex-launch-gate.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:22:30.318Z"
+    },
+    "codex-launch-gate.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:22:30.318Z"
+    },
+    "codex-preflight": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6891",
+      "claimedAt": "2026-12-20T02:22:31.499Z",
+      "doneAt": "2026-12-20T02:24:52.919Z"
+    },
+    "policy-context": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6891",
+      "claimedAt": "2026-12-20T02:22:33.207Z",
+      "doneAt": "2026-12-20T02:25:24.643Z"
+    },
+    "doctor-floors": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6891",
+      "claimedAt": "2026-12-20T02:22:34.254Z",
+      "doneAt": "2026-12-20T02:26:08.324Z"
+    },
+    "codex-preflight.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:24:52.919Z"
+    },
+    "codex-preflight.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:24:52.919Z"
+    },
+    "codex-preflight.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:24:52.919Z"
+    },
+    "policy-context.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:25:24.643Z"
+    },
+    "policy-context.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:25:24.643Z"
+    },
+    "policy-context.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:25:24.643Z"
+    },
+    "policy-context.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:25:24.643Z"
+    },
+    "doctor-floors.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:26:08.324Z"
+    },
+    "doctor-floors.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:26:08.324Z"
+    },
+    "doctor-floors.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:26:08.324Z"
+    },
+    "claude-pick-install": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6891",
+      "claimedAt": "2026-12-20T02:26:09.556Z",
+      "doneAt": "2026-12-20T02:36:12.547Z"
+    },
+    "doctor-installs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6891",
+      "claimedAt": "2026-12-20T02:26:10.817Z",
+      "doneAt": "2026-12-20T02:36:42.821Z"
+    },
+    "fake-binary-tests": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6891",
+      "claimedAt": "2026-12-20T02:26:12.237Z",
+      "doneAt": "2026-12-20T02:31:04.138Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6891",
+      "claimedAt": "2026-12-20T02:26:13.727Z",
+      "doneAt": "2026-12-20T02:31:37.911Z"
+    },
+    "fake-binary-tests.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:31:04.138Z"
+    },
+    "fake-binary-tests.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:31:04.138Z"
+    },
+    "fake-binary-tests.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:31:04.138Z"
+    },
+    "fake-binary-tests.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:31:04.138Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:31:37.911Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:31:37.911Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:31:37.911Z"
+    },
+    "claude-pick-install.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:36:12.547Z"
+    },
+    "claude-pick-install.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:36:12.547Z"
+    },
+    "claude-pick-install.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:36:12.547Z"
+    },
+    "doctor-installs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:36:42.821Z"
+    },
+    "doctor-installs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:36:42.821Z"
+    }
+  }
+}

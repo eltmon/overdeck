@@ -12,6 +12,10 @@ vi.mock('node:child_process', async (importOriginal) => ({
   execFile: execFileMock,
 }));
 
+// The real emitter would call the operator's dashboard.
+const { emitMock } = vi.hoisted(() => ({ emitMock: vi.fn(async (_entry: { id?: string; message: string }) => true) }));
+vi.mock('../../activity-logger.js', () => ({ emitActivityEntryPortable: emitMock }));
+
 import { _resetLaunchUpdateStateForTests } from '../../fleet/harness-auto-update.js';
 import { _resetUpdateQueueForTests, runQueuedUpdateCommand } from '../../fleet/harness-update-runner.js';
 import { assertClaudeCodeSupportsModel } from '../requirements.js';
@@ -27,6 +31,7 @@ const NPM_INSTALL = { method: 'npm' as const, realPath: '/usr/local/lib/node_mod
 describe('update on refusal end to end (PAN-5108)', () => {
   beforeEach(() => {
     execFileMock.mockReset();
+    emitMock.mockClear();
     _resetLaunchUpdateStateForTests();
     _resetUpdateQueueForTests();
   });
@@ -61,6 +66,12 @@ describe('update on refusal end to end (PAN-5108)', () => {
     expect(file).toBe('/usr/local/bin/npm');
     expect(args).toEqual(NPM_PLAN.argv.slice(1));
     expect((opts as { env: NodeJS.ProcessEnv }).env.PATH?.startsWith('/usr/local/bin:')).toBe(true);
+    // PAN-6891: only the launch that ran the command writes the start row and its result.
+    expect(emitMock).toHaveBeenCalledTimes(2);
+    const [start, result] = emitMock.mock.calls.map(([entry]) => entry);
+    expect(start!.message).toContain('Claude Code: updating 2.1.280 at /usr/local/bin/claude');
+    expect(result!.message).toContain('Claude Code: updated 2.1.280 -> 2.1.300');
+    expect(result!.id).toBe(start!.id);
     log.mockRestore();
   });
 
@@ -91,6 +102,7 @@ describe('update on refusal end to end (PAN-5108)', () => {
     await expect(launch).resolves.toBeUndefined();
     await expect(background).resolves.toEqual({ code: 0, output: 'changed 1 package' });
     expect(execFileMock).toHaveBeenCalledTimes(1);
+    expect(emitMock).not.toHaveBeenCalled();
     log.mockRestore();
   });
 });

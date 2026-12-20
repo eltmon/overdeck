@@ -4,11 +4,13 @@
  * case-insensitive substring of the identifier or title, showing the first 20.
  * The chosen identifier becomes the create request's `issueId`.
  */
-import { useMemo, useState, type KeyboardEvent } from 'react';
+import { useState } from 'react';
 import { Search, X } from 'lucide-react';
+import { issueMatches } from '../../lib/issueSearch';
 import { selectIssues, useDashboardStore } from '../../lib/store';
 import { cn } from '../../lib/utils';
 import type { Issue } from '../../types';
+import { useCombobox } from '../shared/useCombobox';
 import styles from './IssuePickerField.module.css';
 
 const MAX_MATCHES = 20;
@@ -23,15 +25,15 @@ export interface IssuePickerFieldProps {
 export function IssuePickerField({ value, onChange, labelId }: IssuePickerFieldProps) {
   const issues = useDashboardStore(selectIssues) as Issue[];
   const [text, setText] = useState('');
-  const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(0);
-
-  const matches = useMemo(() => {
-    const needle = text.trim().toLowerCase();
-    return issues
-      .filter(issue => !needle || issue.identifier.toLowerCase().includes(needle) || (issue.title ?? '').toLowerCase().includes(needle))
-      .slice(0, MAX_MATCHES);
-  }, [issues, text]);
+  const needle = text.trim().toLowerCase();
+  const matches = issues.filter(issue => issueMatches(issue, needle)).slice(0, MAX_MATCHES);
+  const { open, active, onTextChange, inputProps, listProps, optionProps } = useCombobox({
+    count: matches.length,
+    onChoose: index => {
+      onChange(matches[index]!.identifier);
+      setText('');
+    },
+  });
 
   if (value) {
     const selected = issues.find(issue => issue.identifier === value);
@@ -45,67 +47,29 @@ export function IssuePickerField({ value, onChange, labelId }: IssuePickerFieldP
     );
   }
 
-  const select = (issue: Issue | undefined) => {
-    if (!issue) return;
-    onChange(issue.identifier);
-    setText('');
-    setOpen(false);
-  };
-
-  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === 'Escape') {
-      if (open) event.stopPropagation();
-      setOpen(false);
-    } else if (event.key === 'ArrowDown') {
-      event.preventDefault();
-      setOpen(true);
-      setActive(index => Math.min(index + 1, matches.length - 1));
-    } else if (event.key === 'ArrowUp') {
-      event.preventDefault();
-      setActive(index => Math.max(index - 1, 0));
-    } else if (event.key === 'Enter' && open) {
-      event.preventDefault();
-      select(matches[active]);
-    }
-  };
-
-  const listId = 'issue-picker-listbox';
   return (
     <div className={styles.picker}>
       <span className={styles.lead} aria-hidden="true"><Search size={14} /></span>
       <input
+        {...inputProps}
         type="text"
-        role="combobox"
         aria-label="Link to an issue"
         aria-labelledby={labelId}
-        aria-expanded={open}
-        aria-controls={listId}
-        aria-autocomplete="list"
         className={styles.input}
         placeholder="Search issues"
         value={text}
         onChange={event => {
           setText(event.target.value);
-          setActive(0);
-          setOpen(true);
+          onTextChange();
         }}
-        onFocus={() => setOpen(true)}
-        onBlur={() => setOpen(false)}
-        onKeyDown={onKeyDown}
       />
       {open && matches.length > 0 && (
-        <ul id={listId} role="listbox" className={styles.list}>
+        <ul {...listProps} className={styles.list}>
           {matches.map((issue, index) => (
             <li
               key={issue.identifier}
-              role="option"
-              aria-selected={index === active}
+              {...optionProps(index)}
               className={cn(styles.option, index === active && styles.optionActive)}
-              // mousedown, not click: the input's blur would close the list first.
-              onMouseDown={event => {
-                event.preventDefault();
-                select(issue);
-              }}
             >
               <span className={styles.identifier}>{issue.identifier}</span>
               <span className={styles.title}>{issue.title}</span>

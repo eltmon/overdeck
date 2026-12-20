@@ -9,6 +9,7 @@ import {
   formatClaudeCodeTooOldMessage,
   listConfiguredModels,
   minClaudeCodeVersionFor,
+  pickClaudeCodeInstall,
 } from '../requirements.js';
 import { getClaudeCodeStatus } from '../status.js';
 import {
@@ -180,6 +181,31 @@ describe('requirements', () => {
 
     it('returns undefined for an unknown model id', () => {
       expect(minClaudeCodeVersionFor('not-a-real-model')).toBeUndefined();
+    });
+  });
+
+  describe('pickClaudeCodeInstall (PAN-6891)', () => {
+    const FIRST = '/home/u/.local/bin/claude';
+    const SECOND = '/opt/npm/bin/claude';
+    const pick = (model: string | undefined, versions: Record<string, string>) => {
+      const readVersion = vi.fn(async (path: string) => versions[path] ?? null);
+      return { readVersion, picked: pickClaudeCodeInstall(FIRST, model, async () => Object.keys(versions), { readVersion }) };
+    };
+
+    it('returns the second install when only it meets the minimum', async () => {
+      const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+      await expect(pick('claude-sonnet-5-5', { [FIRST]: '2.1.280', [SECOND]: '2.1.300' }).picked).resolves.toBe(SECOND);
+      log.mockRestore();
+    });
+
+    it('returns the first install when none meets the minimum', async () => {
+      await expect(pick('claude-sonnet-5-5', { [FIRST]: '2.1.280', [SECOND]: '2.1.281' }).picked).resolves.toBe(FIRST);
+    });
+
+    it.each([['no model', undefined], ['a model without a minimum', 'not-a-real-model']])('returns the first install and reads no version for %s', async (_label, model) => {
+      const { readVersion, picked } = pick(model, { [FIRST]: '2.1.280', [SECOND]: '2.1.300' });
+      await expect(picked).resolves.toBe(FIRST);
+      expect(readVersion).not.toHaveBeenCalled();
     });
   });
 

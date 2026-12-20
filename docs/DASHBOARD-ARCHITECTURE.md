@@ -3427,8 +3427,11 @@ User docs: `features/safe-shutdown.mdx`. PRD: `.pan/drafts/pan-5342.md`.
   in-flight auto-merges, post-merge runs and verification workers; `verify.ts`
   reports leftover panes, `index.lock` files and half-done rebases;
   `end.ts` is the one end path (cancel and boot) that deletes the record and
-  seeds the resume offer (every agent, the mid-turn conversations, and
-  `conv-flywheel` idle or not: `isOfferedAfterShutdown`, PAN-5671); `boot.ts` consumes a leftover record at boot and
+  seeds the resume offer with every stopped session. `sortStoppedSessions`
+  (`services/restart-recovery/shutdown-stopped.ts`) splits them into interrupted
+  work (every agent, the mid-turn conversations, and `conv-flywheel` idle or
+  not: `isInterruptedByShutdown`, PAN-5671), open idle conversations, and
+  settled ones, which are only counted (PAN-6884); `boot.ts` consumes a leftover record at boot and
   starts the reboot guard (`reboot-guard.ts`, a `systemd-inhibit` block lock
   held while a session is mid-turn).
 - **The snapshot** is derived each tick and emitted with
@@ -3790,13 +3793,16 @@ root renders so App's first tab is already `usage`.
   re-exported by `src/lib/plan-usage/plan-capacity.ts`); the math is
   `components/usage/limits/poolMath.ts`.
 - **The usage ledger** (`src/dashboard/server/services/usage-ledger.ts`,
-  `getUsageLedger()`) is the only source of Cost and Tokens. It reads
+  `getUsageLedger()`) is the only source of Cost and Tokens. It also serves
+  `GET /api/costs/summary` through `services/cost-summary.ts` (PAN-6894). It reads
   `~/.overdeck/costs/events.jsonl` once, then only the bytes appended since the
   last `catchUp()`, in async 1 MiB chunks; an inode change or a file shorter
   than the offset drops every row and rescans. Rows are per UTC hour ×
   provider × model × issue × agent × session × `accountKey` × `storedPriced`
-  (stored cost above 0), kept 91 days; a line without a parseable `ts` lands in
-  hour -1, which every period counts. Like `GET /api/costs/summary` it does not
+  (stored cost above 0), kept 91 days; an hour that contains a local midnight
+  (half-hour time zones) is split into two rows, one per local day, so
+  "today" is exact there too; a line without a parseable `ts` lands in
+  hour -1, which every period counts. It does not
   de-duplicate request ids. Building `usageRouteLayer` starts the first scan.
 - **Routes** (`routes/usage.ts`, scope `read:costs`): `GET /api/usage/spend
   ?period=24h|7d|30d|90d&providers=&machines=` folds priced ledger rows with
@@ -5229,7 +5235,8 @@ work.
 | `src/lib/cloister/factory-signals-model.ts` | Pure: `resolveFeedbackConfig` (D-1), `redactFeedbackExcerpt` (D-3), `manualExternalId` (D-4), `similarityTokens`/`jaccard` (D-5), `assignToProposals` (D-6), `deriveProposalTitle` (D-7), `fenceFor`/`markerLine`/`buildProposalIssueBody` (D-14), and the stored shapes. Imports nothing from `projects.ts` (`ProjectConfig.feedback` names its type through an inline `import()`). |
 | `src/lib/cloister/factory-signals-store.ts` | `<OVERDECK_HOME>/customer-feedback/<projectKey>/`: `state.json` (temp file + rename, mode `0o600`, directory `0o700`) and append-only `audit.jsonl`; `withFeedbackLock` chains promises per project key (D-16, D-17). |
 | `src/dashboard/server/services/factory-signals-sources.ts` | `readSourceEntries`: a `file` source (JSON Lines, 2 MiB, first 200 valid entries) or a `tracker` source (`listIssues({ labels: [label], limit: 200 })`, 30 s). Failures are reason codes (D-2). |
-| `src/dashboard/server/services/factory-signals-tracker.ts` | `resolveFeedbackTracker` and `feedbackTrackerType` from `resolveTrackerType(<prefix>-1)`, the prefix being `issue_prefix`, else the first `issue_prefixes` entry, else the derived key (D-11), `classifyTrackerError`, `createTrackerIssue`, `findIssueByMarker` (30 s; errors classified inside the Effect pipeline, D-24a). |
+| `src/dashboard/server/services/project-tracker.ts` | The one resolver of the tracker a project's new issues go to, shared with Start an issue (PAN-6887). `resolveProjectTracker` and `projectTrackerType` use `resolveTrackerType(<prefix>-1)`, the prefix being `issue_prefix`, else the first `issue_prefixes` entry, else the derived key (D-11); a project with only `gitlab_repo` counts as GitLab. Also `classifyTrackerError` and `createTrackerIssue` (30 s; errors classified inside the Effect pipeline, D-24a). |
+| `src/dashboard/server/services/factory-signals-tracker.ts` | `findIssueByMarker`: the marker scan after an uncertain create (30 s). |
 | `src/dashboard/server/services/factory-signals.ts` | The service: `readFeedbackView`, `previewSource`, `importFeedback`, `submitManualFeedback`, `purgeSource`, `splitProposal`, `dismissProposal`, `proposeIssue`. |
 | `src/dashboard/server/routes/factory-signals.ts` | The nine routes and the response table (`factorySignalsRouteLayer`). |
 | `src/dashboard/frontend/src/components/feedback/` | `feedbackApi.ts` (fetchers, POST helpers, `useFeedbackEnabledProjects`, `useFeedbackProject`), `FeedbackView.tsx`, `ProposalCard.tsx`, `AddFeedbackPanel.tsx`. |
@@ -5290,7 +5297,7 @@ dismisses an emptied one with `source-removed`; converted proposals keep their i
 Tests: `src/lib/cloister/__tests__/factory-signals-model.test.ts`,
 `src/lib/cloister/__tests__/factory-signals-store.test.ts`,
 `src/dashboard/server/services/__tests__/factory-signals-sources.test.ts`,
-`src/dashboard/server/services/__tests__/factory-signals-tracker.test.ts`,
+`src/dashboard/server/services/__tests__/factory-signals-tracker.test.ts`, `project-tracker.test.ts`,
 `src/dashboard/server/services/__tests__/factory-signals.test.ts` (with "signals applies the configured
 behavior" and "signals preserves state on refusal or retry"),
 `src/dashboard/server/__tests__/factory-signals-route.test.ts`, `link-fence.test.ts`,
@@ -5364,11 +5371,11 @@ At 620 px and 480 px the page's side padding also shrinks. `tests/pan-6898-proje
 
 | File (under `src/dashboard/frontend/src/components/`) | Role |
 | --- | --- |
-| `Stage/ProjectHome.tsx` | Assembles Home: registered-project lookup, the shared selectors, the data hooks, refs for fact scrolling, the Start an issue dialog. `ProjectHomeProps` is the mount contract. |
+| `Stage/ProjectHome.tsx` | Assembles Home: registered-project lookup, the shared selectors, the data hooks, refs for fact scrolling. `ProjectHomeProps` is the mount contract. |
 | `Stage/HomePane/HomeHeader.tsx` | The band's layout: the project tile, the title (`display-lg`) with rename, and the slots. |
 | `Stage/HomePane/HomeMetaLine.tsx` | Repository link, path, branch, release (popover with `ProjectReleasePanel`), CI word, deploy chip, and the GitHub identity Overdeck acts as (the owner is in its tooltip). |
 | `Stage/HomePane/HomeActions.tsx` | `HomePrimaryActions` (Start an issue…, New conversation) and `HomeTools` (the one-line tool row, More ▾, Team, the Settings modal). Home shares the sidebar’s `NewConversationControl` and its model, harness and effort defaults. Only the sidebar registers `N`. Home passes creation to the host so a detached window can open the conversation in the dashboard. |
-| `Stage/HomePane/StartIssueDialog.tsx`, `Stage/HomePane/startIssue.ts` | Plan or start an issue; `startIssue.ts` holds the `/api/agents` request sequence and returns a tagged result. |
+| `Stage/HomePane/StartIssueDialog.tsx` and its parts | Search, start, plan or create an issue; see "Start an issue (PAN-6887)" below. |
 | `Stage/HomePane/useHomeData.ts` | `useProjectChanges` and `useProjectSpend`. |
 | `Stage/HomePane/HomeFacts.tsx` | The five facts and the quiet sentence; exports `landedSummary`. |
 | `Stage/HomePane/bookkeepingCommits.ts` | `isBookkeepingCommit`, the rule Landed and Recent changes share. |
@@ -5387,11 +5394,55 @@ At 620 px and 480 px the page's side padding also shrinks. `tests/pan-6898-proje
 - `useAgentsWorking({ projectKey })` (`lib/selectors/agentsWorking.ts`) — the Agents working fact, the same count as the project switcher.
 - `useNeedsYouByProject(projectKey)` (`lib/selectors/needsYou.ts`) — splits the shared list into `here` (the Needs you fact and panel, and the `needs you` row tag) and `outside`, the count of items in another project or in none. `here.length + outside` is always the top bar's number. With nothing here the fact opens the Activity feed; otherwise it scrolls to the panel.
 - `GET /api/projects/:key/changes?since=7d` (query key `['project-changes', key, '7d']`, 60 s poll) — the Landed fact, the metadata line's branch and Recent changes.
-- `GET /api/costs/summary?project=<prefix>` (query key `['project-recent-spend', prefix]`, 60 s poll) — the Spend fact. The prefix is the registered issue prefix, else the single prefix of the loaded issues. The read gives up after 20 s (`SPEND_TIMEOUT_MS`); on an error or timeout the fact shows `–` and `could not be read`.
+- `GET /api/costs/summary?project=<prefix>` (query key `['project-recent-spend', prefix]`, 60 s poll) — the Spend fact. The answer comes from the usage ledger (PAN-6894); a request that arrives before the ledger's first read has finished waits for it. The prefix is the registered issue prefix, else the single prefix of the loaded issues. The read gives up after 20 s (`SPEND_TIMEOUT_MS`); on an error or timeout the fact shows `–` and `could not be read`.
 - `GET /api/projects/:key/release-status` (query key `['projectReleaseStatus', key]`, shared with `ProjectReleasePanel`) — the release word.
 - The project CI record, `selectProjectCi(key)` + `deriveProjectCi` — the CI word.
 
 **Lane rules** (`groupPipelineEntries`). Stalled claims first: an issue with `isStalledFeature` goes to Stalled and no other lane. Then Ready to merge takes `derived.state === 'ready'`, Building takes phase `plan` or `work`, and In review takes phase `review`. Todo, queued-for-pickup, merged and closed issues are not listed. Building, In review and Ready to merge always render with their count; Stalled renders only when non-empty. Rows sort by last activity, and the age cell is time since last activity because derived state has no state-entered time.
+
+### Start an issue (PAN-6887)
+
+One dialog searches a project's issues, starts or plans the chosen one, and creates new ones. `openStartIssueDialog({ projectKey?, chooseProject? })` opens it, and `StartIssueDialogHost` in `main.tsx` renders it, so it also works in a detached Home window. Three places open it: the Home button (every registered project), the `+` of the left column's Issues section, and **New issue…** in the palette, which passes the last real project and shows a Project select.
+
+| File (under `src/dashboard/frontend/src/components/`) | Role |
+| --- | --- |
+| `Stage/HomePane/startIssueDialogStore.ts` | Open state and `openStartIssueDialog`. |
+| `Stage/HomePane/StartIssueDialog.tsx` | The host, the project lookup, and the one `Modal` that both steps share. |
+| `Stage/HomePane/startIssueOptions.ts` | Pure rules: which issues the list shows, the state of each row, and whether choosing it opens, starts or plans the issue. |
+| `Stage/HomePane/StartIssueSearch.tsx` | The search step: the field, the list, the create row, or one line that says why there is none. |
+| `Stage/HomePane/useCreateIssue.ts`, `CreateIssueForm.tsx`, `projectIssuesApi.ts` | The create step: the draft and its one request, the form, and the mapping of answers. |
+| `Stage/HomePane/ConnectTrackerNotice.tsx` | The offer to use GitHub Issues. |
+| `Stage/HomePane/startIssue.ts` | The `/api/agents` request sequence; returns a tagged result. |
+| `shared/useCombobox.ts`, `lib/issueSearch.ts` | The combobox behaviour and the match rule shared with `IssuePickerField`. |
+
+An issue with an active agent opens at once and is never started again. A planned or unplanned issue goes into the field first; starting its agent needs a second Enter or the button. Key repeats and the second click of a double click do not count. Creating uses plain `fetch`, because the default React Query mutation options retry network errors.
+
+The server side is `routes/project-issues.ts` over `services/project-issues.ts`. Every handler runs the dashboard guard itself.
+
+| Route | Scope | Answer |
+| --- | --- | --- |
+| `GET /api/projects/:projectKey/issue-tracker` | `read:state` | `ProjectIssueTrackerView`: `ready`, `unsupported` (GitLab), `suggest-github` or `unavailable`. Reads only. |
+| `POST /api/projects/:projectKey/issue-tracker` | `approve` | `{ githubRepo }` saves `github_repo`, starts a GitHub poll and answers the new view. 409 `origin-changed` or `not-offered`. |
+| `POST /api/projects/:projectKey/issues` | `approve` | `{ title, description? }` creates one issue and answers `{ issueId, url }`. |
+
+Agent tokens never hold `approve`, so no agent can use the two POST routes. A create answers:
+
+| Case | Status | Body |
+| --- | --- | --- |
+| Created | 200 | `{ issueId, url }` |
+| Bad JSON, title (1 to 256 characters) or description (at most 65,536) | 400 | `invalid-body`, `invalid-title`, `invalid-description` |
+| Project not registered | 404 | `unknown-project` |
+| Tracker not usable | 409 | `unsupported-tracker`, `no-tracker`, `no-team`, `tracker-auth` |
+| The tracker refused, so nothing was created | 502 | `create-failed` with `message` |
+| No proof either way, for example a timeout after 30 s | 504 | `create-uncertain` with `message` |
+
+Neither the server nor the dialog repeats a create. After a 504, a lost connection or an answer the dialog cannot read, it keeps the text, says the issue may exist and links to the tracker. Only **Create again** sends another request.
+
+`IssueDataService.addCreatedIssue` puts the created issue in the list at once, because the Linear poll reads only the active cycle. The row stays until a poll returns the issue or the server restarts.
+
+`suggest-github` is offered only to a project that resolves to Linear through its issue prefix alone, is not a multi-repo root, has a github.com origin, and has no polled issue. Its issues can still be in Linear, so nothing is written without a click. The server reads the repository from the origin again and re-checks the entry under the `projects.yaml` lock.
+
+**Repositories the GitHub poller reads** (`services/tracker-config.ts`). Without `GITHUB_REPOS`, every `github_repo` in `projects.yaml`. With it, the `GITHUB_REPOS` entries, then each `projects.yaml` entry that has an explicit `issue_prefix`, is not `tracker: jira`, and whose prefix and `owner/repo` are not listed yet. An entry without `issue_prefix` stays out, because the poller reads every page and such an entry can point at a repository with thousands of open issues.
 
 ## UI commands (PAN-5349)
 

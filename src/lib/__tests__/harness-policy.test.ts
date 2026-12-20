@@ -366,6 +366,18 @@ describe('codex model client-version floor (PAN-4363)', () => {
     expect(decision.reason).toContain('npm install -g @openai/codex')
   })
 
+  it('names the checked binary and the command that updates it (PAN-6891)', () => {
+    const decision = canUseHarness('codex', 'gpt-6.3-astra', 'subscription', {
+      codexCliVersion: '0.157.1',
+      codexBinaryPath: '/home/u/.local/bin/codex',
+      codexUpdateCommand: '/home/u/.local/bin/codex update',
+    })
+    expect(decision.allowed).toBe(false)
+    expect(decision.reason).toContain('/home/u/.local/bin/codex is 0.157.1')
+    expect(decision.reason).toContain('`/home/u/.local/bin/codex update`')
+    expect(decision.reason).not.toContain('npm install -g')
+  })
+
   it('blocks gpt-6-sol under ChatGPT sign-in below the floor', () => {
     const decision = canUseHarness('codex', 'gpt-6-sol', 'subscription', { codexCliVersion: '0.156.0' })
     expect(decision.allowed).toBe(false)

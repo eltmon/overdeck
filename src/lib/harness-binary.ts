@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { constants, readFileSync } from 'node:fs';
-import { access } from 'node:fs/promises';
+import { access, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -90,6 +90,8 @@ export interface ExecutableResolutionOptions {
   runCommand?: ExecutableCommandRunner;
   /** Windows drive mounts to treat as interop (test seam; defaults to /proc/mounts on WSL). */
   windowsMountRoots?: readonly string[];
+  /** Real path of an install, to list two links to one file once (test seam; defaults to `realpath`). */
+  resolveRealPath?: (path: string) => Promise<string>;
 }
 
 export interface ExecutableResolution {
@@ -132,6 +134,57 @@ async function firstExecutable(
   return null;
 }
 
+/** Passes only native executables; a Windows-interop candidate is added to `windowsInterop` and refused. */
+function nativeExecutableGate(
+  options: ExecutableResolutionOptions,
+  windowsInterop: string[],
+): (path: string) => Promise<void> {
+  const mountRoots = options.windowsMountRoots ?? windowsMountRoots();
+  const accessNative = options.accessExecutable ?? ((path: string) => access(path, constants.X_OK));
+  return async (path) => {
+    await accessNative(path);
+    if (isWindowsInteropPath(path, mountRoots)) {
+      if (!windowsInterop.includes(path)) windowsInterop.push(path);
+      throw new Error(`Windows interop executable is not usable from WSL: ${path}`);
+    }
+  };
+}
+
+function pathDirectories(options: ExecutableResolutionOptions, cwd: string): string[] {
+  return (options.pathValue ?? process.env['PATH'] ?? '')
+    .split(delimiter)
+    .filter(Boolean)
+    .map((directory) => isAbsolute(directory) ? directory : resolve(cwd, directory));
+}
+
+/**
+ * Well-known per-harness install directories. Each of these installers drops
+ * its binary somewhere the server's inherited PATH does not reach: Claude
+ * Code uses ~/.claude/local, and the Kimi Code CLI installs to
+ * ~/.kimi-code/bin while only exporting it from the interactive section of
+ * the user's shell rc — so a non-interactive login shell can't see it either.
+ */
+function wellKnownDirectories(binary: string, home: string): string[] {
+  return [
+    join(home, '.local', 'bin'),
+    join(home, '.claude', 'local'),
+    join(home, '.kimi-code', 'bin'),
+    ...(binary === 'opencode' ? [join(home, '.opencode', 'bin')] : []),
+    ...(binary === 'grok' ? [join(home, '.grok', 'bin')] : []),
+    join(home, '.npm-global', 'bin'),
+  ];
+}
+
+/** `<npm prefix -g>/bin`, or null: npm is optional. */
+async function npmGlobalBinDirectory(runCommand: ExecutableCommandRunner, cwd: string): Promise<string | null> {
+  try {
+    const npmPrefix = (await runCommand('npm', ['prefix', '-g'])).trim().split('\n')[0]?.trim();
+    return npmPrefix ? join(resolve(cwd, npmPrefix), 'bin') : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Resolve an executable to an absolute, executable path outside the server's inherited PATH alone. */
 export async function resolveExecutable(
   binary: string,
@@ -156,18 +209,9 @@ export async function resolveExecutableDetailed(
 
   const cwd = options.cwd ?? process.cwd();
   const home = resolve(cwd, options.home ?? homedir());
-  const pathValue = options.pathValue ?? process.env['PATH'] ?? '';
   const runCommand = options.runCommand ?? defaultRunCommand;
-  const mountRoots = options.windowsMountRoots ?? windowsMountRoots();
   const windowsInterop: string[] = [];
-  const accessNative = options.accessExecutable ?? ((path: string) => access(path, constants.X_OK));
-  const accessExecutable = async (path: string): Promise<void> => {
-    await accessNative(path);
-    if (isWindowsInteropPath(path, mountRoots)) {
-      if (!windowsInterop.includes(path)) windowsInterop.push(path);
-      throw new Error(`Windows interop executable is not usable from WSL: ${path}`);
-    }
-  };
+  const accessExecutable = nativeExecutableGate(options, windowsInterop);
 
   if (options.executablePath !== undefined) {
     if (!isAbsolute(options.executablePath)) {
@@ -181,38 +225,15 @@ export async function resolveExecutableDetailed(
     }
   }
 
-  const pathDirectories = pathValue
-    .split(delimiter)
-    .filter(Boolean)
-    .map((directory) => isAbsolute(directory) ? directory : resolve(cwd, directory));
-  const pathMatch = await firstExecutable(pathDirectories, binary, accessExecutable);
+  const pathMatch = await firstExecutable(pathDirectories(options, cwd), binary, accessExecutable);
   if (pathMatch) return { path: pathMatch, windowsInterop };
 
-  // Well-known per-harness install directories. Each of these installers drops
-  // its binary somewhere the server's inherited PATH does not reach: Claude
-  // Code uses ~/.claude/local, and the Kimi Code CLI installs to
-  // ~/.kimi-code/bin while only exporting it from the interactive section of
-  // the user's shell rc — so a non-interactive login shell can't see it either.
-  const fixedCandidates = [
-    join(home, '.local', 'bin'),
-    join(home, '.claude', 'local'),
-    join(home, '.kimi-code', 'bin'),
-    ...(binary === 'opencode' ? [join(home, '.opencode', 'bin')] : []),
-    ...(binary === 'grok' ? [join(home, '.grok', 'bin')] : []),
-    join(home, '.npm-global', 'bin'),
-  ];
-  const fixedMatch = await firstExecutable(fixedCandidates, binary, accessExecutable);
+  const fixedMatch = await firstExecutable(wellKnownDirectories(binary, home), binary, accessExecutable);
   if (fixedMatch) return { path: fixedMatch, windowsInterop };
 
-  try {
-    const npmPrefix = (await runCommand('npm', ['prefix', '-g'])).trim().split('\n')[0]?.trim();
-    if (npmPrefix) {
-      const npmMatch = await firstExecutable([join(resolve(cwd, npmPrefix), 'bin')], binary, accessExecutable);
-      if (npmMatch) return { path: npmMatch, windowsInterop };
-    }
-  } catch {
-    // npm is optional; continue to the remaining resolution sources.
-  }
+  const npmBin = await npmGlobalBinDirectory(runCommand, cwd);
+  const npmMatch = npmBin && await firstExecutable([npmBin], binary, accessExecutable);
+  if (npmMatch) return { path: npmMatch, windowsInterop };
 
   const bunMatch = await firstExecutable([join(home, '.bun', 'bin')], binary, accessExecutable);
   if (bunMatch) return { path: bunMatch, windowsInterop };
@@ -275,6 +296,44 @@ export async function resolveHarnessBinaryDetailed(
   return resolveExecutableDetailed(harnessBinaryName(harness), withConfiguredExecutable(harness, options));
 }
 
+/** Every install of a harness in search order, one entry per real path. A configured path is the only install (PAN-6891 D6). */
+export async function listHarnessInstalls(
+  harness: RuntimeName,
+  options?: ExecutableResolutionOptions,
+): Promise<string[]> {
+  const binary = harnessBinaryName(harness);
+  const effectiveOptions = withConfiguredExecutable(harness, options);
+  if (effectiveOptions.executablePath !== undefined) {
+    const { path } = await resolveExecutableDetailed(binary, effectiveOptions);
+    return path === null ? [] : [path];
+  }
+
+  const cwd = effectiveOptions.cwd ?? process.cwd();
+  const home = resolve(cwd, effectiveOptions.home ?? homedir());
+  const resolveRealPath = effectiveOptions.resolveRealPath ?? ((path: string) => realpath(path));
+  const accessExecutable = nativeExecutableGate(effectiveOptions, []);
+  const npmBin = await npmGlobalBinDirectory(effectiveOptions.runCommand ?? defaultRunCommand, cwd);
+  const directories = [
+    ...pathDirectories(effectiveOptions, cwd),
+    ...wellKnownDirectories(binary, home),
+    ...(npmBin ? [npmBin] : []),
+    join(home, '.bun', 'bin'),
+  ];
+
+  const installs = new Map<string, string>();
+  for (const directory of directories) {
+    const candidate = join(directory, binary);
+    try {
+      await accessExecutable(candidate);
+    } catch {
+      continue;
+    }
+    const realPath = await resolveRealPath(candidate).catch(() => candidate);
+    if (!installs.has(realPath)) installs.set(realPath, candidate);
+  }
+  return [...installs.values()];
+}
+
 export async function requireHarnessBinary(
   harness: RuntimeName,
   options?: ExecutableResolutionOptions,
@@ -315,7 +374,7 @@ export function harnessPathExport(resolvedBinary: string): string {
 }
 
 export interface HarnessLaunchOptions extends ExecutableResolutionOptions {
-  /** Model the launch will run; claude-code launches check its minimum Claude Code version (PAN-4359). */
+  /** Model the launch will run; Claude Code (PAN-4359) and Codex (PAN-6891) launches check its minimum CLI version. */
   model?: string;
 }
 
@@ -324,10 +383,16 @@ export async function prepareHarnessLaunch(
   options?: HarnessLaunchOptions,
 ): Promise<{ binaryPath: string; pathExport: string }> {
   const { model, ...resolution } = options ?? {};
-  const binaryPath = await requireHarnessBinary(harness, resolution);
-  if (getHarnessBehavior(harness).capabilities.launchPreflight === 'claude-code-model-minimum') {
-    const { assertClaudeCodeSupportsModel } = await import('./claude-code/requirements.js');
+  let binaryPath = await requireHarnessBinary(harness, resolution);
+  const { launchPreflight } = getHarnessBehavior(harness).capabilities;
+  if (launchPreflight === 'claude-code-model-minimum') {
+    const { assertClaudeCodeSupportsModel, pickClaudeCodeInstall } = await import('./claude-code/requirements.js');
+    binaryPath = await pickClaudeCodeInstall(binaryPath, model, () => listHarnessInstalls(harness, resolution));
     await assertClaudeCodeSupportsModel(binaryPath, model);
+  }
+  if (launchPreflight === 'codex-model-minimum') {
+    const { ensureCodexSupportsModel } = await import('./codex/launch-floor.js');
+    binaryPath = await ensureCodexSupportsModel(binaryPath, model, () => listHarnessInstalls(harness, resolution));
   }
   return { binaryPath, pathExport: harnessPathExport(binaryPath) };
 }

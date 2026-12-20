@@ -10,6 +10,10 @@
  * - Running: Stop after current, and Hide, keep running.
  * - Done: Retry failed (when a failed item is still offered) and Close.
  *
+ * PAN-6884: open conversations `pan shutdown` stopped between turns are their
+ * own group, unchecked to start. Select all and Resume all leave them out;
+ * checked ones resume without the resume message, after everything else.
+ *
  * Nothing resumes by itself: the buttons are the only trigger (NFR-4).
  * Closing or acting marks the incident seen, so it opens by itself once per
  * incident (D-9); the top bar's Resume control (PAN-6011) and the Needs-you
@@ -28,6 +32,7 @@ import type {
   BackendRestartConversation,
   BackendRestartRecoverySnapshot,
   BackendRestartResumeResult,
+  BackendRestartStoppedCounts,
 } from '@overdeck/contracts';
 
 import {
@@ -39,6 +44,7 @@ import {
 import { CAUSE_BADGE, formatClock, formatStamp } from '../lib/restartRecoveryCopy';
 import {
   deselectedFor,
+  idleSelectedFor,
   incidentIdOf,
   isIncidentSeen,
   markIncidentSeen,
@@ -64,6 +70,8 @@ export interface RecoveryItem {
   projectKey: string | null;
   projectName: string | null;
   lastActivityAt: string | null;
+  /** Stopped between turns: unchecked to start, resumed without the resume message. */
+  idle?: boolean;
 }
 
 export interface RecoveryGroup {
@@ -71,9 +79,11 @@ export interface RecoveryGroup {
   projectKey: string | null;
   name: string;
   items: RecoveryItem[];
+  idle?: boolean;
 }
 
 const NO_PROJECT = 'No project';
+const IDLE_GROUP = 'Idle conversations';
 
 function conversationItem(conversation: BackendRestartConversation): RecoveryItem {
   return {
@@ -87,6 +97,11 @@ function conversationItem(conversation: BackendRestartConversation): RecoveryIte
     projectName: conversation.projectName ?? null,
     lastActivityAt: conversation.lastActivityAt ?? null,
   };
+}
+
+function idleItem(conversation: BackendRestartConversation): RecoveryItem {
+  const item = conversationItem(conversation);
+  return { ...item, idle: true, sub: [item.projectName ?? item.projectKey, item.sub].filter(Boolean).join(' · ') };
 }
 
 function agentItem(agent: BackendRestartAgent, issueTitle: string | null): RecoveryItem {
@@ -108,14 +123,17 @@ const activityMs = (item: RecoveryItem) => (item.lastActivityAt ? Date.parse(ite
 /**
  * Groups by project, sorted by project name with "No project" last (D-15).
  * Within a group conversations come first, then agents, newest activity first.
+ * Idle conversations are one group of their own, after the projects (PAN-6884).
  */
 export function groupRecoveryItems(items: readonly RecoveryItem[]): RecoveryGroup[] {
   const groups = new Map<string, RecoveryGroup>();
   for (const item of items) {
-    const key = item.projectKey ?? '';
+    const key = item.idle ? '__idle' : item.projectKey ?? '';
     let group = groups.get(key);
     if (!group) {
-      group = { key: key || '__none', projectKey: item.projectKey, name: item.projectKey ? (item.projectName || item.projectKey) : NO_PROJECT, items: [] };
+      group = item.idle
+        ? { key, projectKey: null, name: IDLE_GROUP, items: [], idle: true }
+        : { key: key || '__none', projectKey: item.projectKey, name: item.projectKey ? (item.projectName || item.projectKey) : NO_PROJECT, items: [] };
       groups.set(key, group);
     }
     group.items.push(item);
@@ -124,19 +142,27 @@ export function groupRecoveryItems(items: readonly RecoveryItem[]): RecoveryGrou
     group.items.sort((a, b) => (a.kind === b.kind ? activityMs(b) - activityMs(a) : a.kind === 'conversation' ? -1 : 1));
   }
   return [...groups.values()].sort((a, b) => {
+    if (!a.idle !== !b.idle) return a.idle ? 1 : -1;
     if (!a.projectKey !== !b.projectKey) return a.projectKey ? -1 : 1;
     return a.name.localeCompare(b.name);
   });
 }
 
 /** The loss time is null once a run has emptied the offer; the copy then names no time. */
-function causeCopy(cause: BackendRestartCause, lostAt: string | null, count: number): { title: string; description: string } {
+function causeCopy(cause: BackendRestartCause, lostAt: string | null, count: number, stopped: BackendRestartStoppedCounts | null): { title: string; description: string } {
   const clock = formatClock(lostAt);
   const at = clock ? ` at ${clock}` : '';
   if (cause === 'reboot') {
     return {
       title: 'Resume what was running before the restart?',
       description: `Overdeck went down${at} without a clean shutdown (a host reboot, an out-of-memory kill or a crash). These ${count} were writing transcripts in the 10 minutes before it went down. Nothing resumes by itself.`,
+    };
+  }
+  if (cause === 'shutdown' && stopped) {
+    const settled = stopped.settled > 0 ? ` and ${stopped.settled} settled` : '';
+    return {
+      title: 'Resume what pan shutdown stopped?',
+      description: `pan shutdown${at} stopped ${stopped.total} ${stopped.total === 1 ? 'session' : 'sessions'}: ${stopped.interrupted} with work to continue (agents, mid-turn conversations, the Flywheel), ${stopped.idle} open and idle${settled}. Nothing resumes by itself.`,
     };
   }
   if (cause === 'shutdown') {
@@ -202,7 +228,7 @@ function resultReason(result: BackendRestartResumeResult | undefined): string | 
 
 /** Show the last run's results on open when one of its failures is still offered. */
 function hasOfferedFailure(snapshot: BackendRestartRecoverySnapshot): boolean {
-  const offered = new Set([...snapshot.conversations.map((c) => c.name), ...(snapshot.agents ?? []).map((a) => a.id)]);
+  const offered = new Set([...snapshot.conversations.map((c) => c.name), ...(snapshot.agents ?? []).map((a) => a.id), ...(snapshot.idle ?? []).map((c) => c.name)]);
   return snapshot.run?.results.some((result) => result.outcome === 'failed' && offered.has(result.name)) ?? false;
 }
 
@@ -214,8 +240,13 @@ export function RestartRecoveryDialog({ snapshot, onClose }: { snapshot: Backend
   const incident = incidentIdOf(snapshot);
   const selectionKey = incident ?? 'no-incident';
   const deselected = useRestartRecoveryDialogStore((s) => deselectedFor(s, selectionKey));
+  const idleSelected = useRestartRecoveryDialogStore((s) => idleSelectedFor(s, selectionKey));
+  const isSelected = (item: RecoveryItem) => (item.idle ? idleSelected.has(item.key) : !deselected.has(item.key));
   function setDeselected(next: ReadonlySet<string>) {
     useRestartRecoveryDialogStore.getState().setDeselected(selectionKey, next);
+  }
+  function setIdleSelected(next: ReadonlySet<string>) {
+    useRestartRecoveryDialogStore.getState().setIdleSelected(selectionKey, next);
   }
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
   const [showResults, setShowResults] = useState(() => snapshot.run?.state === 'running' || hasOfferedFailure(snapshot));
@@ -232,19 +263,27 @@ export function RestartRecoveryDialog({ snapshot, onClose }: { snapshot: Backend
   const offerItems = [
     ...snapshot.conversations.map(conversationItem),
     ...(snapshot.agents ?? []).map((agent) => agentItem(agent, issueTitle(agent.issueId))),
+    ...(snapshot.idle ?? []).map(idleItem),
   ];
   const runItems = run ? [
     ...(run.conversations ?? []).map(conversationItem),
     ...(run.agents ?? []).map((agent) => agentItem(agent, issueTitle(agent.issueId))),
+    ...(run.idle ?? []).map(idleItem),
   ] : [];
   const inRun = new Set(runItems.map((item) => item.key));
   const listItems = phase === 'offer' ? offerItems : [...runItems, ...offerItems.filter((item) => !inRun.has(item.key))];
   const groups = groupRecoveryItems(listItems);
 
-  const selected = offerItems.filter((item) => !deselected.has(item.key));
+  // Once a run started, the boxes show what it was started with.
+  const isChecked = (item: RecoveryItem) => (phase === 'offer' ? isSelected(item) : inRun.has(item.key));
+  const selected = offerItems.filter(isSelected);
   const selectedCount = selected.length;
-  const total = offerItems.length;
-  const copy = causeCopy(snapshot.cause, snapshot.lostAt, phase === 'offer' ? total : listItems.length);
+  // The selection bar and Resume all cover the interrupted work only.
+  const mainItems = offerItems.filter((item) => !item.idle);
+  const total = mainItems.length;
+  const mainSelected = mainItems.filter(isSelected).length;
+  const idleTotal = offerItems.length - total;
+  const copy = causeCopy(snapshot.cause, snapshot.lostAt, phase === 'offer' ? offerItems.length : listItems.length, snapshot.stopped ?? null);
 
   const results = new Map((run?.results ?? []).map((result) => [result.name, result]));
   const waitingKey = running && run?.waitingForPressure
@@ -252,14 +291,22 @@ export function RestartRecoveryDialog({ snapshot, onClose }: { snapshot: Backend
     : null;
   const failedOffered = offerItems.filter((item) => results.get(item.id)?.outcome === 'failed');
 
-  function toggle(keys: readonly string[], on: boolean) {
-    const current = deselectedFor(useRestartRecoveryDialogStore.getState(), selectionKey);
-    const next = new Set(current);
-    for (const key of keys) {
-      if (on) next.delete(key);
-      else next.add(key);
+  /** One group's items, so either all idle or none. */
+  function toggle(items: readonly RecoveryItem[], on: boolean) {
+    const state = useRestartRecoveryDialogStore.getState();
+    const idle = items[0]?.idle === true;
+    const next = new Set(idle ? idleSelectedFor(state, selectionKey) : deselectedFor(state, selectionKey));
+    for (const item of items) {
+      if (on === idle) next.add(item.key);
+      else next.delete(item.key);
     }
-    setDeselected(next);
+    if (idle) setIdleSelected(next);
+    else setDeselected(next);
+  }
+
+  function clearAll() {
+    setDeselected(new Set(mainItems.map((item) => item.key)));
+    setIdleSelected(new Set());
   }
 
   async function post(action: 'resume-all' | 'dismiss' | 'stop', selection?: RestartRecoverySelection): Promise<boolean> {
@@ -272,9 +319,11 @@ export function RestartRecoveryDialog({ snapshot, onClose }: { snapshot: Backend
   }
 
   function selectionOf(items: readonly RecoveryItem[]): RestartRecoverySelection {
+    const idle = items.filter((item) => item.idle).map((item) => item.id);
     return {
-      conversations: items.filter((item) => item.kind === 'conversation').map((item) => item.id),
+      conversations: items.filter((item) => item.kind === 'conversation' && !item.idle).map((item) => item.id),
       agents: items.filter((item) => item.kind === 'agent').map((item) => item.id),
+      ...(idle.length > 0 ? { idle } : {}),
     };
   }
 
@@ -335,7 +384,7 @@ export function RestartRecoveryDialog({ snapshot, onClose }: { snapshot: Backend
             </div>
             <button type="button" className={styles.btn} onClick={later} title="Close the dialog. Reopen it from Resume… in the top bar.">Later</button>
             <button type="button" className={styles.btn} disabled={sending || total === 0} onClick={() => void resume()}>
-              Resume all <span className={styles.tnum}>{total}</span>
+              {idleTotal > 0 ? 'Resume all interrupted' : 'Resume all'} <span className={styles.tnum}>{total}</span>
             </button>
             {/* Focus starts here so Enter resumes the selection (FR-11), not the close button. */}
             <button type="button" className={`${styles.btn} ${styles.primary}`} autoFocus disabled={sending || selectedCount === 0} onClick={() => void resume(selectionOf(selected))}>
@@ -399,15 +448,24 @@ export function RestartRecoveryDialog({ snapshot, onClose }: { snapshot: Backend
 
       {phase === 'offer' && (
         <div className={styles.selbar}>
-          <Checkbox
-            checked={total > 0 && selectedCount === total}
-            indeterminate={selectedCount > 0 && selectedCount < total}
-            label="Select every item"
-            onChange={() => setDeselected(selectedCount === total ? new Set(offerItems.map((item) => item.key)) : new Set())}
-          />
-          <span className={styles.count}><b className={styles.tnum}>{selectedCount}</b> of <span className={styles.tnum}>{total}</span> selected</span>
-          <button type="button" className={styles.textbtn} onClick={() => setDeselected(new Set())}>Select all</button>
-          <button type="button" className={styles.textbtn} onClick={() => setDeselected(new Set(offerItems.map((item) => item.key)))}>Clear</button>
+          {total > 0 && (
+            <>
+              <Checkbox
+                checked={mainSelected === total}
+                indeterminate={mainSelected > 0 && mainSelected < total}
+                label={idleTotal > 0 ? 'Select every interrupted item' : 'Select every item'}
+                onChange={() => setDeselected(mainSelected === total ? new Set(mainItems.map((item) => item.key)) : new Set())}
+              />
+              <span className={styles.count}><b className={styles.tnum}>{mainSelected}</b> of <span className={styles.tnum}>{total}</span> {idleTotal > 0 ? 'interrupted' : 'selected'}</span>
+            </>
+          )}
+          {idleTotal > 0 && (
+            <span className={styles.count}><b className={styles.tnum}>{selectedCount - mainSelected}</b> of <span className={styles.tnum}>{idleTotal}</span> idle</span>
+          )}
+          {idleTotal === 0 && (
+            <button type="button" className={styles.textbtn} onClick={() => setDeselected(new Set())}>Select all</button>
+          )}
+          <button type="button" className={styles.textbtn} onClick={clearAll}>Clear</button>
           <span className={styles.spacer} />
           <span className={styles.dotline} title="Before each resume, Overdeck asks the resource governor (MemAvailable, PSI, CPU) to admit it.">
             <span className={pressure.dot} />{pressure.text}
@@ -447,7 +505,7 @@ export function RestartRecoveryDialog({ snapshot, onClose }: { snapshot: Backend
 
       <div className={`${styles.list} ${phase === 'offer' ? '' : styles.running}`} data-testid="restart-recovery-list">
         {groups.map((group) => {
-          const groupSelected = group.items.filter((item) => !deselected.has(item.key)).length;
+          const groupSelected = group.items.filter(isChecked).length;
           const isCollapsed = collapsed.has(group.key);
           return (
             <div key={group.key} className={`${styles.group} ${isCollapsed ? styles.collapsed : ''}`} data-testid="restart-recovery-group">
@@ -471,7 +529,7 @@ export function RestartRecoveryDialog({ snapshot, onClose }: { snapshot: Backend
                   indeterminate={groupSelected > 0 && groupSelected < group.items.length}
                   disabled={phase !== 'offer'}
                   label={`Select all in ${group.name}`}
-                  onChange={() => toggle(group.items.map((item) => item.key), groupSelected !== group.items.length)}
+                  onChange={() => toggle(group.items, groupSelected !== group.items.length)}
                 />
                 <span className={styles.groupName}>{group.name}</span>
                 {group.projectKey && <span className={styles.groupKey}>{group.projectKey}</span>}
@@ -479,15 +537,20 @@ export function RestartRecoveryDialog({ snapshot, onClose }: { snapshot: Backend
                   {phase === 'offer' ? `${groupSelected} of ${group.items.length}` : group.items.length}
                 </span>
               </div>
+              {!isCollapsed && group.idle && (
+                <p className={styles.groupNote}>
+                  Open conversations the shutdown stopped between turns. They start without a resume message, so none of them takes a turn.
+                </p>
+              )}
               {!isCollapsed && (
                 <div className={styles.items}>
                   {group.items.map((item) => {
-                    const on = phase === 'offer' ? !deselected.has(item.key) : inRun.has(item.key);
+                    const on = isChecked(item);
                     const status = run && phase !== 'offer' ? statusOf(item, run, inRun, results, waitingKey) : null;
                     const reason = phase !== 'offer' ? resultReason(results.get(item.id)) : null;
                     return (
                       <label key={item.key} className={`${styles.item} ${on ? '' : styles.off}`} data-testid="restart-recovery-item" data-item={item.key}>
-                        <Checkbox checked={on} disabled={phase !== 'offer'} label={item.title} onChange={() => toggle([item.key], !on)} />
+                        <Checkbox checked={on} disabled={phase !== 'offer'} label={item.title} onChange={() => toggle([item], !on)} />
                         <span className={styles.kind} title={item.kind === 'conversation' ? 'Conversation' : 'Work agent'}>
                           {item.kind === 'conversation' ? <MessageCircle size={15} /> : <Bot size={15} />}
                         </span>
@@ -577,7 +640,9 @@ function RestartRecoveryDialogHostInner() {
     retry: false,
   });
   const data = usableSnapshot(raw);
-  const itemCount = data ? data.conversations.length + (Array.isArray(data.agents) ? data.agents.length : 0) : 0;
+  const itemCount = data
+    ? data.conversations.length + (Array.isArray(data.agents) ? data.agents.length : 0) + (Array.isArray(data.idle) ? data.idle.length : 0)
+    : 0;
   const incident = incidentIdOf(data);
 
   useEffect(() => {

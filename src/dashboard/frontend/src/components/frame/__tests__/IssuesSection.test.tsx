@@ -9,6 +9,7 @@ import type { SessionNode } from '@overdeck/contracts';
 import { IssuesSection } from '../IssuesSection';
 import { usePlannedBacklogVisibility } from '../../../hooks/usePlannedBacklogVisibility';
 import { useCommandDeckSelection } from '../../../lib/commandDeckSelection';
+import { useStartIssueDialogStore } from '../../Stage/HomePane/startIssueDialogStore';
 import type { ProjectData } from '../../CommandDeck/projectsData';
 
 const handleSelectFeature = vi.fn();
@@ -48,11 +49,11 @@ const project: ProjectData = {
   ],
 };
 
-function renderSection() {
+function renderSection({ projects = [project], registered = [{ key: 'alpha', name: 'alpha', path: '/p/alpha' }] } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
-  client.setQueryData(['command-deck-projects'], [project]);
+  client.setQueryData(['command-deck-projects'], projects);
   client.setQueryData(['session-trees', 'alpha'], []);
-  client.setQueryData(['registered-projects'], [{ key: 'alpha', name: 'alpha', path: '/p/alpha' }]);
+  client.setQueryData(['registered-projects'], registered);
   client.setQueryData(['conversations'], []);
   client.setQueryData(['costs-by-issue'], { issues: [] });
   return render(
@@ -85,6 +86,19 @@ describe('IssuesSection (PAN-5293 F-D17)', () => {
     expect(within(header).getByTestId('deploy-chip')).toBeInTheDocument();
     expect(within(header).getByTestId('identity-chip')).toBeInTheDocument();
     expect(screen.queryByLabelText(/New conversation in/)).not.toBeInTheDocument();
+  });
+
+  it.each([['with issues', [project]], ['without issues', []]])('the + opens Start an issue for the project %s (PAN-6887)', (_name, projects) => {
+    renderSection({ projects });
+    expect(screen.queryByText('No issues for this project') !== null).toBe(projects.length === 0);
+    fireEvent.click(screen.getByRole('button', { name: 'Start or create an issue' }));
+    expect(useStartIssueDialogStore.getState()).toMatchObject({ open: true, projectKey: 'alpha', chooseProject: undefined });
+    useStartIssueDialogStore.getState().close();
+  });
+
+  it('shows no + for a project that is not registered', () => {
+    renderSection({ registered: [] });
+    expect(screen.queryByTestId('left-issues-new')).not.toBeInTheDocument();
   });
 
   it('filters to failed sessions and hides spec-only planned issues', () => {

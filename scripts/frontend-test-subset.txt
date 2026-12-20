@@ -349,7 +349,11 @@ src/components/Stage/HomePane/HomeMetaLine.test.tsx
 src/components/Stage/HomePane/HomeNeedsYou.test.tsx
 src/components/Stage/HomePane/KnowledgeHomeCard.test.tsx
 src/components/Stage/HomePane/RecentChanges.test.tsx
+src/components/Stage/HomePane/StartIssueDialog.connect.test.tsx
+src/components/Stage/HomePane/StartIssueDialog.create.test.tsx
 src/components/Stage/HomePane/StartIssueDialog.test.tsx
+src/components/Stage/HomePane/StartIssueDialogHost.test.tsx
+src/components/Stage/HomePane/startIssueOptions.test.ts
 src/components/Stage/HomePane/__tests__/useHomeData.test.tsx
 src/components/Stage/HomePane/Launcher.test.tsx
 src/components/Stage/IssueOverview.test.tsx
@@ -835,6 +839,7 @@ src/components/shared/ModelPicker/ModelPicker.render.test.tsx
 src/components/shared/ModelPicker/__tests__/harnessRows.test.ts
 src/components/shared/__tests__/Modal.test.tsx
 src/components/shared/__tests__/Money.test.tsx
+src/components/shared/__tests__/useCombobox.test.tsx
 src/components/sidebar/__tests__/AddProjectToMachineDialog.test.tsx
 src/components/sidebar/__tests__/MachinesNavItem.test.tsx
 src/components/sidebar/__tests__/projectOwners.test.ts
@@ -1043,6 +1048,7 @@ src/components/chat/messagesTimeline/__tests__/toolBodyLoader.test.tsx
 src/components/chat/__tests__/MessagesTimeline.test.tsx
 src/components/Settings/sections/__tests__/ComputerUseSection.test.tsx
 src/components/__tests__/palette-computer-use-actions.test.ts
+src/components/__tests__/palette-issue-actions.test.ts
 src/components/__tests__/palette-usage-actions.test.ts
 src/components/chat/__tests__/UsageLimitCard.test.tsx
 src/components/Settings/anywhere/__tests__/PublicMcpRelayPanel.test.tsx

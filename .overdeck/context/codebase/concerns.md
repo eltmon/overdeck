@@ -568,7 +568,7 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   dashboard (PAN-6201).
 - **The Claude Code cost hook appends to `events.jsonl` without archive dedup** —
   `appendCostEvent` (`costs/events.ts`) appends unconditionally, and
-  `GET /api/costs/summary` sums `readEventsSince` lines without a request-id
+  `GET /api/costs/summary` sums usage-ledger rows without a request-id
   dedup, so a hook line for a request the backfill already archived is counted
   twice. Only `CostArchiveLive` (the `CostWriter` door) dedups the archive,
   through the on-disk archive key index `costs/archive-keys.db` (PAN-6437).
@@ -598,7 +598,8 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   today|week|month|report` print `$0`. Budgets in `costs/budgets.json` never get spend
   added, and `getCostsByIssue` always returns `budgetWarning: false`. Live cost reads go
   through `cost_events` (`overdeck/cost.ts` `CostResolver`, `overdeck/cost-sync.ts`) or the
-  `events.jsonl` archive (`GET /api/costs/summary`). #5879 (Claude Code cost events missing from `cost_events`
+  usage ledger's rows over the `events.jsonl` archive (`GET /api/costs/summary`,
+  `services/cost-summary.ts`, PAN-6894). #5879 (Claude Code cost events missing from `cost_events`
   since 2026-09-19) closed on 2026-12-05 with PR #6078, so `cost_events` is again the spend source for new events.
   Every dollar figure is tokens times the API price table; nothing writes the
   `subscription-covered` marker its readers check.
