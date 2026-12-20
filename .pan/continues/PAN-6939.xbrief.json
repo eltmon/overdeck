@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6939",
   "created": "2026-12-20T20:44:49.124Z",
-  "updated": "2026-12-20T21:13:36.228Z",
+  "updated": "2026-12-20T21:13:39.348Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -126,6 +126,11 @@
     "cookie-import-settled.ac2": {
       "status": "completed",
       "doneAt": "2026-12-20T21:13:36.228Z"
+    },
+    "fake-clock-markers": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6939",
+      "claimedAt": "2026-12-20T21:13:39.348Z"
     }
   }
 }
