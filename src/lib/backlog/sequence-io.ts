@@ -2,6 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, utimesSync, writeFil
 import { dirname, join } from 'node:path';
 import { parseSequenceJson } from './types.js';
 import type { SequenceDoc, SequenceEdge, SequenceNode, SequenceParseError } from './types.js';
+import { canonicalizeSequence } from './sequence-canonical.js';
 import { getProjectPanPaths } from '../pan-dir/specs.js';
 
 const MACHINE_MARKER = '<!-- machine-readable; do not hand-edit below this line -->';
@@ -171,7 +172,7 @@ export function writeSequenceMd(projectRoot: string, doc: SequenceDoc, opts?: Wr
   }
   const mergedEdges: SequenceEdge[] = [...mergedOperatorEdges, ...currentNonOperatorEdges];
 
-  const mergedDoc: SequenceDoc = { ...doc, nodes: mergedNodes, edges: mergedEdges };
+  const mergedDoc: SequenceDoc = canonicalizeSequence({ ...doc, nodes: mergedNodes, edges: mergedEdges });
 
   // PAN-5357 FR-2: if the only difference from the prior file is generatedAt,
   // skip the write so an unchanged ranking produces nothing for git to commit.

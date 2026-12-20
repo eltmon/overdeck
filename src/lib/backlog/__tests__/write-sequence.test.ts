@@ -53,6 +53,9 @@ describe('writeSequenceMd + parseSequenceMd round-trip', () => {
         { ...SAMPLE_DOC.nodes[0]!, issue: 'PAN-1', isEpic: true },
         { ...SAMPLE_DOC.nodes[1]!, issue: 'PAN-2' },
       ],
+      // PAN-1 must not contain PAN-2 here: the depends-on cell now comes from
+      // edges, not the (ignored on version 2) dependsOn field.
+      edges: [{ from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'github-ref', confidence: 1 }],
     };
     writeSequenceMd(tmpDir, doc);
     const md = readFileSync(join(tmpDir, '.pan/backlog/sequence.md'), 'utf-8');

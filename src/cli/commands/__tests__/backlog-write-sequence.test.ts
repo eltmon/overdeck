@@ -98,7 +98,9 @@ describe('backlogWriteSequenceCommand', () => {
     await backlogWriteSequenceCommand(docFile, { projectRoot: tmp });
     const countAfterFirst = commitCount();
 
-    writeDocFile(docFile, { ...SAMPLE_DOC, generatedAt: '2026-06-20T00:00:00Z', nodes: [{ ...SAMPLE_DOC.nodes[0]!, rank: 2 }] });
+    // score, not rank: with a single node, canonicalizeSequence renumbers any
+    // rank straight back to 1, so a lone rank edit looks unchanged (PAN-6394).
+    writeDocFile(docFile, { ...SAMPLE_DOC, generatedAt: '2026-06-20T00:00:00Z', nodes: [{ ...SAMPLE_DOC.nodes[0]!, score: 91 }] });
     await backlogWriteSequenceCommand(docFile, { projectRoot: tmp });
 
     expect(commitCount()).toBe(countAfterFirst + 1);
@@ -114,7 +116,9 @@ describe('backlogWriteSequenceCommand', () => {
     // Write directly so sequence.md changes without a commit. version: 2 because
     // writeSequenceMd itself never normalizes version — only parseSequenceJson
     // does — so a bypass write must already carry the shape a real write would.
-    const uncommitted: SequenceDoc = { ...SAMPLE_DOC, version: 2, generatedAt: '2026-06-21T00:00:00Z', nodes: [{ ...SAMPLE_DOC.nodes[0]!, rank: 2 }] };
+    // score, not rank: with a single node, canonicalizeSequence renumbers any
+    // rank straight back to 1, so a lone rank edit looks unchanged (PAN-6394).
+    const uncommitted: SequenceDoc = { ...SAMPLE_DOC, version: 2, generatedAt: '2026-06-21T00:00:00Z', nodes: [{ ...SAMPLE_DOC.nodes[0]!, score: 91 }] };
     writeSequenceMd(tmp, uncommitted);
     expect(git('status', '--porcelain').trim()).not.toBe('');
 
