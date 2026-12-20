@@ -441,4 +441,91 @@ describe('canonicalizeSequence – refuses a dependency cycle (D-8)', () => {
     const result = canonicalizeSequence(doc);
     expect(result.edges).toHaveLength(2);
   });
+
+  it('does not throw for a cycle through an issue that is no longer a node (review finding: closed-issue dangling edge)', () => {
+    // PAN-1 -> PAN-3 -> PAN-2 (operator), PAN-3 closed and left the sequence,
+    // and a pass submits PAN-2 -> PAN-1. Without PAN-3 as a live node, there
+    // is no real cycle among PAN-1/PAN-2 — the dangling operator edges block
+    // nothing.
+    const doc = baseDoc({
+      nodes: [node({ issue: 'PAN-1', rank: 1 }), node({ issue: 'PAN-2', rank: 2 })],
+      edges: [
+        { from: 'PAN-1', to: 'PAN-3', type: 'unblocks', source: 'operator', confidence: 1 },
+        { from: 'PAN-3', to: 'PAN-2', type: 'unblocks', source: 'operator', confidence: 1 },
+        { from: 'PAN-2', to: 'PAN-1', type: 'unblocks', source: 'ai-inferred', confidence: 0.9 },
+      ],
+    });
+    expect(() => canonicalizeSequence(doc)).not.toThrow();
+  });
+
+  it('still refuses a real cycle among edges whose endpoints are all live nodes', () => {
+    const doc = baseDoc({
+      nodes: [node({ issue: 'PAN-1', rank: 1 }), node({ issue: 'PAN-2', rank: 2 }), node({ issue: 'PAN-3', rank: 3 })],
+      edges: [
+        { from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'operator', confidence: 1 },
+        { from: 'PAN-2', to: 'PAN-3', type: 'unblocks', source: 'operator', confidence: 1 },
+        { from: 'PAN-3', to: 'PAN-1', type: 'unblocks', source: 'operator', confidence: 1 },
+      ],
+    });
+    expect(() => canonicalizeSequence(doc)).toThrow(SequenceCycleError);
+  });
+});
+
+describe('canonicalizeSequence – canonical zone order (review finding: resubmit is not a no-op with mixed zones)', () => {
+  it('sorts the zone catalog by id regardless of submission order', () => {
+    const doc = baseDoc({
+      zones: [
+        { id: 'zone-b', title: 'B', paths: ['src/b/**'], source: 'operator' },
+        { id: 'zone-a', title: 'A', paths: ['src/a/**'], source: 'ai-inferred' },
+      ],
+    });
+    expect(canonicalizeSequence(doc).zones.map((z) => z.id)).toEqual(['zone-a', 'zone-b']);
+  });
+
+  it('sorts a node\'s zones by zone id then source, regardless of submission order', () => {
+    const doc = baseDoc({
+      zones: [
+        { id: 'zone-a', title: 'A', paths: ['src/a/**'], source: 'operator' },
+        { id: 'zone-b', title: 'B', paths: ['src/b/**'], source: 'operator' },
+      ],
+      nodes: [
+        node({
+          issue: 'PAN-1',
+          rank: 1,
+          // Submitted with the AI entry for zone-a ahead of the operator
+          // entry for zone-b — mergeOperatorState puts operator entries
+          // first per zone, but across different zones nothing orders them.
+          zones: [
+            { zone: 'zone-a', source: 'ai-inferred', confidence: 0.8 },
+            { zone: 'zone-b', source: 'operator', confidence: 1 },
+            { zone: 'zone-a', source: 'operator', confidence: 1 },
+          ],
+        }),
+      ],
+    });
+    const result = canonicalizeSequence(doc);
+    expect(result.nodes[0]?.zones).toEqual([
+      { zone: 'zone-a', source: 'ai-inferred', confidence: 0.8 },
+      { zone: 'zone-a', source: 'operator', confidence: 1 },
+      { zone: 'zone-b', source: 'operator', confidence: 1 },
+    ]);
+  });
+
+  it('produces the same zone order from two submissions that differ only in array order (idempotent canonicalization)', () => {
+    const zones = [
+      { id: 'zone-a', title: 'A', paths: ['src/a/**'], source: 'ai-inferred' as const },
+      { id: 'zone-b', title: 'B', paths: ['src/b/**'], source: 'operator' as const },
+    ];
+    const nodeZones = [
+      { zone: 'zone-b', source: 'operator' as const, confidence: 1 },
+      { zone: 'zone-a', source: 'ai-inferred' as const, confidence: 0.8 },
+    ];
+    const docA = baseDoc({ zones, nodes: [node({ issue: 'PAN-1', rank: 1, zones: nodeZones })] });
+    const docB = baseDoc({ zones: [...zones].reverse(), nodes: [node({ issue: 'PAN-1', rank: 1, zones: [...nodeZones].reverse() })] });
+
+    const resultA = canonicalizeSequence(docA);
+    const resultB = canonicalizeSequence(docB);
+    expect(resultA.zones).toEqual(resultB.zones);
+    expect(resultA.nodes[0]?.zones).toEqual(resultB.nodes[0]?.zones);
+  });
 });

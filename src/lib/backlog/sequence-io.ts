@@ -97,7 +97,13 @@ function renderSequenceMd(doc: SequenceDoc): string {
   const header = `# Backlog Sequence\n\n_Last sequenced: ${doc.generatedAt} · model: ${doc.model} · open: ${doc.openCount}_\n`;
   const table = renderTable(sortedNodes);
   const rationale = renderRationaleSection(sortedNodes);
-  const machineBlock = `${MACHINE_MARKER}\n\n\`\`\`json\n${JSON.stringify(canonical, null, 2)}\n\`\`\`\n`;
+  // A backtick can only appear inside a JSON string value here (backtick is
+  // not JSON punctuation), so it is always safe to escape every one as
+  // \u0060 — JSON.parse decodes it back to the exact character on read.
+  // Without this, three backticks inside any string (e.g. an operator's
+  // zone title) would close the fence early and the file would stop parsing.
+  const json = JSON.stringify(canonical, null, 2).replace(/`/g, '\\u0060');
+  const machineBlock = `${MACHINE_MARKER}\n\n\`\`\`json\n${json}\n\`\`\`\n`;
 
   const parts = [header, table];
   if (rationale) parts.push(rationale);

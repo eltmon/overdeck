@@ -415,3 +415,48 @@ describe('POST /api/backlog/sequence/zones', () => {
     });
   });
 });
+
+describe('gate and planning routes surface a pre-existing cycle as 409, not a generic 500 (review finding)', () => {
+  let projectRoot: string;
+  let cwdSpy: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    projectRoot = mkdtempSync(join(tmpdir(), 'backlog-corrections-gate-cycle-'));
+    cwdSpy = vi.spyOn(process, 'cwd').mockReturnValue(projectRoot);
+    mocks.rejectUnsafeDashboardMutationRequest.mockReset().mockReturnValue(null);
+  });
+
+  afterEach(() => {
+    cwdSpy.mockRestore();
+    rmSync(projectRoot, { recursive: true, force: true });
+  });
+
+  function writeFileWithCycle() {
+    // PAN-1 <-> PAN-2 is a real cycle between two live nodes — neither gate
+    // nor planning touches edges, so it is entirely unrelated to the edit
+    // that follows.
+    writeSequence(
+      projectRoot,
+      [node('PAN-1', 1), node('PAN-2', 2), node('PAN-3', 3)],
+      [
+        { from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'operator', confidence: 1 },
+        { from: 'PAN-2', to: 'PAN-1', type: 'unblocks', source: 'operator', confidence: 1 },
+      ],
+    );
+  }
+
+  it('a gate edit on an issue unrelated to the cycle returns 409 with a dismiss hint', async () => {
+    writeFileWithCycle();
+    const { status, body } = await postJson('/api/backlog/sequence/gate', { issueId: 'PAN-3', gate: 'vetoed' });
+    expect(status).toBe(409);
+    expect(body['error']).toContain('dependency cycle: PAN-1 \u2192 PAN-2 \u2192 PAN-1');
+    expect(body['error']).toContain('Dismiss one of these dependencies first.');
+  });
+
+  it('a planning edit on an issue unrelated to the cycle returns 409 with a dismiss hint', async () => {
+    writeFileWithCycle();
+    const { status, body } = await postJson('/api/backlog/sequence/planning', { issueId: 'PAN-3', planning: 'skip' });
+    expect(status).toBe(409);
+    expect(body['error']).toContain('dependency cycle: PAN-1 \u2192 PAN-2 \u2192 PAN-1');
+  });
+});

@@ -1,5 +1,5 @@
 import { SEQUENCE_VERSION, compareIssueIds, isEnforcedEdge, withDependsOnMirror } from './types.js';
-import type { SequenceDoc, SequenceEdge, SequenceZone } from './types.js';
+import type { SequenceDoc, SequenceEdge, SequenceZone, ZoneMembership } from './types.js';
 
 /** PAN-6394 D-8: thrown by canonicalizeSequence when the enforced edges contain a cycle. */
 export class SequenceCycleError extends Error {
@@ -156,15 +156,26 @@ export function mergeOperatorState(prior: SequenceDoc, doc: SequenceDoc): Sequen
   return { ...doc, zones, nodes, edges };
 }
 
+function sortZoneCatalog(zones: readonly SequenceZone[]): SequenceZone[] {
+  return [...zones].sort((a, b) => a.id.localeCompare(b.id));
+}
+
+function sortZoneMemberships(zones: readonly ZoneMembership[]): ZoneMembership[] {
+  return [...zones].sort((a, b) => a.zone.localeCompare(b.zone) || a.source.localeCompare(b.source));
+}
+
 /**
  * PAN-6394 D-1: the canonical form every write-door call produces, on both
  * the sequencer path and the operator-edit path, in this order:
  * (c) drop a non-operator duplicate of an operator edge; (d) drop a
  * non-operator unblocks edge with a dangling endpoint; (d2) FR-30, drop a
  * non-operator unblocks edge between an epic and its own member; (e) drop a
- * node zone entry naming a zone missing from the catalog; then refuse a
- * cycle in the enforced edges (D-8) — nothing has been written yet; (f)
- * renumber ranks 1..N; (g) rewrite the dependsOn mirror and set version 2.
+ * node zone entry naming a zone missing from the catalog, then sort the
+ * zone catalog and each node's zones so the written bytes never depend on
+ * submission order (same rationale as the node/edge sort in sequence-io.ts's
+ * renderSequenceMd; canonicalize-sequence.ac5); then refuse a cycle in the
+ * enforced edges (D-8) — nothing has been written yet; (f) renumber ranks
+ * 1..N; (g) rewrite the dependsOn mirror and set version 2.
  *
  * @throws {SequenceCycleError} when the enforced edges contain a cycle.
  */
@@ -193,14 +204,18 @@ export function canonicalizeSequence(doc: SequenceDoc): SequenceDoc {
     return true;
   });
 
-  // (e) drop a node zone entry that names a zone missing from the catalog.
+  // (e) drop a node zone entry that names a zone missing from the catalog,
+  // then sort the catalog and every node's zones for canonical byte order.
   const zoneIds = new Set(doc.zones.map((z) => z.id));
-  const nodes = doc.nodes.map((n) => ({ ...n, zones: n.zones.filter((z) => zoneIds.has(z.zone)) }));
+  const sortedZones = sortZoneCatalog(doc.zones);
+  const nodes = doc.nodes.map((n) => ({ ...n, zones: sortZoneMemberships(n.zones.filter((z) => zoneIds.has(z.zone))) }));
 
-  // D-8: refuse a cycle in the enforced edges. The merged document is what's
-  // checked, so a prior operator edge plus a new AI edge closing a loop is
-  // caught. Nothing has been written at this point.
-  const cycle = findDependencyCycle(edges);
+  // D-8: refuse a cycle in the enforced edges whose endpoints are both
+  // nodes — a dangling operator edge through an issue that left the
+  // sequence (e.g. closed) blocks nothing and must not force a refusal.
+  // The merged document is what's checked, so a prior operator edge plus a
+  // new AI edge closing a loop is caught. Nothing has been written yet.
+  const cycle = findDependencyCycle(edges.filter((e) => nodeIds.has(e.from) && nodeIds.has(e.to)));
   if (cycle) throw new SequenceCycleError(cycle);
 
   // (f) renumber ranks: sort by rank, then score desc, then issue id, and
@@ -211,5 +226,5 @@ export function canonicalizeSequence(doc: SequenceDoc): SequenceDoc {
     .map((n, i) => ({ ...n, rank: i + 1 }));
 
   // (g) rewrite the dependsOn mirror and set version 2.
-  return { ...doc, version: SEQUENCE_VERSION, nodes: withDependsOnMirror(ranked, edges), edges };
+  return { ...doc, version: SEQUENCE_VERSION, zones: sortedZones, nodes: withDependsOnMirror(ranked, edges), edges };
 }

@@ -400,6 +400,7 @@ describe('BacklogSequencerPage DAG view ignores dismissed edges (PAN-6394 FR-31)
 
     expect(screen.getByText('PAN-300')).toBeInTheDocument();
     expect(screen.queryByText('PAN-200')).toBeNull();
-    expect(screen.getByText(/collapsed/)).toHaveTextContent(`collapsed`);
+    // 153 total - 21 shown (top 20 by rank + PAN-300, the one live neighbor) = 132 collapsed.
+    expect(screen.getByText(/collapsed/)).toHaveTextContent('Showing 21 of 153 issues (top 10% by rank + neighbors); 132 collapsed');
   });
 });

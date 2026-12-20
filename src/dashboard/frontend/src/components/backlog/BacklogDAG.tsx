@@ -595,5 +595,7 @@ export function BacklogDAGViewer({ className }: { className?: string }) {
     );
   }
 
-  return <BacklogDAG data={data} className={className} />;
+  // PAN-6394 FR-31: a dismissed edge is not drawn here either, same as BacklogSequencerPage's dagData.
+  const filtered: SequenceResponse = { ...data, edges: data.edges.filter((e) => !e.dismissed) };
+  return <BacklogDAG data={filtered} className={className} />;
 }

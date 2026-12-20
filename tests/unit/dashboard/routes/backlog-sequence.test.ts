@@ -278,6 +278,26 @@ describe('GET /api/backlog/sequence', () => {
     expect(typedBody.zones).toEqual([]);
   });
 
+  it('still returns the stored zone catalog when the sequence has zones but zero nodes (review finding)', async () => {
+    writeSequenceDoc(projectRoot, {
+      version: 2,
+      project: 'test',
+      generatedAt: '2026-09-20T00:00:00Z',
+      model: 'test',
+      pass: 'creation',
+      openCount: 0,
+      zones: [{ id: 'dashboard-server', title: 'Dashboard server', paths: ['src/dashboard/server/**'], source: 'operator' }],
+      nodes: [],
+      edges: [],
+    });
+
+    const { status, body } = await requestSequence();
+    expect(status).toBe(200);
+    const typedBody = body as unknown as { nodes: unknown[]; zones: unknown[] };
+    expect(typedBody.nodes).toEqual([]);
+    expect(typedBody.zones).toEqual([{ id: 'dashboard-server', title: 'Dashboard server', paths: ['src/dashboard/server/**'], source: 'operator' }]);
+  });
+
   it('still refuses a gate change when sequence.md is missing (PAN-6440)', async () => {
     const result = await requestSequence('/api/backlog/sequence/gate', {
       method: 'POST',

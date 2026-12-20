@@ -144,7 +144,7 @@ describe('buildSequencerPrompt (PAN-6394 dependencies, zones, ranks)', () => {
     it(`${pass} pass states the cycle-recovery rule and the result-path command (sequencer-prompt.ac4)`, () => {
       const prompt = buildSequencerPrompt(pass, { projectRoot: '/srv/proj', projectKey: 'overdeck', input });
       expect(prompt).toContain('remove one edge of that cycle that is not an operator edge');
-      expect(prompt).toContain('pan backlog write-sequence /srv/proj/.pan/backlog/sequence-result.json');
+      expect(prompt).toContain('pan backlog write-sequence "/srv/proj/.pan/backlog/sequence-result.json"');
     });
   }
 });

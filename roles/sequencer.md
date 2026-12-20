@@ -142,7 +142,7 @@ pan backlog write-sequence .pan/backlog/sequence-result.json
 - An unchanged ranking: when only `generatedAt` would change, the command leaves `sequence.md` as it is, makes no commit, prints `unchanged … not committed` and exits 0. Treat that as success; do not retry.
 - Deleting the result file after a successful write.
 
-If the edges form a cycle, the command prints `Validation error: dependency cycle: A → B → A` and exits 1; `sequence.md` is unchanged and the result file still exists. Remove one non-operator edge of that cycle (an `ai-inferred` edge first, otherwise the `github-ref` edge with the weakest text), set `condition: needs-refinement` on the issue it pointed to, and submit again.
+If the edges form a cycle, the command prints `Validation error: dependency cycle: A → B → A` and exits 1; `sequence.md` is unchanged and the result file still exists. Remove one non-operator edge of that cycle (an `ai-inferred` edge first, otherwise the `github-ref` edge with the weakest text), set `condition: needs-refinement` on the issue it pointed to, and submit again. If every edge in the printed cycle is `operator`-sourced, you have no edge you are allowed to remove: do not retry. Set `condition: needs-refinement` on every issue the cycle names, note the cycle in each one's `why`, and stop — an operator correction (dismissing one of the edges) is what resolves it.
 
 Stamp `pass` and `generatedAt` (current ISO timestamp) in the JSON block.
 

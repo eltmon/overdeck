@@ -129,7 +129,9 @@ const getBacklogSequenceRoute = HttpRouter.add(
         const { nodes: cachedNodes, edges, zones } = await readBacklogSequence(projectRoot);
 
         if (cachedNodes.length === 0) {
-          return jsonResponse({ nodes: [], edges: [], zones: [], autoPickupBacklog: isFlywheelAutoPickupBacklog() });
+          // The catalog can be non-empty even with zero nodes; only an absent
+          // or invalid file gives readBacklogSequence an empty zones array.
+          return jsonResponse({ nodes: [], edges: [], zones, autoPickupBacklog: isFlywheelAutoPickupBacklog() });
         }
 
         // Enrich cached rows with live per-issue status (not stored in the cache).
@@ -282,6 +284,26 @@ const SEQUENCE_EDIT_STATUS_BY_CODE: Record<Extract<SequenceEditResult, { ok: fal
 };
 
 /**
+ * gate and planning never touch edges, so a SequenceCycleError here can only
+ * come from a cycle already on disk (a hand edit, or an older build's
+ * write) — unrelated to this edit, but still surfaced as 409 with the same
+ * dismiss hint correctSequence gives its own callers, instead of falling
+ * through to httpHandler's generic 500. Returns null on success so the
+ * caller's own jsonResponse always wins.
+ */
+async function cycle409OrNull(edit: () => Promise<void>): Promise<ReturnType<typeof jsonResponse> | null> {
+  try {
+    await edit();
+    return null;
+  } catch (e) {
+    if (e instanceof SequenceCycleError) {
+      return jsonResponse({ error: `${e.message} Dismiss one of these dependencies first.` }, { status: 409 });
+    }
+    throw e;
+  }
+}
+
+/**
  * Runs an operator edit through the queue and maps its outcome to a response:
  * a SequenceEditResult failure code to its status, a thrown SequenceCycleError
  * to 409 with a dismiss hint, a missing sequence.md to 404, success to 200
@@ -329,13 +351,16 @@ const postBacklogGateRoute = HttpRouter.add(
     const gate = normalizeGate(rawGate); // 'auto' | 'promote' | 'vetoed'
 
     return yield* Effect.promise(async () => {
-      await editSequence((doc) => {
-        const node = doc.nodes.find((n) => n.issue.toUpperCase() === issueId.toUpperCase());
-        if (!node) throw new Error(`issue ${issueId} not found in sequence`);
-        // sequence.md keeps the legacy NodeGate spelling (auto/ready/blocked) to avoid a
-        // schema migration; promote→ready, vetoed→blocked. The vocabulary is normalized on read.
-        node.gate = gate === 'vetoed' ? 'blocked' : gate === 'promote' ? 'ready' : 'auto';
+      const cycleResponse = await cycle409OrNull(async () => {
+        await editSequence((doc) => {
+          const node = doc.nodes.find((n) => n.issue.toUpperCase() === issueId.toUpperCase());
+          if (!node) throw new Error(`issue ${issueId} not found in sequence`);
+          // sequence.md keeps the legacy NodeGate spelling (auto/ready/blocked) to avoid a
+          // schema migration; promote→ready, vetoed→blocked. The vocabulary is normalized on read.
+          node.gate = gate === 'vetoed' ? 'blocked' : gate === 'promote' ? 'ready' : 'auto';
+        });
       });
+      if (cycleResponse) return cycleResponse;
 
       // Mirror the hard veto to the `vetoed` GitHub label so it's visible + queryable
       // and honored by the Flywheel's pickup; clear it when the gate is relaxed.
@@ -365,11 +390,14 @@ const postBacklogPlanningRoute = HttpRouter.add(
       return yield* Effect.fail(new Error('planning must be skip, auto, or interactive') as never);
 
     return yield* Effect.promise(async () => {
-      await editSequence((doc) => {
-        const node = doc.nodes.find((n) => n.issue.toUpperCase() === issueId.toUpperCase());
-        if (!node) throw new Error(`issue ${issueId} not found in sequence`);
-        node.planning = planning as 'skip' | 'auto' | 'interactive';
+      const cycleResponse = await cycle409OrNull(async () => {
+        await editSequence((doc) => {
+          const node = doc.nodes.find((n) => n.issue.toUpperCase() === issueId.toUpperCase());
+          if (!node) throw new Error(`issue ${issueId} not found in sequence`);
+          node.planning = planning as 'skip' | 'auto' | 'interactive';
+        });
       });
+      if (cycleResponse) return cycleResponse;
 
       return jsonResponse({ status: 'ok', issueId, planning });
     });

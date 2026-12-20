@@ -1,8 +1,8 @@
-import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ComponentType, CSSProperties, ReactNode } from 'react';
-import { BacklogDAG, RationaleSidePanel, type SequenceResponse } from '../BacklogDAG';
+import { BacklogDAG, BacklogDAGViewer, RationaleSidePanel, type SequenceResponse } from '../BacklogDAG';
 
 vi.mock('reactflow/dist/style.css', () => ({}));
 
@@ -112,6 +112,33 @@ describe('BacklogDAG epic rendering', () => {
     expect(unblocksEdge.getAttribute('data-stroke-dasharray')).toBe('');
     const containsEdge = screen.getByTestId('edge-e-1-PAN-2-PAN-3');
     expect(containsEdge.getAttribute('data-stroke-dasharray')).toBe('2 5');
+  });
+});
+
+describe('BacklogDAGViewer ignores dismissed edges (review finding: FR-31 gap)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('does not draw a dismissed edge it fetched from the API', async () => {
+    const data: SequenceResponse = {
+      nodes: [node('PAN-1', { rank: 1 }), node('PAN-2', { rank: 2 })],
+      edges: [
+        { from: 'PAN-1', to: 'PAN-2', type: 'unblocks' },
+        { from: 'PAN-2', to: 'PAN-1', type: 'unblocks', dismissed: true },
+      ],
+    };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => data }));
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <BacklogDAGViewer />
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => expect(screen.getByTestId('edge-e-0-PAN-1-PAN-2')).toBeInTheDocument());
+    expect(screen.queryByTestId('edge-e-1-PAN-2-PAN-1')).toBeNull();
   });
 });
 

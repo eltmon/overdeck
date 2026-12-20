@@ -240,6 +240,13 @@ describe('parseSequenceJson – zone catalog validation (AC-4)', () => {
     if (!result.ok) return;
     expect(result.doc.zones).toEqual([]);
   });
+
+  it('rejects a null zone catalog entry with a parse error, not a thrown exception (review finding)', () => {
+    const result = parseSequenceJson({ ...BASE_DOC, zones: [null] });
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error).toContain('zones[0]');
+  });
 });
 
 describe('parseSequenceJson – node zone membership validation (AC-4)', () => {
@@ -274,6 +281,13 @@ describe('parseSequenceJson – node zone membership validation (AC-4)', () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.doc.nodes[0]?.zones).toEqual([]);
+  });
+
+  it('rejects a null node zone entry with a parse error, not a thrown exception (review finding)', () => {
+    const result = parseSequenceJson({ ...BASE_DOC, nodes: [{ ...BASE_NODE, zones: [null] }] });
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error).toContain('nodes[0].zones[0]');
   });
 });
 

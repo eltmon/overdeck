@@ -110,6 +110,7 @@ function err(msg: string): SequenceParseError {
 
 function validateZoneMembership(z: Record<string, unknown>, i: number, j: number): { ok: true; membership: ZoneMembership } | SequenceParseError {
   const prefix = `nodes[${i}].zones[${j}]`;
+  if (typeof z !== 'object' || z === null) return err(`${prefix} must be an object`);
   if (typeof z.zone !== 'string' || !z.zone) return err(`${prefix}.zone missing`);
   if (typeof z.source !== 'string' || !ZONE_SOURCES.has(z.source)) return err(`${prefix}.source invalid: ${z.source}`);
   if (typeof z.confidence !== 'number' || z.confidence < 0 || z.confidence > 1) return err(`${prefix}.confidence must be 0-1: ${z.confidence}`);
@@ -201,6 +202,7 @@ function validateEdge(e: Record<string, unknown>, i: number): { ok: true; edge: 
 }
 
 function validateZone(z: Record<string, unknown>, i: number, seenIds: ReadonlySet<string>): { ok: true; zone: SequenceZone } | SequenceParseError {
+  if (typeof z !== 'object' || z === null) return err(`zones[${i}] must be an object`);
   if (typeof z.id !== 'string' || !ZONE_ID_RE.test(z.id)) return err(`zones[${i}].id invalid: ${z.id}`);
   if (seenIds.has(z.id)) return err(`zones[${i}].id duplicate: ${z.id}`);
   if (typeof z.title !== 'string' || !z.title) return err(`zones[${i}].title missing`);

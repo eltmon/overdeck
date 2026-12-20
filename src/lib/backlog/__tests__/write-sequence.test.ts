@@ -493,6 +493,120 @@ describe('writeSequenceMd – canonicalization (PAN-6394)', () => {
     const result = writeSequenceMd(tmpDir, { ...parsed.doc, generatedAt: '2026-06-22T00:00:00Z' });
     expect(result).toEqual({ written: false });
   });
+
+  it('resubmitting a document with mixed AI and operator zones still returns written: false, after a sequencer write (canonicalize-sequence.ac5, review finding)', () => {
+    // ai-inferred listed before operator, in both the catalog and the node's
+    // zones: with no prior file, mergeOperatorState is skipped on the first
+    // write, so (pre-fix) the file stored this exact order. The resubmit has
+    // a prior file now, so mergeOperatorState runs and puts the operator
+    // entries first — a reordering that must not count as a real change.
+    const raw: SequenceDoc = {
+      ...SAMPLE_DOC,
+      zones: [
+        { id: 'zone-a', title: 'A', paths: ['src/a/**'], source: 'ai-inferred' },
+        { id: 'zone-b', title: 'B', paths: ['src/b/**'], source: 'operator' },
+      ],
+      nodes: [
+        {
+          ...SAMPLE_DOC.nodes[0]!,
+          issue: 'PAN-1',
+          zones: [
+            { zone: 'zone-a', source: 'ai-inferred', confidence: 0.8 },
+            { zone: 'zone-b', source: 'operator', confidence: 1 },
+          ],
+        },
+      ],
+      edges: [],
+    };
+    const firstParse = parseSequenceJson(raw);
+    expect(firstParse.ok).toBe(true);
+    if (!firstParse.ok) return;
+
+    writeSequenceMd(tmpDir, firstParse.doc);
+    const parsed = parseSequenceMd(readFileSync(join(tmpDir, '.pan/backlog/sequence.md'), 'utf-8'));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    const result = writeSequenceMd(tmpDir, { ...parsed.doc, generatedAt: '2026-06-22T00:00:00Z' });
+    expect(result).toEqual({ written: false });
+  });
+
+  it('resubmitting a document with mixed AI and operator zones still returns written: false, after an operator edit (canonicalize-sequence.ac5, review finding)', () => {
+    // POST /api/backlog/sequence/zone-membership appends a new operator entry
+    // after any existing ai-inferred entry for the issue (operator-edits.ts
+    // pushes, it does not re-sort) — simulated here directly. A later
+    // sequencer pass that resubmits the identical state must not see a
+    // change just because mergeOperatorState puts operator entries first.
+    const afterOperatorEdit: SequenceDoc = {
+      ...SAMPLE_DOC,
+      zones: [
+        { id: 'zone-a', title: 'A', paths: ['src/a/**'], source: 'ai-inferred' },
+        { id: 'zone-b', title: 'B', paths: ['src/b/**'], source: 'operator' },
+      ],
+      nodes: [
+        {
+          ...SAMPLE_DOC.nodes[0]!,
+          issue: 'PAN-1',
+          zones: [
+            { zone: 'zone-a', source: 'ai-inferred', confidence: 0.8 },
+            { zone: 'zone-b', source: 'operator', confidence: 1 },
+          ],
+        },
+      ],
+      edges: [],
+    };
+    writeSequenceMd(tmpDir, afterOperatorEdit, { operatorEdit: true });
+    const written = readFileSync(join(tmpDir, '.pan/backlog/sequence.md'), 'utf-8');
+    const parsed = parseSequenceMd(written);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    // The next sequencer pass re-submits the same state it just read (nothing
+    // changed), with a prior file now present — mergeOperatorState runs.
+    const result = writeSequenceMd(tmpDir, { ...parsed.doc, generatedAt: '2026-06-22T00:00:00Z' });
+    expect(result).toEqual({ written: false });
+  });
+
+  it('a zone title containing a code fence still round-trips, and a later sequencer write still preserves operator state (review finding)', () => {
+    const doc: SequenceDoc = {
+      ...SAMPLE_DOC,
+      zones: [{ id: 'dashboard-server', title: 'Uses a ```js code fence``` in its title', paths: ['src/dashboard/server/**'], source: 'operator' }],
+      nodes: [
+        { ...SAMPLE_DOC.nodes[0]!, issue: 'PAN-1', gate: 'blocked' },
+        { ...SAMPLE_DOC.nodes[1]!, issue: 'PAN-2', dependsOn: [] },
+      ],
+      edges: [{ from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'operator', confidence: 1, dismissed: true }],
+    };
+    writeSequenceMd(tmpDir, doc);
+    const written = readFileSync(join(tmpDir, '.pan/backlog/sequence.md'), 'utf-8');
+    const parsed = parseSequenceMd(written);
+
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.doc.zones[0]?.title).toBe('Uses a ```js code fence``` in its title');
+
+    // A later sequencer pass that drops the operator's gate/dismissed edge in
+    // its own submission must still have them carried forward from the file
+    // it just wrote — proof the file stayed readable, not "no readable prior
+    // file" silently discarding operator state.
+    const resequenced: SequenceDoc = {
+      ...SAMPLE_DOC,
+      generatedAt: '2026-06-23T00:00:00Z',
+      zones: [],
+      nodes: [
+        { ...SAMPLE_DOC.nodes[0]!, issue: 'PAN-1', gate: 'auto' },
+        { ...SAMPLE_DOC.nodes[1]!, issue: 'PAN-2', dependsOn: [] },
+      ],
+      edges: [],
+    };
+    writeSequenceMd(tmpDir, resequenced);
+    const after = parseSequenceMd(readFileSync(join(tmpDir, '.pan/backlog/sequence.md'), 'utf-8'));
+
+    expect(after.ok).toBe(true);
+    if (!after.ok) return;
+    expect(after.doc.nodes.find((n) => n.issue === 'PAN-1')?.gate).toBe('blocked');
+    expect(after.doc.edges).toContainEqual({ from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'operator', confidence: 1, dismissed: true });
+  });
 });
 
 describe('writeSequenceMd – operator-state preservation (PAN-6394)', () => {

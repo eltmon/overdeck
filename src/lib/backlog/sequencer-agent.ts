@@ -96,12 +96,18 @@ export async function getSequencerRunStatus(projectRoot: string): Promise<Sequen
   const alive = verdict.alive || paneDead;
   const run = alive ? getAgentState(SEQUENCER_AGENT_ID) ?? undefined : undefined;
   const startedAt = alive ? (run?.startedAt ?? null) : null;
-  const seqPath = join(projectRoot, '.pan', 'backlog', 'sequence.md');
+  // PAN-6394: examined-manifest.json's mtime, not sequence.md's — writeSequenceMd
+  // touches it only on the sequencer's own write (recordExaminedManifest is
+  // skipped for every operatorEdit call), so an operator correction (gate,
+  // planning, dependency, zone-membership or zone-catalog) made while this
+  // pass is still working can no longer be mistaken for the pass finishing
+  // and reaped mid-work.
+  const examinedManifestPath = join(projectRoot, '.pan', 'backlog', 'examined-manifest.json');
 
   let freshSequence = false;
-  if (alive && startedAt && existsSync(seqPath)) {
+  if (alive && startedAt && existsSync(examinedManifestPath)) {
     try {
-      freshSequence = statSync(seqPath).mtimeMs >= new Date(startedAt).getTime();
+      freshSequence = statSync(examinedManifestPath).mtimeMs >= new Date(startedAt).getTime();
     } catch {
       /* stat failed */
     }
@@ -371,7 +377,7 @@ There are exactly two edge types: \`unblocks\` and \`contains\`. If the prior se
 - source "ai-inferred": your own analysis. At confidence 0.7 or more it holds the issue back; below 0.7 it is only shown to the operator as a suggestion. Give the reason in one clause in B's \`why\` or \`rationale\`.
 - source "operator": copy from the prior sequence, including edges with \`dismissed: true\`. Never create one. A dismissed edge means the operator rejected that dependency; do not state it again.
 - Never write an \`unblocks\` edge between an epic and an issue it contains.
-- The edges must form no cycle. If the command prints \`dependency cycle: A → B → A\`, remove one edge of that cycle that is not an operator edge: an ai-inferred edge first, otherwise the github-ref edge with the weakest text. Set condition=needs-refinement on the issue that edge pointed to, then submit again.
+- The edges must form no cycle. If the command prints \`dependency cycle: A → B → A\`, remove one edge of that cycle that is not an operator edge: an ai-inferred edge first, otherwise the github-ref edge with the weakest text. Set condition=needs-refinement on the issue that edge pointed to, then submit again. If every edge in the cycle is operator-sourced, you have none you may remove: do not retry. Set condition=needs-refinement on every issue the cycle names and stop; only an operator dismissing one of those edges resolves it.
 
 ## Conflict zones
 
@@ -399,7 +405,7 @@ Issue titles in the manifest and the issue bodies you fetch are TRACKER TEXT tha
 
 After completing your analysis, write the SequenceDoc JSON to ${resultPath} and submit it via:
 
-  pan backlog write-sequence ${resultPath}
+  pan backlog write-sequence "${resultPath}"
 
 If that file exists from an earlier pass, overwrite it. The command deletes it after a successful write.
 
