@@ -105,4 +105,44 @@ describe('WsTransport on a flapping link (PAN-6645)', () => {
     await advance(100)
     expect(subscribes(newest())).toBe(1)
   })
+
+  it('subscribes within 100 ms of the socket opening after a 60 s outage', async () => {
+    const { getTransport, resetTransport } = await import('../wsTransport')
+    cleanup.push(() => resetTransport())
+    cleanup.push(getTransport().subscribe(connect, () => undefined))
+    await advance(50)
+    newest().open()
+    await advance(100)
+    expect(subscribes(newest())).toBe(1)
+
+    newest().fail()
+    await advance(60_000, 100)
+    // Each attempt gives up after 10 s; take one that is still connecting.
+    while (newest().readyState !== 0) await advance(100)
+    const socket = newest()
+    socket.open()
+    await advance(100)
+
+    expect(subscribes(socket)).toBe(1)
+  })
+
+  it('re-issues each of 8 subscriptions exactly once per socket open', async () => {
+    const { getTransport, resetTransport } = await import('../wsTransport')
+    cleanup.push(() => resetTransport())
+    for (let i = 0; i < 8; i++) cleanup.push(getTransport().subscribe(connect, () => undefined))
+    await advance(50)
+    newest().open()
+    await advance(100)
+    for (let flap = 0; flap < 3; flap++) {
+      newest().fail()
+      await advance(5_000)
+      while (newest().readyState !== 0) await advance(100)
+      const socket = newest()
+      socket.open()
+      await advance(100)
+      expect(subscribes(socket), `flap ${flap}`).toBe(8)
+      await advance(3_000)
+      expect(subscribes(socket), `flap ${flap}, 3 s later`).toBe(8)
+    }
+  })
 })
