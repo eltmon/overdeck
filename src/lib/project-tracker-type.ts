@@ -15,3 +15,14 @@ export function tryResolveProjectTrackerType(project: ProjectConfig): TrackerTyp
   if (project.gitlab_repo) return 'gitlab';
   return null;
 }
+
+/**
+ * PAN-6887: every issue prefix of a project, upper-case and without duplicates:
+ * `issue_prefix`, then `issue_prefixes`, else the prefix derived from the key,
+ * as `projectsPrefixIndex` does.
+ */
+export function projectIssuePrefixes(key: string, project: ProjectConfig): string[] {
+  const configured = [getIssuePrefix(project), ...(project.issue_prefixes ?? [])]
+    .flatMap((prefix) => (typeof prefix === 'string' && prefix.trim() ? [prefix.trim().toUpperCase()] : []));
+  return configured.length > 0 ? [...new Set(configured)] : [key.toUpperCase().replace(/-/g, '')];
+}

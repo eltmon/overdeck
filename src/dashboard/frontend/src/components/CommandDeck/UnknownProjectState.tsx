@@ -6,6 +6,8 @@ export interface RegisteredProject {
   key: string;
   name?: string;
   path: string;
+  /** Every issue prefix of the project, upper-case (PAN-6887). */
+  issuePrefixes?: string[];
 }
 
 export async function fetchRegisteredProjects(): Promise<RegisteredProject[]> {
