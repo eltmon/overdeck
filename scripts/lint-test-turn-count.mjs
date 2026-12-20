@@ -111,22 +111,13 @@ function counterNameOf(expr) {
   return ts.isIdentifier(e) ? e.text : null;
 }
 
+/** Rule 4(a): for a `for` loop, a counter is a name declared in its initializer — not an assignment to a pre-declared name. */
 function countersFromForInitializer(initializer) {
   const names = new Set();
-  if (!initializer) return names;
-  if (ts.isVariableDeclarationList(initializer)) {
-    for (const decl of initializer.declarations) {
-      if (ts.isIdentifier(decl.name)) names.add(decl.name.text);
-    }
-    return names;
+  if (!initializer || !ts.isVariableDeclarationList(initializer)) return names;
+  for (const decl of initializer.declarations) {
+    if (ts.isIdentifier(decl.name)) names.add(decl.name.text);
   }
-  function visit(n) {
-    if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(n.left)) {
-      names.add(n.left.text);
-    }
-    ts.forEachChild(n, visit);
-  }
-  visit(initializer);
   return names;
 }
 

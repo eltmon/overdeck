@@ -43,8 +43,9 @@ async function until(predicate: () => boolean): Promise<void> {
 `;
 
 const PAN_6934_FIXTURE = `
-async function waitUntilDone(done: () => boolean): Promise<void> {
-  for (let step = 0; step < 2_000 && !done(); step += 1) {
+async function waitUntilDone(): Promise<void> {
+  let done = false;
+  for (let step = 0; step < 2_000 && !done; step += 1) {
     await vi.advanceTimersByTimeAsync(100);
     await new Promise((resolve) => setImmediate(resolve));
   }
@@ -171,23 +172,17 @@ describe('lint-test-turn-count.mjs', () => {
   });
 
   it('flags a counted loop that yields through a helper', () => {
-    const sleepRoot = makeTempRoot();
-    writeFixture(sleepRoot, 'tests/unit/sleep.test.ts', helperYieldFixture('sleep(5)'));
-    const sleepResult = run(sleepRoot);
-    expect(sleepResult.ok).toBe(false);
-    expect(sleepResult.output).toContain('tests/unit/sleep.test.ts:');
+    const root = makeTempRoot();
+    writeFixture(root, 'tests/unit/sleep.test.ts', helperYieldFixture('sleep(5)'));
+    writeFixture(root, 'tests/unit/tick.test.ts', helperYieldFixture('tick()'));
+    writeFixture(root, 'tests/unit/real-pause.test.ts', helperYieldFixture('realPause(5)'));
 
-    const tickRoot = makeTempRoot();
-    writeFixture(tickRoot, 'tests/unit/tick.test.ts', helperYieldFixture('tick()'));
-    const tickResult = run(tickRoot);
-    expect(tickResult.ok).toBe(false);
-    expect(tickResult.output).toContain('tests/unit/tick.test.ts:');
+    const { ok, output } = run(root);
 
-    const realPauseRoot = makeTempRoot();
-    writeFixture(realPauseRoot, 'tests/unit/real-pause.test.ts', helperYieldFixture('realPause(5)'));
-    const realPauseResult = run(realPauseRoot);
-    expect(realPauseResult.ok).toBe(false);
-    expect(realPauseResult.output).toContain('tests/unit/real-pause.test.ts:');
+    expect(ok).toBe(false);
+    expect(output).toContain('tests/unit/sleep.test.ts:');
+    expect(output).toContain('tests/unit/tick.test.ts:');
+    expect(output).toContain('tests/unit/real-pause.test.ts:');
   });
 
   it('ignores slow tests, the frontend and non-test sources', () => {

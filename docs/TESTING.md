@@ -339,8 +339,8 @@ fires the timer and the test hangs (PAN-6934). Drive the clock until the work se
 for an exact `vi.getTimerCount()` when an earlier test in the file can time out, because its
 abandoned work can leave another timer on the clock. To prove such a test, make a fixture await 10,000 `setImmediate`
 turns before the timer starts; a bounded loop then fails every time. Example:
-`src/lib/overdeck/__tests__/conversation-message-rewind-snapshot.test.ts`. `npm run
-lint:test-turn-count` now refuses that loop shape (see "Turn-count waits" below).
+`src/lib/overdeck/__tests__/conversation-message-rewind-snapshot.test.ts`.
+`npm run lint:test-turn-count` now refuses that loop shape (see "Turn-count waits" below).
 
 Examples: `tests/unit/dashboard/server/services/vault-service.test.ts` and
 `tests/unit/lib/cloister/memory-pressure-patrol.test.ts` (PAN-5953).
