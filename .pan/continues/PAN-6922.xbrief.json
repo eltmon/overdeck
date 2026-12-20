@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6922",
   "created": "2026-12-20T16:29:28.473Z",
-  "updated": "2026-12-20T16:52:38.172Z",
+  "updated": "2026-12-20T16:52:44.376Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -134,6 +134,11 @@
     "parent-row-words.ac5": {
       "status": "completed",
       "doneAt": "2026-12-20T16:52:38.171Z"
+    },
+    "docs-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6922",
+      "claimedAt": "2026-12-20T16:52:44.376Z"
     }
   }
 }
