@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6891",
   "created": "2026-12-20T02:07:32.429Z",
-  "updated": "2026-12-20T02:22:30.318Z",
+  "updated": "2026-12-20T02:22:31.500Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -182,6 +182,11 @@
     "codex-launch-gate.ac5": {
       "status": "completed",
       "doneAt": "2026-12-20T02:22:30.318Z"
+    },
+    "codex-preflight": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6891",
+      "claimedAt": "2026-12-20T02:22:31.499Z"
     }
   }
 }
