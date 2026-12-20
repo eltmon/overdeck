@@ -4,17 +4,17 @@
     "created": "2026-12-20T02:28:07Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6894: Project Home spend is often blank: every cost summary request rescans the whole 1 GB cost log",
-    "updated": "2026-12-20T02:28:18.914Z"
+    "updated": "2026-12-20T02:28:46.547Z"
   },
   "plan": {
     "id": "pan-6894",
     "title": "Project Home spend is often blank: every cost summary request rescans the whole 1 GB cost log",
-    "status": "proposed",
+    "status": "running",
     "uid": "6436d0e4-5161-4e38-9ffd-369a651df459",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-20T02:28:07Z",
-    "updated": "2026-12-20T02:28:18.914Z",
+    "updated": "2026-12-20T02:28:46.547Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6894",
@@ -483,5 +483,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
