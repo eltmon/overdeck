@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-20T01:04:10.000Z · model: claude-opus-5-5 · open: 781_
+_Last sequenced: 2026-12-20T01:05:44.000Z · model: claude-opus-5-5 · open: 779_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -9,8 +9,6 @@ _Last sequenced: 2026-12-20T01:04:10.000Z · model: claude-opus-5-5 · open: 781
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
 | 10 | PAN-6698 | L | critical | ok | ✓ |  | GitHub secondary rate limit stalled merges and deploys 2026-12-18; PRD for one webhook-fed reader per machine and a pan wait API. |
 | 14 | PAN-5527 | M | high | needs-refinement |  |  | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
-| 15 | PAN-5824 | L | high | ok |  |  | GitLab free-plan 100/min limit exhausted by MR polling; merge door fails on HTTP 429. Measure, share cache, back off on Retry-After. |
-| 15 | PAN-5868 | S | high | ok |  |  | Follow-up PRs on a branch other than feature/<issue> still cannot be reviewed after #5861; make the convention explicit. |
 | 16 | PAN-6008 | S | high | ok |  |  | Refused pan tell (open dialog) is never redelivered and its backup is named .delivered; handoff reports to the Flywheel were lost. |
 | 16 | PAN-6012 | M | high | ok |  |  | Remote Fly kickoff pasted but never submitted after echo-confirm 502; machine billed idle 16h. Confirm turn start, read remote liveness. |
 | 16 | PAN-6077 | S | high | ok |  |  | Security follow-up to PAN-5986: agent tokens can list every pending request; conversation delivery dir not bound to its id. |
@@ -805,14 +803,6 @@ New substrate-improvement issue: on 2026-12-18 the Actions API's secondary limit
 
 Rank unchanged; PAN-5526 merged, so that dependency is removed and the remaining scope (resuming an interrupted promotion) can now be refined.
 
-### PAN-5824 (rank 15)
-
-New substrate issue: unshared glab polling exhausts the GitLab rate limit and the merge door refuses on 429. Each 429 clears within a minute, so it ranks with the high-tier merge fixes at 15 beside PAN-5792 and PAN-5809 rather than the critical never-clearing stalls.
-
-### PAN-5868 (rank 15)
-
-Rank unchanged; dependency PAN-5851 merged (#5861), so it is dropped from dependsOn and this issue is now unblocked.
-
 ### PAN-6008 (rank 16)
 
 New substrate-improvement bug with a concrete incident: two handoff reports never reached the Flywheel because delivery was refused during a permission dialog and never retried. Lost agent-to-agent messages stall the pipeline silently, so it ranks with the other high delivery-reliability fixes; the fix sites are named and the acceptance tests are clear.
@@ -1109,6 +1099,14 @@ Rank held: its prerequisite PAN-6860 merged in PR #6871, so the dependency is cl
 
 Rank held: open PR #6881 closes this together with PAN-6875, so it now depends on PAN-6875 and needs no separate pickup.
 
+### PAN-3050 (rank 32)
+
+Raised from 205: a 2026-11-23 comment found the 2h full-stack reap tier inert for every project (labels mis-parsed), feeding today's gate-queue memory starvation (PAN-5621). Fix is small but turns on stopping postgres/redis, so it needs its own review.
+
+### PAN-3566 (rank 32)
+
+New this pass and the highest-leverage fix in the batch: the test-role launcher's final exec has no -p, no positional prompt and no piped stdin, so the role boots an interactive REPL and never takes a turn. That single missing argument is the deterministic producer of the zombie test agents tracked in PAN-2706, PAN-3563 and PAN-3274 — three separate hardening issues chasing one root cause. Reproduced across eight session IDs, so there is no diagnosis left to do.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1116,10 +1114,10 @@ Rank held: open PR #6881 closes this together with PAN-6875, so it now depends o
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-20T01:04:10.000Z",
+  "generatedAt": "2026-12-20T01:05:44.000Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 781,
+  "openCount": 779,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -1172,32 +1170,6 @@ Rank held: open PR #6881 closes this together with PAN-6875, so it now depends o
       "dependsOn": [],
       "why": "Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death.",
       "rationale": "Rank unchanged; PAN-5526 merged, so that dependency is removed and the remaining scope (resuming an interrupted promotion) can now be refined.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5824",
-      "rank": 15,
-      "size": "L",
-      "importance": "high",
-      "score": 74,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "GitLab free-plan 100/min limit exhausted by MR polling; merge door fails on HTTP 429. Measure, share cache, back off on Retry-After.",
-      "rationale": "New substrate issue: unshared glab polling exhausts the GitLab rate limit and the merge door refuses on 429. Each 429 clears within a minute, so it ranks with the high-tier merge fixes at 15 beside PAN-5792 and PAN-5809 rather than the critical never-clearing stalls.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5868",
-      "rank": 15,
-      "size": "S",
-      "importance": "high",
-      "score": 70,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Follow-up PRs on a branch other than feature/<issue> still cannot be reviewed after #5861; make the convention explicit.",
-      "rationale": "Rank unchanged; dependency PAN-5851 merged (#5861), so it is dropped from dependsOn and this issue is now unblocked.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11743,13 +11715,6 @@ Rank held: open PR #6881 closes this together with PAN-6875, so it now depends o
       "confidence": 0.5
     },
     {
-      "from": "PAN-5824",
-      "to": "PAN-5792",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
-    },
-    {
       "from": "PAN-5848",
       "to": "PAN-5897",
       "type": "contains",
@@ -11811,13 +11776,6 @@ Rank held: open PR #6881 closes this together with PAN-6875, so it now depends o
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 0.9
-    },
-    {
-      "from": "PAN-5899",
-      "to": "PAN-5868",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.6
     },
     {
       "from": "PAN-5903",
@@ -12193,13 +12151,6 @@ Rank held: open PR #6881 closes this together with PAN-6875, so it now depends o
     {
       "from": "PAN-6638",
       "to": "PAN-6632",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
-    },
-    {
-      "from": "PAN-6698",
-      "to": "PAN-5824",
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
