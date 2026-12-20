@@ -25,6 +25,10 @@ function issueEffect(title: string) {
   return Effect.succeed({ title });
 }
 
+function issueEffectWithState(title: string, state: string) {
+  return Effect.succeed({ title, state });
+}
+
 describe('resolveMissingIssueTitles', () => {
   beforeEach(() => {
     mockResolveTrackerTypeSync.mockReset().mockReturnValue('linear');
@@ -137,6 +141,78 @@ describe('resolveMissingIssue', () => {
     expect(titles.get('PROJ-41')).toBe('Add Jira support');
     expect(mockCreateJiraTrackerForIssue).toHaveBeenCalledWith('PROJ-41');
     expect(mockCreateTracker).not.toHaveBeenCalled();
+  });
+});
+
+describe('resolveMissingIssue with rereadOpen (PAN-6923)', () => {
+  beforeEach(() => {
+    mockResolveTrackerTypeSync.mockReset().mockReturnValue('linear');
+    mockGetIssue.mockReset();
+    mockCreateTracker.mockClear();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('reads an open issue again after 10 minutes, and not before', async () => {
+    vi.useFakeTimers();
+    mockGetIssue.mockReturnValue(issueEffectWithState('Open row', 'open'));
+
+    const first = await resolveMissingIssue('MIN-7001', { rereadOpen: true });
+    expect(first).toMatchObject({ state: 'open' });
+    expect(mockGetIssue).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(10 * 60 * 1000 - 1);
+    const stillMemoized = await resolveMissingIssue('MIN-7001', { rereadOpen: true });
+    expect(mockGetIssue).toHaveBeenCalledTimes(1);
+    expect(stillMemoized).toMatchObject({ state: 'open' });
+
+    mockGetIssue.mockReturnValue(issueEffectWithState('Open row', 'closed'));
+    await vi.advanceTimersByTimeAsync(2);
+    const reread = await resolveMissingIssue('MIN-7001', { rereadOpen: true });
+    expect(mockGetIssue).toHaveBeenCalledTimes(2);
+    expect(reread).toMatchObject({ state: 'closed' });
+  });
+
+  it('never rereads a closed issue, even well past 10 minutes', async () => {
+    vi.useFakeTimers();
+    mockGetIssue.mockReturnValue(issueEffectWithState('Closed row', 'closed'));
+
+    const first = await resolveMissingIssue('MIN-7002', { rereadOpen: true });
+    await vi.advanceTimersByTimeAsync(20 * 60 * 1000);
+    const second = await resolveMissingIssue('MIN-7002', { rereadOpen: true });
+
+    expect(mockGetIssue).toHaveBeenCalledTimes(1);
+    expect(second).toBe(first);
+  });
+
+  it('never rereads without the rereadOpen option', async () => {
+    vi.useFakeTimers();
+    mockGetIssue.mockReturnValue(issueEffectWithState('Open row', 'open'));
+
+    const first = await resolveMissingIssue('MIN-7003');
+    await vi.advanceTimersByTimeAsync(20 * 60 * 1000);
+    const second = await resolveMissingIssue('MIN-7003');
+
+    expect(mockGetIssue).toHaveBeenCalledTimes(1);
+    expect(second).toBe(first);
+  });
+
+  it('a failed reread returns null and is remembered for 10 minutes', async () => {
+    vi.useFakeTimers();
+    mockGetIssue.mockReturnValue(issueEffectWithState('Open row', 'open'));
+    await resolveMissingIssue('MIN-7004', { rereadOpen: true });
+
+    await vi.advanceTimersByTimeAsync(10 * 60 * 1000 + 1);
+    mockGetIssue.mockReturnValue(Effect.fail(new Error('tracker down')));
+    const failed = await resolveMissingIssue('MIN-7004', { rereadOpen: true });
+    expect(failed).toBeNull();
+
+    mockGetIssue.mockReturnValue(issueEffectWithState('Open row', 'open'));
+    const stillFailing = await resolveMissingIssue('MIN-7004', { rereadOpen: true });
+    expect(stillFailing).toBeNull();
+    expect(mockGetIssue).toHaveBeenCalledTimes(2);
   });
 });
 

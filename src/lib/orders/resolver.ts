@@ -126,7 +126,7 @@ export const liveOrderIssueLookup: OrderIssueLookup = (issueIds) => {
 
 export interface OrderIssueBackfillService {
   isStarted(): boolean;
-  /** Uppercase identifiers the cache already holds. */
+  /** Uppercase identifiers the latest poll returned — not a backfilled row, so an unpolled issue is asked for again (PAN-6923). */
   issueIds(): ReadonlySet<string>;
   backfillIssue(issueId: string): Promise<void>;
 }
@@ -135,8 +135,11 @@ function defaultOrderIssueBackfillService(): OrderIssueBackfillService {
   const { getSharedIssueService, isSharedIssueServiceStarted } = loadIssueServiceModuleSync();
   return {
     isStarted: () => isSharedIssueServiceStarted(),
+    // PAN-6923: polled identifiers only (not every backfilled row too), so
+    // lookUpOrderIssues asks again for an unpolled issue instead of trusting
+    // a possibly-stale earlier backfill forever.
     issueIds: () => {
-      const issues = getSharedIssueService().getIssues({ cycle: 'all', includeCompleted: true }) as Array<Record<string, unknown>>;
+      const issues = getSharedIssueService().getCachedTrackerIssues() as Array<Record<string, unknown>>;
       return new Set(issues.map((issue) => issueIdentifier(issue)).filter(Boolean));
     },
     backfillIssue: (issueId) => getSharedIssueService().backfillIssue(issueId),

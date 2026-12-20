@@ -811,13 +811,17 @@ export class IssueDataService {
   async backfillIssue(issueId: string): Promise<void> {
     const key = issueId.trim().toUpperCase();
     if (!key) return;
-    if (this.hasIssueByIdentifier(key)) return;
+    // PAN-6923: only a poll clears this, not an earlier backfilled row — an
+    // open row a poll never covered can still close, and rereadOpen notices.
+    if (this.hasPolledIssue(key)) return;
 
     let pending = this.backfillInFlight.get(key);
     if (!pending) {
       pending = (async () => {
-        const issue = await resolveMissingIssue(key);
-        if (!issue || this.hasIssueByIdentifier(key)) return;
+        const issue = await resolveMissingIssue(key, { rereadOpen: true });
+        if (!issue || this.hasPolledIssue(key)) return;
+        // An unchanged reread keeps the row's identity; no snapshot to push.
+        if (this.backfilledIssues.get(key)?.updatedAt === issue.updatedAt) return;
         this.backfilledIssues.set(key, formatBackfilledIssue(issue, key));
         this.pushUpdated();
       })()
@@ -836,7 +840,8 @@ export class IssueDataService {
     this.pushUpdated();
   }
 
-  private hasIssueByIdentifier(uppercaseIdentifier: string): boolean {
+  /** PAN-6923: the poll part alone, so `backfillIssue` can ask it without the earlier-backfilled-row half. */
+  private hasPolledIssue(uppercaseIdentifier: string): boolean {
     const lower = uppercaseIdentifier.toLowerCase();
     for (const tracker of ['github', 'linear', 'rally', 'jira'] as const) {
       if (this.trackers[tracker]?.lastFetchedIssues.some(
@@ -845,7 +850,11 @@ export class IssueDataService {
         return true;
       }
     }
-    return this.backfilledIssues.has(uppercaseIdentifier);
+    return false;
+  }
+
+  private hasIssueByIdentifier(uppercaseIdentifier: string): boolean {
+    return this.hasPolledIssue(uppercaseIdentifier) || this.backfilledIssues.has(uppercaseIdentifier);
   }
 
   /** Drop backfilled rows the windowed poll now covers again. */
