@@ -17,6 +17,7 @@ afterEach(() => {
 
 /** Lets stream callbacks (nextTick and setImmediate, which stay real) run until `done()` holds. */
 async function until(done: () => boolean, turns = 50): Promise<void> {
+  // turn-count-ok: in-memory duplexPair; stream callbacks need a fixed number of turns
   for (let i = 0; i < turns && !done(); i++) await new Promise<void>((resolve) => setImmediate(resolve));
   if (!done()) throw new Error('condition never held');
 }

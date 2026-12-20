@@ -101,6 +101,7 @@ describe('channel outcome telemetry (PAN-5016 WI-7)', () => {
     const h = harness({ stored: [LAN_ROUTE], reachable: [] });
     supervisor = h.supervisor;
     supervisor.start();
+    // turn-count-ok: fake clock only; every dependency is a fake and openChannel's delay is a faked setTimeout
     for (let step = 0; step < 200 && h.openChannel.mock.calls.length < 10; step += 1) {
       await vi.advanceTimersByTimeAsync(5_000);
     }
