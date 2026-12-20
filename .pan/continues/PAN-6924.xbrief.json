@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6924",
   "created": "2026-12-20T17:25:26.390Z",
-  "updated": "2026-12-20T17:39:04.698Z",
+  "updated": "2026-12-20T17:42:06.946Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -84,9 +84,30 @@
       "doneAt": "2026-12-20T17:39:02.937Z"
     },
     "jira-token-refresh": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6924",
-      "claimedAt": "2026-12-20T17:39:04.697Z"
+      "claimedAt": "2026-12-20T17:39:04.697Z",
+      "doneAt": "2026-12-20T17:42:06.944Z"
+    },
+    "jira-token-refresh.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:42:06.944Z"
+    },
+    "jira-token-refresh.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:42:06.944Z"
+    },
+    "jira-token-refresh.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:42:06.944Z"
+    },
+    "jira-token-refresh.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:42:06.944Z"
+    },
+    "jira-token-refresh.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:42:06.944Z"
     }
   }
 }
