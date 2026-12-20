@@ -23,7 +23,8 @@
  * `POST …/jira/activate` makes a verified grant the one a site uses, as a compare-and-set on the grant
  * the caller saw; the site and cloudId come from the directory's view, never from the caller. Removing
  * a grant leaves a disconnected marker on the site that used it, written only once the directory has
- * let it go, so an old API token never takes over by itself.
+ * let it go, so an old API token never takes over by itself. `POST …/jira/use-token` is how a person
+ * asks for that: it forgets the site here and leaves the grant on overdeck.ai alone (D-13).
  *
  * Errors map through one table (D-5, PRD 6.3). Log lines carry the route and an error code only:
  * never a token, an install URL or a member name.
@@ -35,7 +36,7 @@ import { DELEGATION_PROVIDERS, type DirectoryMachineView, type IntegrationInstal
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import { readAccount } from '../../../lib/account/store.js';
 import { ensureEnvironmentIdentity } from '../../../lib/environment-identity.js';
-import { canonicalJiraSite, JiraBindingConflictError, jiraBindingsSnapshot, markDisconnected, selectBinding } from '../../../lib/tracker/jira-bindings.js';
+import { canonicalJiraSite, clearBinding, JiraBindingConflictError, jiraBindingsSnapshot, markDisconnected, selectBinding } from '../../../lib/tracker/jira-bindings.js';
 import { channelOfRequest } from '../channel-peer.js';
 import { jsonResponse } from '../http-helpers.js';
 import { currentDirectoryClient } from '../services/directory-client.js';
@@ -152,6 +153,7 @@ function errorAnswer(error: unknown, route: string, provider: IntegrationProvide
   if (error instanceof IntegrationRequestError) {
     return json({ error: error.message, code: error.code }, statusOfIntegrationError(error.code));
   }
+  if (error instanceof JiraBindingConflictError) return json({ error: error.message, code: 'binding_changed' }, 409);
   if (error instanceof LinearApiError) return json({ error: error.message, code: `linear_${error.code}` }, 502);
   if (error instanceof ProviderUnauthorizedError) {
     return json({ error: `${PROVIDER_NAMES[provider]} refused the access token; reconnect the installation`, code: 'reconnect_required' }, 409);
@@ -432,8 +434,8 @@ const allowlistRoute = HttpRouter.add(
 );
 
 /** After a binding changed: no warning from the old one, and no issues read with the old identity. */
-function jiraBindingChanged(workspaceId: string): void {
-  currentJiraOAuthClient()?.forget(workspaceId);
+function jiraBindingChanged(workspaceId: string | null): void {
+  if (workspaceId !== null) currentJiraOAuthClient()?.forget(workspaceId);
   void getSharedIssueService().invalidateTracker('jira').catch(() => console.warn('[integrations] jira issue cache not cleared'));
 }
 
@@ -476,8 +478,11 @@ function activationOf(body: unknown): JiraActivation | null {
   if (!isRecord(body) || Object.keys(body).length !== 2) return null;
   const { workspaceId, expectedPreviousId } = body;
   if (typeof workspaceId !== 'string' || !JIRA_GRANT_RE.test(workspaceId)) return null;
-  if (expectedPreviousId !== null && (typeof expectedPreviousId !== 'string' || !JIRA_GRANT_RE.test(expectedPreviousId))) return null;
-  return { workspaceId, expectedPreviousId };
+  return isExpectedGrant(expectedPreviousId) ? { workspaceId, expectedPreviousId } : null;
+}
+
+function isExpectedGrant(value: unknown): value is string | null {
+  return value === null || (typeof value === 'string' && JIRA_GRANT_RE.test(value));
 }
 
 async function activateJira({ workspaceId, expectedPreviousId }: JiraActivation): Promise<HttpServerResponse.HttpServerResponse> {
@@ -493,12 +498,7 @@ async function activateJira({ workspaceId, expectedPreviousId }: JiraActivation)
   if (view.jira === undefined || site !== view.jira.site) return json({ error: 'overdeck.ai sent a Jira sign-in without a usable site', code: 'malformed_answer' }, 502);
   const account = await readAccount();
   if (account === null) return json({ error: INTEGRATION_OFFLINE_MESSAGE, code: 'offline' }, 503);
-  try {
-    await selectBinding(site, { cloudId: view.jira.cloudId, workspaceId, deviceId: account.deviceId }, expectedPreviousId);
-  } catch (error) {
-    if (error instanceof JiraBindingConflictError) return json({ error: error.message, code: 'binding_changed' }, 409);
-    throw error;
-  }
+  await selectBinding(site, { cloudId: view.jira.cloudId, workspaceId, deviceId: account.deviceId }, expectedPreviousId);
   jiraBindingChanged(workspaceId);
   return json({ jiraBindings: jiraBindingsView() } satisfies JiraBindingsResponse);
 }
@@ -514,6 +514,35 @@ const activateJiraRoute = HttpRouter.add(
     if (activation === null) return json({ error: 'The body must be { "workspaceId": …, "expectedPreviousId": … or null }', code: 'bad_request' }, 400);
     return yield* Effect.promise(() =>
       activateJira(activation).catch((error: unknown) => errorAnswer(error, 'POST /api/anywhere/integrations/jira/activate', 'jira')),
+    );
+  }),
+);
+
+/** Exactly `{ site, expectedPreviousId }`, with the site as its canonical origin. */
+function useTokenOf(body: unknown): { readonly site: string; readonly expectedPreviousId: string | null } | null {
+  if (!isRecord(body) || Object.keys(body).length !== 2) return null;
+  const { site, expectedPreviousId } = body;
+  if (typeof site !== 'string' || canonicalJiraSite(site) !== site) return null;
+  return isExpectedGrant(expectedPreviousId) ? { site, expectedPreviousId } : null;
+}
+
+const useTokenRoute = HttpRouter.add(
+  'POST',
+  '/api/anywhere/integrations/jira/use-token',
+  Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const refused = refuse(request, true);
+    if (refused) return refused;
+    const choice = useTokenOf(parseJsonBody(yield* request.text.pipe(Effect.orElseSucceed(() => ''))));
+    if (choice === null) return json({ error: 'The body must be { "site": …, "expectedPreviousId": … or null }', code: 'bad_request' }, 400);
+    return yield* Effect.promise(() =>
+      clearBinding(choice.site, choice.expectedPreviousId).then(
+        () => {
+          jiraBindingChanged(choice.expectedPreviousId);
+          return json({ jiraBindings: jiraBindingsView() } satisfies JiraBindingsResponse);
+        },
+        (error: unknown) => errorAnswer(error, 'POST /api/anywhere/integrations/jira/use-token', 'jira'),
+      ),
     );
   }),
 );
@@ -542,4 +571,4 @@ const uninstallRoute = HttpRouter.add(
   }),
 );
 
-export const anywhereIntegrationsRouteLayer = Layer.mergeAll(listRoute, installRoute, membersRoute, allowlistRoute, uninstallRoute, activateJiraRoute);
+export const anywhereIntegrationsRouteLayer = Layer.mergeAll(listRoute, installRoute, membersRoute, allowlistRoute, uninstallRoute, activateJiraRoute, useTokenRoute);

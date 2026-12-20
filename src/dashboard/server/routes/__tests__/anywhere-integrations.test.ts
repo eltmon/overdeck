@@ -45,7 +45,7 @@ vi.mock('../../../../lib/config-yaml.js', async (importOriginal) => {
 const { _resetInternalTokenCacheForTests, INTERNAL_TOKEN_HEADER } = await import('../../../../lib/internal-token.js');
 const { _resetDashboardSessionTokenForTests } = await import('../dashboard-auth.js');
 const { writeAccount } = await import('../../../../lib/account/store.js');
-const { clearJiraBindingsSnapshot, jiraBindingsPath, jiraBindingsSnapshot, selectBinding } = await import('../../../../lib/tracker/jira-bindings.js');
+const { clearJiraBindingsSnapshot, jiraBindingsPath, jiraBindingsSnapshot, markDisconnected, selectBinding } = await import('../../../../lib/tracker/jira-bindings.js');
 const { selectJiraCredentials } = await import('../../../../lib/tracker/jira-config.js');
 const { setDirectoryClient } = await import('../../services/directory-client.js');
 const { IntegrationInstalls, setIntegrationInstalls } = await import('../../services/integration-installs.js');
@@ -552,6 +552,44 @@ describe('Jira sign-ins (PAN-6924 WI-4)', () => {
     expect((await call('DELETE', `/api/anywhere/integrations/jira/${GRANT}`)).status).toBe(200);
     expect(jiraBindingsSnapshot().sites[SITE]).toEqual({ state: 'disconnected' });
     expect(directory.sent).toEqual([]);
+  });
+
+  describe('POST …/jira/use-token (D-13)', () => {
+    const SECOND = 'https://second.atlassian.net';
+    const clear = (body: unknown) => call('POST', '/api/anywhere/integrations/jira/use-token', { body });
+    beforeEach(async () => {
+      await selectBinding(SITE, { cloudId: 'cloud-1', workspaceId: GRANT, deviceId: 'device-1' }, null);
+      await selectBinding(SECOND, { cloudId: 'cloud-2', workspaceId: OTHER, deviceId: 'device-1' }, null);
+    });
+
+    it('puts a disconnected site back on its token and keeps the other site', async () => {
+      await markDisconnected(GRANT);
+      expect(() => selection()).toThrow(/disconnected/);
+      const response = await clear({ site: SITE, expectedPreviousId: null });
+      expect(response).toMatchObject({ status: 200, json: { jiraBindings: { defaultSite: null, sites: [{ site: SECOND, state: 'selected', workspaceId: OTHER }] } } });
+      expect(response.headers['cache-control']).toBe('no-store');
+      expect(JSON.stringify(response.json)).not.toContain('configured');
+      expect(selection()).toMatchObject({ token: 'configured', site: SITE });
+      expect(selection(SECOND)).toMatchObject({ kind: 'oauth' });
+      expect(mocks.invalidateTracker).toHaveBeenCalledWith('jira');
+      expect(directory.sent).toEqual([]);
+    });
+
+    it('works on a site whose sign-in died, and refuses a stale view of it', async () => {
+      expect(await clear({ site: SITE, expectedPreviousId: OTHER })).toMatchObject({ status: 409, json: { code: 'binding_changed' } });
+      expect(jiraBindingsSnapshot().sites[SITE]).toEqual(selected(GRANT));
+      expect((await clear({ site: SITE, expectedPreviousId: GRANT })).status).toBe(200);
+      expect(jiraBindingsSnapshot().sites[SITE]).toBeUndefined();
+    });
+
+    it('takes exactly a canonical site and the grant, and only from this dashboard', async () => {
+      for (const body of [{ site: SITE }, { site: `${SITE}/`, expectedPreviousId: GRANT }, { site: 'x', expectedPreviousId: null }, { site: SITE, expectedPreviousId: GRANT, token: 'x' }]) {
+        expect((await clear(body)).status, JSON.stringify(body)).toBe(400);
+      }
+      mocks.channelOfRequest.mockReturnValue({ mode: 'link' });
+      expect((await clear({ site: SITE, expectedPreviousId: GRANT })).status).toBe(403);
+      expect(jiraBindingsSnapshot().sites[SITE]).toEqual(selected(GRANT));
+    });
   });
 
   it('still lists the installs when the bindings file cannot be read', async () => {

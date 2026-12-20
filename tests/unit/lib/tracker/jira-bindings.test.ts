@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   canonicalJiraSite,
+  clearBinding,
   clearJiraBindingsSnapshot,
   JiraBindingConflictError,
   jiraBindingsPath,
@@ -114,6 +115,21 @@ describe('jira-bindings (PAN-6924 WI-4)', () => {
       await expect(primeJiraBindings(), text).rejects.toThrow(jiraBindingsPath());
       expect(await readFile(jiraBindingsPath(), 'utf8')).toBe(text);
     }
+  });
+
+  it('clearing a site removes its entry and its default, and keeps every other site', async () => {
+    await selectBinding(A, grant('1'), null);
+    await selectBinding(B, grant('2'), null);
+    for (const stale of [null, '9'.repeat(64)]) await expect(clearBinding(A, stale)).rejects.toBeInstanceOf(JiraBindingConflictError);
+    expect(await clearBinding(`${A}/`, '1'.repeat(64))).toBe(true);
+    expect(jiraBindingsSnapshot()).toEqual({ version: 1, defaultSite: null, sites: { [B]: selected('2') } });
+    expect(await clearBinding(A, null)).toBe(false);
+
+    await markDisconnected('2'.repeat(64));
+    expect(await clearBinding(B, null)).toBe(true);
+    expect(jiraBindingsSnapshot()).toEqual({ version: 1, defaultSite: null, sites: {} });
+    await selectBinding(B, grant('3'), null);
+    expect(jiraBindingsSnapshot().defaultSite).toBe(B);
   });
 
   it('reads a site URL as its lower-case origin', () => {

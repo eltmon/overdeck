@@ -113,6 +113,24 @@ export async function updateBindingDevice(workspaceId: string, deviceId: string)
   return changeEntry(workspaceId, (entry) => ({ ...entry, deviceId }));
 }
 
+/**
+ * Forgets a site, selected or disconnected, so it goes back to its configured API token (D-13).
+ * `expectedPreviousId` is the grant the caller saw selected there, or null for a disconnected one.
+ * The default goes with it when it named this site. False when the site has no entry.
+ */
+export async function clearBinding(site: string, expectedPreviousId: string | null): Promise<boolean> {
+  const origin = requireSite(site);
+  let found = false;
+  await change((current) => {
+    if (selectedId(current, origin) !== expectedPreviousId) throw new JiraBindingConflictError(origin);
+    if (!Object.hasOwn(current.sites, origin)) return current;
+    found = true;
+    const { [origin]: _cleared, ...sites } = current.sites;
+    return { version: 1, defaultSite: current.defaultSite === origin ? null : current.defaultSite, sites };
+  });
+  return found;
+}
+
 async function changeEntry(workspaceId: string, next: (entry: JiraSelectedBinding) => JiraSiteBinding): Promise<boolean> {
   let found = false;
   await change((current) => {
