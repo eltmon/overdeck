@@ -63,6 +63,35 @@
   background: color-mix(in srgb, black 22%, transparent);
 }
 
+/* PAN-6899: the options variant, the model and effort button in Home's message box. */
+.tool {
+  display: inline-flex;
+  min-width: 0;
+  height: 32px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--body-foreground);
+  white-space: nowrap;
+}
+
+.tool > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tool > svg {
+  flex: none;
+}
+
+.tool:hover,
+.tool[aria-expanded='true'] {
+  background: var(--accent);
+}
+
 @container project-home (max-width: 800px) {
   .key,
   .model {

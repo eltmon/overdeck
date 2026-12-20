@@ -15,6 +15,9 @@
  * right half names the model. Its menu is portaled to document.body, because
  * Home's size container can become the containing block of a fixed child.
  *
+ * PAN-6899: the `options` variant is the model and effort button alone, with
+ * the same menu; Home's message box shows it beside its send button.
+ *
  * PAN-5343 H-D13: in the All projects deck it creates in the last real
  * project, and the second line starts with that project's name.
  *
@@ -75,9 +78,10 @@ interface NewConversationControlProps {
   allProjects?: boolean;
   collapsed?: boolean;
   busy?: boolean;
-  /** `primary` is Home's filled button; `column` is the sidebar's two-line one. */
-  variant?: 'column' | 'primary';
-  quickCreate: () => void;
+  /** `primary` is Home's filled button; `column` is the sidebar's two-line one; `options` only opens the menu. */
+  variant?: 'column' | 'primary' | 'options';
+  /** The main button's action; the `options` variant has no main button. */
+  quickCreate?: () => void;
 }
 
 /** Project Home also runs in a standalone pane. Only the sidebar needs deck navigation and owns N. */
@@ -111,6 +115,8 @@ export function NewConversationControl({ projectKey, allProjects, collapsed, bus
   }
 
   const primary = variant === 'primary';
+  const optionsOnly = variant === 'options';
+  const optionsTitle = `Defaults for new conversations: ${[summary.fullLabel, summary.harnessLabel, summary.effortLabel].filter(Boolean).join(' · ')}`;
   const menu = (
     <>
       <MenuOverlay onClick={() => setOpen(false)} />
@@ -119,8 +125,8 @@ export function NewConversationControl({ projectKey, allProjects, collapsed, bus
         data-testid="new-conversation-menu"
         onClose={() => setOpen(false)}
         returnFocusRef={caretRef}
-        anchorRef={anchorRef}
-        anchorSide={primary ? 'bottom-end' : undefined}
+        anchorRef={optionsOnly ? caretRef : anchorRef}
+        anchorSide={primary ? 'bottom-end' : 'bottom-start'}
         className="fixed z-[1000] w-[280px]"
       >
         <p className="eyebrow px-2 pt-1 pb-1">Defaults for N</p>
@@ -152,6 +158,29 @@ export function NewConversationControl({ projectKey, allProjects, collapsed, bus
     </>
   );
 
+  if (optionsOnly) {
+    const text = [projectKey ? null : NO_PROJECT_LABEL, summary.shortName, summary.harnessLabel, summary.effortLabel].filter(Boolean).join(' · ');
+    return (
+      <>
+        <button
+          ref={caretRef}
+          type="button"
+          data-testid="new-conversation-caret"
+          aria-label={`New conversation options, now ${text}`}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          title={optionsTitle}
+          onClick={() => setOpen((v) => !v)}
+          className={styles.tool}
+        >
+          <span>{text}</span>
+          <ChevronDown aria-hidden size={14} />
+        </button>
+        {open && createPortal(menu, document.body)}
+      </>
+    );
+  }
+
   if (primary) {
     return (
       <div ref={anchorRef} className={styles.split}>
@@ -175,7 +204,7 @@ export function NewConversationControl({ projectKey, allProjects, collapsed, bus
           aria-label="New conversation options"
           aria-haspopup="dialog"
           aria-expanded={open}
-          title={`Defaults for new conversations: ${[summary.fullLabel, summary.harnessLabel, summary.effortLabel].filter(Boolean).join(' · ')}`}
+          title={optionsTitle}
           onClick={() => setOpen((v) => !v)}
           className={styles.options}
         >

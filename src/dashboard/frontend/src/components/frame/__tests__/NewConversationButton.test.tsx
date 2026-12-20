@@ -246,3 +246,47 @@ describe('NewConversationControl primary variant (PAN-6898)', () => {
     expect(container).toContainElement(screen.getByTestId('new-conversation-menu'));
   });
 });
+
+describe('NewConversationControl options variant (PAN-6899)', () => {
+  beforeEach(() => {
+    useNewConversationDefaults.setState({ model: 'claude-opus-5-5', harness: 'claude-code', effort: 'high' });
+  });
+
+  it('names the model and effort it will use, and No project without one', () => {
+    const view = render(<NewConversationControl variant="options" projectKey="proj" />);
+    const button = screen.getByRole('button', { name: 'New conversation options, now Opus 5.5 · High' });
+    expect(button).toHaveTextContent(/^Opus 5.5 · High$/);
+    expect(button).toHaveAttribute('title', expect.stringMatching(/^Defaults for new conversations: .*Opus 5\.5.* · High$/));
+    expect(screen.queryByTestId('new-conversation-button')).not.toBeInTheDocument();
+    view.unmount();
+
+    render(<NewConversationControl variant="options" />);
+    expect(screen.getByTestId('new-conversation-caret')).toHaveTextContent(/^No project · Opus 5.5 · High$/);
+  });
+
+  it('shares a pick with the left column button', () => {
+    render(
+      <>
+        <Harness selectedProject="proj" />
+        <NewConversationControl variant="options" projectKey="proj" />
+      </>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /^New conversation options, now/ }));
+    fireEvent.click(screen.getByTestId('effort-chip'));
+    expect(useNewConversationDefaults.getState().effort).toBe('low');
+    expect(screen.getByRole('button', { name: /^New conversation options, now/ })).toHaveTextContent(/^Opus 5.5 · Low$/);
+    expect(screen.getByTestId('new-conversation-summary')).toHaveTextContent(/^Opus 5.5 · Low$/);
+  });
+
+  it('portals its menu to the body; Escape closes it and returns focus to the button', () => {
+    const { container } = render(<NewConversationControl variant="options" projectKey="proj" />);
+    const button = screen.getByTestId('new-conversation-caret');
+    fireEvent.click(button);
+    const menu = screen.getByTestId('new-conversation-menu');
+    expect(container).not.toContainElement(menu);
+
+    fireEvent.keyDown(menu, { key: 'Escape' });
+    expect(screen.queryByTestId('new-conversation-menu')).not.toBeInTheDocument();
+    expect(button).toHaveFocus();
+  });
+});
