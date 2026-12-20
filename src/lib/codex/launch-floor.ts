@@ -62,7 +62,7 @@ export interface CodexLaunchFloorDeps {
 }
 
 /** The `openai` branch of `getProviderAuthMode()`, which this module cannot import. */
-async function defaultIsChatGptSignIn(): Promise<boolean> {
+export async function isCodexChatGptSignIn(): Promise<boolean> {
   if ((await getOpenAIAuthStatus()).loggedIn) return true;
   return loadConfigSync().config.providerAuth?.openai === 'subscription';
 }
@@ -76,7 +76,7 @@ export async function ensureCodexSupportsModel(
 ): Promise<string> {
   const required = model ? codexModelMinimumVersion(model) : undefined;
   if (!model || !required) return firstPath;
-  if (!(await (deps.isChatGptSignIn ?? defaultIsChatGptSignIn)())) return firstPath;
+  if (!(await (deps.isChatGptSignIn ?? isCodexChatGptSignIn)())) return firstPath;
 
   const readVersion = deps.readVersion ?? ((path: string, opts: { refresh: boolean }) => readCliVersion(path, opts));
   const { install, checked } = await findInstallMeeting(firstPath, required, listInstalls, (path) => readVersion(path, { refresh: false }));

@@ -7,6 +7,13 @@
 
 export type HarnessAutoUpdateOutcomeKind = "updated" | "current" | "skipped" | "failed"
 
+/** A configured model the installed CLI is too old for (PAN-6906). */
+export interface HarnessUpdateBlockedModel {
+  readonly model: string
+  readonly minimum: string
+  readonly installed: string
+}
+
 export interface HarnessAutoUpdateFailure {
   readonly binary: string // e.g. "claude"
   readonly label: string // e.g. "Claude Code"
