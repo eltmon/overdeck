@@ -35,11 +35,14 @@ export interface EventuallyOptions {
   intervalMs?: number
   /** Real pause between attempts (default 10). */
   pauseMs?: number
+  /** Advance an installed fake clock per attempt (default true). Pass `advanceFakeTimers: false` to wait for real I/O without moving an installed fake clock (PAN-6939). */
+  advanceFakeTimers?: boolean
 }
 
 export async function eventually<T>(assertion: () => T | Promise<T>, options: EventuallyOptions = {}): Promise<T> {
   const intervalMs = options.intervalMs ?? 50
   const pauseMs = options.pauseMs ?? 10
+  const advanceFakeTimers = options.advanceFakeTimers ?? true
   let lastError: unknown
   let settled = false
   let finished = false
@@ -64,7 +67,7 @@ export async function eventually<T>(assertion: () => T | Promise<T>, options: Ev
         throw error
       }
     }
-    if (vi.isFakeTimers()) vi.advanceTimersByTime(intervalMs)
+    if (advanceFakeTimers && vi.isFakeTimers()) vi.advanceTimersByTime(intervalMs)
     await realPause(pauseMs)
     // The test can end while this pause runs; check before the next attempt
     // reaches teardown-removed fixtures, or resolves past its own test's end.
