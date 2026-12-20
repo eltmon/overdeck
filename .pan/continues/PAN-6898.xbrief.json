@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6898",
   "created": "2026-12-20T02:39:29.885Z",
-  "updated": "2026-12-20T03:21:53.375Z",
+  "updated": "2026-12-20T03:21:54.096Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -274,6 +274,11 @@
     "browser-spec.ac4": {
       "status": "completed",
       "doneAt": "2026-12-20T03:21:53.374Z"
+    },
+    "screenshots": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6898",
+      "claimedAt": "2026-12-20T03:21:54.096Z"
     }
   }
 }
