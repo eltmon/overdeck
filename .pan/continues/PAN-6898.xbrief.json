@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6898",
   "created": "2026-12-20T02:39:29.885Z",
-  "updated": "2026-12-20T02:54:13.314Z",
+  "updated": "2026-12-20T02:54:14.411Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -80,6 +80,11 @@
     "new-conversation-primary.ac4": {
       "status": "completed",
       "doneAt": "2026-12-20T02:54:13.313Z"
+    },
+    "tool-row": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6898",
+      "claimedAt": "2026-12-20T02:54:14.410Z"
     }
   }
 }
