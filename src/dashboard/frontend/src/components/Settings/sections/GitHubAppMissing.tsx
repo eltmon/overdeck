@@ -4,7 +4,7 @@
  */
 import type { MouseEvent, ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { GitHubAppCheck, GitHubAppMissing as MissingRow } from '@overdeck/contracts';
+import { gitHubAppRowId, type GitHubAppCheck, type GitHubAppMissing as MissingRow } from '@overdeck/contracts';
 
 import { checkGitHubApp, GITHUB_APP_QUERY_KEY } from './githubAppApi';
 
@@ -33,7 +33,7 @@ function MissingGroup({ rows, href, linkText }: { rows: readonly MissingRow[]; h
     <div className="space-y-1.5">
       <ul className="space-y-1 text-xs">
         {rows.map((row) => (
-          <li key={`${row.kind}:${row.name}`}>
+          <li key={gitHubAppRowId(row)}>
             <span className="font-medium text-foreground">{row.label}</span>{' '}
             <span className="text-muted-foreground">({accessText(row)}). {row.reason}</span>
           </li>
@@ -59,6 +59,31 @@ export function GitHubAppMissingRows({ check }: { check: GitHubAppCheck }) {
           linkText={`Accept on ${installation.account}`}
         />
       ))}
+    </div>
+  );
+}
+
+/** The registration's optional rows the App does not have yet. Overdeck works without them (D-2, D-3). */
+export function GitHubAppOptionalRows({ check }: { check: GitHubAppCheck }) {
+  const rows = check.optionalMissing ?? [];
+  if (rows.length === 0) return null;
+  return (
+    <div className="space-y-1.5" data-testid="github-app-optional">
+      <h4 className="text-xs font-medium text-muted-foreground">Optional, not granted</h4>
+      <p className="text-xs text-muted-foreground">Overdeck works without these.</p>
+      <ul className="space-y-1 text-xs">
+        {rows.map((row) => (
+          <li key={gitHubAppRowId(row)} className="text-muted-foreground">
+            <span className="font-medium">{row.label}</span>{' '}
+            <span>({accessText(row)}). {row.reason}</span>
+          </li>
+        ))}
+      </ul>
+      {check.permissionsUrl && (
+        <ExternalLink href={check.permissionsUrl} className="inline-block text-xs text-muted-foreground hover:underline">
+          App&apos;s permissions
+        </ExternalLink>
+      )}
     </div>
   );
 }

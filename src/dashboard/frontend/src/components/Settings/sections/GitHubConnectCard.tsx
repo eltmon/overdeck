@@ -8,9 +8,12 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { GITHUB_APP_RELAY_NOTICE, gitHubAppMissingCount, type GitHubAppOwnerChoice, type GitHubAppRequirement, type GitHubAppView } from '@overdeck/contracts';
+import {
+  GITHUB_APP_RELAY_NOTICE, gitHubAppMissingCount, gitHubAppRowId,
+  type GitHubAppOwnerChoice, type GitHubAppRequirement, type GitHubAppView,
+} from '@overdeck/contracts';
 
-import { CheckGitHubAppButton, ExternalLink, GitHubAppMissingRows } from './GitHubAppMissing';
+import { CheckGitHubAppButton, ExternalLink, GitHubAppMissingRows, GitHubAppOptionalRows } from './GitHubAppMissing';
 import { GITHUB_APP_QUERY_KEY, loadGitHubApp, startGitHubConnect } from './githubAppApi';
 
 const PRIMARY_BUTTON =
@@ -33,7 +36,7 @@ function RequirementList({ title, rows }: { title: string; rows: readonly GitHub
       <h4 className="text-xs font-medium text-foreground mb-1">{title}</h4>
       <ul className="space-y-0.5 text-xs">
         {rows.map((row) => (
-          <li key={row.name}>
+          <li key={gitHubAppRowId(row)}>
             <span className="text-foreground">{row.label}</span>
             <span className="text-muted-foreground">
               {row.access === null ? ': ' : row.access === 'write' ? ' (read and write): ' : ' (read-only): '}
@@ -133,8 +136,9 @@ function ConnectedArea({ view }: { view: GitHubAppView }) {
       {check?.error && <p className="text-xs text-destructive">{check.error}</p>}
       {check && missing > 0 && <GitHubAppMissingRows check={check} />}
       {check && missing === 0 && check.error === null && (
-        <p className="text-xs text-foreground">Permissions and events are complete.</p>
+        <p className="text-xs text-foreground">All required permissions and events are there.</p>
       )}
+      {check && <GitHubAppOptionalRows check={check} />}
       <CheckGitHubAppButton />
     </>
   );

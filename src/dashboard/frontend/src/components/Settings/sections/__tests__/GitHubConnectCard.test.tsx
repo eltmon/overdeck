@@ -130,7 +130,7 @@ describe('with an App', () => {
     expect(invalidate).not.toHaveBeenCalled();
     view = { ...BASE, state: 'connected', slug: 'overdeck-octo', canConnect: false, check: COMPLETE };
     await settle(2_000);
-    expect(screen.getByText('Permissions and events are complete.')).toBeInTheDocument();
+    expect(screen.getByText('All required permissions and events are there.')).toBeInTheDocument();
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['github-identities'] });
     await settle(20_000);
     expect(reads()).toBe(4);
@@ -155,13 +155,47 @@ describe('with an App', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
     await settle();
     expect(requests.at(-1)).toMatchObject({ method: 'POST', path: '/api/github/app/check' });
-    expect(screen.getByText('Permissions and events are complete.')).toBeInTheDocument();
+    expect(screen.getByText('All required permissions and events are there.')).toBeInTheDocument();
   });
 
   it('does not call an App complete when the check failed', async () => {
     await show({ state: 'connected', slug: 'overdeck-octo', check: { ...COMPLETE, error: 'Overdeck could not reach GitHub.' } });
     expect(screen.getByText('Overdeck could not reach GitHub.')).toBeInTheDocument();
-    expect(screen.queryByText('Permissions and events are complete.')).not.toBeInTheDocument();
+    expect(screen.queryByText('All required permissions and events are there.')).not.toBeInTheDocument();
+  });
+
+  it('settings-optional.ac1: lists the optional rows the registration lacks with a link to the permissions page', async () => {
+    const optionalRow = { ...WORKFLOWS, current: null };
+    await show({
+      state: 'connected', slug: 'overdeck-octo', canConnect: false,
+      check: { ...COMPLETE, optionalMissing: [optionalRow] },
+    });
+    expect(screen.getByText('All required permissions and events are there.')).toBeInTheDocument();
+    const optional = within(screen.getByTestId('github-app-optional'));
+    expect(optional.getByText('Optional, not granted')).toBeInTheDocument();
+    expect(optional.getByText(new RegExp(optionalRow.reason))).toBeInTheDocument();
+    expect(optional.getByRole('link', { name: "App's permissions" })).toHaveAttribute('href', COMPLETE.permissionsUrl);
+  });
+
+  it('settings-optional.ac2: renders with no optional group when the check has no optionalMissing field', async () => {
+    await show({ state: 'connected', slug: 'overdeck-octo', canConnect: false, check: COMPLETE });
+    expect(screen.getByText('All required permissions and events are there.')).toBeInTheDocument();
+    expect(screen.queryByTestId('github-app-optional')).not.toBeInTheDocument();
+  });
+
+  it('settings-optional.ac4: renders checks read and checks write in one list with no duplicate-key warning', async () => {
+    const warn = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const checksRead = { kind: 'permission' as const, name: 'checks', label: 'Checks', access: 'read' as const, tier: 'required' as const, reason: 'Read reason.', current: null };
+    const checksWrite = { kind: 'permission' as const, name: 'checks', label: 'Checks', access: 'write' as const, tier: 'required' as const, reason: 'Write reason.', current: null };
+    await show({
+      state: 'connected', slug: 'overdeck-octo', canConnect: false,
+      check: { ...COMPLETE, missing: [checksRead, checksWrite] },
+    });
+    const missing = within(screen.getByTestId('github-app-missing'));
+    expect(missing.getByText(new RegExp(checksRead.reason))).toBeInTheDocument();
+    expect(missing.getByText(new RegExp(checksWrite.reason))).toBeInTheDocument();
+    for (const call of warn.mock.calls) expect(String(call[0])).not.toMatch(/same key/);
+    warn.mockRestore();
   });
 });
 
