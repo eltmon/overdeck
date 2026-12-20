@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6906",
   "created": "2026-12-20T03:26:58.323Z",
-  "updated": "2026-12-20T03:43:13.176Z",
+  "updated": "2026-12-20T03:43:19.690Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,6 +48,11 @@
     "runner-clean-output.ac2": {
       "status": "completed",
       "doneAt": "2026-12-20T03:43:13.175Z"
+    },
+    "launch-one-line": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6906",
+      "claimedAt": "2026-12-20T03:43:19.690Z"
     }
   }
 }
