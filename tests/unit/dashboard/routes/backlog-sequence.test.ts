@@ -86,24 +86,28 @@ function node(issue: string, rank: number): Record<string, unknown> {
   };
 }
 
-function writeSequence(root: string, issues: string[]): void {
+function writeSequenceDoc(root: string, doc: Record<string, unknown>): void {
   const dir = join(root, '.pan', 'backlog');
   mkdirSync(dir, { recursive: true });
-  const doc = {
-    version: 1,
-    project: 'test',
-    generatedAt: '2026-09-20T00:00:00Z',
-    model: 'test',
-    pass: 'creation',
-    openCount: issues.length,
-    nodes: issues.map((issue, i) => node(issue, i + 1)),
-    edges: [],
-  };
   writeFileSync(
     join(dir, 'sequence.md'),
     `# Backlog sequence\n\n<!-- machine-readable; do not hand-edit below this line -->\n\n\`\`\`json\n${JSON.stringify(doc, null, 2)}\n\`\`\`\n`,
     'utf8',
   );
+}
+
+function writeSequence(root: string, issues: string[], extra?: { edges?: unknown[]; zones?: unknown[] }): void {
+  writeSequenceDoc(root, {
+    version: 2,
+    project: 'test',
+    generatedAt: '2026-09-20T00:00:00Z',
+    model: 'test',
+    pass: 'creation',
+    openCount: issues.length,
+    zones: extra?.zones ?? [],
+    nodes: issues.map((issue, i) => ({ ...node(issue, i + 1), zones: [] })),
+    edges: extra?.edges ?? [],
+  });
 }
 
 async function requestSequence(path = '/api/backlog/sequence', init?: RequestInit): Promise<{ status: number; body: { nodes: Array<Record<string, unknown>>; autoPickupBacklog?: unknown } }> {
@@ -223,6 +227,55 @@ describe('GET /api/backlog/sequence', () => {
     const forecast = await requestSequence('/api/backlog/forecast');
     expect(forecast.status).toBeGreaterThanOrEqual(400);
     expect(JSON.stringify(forecast.body)).toContain('parse error');
+  });
+
+  it('returns each edge with source, confidence and dismissed (sequence-route-payload.ac1)', async () => {
+    writeSequence(projectRoot, ['PAN-1', 'PAN-2'], {
+      edges: [
+        { from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'operator', confidence: 1, dismissed: true },
+        { from: 'PAN-2', to: 'PAN-1', type: 'unblocks', source: 'ai-inferred', confidence: 0.8 },
+      ],
+    });
+
+    const { status, body } = await requestSequence();
+    expect(status).toBe(200);
+    const edges = (body as unknown as { edges: Array<Record<string, unknown>> }).edges;
+    expect(edges).toContainEqual({ from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'operator', confidence: 1, dismissed: true });
+    expect(edges).toContainEqual({ from: 'PAN-2', to: 'PAN-1', type: 'unblocks', source: 'ai-inferred', confidence: 0.8 });
+  });
+
+  it('returns the zone catalog and each node\'s stored zones (sequence-route-payload.ac2)', async () => {
+    writeSequence(projectRoot, ['PAN-1'], {
+      zones: [{ id: 'dashboard-server', title: 'Dashboard server', paths: ['src/dashboard/server/**'], source: 'operator' }],
+    });
+    // Overwrite with a node that carries a stored zone entry (writeSequence always emits zones: []).
+    writeSequenceDoc(projectRoot, {
+      version: 2,
+      project: 'test',
+      generatedAt: '2026-09-20T00:00:00Z',
+      model: 'test',
+      pass: 'creation',
+      openCount: 1,
+      zones: [{ id: 'dashboard-server', title: 'Dashboard server', paths: ['src/dashboard/server/**'], source: 'operator' }],
+      nodes: [{ ...node('PAN-1', 1), zones: [{ zone: 'dashboard-server', source: 'operator', confidence: 1 }] }],
+      edges: [],
+    });
+
+    const { status, body } = await requestSequence();
+    expect(status).toBe(200);
+    const typedBody = body as unknown as { zones: unknown[]; nodes: Array<Record<string, unknown>> };
+    expect(typedBody.zones).toEqual([{ id: 'dashboard-server', title: 'Dashboard server', paths: ['src/dashboard/server/**'], source: 'operator' }]);
+    const pan1 = typedBody.nodes.find((n) => n['issueId'] === 'PAN-1');
+    expect(pan1?.['zones']).toEqual([{ zone: 'dashboard-server', source: 'operator', confidence: 1 }]);
+  });
+
+  it('returns nodes, edges and zones as empty arrays when sequence.md is absent (sequence-route-payload.ac3)', async () => {
+    const { status, body } = await requestSequence();
+    expect(status).toBe(200);
+    const typedBody = body as unknown as { nodes: unknown[]; edges: unknown[]; zones: unknown[] };
+    expect(typedBody.nodes).toEqual([]);
+    expect(typedBody.edges).toEqual([]);
+    expect(typedBody.zones).toEqual([]);
   });
 
   it('still refuses a gate change when sequence.md is missing (PAN-6440)', async () => {

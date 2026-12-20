@@ -8,7 +8,7 @@ import { httpHandler } from './http-handler.js';
 import { jsonResponse } from '../http-helpers.js';
 import { rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 import { parseSequenceMd, writeSequenceMd } from '../../../lib/backlog/sequence-io.js';
-import type { SequenceDoc, SequenceNode } from '../../../lib/backlog/types.js';
+import type { SequenceDoc, SequenceEdge, SequenceNode, SequenceZone } from '../../../lib/backlog/types.js';
 import {
   applyIssueVetoedLabel, removeIssueVetoedLabel,
   applyIssueReadyLabel, removeIssueReadyLabel,
@@ -89,19 +89,24 @@ async function readSequenceForEdit(seqPath: string): Promise<SequenceDoc> {
 
 /**
  * The ranked backlog. `issue` is spelled `issueId` here because that is what the
- * route's callers and the editor drawer read.
+ * route's callers and the editor drawer read. PAN-6394 FR-5: edges carry every
+ * stored field (source, confidence, dismissed) and the zone catalog comes along
+ * at the top level; node.dependsOn stays, now the parser-derived value (D-6).
+ * None of this copies or mutates `read.doc` itself — fresh objects only.
  */
 async function readBacklogSequence(projectRoot: string): Promise<{
   nodes: Array<SequenceNode & { issueId: string }>;
-  edges: Array<{ from: string; to: string; type: string }>;
+  edges: SequenceEdge[];
+  zones: SequenceZone[];
 }> {
   const read = await readSequenceCached(sequencePath(projectRoot));
-  if (read.kind !== 'ok') return { nodes: [], edges: [] };
+  if (read.kind !== 'ok') return { nodes: [], edges: [], zones: [] };
   return {
     nodes: [...read.doc.nodes]
       .sort((a, b) => a.rank - b.rank)
       .map((node) => ({ ...node, issueId: node.issue })),
-    edges: read.doc.edges.map((e) => ({ from: e.from, to: e.to, type: e.type })),
+    edges: read.doc.edges,
+    zones: read.doc.zones,
   };
 }
 
@@ -118,10 +123,10 @@ const getBacklogSequenceRoute = HttpRouter.add(
         // PAN-3917: sequence.md IS the sequence. The SQLite mirror it used to
         // be read through is gone, so an unparseable or absent file means an
         // empty sequence — never a stale cached ranking.
-        const { nodes: cachedNodes, edges } = await readBacklogSequence(projectRoot);
+        const { nodes: cachedNodes, edges, zones } = await readBacklogSequence(projectRoot);
 
         if (cachedNodes.length === 0) {
-          return jsonResponse({ nodes: [], edges: [], autoPickupBacklog: isFlywheelAutoPickupBacklog() });
+          return jsonResponse({ nodes: [], edges: [], zones: [], autoPickupBacklog: isFlywheelAutoPickupBacklog() });
         }
 
         // Enrich cached rows with live per-issue status (not stored in the cache).
@@ -171,6 +176,7 @@ const getBacklogSequenceRoute = HttpRouter.add(
             score: r.score,
             condition: r.condition,
             dependsOn: r.dependsOn,
+            zones: r.zones,
             isEpic: (r as { isEpic?: boolean }).isEpic ?? false,
             why: r.why,
             gate: r.gate,
@@ -183,7 +189,7 @@ const getBacklogSequenceRoute = HttpRouter.add(
           };
         });
 
-        return jsonResponse({ nodes, edges, autoPickupBacklog: isFlywheelAutoPickupBacklog() });
+        return jsonResponse({ nodes, edges, zones, autoPickupBacklog: isFlywheelAutoPickupBacklog() });
       },
       catch: (err) => new Error(String(err)),
     });
