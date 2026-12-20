@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6891",
   "created": "2026-12-20T02:07:32.429Z",
-  "updated": "2026-12-20T02:15:01.934Z",
+  "updated": "2026-12-20T02:15:03.282Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -84,6 +84,11 @@
     "refusal-text.ac2": {
       "status": "completed",
       "doneAt": "2026-12-20T02:15:01.933Z"
+    },
+    "announce-update": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6891",
+      "claimedAt": "2026-12-20T02:15:03.281Z"
     }
   }
 }
