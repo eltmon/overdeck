@@ -13,7 +13,7 @@ Overdeck integrates with popular issue tracking systems to provide unified proje
 | **Linear** | `LINEAR_API_KEY` in `.overdeck.env` |
 | **GitLab** | GitLab issue tracking is not supported yet. GitLab works as a code host: set `gitlab_repo` and sign in with `glab auth login` (or `GITLAB_TOKEN`). |
 | **Rally** | `RALLY_API_KEY` in `.overdeck.env` |
-| **Jira** (Cloud and Data Center) | `JIRA_API_TOKEN`, `JIRA_EMAIL`, `JIRA_BASE_URL` in `.overdeck.env`, or Settings → Tracker Keys |
+| **Jira** (Cloud and Data Center) | **Connect Jira** in Settings → Tracker Keys when it is offered (Cloud), or `JIRA_API_TOKEN`, `JIRA_EMAIL`, `JIRA_BASE_URL` in `.overdeck.env` or Settings → Tracker Keys |
 
 All trackers are equal: configure whichever your projects use. The dashboard shows issues from all configured trackers on one **Board**.
 
@@ -473,6 +473,33 @@ Jira Cloud and Jira Data Center are supported. A project selects Jira with `trac
 
 ### Setup (Jira Cloud)
 
+Open **Settings → Tracker Keys**. When it shows **Connect Jira**, sign in with your Atlassian account. When it does not, overdeck.ai does not offer the sign-in yet, or this machine is signed out of overdeck.ai; use an API token.
+
+#### Connect Jira
+
+1. Sign in to overdeck.ai on this machine. A free account is enough; Settings offers **Sign in** when it is needed.
+2. Select **Connect Jira** in **Settings → Tracker Keys**. Choose your Jira site and approve access in Atlassian. Approve only a sign-in that you started yourself.
+3. Come back to Settings. The site shows **Connected** and the name you signed in with. If nothing changes, select **Check connection**.
+4. Run `pan doctor` to check the connection.
+
+Every project on that site then uses the sign-in, and Overdeck reads and changes issues as you. Overdeck can do only what your Jira account can do; it asks for no admin access. If your organization blocks apps, an Atlassian administrator must approve Overdeck first.
+
+- **More than one site.** Select **Connect another site** and approve the next site. Each site has its own sign-in. Set `jira.site` on each project; a project that names no site, with no `JIRA_BASE_URL`, uses the first site you connected.
+- **From an API token.** Connecting a site that uses your API token asks before it switches, and leaves the token saved. Sites you do not connect keep the token.
+- **Other machines.** Each machine needs its own sign-in.
+- **Commands.** `pan` commands reach a connected site through this machine's dashboard, so it must be running (`pan up`) and signed in to overdeck.ai. A sandboxed agent cannot read Jira this way; use the dashboard, or let `pan done` write the result.
+
+Overdeck renews the sign-in while you use it. Atlassian ends one that is unused for 90 days.
+
+| To do this | Do this |
+| --- | --- |
+| Fix a site that shows **Needs reconnect** | Select **Reconnect** and approve again. |
+| Stop using a site | Select **Disconnect**. Overdeck deletes its copy of the sign-in, and the site stays off until you reconnect it. It never goes back to an old token by itself. |
+| Go back to an API token | On a disconnected or failed site, select **Use an API token instead**. |
+| Withdraw the approval at Atlassian too | Remove Overdeck under **Connected apps** in your Atlassian account. This can end Overdeck's sign-ins on your other machines. |
+
+#### API token
+
 1. Create an API token at [id.atlassian.com/manage-profile/security/api-tokens](https://id.atlassian.com/manage-profile/security/api-tokens).
 2. Add the token, the email of the account that owns it, and your site to `~/.overdeck.env`:
    ```bash
@@ -480,10 +507,10 @@ Jira Cloud and Jira Data Center are supported. A project selects Jira with `trac
    JIRA_EMAIL=you@acme.com
    JIRA_BASE_URL=https://acme.atlassian.net
    ```
-   Or fill the three Jira rows under **Settings → Tracker Keys**. Settings values win over the environment.
+   Or fill the three Jira rows under **Settings → Tracker Keys**. When **Connect Jira** is offered, they are under **Data Center token or existing Cloud token**. Settings values win over the environment.
 3. Run `pan doctor` to check the credentials.
 
-Jira Cloud uses REST API v3 and HTTP Basic authentication with `email:token`.
+Atlassian expires an API token within a year. With a token, Jira Cloud uses REST API v3 and HTTP Basic authentication with `email:token`.
 
 ### Setup (Jira Data Center)
 
@@ -622,7 +649,8 @@ An event Overdeck cannot prove does nothing and writes nothing to Jira: a missin
 
 #### Limitations
 
-- One Jira credential serves every Jira site Overdeck uses.
+- One API token serves every Jira site that is not connected with **Connect Jira**. A connected site uses its own sign-in.
+- If you change the Jira account of a site, Overdeck posts a new status comment on a running issue, because it cannot edit the one the old account wrote. Who may start work does not change.
 - Only project keys made of letters work.
 - Comments, plan titles and questions are visible to everyone who can see the issue. Do not use this on service desk projects.
 - Overdeck often writes with your own Jira account. Anything that comments with Overdeck's Jira account counts as that account, an agent with Jira tools included, and can answer the agent's own question. Use a separate Jira account for Overdeck and leave it off `--allow` when that matters; `pan triggers add` warns when the token's owner is allowed.
@@ -643,7 +671,7 @@ An event Overdeck cannot prove does nothing and writes nothing to Jira: a missin
 
 - Jira issues are polled every 120 seconds, on the same cadence as Rally. Delegation from Jira uses automation rules that call a [Jira trigger](#delegate-work-from-jira-with-status-and-comment-replies); Overdeck does not subscribe to Jira webhooks.
 - Jira Service Management, sprints and boards are not supported.
-- Authentication is an API token (Cloud) or a personal access token (Data Center); OAuth is not supported.
+- Cloud uses **Connect Jira** or an API token; Data Center uses a personal access token. A Jira Cloud custom domain cannot be matched to a sign-in, so use its `atlassian.net` address or keep the token.
 - Project keys must be 1 to 10 letters; keys with digits or underscores (`AB2`, `MY_PROJ`) are not supported.
 - Shadow mode does not apply to Jira.
 - The automatic closed-issue workspace cleanup does not read Jira; Jira workspaces are cleaned up by close-out.
@@ -651,7 +679,10 @@ An event Overdeck cannot prove does nothing and writes nothing to Jira: a missin
 ### Troubleshooting
 
 - `pan doctor` shows one `Jira (<site>)` row per site. `Authenticated as <name>` means the credentials work.
-- HTTP 401 or 403 means Jira rejected the credentials. On Cloud, check that `JIRA_EMAIL` is the account that owns the token.
+- With an API token, HTTP 401 or 403 means Jira rejected the credentials. On Cloud, check that `JIRA_EMAIL` is the account that owns the token.
+- On a connected site, **The Jira sign-in no longer works** means you must reconnect it, and **no permission** means your Jira account cannot see that site or project. Reconnecting does not fix a missing permission.
+- The banner at the top of the dashboard names each Jira site that does not work and what it needs.
+- "Its outcome is unknown" after a comment or a change means the connection broke while Jira was answering. Overdeck does not send it again; check the issue in Jira first.
 - HTTP 429 (rate limited) is retried after the `Retry-After` delay, up to three times.
 - Search the dashboard log for `[jira]` (lifecycle writes) and `[jira-poll]` (polling) lines.
 
