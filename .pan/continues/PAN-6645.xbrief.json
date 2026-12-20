@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-6645",
   "created": "2026-12-20T00:51:25.758Z",
-  "updated": "2026-12-20T01:12:18.303Z",
+  "updated": "2026-12-20T01:32:20.677Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-sonnet-5",
+      "timestamp": "2026-12-20T01:32:20.677Z"
+    }
+  ],
   "items": {
     "idempotent-dispose": {
       "status": "completed",
@@ -91,5 +97,6 @@
       "status": "completed",
       "doneAt": "2026-12-20T01:12:18.302Z"
     }
-  }
+  },
+  "agentModel": "claude-sonnet-5"
 }
