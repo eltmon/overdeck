@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6908",
   "created": "2026-12-20T03:47:44.945Z",
-  "updated": "2026-12-20T04:01:32.370Z",
+  "updated": "2026-12-20T04:03:22.500Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -118,9 +118,10 @@
       "doneAt": "2026-12-20T04:00:19.894Z"
     },
     "facts-cache-queue": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6908",
-      "claimedAt": "2026-12-20T04:00:21.452Z"
+      "claimedAt": "2026-12-20T04:00:21.452Z",
+      "doneAt": "2026-12-20T04:03:22.499Z"
     },
     "sweep-skips-open-mr.ac1": {
       "status": "completed",
@@ -133,6 +134,26 @@
     "sweep-skips-open-mr.ac3": {
       "status": "completed",
       "doneAt": "2026-12-20T04:01:32.370Z"
+    },
+    "facts-cache-queue.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:03:22.499Z"
+    },
+    "facts-cache-queue.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:03:22.499Z"
+    },
+    "facts-cache-queue.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:03:22.499Z"
+    },
+    "facts-cache-queue.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:03:22.499Z"
+    },
+    "facts-cache-queue.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:03:22.499Z"
     }
   }
 }
