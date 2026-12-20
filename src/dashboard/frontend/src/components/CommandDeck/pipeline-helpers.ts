@@ -4,7 +4,7 @@ import { PHASE_BY_DERIVED_STATE, type PipelineIssuePhase } from '../../lib/pipel
 import { compactModelName } from '../../lib/model-names';
 import type { ProjectFeature } from './ProjectTree/ProjectNode';
 
-export type PipelineBucketPhase = PipelineIssuePhase | 'needs-you' | 'stalled';
+export type PipelineBucketPhase = PipelineIssuePhase | 'needs-you' | 'stalled' | 'parent';
 
 export interface BucketedFeature {
   feature: ProjectFeature;
@@ -13,8 +13,8 @@ export interface BucketedFeature {
   phase: PipelineBucketPhase;
 }
 
-/** PAN-5294 G-D5 — the four Home pipeline lanes, in render order. */
-export type PipelineLaneKey = 'building' | 'review' | 'ready' | 'stalled';
+/** PAN-5294 G-D5 — the Home pipeline lanes, in render order. */
+export type PipelineLaneKey = 'building' | 'review' | 'ready' | 'stalled' | 'parents';
 
 export interface PipelineGroup {
   key: PipelineLaneKey;
@@ -234,6 +234,12 @@ export function sublineFor(entry: BucketedFeature): string {
     ? `${feature.completedCount ?? 0} of ${feature.childCount} tasks done`
     : null;
 
+  if (phase === 'parent' && !derived?.attention) {
+    if (isParentReadyToClose(feature)) return 'all child tickets are closed — ready to close';
+    const parent = parentProgress(feature);
+    return parent ? `parent ticket · ${parent}` : 'parent ticket — its child tickets carry the work';
+  }
+
   if (isNeedsYouFeature(feature, derived)) {
     if (derived?.attention === 'pr-outside-pipeline') return `review never started — ${derived.prOutsidePipeline?.fix ?? 'run pan review request'}`;
     if (derived?.attention === 'work-not-started') {
@@ -279,6 +285,19 @@ export function sessionRoleLabel(type: SessionNode['type']): string {
   if (type === 'test') return 'test agent';
   if (type === 'planning') return 'planner';
   return type;
+}
+
+/** Models the server writes when it knows none (session-tree-specialists.ts, projects.ts). */
+const PLACEHOLDER_MODELS: ReadonlySet<string> = new Set(['', 'unknown', 'specialist']);
+
+function isLivePresence(presence: SessionNode['presence']): boolean {
+  return presence === 'active' || presence === 'idle';
+}
+
+/** PAN-6922: an agent ran or runs this session; the verification row, legacy row and ended placeholder rows are synthetic. */
+function isAgentSession(session: SessionNode): boolean {
+  if (session.type === 'lint' || session.type === 'legacy') return false;
+  return !PLACEHOLDER_MODELS.has(session.model) || isLivePresence(session.presence);
 }
 
 interface ModelCount {
@@ -342,7 +361,22 @@ const LANE_TITLES: Record<PipelineLaneKey, string> = {
   review: 'In review',
   ready: 'Ready to merge',
   stalled: 'Stalled',
+  parents: 'Parent tickets',
 };
+
+/** Pane states that mean the harness is alive (PAN-5013), plus the older agent words. */
+const LIVE_AGENT_STATUSES = new Set([...ACTIVE_AGENT_STATUSES, 'working', 'blocked', 'idle', 'done', 'unknown']);
+
+function hasLiveAgent(feature: ProjectFeature): boolean {
+  return LIVE_AGENT_STATUSES.has(feature.agentStatus ?? '')
+    || feature.resourceDetails?.remoteAgent != null
+    || (feature.sessions ?? []).some(session => isAgentSession(session) && isLivePresence(session.presence));
+}
+
+/** PAN-6922: an epic with no live agent of its own. Its children carry the work, so it is never building or stalled. */
+function isQuietParent(feature: ProjectFeature): boolean {
+  return feature.epic !== undefined && !hasLiveAgent(feature);
+}
 
 /**
  * PAN-5294 G-D5 — the lane an entry belongs to, or null when Home does not
@@ -350,32 +384,37 @@ const LANE_TITLES: Record<PipelineLaneKey, string> = {
  * a stalled entry appears in no other lane.
  */
 export function homeLaneFor(entry: BucketedFeature): PipelineLaneKey | null {
-  if (entry.phase === 'stalled' || isStalledFeature(entry.feature)) return 'stalled';
+  if (entry.phase === 'parent') return 'parents';
+  const stalled = entry.phase === 'stalled' || isStalledFeature(entry.feature);
+  const parent = isQuietParent(entry.feature);
+  if (stalled && !parent) return 'stalled';
   if (entry.derived?.state === 'ready') return 'ready';
-  if (entry.phase === 'plan' || entry.phase === 'work') return 'building';
+  if (entry.phase === 'plan' || entry.phase === 'work') return parent ? 'parents' : 'building';
   if (entry.phase === 'review') return 'review';
-  return null;
+  return parent && stalled && entry.phase !== 'ship' ? 'parents' : null;
 }
 
 /**
  * PAN-5294 G-D5 — Building, In review and Ready to merge always render (even
- * at 0); Stalled renders only when it has entries and comes last.
+ * at 0); Stalled and Parent tickets render only when they have entries, in
+ * that order, last.
  */
 export function groupPipelineEntries(entries: readonly BucketedFeature[]): PipelineGroup[] {
-  const byLane: Record<PipelineLaneKey, BucketedFeature[]> = { building: [], review: [], ready: [], stalled: [] };
+  const byLane: Record<PipelineLaneKey, BucketedFeature[]> = { building: [], review: [], ready: [], stalled: [], parents: [] };
   for (const entry of entries) {
     const lane = homeLaneFor(entry);
     if (!lane) continue;
-    byLane[lane].push(lane === 'stalled' ? { ...entry, phase: 'stalled' } : entry);
+    byLane[lane].push(lane === 'stalled' || lane === 'parents' ? { ...entry, phase: lane === 'stalled' ? 'stalled' : 'parent' } : entry);
   }
 
   const order: PipelineLaneKey[] = ['building', 'review', 'ready'];
   if (byLane.stalled.length > 0) order.push('stalled');
+  if (byLane.parents.length > 0) order.push('parents');
   return order.map(key => ({ key, title: LANE_TITLES[key], entries: sortByLastActivity(byLane[key]) }));
 }
 
 export interface HomeStageTag {
-  key: 'needs-you' | 'blocked' | 'stalled' | 'planning' | 'building' | 'changes-requested' | 'in-review' | 'ready' | 'queued';
+  key: 'needs-you' | 'blocked' | 'stalled' | 'planning' | 'building' | 'changes-requested' | 'in-review' | 'ready' | 'ready-to-close' | 'parent' | 'queued';
   label: string;
   /** Badge formula classes: one colored signal per row (style guide). */
   className: string;
@@ -383,6 +422,17 @@ export interface HomeStageTag {
 
 const MUTED_TAG = 'badge-bg-muted badge-border-muted text-muted-foreground';
 const LIVE_TAG = 'badge-bg-state-live badge-border-state-live text-state-live';
+
+/** PAN-6922: the who-cell/subline/tag words for a quiet parent, or null when no children are known. */
+function parentProgress(feature: ProjectFeature): string | null {
+  const epic = feature.epic;
+  return epic && epic.childTotal > 0 ? `${epic.childDone} of ${epic.childTotal} done` : null;
+}
+
+function isParentReadyToClose(feature: ProjectFeature): boolean {
+  const epic = feature.epic;
+  return epic !== undefined && epic.childTotal > 0 && epic.childDone >= epic.childTotal;
+}
 
 /**
  * PAN-5294 G-D6 — the Home row tag. `needsYou` comes from the same
@@ -398,6 +448,11 @@ export function homeStageTag(entry: BucketedFeature, needsYou: boolean): HomeSta
   }
   const lane = homeLaneFor(entry);
   if (lane === 'stalled') return { key: 'stalled', label: 'stalled', className: MUTED_TAG };
+  if (lane === 'parents') {
+    return isParentReadyToClose(feature)
+      ? { key: 'ready-to-close', label: 'ready to close', className: 'badge-bg-state-done badge-border-state-done text-state-done' }
+      : { key: 'parent', label: 'parent ticket', className: MUTED_TAG };
+  }
   if (lane === 'ready') {
     return { key: 'ready', label: 'ready', className: 'badge-bg-state-done badge-border-state-done text-state-done' };
   }
@@ -424,11 +479,12 @@ export function homeWhoFor(entry: BucketedFeature): string {
     const word = CHECKS_WORD[derived.pr.checks ?? ''];
     return word ? `PR #${derived.pr.number} · checks ${word}` : `PR #${derived.pr.number}`;
   }
+  if (lane === 'parents') return parentProgress(feature) ?? 'no agent';
 
-  const sessions = feature.sessions ?? [];
-  if (sessions.length === 0) return 'no agent';
+  const sessions = (feature.sessions ?? []).filter(isAgentSession);
   const session = sessions.find(s => s.presence === 'active') ?? sessions[0];
-  const model = compactModelName(session.model);
+  if (!session) return 'no agent';
+  const model = PLACEHOLDER_MODELS.has(session.model) ? sessionRoleLabel(session.type) : compactModelName(session.model);
   const totals = feature.taskTotals;
   if (totals && totals.total > 0) return `${model} · ${totals.closed} of ${totals.total} items`;
   if (feature.childCount && feature.childCount > 0) {

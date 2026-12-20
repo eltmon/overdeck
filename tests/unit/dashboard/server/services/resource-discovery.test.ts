@@ -1113,3 +1113,58 @@ describe('resource-discovery workspaces resolver (PAN-1990)', () => {
     expect(discovered[0]?.resourceSources).toContain('workspace');
   });
 });
+
+describe('resource-discovery epic progress (PAN-6922)', () => {
+  const project = {
+    name: 'overdeck',
+    path: '/tmp/overdeck',
+    issue_prefix: 'PAN',
+    github_repo: 'eltmon/overdeck',
+  };
+
+  it('epic-progress-wire.ac1: sends childTotal/childDone for an epic, preserved through sanitize', async () => {
+    mocks.issueService.getIssues.mockReturnValue([
+      { identifier: 'PAN-1', title: 'Parent ticket', state: 'open', source: 'github', completedAt: null, labels: ['epic'], description: '- #2 closed child\n- #3 open child' },
+      { identifier: 'PAN-3', title: 'Open child', state: 'open', source: 'github', completedAt: null },
+    ]);
+    mocks.getPipelineMembershipForProjects.mockResolvedValue([membership('PAN-1'), membership('PAN-3')]);
+
+    await refreshResourceAllocatedProjects([project]);
+    const [issue] = await getCachedResourceAllocatedIssues();
+
+    expect(issue).toMatchObject({ issueId: 'PAN-1', epic: { childTotal: 2, childDone: 1 } });
+    const [sanitized] = sanitizeResourceAllocatedIssues([issue!]);
+    expect(sanitized.epic).toEqual({ childTotal: 2, childDone: 1 });
+  });
+
+  it('epic-progress-wire.ac2: counts a backlog child as open even though the default list drops it', async () => {
+    const unfiltered = [
+      { identifier: 'PAN-10', title: 'Parent ticket', state: 'open', source: 'github', completedAt: null, labels: ['epic'], description: '- #11 backlog child' },
+      { identifier: 'PAN-11', title: 'Backlog child', state: 'backlog', source: 'github', completedAt: null },
+    ];
+    mocks.issueService.getIssues.mockImplementation((options?: { cycle?: string; includeCompleted?: boolean }) =>
+      options?.cycle === 'all' && options.includeCompleted
+        ? unfiltered
+        // The default poller call drops backlog rows: PAN-11 is absent here.
+        : unfiltered.filter((row) => row.identifier !== 'PAN-11'));
+    mocks.getPipelineMembershipForProjects.mockResolvedValue([membership('PAN-10')]);
+
+    await refreshResourceAllocatedProjects([project]);
+    const [issue] = await getCachedResourceAllocatedIssues();
+
+    expect(issue?.epic).toEqual({ childTotal: 1, childDone: 0 });
+  });
+
+  it('epic-progress-wire.ac3: a row without the epic label has epic undefined', async () => {
+    mocks.issueService.getIssues.mockReturnValue([
+      { identifier: 'PAN-20', title: 'Not an epic', state: 'open', source: 'github', completedAt: null, labels: ['bug'] },
+    ]);
+    mocks.getPipelineMembershipForProjects.mockResolvedValue([membership('PAN-20')]);
+
+    await refreshResourceAllocatedProjects([project]);
+    const [issue] = await getCachedResourceAllocatedIssues();
+
+    expect(issue).toMatchObject({ issueId: 'PAN-20' });
+    expect(issue?.epic).toBeUndefined();
+  });
+});

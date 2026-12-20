@@ -4,6 +4,7 @@ import type { DerivedIssueState } from '../../../types';
 import {
   formatAge,
   groupPipelineEntries,
+  homeLaneFor,
   homeStageTag,
   homeWhoFor,
   isNeedsYouFeature,
@@ -419,7 +420,146 @@ describe('groupPipelineEntries Home lanes (PAN-5294)', () => {
   });
 });
 
+describe('parent tickets lane (PAN-6922 WI-4)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-07-13T00:00:00Z'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const STALE = '2026-05-13T00:00:00Z';
+
+  it('parent-lane.ac1: a quiet epic with an artifact signal lands only in Parent tickets, with or without an ended lint session', () => {
+    const noSessions = {
+      feature: makeFeature({
+        epic: { childTotal: 3, childDone: 1 },
+        resourceDetails: { ...makeFeature().resourceDetails!, branchAheadOfMain: true },
+      }),
+      derived: undefined,
+      phase: 'work' as const,
+    };
+    const withEndedLint = {
+      feature: makeFeature({
+        epic: { childTotal: 3, childDone: 1 },
+        resourceDetails: { ...makeFeature().resourceDetails!, branchAheadOfMain: true },
+        sessions: [{ type: 'lint', presence: 'ended', model: 'quality-gates', startedAt: STALE, endedAt: '2026-07-12T00:00:00Z' } as any],
+      }),
+      derived: undefined,
+      phase: 'work' as const,
+    };
+
+    for (const entry of [noSessions, withEndedLint]) {
+      const groups = groupPipelineEntries([entry]);
+      expect(groups.map(g => g.key)).toEqual(['building', 'review', 'ready', 'parents']);
+      expect(groups.find(g => g.key === 'parents')?.title).toBe('Parent tickets');
+      expect(groups.find(g => g.key === 'parents')?.entries).toHaveLength(1);
+      expect(groups.find(g => g.key === 'building')?.entries).toHaveLength(0);
+    }
+  });
+
+  it('parent-lane.ac2: an epic with a live agent of its own (active work, active planning, or idle work) stays in Building, never Parent tickets', () => {
+    const activeWork = makeFeature({
+      epic: { childTotal: 2, childDone: 0 },
+      sessions: [{ type: 'work', presence: 'active', model: 'claude-sonnet-5', startedAt: '2026-07-12T00:00:00Z' } as any],
+    });
+    const activePlanning = makeFeature({
+      epic: { childTotal: 2, childDone: 0 },
+      sessions: [{ type: 'planning', presence: 'active', model: 'claude-sonnet-5', startedAt: '2026-07-12T00:00:00Z' } as any],
+    });
+    const idleWork = makeFeature({
+      epic: { childTotal: 2, childDone: 0 },
+      sessions: [{ type: 'work', presence: 'idle', model: 'claude-sonnet-5', startedAt: '2026-07-12T00:00:00Z' } as any],
+    });
+
+    for (const feature of [activeWork, activePlanning, idleWork]) {
+      const groups = groupPipelineEntries([{ feature, derived: undefined, phase: 'work' as const }]);
+      expect(groups.map(g => g.key)).toEqual(['building', 'review', 'ready']);
+      expect(groups.find(g => g.key === 'building')?.entries).toHaveLength(1);
+    }
+  });
+
+  it('parent-lane.ac3: a quiet epic with an open pull request keeps the In review or Ready to merge lane', () => {
+    const quietEpic = makeFeature({ epic: { childTotal: 3, childDone: 1 } });
+
+    expect(homeLaneFor({ feature: quietEpic, derived: derivedState('in-review'), phase: 'review' })).toBe('review');
+    expect(homeLaneFor({ feature: quietEpic, derived: derivedState('ready'), phase: 'ship' })).toBe('ready');
+  });
+
+  it('parent-lane.ac4: the same stale feature without the epic field still lands in Stalled', () => {
+    const feature = makeFeature({
+      resourceDetails: { ...makeFeature().resourceDetails!, branchAheadOfMain: true },
+    });
+    const groups = groupPipelineEntries([{ feature, derived: undefined, phase: 'work' as const }]);
+
+    expect(groups.map(g => g.key)).toEqual(['building', 'review', 'ready', 'stalled']);
+    expect(groups.find(g => g.key === 'stalled')?.entries).toHaveLength(1);
+  });
+
+  it('parent-lane.ac5: the lane keys are exactly building, review, ready, stalled, parents with one of each, else only the three main lanes', () => {
+    const stalledFeature = makeFeature({
+      issueId: 'PAN-20',
+      resourceDetails: { ...makeFeature().resourceDetails!, branchAheadOfMain: true },
+    });
+    const quietEpicFeature = makeFeature({
+      issueId: 'PAN-21',
+      epic: { childTotal: 3, childDone: 1 },
+      resourceDetails: { ...makeFeature().resourceDetails!, branchAheadOfMain: true },
+    });
+    const withBoth = groupPipelineEntries([
+      { feature: stalledFeature, derived: undefined, phase: 'work' as const },
+      { feature: quietEpicFeature, derived: undefined, phase: 'work' as const },
+    ]);
+    expect(withBoth.map(g => g.key)).toEqual(['building', 'review', 'ready', 'stalled', 'parents']);
+
+    const withNeither = groupPipelineEntries([
+      { feature: makeFeature({ issueId: 'PAN-22' }), derived: undefined, phase: 'work' as const },
+    ]);
+    expect(withNeither.map(g => g.key)).toEqual(['building', 'review', 'ready']);
+  });
+});
+
 type BucketPhase = 'plan' | 'work' | 'review' | 'todo' | 'ship' | 'ready';
+
+describe('parent ticket row words (PAN-6922 WI-5)', () => {
+  it('parent-row-words.ac1: a fully closed quiet epic shows ready to close and N of N done', () => {
+    const entry = { feature: makeFeature({ epic: { childTotal: 27, childDone: 27 } }), derived: undefined, phase: 'parent' as const };
+    expect(homeStageTag(entry, false)).toMatchObject({ key: 'ready-to-close', label: 'ready to close' });
+    expect(homeWhoFor(entry)).toBe('27 of 27 done');
+  });
+
+  it('parent-row-words.ac2: a partially closed quiet epic shows parent ticket and N of M done; unknown children show no agent', () => {
+    const partial = { feature: makeFeature({ epic: { childTotal: 22, childDone: 21 } }), derived: undefined, phase: 'parent' as const };
+    expect(homeStageTag(partial, false)).toMatchObject({ key: 'parent', label: 'parent ticket' });
+    expect(homeWhoFor(partial)).toBe('21 of 22 done');
+
+    const unknown = { feature: makeFeature({ epic: { childTotal: 0, childDone: 0 } }), derived: undefined, phase: 'parent' as const };
+    expect(homeStageTag(unknown, false)).toMatchObject({ key: 'parent', label: 'parent ticket' });
+    expect(homeWhoFor(unknown)).toBe('no agent');
+  });
+
+  it('parent-row-words.ac3: needsYou true still wins the tag for a parent row', () => {
+    const entry = { feature: makeFeature({ epic: { childTotal: 2, childDone: 1 } }), derived: undefined, phase: 'parent' as const };
+    expect(homeStageTag(entry, true)).toMatchObject({ key: 'needs-you', label: 'needs you' });
+  });
+
+  it('parent-row-words.ac4: parent-ticket text wins over stale plan-approval residue', () => {
+    const entry = {
+      feature: makeFeature({
+        epic: { childTotal: 3, childDone: 1 },
+        hasPrd: true,
+        hasState: false,
+        pipelineBucket: 'planned_backlog',
+      }),
+      derived: undefined,
+      phase: 'parent' as const,
+    };
+    expect(sublineFor(entry)).toBe('parent ticket · 1 of 3 done');
+    expect(sublineFor(entry)).not.toBe('plan approval pending');
+  });
+});
 
 describe('homeStageTag (PAN-5294 G-D6)', () => {
   const blockedReview = {
@@ -493,6 +633,59 @@ describe('homeWhoFor (PAN-5294 G-D7)', () => {
 
   it('says no agent when the issue has no sessions', () => {
     expect(homeWhoFor({ feature: makeFeature(), derived: undefined, phase: 'work' })).toBe('no agent');
+  });
+
+  it('who-cell-real-agent.ac1: never names the synthetic quality-gates lint row', () => {
+    const ended = homeWhoFor({
+      feature: makeFeature({ sessions: [{ type: 'lint', presence: 'ended', model: 'quality-gates' } as any] }),
+      derived: undefined,
+      phase: 'work',
+    });
+    const active = homeWhoFor({
+      feature: makeFeature({ sessions: [{ type: 'lint', presence: 'active', model: 'quality-gates' } as any] }),
+      derived: undefined,
+      phase: 'work',
+    });
+    expect(ended).toBe('no agent');
+    expect(active).toBe('no agent');
+  });
+
+  it('who-cell-real-agent.ac2: never names the legacy row or an ended placeholder specialist row', () => {
+    const legacy = homeWhoFor({
+      feature: makeFeature({ sessions: [{ type: 'legacy', presence: 'ended', model: 'unknown' } as any] }),
+      derived: undefined,
+      phase: 'work',
+    });
+    const endedSpecialist = homeWhoFor({
+      feature: makeFeature({ sessions: [{ type: 'review', presence: 'ended', model: 'specialist' } as any] }),
+      derived: undefined,
+      phase: 'review',
+    });
+    expect(legacy).toBe('no agent');
+    expect(endedSpecialist).toBe('no agent');
+  });
+
+  it('who-cell-real-agent.ac3: skips an active lint row to name the real ended work session', () => {
+    const who = homeWhoFor({
+      feature: makeFeature({
+        sessions: [
+          { type: 'lint', presence: 'active', model: 'quality-gates' } as any,
+          { type: 'work', presence: 'ended', model: 'claude-sonnet-4-6' } as any,
+        ],
+      }),
+      derived: undefined,
+      phase: 'work',
+    });
+    expect(who).toBe('sonnet-4-6');
+  });
+
+  it('who-cell-real-agent.ac4: names an active placeholder-model planning session by its role', () => {
+    const who = homeWhoFor({
+      feature: makeFeature({ sessions: [{ type: 'planning', presence: 'active', model: 'unknown' } as any] }),
+      derived: undefined,
+      phase: 'plan',
+    });
+    expect(who).toBe('planner');
   });
 });
 

@@ -283,6 +283,53 @@ describe('IssueDataService GitHub closed issue window', () => {
   });
 });
 
+describe('IssueDataService sub-issue counts (PAN-6922 WI-2 epic-progress-wire.ac4)', () => {
+  function makeCache() {
+    return {
+      getEtag: vi.fn(() => null),
+      updateRateLimit: vi.fn(),
+      set: vi.fn(),
+      getStale: vi.fn(() => null),
+    };
+  }
+
+  function makeOctokitReturning(issues: unknown[]) {
+    const paginate = vi.fn(async (_method: unknown, _params: unknown, mapFn: (response: any) => unknown) => {
+      mapFn({
+        headers: {
+          'x-ratelimit-remaining': '4999',
+          'x-ratelimit-limit': '5000',
+          'x-ratelimit-reset': `${Math.floor(Date.now() / 1000) + 3600}`,
+          etag: 'etag-1',
+        },
+        data: issues,
+      });
+      return issues;
+    });
+    return {
+      issues: { listForRepo: vi.fn() },
+      paginate,
+    };
+  }
+
+  it('stores subIssues when sub_issues_summary.total is above 0, and omits it when 0', async () => {
+    const cache = makeCache();
+    const service = new IssueDataService(cache as any, {
+      loadConfig: () => ({ config: mergeConfigs({}).config }),
+    });
+    const octokit = makeOctokitReturning([
+      { number: 1, title: 'Epic with children', labels: [], sub_issues_summary: { total: 7, completed: 7 } },
+      { number: 2, title: 'Epic with no children', labels: [], sub_issues_summary: { total: 0, completed: 0 } },
+    ]);
+
+    await (service as any).fetchGitHubRepoIssues(octokit, 'eltmon', 'overdeck', 'open', 'PAN', 'github:open:eltmon/overdeck');
+
+    const [, , formatted] = cache.set.mock.calls[0];
+    expect(formatted[0]).toMatchObject({ identifier: 'PAN-1', subIssues: { total: 7, completed: 7 } });
+    expect(formatted[1]).not.toHaveProperty('subIssues');
+  });
+});
+
 describe('IssueDataService getIssues memoization', () => {
   function makeCache() {
     return {

@@ -71,6 +71,8 @@ export interface ProjectFeature {
   childCount?: number;
   completedCount?: number;
   inProgressCount?: number;
+  /** PAN-6922: set on an issue labelled epic; childTotal 0 = no children known. */
+  epic?: { childTotal: number; childDone: number };
   rawTrackerState?: string;
   pipelineBucket?: PipelineBucket;
   specOnlyPlanned?: boolean;

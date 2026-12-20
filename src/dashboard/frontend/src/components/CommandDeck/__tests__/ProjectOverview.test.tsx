@@ -239,6 +239,32 @@ describe('ProjectOverview', () => {
     expect(screen.getByRole('region', { name: 'Building lane' })).not.toHaveTextContent('PAN-2');
   });
 
+  it('parent-row-words.ac5: counts a quiet epic in the title and renders a pipeline-row for it', () => {
+    const building = makeFeature({ issueId: 'PAN-1', agentStatus: 'running' });
+    const stalled = makeFeature({
+      issueId: 'PAN-2',
+      taskTotals: { total: 4, closed: 2, inProgress: 0, lastUpdated: '2020-01-01T00:00:00Z' },
+    });
+    const quietEpic = makeFeature({
+      issueId: 'PAN-3',
+      epic: { childTotal: 2, childDone: 1 },
+      resourceDetails: { branchAheadOfMain: true } as ProjectFeature['resourceDetails'],
+    });
+
+    render(
+      <ProjectOverview
+        projectName="overdeck"
+        features={[building, stalled, quietEpic]}
+        issueCosts={{}}
+        onSelectFeature={() => {}}
+      />,
+    );
+
+    expect(screen.getByRole('region', { name: 'Pipeline' })).toHaveTextContent('3 issues');
+    expect(screen.getAllByTestId('pipeline-row')).toHaveLength(3);
+    expect(rowFor('PAN-3')).toHaveAttribute('data-lane', 'parents');
+  });
+
   it('omits todo, queued-for-pickup and merged issues from every lane', () => {
     useDashboardStore.setState({
       derivedIssueStateByIssueId: {
