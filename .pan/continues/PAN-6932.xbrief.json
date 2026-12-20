@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6932",
   "created": "2026-12-20T19:13:41.407Z",
-  "updated": "2026-12-20T19:42:10.540Z",
+  "updated": "2026-12-20T19:53:10.216Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -106,6 +106,26 @@
     "unfinished-files-reporter.ac5": {
       "status": "completed",
       "doneAt": "2026-12-20T19:42:10.539Z"
+    },
+    "worker-exit-signal": {
+      "status": "completed",
+      "doneAt": "2026-12-20T19:53:10.216Z"
+    },
+    "worker-exit-signal.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T19:53:10.216Z"
+    },
+    "worker-exit-signal.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T19:53:10.216Z"
+    },
+    "worker-exit-signal.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T19:53:10.216Z"
+    },
+    "worker-exit-signal.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T19:53:10.216Z"
     }
   }
 }
