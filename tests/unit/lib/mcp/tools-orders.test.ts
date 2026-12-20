@@ -138,6 +138,23 @@ describe('MCP order-book tools (PAN-5598 WI-3, WI-4)', () => {
     }]);
   });
 
+  it('mcp-add-warnings.ac1: a route warning reaches the tool result with warnings as the first key', async () => {
+    const warning = { code: 'tracker-not-connected', issue: 'GOTU-1', message: 'No connected tracker knows GOTU-1.' };
+    const api = fakeApi({
+      'POST /api/orders/b/items': { status: 200, json: { warnings: [warning], id: 'b' } },
+    });
+    const client = await connectClient(api, SCOPES, true);
+    const result = await callTool(client, 'add_order_book_issues', { book: 'b', issues: ['GOTU-1'] });
+    const json = resultJson(result) as { warnings: unknown[]; id: string };
+    expect(json.warnings).toEqual([warning]);
+    expect(Object.keys(json)[0]).toBe('warnings');
+  });
+
+  it('mcp-add-warnings.ac2: the description tells the caller to read warnings', () => {
+    const tool = ORDER_TOOLS.find((candidate) => candidate.name === 'add_order_book_issues')!;
+    expect(tool.description).toContain('warnings');
+  });
+
   it('update_order_book_issue sends only the given fields', async () => {
     const api = fakeApi({ 'PATCH /api/orders/b/items/PAN-1': { status: 200, json: { id: 'b' } } });
     const client = await connectClient(api, SCOPES, true);
