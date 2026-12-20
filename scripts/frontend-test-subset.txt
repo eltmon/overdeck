@@ -344,6 +344,7 @@ src/components/Stage/HomePane/HomeActions.test.tsx
 src/components/Stage/HomePane/HomeFacts.test.tsx
 src/components/Stage/HomePane/HomeHeader.rename.test.tsx
 src/components/Stage/HomePane/HomeHeader.test.tsx
+src/components/Stage/HomePane/homeInventory.test.tsx
 src/components/Stage/HomePane/HomeMetaLine.test.tsx
 src/components/Stage/HomePane/HomeNeedsYou.test.tsx
 src/components/Stage/HomePane/KnowledgeHomeCard.test.tsx
