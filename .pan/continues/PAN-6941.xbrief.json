@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6941",
   "created": "2026-12-20T22:15:22.703Z",
-  "updated": "2026-12-20T22:15:22.703Z",
+  "updated": "2026-12-20T22:20:01.998Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,26 @@
   "sessionHistory": [],
   "items": {
     "prefilter-promise": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6941",
-      "claimedAt": "2026-12-20T22:15:22.703Z"
+      "claimedAt": "2026-12-20T22:15:22.703Z",
+      "doneAt": "2026-12-20T22:20:01.997Z"
+    },
+    "prefilter-promise.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T22:20:01.997Z"
+    },
+    "prefilter-promise.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T22:20:01.997Z"
+    },
+    "prefilter-promise.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T22:20:01.997Z"
+    },
+    "prefilter-promise.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T22:20:01.997Z"
     }
   }
 }
