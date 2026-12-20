@@ -4,17 +4,17 @@
     "created": "2026-12-20T04:11:12Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6899: Project Home: New conversation expands a message box in the header",
-    "updated": "2026-12-20T04:14:32.056Z"
+    "updated": "2026-12-20T04:15:01.199Z"
   },
   "plan": {
     "id": "pan-6899",
     "title": "Project Home: New conversation expands a message box in the header",
-    "status": "proposed",
+    "status": "running",
     "uid": "1efbf2f4-632a-41a8-aa9d-eeff2f423016",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-20T04:11:12Z",
-    "updated": "2026-12-20T04:14:32.056Z",
+    "updated": "2026-12-20T04:15:01.199Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6899",
@@ -848,5 +848,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
