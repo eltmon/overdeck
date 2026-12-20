@@ -18,15 +18,17 @@ const START = Date.parse('2026-12-20T00:00:00Z');
 const ROW: GitHubAppMissing = {
   kind: 'event', name: 'workflow_run', label: 'Workflow run', access: null, tier: 'required', reason: 'A reason.', current: null,
 };
-const result = (missing: GitHubAppMissing[], error: string | null = null): GitHubAppCheck => ({
+const OPTIONAL_ROW: GitHubAppMissing = { ...ROW, name: 'push', tier: 'optional' };
+const result = (missing: GitHubAppMissing[], error: string | null = null, optionalMissing: GitHubAppMissing[] = []): GitHubAppCheck => ({
   checkedAt: new Date(Date.now()).toISOString(), slug: 'overdeck-octo', permissionsUrl: 'https://github.com/settings/apps/overdeck-octo/permissions',
-  missing, installations: [], error,
+  missing, optionalMissing, installations: [], error,
 });
 
 let state: GitHubAppSetupState;
 let missing: GitHubAppMissing[];
+let optionalMissing: GitHubAppMissing[];
 let error: string | null;
-const check = vi.fn(async () => (error === null ? result(missing) : result([], error)));
+const check = vi.fn(async () => (error === null ? result(missing, null, optionalMissing) : result([], error)));
 const findInstallation = vi.fn(async (): Promise<string | null> => null);
 const writeInstallationId = vi.fn(async () => { state = 'connected'; });
 const activate = vi.fn(async () => undefined);
@@ -40,6 +42,7 @@ beforeEach(() => {
   for (const mock of [check, findInstallation, writeInstallationId, activate]) mock.mockClear();
   state = 'connected';
   missing = [];
+  optionalMissing = [];
   error = null;
 });
 afterEach(() => {
@@ -70,6 +73,17 @@ describe('the schedule', () => {
     expect(check).toHaveBeenCalledTimes(4);
     await vi.advanceTimersByTimeAsync(GITHUB_APP_CHECK_MISSING_INTERVAL_MS);
     expect(check).toHaveBeenCalledTimes(4);
+  });
+
+  it('no-item-tests.ac3: a pass whose only missing rows are optional waits 6 hours, not 5 minutes', async () => {
+    start();
+    optionalMissing = [OPTIONAL_ROW];
+    await runGitHubAppCheck();
+    expect(gitHubAppCheckSnapshot()).toMatchObject({ missingSince: null, check: { missing: [], optionalMissing: [OPTIONAL_ROW] } });
+    await vi.advanceTimersByTimeAsync(GITHUB_APP_CHECK_MISSING_INTERVAL_MS);
+    expect(check).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(GITHUB_APP_CHECK_INTERVAL_MS - GITHUB_APP_CHECK_MISSING_INTERVAL_MS);
+    expect(check).toHaveBeenCalledTimes(2);
   });
 
   it('runs one pass for two requests at once, and none after it stops', async () => {
