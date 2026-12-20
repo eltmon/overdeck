@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6645",
   "created": "2026-12-20T00:51:25.758Z",
-  "updated": "2026-12-20T01:04:33.617Z",
+  "updated": "2026-12-20T01:09:47.147Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -64,9 +64,18 @@
       "doneAt": "2026-12-20T01:04:27.549Z"
     },
     "replaced-transport-restart": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6645",
-      "claimedAt": "2026-12-20T01:04:33.617Z"
+      "claimedAt": "2026-12-20T01:04:33.617Z",
+      "doneAt": "2026-12-20T01:09:47.147Z"
+    },
+    "replaced-transport-restart.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T01:09:47.147Z"
+    },
+    "replaced-transport-restart.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T01:09:47.147Z"
     }
   }
 }
