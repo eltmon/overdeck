@@ -9,7 +9,7 @@ import { jsonResponse } from '../http-helpers.js';
 import { rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 import { parseSequenceMd, writeSequenceMd } from '../../../lib/backlog/sequence-io.js';
 import { SequenceCycleError } from '../../../lib/backlog/sequence-canonical.js';
-import { applyDependencyEdit, applyZoneMembershipEdit } from '../../../lib/backlog/operator-edits.js';
+import { applyDependencyEdit, applyZoneMembershipEdit, applyZoneCatalogEdit } from '../../../lib/backlog/operator-edits.js';
 import type { SequenceEditResult } from '../../../lib/backlog/operator-edits.js';
 import type { SequenceDoc, SequenceEdge, SequenceNode, SequenceZone } from '../../../lib/backlog/types.js';
 import {
@@ -421,6 +421,27 @@ const postBacklogZoneMembershipRoute = HttpRouter.add(
   })),
 );
 
+// ─── Route: POST /api/backlog/sequence/zones ───────────────────────────────────
+// PAN-6394 FR-6: no route-scopes.ts row (D-12) — unlisted means admin.
+
+const postBacklogZonesRoute = HttpRouter.add(
+  'POST',
+  '/api/backlog/sequence/zones',
+  httpHandler(Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const authError = rejectUnsafeDashboardMutationRequest(request);
+    if (authError) return authError;
+    const body = yield* readJsonBody;
+
+    return yield* Effect.promise(() =>
+      correctSequence((doc) => applyZoneCatalogEdit(doc, body), {
+        id: String(body['id'] ?? '').trim(),
+        action: body['action'],
+      }),
+    );
+  })),
+);
+
 // ─── Route: GET /api/backlog/forecast ─────────────────────────────────────────
 // PAN-2005: the pickup forecast (waves / lanes / cohort / stats) computed entirely
 // from the shared pickup module so the UI can never diverge from the Flywheel.
@@ -721,6 +742,7 @@ export const backlogRouteLayer = Layer.mergeAll(
   postBacklogPlanningRoute,
   postBacklogDependencyRoute,
   postBacklogZoneMembershipRoute,
+  postBacklogZonesRoute,
   getBacklogForecastRoute,
   postBacklogLabelsRoute,
   getBacklogIssueStateRoute,

@@ -1421,6 +1421,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/backlog/sequence/planning',        kind: 'http', disposition: 'WRITE',      door: 'backlog route writes operator planning field to sequence.md via writeSequenceMd (PAN-1866)' },
   { surface: 'POST /api/backlog/sequence/dependency',      kind: 'http', disposition: 'WRITE',      door: 'backlog route writes an operator dependency edit to sequence.md via writeSequenceMd (PAN-6394)' },
   { surface: 'POST /api/backlog/sequence/zone-membership', kind: 'http', disposition: 'WRITE',      door: 'backlog route writes an operator zone-membership edit to sequence.md via writeSequenceMd (PAN-6394)' },
+  { surface: 'POST /api/backlog/sequence/zones',           kind: 'http', disposition: 'WRITE',      door: 'backlog route writes an operator zone-catalog edit to sequence.md via writeSequenceMd (PAN-6394)' },
   // PAN-2005/PAN-2006: pickup forecast + editor-label routes (shared pickup module)
   { surface: 'GET /api/backlog/forecast',                  kind: 'http', disposition: 'AGGREGATE',  door: 'backlog route computes the pickup forecast (waves/lanes/cohort/stats) from the shared src/lib/backlog/pickup.ts module via buildClassifyLookups (PAN-2005)' },
   { surface: 'POST /api/backlog/sequence/labels',          kind: 'http', disposition: 'WRITE',      door: 'backlog route toggles ready/parked/blocks-main labels via label-ops editor write-door (PAN-2006)' },

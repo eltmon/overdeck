@@ -1,4 +1,5 @@
 import { epicMembers } from './sequence-canonical.js';
+import { ZONE_ID_RE } from './types.js';
 import type { SequenceDoc, SequenceEdge } from './types.js';
 
 /**
@@ -110,4 +111,54 @@ export function applyZoneMembershipEdit(doc: SequenceDoc, body: Record<string, u
   }
 
   return { ok: false, code: 'invalid', error: `action must be add, exclude, or clear: ${String(action)}` };
+}
+
+/**
+ * PAN-6394 FR-6: create, update or delete a zone in the top-level catalog.
+ * The id never changes once created; `update` only changes title and/or
+ * paths. `delete` leaves every node zone entry naming the id in place — the
+ * write door drops them on the next write (canonicalizeSequence step e).
+ */
+export function applyZoneCatalogEdit(doc: SequenceDoc, body: Record<string, unknown>): SequenceEditResult {
+  const action = body['action'];
+  const id = String(body['id'] ?? '').trim();
+  const titleRaw = body['title'];
+  const pathsRaw = body['paths'];
+
+  if (!ZONE_ID_RE.test(id)) return { ok: false, code: 'invalid', error: `id must be kebab-case: ${id}` };
+
+  const titleProvided = titleRaw !== undefined;
+  const pathsProvided = pathsRaw !== undefined;
+  const titleValid = typeof titleRaw === 'string' && titleRaw.length > 0;
+  const pathsValid =
+    Array.isArray(pathsRaw) && pathsRaw.length > 0 && pathsRaw.every((p) => typeof p === 'string' && p.length > 0);
+
+  if (action === 'create') {
+    if (doc.zones.some((z) => z.id === id)) return { ok: false, code: 'conflict', error: `zone ${id} already exists` };
+    if (!titleValid) return { ok: false, code: 'invalid', error: 'title must be a non-empty string' };
+    if (!pathsValid) return { ok: false, code: 'invalid', error: 'paths must be a non-empty string[]' };
+    doc.zones.push({ id, title: titleRaw as string, paths: pathsRaw as string[], source: 'operator' });
+    return { ok: true };
+  }
+
+  if (action === 'update') {
+    const zone = doc.zones.find((z) => z.id === id);
+    if (!zone) return { ok: false, code: 'not-found', error: `zone ${id} not found` };
+    if (!titleProvided && !pathsProvided) return { ok: false, code: 'invalid', error: 'title or paths is required' };
+    if (titleProvided && !titleValid) return { ok: false, code: 'invalid', error: 'title must be a non-empty string' };
+    if (pathsProvided && !pathsValid) return { ok: false, code: 'invalid', error: 'paths must be a non-empty string[]' };
+    if (titleProvided) zone.title = titleRaw as string;
+    if (pathsProvided) zone.paths = pathsRaw as string[];
+    zone.source = 'operator';
+    return { ok: true };
+  }
+
+  if (action === 'delete') {
+    const idx = doc.zones.findIndex((z) => z.id === id);
+    if (idx === -1) return { ok: false, code: 'not-found', error: `zone ${id} not found` };
+    doc.zones.splice(idx, 1);
+    return { ok: true };
+  }
+
+  return { ok: false, code: 'invalid', error: `action must be create, update, or delete: ${String(action)}` };
 }

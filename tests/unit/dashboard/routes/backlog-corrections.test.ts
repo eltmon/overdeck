@@ -319,3 +319,99 @@ describe('POST /api/backlog/sequence/zone-membership', () => {
     });
   });
 });
+
+describe('POST /api/backlog/sequence/zones', () => {
+  let projectRoot: string;
+  let cwdSpy: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    projectRoot = mkdtempSync(join(tmpdir(), 'backlog-corrections-catalog-'));
+    cwdSpy = vi.spyOn(process, 'cwd').mockReturnValue(projectRoot);
+    mocks.rejectUnsafeDashboardMutationRequest.mockReset().mockReturnValue(null);
+  });
+
+  afterEach(() => {
+    cwdSpy.mockRestore();
+    rmSync(projectRoot, { recursive: true, force: true });
+  });
+
+  describe('action: create (zone-catalog-route.ac1)', () => {
+    it('stores an operator zone', async () => {
+      writeSequence(projectRoot, [node('PAN-1', 1)]);
+      const { status } = await postJson('/api/backlog/sequence/zones', {
+        action: 'create', id: 'dashboard-server', title: 'Dashboard server', paths: ['src/dashboard/server/**'],
+      });
+      expect(status).toBe(200);
+      expect(readSequence(projectRoot).zones).toEqual([{ id: 'dashboard-server', title: 'Dashboard server', paths: ['src/dashboard/server/**'], source: 'operator' }]);
+    });
+
+    it('returns 409 when the id already exists', async () => {
+      writeSequence(projectRoot, [node('PAN-1', 1)], [], [
+        { id: 'dashboard-server', title: 'Dashboard server', paths: ['src/dashboard/server/**'], source: 'ai-inferred' },
+      ]);
+      const { status } = await postJson('/api/backlog/sequence/zones', {
+        action: 'create', id: 'dashboard-server', title: 'New title', paths: ['src/**'],
+      });
+      expect(status).toBe(409);
+    });
+
+    it('returns 400 for a non-kebab-case id', async () => {
+      writeSequence(projectRoot, [node('PAN-1', 1)]);
+      const { status } = await postJson('/api/backlog/sequence/zones', { action: 'create', id: 'Not_Kebab', title: 'Bad', paths: ['src/**'] });
+      expect(status).toBe(400);
+    });
+
+    it('returns 400 for empty paths', async () => {
+      writeSequence(projectRoot, [node('PAN-1', 1)]);
+      const { status } = await postJson('/api/backlog/sequence/zones', { action: 'create', id: 'dashboard-server', title: 'Dashboard server', paths: [] });
+      expect(status).toBe(400);
+    });
+  });
+
+  describe('action: update (zone-catalog-route.ac2)', () => {
+    it('stores the new title with source operator, and a later sequencer write preserves it', async () => {
+      writeSequence(projectRoot, [node('PAN-1', 1)], [], [
+        { id: 'dashboard-server', title: 'Old title', paths: ['src/dashboard/server/**'], source: 'ai-inferred' },
+      ]);
+      const { status } = await postJson('/api/backlog/sequence/zones', { action: 'update', id: 'dashboard-server', title: 'New title' });
+      expect(status).toBe(200);
+      expect(readSequence(projectRoot).zones).toEqual([{ id: 'dashboard-server', title: 'New title', paths: ['src/dashboard/server/**'], source: 'operator' }]);
+
+      // A sequencer pass resubmits the zone as ai-inferred, unaware of the rename.
+      const { writeSequenceMd } = await import('../../../../src/lib/backlog/sequence-io.js');
+      const current = readSequence(projectRoot);
+      writeSequenceMd(projectRoot, {
+        ...current,
+        generatedAt: '2026-09-21T00:00:00Z',
+        zones: [{ id: 'dashboard-server', title: 'Old title', paths: ['src/dashboard/server/**'], source: 'ai-inferred' }],
+      });
+      expect(readSequence(projectRoot).zones).toEqual([{ id: 'dashboard-server', title: 'New title', paths: ['src/dashboard/server/**'], source: 'operator' }]);
+    });
+
+    it('stores the new paths with source operator', async () => {
+      writeSequence(projectRoot, [node('PAN-1', 1)], [], [
+        { id: 'dashboard-server', title: 'Dashboard server', paths: ['src/old/**'], source: 'ai-inferred' },
+      ]);
+      const { status } = await postJson('/api/backlog/sequence/zones', { action: 'update', id: 'dashboard-server', paths: ['src/new/**'] });
+      expect(status).toBe(200);
+      expect(readSequence(projectRoot).zones).toEqual([{ id: 'dashboard-server', title: 'Dashboard server', paths: ['src/new/**'], source: 'operator' }]);
+    });
+  });
+
+  describe('action: delete (zone-catalog-route.ac3)', () => {
+    it('removes the zone, and a re-read shows no node with an entry for it', async () => {
+      writeSequence(
+        projectRoot,
+        [node('PAN-1', 1, { zones: [{ zone: 'dashboard-server', source: 'operator', confidence: 1 }] })],
+        [],
+        [{ id: 'dashboard-server', title: 'Dashboard server', paths: ['src/dashboard/server/**'], source: 'operator' }],
+      );
+      const { status } = await postJson('/api/backlog/sequence/zones', { action: 'delete', id: 'dashboard-server' });
+      expect(status).toBe(200);
+
+      const after = readSequence(projectRoot);
+      expect(after.zones).toEqual([]);
+      expect(after.nodes.find((n) => n.issue === 'PAN-1')?.zones).toEqual([]);
+    });
+  });
+});

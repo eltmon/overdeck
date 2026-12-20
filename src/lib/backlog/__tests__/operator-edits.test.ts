@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { applyDependencyEdit, applyZoneMembershipEdit } from '../operator-edits.js';
+import { applyDependencyEdit, applyZoneMembershipEdit, applyZoneCatalogEdit } from '../operator-edits.js';
 import type { SequenceDoc, SequenceNode } from '../types.js';
 
 function node(overrides: Partial<SequenceNode> & { issue: string }): SequenceNode {
@@ -251,5 +251,105 @@ describe('applyZoneMembershipEdit – not-found and invalid cases (zone-membersh
     const doc = docWithZone();
     const result = applyZoneMembershipEdit(doc, { issueId: 'PAN-1', zone: 'dashboard-server', action: 'frobnicate' });
     expect(result.ok).toBe(false);
+  });
+});
+
+describe('applyZoneCatalogEdit – create (zone-catalog-route.ac1)', () => {
+  it('stores an operator zone', () => {
+    const doc = baseDoc({ nodes: [] });
+    const result = applyZoneCatalogEdit(doc, { action: 'create', id: 'dashboard-server', title: 'Dashboard server', paths: ['src/dashboard/server/**'] });
+    expect(result).toEqual({ ok: true });
+    expect(doc.zones).toEqual([{ id: 'dashboard-server', title: 'Dashboard server', paths: ['src/dashboard/server/**'], source: 'operator' }]);
+  });
+
+  it('returns conflict when the id already exists', () => {
+    const doc = baseDoc({
+      nodes: [],
+      zones: [{ id: 'dashboard-server', title: 'Dashboard server', paths: ['src/dashboard/server/**'], source: 'ai-inferred' }],
+    });
+    const result = applyZoneCatalogEdit(doc, { action: 'create', id: 'dashboard-server', title: 'New title', paths: ['src/**'] });
+    expect(result).toEqual({ ok: false, code: 'conflict', error: expect.stringContaining('dashboard-server') });
+  });
+
+  it('returns invalid for a non-kebab-case id', () => {
+    const doc = baseDoc({ nodes: [] });
+    const result = applyZoneCatalogEdit(doc, { action: 'create', id: 'Not_Kebab', title: 'Bad', paths: ['src/**'] });
+    expect(result).toEqual({ ok: false, code: 'invalid', error: expect.any(String) });
+  });
+
+  it('returns invalid for empty paths', () => {
+    const doc = baseDoc({ nodes: [] });
+    const result = applyZoneCatalogEdit(doc, { action: 'create', id: 'dashboard-server', title: 'Dashboard server', paths: [] });
+    expect(result).toEqual({ ok: false, code: 'invalid', error: expect.any(String) });
+  });
+
+  it('returns invalid for a missing title', () => {
+    const doc = baseDoc({ nodes: [] });
+    const result = applyZoneCatalogEdit(doc, { action: 'create', id: 'dashboard-server', paths: ['src/**'] });
+    expect(result.ok).toBe(false);
+  });
+});
+
+describe('applyZoneCatalogEdit – update (zone-catalog-route.ac2)', () => {
+  it('sets the new title and source operator on an ai-inferred zone', () => {
+    const doc = baseDoc({
+      nodes: [],
+      zones: [{ id: 'dashboard-server', title: 'Old title', paths: ['src/dashboard/server/**'], source: 'ai-inferred' }],
+    });
+    const result = applyZoneCatalogEdit(doc, { action: 'update', id: 'dashboard-server', title: 'New title' });
+    expect(result).toEqual({ ok: true });
+    expect(doc.zones).toEqual([{ id: 'dashboard-server', title: 'New title', paths: ['src/dashboard/server/**'], source: 'operator' }]);
+  });
+
+  it('sets new paths without changing the title', () => {
+    const doc = baseDoc({
+      nodes: [],
+      zones: [{ id: 'dashboard-server', title: 'Dashboard server', paths: ['src/old/**'], source: 'ai-inferred' }],
+    });
+    const result = applyZoneCatalogEdit(doc, { action: 'update', id: 'dashboard-server', paths: ['src/new/**'] });
+    expect(result).toEqual({ ok: true });
+    expect(doc.zones).toEqual([{ id: 'dashboard-server', title: 'Dashboard server', paths: ['src/new/**'], source: 'operator' }]);
+  });
+
+  it('the id never changes', () => {
+    const doc = baseDoc({
+      nodes: [],
+      zones: [{ id: 'dashboard-server', title: 'Dashboard server', paths: ['src/dashboard/server/**'], source: 'ai-inferred' }],
+    });
+    applyZoneCatalogEdit(doc, { action: 'update', id: 'dashboard-server', title: 'Renamed', paths: ['src/new/**'] });
+    expect(doc.zones[0]?.id).toBe('dashboard-server');
+  });
+
+  it('returns not-found when the id does not exist', () => {
+    const doc = baseDoc({ nodes: [] });
+    const result = applyZoneCatalogEdit(doc, { action: 'update', id: 'ghost-zone', title: 'Anything' });
+    expect(result).toEqual({ ok: false, code: 'not-found', error: expect.any(String) });
+  });
+
+  it('returns invalid when neither title nor paths is given', () => {
+    const doc = baseDoc({
+      nodes: [],
+      zones: [{ id: 'dashboard-server', title: 'Dashboard server', paths: ['src/dashboard/server/**'], source: 'ai-inferred' }],
+    });
+    const result = applyZoneCatalogEdit(doc, { action: 'update', id: 'dashboard-server' });
+    expect(result.ok).toBe(false);
+  });
+});
+
+describe('applyZoneCatalogEdit – delete (zone-catalog-route.ac3)', () => {
+  it('removes the zone from the catalog', () => {
+    const doc = baseDoc({
+      nodes: [],
+      zones: [{ id: 'dashboard-server', title: 'Dashboard server', paths: ['src/dashboard/server/**'], source: 'operator' }],
+    });
+    const result = applyZoneCatalogEdit(doc, { action: 'delete', id: 'dashboard-server' });
+    expect(result).toEqual({ ok: true });
+    expect(doc.zones).toEqual([]);
+  });
+
+  it('returns not-found when the id does not exist', () => {
+    const doc = baseDoc({ nodes: [] });
+    const result = applyZoneCatalogEdit(doc, { action: 'delete', id: 'ghost-zone' });
+    expect(result).toEqual({ ok: false, code: 'not-found', error: expect.any(String) });
   });
 });
