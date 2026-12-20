@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6894",
   "created": "2026-12-20T02:29:19.119Z",
-  "updated": "2026-12-20T02:50:32.163Z",
+  "updated": "2026-12-20T02:50:38.789Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -94,6 +94,11 @@
     "docs-cost-summary.ac3": {
       "status": "completed",
       "doneAt": "2026-12-20T02:50:32.163Z"
+    },
+    "home-spend-browser-check": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6894",
+      "claimedAt": "2026-12-20T02:50:38.788Z"
     }
   }
 }
