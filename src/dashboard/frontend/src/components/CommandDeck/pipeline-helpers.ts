@@ -234,6 +234,12 @@ export function sublineFor(entry: BucketedFeature): string {
     ? `${feature.completedCount ?? 0} of ${feature.childCount} tasks done`
     : null;
 
+  if (phase === 'parent' && !derived?.attention) {
+    if (isParentReadyToClose(feature)) return 'all child tickets are closed — ready to close';
+    const parent = parentProgress(feature);
+    return parent ? `parent ticket · ${parent}` : 'parent ticket — its child tickets carry the work';
+  }
+
   if (isNeedsYouFeature(feature, derived)) {
     if (derived?.attention === 'pr-outside-pipeline') return `review never started — ${derived.prOutsidePipeline?.fix ?? 'run pan review request'}`;
     if (derived?.attention === 'work-not-started') {
@@ -408,7 +414,7 @@ export function groupPipelineEntries(entries: readonly BucketedFeature[]): Pipel
 }
 
 export interface HomeStageTag {
-  key: 'needs-you' | 'blocked' | 'stalled' | 'planning' | 'building' | 'changes-requested' | 'in-review' | 'ready' | 'queued';
+  key: 'needs-you' | 'blocked' | 'stalled' | 'planning' | 'building' | 'changes-requested' | 'in-review' | 'ready' | 'ready-to-close' | 'parent' | 'queued';
   label: string;
   /** Badge formula classes: one colored signal per row (style guide). */
   className: string;
@@ -416,6 +422,17 @@ export interface HomeStageTag {
 
 const MUTED_TAG = 'badge-bg-muted badge-border-muted text-muted-foreground';
 const LIVE_TAG = 'badge-bg-state-live badge-border-state-live text-state-live';
+
+/** PAN-6922: the who-cell/subline/tag words for a quiet parent, or null when no children are known. */
+function parentProgress(feature: ProjectFeature): string | null {
+  const epic = feature.epic;
+  return epic && epic.childTotal > 0 ? `${epic.childDone} of ${epic.childTotal} done` : null;
+}
+
+function isParentReadyToClose(feature: ProjectFeature): boolean {
+  const epic = feature.epic;
+  return epic !== undefined && epic.childTotal > 0 && epic.childDone >= epic.childTotal;
+}
 
 /**
  * PAN-5294 G-D6 — the Home row tag. `needsYou` comes from the same
@@ -431,6 +448,11 @@ export function homeStageTag(entry: BucketedFeature, needsYou: boolean): HomeSta
   }
   const lane = homeLaneFor(entry);
   if (lane === 'stalled') return { key: 'stalled', label: 'stalled', className: MUTED_TAG };
+  if (lane === 'parents') {
+    return isParentReadyToClose(feature)
+      ? { key: 'ready-to-close', label: 'ready to close', className: 'badge-bg-state-done badge-border-state-done text-state-done' }
+      : { key: 'parent', label: 'parent ticket', className: MUTED_TAG };
+  }
   if (lane === 'ready') {
     return { key: 'ready', label: 'ready', className: 'badge-bg-state-done badge-border-state-done text-state-done' };
   }
@@ -457,6 +479,7 @@ export function homeWhoFor(entry: BucketedFeature): string {
     const word = CHECKS_WORD[derived.pr.checks ?? ''];
     return word ? `PR #${derived.pr.number} · checks ${word}` : `PR #${derived.pr.number}`;
   }
+  if (lane === 'parents') return parentProgress(feature) ?? 'no agent';
 
   const sessions = (feature.sessions ?? []).filter(isAgentSession);
   const session = sessions.find(s => s.presence === 'active') ?? sessions[0];

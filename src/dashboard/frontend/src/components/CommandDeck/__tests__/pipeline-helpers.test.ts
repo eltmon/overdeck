@@ -523,6 +523,44 @@ describe('parent tickets lane (PAN-6922 WI-4)', () => {
 
 type BucketPhase = 'plan' | 'work' | 'review' | 'todo' | 'ship' | 'ready';
 
+describe('parent ticket row words (PAN-6922 WI-5)', () => {
+  it('parent-row-words.ac1: a fully closed quiet epic shows ready to close and N of N done', () => {
+    const entry = { feature: makeFeature({ epic: { childTotal: 27, childDone: 27 } }), derived: undefined, phase: 'parent' as const };
+    expect(homeStageTag(entry, false)).toMatchObject({ key: 'ready-to-close', label: 'ready to close' });
+    expect(homeWhoFor(entry)).toBe('27 of 27 done');
+  });
+
+  it('parent-row-words.ac2: a partially closed quiet epic shows parent ticket and N of M done; unknown children show no agent', () => {
+    const partial = { feature: makeFeature({ epic: { childTotal: 22, childDone: 21 } }), derived: undefined, phase: 'parent' as const };
+    expect(homeStageTag(partial, false)).toMatchObject({ key: 'parent', label: 'parent ticket' });
+    expect(homeWhoFor(partial)).toBe('21 of 22 done');
+
+    const unknown = { feature: makeFeature({ epic: { childTotal: 0, childDone: 0 } }), derived: undefined, phase: 'parent' as const };
+    expect(homeStageTag(unknown, false)).toMatchObject({ key: 'parent', label: 'parent ticket' });
+    expect(homeWhoFor(unknown)).toBe('no agent');
+  });
+
+  it('parent-row-words.ac3: needsYou true still wins the tag for a parent row', () => {
+    const entry = { feature: makeFeature({ epic: { childTotal: 2, childDone: 1 } }), derived: undefined, phase: 'parent' as const };
+    expect(homeStageTag(entry, true)).toMatchObject({ key: 'needs-you', label: 'needs you' });
+  });
+
+  it('parent-row-words.ac4: parent-ticket text wins over stale plan-approval residue', () => {
+    const entry = {
+      feature: makeFeature({
+        epic: { childTotal: 3, childDone: 1 },
+        hasPrd: true,
+        hasState: false,
+        pipelineBucket: 'planned_backlog',
+      }),
+      derived: undefined,
+      phase: 'parent' as const,
+    };
+    expect(sublineFor(entry)).toBe('parent ticket · 1 of 3 done');
+    expect(sublineFor(entry)).not.toBe('plan approval pending');
+  });
+});
+
 describe('homeStageTag (PAN-5294 G-D6)', () => {
   const blockedReview = {
     feature: makeFeature(),
