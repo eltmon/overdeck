@@ -6,6 +6,7 @@ import { layer as NodeServicesLayer } from '@effect/platform-node/NodeServices';
 import { Effect } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { eventually } from '../../../../../tests/helpers/eventually.js';
 import type { PlaywrightCookieParam } from '../import-plan.js';
 import {
   COOKIE_IMPORT_CHECK_TTL_MS,
@@ -147,12 +148,11 @@ const runP = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect);
 const failure = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(Effect.flip(effect));
 
 async function settled(service: ReturnType<typeof make>, checkId: string) {
-  for (let turn = 0; turn < 1000; turn += 1) {
+  return eventually(async () => {
     const status = await runP(service.status(checkId));
-    if (status.state !== 'running') return status;
-    await new Promise((resolve) => setImmediate(resolve));
-  }
-  throw new Error('run did not finish');
+    expect(status.state).not.toBe('running');
+    return status;
+  }, { advanceFakeTimers: false });
 }
 
 describe('BrowserCookieImport', () => {
