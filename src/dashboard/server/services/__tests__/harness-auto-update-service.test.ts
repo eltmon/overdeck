@@ -136,16 +136,92 @@ describe('harness auto-update service (PAN-5108)', () => {
     expect(log.mock.calls[0]![0]).toContain('0.50.0 is current');
   });
 
-  it('skips and logs a CLI with no update plan and one with a non-npm plan', async () => {
-    clis = [noPlanCli(), nativeCli()];
+  it('skips and logs a CLI with no update plan', async () => {
+    clis = [noPlanCli()];
     startHarnessAutoUpdateService(makeDeps());
 
     await runHarnessAutoUpdatePassOnce();
 
     expect(runUpdate).not.toHaveBeenCalled();
-    expect(log).toHaveBeenCalledTimes(2);
+    expect(log).toHaveBeenCalledTimes(1);
     expect(log.mock.calls[0]![0]).toContain('Muse Code: skipped, Overdeck has no update it can run');
-    expect(log.mock.calls[1]![0]).toContain('Kimi Code: skipped, its update is not npm-based. Update it yourself: kimi upgrade --yes');
+  });
+
+  describe('own update commands (PAN-6891 D9)', () => {
+    const KIMI = '/home/u/.kimi/bin/kimi';
+
+    it('runs the command once and reports the version change', async () => {
+      clis = [nativeCli()];
+      versionsAfter = { [KIMI]: '1.2.0' };
+      startHarnessAutoUpdateService(makeDeps());
+
+      await runHarnessAutoUpdatePassOnce();
+
+      expect(runUpdate.mock.calls).toEqual([[[KIMI, 'upgrade', '--yes'], '/home/u/.kimi/bin']]);
+      expect(log).toHaveBeenCalledTimes(1);
+      expect(log.mock.calls[0]![0]).toContain('Kimi Code: updated 1.0.0 -> 1.2.0');
+      const row = emit.mock.calls[0]![0] as { id: string; level: string; audience: string };
+      expect(row).toMatchObject({ level: 'info', audience: 'feed' });
+      expect(feedFamilyOf(row.id)).toBe('harness-update');
+      expect(getHarnessAutoUpdateSnapshot().failures).toEqual([]);
+    });
+
+    it('reports the version as current when the command exits 0 and changes nothing', async () => {
+      clis = [nativeCli()];
+      versionsAfter = { [KIMI]: '1.0.0' };
+      startHarnessAutoUpdateService(makeDeps());
+
+      await runHarnessAutoUpdatePassOnce();
+
+      expect(log.mock.calls).toEqual([['[harness-auto-update] Kimi Code: 1.0.0 is current after kimi upgrade --yes.']]);
+      expect(emit).not.toHaveBeenCalled();
+      expect(getHarnessAutoUpdateSnapshot().failures).toEqual([]);
+    });
+
+    it.each([
+      ['the command output', { code: 1, output: 'could not reach the update server' }, '1.0.0', 'could not reach the update server'],
+      ['the exit code when the command printed nothing', { code: 3, output: '' }, '1.0.0', 'exited with code 3'],
+      ['an unreadable version after the update', { code: 0, output: '' }, null, 'the update finished, but Kimi Code reports no readable version'],
+    ])('records a failure with %s', async (_label, result, after, reason) => {
+      clis = [nativeCli()];
+      versionsAfter = { [KIMI]: after };
+      runUpdate.mockResolvedValueOnce(result);
+      startHarnessAutoUpdateService(makeDeps());
+
+      await runHarnessAutoUpdatePassOnce();
+
+      expect(getHarnessAutoUpdateSnapshot().failures).toMatchObject([{ binary: 'kimi', error: reason, command: 'kimi upgrade --yes' }]);
+      expect(log).toHaveBeenCalledTimes(1);
+      expect(emit).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn', audience: 'diagnostic' }));
+    });
+
+    it('skips a CLI whose installed version cannot be read', async () => {
+      clis = [{ ...nativeCli(), version: null }];
+      startHarnessAutoUpdateService(makeDeps());
+
+      await runHarnessAutoUpdatePassOnce();
+
+      expect(runUpdate).not.toHaveBeenCalled();
+      expect(log.mock.calls[0]![0]).toContain('Kimi Code: skipped, its installed version could not be read');
+    });
+
+    it('starts the own command only after the npm update before it has finished', async () => {
+      clis = [npmCli('claude', 'Claude Code', '2.1.293', '@anthropic-ai/claude-code'), nativeCli()];
+      latest = { '@anthropic-ai/claude-code': '2.1.321' };
+      versionsAfter = { '/p/bin/claude': '2.1.321', [KIMI]: '1.2.0' };
+      const first = deferred<{ code: number; output: string }>();
+      runUpdate.mockImplementationOnce(() => first.promise);
+      startHarnessAutoUpdateService(makeDeps());
+
+      const pass = runHarnessAutoUpdatePassOnce();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(runUpdate).toHaveBeenCalledTimes(1);
+
+      first.resolve({ code: 0, output: '' });
+      await pass;
+      expect(runUpdate).toHaveBeenCalledTimes(2);
+      expect(runUpdate.mock.calls[1]![0]).toEqual([KIMI, 'upgrade', '--yes']);
+    });
   });
 
   it('records a failure without throwing and clears it when a later pass finds the CLI current', async () => {

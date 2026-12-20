@@ -1,9 +1,11 @@
 /**
  * PAN-5108: the background harness CLI updater. Two minutes after the primary
  * dashboard starts, and then 24 hours after each pass ends, it checks every
- * installed harness CLI one at a time and updates an npm-based one when npm
- * has a newer version (D2, D6). A CLI with no runnable plan or a non-npm plan
- * is skipped and logged with the command to run by hand.
+ * installed harness CLI one at a time. It updates an npm-based one when npm
+ * has a newer version (D2, D6), and runs the own update command of any other
+ * one (PAN-6891 D9): those have no common source for the latest version, so
+ * the command always runs and the version is read again afterwards. A CLI with
+ * no runnable plan is skipped and logged with the command to run by hand.
  *
  * Each outcome writes exactly one log line (FR-10). A failure is a warning
  * activity entry and a Needs-you item until a later pass ends that CLI as
@@ -125,16 +127,38 @@ async function checkCli(
     deps.log(`${LOG_PREFIX} ${label}: skipped, Overdeck has no update it can run (${plan.reason ?? 'no update plan'}).${manualHint(plan.display)}`);
     return 'skipped';
   }
-  if (plan.npmPackage === null) {
-    deps.log(`${LOG_PREFIX} ${label}: skipped, its update is not npm-based.${manualHint(plan.display)}`);
-    return 'skipped';
-  }
   if (version === null) {
     deps.log(`${LOG_PREFIX} ${label}: skipped, its installed version could not be read.`);
     return 'skipped';
   }
 
+  const updated = (after: string): HarnessAutoUpdateOutcomeKind => {
+    const message =
+      `${LOG_PREFIX} ${label}: updated ${version} -> ${after}. ` +
+      `New launches use ${after}; running sessions keep ${version} until they restart.`;
+    deps.log(message);
+    deps.emit({
+      // PAN-6732: the `harness-update` prefix puts the row in the feed's one-row-per-day update family.
+      id: `harness-update:${cli.binary}:${after}:${new Date(deps.now()).toISOString()}`,
+      source: 'dashboard',
+      level: 'info',
+      audience: 'feed',
+      message,
+    });
+    return 'updated';
+  };
+
   const pathDir = dirname(binaryPath);
+  if (plan.npmPackage === null) {
+    const result = await deps.runUpdate(plan.argv, pathDir);
+    const after = await deps.readVersion(binaryPath).catch(() => null);
+    if (after !== null && after !== version) return updated(after);
+    if (result.code !== 0) return fail(result.output.trim() || `exited with code ${result.code}`);
+    if (after === null) return fail(`the update finished, but ${label} reports no readable version`);
+    deps.log(`${LOG_PREFIX} ${label}: ${version} is current after ${plan.display}.`);
+    return 'current';
+  }
+
   let latest: string;
   try {
     latest = await deps.latestVersion(plan.argv[0]!, plan.npmPackage, pathDir);
@@ -149,21 +173,7 @@ async function checkCli(
 
   const result = await deps.runUpdate(plan.argv, pathDir);
   const after = await deps.readVersion(binaryPath).catch(() => null);
-  if (after !== null && (compareSemver(after, latest) >= 0 || (result.code === 0 && after !== version))) {
-    const message =
-      `${LOG_PREFIX} ${label}: updated ${version} -> ${after}. ` +
-      `New launches use ${after}; running sessions keep ${version} until they restart.`;
-    deps.log(message);
-    deps.emit({
-      // PAN-6732: the `harness-update` prefix puts the row in the feed's one-row-per-day update family.
-      id: `harness-update:${cli.binary}:${after}:${new Date(deps.now()).toISOString()}`,
-      source: 'dashboard',
-      level: 'info',
-      audience: 'feed',
-      message,
-    });
-    return 'updated';
-  }
+  if (after !== null && (compareSemver(after, latest) >= 0 || (result.code === 0 && after !== version))) return updated(after);
   if (result.code !== 0) return fail(result.output.trim() || `exited with code ${result.code}`);
   return fail(`the update finished, but ${label} still reports ${after ?? 'no readable version'} (npm latest is ${latest})`);
 }
