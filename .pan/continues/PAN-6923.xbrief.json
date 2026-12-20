@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6923",
   "created": "2026-12-20T16:57:41.824Z",
-  "updated": "2026-12-20T18:06:30.133Z",
+  "updated": "2026-12-20T18:06:38.496Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -170,6 +170,11 @@
     "add-surfaces.ac3": {
       "status": "completed",
       "doneAt": "2026-12-20T18:06:30.132Z"
+    },
+    "cli-add-warnings": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6923",
+      "claimedAt": "2026-12-20T18:06:38.495Z"
     }
   }
 }
