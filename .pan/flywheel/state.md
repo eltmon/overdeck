@@ -1167,3 +1167,12 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - **`main` lint can break from a docs commit.** A design mockup with the old product name failed `lint:overdeck-boundaries` for every PR, because CI tests each PR merged with `main`.
 - **Point a deploy at the version CI already runs.** Moving it to a newer merge costs another full run. Check the merge order with `git merge-base --is-ancestor` after a fetch that worked.
 - **`pan shutdown` stops idle conversations too.** Before #6897 the resume dialog did not say so. To resume without starting a turn, send `sendResumeContract: false` (the dialog's checkbox).
+
+## 2026-12-20 — main red from tests, not code
+
+- **Count-bounded waits on real I/O are a class.** Three tests failed main or PRs in one day because they spun a fixed number of event-loop turns or fake-clock steps while real file work ran: PAN-6934 (conversation-message-rewind-snapshot, twice), then the anywhere-integrations `until()` helper added by PAN-6924. Filed the class as PAN-6939 (fix the helper, audit similar loops, add a guard). When a red test shows "Test timed out" or "condition never held" in a file the PR does not touch, look for this pattern first.
+- **"Worker exited unexpectedly" with every test green** came from `reload-health-timeout.integration.test.ts`: its mock left the real `restartDashboard` teardown in place, and the real port-owner probe SIGTERMed whatever process held a released port, sometimes another Vitest worker (PAN-6932). Find the crashed file by rebuilding the shard: Vitest orders files by sha1 of `/` + path and slices them; the one file missing from the finished list is the culprit.
+- **My own watcher scripts collided.** Two copies of `main-ci-wait2.sh` sent the same `gh run list` within 30 s, the gh shim refused one each time, and stderr went to /dev/null, so a deploy waited 15 minutes for nothing. Run one waiter per sha, never two watchers for one issue, and do not hide gh errors.
+- **mawk buffers its input in a pipe**, so `| awk '...'` in a Monitor stays silent. Use a bash `while read` loop for dedupe (`watch-events.sh`).
+- `gh api .../logs` refuses output with terminal escapes unless `--allow-escape-sequences` is passed.
+- A parent ticket whose children are all closed needs `--accept-review --accept-tests --accept-verification --accept-post-merge --accept-merged` to close; take the operator's OK first (PAN-6505).
