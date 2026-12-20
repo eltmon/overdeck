@@ -1,0 +1,532 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-20T16:30:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6922: Project Home lists parent tickets as stalled or building when no work is due on them",
+    "updated": "2026-12-20T16:28:29.209Z"
+  },
+  "plan": {
+    "id": "pan-6922",
+    "title": "Project Home lists parent tickets as stalled or building when no work is due on them",
+    "status": "proposed",
+    "uid": "f96947b9-2bdf-4a0a-9578-324024df0cd3",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-20T16:30:00Z",
+    "updated": "2026-12-20T16:28:29.209Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6922",
+        "label": "PAN-6922",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "project-home",
+      "pipeline",
+      "epic"
+    ],
+    "narratives": {
+      "Problem": "The Pipeline card on project Home lists epics as work in progress. PAN-6505 read stalled although its children are done, and PAN-6698 read building with `quality-gates` as its agent although no agent runs. Features carry no epic flag and no child counts, and the who cell falls back to any session, synthetic ones included.",
+      "Proposal": "The server marks each epic feature and sends its child counts, taken from the issue list it already polls. Home puts an epic with no live agent in a Parent tickets lane with its children's progress, tagged `ready to close` when all are closed. The who cell names only real agent sessions.",
+      "NonGoals": "- Do not change the derived issue state, pipeline membership, the Board, the Work page or the Command Deck tree.\n- Do not fix why PAN-6698 still derives `working` after its merge.\n- Do not change the `quality-gates` model string on the server.\n- Do not add child counts for Linear or Jira epics.\n- Do not close a parent automatically and do not add a button to the row.\n- Do not change the age cell or isStalledFeature.\n- Do not add any GitHub request."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Parent tickets get their own lane instead of being hidden.",
+        "rationale": "The issue allows either. A hidden parent would also hide `ready to close`, the one state the operator can act on."
+      },
+      {
+        "summary": "Child counts come from the epic's body list or GitHub's native sub-issues, whichever names more children; the body wins a tie.",
+        "rationale": "Live data on 2026-12-20: PAN-6505 is 27 of 27 by body and 21 of 22 by sub-issues, and the issue expects 27 of 27. PAN-6139 is 2 by body and 7 by sub-issues."
+      },
+      {
+        "summary": "A listed child with no open row counts as closed.",
+        "rationale": "The poller loads every open issue but closed ones only for 14 days. The count reads the unfiltered list, so a backlog child still reads as open."
+      },
+      {
+        "summary": "A live agent includes an idle pane and any role, not only a working work agent.",
+        "rationale": "PAN-5013 defines only an exited pane as dead, and the issue asks that an epic with a live agent of its own does not change."
+      },
+      {
+        "summary": "A quiet parent with an open pull request stays in In review or Ready to merge.",
+        "rationale": "The issue names only Building and Stalled, and an open pull request is real work."
+      }
+    ],
+    "items": [
+      {
+        "id": "epic-progress-rule",
+        "title": "Count an epic's children from the tracker rows",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T16:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6922",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/epic-progress.ts",
+            "src/dashboard/server/services/__tests__/epic-progress.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/epic-progress.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "epic-progress.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Create src/dashboard/server/services/epic-progress.ts exactly as the PRD shows: EpicProgress, EpicSourceRow and the pure function epicProgressByIssue(rows). It reads list items that start with #N from the epic's body and the native subIssues counts, and uses the source that names more children (body on a tie). A listed child with no open row is closed."
+        },
+        "items": [
+          {
+            "id": "epic-progress-rule.ac1",
+            "title": "Given an epic whose body lists 27 `- #N · [title](url)` items with no open rows and subIssues 21 of 22, epicProgressByIssue returns { childTotal: 27, childDone: 27 }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-progress-rule.ac2",
+            "title": "Given an epic whose body lists 2 children and subIssues 7 of 7, it returns { childTotal: 7, childDone: 7 }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-progress-rule.ac3",
+            "title": "Given a listed child whose row is open with canonical state `backlog`, the function returns a childDone that leaves that child out, also when its checkbox is ticked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-progress-rule.ac4",
+            "title": "Given a body with `- PAN-623 (older design)`, a sentence that mentions #5996 and the epic's own number in a list, it returns { childTotal: 0, childDone: 0 }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-progress-rule.ac5",
+            "title": "Given rows labelled `epic`, `Epic` and `bug`, the returned map contains the first two ids and not the third",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "epic-progress-wire",
+        "title": "Send the epic counts with each Home feature",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T16:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6922",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/issue-data-service.ts",
+            "src/dashboard/server/services/resource-discovery-shared.ts",
+            "src/dashboard/server/services/resource-discovery.ts",
+            "src/dashboard/server/services/__tests__/issue-data-service.test.ts",
+            "tests/unit/dashboard/server/services/resource-discovery.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/server/services/resource-discovery.test.ts src/dashboard/server/services/__tests__/issue-data-service.test.ts",
+            "bash scripts/lint-file-size.sh",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "file-size guard passed",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. (1) One line in fetchGitHubRepoIssues stores subIssues from sub_issues_summary when its total is above 0. (2) resource-discovery-shared.ts: replace loadTrackerIssues with loadTrackerSignals, which returns trackerIssues (unchanged default getIssues()) and epics from getIssues({ cycle: 'all', includeCompleted: true }). (3) resource-discovery.ts: add the optional field epic, at most 5 net new lines."
+        },
+        "items": [
+          {
+            "id": "epic-progress-wire.ac1",
+            "title": "Given a tracker row PAN-1 labelled `epic` whose body lists one closed and one open child, discoverResourceAllocatedIssues returns PAN-1 with epic { childTotal: 2, childDone: 1 }, and sanitizeResourceAllocatedIssues preserves the field",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-progress-wire.ac2",
+            "title": "Given getIssues that returns an open backlog child only for `{ cycle: 'all', includeCompleted: true }`, the returned epic does not count that child as done",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-progress-wire.ac3",
+            "title": "Given a row without the `epic` label, the returned feature has epic undefined",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-progress-wire.ac4",
+            "title": "Given a REST issue with sub_issues_summary { total: 7, completed: 7 }, fetchGitHubRepoIssues returns a row with subIssues { total: 7, completed: 7 }; with total 0 the row has no subIssues key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epic-progress-wire.ac5",
+            "title": "scripts/lint-file-size.sh exits 0 with scripts/file-size-allowlist.txt unchanged, and the diff adds no new GitHub request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "who-cell-real-agent",
+        "title": "Name only real agents in the who cell",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T16:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6922",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/pipeline-helpers.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/pipeline-helpers.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/CommandDeck/__tests__/pipeline-helpers.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pipeline-helpers.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In pipeline-helpers.ts add PLACEHOLDER_MODELS, isLivePresence and isAgentSession, and make homeWhoFor choose only among agent sessions. A live session with a placeholder model prints its role word."
+        },
+        "items": [
+          {
+            "id": "who-cell-real-agent.ac1",
+            "title": "Given a non-epic feature whose only session is the ended `lint` row with model `quality-gates`, homeWhoFor returns `no agent`, and it returns the same when that row's presence is `active`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "who-cell-real-agent.ac2",
+            "title": "Given only a `legacy` row with model `unknown`, or only an ended `review` row with model `specialist`, homeWhoFor returns `no agent`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "who-cell-real-agent.ac3",
+            "title": "Given an active `lint` row listed before an ended `work` session with model claude-sonnet-4-6, homeWhoFor returns `sonnet-4-6`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "who-cell-real-agent.ac4",
+            "title": "Given an active `planning` session with model `unknown`, homeWhoFor returns `planner`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "parent-lane",
+        "title": "Move quiet parent tickets to their own lane",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T16:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6922",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/feature-types.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/pipeline-helpers.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/pipeline-helpers.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/CommandDeck/__tests__/pipeline-helpers.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pipeline-helpers.test.ts passes, its existing Stalled tests unchanged",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-5",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Add the optional epic field to ProjectFeature. In pipeline-helpers.ts add hasLiveAgent and isQuietParent, the `parents` lane and the `parent` phase, and the parent rule in homeLaneFor. isStalledFeature does not change (D-7)."
+        },
+        "items": [
+          {
+            "id": "parent-lane.ac1",
+            "title": "Given an epic with branchAheadOfMain, no sessions and phase `work`, groupPipelineEntries returns it only in the lane `parents`, titled `Parent tickets`; with a recent ended `lint` session the result is the same",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "parent-lane.ac2",
+            "title": "Given an epic with an active `work` session, an active `planning` session or an idle `work` session and phase `work`, groupPipelineEntries returns it in `building` and returns no `parents` lane",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "parent-lane.ac3",
+            "title": "Given a quiet epic whose derived state is `in-review` or `ready`, homeLaneFor returns `review` or `ready`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "parent-lane.ac4",
+            "title": "Given the same stale feature without the epic field, groupPipelineEntries returns it in `stalled`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "parent-lane.ac5",
+            "title": "Given one stalled feature and one quiet epic, the lane keys are exactly building, review, ready, stalled, parents; with neither they are building, review, ready",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "parent-row-words",
+        "title": "Show child progress and ready to close on a parent row",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T16:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6922",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/pipeline-helpers.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/pipeline-helpers.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ProjectOverview.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/CommandDeck/__tests__/pipeline-helpers.test.ts src/components/CommandDeck/__tests__/ProjectOverview.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pipeline-helpers.test.ts and ProjectOverview.test.tsx pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. In pipeline-helpers.ts add parentProgress and isParentReadyToClose, then use them in homeStageTag, homeWhoFor and sublineFor for the parents lane. Add a render test to ProjectOverview.test.tsx that compares the title count with the rows."
+        },
+        "items": [
+          {
+            "id": "parent-row-words.ac1",
+            "title": "Given a quiet epic with 27 of 27 children closed, the rendered row shows the tag `ready to close` and the who text `27 of 27 done`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "parent-row-words.ac2",
+            "title": "Given 21 of 22 closed, the row shows the tag `parent ticket` and `21 of 22 done`; given childTotal 0, it shows `parent ticket` and `no agent`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "parent-row-words.ac3",
+            "title": "Given needsYou true, homeStageTag returns `needs you` for a parent row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "parent-row-words.ac4",
+            "title": "Given a parent row with hasPrd true, hasState false and bucket planned_backlog, sublineFor returns parent-ticket text and never `plan approval pending`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "parent-row-words.ac5",
+            "title": "Given one building issue, one stalled issue and one quiet epic, ProjectOverview renders `3 issues` and exactly 3 elements with test id pipeline-row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog",
+        "title": "Document the Parent tickets lane",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T16:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6922",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/mission-control.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6922.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Update the Pipeline block of features/mission-control.mdx and the Lane rules paragraph of docs/DASHBOARD-ARCHITECTURE.md, and add changelog.d/pan-6922.md in the format of changelog.d/README.md."
+        },
+        "items": [
+          {
+            "id": "docs-changelog.ac1",
+            "title": "features/mission-control.mdx contains a **Parent tickets** bullet that says when the lane shows and what `<done> of <total> done`, `ready to close` and `no agent` mean, and its tag list contains `parent ticket` and `ready to close`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac2",
+            "title": "The Lane rules paragraph of docs/DASHBOARD-ARCHITECTURE.md contains the lane order with Parent tickets last, the quiet-parent rule and the two child sources with the file name epic-progress.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac3",
+            "title": "changelog.d/pan-6922.md contains one `#### Fixed` heading with a bullet that links #6922, and `npm run lint:docs` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "epic-progress-rule",
+        "to": "epic-progress-wire",
+        "type": "blocks"
+      },
+      {
+        "from": "who-cell-real-agent",
+        "to": "parent-lane",
+        "type": "blocks"
+      },
+      {
+        "from": "parent-lane",
+        "to": "parent-row-words",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-20-PAN-6922-project-home-lists-parent-tickets-as-stalled-or-building-when-no-work-is-due-on-them.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
