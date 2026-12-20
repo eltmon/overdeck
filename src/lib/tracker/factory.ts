@@ -11,7 +11,8 @@ import { GitHubTracker } from './github.js';
 import { GitLabTracker } from './gitlab.js';
 import { RallyTracker } from './rally.js';
 import { JiraTracker } from './jira.js';
-import { jiraCredentialFix, type JiraProjectConfig } from './jira-config.js';
+import { jiraBindingsSnapshot } from './jira-bindings.js';
+import { jiraCredentialFix, type JiraProjectConfig, selectJiraCredentials } from './jira-config.js';
 import type { TrackersConfig } from '../config.js';
 import { loadConfigSync as loadYamlConfig } from '../config-yaml.js';
 import { findProjectByTeam, getIssuePrefix, type ProjectConfig } from '../projects.js';
@@ -63,16 +64,24 @@ function getTrackerKeyFromConfig(trackerType: TrackerType | 'jiraEmail' | 'jiraB
  * Build a JiraTracker (D-22). The project key comes from `config.project`,
  * else `config.team` (generic callers pass the issue prefix as `team`). The
  * project's `jira:` block is looked up by that prefix when not passed. The
- * site is `config.site`, else the project's `jira.site`, else Settings.
+ * site is `config.site`, else the project's `jira.site`, else Settings, else
+ * the environment, else the connected default site. `selectJiraCredentials`
+ * then picks the connected grant or the token (PAN-6924). It throws
+ * `TrackerAuthError` without credentials and for a disconnected site.
  */
 function createJiraTracker(config: TrackerConfig): JiraTracker {
   const projectKey = config.project ?? config.team;
   const jiraProject = config.jiraProject ?? (projectKey ? findProjectByTeam(projectKey)?.jira : undefined);
   const token = getTrackerKeyFromConfig('jira') || process.env.JIRA_API_TOKEN;
   const email = getTrackerKeyFromConfig('jiraEmail') || process.env.JIRA_EMAIL;
-  const site = config.site || jiraProject?.site || getTrackerKeyFromConfig('jiraBaseUrl') || process.env.JIRA_BASE_URL;
+  const credentials = selectJiraCredentials({
+    site: config.site || jiraProject?.site || getTrackerKeyFromConfig('jiraBaseUrl') || process.env.JIRA_BASE_URL,
+    deployment: jiraProject?.deployment,
+    keys: { token, email },
+    bindings: jiraBindingsSnapshot(),
+  });
 
-  if (!token || !site) {
+  if (!credentials) {
     throw new TrackerAuthError({ tracker: 'jira', message: jiraCredentialFix() });
   }
   if (!projectKey) {
@@ -80,9 +89,9 @@ function createJiraTracker(config: TrackerConfig): JiraTracker {
   }
 
   return new JiraTracker({
-    credentials: { token, site, ...(email ? { email } : {}) },
+    credentials,
     projectKey,
-    project: { ...jiraProject, site },
+    project: { ...jiraProject, site: credentials.site },
   });
 }
 
