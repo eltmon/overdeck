@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6941",
   "created": "2026-12-20T22:15:22.703Z",
-  "updated": "2026-12-20T22:20:01.998Z",
+  "updated": "2026-12-20T22:20:05.392Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "prefilter-promise.ac4": {
       "status": "completed",
       "doneAt": "2026-12-20T22:20:01.997Z"
+    },
+    "docs-recognized-yields": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6941",
+      "claimedAt": "2026-12-20T22:20:05.392Z"
     }
   }
 }
