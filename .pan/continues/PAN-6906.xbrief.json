@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6906",
   "created": "2026-12-20T03:26:58.323Z",
-  "updated": "2026-12-20T04:19:43.018Z",
+  "updated": "2026-12-20T04:25:29.782Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -174,9 +174,26 @@
       "doneAt": "2026-12-20T04:19:36.531Z"
     },
     "card-browser-test": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6906",
-      "claimedAt": "2026-12-20T04:19:43.018Z"
+      "claimedAt": "2026-12-20T04:19:43.018Z",
+      "doneAt": "2026-12-20T04:25:29.781Z"
+    },
+    "card-browser-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:25:29.781Z"
+    },
+    "card-browser-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:25:29.781Z"
+    },
+    "card-browser-test.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:25:29.781Z"
+    },
+    "card-browser-test.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:25:29.781Z"
     }
   }
 }
