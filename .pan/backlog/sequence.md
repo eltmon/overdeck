@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-20T03:36:15.000Z · model: claude-opus-5-5 · open: 789_
+_Last sequenced: 2026-12-20T04:06:39.000Z · model: claude-opus-5-5 · open: 785_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -76,7 +76,6 @@ _Last sequenced: 2026-12-20T03:36:15.000Z · model: claude-opus-5-5 · open: 789
 | 27 | PAN-5962 | S | medium | ok |  |  | vault-service: a cycle that resumes after stopVaultService recreates and starts a sync loop, which later runs beside the new one. |
 | 27 | PAN-6623 | S | medium | ok |  |  | PAN-6621 excluded the left-column divider spec from CI; fix its geometry/pointer flakes over 40 runs and remove the exclusion marker. |
 | 28 | PAN-4217 | S | critical | ok |  |  | vbrief-ac gate reads AC statuses nothing writes; plans with nested ACs fail verification and pan done with no verb to clear it |
-| 29 | PAN-6900 | S | high | needs-refinement |  |  | Fixed on main by merged PR #6902: unfinished CI states now compare as equal. Verify, then close. Do not start. |
 | 30 | PAN-4708 | M | high | needs-refinement |  |  | docs.json nav is a hot file: concurrent docs PRs conflict, each costing a merge-main and re-review. Pick a fix option first. |
 | 30 | PAN-6124 | M | high | ok |  |  | Low-severity browser-stream follow-ups after PAN-6038: prompt focus, unbounded input, viewer caps. Item 6 must land before P6 agent access. |
 | 30 | PAN-6288 | M | high | ok |  |  | Grouped low-severity hardening: side-effecting GET, usage fan-out as operator, guard path normalising, viewer cookie SameSite. |
@@ -140,7 +139,6 @@ _Last sequenced: 2026-12-20T03:36:15.000Z · model: claude-opus-5-5 · open: 789
 | 79 | PAN-5808 | M | high | ok |  |  | Follow-ups to the merged #5696 tracker-text trust fix: Linear/Jira author mapping, discussion sync, App identity, titles, docs. |
 | 80 | PAN-3314 | M | critical | ok |  |  | One cgroup holds every agent pane, so a single hungry agent inflates the unit and oomd kills the whole fleet — twice now. |
 | 81 | PAN-5996 | M | high | ok |  |  | Isolated agents still read the operator gh token; mint a repo-scoped push credential per agent, then deny the gh config dir. |
-| 81 | PAN-6884 | M | high | needs-refinement |  |  | pan shutdown stopped 61 conversations the resume dialog never showed (17 open and idle). List and count them; resume without a message. |
 | 82 | PAN-5636 | S | medium | ok |  |  | UI follow-up to PAN-5633: row state word and composer notice (with Hand off) for failed Codex turns; needs 5633's providerError.kind. |
 | 82 | PAN-5997 | M | medium | ok |  |  | Isolated agents can reach any loopback service (CLIProxy, Traefik API); add a port filter that allows only the dashboard port. |
 | 82 | PAN-6159 | M | medium | ok |  |  | Skills page GET/PUT /api/skills/overrides takes 4-74 s on a busy dashboard (threadpool queueing); 230 ms standalone. Cache the catalog. |
@@ -173,7 +171,6 @@ _Last sequenced: 2026-12-20T03:36:15.000Z · model: claude-opus-5-5 · open: 789
 | 98 | PAN-6384 | XS | medium | ok |  |  | Follow-up to merged PAN-6382: measure PRD document-variant open latency (NFR-1) in a browser; lower the limit if 5 s is missed. |
 | 98 | PAN-6901 | S | medium | ok |  |  | pan bot tell answers 404 in the Flywheel conversation (workaround: --from conv-flywheel); handoff docs state the old --cwd rule. |
 | 100 | PAN-2957 | XS | high | ok |  | PAN-2337 | npm run build intermittently produces stale frontend bundles |
-| 101 | PAN-6894 | M | medium | needs-refinement |  |  | Home spend is often blank: each cost summary request rescans the 1.1 GB cost log (10-28 s) and repeats every 60 s. Use the usage ledger. |
 | 102 | PAN-2758 | S | critical | needs-refinement |  |  | Provider capacity error silently zombies a spawned agent: willRetry=false, turn reported completed, state stays status=running forever |
 | 103 | PAN-2817 | M | high | needs-refinement |  |  | Idle-at-prompt work/review agents are never redriven: gpt-5.6-sol sessions stop at the composer mid-task and sit for hours |
 | 104 | PAN-5943 | S | high | ok |  |  | Sprites exec puts base64 credentials in the WebSocket URL, now on main; move secrets to exec stdin. Needs live stdin-frame check. |
@@ -204,11 +201,10 @@ _Last sequenced: 2026-12-20T03:36:15.000Z · model: claude-opus-5-5 · open: 789
 | 132 | PAN-2106 | S | high | ok |  |  | pan strike workspace setup leaves broken partial workspace + false 'spawned' success (git-lock race) |
 | 133 | PAN-6398 | M | medium | ok |  | PAN-6394, PAN-6395 | Add to order book on an epic builds the book from its sub-tree in build order, conflict zones chained, with a preview first. |
 | 133 | PAN-6882 | S | medium | ok |  |  | Project Home: a Pipeline row opens the issue drawer over Home instead of replacing Home with the issue tab. In review. |
-| 133 | PAN-6887 | L | medium | needs-refinement |  |  | Start an issue becomes a search box with issue creation and a one-click GitHub tracker connection; PAN-6397 waits for it. |
 | 133 | PAN-6898 | L | medium | ok |  |  | Project Home header rebuilt as one band (approved mockup A); CI failures show in colour, bookkeeping commits are left out. PAN-6899 waits. |
-| 134 | PAN-6397 | M | medium | ok |  | PAN-6887 | Approved: the whole backlog scrolls in place under Home's pipeline; also fixes a false 'stalled' on page load. PAN-6887 has merged. |
+| 134 | PAN-6397 | M | medium | ok |  |  | Approved: the whole backlog scrolls in place under Home's pipeline; also fixes a false 'stalled' on page load. PAN-6887 has merged. |
 | 135 | PAN-6396 | L | medium | ok |  | PAN-6395, PAN-6397 | Backlog page redesign (mockup first): extends the shared view from PAN-6397 with pickup reasons, a focus graph and dependency edits. |
-| 135 | PAN-6899 | M | medium | ok |  | PAN-6887, PAN-6898 | New conversation expands a message box in Home's header, with issue search and create; builds on PAN-6898 and PAN-6887. |
+| 135 | PAN-6899 | M | medium | ok |  | PAN-6898 | New conversation expands a message box in Home's header, with issue search and create; builds on PAN-6898 and PAN-6887. |
 | 136 | PAN-2680 | M | high | ok |  |  | pan close: Docker teardown silently skips a running stack in multi-repo projects (MYN), aborting close-out |
 | 137 | PAN-4419 | S | high | ok |  | PAN-4418 | pan vault resume cannot spawn claude on native Windows (ENOENT, needs shell/.cmd resolution); --no-launch works |
 | 138 | PAN-3734 | S | high | ok |  |  | Completed swarm slot reuse can start a new item from a stale polyrepo branch — silent wrong-parent work. |
@@ -1081,10 +1077,6 @@ PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unb
 
 New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done preflight both count acceptance-criterion sub-items, but updateSubItemStatus has no production caller and the feedback names a nonexistent 'pan task close' verb, so every plan with nested ACs fails verification until an agent hand-writes a script. It blocks the pipeline's verification step directly, so it ranks critical in the free slot right after the other in-pipeline pickup blockers.
 
-### PAN-6900 (rank 29)
-
-Rank held: PR #6902 merged on 2026-12-20 and the issue is still open, so it needs a check and a close, not a pickup.
-
 ### PAN-4708 (rank 30)
 
 New substrate-improvement issue, the second hot-file conflict source after in-pipeline PAN-4697; on 2026-11-01 it forced merge-main cycles and fresh head reviews on three PRs. It takes the free rank 27 beside its sibling so no other node moves, and it stays needs-refinement because the body asks for a decision among three fixes (frontmatter-generated nav, per-group fragments, JSON merge driver) before work starts.
@@ -1117,6 +1109,10 @@ New this pass and the highest-leverage fix in the batch: the test-role launcher'
 
 New pipeline bug found while planning PAN-5468: the review.approved event has no producer, so the reactive test-role dispatch is dead and the failed-UAT merge block can never fire. CI tests still gate merge, so it is high rather than critical. It sits beside PAN-3566 (test-role launcher boots an idle REPL), since both must be fixed before the test role does anything; the plan agent picks between re-emitting the event and retiring the step.
 
+### PAN-6064 (rank 33)
+
+Raised from 106 to 33 because its dependency PAN-6037 merged (#6061): the unsafe process kill and non-atomic lock are now live on main, so this small substrate fix joins the other small substrate bugs.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1124,10 +1120,10 @@ New pipeline bug found while planning PAN-5468: the review.approved event has no
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-20T03:36:15.000Z",
+  "generatedAt": "2026-12-20T04:06:39.000Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 789,
+  "openCount": 785,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -2055,19 +2051,6 @@ New pipeline bug found while planning PAN-5468: the review.approved event has no
       "planning": "auto"
     },
     {
-      "issue": "PAN-6900",
-      "rank": 29,
-      "size": "S",
-      "importance": "high",
-      "score": 74,
-      "condition": "needs-refinement",
-      "dependsOn": [],
-      "why": "Fixed on main by merged PR #6902: unfinished CI states now compare as equal. Verify, then close. Do not start.",
-      "rationale": "Rank held: PR #6902 merged on 2026-12-20 and the issue is still open, so it needs a check and a close, not a pickup.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-4708",
       "rank": 30,
       "size": "M",
@@ -2890,19 +2873,6 @@ New pipeline bug found while planning PAN-5468: the review.approved event has no
       "planning": "auto"
     },
     {
-      "issue": "PAN-6884",
-      "rank": 81,
-      "size": "M",
-      "importance": "high",
-      "score": 66,
-      "condition": "needs-refinement",
-      "dependsOn": [],
-      "why": "pan shutdown stopped 61 conversations the resume dialog never showed (17 open and idle). List and count them; resume without a message.",
-      "rationale": "New issue: after a planned shutdown the operator loses track of open conversations, and the drain record already holds the data, so it ranks above routine dashboard work.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5636",
       "rank": 82,
       "size": "S",
@@ -3324,19 +3294,6 @@ New pipeline bug found while planning PAN-5468: the review.approved event has no
       "planning": "auto"
     },
     {
-      "issue": "PAN-6894",
-      "rank": 101,
-      "size": "M",
-      "importance": "medium",
-      "score": 62,
-      "condition": "needs-refinement",
-      "dependsOn": [],
-      "why": "Home spend is often blank: each cost summary request rescans the 1.1 GB cost log (10-28 s) and repeats every 60 s. Use the usage ledger.",
-      "rationale": "New issue: the work grows with the log and repeats every minute per open Home, but it does not block the event loop, so it ranks below PAN-4544.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-2758",
       "rank": 102,
       "size": "S",
@@ -3724,19 +3681,6 @@ New pipeline bug found while planning PAN-5468: the review.approved event has no
       "planning": "auto"
     },
     {
-      "issue": "PAN-6887",
-      "rank": 133,
-      "size": "L",
-      "importance": "medium",
-      "score": 60,
-      "condition": "needs-refinement",
-      "dependsOn": [],
-      "why": "Start an issue becomes a search box with issue creation and a one-click GitHub tracker connection; PAN-6397 waits for it.",
-      "rationale": "New issue: an operator-requested Home feature that also clears the way for PAN-6397, so it ranks just ahead of that issue.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-6898",
       "rank": 133,
       "size": "L",
@@ -3756,9 +3700,7 @@ New pipeline bug found while planning PAN-5468: the review.approved event has no
       "importance": "medium",
       "score": 60,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6887"
-      ],
+      "dependsOn": [],
       "why": "Approved: the whole backlog scrolls in place under Home's pipeline; also fixes a false 'stalled' on page load. PAN-6887 has merged.",
       "rationale": "Rank held, score raised from 58 to 60: the code it waited for (PAN-6887) merged on 2026-12-20, and the operator added a fix for rows that read 'stalled' while agents run.",
       "gate": "auto",
@@ -3788,7 +3730,6 @@ New pipeline bug found while planning PAN-5468: the review.approved event has no
       "score": 52,
       "condition": "ok",
       "dependsOn": [
-        "PAN-6887",
         "PAN-6898"
       ],
       "why": "New conversation expands a message box in Home's header, with issue search and create; builds on PAN-6898 and PAN-6887.",
@@ -11710,13 +11651,6 @@ New pipeline bug found while planning PAN-5468: the review.approved event has no
       "confidence": 0.4
     },
     {
-      "from": "PAN-4544",
-      "to": "PAN-6894",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.6
-    },
-    {
       "from": "PAN-4552",
       "to": "PAN-2416",
       "type": "informs",
@@ -12333,20 +12267,6 @@ New pipeline bug found while planning PAN-5468: the review.approved event has no
       "confidence": 0.5
     },
     {
-      "from": "PAN-6887",
-      "to": "PAN-6397",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-6887",
-      "to": "PAN-6899",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
       "from": "PAN-6898",
       "to": "PAN-6397",
       "type": "informs",
@@ -12359,13 +12279,6 @@ New pipeline bug found while planning PAN-5468: the review.approved event has no
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 0.95
-    },
-    {
-      "from": "PAN-6900",
-      "to": "PAN-6698",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.9
     },
     {
       "from": "PAN-750",
