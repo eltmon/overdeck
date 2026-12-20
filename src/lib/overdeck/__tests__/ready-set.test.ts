@@ -262,7 +262,7 @@ describe('listReadyIssuesForProject — the per-MR facts cache', () => {
     vi.useRealTimers();
   });
 
-  it('reads an MR head once per minute, again after a push, and keeps a failed read only 15 seconds', async () => {
+  it('reads an unchanged MR once, again after a push, and keeps a failed read only 15 seconds', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-11-14T12:00:00Z'));
     let fail = false;
@@ -276,11 +276,11 @@ describe('listReadyIssuesForProject — the per-MR facts cache', () => {
 
     await vi.advanceTimersByTimeAsync(60_000);
     await listReadyIssuesForProject('/repos/gl', deps);
-    expect(facts).toHaveBeenCalledTimes(2);
+    expect(facts).toHaveBeenCalledTimes(1);
 
     rows = [mr('feature/min-1', 1, { sha: 'pushed' })];
     await listReadyIssuesForProject('/repos/gl', deps);
-    expect(facts).toHaveBeenCalledTimes(3);
+    expect(facts).toHaveBeenCalledTimes(2);
 
     rows = [mr('feature/min-1', 1, { sha: 'pushed-again' })];
     fail = true;
@@ -289,10 +289,10 @@ describe('listReadyIssuesForProject — the per-MR facts cache', () => {
     // #5792: the derived state polls this cache too, so a failure is kept
     // briefly instead of re-read on every poll; the next tick reads again.
     await expect(listReadyIssuesForProject('/repos/gl', deps)).rejects.toBeInstanceOf(ReadySetUnavailableError);
-    expect(facts).toHaveBeenCalledTimes(4);
+    expect(facts).toHaveBeenCalledTimes(3);
     await vi.advanceTimersByTimeAsync(15_000);
     await expect(listReadyIssuesForProject('/repos/gl', deps)).resolves.toHaveLength(1);
-    expect(facts).toHaveBeenCalledTimes(5);
+    expect(facts).toHaveBeenCalledTimes(4);
   });
 });
 
