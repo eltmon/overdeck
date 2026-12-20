@@ -234,7 +234,8 @@ export async function runOrdersAddWarnings(
     return findings.map((finding) => `WARN ${finding.issue} ${finding.message}`);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return [`Could not check the added issues: ${message}. Run pan orders check ${bookId} later.`];
+    const project = deps.projectKey === undefined ? '' : ` --project ${deps.projectKey}`;
+    return [`Could not check the added issues: ${message.replace(/\.$/, '')}. Run pan orders check ${bookId}${project} later.`];
   }
 }
 

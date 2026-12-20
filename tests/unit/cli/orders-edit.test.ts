@@ -400,4 +400,26 @@ describe('runOrdersAddWarnings (PAN-6923)', () => {
     expect(lines[0]).toContain('The dashboard is not reachable');
     expect(lines[0]).toContain('pan orders check b');
   });
+
+  it('recovery-command.ac1: with a projectKey, the recovery line keeps --project and has no double full stop', async () => {
+    const panDir = gitFixture();
+    const callDashboard = vi.fn(async () => {
+      throw new DashboardUnreachableError('refused');
+    });
+
+    const lines = await runOrdersAddWarnings('b', ['GOTU-1'], { panDir, projectKey: 'p', callDashboard });
+
+    expect(lines).toHaveLength(1);
+    expect(lines[0].endsWith('Run pan orders check b --project p later.')).toBe(true);
+    expect(lines[0]).not.toContain('..');
+  });
+
+  it('recovery-command.ac2: with no projectKey, the recovery line has no --project', async () => {
+    const panDir = gitFixture();
+
+    const lines = await runOrdersAddWarnings('b', ['GOTU-1'], { panDir, cwd: panDir });
+
+    expect(lines).toHaveLength(1);
+    expect(lines[0].endsWith('Run pan orders check b later.')).toBe(true);
+  });
 });
