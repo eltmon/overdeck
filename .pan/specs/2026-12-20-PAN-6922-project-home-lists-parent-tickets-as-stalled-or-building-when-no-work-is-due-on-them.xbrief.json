@@ -4,17 +4,17 @@
     "created": "2026-12-20T16:30:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6922: Project Home lists parent tickets as stalled or building when no work is due on them",
-    "updated": "2026-12-20T16:28:29.209Z"
+    "updated": "2026-12-20T16:28:51.092Z"
   },
   "plan": {
     "id": "pan-6922",
     "title": "Project Home lists parent tickets as stalled or building when no work is due on them",
-    "status": "proposed",
+    "status": "running",
     "uid": "f96947b9-2bdf-4a0a-9578-324024df0cd3",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-20T16:30:00Z",
-    "updated": "2026-12-20T16:28:29.209Z",
+    "updated": "2026-12-20T16:28:51.092Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6922",
@@ -528,5 +528,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
