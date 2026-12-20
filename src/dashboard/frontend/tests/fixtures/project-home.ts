@@ -152,7 +152,7 @@ export async function openSeededHome(page: Page, baseUrl: string, seed: HomeSeed
   );
   await routeHome(page, busy, release);
   await page.goto(`${baseUrl}/command-deck/${seed.noProject ? '__no-project__' : PROJECT_KEY}`, { waitUntil: 'domcontentloaded' });
-  await page.locator('#pan-recovery-overlay').evaluate((el) => el.remove()).catch(() => {});
+  await page.evaluate(() => document.getElementById('pan-recovery-overlay')?.remove());
   const home = page.locator(HOME);
   await expect(home).toBeVisible({ timeout: 30_000 });
   if (seed.noProject) return;
