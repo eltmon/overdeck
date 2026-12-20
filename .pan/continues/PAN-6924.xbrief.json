@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6924",
   "created": "2026-12-20T17:25:26.390Z",
-  "updated": "2026-12-20T18:02:30.783Z",
+  "updated": "2026-12-20T18:02:34.684Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -352,9 +352,10 @@
       "doneAt": "2026-12-20T18:02:30.782Z"
     },
     "jira-use-token-route": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6924",
-      "claimedAt": "2026-12-20T18:00:17.798Z"
+      "claimedAt": "2026-12-20T18:00:17.798Z",
+      "doneAt": "2026-12-20T18:02:34.684Z"
     },
     "integrations-panel-jira-row.ac1": {
       "status": "completed",
@@ -367,6 +368,22 @@
     "integrations-panel-jira-row.ac3": {
       "status": "completed",
       "doneAt": "2026-12-20T18:02:30.782Z"
+    },
+    "jira-use-token-route.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:02:34.684Z"
+    },
+    "jira-use-token-route.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:02:34.684Z"
+    },
+    "jira-use-token-route.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:02:34.684Z"
+    },
+    "jira-use-token-route.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:02:34.684Z"
     }
   }
 }
