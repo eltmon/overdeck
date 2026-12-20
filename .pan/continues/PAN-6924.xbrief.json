@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6924",
   "created": "2026-12-20T17:25:26.390Z",
-  "updated": "2026-12-20T17:47:25.273Z",
+  "updated": "2026-12-20T17:48:30.338Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -139,6 +139,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6924",
       "claimedAt": "2026-12-20T17:47:25.273Z"
+    },
+    "jira-request-contract": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6924",
+      "claimedAt": "2026-12-20T17:48:30.337Z"
     }
   }
 }
