@@ -20,6 +20,7 @@ const {
   mockGetProjectPanPaths,
   mockStartFlywheelRun,
   mockBackfillUnknownOrderIssues,
+  mockLookUpOrderIssues,
 } = vi.hoisted(() => ({
   mockGetProjectSync: vi.fn(),
   mockFindProjectByPathSync: vi.fn(),
@@ -27,6 +28,7 @@ const {
   mockGetProjectPanPaths: vi.fn(),
   mockStartFlywheelRun: vi.fn(),
   mockBackfillUnknownOrderIssues: vi.fn(async () => {}),
+  mockLookUpOrderIssues: vi.fn(async () => {}),
 }));
 
 // PAN-6230 FR-3: display names come from this map, never the real registry.
@@ -41,6 +43,7 @@ vi.mock('../../../../lib/orders/resolver.js', async (importOriginal) => {
   return {
     ...actual,
     backfillUnknownOrderIssues: mockBackfillUnknownOrderIssues,
+    lookUpOrderIssues: mockLookUpOrderIssues,
   };
 });
 
@@ -197,6 +200,7 @@ beforeEach(() => {
   mockGetProjectPanPaths.mockReset().mockReturnValue(panPaths(defaultPanHome));
   mockStartFlywheelRun.mockReset();
   mockBackfillUnknownOrderIssues.mockReset().mockResolvedValue(undefined);
+  mockLookUpOrderIssues.mockReset().mockResolvedValue(undefined);
 });
 
 afterEach(() => {
@@ -865,6 +869,91 @@ describe('/api/orders routes', () => {
       expect(validation.blocks.map((finding) => finding.code)).toEqual(['tracker-not-connected', 'empty-book']);
       expect(validation.blocks[0]!.message).toContain('has no usable tracker');
       expect(JSON.stringify(validation)).not.toContain('pan up');
+    });
+
+    it('add-warnings.ac1: adding two issues no connected tracker knows stores both and warns once', async () => {
+      const root = gitFixture();
+      const gotu = { name: 'Gotu', path: root } as ProjectConfig;
+      mockGetProjectSync.mockImplementation((key: string) => (key === 'gotu' ? gotu : null));
+      mockGetProjectPanPaths.mockReturnValue(panPaths(root));
+
+      const sources = fakeSources({
+        trackerOf: () => ({ status: 'no-credentials', tracker: 'linear', project: { key: 'gotu', name: 'Gotu' } }),
+      });
+      const layer = makeOrdersRouteLayer({ issueLookup: () => new Map(), issueSources: () => sources });
+      const bookId = '2026-07-18-addwarn1';
+      await requestOrdersRoute(layer, '/api/orders?project=gotu', mutation('POST', { id: bookId, name: 'AddWarn1' }));
+
+      const result = await requestOrdersRoute(layer, `/api/orders/${bookId}/items?project=gotu`, mutation('POST', {
+        items: [{ issue: 'GOTU-1', lane: 'A' }, { issue: 'GOTU-2', lane: 'A' }],
+      }));
+
+      expect(result.status).toBe(200);
+      expect((result.body['items'] as unknown[])).toHaveLength(2);
+      const warnings = result.body['warnings'] as Array<{ code: string; issues?: string[] }>;
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]!.code).toBe('tracker-not-connected');
+      expect(warnings[0]!.issues).toEqual(['GOTU-1', 'GOTU-2']);
+    });
+
+    it('add-warnings.ac2: a lookup that finds an open issue leaves warnings empty', async () => {
+      const root = gitFixture();
+      const states = new Map<string, OrderIssueState>();
+      const lookUpIssues = vi.fn(async (ids: readonly string[]) => {
+        for (const id of ids) states.set(id, { issue: id, open: true, parked: false });
+      });
+      const layer = makeOrdersRouteLayer({
+        stateRoot: () => root,
+        issueLookup: issueLookup(states),
+        hasPrd: () => true,
+        lookUpIssues,
+      });
+      const bookId = '2026-07-18-addwarn2';
+      await requestOrdersRoute(layer, '/api/orders', mutation('POST', { id: bookId, name: 'AddWarn2' }));
+
+      const result = await requestOrdersRoute(layer, `/api/orders/${bookId}/items`, mutation('POST', {
+        items: [{ issue: 'PAN-1', lane: 'A' }],
+      }));
+
+      expect(lookUpIssues).toHaveBeenCalledWith(['PAN-1']);
+      expect(result.status).toBe(200);
+      expect(result.body['warnings']).toEqual([]);
+    });
+
+    it('add-warnings.ac4: the add route sends no lookup call for a test-injected issueLookup', async () => {
+      const root = gitFixture();
+      const layer = makeOrdersRouteLayer({ stateRoot: () => root, issueLookup: () => new Map(), hasPrd: () => true });
+      const bookId = '2026-07-18-addwarn4';
+      await requestOrdersRoute(layer, '/api/orders', mutation('POST', { id: bookId, name: 'AddWarn4' }));
+
+      await requestOrdersRoute(layer, `/api/orders/${bookId}/items`, mutation('POST', {
+        items: [{ issue: 'PAN-1', lane: 'A' }],
+      }));
+
+      expect(mockLookUpOrderIssues).not.toHaveBeenCalled();
+    });
+
+    it('add-warnings.ac5: GET /api/orders looks up a draft book\'s issue and skips an archived book\'s', async () => {
+      const root = gitFixture();
+      const layer = makeOrdersRouteLayer({ stateRoot: () => root, hasPrd: () => true });
+
+      await requestOrdersRoute(layer, '/api/orders', mutation('POST', { id: '2026-07-18-draft', name: 'Draft' }));
+      await requestOrdersRoute(layer, '/api/orders/2026-07-18-draft/items', mutation('POST', {
+        items: [{ issue: 'PAN-1', lane: 'A' }],
+      }));
+      await requestOrdersRoute(layer, '/api/orders', mutation('POST', { id: '2026-07-18-archived', name: 'Archived' }));
+      await requestOrdersRoute(layer, '/api/orders/2026-07-18-archived/items', mutation('POST', {
+        items: [{ issue: 'PAN-2', lane: 'A' }],
+      }));
+      await setStatus(root, '2026-07-18-archived', 'complete');
+
+      mockLookUpOrderIssues.mockClear();
+      await requestOrdersRoute(layer, '/api/orders');
+
+      expect(mockLookUpOrderIssues).toHaveBeenCalledTimes(1);
+      const [ids] = mockLookUpOrderIssues.mock.calls[0]!;
+      expect(ids).toContain('PAN-1');
+      expect(ids).not.toContain('PAN-2');
     });
   });
 });

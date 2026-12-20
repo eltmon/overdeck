@@ -144,9 +144,53 @@ function defaultOrderIssueBackfillService(): OrderIssueBackfillService {
 }
 
 /**
+ * PAN-6923: look up the issues of `issueIds` the cache does not hold. Waits at
+ * most `timeoutMs`; never throws. Does nothing when the service has not
+ * started. Unlike `backfillUnknownOrderIssues`, it runs on an empty cache,
+ * because the caller names a few issues rather than asking it to scan.
+ */
+export async function lookUpOrderIssues(
+  issueIds: readonly string[],
+  options: { timeoutMs?: number; service?: OrderIssueBackfillService; canLookUp?: (issueId: string) => boolean } = {},
+): Promise<void> {
+  let service: OrderIssueBackfillService;
+  try {
+    service = options.service ?? defaultOrderIssueBackfillService();
+  } catch {
+    return;
+  }
+
+  try {
+    if (!service.isStarted()) return;
+    const cached = service.issueIds();
+    const canLookUp = options.canLookUp ?? (() => true);
+    const wanted = new Set(
+      issueIds
+        .map((id) => id.toUpperCase())
+        .filter((id) => !cached.has(id) && canLookUp(id)),
+    );
+    if (wanted.size === 0) return;
+
+    const timeoutMs = options.timeoutMs ?? 3000;
+    const pending = [...wanted].map((id) => service.backfillIssue(id));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, timeoutMs);
+    });
+    try {
+      await Promise.race([Promise.allSettled(pending), timeout]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  } catch {
+    // Fail safe: a lookup problem leaves the book reading as it does today.
+  }
+}
+
+/**
  * Ask the tracker for every issue of a `ready` or `running` book that the issue cache does not hold,
  * so a book whose issues closed outside the closed window still reads as finished (PAN-5599 D5).
- * Waits at most `timeoutMs`; never throws. Does nothing when the service is not started or empty.
+ * Does nothing when the service is not started or empty.
  */
 export async function backfillUnknownOrderIssues(
   books: readonly OrderBook[],
@@ -174,17 +218,7 @@ export async function backfillUnknownOrderIssues(
     }
     if (wanted.size === 0) return;
 
-    const timeoutMs = options.timeoutMs ?? 3000;
-    const pending = [...wanted].map((id) => service.backfillIssue(id));
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const timeout = new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, timeoutMs);
-    });
-    try {
-      await Promise.race([Promise.allSettled(pending), timeout]);
-    } finally {
-      if (timer) clearTimeout(timer);
-    }
+    await lookUpOrderIssues([...wanted], { service, timeoutMs: options.timeoutMs });
   } catch {
     // Fail safe: a backfill problem leaves the book reading as it does today.
   }

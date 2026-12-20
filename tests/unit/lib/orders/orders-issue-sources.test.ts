@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addedIssueWarnings,
   emptyBookTrackerFinding,
   trackerFindings,
   unresolvedIssueMessage,
@@ -7,6 +8,7 @@ import {
   type OrderIssueTracker,
   type OrderProjectRef,
 } from '../../../../src/lib/orders/issue-sources.js';
+import type { OrderBookFinding } from '../../../../src/lib/orders/types.js';
 
 const GOTU: OrderProjectRef = { key: 'gotu', name: 'Gotu' };
 
@@ -258,5 +260,46 @@ describe('emptyBookTrackerFinding', () => {
     });
 
     expect(emptyBookTrackerFinding('book-1', sources)).toBeNull();
+  });
+});
+
+describe('addedIssueWarnings', () => {
+  function finding(overrides: Partial<OrderBookFinding>): OrderBookFinding {
+    return { code: 'tracker-not-connected', issue: 'GOTU-1', message: 'msg', ...overrides };
+  }
+
+  it('keeps a tracker-not-connected finding naming one of the added issues', () => {
+    const f = finding({ issues: ['GOTU-1', 'GOTU-2'] });
+
+    expect(addedIssueWarnings({ blocks: [f], warns: [] }, ['GOTU-1'])).toEqual([f]);
+  });
+
+  it('drops a finding about issues the add did not touch', () => {
+    const f = finding({ issue: 'GOTU-9', issues: ['GOTU-9'] });
+
+    expect(addedIssueWarnings({ blocks: [f], warns: [] }, ['GOTU-1'])).toEqual([]);
+  });
+
+  it('keeps issue-store-unavailable regardless of which issue it names', () => {
+    const f = finding({ code: 'issue-store-unavailable', issue: 'some-book-id' });
+
+    expect(addedIssueWarnings({ blocks: [f], warns: [] }, ['GOTU-1'])).toEqual([f]);
+  });
+
+  it('keeps issue-not-open and foreign-project, drops codes outside the add vocabulary', () => {
+    const open = finding({ code: 'issue-not-open', issue: 'GOTU-1' });
+    const foreign = finding({ code: 'foreign-project', issue: 'GOTU-1' });
+    const empty = finding({ code: 'empty-book', issue: 'book-1' });
+    const cycle = finding({ code: 'prerequisite-cycle', issue: 'GOTU-1' });
+
+    const result = addedIssueWarnings({ blocks: [empty, cycle], warns: [open, foreign] }, ['GOTU-1']);
+
+    expect(result).toEqual([open, foreign]);
+  });
+
+  it('matches without the issue field when only issues is given, case-insensitively', () => {
+    const f = finding({ issue: 'gotu-1', issues: ['gotu-1'] });
+
+    expect(addedIssueWarnings({ blocks: [f], warns: [] }, ['GOTU-1'])).toEqual([f]);
   });
 });

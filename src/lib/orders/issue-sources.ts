@@ -10,7 +10,7 @@
  */
 
 import type { TrackerType } from '../tracker/interface.js';
-import type { OrderBookFinding } from './types.js';
+import type { OrderBookFinding, OrderBookFindingCode, OrderBookValidationResult } from './types.js';
 
 export interface OrderProjectRef {
   key: string;
@@ -177,4 +177,25 @@ export function emptyBookTrackerFinding(bookId: string, sources: OrderIssueSourc
     default:
       return null;
   }
+}
+
+/** Codes an add answer's `warnings` ever carries (PAN-6923 D-6). */
+const ADDED_WARNING_CODES = new Set<OrderBookFindingCode>([
+  'issue-store-unavailable',
+  'tracker-not-connected',
+  'issue-not-open',
+  'foreign-project',
+]);
+
+/** The findings an add reports: about one of `issueIds`, or about the issue service itself. */
+export function addedIssueWarnings(
+  validation: Pick<OrderBookValidationResult, 'blocks' | 'warns'>,
+  issueIds: readonly string[],
+): OrderBookFinding[] {
+  const wanted = new Set(issueIds.map((id) => id.toUpperCase()));
+  return [...validation.blocks, ...validation.warns].filter((finding) => {
+    if (!ADDED_WARNING_CODES.has(finding.code)) return false;
+    if (finding.code === 'issue-store-unavailable') return true;
+    return (finding.issues ?? [finding.issue]).some((issue) => wanted.has(issue.toUpperCase()));
+  });
 }

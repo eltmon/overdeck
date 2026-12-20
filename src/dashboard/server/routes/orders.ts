@@ -8,9 +8,9 @@ import type {
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
-import type { OrderIssueSources } from '../../../lib/orders/issue-sources.js';
+import { addedIssueWarnings, type OrderIssueSources } from '../../../lib/orders/issue-sources.js';
 import { previewBrief } from '../../../lib/orders/brief.js';
-import { backfillUnknownOrderIssues, backlogCandidates, computeBookProgress, getBookAsync, listBooks, liveOrderIssueLookup, normalizeOrderIssueId, orderIssueStoreStatus } from '../../../lib/orders/resolver.js';
+import { backlogCandidates, computeBookProgress, getBookAsync, listBooks, liveOrderIssueLookup, lookUpOrderIssues, normalizeOrderIssueId, orderIssueStoreStatus } from '../../../lib/orders/resolver.js';
 import { deriveBookPhases, type OrderBookPhaseView } from '../../../lib/orders/phase.js';
 import type { OrderIssueLookup, OrderIssueState } from '../../../lib/orders/types.js';
 import { createOrderPrdLookup, hasOrderIssuePrd, validateBookForStart } from '../../../lib/orders/validate.js';
@@ -58,6 +58,8 @@ export interface OrdersRouteDeps {
   headroomWarnings?: () => Promise<string[]>;
   /** PAN-6923: the tracker problem behind each of a book project's issues. */
   issueSources?: (project: { key: string; config: ProjectConfig } | null) => OrderIssueSources;
+  /** PAN-6923: look up the issues just added to a book. Without it, an injected `issueLookup` means no live lookup. */
+  lookUpIssues?: (issueIds: readonly string[]) => Promise<void>;
 }
 
 interface OrdersReadSnapshot {
@@ -278,12 +280,40 @@ function bookPhases(books: readonly OrderBook[], issueLookup?: OrderIssueLookup)
 }
 
 /**
- * Ask the tracker for ready/running books' uncached issues before phases are derived (PAN-5599 D5),
- * so a book whose issues closed outside the closed window still reads as finished. A test that
- * injects `issueLookup` gets its own evidence and no live backfill.
+ * PAN-6923 D-8: ask the tracker for the uncached issues of every book that is not archived
+ * (drafts included) before phases are derived, so a book whose issues closed outside the closed
+ * window still reads as finished, and a draft's issue outside the poll window resolves. A test
+ * that injects `issueLookup` gets its own evidence and no live lookup.
  */
-function backfillFor(deps: OrdersRouteDeps): (books: readonly OrderBook[]) => Promise<void> {
-  return deps.backfillIssues ?? (deps.issueLookup ? async () => {} : backfillUnknownOrderIssues);
+function backfillFor(
+  deps: OrdersRouteDeps,
+  book: { key: string; config: ProjectConfig } | null,
+): (books: readonly OrderBook[]) => Promise<void> {
+  if (deps.backfillIssues) return deps.backfillIssues;
+  if (deps.issueLookup) return async () => {};
+  const sources = issueSourcesFor(deps, book);
+  const canLookUp = sources ? (id: string) => sources.trackerOf(id).status === 'connected' : undefined;
+  return (books) => lookUpOrderIssues(
+    books.flatMap((candidate) => (candidate.status === 'complete' ? [] : candidate.items.map((item) => item.issue))),
+    { canLookUp },
+  );
+}
+
+/**
+ * PAN-6923: look up the issues just added to a book, for at most 3000 ms, so a real issue
+ * outside the poll window does not get a false warning. `deps.lookUpIssues` overrides even an
+ * injected `issueLookup`'s skip, for a test that wants to simulate the lookup resolving one.
+ */
+function lookUpAddedIssues(
+  deps: OrdersRouteDeps,
+  book: { key: string; config: ProjectConfig } | null,
+  issueIds: readonly string[],
+): Promise<void> {
+  if (deps.lookUpIssues) return deps.lookUpIssues(issueIds);
+  if (deps.issueLookup) return Promise.resolve();
+  const sources = issueSourcesFor(deps, book);
+  const canLookUp = sources ? (id: string) => sources.trackerOf(id).status === 'connected' : undefined;
+  return lookUpOrderIssues(issueIds, { canLookUp });
 }
 
 /** Used only when the book is missing from the list it was derived from (a concurrent write raced the read). */
@@ -378,8 +408,9 @@ async function defaultStartOrderBook(book: OrderBook, project: ProjectConfig): P
 
 export async function getOrdersPayload(deps: OrdersRouteDeps = {}, projectKey?: string): Promise<RouteResult> {
   return routeResult(async () => {
-    const { stateRoot } = resolveOrdersStateRoot(deps, projectKey);
-    await backfillFor(deps)(listBooks(stateRoot));
+    const resolved = resolveOrdersStateRoot(deps, projectKey);
+    const { stateRoot } = resolved;
+    await backfillFor(deps, bookRefFrom(resolved))(listBooks(stateRoot));
     const snapshot = buildOrdersReadSnapshot(deps, projectKey);
     const phases = bookPhases(snapshot.books, snapshot.issueLookup);
     if (snapshot.project === undefined) {
@@ -420,7 +451,7 @@ export async function getOrderPayload(
     const primary = resolveOrdersStateRoot(deps, projectKey);
     const book = await getBookAsync(primary.stateRoot, bookId);
     if (book) {
-      await backfillFor(deps)(listBooks(primary.stateRoot));
+      await backfillFor(deps, bookRefFrom(primary))(listBooks(primary.stateRoot));
       return enrichedBook(book, deps, undefined, projectKey);
     }
     if (deps.stateRoot || projectKey !== undefined) {
@@ -504,12 +535,18 @@ export async function postOrderItemsPayload(
   projectKey?: string,
 ): Promise<RouteResult> {
   return routeResult(async () => {
-    const { stateRoot } = resolveOrdersStateRoot(deps, projectKey);
+    const resolved = resolveOrdersStateRoot(deps, projectKey);
+    const { stateRoot } = resolved;
     const book = await requireBook(stateRoot, bookId);
     const input = body['items'] ?? body['item'];
     if (input === undefined) throw new Error('items is required');
     const actor = (deps.actor ?? (() => 'dashboard'))();
-    return enrichedBook(await addItems(stateRoot, bookId, parseItems(book, input), actor), deps, undefined, projectKey);
+    const items = parseItems(book, input);
+    const updated = await addItems(stateRoot, bookId, items, actor);
+    const addedIds = items.map((item) => normalizeOrderIssueId(stateRoot, item.issue).toUpperCase());
+    await lookUpAddedIssues(deps, bookRefFrom(resolved), addedIds);
+    const enriched = await enrichedBook(updated, deps, undefined, projectKey);
+    return { warnings: addedIssueWarnings(enriched.validation, addedIds), ...enriched };
   });
 }
 
