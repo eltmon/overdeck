@@ -18,6 +18,7 @@ function sourcesWith(trackerOf: (issueId: string) => OrderIssueTracker, override
     bookProject: null,
     bookTracker: () => null,
     ownerOf: () => null,
+    workProjectOf: () => null,
     trackerOf,
     lookupFailure: () => null,
     ...overrides,
@@ -272,19 +273,19 @@ describe('addedIssueWarnings', () => {
   it('keeps a tracker-not-connected finding naming one of the added issues', () => {
     const f = finding({ issues: ['GOTU-1', 'GOTU-2'] });
 
-    expect(addedIssueWarnings({ blocks: [f], warns: [] }, ['GOTU-1'])).toEqual([f]);
+    expect(addedIssueWarnings({ blocks: [f], warns: [] }, ['GOTU-1'], [])).toEqual([f]);
   });
 
   it('drops a finding about issues the add did not touch', () => {
     const f = finding({ issue: 'GOTU-9', issues: ['GOTU-9'] });
 
-    expect(addedIssueWarnings({ blocks: [f], warns: [] }, ['GOTU-1'])).toEqual([]);
+    expect(addedIssueWarnings({ blocks: [f], warns: [] }, ['GOTU-1'], [])).toEqual([]);
   });
 
   it('keeps issue-store-unavailable regardless of which issue it names', () => {
     const f = finding({ code: 'issue-store-unavailable', issue: 'some-book-id' });
 
-    expect(addedIssueWarnings({ blocks: [f], warns: [] }, ['GOTU-1'])).toEqual([f]);
+    expect(addedIssueWarnings({ blocks: [f], warns: [] }, ['GOTU-1'], [])).toEqual([f]);
   });
 
   it('keeps issue-not-open and foreign-project, drops codes outside the add vocabulary', () => {
@@ -293,7 +294,7 @@ describe('addedIssueWarnings', () => {
     const empty = finding({ code: 'empty-book', issue: 'book-1' });
     const cycle = finding({ code: 'prerequisite-cycle', issue: 'GOTU-1' });
 
-    const result = addedIssueWarnings({ blocks: [empty, cycle], warns: [open, foreign] }, ['GOTU-1']);
+    const result = addedIssueWarnings({ blocks: [empty, cycle], warns: [open, foreign] }, ['GOTU-1'], []);
 
     expect(result).toEqual([open, foreign]);
   });
@@ -301,7 +302,33 @@ describe('addedIssueWarnings', () => {
   it('matches without the issue field when only issues is given, case-insensitively', () => {
     const f = finding({ issue: 'gotu-1', issues: ['gotu-1'] });
 
-    expect(addedIssueWarnings({ blocks: [f], warns: [] }, ['GOTU-1'])).toEqual([f]);
+    expect(addedIssueWarnings({ blocks: [f], warns: [] }, ['GOTU-1'], [])).toEqual([f]);
+  });
+
+  it('closed-add-warning.ac4-lib: a closed added issue with no existing finding gives one issue-not-open', () => {
+    const result = addedIssueWarnings({ blocks: [], warns: [] }, ['GOTU-1'], ['GOTU-1']);
+
+    expect(result).toEqual([{ code: 'issue-not-open', issue: 'GOTU-1', message: 'GOTU-1 is not open' }]);
+  });
+
+  it('closed-add-warning.ac4: a closed issue that was not added gives no finding', () => {
+    const result = addedIssueWarnings({ blocks: [], warns: [] }, ['GOTU-1'], ['GOTU-9']);
+
+    expect(result).toEqual([]);
+  });
+
+  it('a closed added issue that validation already reported gives one finding, not two', () => {
+    const open = finding({ code: 'issue-not-open', issue: 'GOTU-1', message: 'GOTU-1 is not open' });
+
+    const result = addedIssueWarnings({ blocks: [], warns: [open] }, ['GOTU-1'], ['GOTU-1']);
+
+    expect(result).toEqual([open]);
+  });
+
+  it('matches closed issue ids case-insensitively', () => {
+    const result = addedIssueWarnings({ blocks: [], warns: [] }, ['gotu-1'], ['gotu-1']);
+
+    expect(result).toEqual([{ code: 'issue-not-open', issue: 'GOTU-1', message: 'GOTU-1 is not open' }]);
   });
 });
 
@@ -313,6 +340,7 @@ describe('foreignProjectFindings', () => {
       bookProject: GOTU,
       bookTracker: () => null,
       ownerOf,
+      workProjectOf: ownerOf,
       trackerOf: () => ({ status: 'connected', tracker: 'linear', project: GOTU }),
       lookupFailure: () => null,
     };
@@ -361,10 +389,77 @@ describe('foreignProjectFindings', () => {
       bookProject: null,
       bookTracker: () => null,
       ownerOf: () => MYN,
+      workProjectOf: () => MYN,
       trackerOf: () => ({ status: 'connected', tracker: 'linear', project: MYN }),
       lookupFailure: () => null,
     };
 
     expect(foreignProjectFindings(['MYN-1'], sources)).toEqual([]);
+  });
+
+  it('shared-prefix-warning.ac2: M-12 is exact for one shared-prefix issue and for two', () => {
+    const sharedOne: OrderIssueSources = {
+      bookProject: GOTU,
+      bookTracker: () => null,
+      ownerOf: () => GOTU,
+      workProjectOf: () => MYN,
+      trackerOf: () => ({ status: 'connected', tracker: 'linear', project: GOTU }),
+      lookupFailure: () => null,
+    };
+
+    expect(foreignProjectFindings(['GOTU-9'], sharedOne)).toEqual([{
+      code: 'foreign-project',
+      issue: 'GOTU-9',
+      issues: ['GOTU-9'],
+      message: 'The work of GOTU-9 runs in MYN, not Gotu: both projects use the same issue prefix, and MYN comes first in ~/.overdeck/projects.yaml.',
+    }]);
+
+    expect(foreignProjectFindings(['GOTU-9', 'GOTU-10'], sharedOne)).toEqual([{
+      code: 'foreign-project',
+      issue: 'GOTU-9',
+      issues: ['GOTU-9', 'GOTU-10'],
+      message: 'The work of GOTU-9 and GOTU-10 runs in MYN, not Gotu: both projects use the same issue prefix, and MYN comes first in ~/.overdeck/projects.yaml.',
+    }]);
+  });
+
+  it('shared-prefix-warning.ac3: a shared-prefix group and a foreign group give two findings', () => {
+    const sources: OrderIssueSources = {
+      bookProject: GOTU,
+      bookTracker: () => null,
+      ownerOf: (id) => (id === 'GOTU-9' ? GOTU : MYN),
+      workProjectOf: () => MYN,
+      trackerOf: () => ({ status: 'connected', tracker: 'linear', project: GOTU }),
+      lookupFailure: () => null,
+    };
+
+    const findings = foreignProjectFindings(['GOTU-9', 'MYN-1'], sources);
+
+    expect(findings).toEqual([
+      {
+        code: 'foreign-project',
+        issue: 'GOTU-9',
+        issues: ['GOTU-9'],
+        message: 'The work of GOTU-9 runs in MYN, not Gotu: both projects use the same issue prefix, and MYN comes first in ~/.overdeck/projects.yaml.',
+      },
+      {
+        code: 'foreign-project',
+        issue: 'MYN-1',
+        issues: ['MYN-1'],
+        message: 'MYN-1 belongs to project MYN, not Gotu. Its work runs in MYN.',
+      },
+    ]);
+  });
+
+  it('shared-prefix-warning.ac5: no finding when the work project is the book project', () => {
+    const sources: OrderIssueSources = {
+      bookProject: GOTU,
+      bookTracker: () => null,
+      ownerOf: () => MYN,
+      workProjectOf: () => GOTU,
+      trackerOf: () => ({ status: 'connected', tracker: 'linear', project: GOTU }),
+      lookupFailure: () => null,
+    };
+
+    expect(foreignProjectFindings(['GOTU-1'], sources)).toEqual([]);
   });
 });

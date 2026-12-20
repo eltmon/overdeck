@@ -35,6 +35,27 @@ describe('createOrderIssueSources — ownerOf', () => {
   });
 });
 
+describe('createOrderIssueSources — workProjectOf (PAN-6935)', () => {
+  it('answers the global resolver even when the book project shares the prefix', () => {
+    const sources = createOrderIssueSources(
+      { key: 'rally', config: RALLY(['F', 'US', 'DE', 'TA']) },
+      { resolveProjectFromIssueSync: () => ({ projectKey: 'other', projectName: 'Other', projectPath: '/other', linearTeam: null }) },
+    );
+
+    expect(sources.ownerOf('F29698')).toEqual({ key: 'rally', name: 'Rally Co' });
+    expect(sources.workProjectOf('F29698')).toEqual({ key: 'other', name: 'Other' });
+  });
+
+  it('is null when the global resolver has no match', () => {
+    const sources = createOrderIssueSources(
+      { key: 'rally', config: RALLY(['F']) },
+      { resolveProjectFromIssueSync: () => null },
+    );
+
+    expect(sources.workProjectOf('F29698')).toBeNull();
+  });
+});
+
 describe('createOrderIssueSources — trackerOf', () => {
   it('an unparseable ID is unregistered with a null prefix', () => {
     const sources = createOrderIssueSources(null);

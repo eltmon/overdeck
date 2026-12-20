@@ -269,6 +269,85 @@ describe('pan orders preview, candidates, check (PAN-5598 WI-9)', () => {
     await expect(runOrdersCheck('b', { projectKey: 'p', callDashboard }))
       .rejects.toThrow('The dashboard is not reachable. Start it with pan up, then retry.');
   });
+
+  describe('check-deadline (PAN-6935)', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('check-deadline.ac1: is still pending at 14999ms and rejects with the timeout text at 15000ms', async () => {
+      const callDashboard = vi.fn((_path: string, init: { signal?: AbortSignal }) => new Promise<Response>((_resolve, reject) => {
+        init.signal?.addEventListener('abort', () => reject(new DashboardUnreachableError('aborted')));
+      }));
+
+      const resultPromise = runOrdersCheck('b', { projectKey: 'p', callDashboard });
+      let settled = false;
+      resultPromise.catch(() => { settled = true; });
+
+      await vi.advanceTimersByTimeAsync(14_999);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await expect(resultPromise).rejects.toThrow('The dashboard did not answer within 15 seconds.');
+      expect(settled).toBe(true);
+    });
+
+    it('check-deadline.ac2: a 200 response whose body never ends rejects with the same timeout text', async () => {
+      const callDashboard = vi.fn((_path: string, init: { signal?: AbortSignal }) => Promise.resolve({
+        ok: true,
+        json: () => new Promise((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () => reject(new Error('body read aborted')));
+        }),
+      } as unknown as Response));
+
+      const resultPromise = runOrdersCheck('b', { projectKey: 'p', callDashboard });
+      resultPromise.catch(() => {});
+
+      await vi.advanceTimersByTimeAsync(15_000);
+      await expect(resultPromise).rejects.toThrow('The dashboard did not answer within 15 seconds.');
+    });
+
+    it('check-deadline.ac3: runOrdersAddWarnings returns one line with the timeout text and no "pan up"', async () => {
+      const panDir = gitFixture();
+      const callDashboard = vi.fn((_path: string, init: { signal?: AbortSignal }) => new Promise<Response>((_resolve, reject) => {
+        init.signal?.addEventListener('abort', () => reject(new DashboardUnreachableError('aborted')));
+      }));
+
+      const linesPromise = runOrdersAddWarnings('b', ['GOTU-1'], { panDir, projectKey: 'p', callDashboard });
+      await vi.advanceTimersByTimeAsync(15_000);
+      const lines = await linesPromise;
+
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toContain('The dashboard did not answer within 15 seconds.');
+      expect(lines[0]).not.toContain('pan up');
+    });
+
+    it('check-deadline.ac4: a normal answer returns the findings and leaves no pending timer', async () => {
+      const callDashboard = vi.fn(async () => new Response(
+        JSON.stringify({ validation: { blocks: [], warns: [{ issue: 'PAN-2', message: 'stale' }] } }),
+        { status: 200 },
+      ));
+
+      const { blocks, warns } = await runOrdersCheck('b', { projectKey: 'p', callDashboard });
+
+      expect(blocks).toEqual([]);
+      expect(warns).toEqual([{ issue: 'PAN-2', message: 'stale' }]);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('check-deadline.ac5: an unreachable dashboard before the deadline still reports the unreachable text', async () => {
+      const callDashboard = vi.fn(async () => {
+        throw new DashboardUnreachableError('refused');
+      });
+
+      await expect(runOrdersCheck('b', { projectKey: 'p', callDashboard }))
+        .rejects.toThrow('The dashboard is not reachable. Start it with pan up, then retry.');
+      expect(vi.getTimerCount()).toBe(0);
+    });
+  });
 });
 
 describe('runOrdersAddWarnings (PAN-6923)', () => {
@@ -320,5 +399,27 @@ describe('runOrdersAddWarnings (PAN-6923)', () => {
     expect(lines[0]).toContain('Could not check the added issues');
     expect(lines[0]).toContain('The dashboard is not reachable');
     expect(lines[0]).toContain('pan orders check b');
+  });
+
+  it('recovery-command.ac1: with a projectKey, the recovery line keeps --project and has no double full stop', async () => {
+    const panDir = gitFixture();
+    const callDashboard = vi.fn(async () => {
+      throw new DashboardUnreachableError('refused');
+    });
+
+    const lines = await runOrdersAddWarnings('b', ['GOTU-1'], { panDir, projectKey: 'p', callDashboard });
+
+    expect(lines).toHaveLength(1);
+    expect(lines[0].endsWith('Run pan orders check b --project p later.')).toBe(true);
+    expect(lines[0]).not.toContain('..');
+  });
+
+  it('recovery-command.ac2: with no projectKey, the recovery line has no --project', async () => {
+    const panDir = gitFixture();
+
+    const lines = await runOrdersAddWarnings('b', ['GOTU-1'], { panDir, cwd: panDir });
+
+    expect(lines).toHaveLength(1);
+    expect(lines[0].endsWith('Run pan orders check b later.')).toBe(true);
   });
 });

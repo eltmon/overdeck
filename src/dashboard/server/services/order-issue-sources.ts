@@ -82,13 +82,17 @@ export function createOrderIssueSources(
     return result;
   }
 
+  function workProjectOf(issueId: string): OrderProjectRef | null {
+    const resolved = d.resolveProjectFromIssueSync(issueId);
+    return resolved ? { key: resolved.projectKey, name: resolved.projectName } : null;
+  }
+
   function ownerOf(issueId: string): OrderProjectRef | null {
     const prefix = extractPrefix(issueId);
     if (book && prefix && projectIssuePrefixes(book.key, book.config).includes(prefix)) {
       return projectRef(book.key, book.config);
     }
-    const resolved = d.resolveProjectFromIssueSync(issueId);
-    return resolved ? { key: resolved.projectKey, name: resolved.projectName } : null;
+    return workProjectOf(issueId);
   }
 
   function trackerOf(issueId: string): OrderIssueTracker {
@@ -111,6 +115,7 @@ export function createOrderIssueSources(
     bookProject: book ? projectRef(book.key, book.config) : null,
     bookTracker: () => (book ? trackerForOwner(projectRef(book.key, book.config)) : null),
     ownerOf,
+    workProjectOf,
     trackerOf,
     lookupFailure: (issueId) => d.missingIssueFailureKind(issueId),
   };

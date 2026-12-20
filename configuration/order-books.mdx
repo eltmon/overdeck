@@ -121,7 +121,7 @@ The problems box lists what must be fixed before a draft can be queued:
 - no connected tracker knows one or more of the book's issues (`tracker-not-connected`): the box names the issues, the project and the tracker, and links to **Settings → Tracker Keys** when missing credentials are the cause; or
 - the dashboard is still starting its issue service (`issue-store-unavailable`): wait a few seconds, then retry.
 
-A closed issue in a queued or active book is not a problem: it has landed. A one-at-a-time issue marked **Write the plan when it starts** turns the missing-PRD result into a warning. An issue that belongs to another registered project also warns instead of blocking: its work runs in that other project. Warnings stay visible but do not block queueing.
+A closed issue in a queued or active book is not a problem: it has landed. Adding an issue that is already closed still gives a warning, from the issue menu, the backlog page, `pan orders add` and `add_order_book_issues`. A one-at-a-time issue marked **Write the plan when it starts** turns the missing-PRD result into a warning. An issue that belongs to another registered project also warns instead of blocking: its work runs in that other project. The same warning shows when two registered projects use the same issue prefix, as Rally projects often do, and the other project comes first in `~/.overdeck/projects.yaml`: the work runs in the first project. Warnings stay visible but do not block queueing.
 
 ### More settings
 
