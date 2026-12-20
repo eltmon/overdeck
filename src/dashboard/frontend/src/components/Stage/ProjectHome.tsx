@@ -58,8 +58,8 @@ export interface ProjectHomeProps {
   onSelectFeature?: (feature: ProjectFeature) => void
   /** Open a Pipeline issue; absent = its drawer over this page. A pane window has no drawer, so it forwards to the dashboard. */
   onOpenPipelineIssue?: (issueId: string) => void
-  /** Start an empty conversation in this deck's project (PAN-6404: a prop, so Home needs no deck navigation). */
-  onNewConversation?: (projectKey: string | undefined) => Promise<CreateConversationResult>
+  /** Start a conversation in this deck's project, empty without a message (PAN-6404: a prop, so Home needs no deck navigation). */
+  onNewConversation?: (projectKey: string | undefined, message?: string) => Promise<CreateConversationResult>
   /** Open a needs-you item; absent = the item opens itself. A pane window forwards it to the dashboard. */
   onOpenNeedsYou?: (item: NeedsYouItem) => void
   /** Open the knowledge card's wiki; absent = open its tab in this deck's store. A pane window opens it through `api`. */

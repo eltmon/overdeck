@@ -99,7 +99,7 @@ function HomeBody({ target, api }: { target: Target; api: StageApi }) {
       projectName={deckKey === NO_PROJECT_KEY ? NO_PROJECT_LABEL : deckKey}
       projectKey={selectedRegisteredProject?.key}
       conversations={projectConvs}
-      onNewConversation={() => createIn(target, {})}
+      onNewConversation={(_projectKey, message) => createIn(target, { message })}
       features={visibleFeatures}
       issueCosts={issueCosts}
       issueCostDetails={issueCostDetails}

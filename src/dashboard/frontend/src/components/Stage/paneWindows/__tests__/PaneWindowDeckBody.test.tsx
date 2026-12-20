@@ -231,7 +231,18 @@ describe('PaneWindowDeckBody: Home (PAN-6404)', () => {
     const postCall = fetchMock.mock.calls.find(([url, init]) => url === '/api/conversations' && (init as RequestInit | undefined)?.method === 'POST')
     const body = JSON.parse(String((postCall?.[1] as RequestInit).body)) as Record<string, unknown>
     expect(body.projectKey).toBe(DECK)
-    expect(body.message).toBeUndefined()
+    expect(body).not.toHaveProperty('message')
+  })
+
+  it('New conversation with a message sends it and posts one created-conversation (PAN-6899)', async () => {
+    const { post } = mount()
+    await act(async () => {
+      expect(await home().onNewConversation?.(DECK, 'Fix the login')).toEqual({ name: 'conv-new' })
+    })
+    const creates = fetchMock.mock.calls.filter(([url, init]) => url === '/api/conversations' && (init as RequestInit | undefined)?.method === 'POST')
+    expect(creates).toHaveLength(1)
+    expect(JSON.parse(String((creates[0]![1] as RequestInit).body))).toMatchObject({ projectKey: DECK, message: 'Fix the login' })
+    expect(posted(post).filter((m) => m.kind === 'created-conversation')).toHaveLength(1)
   })
 
   it('a failed create returns the error and posts nothing', async () => {
