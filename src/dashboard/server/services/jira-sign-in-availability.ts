@@ -65,7 +65,7 @@ export class JiraSignInAvailabilityCheck {
 }
 
 const create = (): JiraSignInAvailabilityCheck =>
-  new JiraSignInAvailabilityCheck({ directoryUrl: readDirectoryUrl, fetch: (input, init) => globalThis.fetch(input, init), now: Date.now });
+  new JiraSignInAvailabilityCheck({ directoryUrl: readDirectoryUrl, fetch: ((input, init) => globalThis.fetch(input, init)) as typeof fetch, now: Date.now });
 let shared = create();
 
 /** The last known value for this process; starts a background refresh when it is due. */
