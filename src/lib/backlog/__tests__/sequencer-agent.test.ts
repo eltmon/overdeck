@@ -114,6 +114,41 @@ describe('buildSequencerPrompt', () => {
   });
 });
 
+// PAN-6394: projectRoot /srv/proj, not /tmp/proj — the old fixture would put
+// /tmp in the prompt by itself, defeating the "no /tmp" assertion below.
+describe('buildSequencerPrompt (PAN-6394 dependencies, zones, ranks)', () => {
+  for (const pass of ['creation', 'incremental', 'review'] as const) {
+    const input = pass === 'creation' ? EMPTY_INPUT : INPUT_WITH_PRIOR;
+
+    it(`${pass} pass contains neither "informs" nor "/tmp" (sequencer-prompt.ac1)`, () => {
+      const prompt = buildSequencerPrompt(pass, { projectRoot: '/srv/proj', projectKey: 'overdeck', input });
+      expect(prompt).not.toContain('informs');
+      expect(prompt).not.toContain('/tmp');
+    });
+
+    it(`${pass} pass states that from is the blocker, the 0.7 rule for dependencies and zones, and never unblocks for same files (sequencer-prompt.ac2)`, () => {
+      const prompt = buildSequencerPrompt(pass, { projectRoot: '/srv/proj', projectKey: 'overdeck', input });
+      expect(prompt).toContain('`from` is the blocker');
+      expect(prompt).toContain('At confidence 0.7 or more it holds the issue back; below 0.7 it is only shown to the operator as a suggestion');
+      expect(prompt).toContain('At 0.7 or more the zone holds the issue back');
+      expect(prompt).toContain('Never use `unblocks` to say "same files"');
+    });
+
+    it(`${pass} pass states the three-issue rule for a new zone, the no-prior-zones rule, and the 16.5 rank example (sequencer-prompt.ac3)`, () => {
+      const prompt = buildSequencerPrompt(pass, { projectRoot: '/srv/proj', projectKey: 'overdeck', input });
+      expect(prompt).toContain('Propose a new zone only when at least three open issues touch an area that no zone covers');
+      expect(prompt).toContain('If the prior sequence has no zones, build the catalog in this pass');
+      expect(prompt).toContain('give it 16.5');
+    });
+
+    it(`${pass} pass states the cycle-recovery rule and the result-path command (sequencer-prompt.ac4)`, () => {
+      const prompt = buildSequencerPrompt(pass, { projectRoot: '/srv/proj', projectKey: 'overdeck', input });
+      expect(prompt).toContain('remove one edge of that cycle that is not an operator edge');
+      expect(prompt).toContain('pan backlog write-sequence /srv/proj/.pan/backlog/sequence-result.json');
+    });
+  }
+});
+
 describe('backlogManifestKey (PAN-5357)', () => {
   const ENTRY_A: BacklogManifestEntry = {
     id: 'PAN-1', title: 'A', labels: ['x', 'y'], priority: 1, ageMs: 1000,
