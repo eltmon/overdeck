@@ -43,10 +43,12 @@ GitHub events reach your machine through [smee.io](https://smee.io), a public re
 | Metadata | `metadata` | read | required | GitHub requires it for every App, and Overdeck uses it to check what access a commenter has. |
 | Pull requests | `pull_requests` | write | required | Overdeck reads pull requests, posts its reviews on them and merges them. |
 | Contents | `contents` | write | required | Agents push their branches, and Overdeck merges approved pull requests. |
-| Checks | `checks` | write | required | Overdeck posts its verification result as a check and reads your CI results. |
-| Commit statuses | `statuses` | write | required | Overdeck posts commit statuses and reads the ones other tools post. |
-| Issues | `issues` | write | required | Overdeck reads your issues, comments on them and files follow-up issues. |
-| Actions | `actions` | read | required | GitHub sends workflow run events only to an App that can read Actions. |
+| Checks | `checks` | read | required | Overdeck reads your CI results before it merges. |
+| Commit statuses | `statuses` | write | required | Overdeck reads the commit statuses of your CI tools and posts its own, which branch protection can require. |
+| Issues | `issues` | read | required | Overdeck reads your issues, their labels and whether they are closed. |
+| Checks | `checks` | write | optional | Overdeck also shows its verification result on the pull request; without it you see the result only in Overdeck. |
+| Issues | `issues` | write | optional | Overdeck can file follow-up issues and answer an issue you delegate from GitHub; any process that can read the App's token can then also change issues and their labels as the App's bot. |
+| Actions | `actions` | read | optional | Overdeck can read the workflow runs of a private repository as the App; without it your gh login reads them. |
 | Workflows | `workflows` | write | optional | Agents can push commits that change files in .github/workflows. |
 | Deployments | `deployments` | read | optional | Overdeck can follow your deployments when you use pan rollout. |
 
@@ -54,17 +56,17 @@ GitHub events reach your machine through [smee.io](https://smee.io), a public re
 
 | Event | API name | Permission | Need | Why |
 |---|---|---|---|---|
-| Pull request | `pull_request` | `pull_requests` | required | Overdeck sees at once when a pull request opens, changes, merges or closes. |
-| Pull request review | `pull_request_review` | `pull_requests` | required | Overdeck sees at once when someone approves a pull request or asks for changes. |
-| Pull request review comment | `pull_request_review_comment` | `pull_requests` | required | Comments on a line of code reach the agent that works on the pull request. |
-| Pull request review thread | `pull_request_review_thread` | `pull_requests` | required | Overdeck sees when a review conversation is resolved or opened again. |
-| Check run | `check_run` | `checks` | required | Overdeck sees the result of each CI check when it finishes. |
-| Check suite | `check_suite` | `checks` | required | Overdeck sees when all the checks of a commit have finished. |
-| Status | `status` | `statuses` | required | Overdeck sees results from CI tools that post commit statuses. |
-| Workflow run | `workflow_run` | `actions` | required | Overdeck sees when a GitHub Actions workflow starts and finishes. |
-| Push | `push` | `contents` | required | Overdeck sees new commits on your branches without asking GitHub again and again. |
-| Issues | `issues` | `issues` | required | New and changed issues appear at once, and you can delegate an issue from GitHub. |
-| Issue comment | `issue_comment` | `issues` | required | You can delegate work in a comment, and comments on a pull request reach its agent. |
+| Pull request | `pull_request` | `pull_requests` | required | Overdeck reviews a pull request you open by hand and finishes the issue when you merge on GitHub. |
+| Pull request review | `pull_request_review` | `pull_requests` | required | Overdeck sees a review at once and sends the findings of CodeRabbit to the agent. |
+| Pull request review comment | `pull_request_review_comment` | `pull_requests` | optional | The pull request tab shows a comment on a line of code at once instead of up to a minute later. |
+| Pull request review thread | `pull_request_review_thread` | `pull_requests` | optional | The pull request tab shows at once that a review conversation was resolved, instead of up to a minute later. |
+| Check run | `check_run` | `checks` | required | Overdeck sends a failed CI check to the agent that works on the pull request. |
+| Check suite | `check_suite` | `checks` | required | Overdeck sees when the checks of a commit have finished, and when a workflow fails before any check starts. |
+| Status | `status` | `statuses` | required | Overdeck sends a failure from a CI tool that posts commit statuses to the agent. |
+| Workflow run | `workflow_run` | `actions` | optional | Overdeck knows at once which workflow a CI run belongs to; without it Overdeck asks GitHub within a minute. |
+| Push | `push` | `contents` | optional | Overdeck sees a new commit on the default branch at once; without it Overdeck sees it when its first check starts. |
+| Issues | `issues` | `issues` | optional | New and changed issues appear at once instead of within about five minutes, and you can delegate an issue from GitHub. |
+| Issue comment | `issue_comment` | `issues` | optional | You can delegate work in a comment, and the pull request tab shows a new comment at once. |
 | Deployment status | `deployment_status` | `deployments` | optional | A running pan rollout learns at once when a deployment succeeds or fails. |
 
 ## When something is missing

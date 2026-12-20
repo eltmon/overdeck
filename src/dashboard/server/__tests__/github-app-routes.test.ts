@@ -131,7 +131,7 @@ describe('GET /api/github/app', () => {
       owners: [{ kind: 'user', login: 'octo' }, { kind: 'organization', login: 'acme' }],
       connect: { state: 'idle', startUrl: null },
     });
-    expect(res.json.requirements).toHaveLength(21);
+    expect(res.json.requirements).toHaveLength(23);
   });
 
   it('gives the start link to that session only, not to a paired device', async () => {

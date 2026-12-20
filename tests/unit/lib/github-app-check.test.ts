@@ -59,11 +59,11 @@ describe('checkGitHubApp', () => {
   });
 
   it('names a missing permission and event with reasons, and not again under the installation', async () => {
-    const short = without('issues', 'workflow_run');
+    const short = without('issues', 'check_suite');
     const check = await run(github(app(short), [installation(1, 'octo', short)]));
     expect(check.missing.map(({ kind, name, access, current }) => [kind, name, access, current])).toEqual([
-      ['permission', 'issues', 'write', null],
-      ['event', 'workflow_run', null, null],
+      ['permission', 'issues', 'read', null],
+      ['event', 'check_suite', null, null],
     ]);
     for (const { reason } of check.missing) expect(reason).not.toBe('');
     expect(check.permissionsUrl).toBe('https://github.com/settings/apps/overdeck-octo/permissions');
@@ -72,20 +72,20 @@ describe('checkGitHubApp', () => {
 
   it('says what access is there when it is too weak', async () => {
     const weak = complete();
-    weak.permissions.checks = 'read';
+    weak.permissions.contents = 'read';
     const check = await run(github(app(weak), []));
-    expect(check.missing).toMatchObject([{ name: 'checks', access: 'write', current: 'read' }]);
+    expect(check.missing).toMatchObject([{ name: 'contents', access: 'write', current: 'read' }]);
   });
 
   it('puts a change that waits for one account under that installation, with its page', async () => {
     const check = await run(github(app(), [
       installation(1, 'octo'),
-      installation(2, 'acme', without('issues', 'issues'), { html_url: 'https://github.com/organizations/acme/settings/installations/2' }),
+      installation(2, 'acme', without('issues', 'check_suite'), { html_url: 'https://github.com/organizations/acme/settings/installations/2' }),
     ]));
     expect(check.missing).toEqual([]);
     expect(check.installations.map(({ account, missing, reviewUrl }) => [account, missing.map(({ kind, name }) => `${kind}:${name}`), reviewUrl])).toEqual([
       ['octo', [], 'https://github.com/settings/installations/1'],
-      ['acme', ['permission:issues', 'event:issues'], 'https://github.com/organizations/acme/settings/installations/2'],
+      ['acme', ['permission:issues', 'event:check_suite'], 'https://github.com/organizations/acme/settings/installations/2'],
     ]);
   });
 

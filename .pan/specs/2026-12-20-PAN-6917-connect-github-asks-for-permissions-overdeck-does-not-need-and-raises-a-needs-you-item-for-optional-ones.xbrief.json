@@ -4,17 +4,17 @@
     "created": "2026-12-20T04:55:00.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6917: Connect GitHub asks for permissions Overdeck does not need, and raises a Needs you item for optional ones",
-    "updated": "2026-12-20T04:58:13.970Z"
+    "updated": "2026-12-20T04:58:34.291Z"
   },
   "plan": {
     "id": "pan-6917",
     "title": "Connect GitHub asks for permissions Overdeck does not need, and raises a Needs you item for optional ones",
-    "status": "proposed",
+    "status": "running",
     "uid": "7a7b5fb6-9ad1-4c55-9be8-e394bff43622",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-20T04:55:00.000Z",
-    "updated": "2026-12-20T04:58:13.970Z",
+    "updated": "2026-12-20T04:58:34.291Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6917",
@@ -926,5 +926,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }

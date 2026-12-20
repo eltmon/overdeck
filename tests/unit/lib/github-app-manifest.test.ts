@@ -13,12 +13,9 @@ describe('buildManifest', () => {
       redirect_url: 'http://localhost:3011/cb',
       public: false,
       default_permissions: {
-        metadata: 'read', pull_requests: 'write', contents: 'write', checks: 'write', statuses: 'write', issues: 'write', actions: 'read',
+        metadata: 'read', pull_requests: 'write', contents: 'write', checks: 'read', statuses: 'write', issues: 'read',
       },
-      default_events: [
-        'pull_request', 'pull_request_review', 'pull_request_review_comment', 'pull_request_review_thread',
-        'check_run', 'check_suite', 'status', 'workflow_run', 'push', 'issues', 'issue_comment',
-      ],
+      default_events: ['pull_request', 'pull_request_review', 'check_run', 'check_suite', 'status'],
     });
   });
 });

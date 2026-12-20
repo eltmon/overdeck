@@ -227,10 +227,10 @@ it('raises a missing event and permission, and clears them when they are granted
   expect(await checkNow()).toMatchObject({ state: 'connected', missingSince: null, check: { missing: [] } });
 
   delete github.grants.permissions.issues;
-  github.grants.events = github.grants.events.filter((name) => name !== 'workflow_run');
+  github.grants.events = github.grants.events.filter((name) => name !== 'check_suite');
   await checkNow();
   const incomplete = await view();
-  expect(incomplete.check?.missing.map(({ name }) => name)).toEqual(['issues', 'workflow_run']);
+  expect(incomplete.check?.missing.map(({ name }) => name)).toEqual(['issues', 'check_suite']);
   expect(incomplete.missingSince).not.toBeNull();
 
   github.grants = completeGrants();
