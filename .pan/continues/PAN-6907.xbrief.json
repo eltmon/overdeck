@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6907",
+  "created": "2026-12-20T03:30:15.098Z",
+  "updated": "2026-12-20T03:30:15.098Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "stdio-drain": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6907",
+      "claimedAt": "2026-12-20T03:30:15.098Z"
+    }
+  }
+}
