@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { writeSequenceMd, parseSequenceMd } from '../sequence-io.js';
+import { parseSequenceJson } from '../types.js';
 import type { SequenceDoc } from '../types.js';
 
 const SAMPLE_DOC: SequenceDoc = {
@@ -427,5 +428,68 @@ describe('writeSequenceMd change detection (PAN-5357)', () => {
 
     expect(result).toEqual({ written: true });
     expect(existsSync(examinedPath())).toBe(false);
+  });
+});
+
+describe('writeSequenceMd – canonicalization (PAN-6394)', () => {
+  let tmpDir: string;
+
+  beforeEach(() => {
+    tmpDir = mkdtempSync(join(tmpdir(), 'sequence-canon-test-'));
+  });
+
+  afterEach(() => {
+    rmSync(tmpDir, { recursive: true, force: true });
+    vi.clearAllMocks();
+  });
+
+  it('an operator edit stores only a dismissed operator edge over a duplicate ai-inferred one, and the blocker is absent from dependsOn (canonicalize-sequence.ac2)', () => {
+    const doc: SequenceDoc = {
+      ...SAMPLE_DOC,
+      nodes: [
+        { ...SAMPLE_DOC.nodes[0]!, issue: 'PAN-1' },
+        { ...SAMPLE_DOC.nodes[1]!, issue: 'PAN-2', dependsOn: [] },
+      ],
+      edges: [
+        { from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'ai-inferred', confidence: 0.9 },
+        { from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'operator', confidence: 1, dismissed: true },
+      ],
+    };
+    writeSequenceMd(tmpDir, doc, { operatorEdit: true });
+    const result = parseSequenceMd(readFileSync(join(tmpDir, '.pan/backlog/sequence.md'), 'utf-8'));
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.doc.edges).toHaveLength(1);
+    expect(result.doc.edges[0]).toMatchObject({ source: 'operator', dismissed: true });
+    expect(result.doc.nodes.find((n) => n.issue === 'PAN-2')?.dependsOn).toEqual([]);
+  });
+
+  it('parsing and submitting a written document again returns written: false (canonicalize-sequence.ac5)', () => {
+    // Parse before the first write, same as the real pipeline (the CLI always
+    // parses the submission before calling writeSequenceMd): otherwise the raw
+    // literal's own key order (e.g. rationale after planning) would never match
+    // the parser's canonical key order, and the comparison below would see a
+    // spurious byte difference that has nothing to do with canonicalization.
+    const raw: SequenceDoc = {
+      ...SAMPLE_DOC,
+      nodes: [
+        { ...SAMPLE_DOC.nodes[0]!, issue: 'PAN-3', rank: 7 },
+        { ...SAMPLE_DOC.nodes[1]!, issue: 'PAN-2', rank: 3, dependsOn: [] },
+      ],
+      edges: [{ from: 'PAN-2', to: 'PAN-3', type: 'unblocks', source: 'github-ref', confidence: 1 }],
+    };
+    const firstParse = parseSequenceJson(raw);
+    expect(firstParse.ok).toBe(true);
+    if (!firstParse.ok) return;
+
+    writeSequenceMd(tmpDir, firstParse.doc);
+    const written = readFileSync(join(tmpDir, '.pan/backlog/sequence.md'), 'utf-8');
+    const parsed = parseSequenceMd(written);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    const result = writeSequenceMd(tmpDir, { ...parsed.doc, generatedAt: '2026-06-22T00:00:00Z' });
+    expect(result).toEqual({ written: false });
   });
 });

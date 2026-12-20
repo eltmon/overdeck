@@ -103,6 +103,18 @@ describe('canonicalizeSequence – (d) drop a dangling non-operator unblocks edg
     });
     expect(canonicalizeSequence(doc).edges).toHaveLength(1);
   });
+
+  it('drops the non-operator dangling edge while the operator edge to the same missing issue survives (canonicalize-sequence.ac3)', () => {
+    const doc = baseDoc({
+      nodes: [node({ issue: 'PAN-2', rank: 1 })],
+      edges: [
+        { from: 'PAN-2', to: 'PAN-99', type: 'unblocks', source: 'ai-inferred', confidence: 0.9 },
+        { from: 'PAN-1', to: 'PAN-99', type: 'unblocks', source: 'operator', confidence: 1 },
+      ],
+    });
+    const result = canonicalizeSequence(doc);
+    expect(result.edges).toEqual([{ from: 'PAN-1', to: 'PAN-99', type: 'unblocks', source: 'operator', confidence: 1 }]);
+  });
 });
 
 describe('canonicalizeSequence – (d2) FR-30 drop an epic/member unblocks edge', () => {
@@ -141,6 +153,25 @@ describe('canonicalizeSequence – (d2) FR-30 drop an epic/member unblocks edge'
     });
     const result = canonicalizeSequence(doc);
     expect(result.edges.filter((e) => e.type === 'unblocks')).toHaveLength(1);
+  });
+
+  it('drops a non-operator unblocks edge reaching a member through a nested epic (canonicalize-sequence.ac4)', () => {
+    const doc = baseDoc({
+      nodes: [
+        node({ issue: 'PAN-1', rank: 1, isEpic: true }),
+        node({ issue: 'PAN-2', rank: 2, isEpic: true }),
+        node({ issue: 'PAN-3', rank: 3 }),
+      ],
+      edges: [
+        // PAN-1 contains PAN-2 (a nested epic), which contains PAN-3.
+        { from: 'PAN-1', to: 'PAN-2', type: 'contains', source: 'github-ref', confidence: 1 },
+        { from: 'PAN-2', to: 'PAN-3', type: 'contains', source: 'github-ref', confidence: 1 },
+        { from: 'PAN-1', to: 'PAN-3', type: 'unblocks', source: 'ai-inferred', confidence: 0.9 },
+      ],
+    });
+    const result = canonicalizeSequence(doc);
+    expect(result.edges.filter((e) => e.type === 'unblocks')).toHaveLength(0);
+    expect(result.edges.filter((e) => e.type === 'contains')).toHaveLength(2);
   });
 });
 
@@ -185,6 +216,31 @@ describe('canonicalizeSequence – (f) renumber ranks 1..N', () => {
     });
     const result = canonicalizeSequence(doc);
     expect(result.nodes.map((n) => n.rank).sort()).toEqual([1, 2]);
+  });
+
+  it('ranks 3, 3, 3.5 and 7 become 1, 2, 3 and 4, a rank tie resolves by higher score (canonicalize-sequence.ac1)', () => {
+    const doc = baseDoc({
+      nodes: [
+        node({ issue: 'PAN-5', rank: 3, score: 50 }),
+        node({ issue: 'PAN-2', rank: 3, score: 80 }),
+        node({ issue: 'PAN-9', rank: 3.5, score: 10 }),
+        node({ issue: 'PAN-1', rank: 7, score: 99 }),
+      ],
+    });
+    const result = canonicalizeSequence(doc);
+    const byRank = [...result.nodes].sort((a, b) => a.rank - b.rank);
+    expect(byRank.map((n) => n.rank)).toEqual([1, 2, 3, 4]);
+    // PAN-2 (score 80) ranks ahead of PAN-5 (score 50) despite the rank-3 tie.
+    expect(byRank.map((n) => n.issue)).toEqual(['PAN-2', 'PAN-5', 'PAN-9', 'PAN-1']);
+  });
+
+  it('an equal rank and score resolves by lower issue number (canonicalize-sequence.ac1)', () => {
+    const doc = baseDoc({
+      nodes: [node({ issue: 'PAN-5', rank: 3, score: 50 }), node({ issue: 'PAN-2', rank: 3, score: 50 })],
+    });
+    const result = canonicalizeSequence(doc);
+    const byRank = [...result.nodes].sort((a, b) => a.rank - b.rank);
+    expect(byRank.map((n) => n.issue)).toEqual(['PAN-2', 'PAN-5']);
   });
 });
 
