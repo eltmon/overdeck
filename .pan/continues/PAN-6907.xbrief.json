@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6907",
   "created": "2026-12-20T03:30:15.098Z",
-  "updated": "2026-12-20T04:04:21.966Z",
+  "updated": "2026-12-20T04:07:54.676Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -128,9 +128,18 @@
       "doneAt": "2026-12-20T04:04:15.559Z"
     },
     "exit-lint-rule": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6907",
-      "claimedAt": "2026-12-20T04:04:21.966Z"
+      "claimedAt": "2026-12-20T04:04:21.966Z",
+      "doneAt": "2026-12-20T04:07:54.676Z"
+    },
+    "exit-lint-rule.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:07:54.676Z"
+    },
+    "exit-lint-rule.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:07:54.676Z"
     }
   }
 }
