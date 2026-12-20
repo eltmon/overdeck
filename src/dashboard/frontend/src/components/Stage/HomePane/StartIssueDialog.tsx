@@ -202,6 +202,11 @@ export function StartIssueDialog({ project, projectField, features, onClose }: S
     <p role="alert" className={form.error}>{shown.error}</p>
   ) : null
 
+  const createProblem = draft.phase.kind === 'failed' || draft.phase.kind === 'uncertain'
+    ? <CreateIssueProblem draft={draft} view={tracker} />
+    : null
+  const problem = creating ? createProblem : startProblem
+
   return (
     <Modal
       title="Start an issue"
@@ -219,7 +224,7 @@ export function StartIssueDialog({ project, projectField, features, onClose }: S
         if (creating) draft.submit()
         else submit()
       }}
-      pinned={creating ? <CreateIssueProblem draft={draft} view={tracker} /> : startProblem}
+      pinned={problem && <div className="pb-3">{problem}</div>}
       footer={creating ? <CreateIssueActions draft={draft} onBack={() => setCreating(false)} /> : <>
         <button type="button" className={form.button} onClick={onClose}>Cancel</button>
         {shown?.warnings ? (
@@ -231,29 +236,31 @@ export function StartIssueDialog({ project, projectField, features, onClose }: S
         )}
       </>}
     >
-      {!creating && projectField && <div className="pb-3">{projectField}</div>}
-      {creating && <CreateIssueForm draft={draft} view={tracker} projectName={projectName} />}
-      {!creating && project && tracker?.status === 'suggest-github' && (
-        <ConnectTrackerNotice projectKey={project.key} projectName={projectName} githubRepo={tracker.githubRepo} />
-      )}
-      {!creating && project && (
-        <StartIssueSearch
-          query={query}
-          onQueryChange={changeQuery}
-          placeholder={`Search by title or ID, for example ${prefixes[0] ?? 'ISSUE'}-123`}
-          options={options}
-          hidden={hidden}
-          onChoose={choose}
-          tracker={tracker}
-          projectName={projectName}
-          createLabel={createRowLabel(query, prefixes)}
-          onCreate={() => {
-            draft.begin(parseProjectIssueId(query, prefixes) === null ? query.trim() : '')
-            setCreating(true)
-          }}
-          onLeave={onClose}
-        />
-      )}
+      <div className={form.form}>
+        {!creating && projectField}
+        {creating && <CreateIssueForm draft={draft} view={tracker} projectName={projectName} />}
+        {!creating && project && tracker?.status === 'suggest-github' && (
+          <ConnectTrackerNotice projectKey={project.key} projectName={projectName} githubRepo={tracker.githubRepo} />
+        )}
+        {!creating && project && (
+          <StartIssueSearch
+            query={query}
+            onQueryChange={changeQuery}
+            placeholder={`Search by title or ID, for example ${prefixes[0] ?? 'ISSUE'}-123`}
+            options={options}
+            hidden={hidden}
+            onChoose={choose}
+            tracker={tracker}
+            projectName={projectName}
+            createLabel={createRowLabel(query, prefixes)}
+            onCreate={() => {
+              draft.begin(parseProjectIssueId(query, prefixes) === null ? query.trim() : '')
+              setCreating(true)
+            }}
+            onLeave={onClose}
+          />
+        )}
+      </div>
     </Modal>
   )
 }

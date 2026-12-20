@@ -69,7 +69,7 @@ export function StartIssueSearch({
   })
 
   return (
-    <div className="flex flex-col gap-3 pb-3">
+    <div className="flex flex-col gap-3">
       <label className={form.field}>
         <span className={form.label}>Issue</span>
         <input

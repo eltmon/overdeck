@@ -33,7 +33,7 @@ export function ConnectTrackerNotice({ projectKey, projectName, githubRepo }: { 
   }
 
   return (
-    <div className={`${form.notice} mb-3`}>
+    <div className={form.notice}>
       <p>No tracker is connected to {projectName}. If its issues are in Linear, add them there instead of using this button.</p>
       <button type="button" className={form.button} disabled={pending} onClick={() => void connect()}>
         Use GitHub Issues in {githubRepo}

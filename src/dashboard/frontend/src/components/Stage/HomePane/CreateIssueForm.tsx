@@ -11,7 +11,7 @@ const trackerLabel = (view: TrackerView) => (view?.status === 'ready' ? TRACKER_
 export function CreateIssueForm({ draft, view, projectName }: { draft: CreateIssueDraft; view: TrackerView; projectName: string }) {
   const sending = draft.phase.kind === 'sending'
   return (
-    <div className="flex flex-col gap-3 pb-3">
+    <div className="flex flex-col gap-3">
       <p className={form.hint}>Creates an issue in {trackerLabel(view) ?? 'the tracker'} for {projectName}.</p>
       <label className={form.field}>
         <span className={form.label}>Title</span>
