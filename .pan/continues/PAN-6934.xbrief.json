@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6934",
+  "created": "2026-12-20T19:30:53.904Z",
+  "updated": "2026-12-20T19:30:53.904Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "message-hang-tests": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6934",
+      "claimedAt": "2026-12-20T19:30:53.904Z"
+    }
+  }
+}
