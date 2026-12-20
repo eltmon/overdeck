@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6898",
   "created": "2026-12-20T02:39:29.885Z",
-  "updated": "2026-12-20T02:47:51.921Z",
+  "updated": "2026-12-20T02:47:52.897Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,6 +36,11 @@
     "needs-you-split.ac2": {
       "status": "completed",
       "doneAt": "2026-12-20T02:47:51.920Z"
+    },
+    "header-band": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6898",
+      "claimedAt": "2026-12-20T02:47:52.897Z"
     }
   }
 }
