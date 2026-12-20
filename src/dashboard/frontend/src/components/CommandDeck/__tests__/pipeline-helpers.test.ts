@@ -494,6 +494,59 @@ describe('homeWhoFor (PAN-5294 G-D7)', () => {
   it('says no agent when the issue has no sessions', () => {
     expect(homeWhoFor({ feature: makeFeature(), derived: undefined, phase: 'work' })).toBe('no agent');
   });
+
+  it('who-cell-real-agent.ac1: never names the synthetic quality-gates lint row', () => {
+    const ended = homeWhoFor({
+      feature: makeFeature({ sessions: [{ type: 'lint', presence: 'ended', model: 'quality-gates' } as any] }),
+      derived: undefined,
+      phase: 'work',
+    });
+    const active = homeWhoFor({
+      feature: makeFeature({ sessions: [{ type: 'lint', presence: 'active', model: 'quality-gates' } as any] }),
+      derived: undefined,
+      phase: 'work',
+    });
+    expect(ended).toBe('no agent');
+    expect(active).toBe('no agent');
+  });
+
+  it('who-cell-real-agent.ac2: never names the legacy row or an ended placeholder specialist row', () => {
+    const legacy = homeWhoFor({
+      feature: makeFeature({ sessions: [{ type: 'legacy', presence: 'ended', model: 'unknown' } as any] }),
+      derived: undefined,
+      phase: 'work',
+    });
+    const endedSpecialist = homeWhoFor({
+      feature: makeFeature({ sessions: [{ type: 'review', presence: 'ended', model: 'specialist' } as any] }),
+      derived: undefined,
+      phase: 'review',
+    });
+    expect(legacy).toBe('no agent');
+    expect(endedSpecialist).toBe('no agent');
+  });
+
+  it('who-cell-real-agent.ac3: skips an active lint row to name the real ended work session', () => {
+    const who = homeWhoFor({
+      feature: makeFeature({
+        sessions: [
+          { type: 'lint', presence: 'active', model: 'quality-gates' } as any,
+          { type: 'work', presence: 'ended', model: 'claude-sonnet-4-6' } as any,
+        ],
+      }),
+      derived: undefined,
+      phase: 'work',
+    });
+    expect(who).toBe('sonnet-4-6');
+  });
+
+  it('who-cell-real-agent.ac4: names an active placeholder-model planning session by its role', () => {
+    const who = homeWhoFor({
+      feature: makeFeature({ sessions: [{ type: 'planning', presence: 'active', model: 'unknown' } as any] }),
+      derived: undefined,
+      phase: 'plan',
+    });
+    expect(who).toBe('planner');
+  });
 });
 
 describe('formatAge (PAN-5294 G-D7)', () => {

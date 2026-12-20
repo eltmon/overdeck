@@ -281,6 +281,19 @@ export function sessionRoleLabel(type: SessionNode['type']): string {
   return type;
 }
 
+/** Models the server writes when it knows none (session-tree-specialists.ts, projects.ts). */
+const PLACEHOLDER_MODELS: ReadonlySet<string> = new Set(['', 'unknown', 'specialist']);
+
+function isLivePresence(presence: SessionNode['presence']): boolean {
+  return presence === 'active' || presence === 'idle';
+}
+
+/** PAN-6922: an agent ran or runs this session; the verification row, legacy row and ended placeholder rows are synthetic. */
+function isAgentSession(session: SessionNode): boolean {
+  if (session.type === 'lint' || session.type === 'legacy') return false;
+  return !PLACEHOLDER_MODELS.has(session.model) || isLivePresence(session.presence);
+}
+
 interface ModelCount {
   label: string;
   count: number;
@@ -425,10 +438,10 @@ export function homeWhoFor(entry: BucketedFeature): string {
     return word ? `PR #${derived.pr.number} · checks ${word}` : `PR #${derived.pr.number}`;
   }
 
-  const sessions = feature.sessions ?? [];
-  if (sessions.length === 0) return 'no agent';
+  const sessions = (feature.sessions ?? []).filter(isAgentSession);
   const session = sessions.find(s => s.presence === 'active') ?? sessions[0];
-  const model = compactModelName(session.model);
+  if (!session) return 'no agent';
+  const model = PLACEHOLDER_MODELS.has(session.model) ? sessionRoleLabel(session.type) : compactModelName(session.model);
   const totals = feature.taskTotals;
   if (totals && totals.total > 0) return `${model} · ${totals.closed} of ${totals.total} items`;
   if (feature.childCount && feature.childCount > 0) {
