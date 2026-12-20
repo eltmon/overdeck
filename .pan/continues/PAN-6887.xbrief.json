@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6887",
   "created": "2026-12-20T01:58:59.830Z",
-  "updated": "2026-12-20T02:23:31.811Z",
+  "updated": "2026-12-20T02:23:33.064Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -188,6 +188,11 @@
     "issue-tracker-view-route.ac5": {
       "status": "completed",
       "doneAt": "2026-12-20T02:23:31.811Z"
+    },
+    "connect-github-route": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6887",
+      "claimedAt": "2026-12-20T02:23:33.064Z"
     }
   }
 }
