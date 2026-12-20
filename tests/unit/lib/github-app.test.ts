@@ -586,6 +586,19 @@ describe('verifyAppCanMerge', () => {
   });
 });
 
+describe('without an App', () => {
+  it('names pan github connect when a token is requested', async () => {
+    const { generateInstallationTokenBody, getInstallationAccessToken } = await import('../../../src/lib/github-app-auth.js');
+    existsSyncMock.mockReturnValue(false);
+    try {
+      await expect(generateInstallationTokenBody()).rejects.toThrow('pan github connect');
+      await expect(getInstallationAccessToken()).rejects.toThrow('pan github connect');
+    } finally {
+      existsSyncMock.mockReturnValue(true);
+    }
+  });
+});
+
 describe('isIntegrationPermissionError', () => {
   it('returns true for a 403 "Resource not accessible by integration" message', () => {
     expect(isIntegrationPermissionError('GitHub merge failed: 403 {"message":"Resource not accessible by integration"}')).toBe(true);

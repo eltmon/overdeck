@@ -122,7 +122,7 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
       console.log(`  Mode: ${chalk.green('App')} — agents push as ${botName} where the App is installed`);
     } else {
       console.log(`  ${chalk.yellow('⚠')} Not configured — agents push as your SSH identity`);
-      console.log(`  ${chalk.dim('  Run: node scripts/create-github-app.mjs')}`);
+      console.log(`  ${chalk.dim('  Run: pan github connect')}`);
     }
   } catch { /* non-fatal */ }
 

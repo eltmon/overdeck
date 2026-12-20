@@ -643,7 +643,7 @@ function parseAppSlug(raw: unknown): string | null {
   return /^[a-z0-9][a-z0-9-]*$/.test(slug) ? slug : null;
 }
 
-/** The slug `scripts/create-github-app.mjs` writes beside the App's credentials. */
+/** The slug `pan github connect` writes beside the App's credentials. */
 function readAppSlugFile(): string | null {
   try {
     return parseAppSlug(readFileSync(join(APP_DIR, 'app-slug'), 'utf-8'));

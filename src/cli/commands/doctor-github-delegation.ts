@@ -37,7 +37,7 @@ export async function checkGitHubDelegationRows(deps: Dependencies = {}): Promis
       }
       if (!login) {
         problems.push(login === null ? 'GitHub App not configured' : 'Could not read the GitHub App');
-        fixes.push('Run pan auth github to check the App configuration.');
+        fixes.push('Run pan github connect to set it up, or pan github status to check it.');
       } else {
         const [owner, repo] = repository.split('/') as [string, string];
         const slug = login.replace(/\[bot\]$/, '');
