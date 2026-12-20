@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6899",
   "created": "2026-12-20T04:15:20.861Z",
-  "updated": "2026-12-20T04:18:58.491Z",
+  "updated": "2026-12-20T04:18:59.077Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,6 +48,11 @@
     "multiline-combobox.ac4": {
       "status": "completed",
       "doneAt": "2026-12-20T04:18:58.490Z"
+    },
+    "options-button": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6899",
+      "claimedAt": "2026-12-20T04:18:59.077Z"
     }
   }
 }
