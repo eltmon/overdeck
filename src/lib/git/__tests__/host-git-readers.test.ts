@@ -396,12 +396,23 @@ describe('branches and worktrees handled from an agent\'s worktree (PAN-6875)', 
   it('means the repository of the folder, also in a process started with GIT_DIR (a git hook)', async () => {
     git(root, 'init', '-q', 'elsewhere');
     addWorktree('other', 'feature/other');
-    vi.stubEnv('GIT_DIR', join(root, 'elsewhere', '.git'));
+    // PAN-6895: settings to copy, so that a copy into the wrong repository shows.
+    git(workspace, 'sparse-checkout', 'set', '--no-cone', '/f.txt');
+    writeFileSync(join(root, 'excludes'), 'hidden.txt\n');
+    git(workspace, 'config', '--worktree', 'core.excludesFile', join(root, 'excludes'));
+    const elsewhere = join(root, 'elsewhere', '.git');
+    const configBefore = readFileSync(join(elsewhere, 'config'), 'utf8');
+    vi.stubEnv('GIT_DIR', elsewhere);
     const outcomes = [await deleteLocalBranch(workspace, 'feature/other', { force: true }), await deleteLocalBranch(checkout, 'feature/other', { force: true })];
     await addWorktreeFrom(workspace, join(workspace, '.swarm', 'w'), ['--no-track', '-b', 'w', join(workspace, '.swarm', 'w'), BRANCH]);
     vi.stubEnv('GIT_DIR', undefined);
     expect(outcomes).toEqual(['checked-out', 'checked-out']);
     expect(git(checkout, 'worktree', 'list')).toContain(join('.swarm', 'w'));
+    expect(readFileSync(join(elsewhere, 'config'), 'utf8')).toBe(configBefore);
+    expect([existsSync(join(elsewhere, 'config.worktree')), existsSync(join(elsewhere, 'info', 'sparse-checkout'))]).toEqual([false, false]);
+    const made = join(workspace, '.swarm', 'w');
+    expect(git(made, 'config', '--worktree', 'core.excludesFile')).toBe(join(root, 'excludes'));
+    expect([existsSync(join(made, 'f.txt')), existsSync(join(made, 'g.txt'))]).toEqual([true, false]);
   });
 
   it('gives a worktree made from a sparse one the same sparse files and excludes file, and nothing else', async () => {

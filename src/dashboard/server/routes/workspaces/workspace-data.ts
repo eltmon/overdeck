@@ -21,7 +21,7 @@ import { join } from 'node:path';
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
-import { hostGitEnv } from '../../../../lib/git/folder-git.js';
+import { GitRefusedError, hostGitEnv } from '../../../../lib/git/folder-git.js';
 import { parseIssueId, extractPrefix } from '../../../../lib/issue-id.js';
 import { runGh } from '../../../../lib/github-quota/run-gh.js';
 import {
@@ -635,8 +635,12 @@ const getWorkspaceRoute = HttpRouter.add(
         // `services/derived-issue-state.ts` reads the PR every time, so a
         // merge that actually landed shows as `merged` on the next read.
 
+        // PAN-6895: null when git is refused here (the worktree record is gone): unknown, not "none".
         const stashes = yield* Effect.tryPromise({
-          try: () => listStashesCached(workspacePath),
+          try: () => listStashesCached(workspacePath).catch((error: unknown) => {
+            if (error instanceof GitRefusedError) return null;
+            throw error;
+          }),
           catch: (cause) => new VcsError({
             operation: 'git stash list',
             message: cause instanceof Error ? cause.message : String(cause),
@@ -644,8 +648,8 @@ const getWorkspaceRoute = HttpRouter.add(
           }),
         });
         const salvageableStashes = stashes
-          .filter(isSalvageableStash)
-          .filter((entry) => entry.issueId === issueId.toUpperCase());
+          ?.filter(isSalvageableStash)
+          .filter((entry) => entry.issueId === issueId.toUpperCase()) ?? null;
 
         const planPath = yield* findPlan(workspacePath);
         const hasPlan = planPath !== null;
