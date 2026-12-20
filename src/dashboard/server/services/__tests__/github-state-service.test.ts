@@ -26,7 +26,7 @@ import type { GitHubReaderMode } from '../../../../lib/github-state/config.js';
 import { pruneSoakLog, readSoakLog, type SoakHeartbeat } from '../../../../lib/github-state/soak-log.js';
 import { liveRing, resetCommitRingForTests, shadowRing } from '../github-wait/commit-ring.js';
 import { githubStateSource } from '../github-wait/sources.js';
-import { READER_START_DELAY_MS, startGitHubStateService, type GitHubStateServiceDeps } from '../github-state-service.js';
+import { READER_START_DELAY_MS, startGitHubStateService, STORE_WEBHOOK_EVENTS, type GitHubStateServiceDeps } from '../github-state-service.js';
 
 const SHA = 'a'.repeat(40);
 const repository = { full_name: 'O/R' };
@@ -34,7 +34,7 @@ const pullRequest = { number: 7, state: 'open', head: { ref: 'feature/pan-7', sh
 const checkSuite = { id: 5, status: 'completed', conclusion: 'success', head_branch: 'main', head_sha: SHA, app: { slug: 'github-actions' } };
 
 let home: string;
-let stop: () => void;
+let stop: () => void = () => undefined;
 const previousHome = process.env.OVERDECK_HOME;
 const rest = vi.fn(async ({ path }: { path: string }) => {
   if (path.includes('/actions/')) return { status: 200, body: { workflow_runs: [] }, nextPath: null };
@@ -66,6 +66,14 @@ afterEach(async () => {
   if (previousHome === undefined) delete process.env.OVERDECK_HOME;
   else process.env.OVERDECK_HOME = previousHome;
   await rm(home, { recursive: true, force: true });
+});
+
+describe('STORE_WEBHOOK_EVENTS', () => {
+  it('is the eight events the store reads', () => {
+    expect(STORE_WEBHOOK_EVENTS).toEqual([
+      'pull_request', 'pull_request_review', 'check_run', 'check_suite', 'status', 'workflow_run', 'push', 'issues',
+    ]);
+  });
 });
 
 describe('startGitHubStateService (PAN-6698 WI-14)', () => {

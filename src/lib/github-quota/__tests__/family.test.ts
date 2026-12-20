@@ -69,4 +69,10 @@ describe('opForRestPath', () => {
     expect(opForRestPath('POST', '/repos/{owner}/{repo}/issues/{issue_number}/comments'))
       .toBe('POST repos/:o/:r/issues/:n/comments');
   });
+
+  it('never keeps the one-time code of a GitHub App manifest', () => {
+    expect(opForRestPath('POST', '/app-manifests/abc123xyz/conversions')).toBe('POST app-manifests/:code/conversions');
+    expect(opForRestPath('POST', 'https://api.github.com/app-manifests/0123abc/conversions'))
+      .toBe('POST app-manifests/:code/conversions');
+  });
 });

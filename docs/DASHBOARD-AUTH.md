@@ -726,6 +726,24 @@ the page (a workspace dev stack, PAN-3711), `ensureDashboardSession()`
 (`wsTransport.ts`) mints on both hosts in parallel; the cookie is host-only, so
 each host needs its own mint.
 
+## Loopback pages
+
+Three pages sit outside `/api/`, so the remote request gate does not judge them. Each one answers
+404 unless the browser is a loopback peer, the request has no forwarding header and it did not come
+through a public ingress. A cookie cannot protect them: the dashboard may be open on
+`overdeck.localhost` while the other site returns to this machine's own address. The one-time state
+value does, and only a root credential on this machine can obtain one.
+
+| Page | What it does |
+| --- | --- |
+| `GET /oauth/account/callback` | Finishes the overdeck.ai sign-in (`routes/account.ts`) |
+| `GET /oauth/github-app/start` | Posts the GitHub App manifest to GitHub (`routes/github-app.ts`) |
+| `GET /oauth/github-app/callback` | Trades GitHub's one-time code for the App's files |
+
+`POST /api/github/app/connect` creates the state for the two GitHub pages. It needs the mutation
+guard, a root session or the internal token, and `isTrustedLocalCaller`. The state works once, for
+60 minutes. The code, the App's key and its webhook secret never appear in an answer or a log.
+
 ## WebSocket gate
 
 `authorizeDashboardUpgrade(headers, method, requiredScope = 'admin')`

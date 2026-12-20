@@ -327,3 +327,21 @@ export function useNeedsYouItems(opts?: { projectKey?: string }): NeedsYouItem[]
     ],
   )
 }
+
+export interface ProjectNeedsYou {
+  /** Items filed under the project, in the shared order. */
+  here: NeedsYouItem[]
+  /** Every other item in the top bar's count: another project's, or no project's. */
+  outside: number
+}
+
+/** PAN-6898: the shared list split by project, so `here.length + outside` is always the top bar's number. */
+export function splitNeedsYouByProject(items: readonly NeedsYouItem[], projectKey: string | undefined): ProjectNeedsYou {
+  if (!projectKey) return { here: [], outside: 0 }
+  const here = items.filter((item) => item.projectKey === projectKey)
+  return { here, outside: items.length - here.length }
+}
+
+export function useNeedsYouByProject(projectKey: string | undefined): ProjectNeedsYou {
+  return splitNeedsYouByProject(useNeedsYouItems(), projectKey)
+}

@@ -334,6 +334,22 @@ describe('MobileNeedsYou', () => {
     expect(screen.getByText('Update failed. Overdeck retries within the hour.')).toBeInTheDocument();
   });
 
+  it('PAN-6896: renders a GitHub App that lacks something as a read-only line, no Open or Answer', () => {
+    decisions = [{
+      id: 'github-app',
+      source: 'agent',
+      label: 'GitHub App needs an update',
+      kinds: ['githubAppIncomplete'],
+      since: '2026-12-20T00:00:00.000Z',
+      blocking: false,
+      githubApp: {},
+    }] as unknown as Decision[];
+    render(<MobileNeedsYou subjectId={null} />);
+    expect(screen.getByText("Update the App's permissions from the desktop dashboard.")).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Answer' })).toBeNull();
+  });
+
   it('PAN-5093: renders the disk alert text with the biggest holder, no Open or Answer', () => {
     decisions = [{
       id: 'disk-alert',

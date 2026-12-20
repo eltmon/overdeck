@@ -17,7 +17,7 @@ import { needsYouItemKey, parseNeedsYouTarget } from '@overdeck/contracts'
 import type { PendingInputSubject } from '../../store'
 import { mcpSignInDecisions, type Decision } from '../../useDecisions'
 import type { NeedsYouRow } from '../../../components/flywheel/needsYouRows'
-import { buildNeedsYouItems, isSubjectUnresolved, type NeedsYouSources } from '../needsYou'
+import { buildNeedsYouItems, isSubjectUnresolved, splitNeedsYouByProject, type NeedsYouItem, type NeedsYouSources } from '../needsYou'
 import { useAskUserQuestionUiStore } from '../../askUserQuestionUiStore'
 import { buildProjectResolver } from '../projectOf'
 import { useRestartRecoveryDialogStore } from '../../restartRecoveryDialogStore'
@@ -384,5 +384,20 @@ describe('buildNeedsYouItems usage-limit hold (PAN-5856)', () => {
     expect(events).toEqual([{ provider: 'claude' }])
     expect(navigateToDecisionSubject).not.toHaveBeenCalled()
     expect(item!.ask).toBe('Plan near its usage limit')
+  })
+})
+
+describe('splitNeedsYouByProject (PAN-6898)', () => {
+  const item = (key: string, projectKey?: string): NeedsYouItem => ({ key, kind: 'decision', projectKey, title: key, ask: key, open: () => {} })
+  const items = [item('a-2', 'a'), item('b-1', 'b'), item('none'), item('a-1', 'a')]
+
+  it('keeps the project items in the shared order and counts every other item as outside', () => {
+    const split = splitNeedsYouByProject(items, 'a')
+    expect(split.here.map((i) => i.key)).toEqual(['a-2', 'a-1'])
+    expect(split.outside).toBe(2)
+  })
+
+  it('is empty without a project key', () => {
+    expect(splitNeedsYouByProject(items, undefined)).toEqual({ here: [], outside: 0 })
   })
 })

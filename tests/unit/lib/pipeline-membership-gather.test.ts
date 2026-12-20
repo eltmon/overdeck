@@ -913,7 +913,7 @@ describe('gatherProjectLensSignals', () => {
       new Error('getaddrinfo EAI_AGAIN api.github.com'),
     ];
     const settled = [
-      new Error('GitHub App not configured. Run: node scripts/create-github-app.mjs'),
+      new Error('GitHub App not configured. Run: pan github connect'),
       new Error('Failed to generate installation token: 404 {"message":"Not Found"}'),
       new Error('GitHub API GET /repos/o/r/issues failed: 403 Resource not accessible by integration'),
       new Error('GitHub API GET /repos/o/r/issues failed: 401 Bad credentials'),

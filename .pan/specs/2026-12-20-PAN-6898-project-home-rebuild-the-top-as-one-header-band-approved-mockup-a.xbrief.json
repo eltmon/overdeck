@@ -1,0 +1,1230 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-20T02:38:41Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6898: Project Home: rebuild the top as one header band (approved mockup A)",
+    "updated": "2026-12-20T02:39:15.984Z"
+  },
+  "plan": {
+    "id": "pan-6898",
+    "title": "Project Home: rebuild the top as one header band (approved mockup A)",
+    "status": "running",
+    "uid": "783d3d37-8bbb-41ce-8bc1-721944d7e712",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-20T02:38:41Z",
+    "updated": "2026-12-20T02:39:15.984Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6898",
+        "label": "PAN-6898",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-6898.md",
+        "label": "PRD draft (.pan/drafts/pan-6898.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "project-home",
+      "frontend"
+    ],
+    "metadata": {
+      "sizeJustification": "One approved screen. The band, tools, metadata line, facts and Explore section all rewrite ProjectHome.tsx, home.module.css and ProjectHome.test.tsx, so sibling issues would conflict on every one of them and no half of the header matches the approved design alone. About a third of the files are the tests and doc pages that name the changed elements; each top-level doc file counts as its own subsystem.",
+      "canonicalFilename": "2026-12-20-PAN-6898-project-home-rebuild-the-top-as-one-header-band-approved-mockup-a.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "The top of a project's Home is four unrelated bands with a wrapping toolbar. A failing CI run is grey, Landed this week counts bookkeeping commits, and Needs you reads 0 while the top bar reads 3.",
+      "Proposal": "Build direction A of the approved mockup: one header band with slots for actions, metadata, facts and tools, laid out by container queries on the pane width. Pure rules (bookkeeping, here/outside) land first as leaf items; a CI-run Playwright spec proves the colours and the layout.",
+      "NonGoals": "- The Pipeline card, its lanes, the merge train line and the backlog (#6397), although the mockup shows them\n- The contents of the Start an issue dialog and the connect flow (#6887)\n- The expanding message box; New conversation keeps today's behaviour\n- Why the spend read is slow (#6894); SPEND_TIMEOUT_MS does not change\n- The Needs you panel rows, the Changes dock list, the left column, the top bar and the Activity Feed\n- Server routes, the changes API and its 500-commit cap\n- No theme branches, hex colours, new manual memoization or new polling"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Bookkeeping is chore(orders) commits plus four exact chore(workspace) families, never a PR-numbered subject",
+        "rationale": "Human and per-issue commits share the chore(workspace) prefix, so the bare prefix would hide real work. Flywheel state and report commits are the same kind of machine record as the backlog sequence."
+      },
+      {
+        "summary": "At the 500-commit cap Landed shows the filtered count with a plus sign",
+        "rationale": "The read stops at 500 raw commits, so the filtered count is a lower bound."
+      },
+      {
+        "summary": "\"N bookkeeping commits hidden\" counts the window the list shows, not all 7 days",
+        "rationale": "The count then equals what \"Show them\" reveals, and the mockup shows 34 for a \"today\" list."
+      },
+      {
+        "summary": "With no items here, Needs you opens the Activity feed through openActivityFeed()",
+        "rationale": "It is the target the mockup names and the call the top bar already uses; detached windows forward it."
+      },
+      {
+        "summary": "Spend never decides the quiet state; a loading or failed Landed read shows the figures",
+        "rationale": "The spend read can take 20 s (#6894), and the band must not switch layout when it arrives."
+      },
+      {
+        "summary": "The quiet sentence names the outside count in its text",
+        "rationale": "Issue scope item 5 requires the count on the page; the mockup has it only in a tooltip."
+      },
+      {
+        "summary": "Start an issue stays hidden without an issue prefix",
+        "rationale": "The connect flow for such projects is #6887, which this issue puts out of scope."
+      },
+      {
+        "summary": "The no-project deck has no More button",
+        "rationale": "More holds only project actions, so today its menu is empty there."
+      },
+      {
+        "summary": "Extra breakpoints at 900, 680, 560 and 480 px, and an ellipsis on the editor name",
+        "rationale": "The mockup overflows at 801, 621 and below 460 px, and the real frame gives 636 and 316 px panes at a 900 px viewport. The CSS was swept on the mockup from 300 to 1300 px with no overflow."
+      },
+      {
+        "summary": "The options menu and release popover are portaled to document.body",
+        "rationale": "The band is inside a size container, which can become the containing block of fixed children in some browsers."
+      },
+      {
+        "summary": "The Browser card becomes a single list; its data and actions stay",
+        "rationale": "Two columns do not fit in half the page, and the mockup shows one list."
+      },
+      {
+        "summary": "In review opens the Work board when no Pipeline panel is on the page",
+        "rationale": "The quiet sentence links it, and without a lane the scroll target does not exist."
+      },
+      {
+        "summary": "One xBRIEF with a size justification rather than sibling issues",
+        "rationale": "Most of the items rewrite the same Home files against one approved screen."
+      }
+    ],
+    "items": [
+      {
+        "id": "bookkeeping-rule",
+        "title": "Add the shared bookkeeping-commit rule",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:38:41Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6898",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/HomePane/bookkeepingCommits.ts",
+            "src/dashboard/frontend/src/components/Stage/HomePane/bookkeepingCommits.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Stage/HomePane/bookkeepingCommits.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "bookkeepingCommits.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Create bookkeepingCommits.ts exactly as written there (VIA_PR and isBookkeepingCommit, decision D-1) with a table-driven test of the listed subjects, and add the test to the CI subset list in sorted position. Nothing imports it yet."
+        },
+        "items": [
+          {
+            "id": "bookkeeping-rule.ac1",
+            "title": "Given each of the five bookkeeping subjects listed in PRD WI-1, isBookkeepingCommit returns true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bookkeeping-rule.ac2",
+            "title": "Given skill-override, \"record …\", release and PR-numbered subjects (including \"chore(orders): drop the legacy table (#12)\"), isBookkeepingCommit returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "needs-you-split",
+        "title": "Split the shared Needs-you list into here and outside",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:38:41Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6898",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/selectors/needsYou.ts",
+            "src/dashboard/frontend/src/lib/selectors/__tests__/needsYou.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/lib/selectors/__tests__/needsYou.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "needsYou.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Add ProjectNeedsYou, splitNeedsYouByProject and useNeedsYouByProject to lib/selectors/needsYou.ts after useNeedsYouItems. Do not change buildNeedsYouItems or useNeedsYouItems."
+        },
+        "items": [
+          {
+            "id": "needs-you-split.ac1",
+            "title": "Given two items of project a, one of b and one with no project, splitNeedsYouByProject for a returns both a items in input order and outside 2",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "needs-you-split.ac2",
+            "title": "Given an undefined project key, splitNeedsYouByProject returns an empty here list and outside 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "header-band",
+        "title": "Build the header band skeleton and page container",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-20T02:38:41Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6898",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeHeader.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/home.module.css",
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.tsx",
+            "src/dashboard/frontend/src/components/frame/ProjectMark.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeHeader.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeHeader.rename.test.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/ProjectMark.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.test.tsx",
+            "scripts/react-compiler-skip-baseline.txt",
+            "scripts/manual-memo-baseline.txt",
+            "eslint-react-compiler-allowlist.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Stage/HomePane/HomeHeader.test.tsx src/dashboard/frontend/src/components/Stage/HomePane/HomeHeader.rename.test.tsx src/dashboard/frontend/src/components/frame/__tests__/ProjectMark.test.tsx src/dashboard/frontend/src/components/Stage/ProjectHome.test.tsx",
+            "npm run lint:changed",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "HomeHeader.test.tsx, HomeHeader.rename.test.tsx, ProjectMark.test.tsx, ProjectHome.test.tsx pass",
+            "lint:changed exits 0",
+            "React Compiler baseline check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "new-conversation-primary",
+            "tool-row",
+            "meta-line",
+            "facts-figures",
+            "quiet-state",
+            "explore-section",
+            "browser-spec",
+            "screenshots"
+          ],
+          "parallelSafeReason": "Every item that shares its files is joined to it by a blocks path, so nothing that edits the same file can run beside it."
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Turn HomeHeader into a layout component with actions, meta, errorText, facts and tools slots, add ProjectMark size \"fill\", make the Home page one size container named project-home, and replace the header rules in home.module.css with the CSS given there. Keep the existing HomeActions, HomeFacts, repository subtitle, Settings and Team working inside the band; later items replace them."
+        },
+        "items": [
+          {
+            "id": "header-band.ac1",
+            "title": "HomeHeader renders the tile, the display-lg heading with the path in its title attribute, and each of the actions, meta, facts and tools slots inside one header element",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "header-band.ac2",
+            "title": "Given no project key, HomeHeader renders the muted mark and no rename pencil",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "header-band.ac3",
+            "title": "Given a rename error and an errorText, HomeHeader renders both as role=\"alert\" inside the band",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "header-band.ac4",
+            "title": "ProjectMark renders the same classes as before for md and sm, and fills its parent for size \"fill\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "new-conversation-primary",
+        "title": "Add the filled variant of the New conversation control",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:38:41Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6898",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/frame/NewConversationButton.tsx",
+            "src/dashboard/frontend/src/components/frame/newConversationButton.module.css",
+            "src/dashboard/frontend/src/components/frame/__tests__/NewConversationButton.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/frame/__tests__/NewConversationButton.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "NewConversationButton.test.tsx pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4 step 1. Add variant \"primary\" to NewConversationControl with newConversationButton.module.css: filled split button, N keycap, model name in the right half, menu portaled to document.body with anchorSide \"bottom-end\". The default \"column\" variant keeps its markup."
+        },
+        "items": [
+          {
+            "id": "new-conversation-primary.ac1",
+            "title": "Given variant \"primary\" and a project key, the right half shows the default model name and keeps the accessible name \"New conversation options\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "new-conversation-primary.ac2",
+            "title": "Given variant \"primary\" and no project key, the right half shows \"No project\" before the model name and the main button title contains \"in No project\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "new-conversation-primary.ac3",
+            "title": "Given variant \"primary\", the options menu renders as a descendant of document.body outside the control, and Escape closes it and returns focus to the caret",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "new-conversation-primary.ac4",
+            "title": "The sidebar NewConversationButton renders the same second line and menu as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tool-row",
+        "title": "Replace the action row with primary actions and one tool row",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-20T02:38:41Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6898",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeActions.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeActions.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeHeader.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeHeader.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/home.module.css",
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.tsx",
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.test.tsx",
+            "scripts/react-compiler-skip-baseline.txt",
+            "scripts/manual-memo-baseline.txt",
+            "eslint-react-compiler-allowlist.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Stage/HomePane/HomeActions.test.tsx src/dashboard/frontend/src/components/Stage/HomePane/HomeHeader.test.tsx src/dashboard/frontend/src/components/Stage/ProjectHome.test.tsx",
+            "npm run lint:changed",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "HomeActions.test.tsx, HomeHeader.test.tsx, ProjectHome.test.tsx pass",
+            "lint:changed exits 0",
+            "React Compiler baseline check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-10",
+            "NFR-1",
+            "NFR-3"
+          ],
+          "parallelSafeReason": "Every item that shares its files is joined to it by a blocks path, so nothing that edits the same file can run beside it."
+        },
+        "narrative": {
+          "Action": "PRD WI-4 steps 2 to 4. Replace HomeActions with HomePrimaryActions and HomeTools, move the Settings modal and Team into HomeTools, add the More menu with its narrow-only items, and add the tool-row CSS and breakpoints given there. ProjectHome passes the launch error to HomeHeader."
+        },
+        "items": [
+          {
+            "id": "tool-row.ac1",
+            "title": "Given a project with an editor, the \"Project tools\" toolbar renders Files, Changes on main, Terminal, Browser, Open in <editor>, Main checkout, New workspace, More, Team and Settings in that order, and each click calls its handler once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tool-row.ac2",
+            "title": "Given an open More menu, it shows Main checkout, New workspace, Browser and Open in <editor> as menu items in that order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tool-row.ac3",
+            "title": "Given no project key, the tool row shows only Terminal and Browser, with no More, Team, Settings or Start an issue button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tool-row.ac4",
+            "title": "Given no issue prefix, Start an issue… is absent; given one, it opens the StartIssueDialog",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tool-row.ac5",
+            "title": "Given a failed conversation creation, the error renders as an alert inside the band and clears on retry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "meta-line",
+        "title": "Rebuild the metadata line with state colours",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:38:41Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6898",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeMetaLine.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeMetaLine.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/home.module.css",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectDeployChip.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeHeader.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeHeader.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.tsx",
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Stage/HomePane/HomeMetaLine.test.tsx src/dashboard/frontend/src/components/Stage/HomePane/HomeHeader.test.tsx src/dashboard/frontend/src/components/CommandDeck/__tests__/ProjectDeployChip.test.tsx src/dashboard/frontend/src/components/Stage/ProjectHome.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "HomeMetaLine.test.tsx, HomeHeader.test.tsx, ProjectDeployChip.test.tsx, ProjectHome.test.tsx pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Rebuild HomeMetaLine as icon and dot segments (repository link, path, branch, release, CI, deploy, identity) with the wording, tones and CSS given there, so no rule on a toned element overrides its colour. Add className to ProjectDeployChip, portal the release popover, and drop the repository subtitle from HomeHeader."
+        },
+        "items": [
+          {
+            "id": "meta-line.ac1",
+            "title": "Given a failed CI record or a failed release, the word carries the toneBad class and no module rule on that element sets another colour",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "meta-line.ac2",
+            "title": "Given no CI record, the line shows \"No CI yet\"; given k of n suites done, it shows \"CI running k/n\" with the live tone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "meta-line.ac3",
+            "title": "Given a GitHub or GitLab repository, the line renders a link to https://github.com/<repo> or https://gitlab.com/<repo> that opens a new tab",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "meta-line.ac4",
+            "title": "Given a GitHub identity, the line shows the actor and its title names the owner; given a signed-out project, it shows \"not signed in\" in the bad tone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "meta-line.ac5",
+            "title": "Clicking the release word opens the release details popover with ProjectReleasePanel",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "facts-figures",
+        "title": "Rebuild the facts as figures with the outside count and filtered Landed count",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-20T02:38:41Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6898",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeFacts.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeFacts.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/home.module.css",
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.tsx",
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/PaneWindowDeckBody.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Stage/HomePane/HomeFacts.test.tsx src/dashboard/frontend/src/components/Stage/ProjectHome.test.tsx src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/PaneWindowDeckBody.test.tsx",
+            "npm run lint:changed",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "HomeFacts.test.tsx, ProjectHome.test.tsx, PaneWindowDeckBody.test.tsx pass",
+            "lint:changed exits 0",
+            "React Compiler baseline check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-7",
+            "FR-10",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "parallelSafeReason": "Every item that shares its files is joined to it by a blocks path, so nothing that edits the same file can run beside it."
+        },
+        "narrative": {
+          "Action": "PRD WI-6 steps 1 to 3, 5 and 6. Filter landedSummary with the shared rule, switch ProjectHome to useNeedsYouByProject, and render the five figures with the values, words, captions, colours and click targets in the two tables there. Update the test mocks in ProjectHome.test.tsx and PaneWindowDeckBody.test.tsx as described."
+        },
+        "items": [
+          {
+            "id": "facts-figures.ac1",
+            "title": "Given bookkeeping commits among the last 7 days, Landed this week shows only the work-commit count; given 500 raw commits of which 200 are bookkeeping, it shows \"300+\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "facts-figures.ac2",
+            "title": "Given 0 items here and 3 elsewhere, Needs you shows 0 with \"3 outside this project\"; given 2 here and 3 elsewhere, it shows 2 with \"and 3 outside this project\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "facts-figures.ac3",
+            "title": "Given no items here, clicking Needs you opens /activity?view=feed; given items here, it scrolls to the Needs you panel",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "facts-figures.ac4",
+            "title": "Given a detached Home window with no items here, clicking Needs you posts open-path with /activity?view=feed and the window stays on /popout/pane",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "facts-figures.ac5",
+            "title": "Given a project with no Pipeline panel, clicking In review opens the Work board filtered to the project",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "quiet-state",
+        "title": "Show the \"All quiet\" sentence for a quiet project",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:38:41Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6898",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeFacts.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeFacts.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/home.module.css"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Stage/HomePane/HomeFacts.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "HomeFacts.test.tsx pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6 step 4 and decision D-6. When no agents work, nothing needs you here, nothing is in review and a loaded, uncapped Landed count is 0, render the sentence with five linked parts in place of the figures. Change the default fixture of HomeFacts.test.tsx to one building agent."
+        },
+        "items": [
+          {
+            "id": "quiet-state.ac1",
+            "title": "Given a quiet project, the \"Project facts\" group shows the \"All quiet:\" sentence and each of its five buttons calls the same handler as its figure",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "quiet-state.ac2",
+            "title": "Given Landed still loading, failed or at the 500-commit cap, the five figures render instead of the sentence",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "quiet-state.ac3",
+            "title": "Given a quiet project with 3 items elsewhere, the sentence shows \"nothing needs you here (3 outside this project)\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "quiet-state.ac4",
+            "title": "Given spend loading, failed or without an issue prefix, the sentence shows \"spend is loading\", \"spend could not be read\" or \"spend unknown until the project has an issue prefix.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "recent-changes",
+        "title": "Hide bookkeeping commits in Recent changes behind a toggle",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:38:41Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6898",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/HomePane/RecentChanges.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/recentChanges.module.css",
+            "src/dashboard/frontend/src/components/Stage/HomePane/RecentChanges.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Stage/HomePane/RecentChanges.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "RecentChanges.test.tsx pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7 and decision D-3. Rewrite pickRecentCommits as given there, add the footer with its count and Show them / Hide them toggle, the bookkeeping-only empty state, and recentChanges.module.css with the row grid."
+        },
+        "items": [
+          {
+            "id": "recent-changes.ac1",
+            "title": "Given 12 work and 5 bookkeeping commits today, the list shows 12 rows and \"5 bookkeeping commits hidden\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recent-changes.ac2",
+            "title": "When Show them is clicked, the list shows 17 rows in log order; when Hide them is clicked, it returns to 12",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recent-changes.ac3",
+            "title": "Given 15 older work commits, the hidden count covers only bookkeeping commits newer than the tenth listed row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recent-changes.ac4",
+            "title": "Given only bookkeeping commits, the card shows \"Only bookkeeping commits on main in the last 7 days.\" with the toggle; given none, no footer renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-card-list",
+        "title": "Turn the Browser card into one list",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:38:41Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6898",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/HomePane/BrowserHomeCard.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/BrowserHomeCard.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Stage/HomePane/BrowserHomeCard.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "BrowserHomeCard.test.tsx pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8a and decision D-12. Replace the two-column grid and its two headings in BrowserHomeCard with one card of rows, dev servers first and then recent pages, keeping every query, limit, action and data attribute."
+        },
+        "items": [
+          {
+            "id": "browser-card-list.ac1",
+            "title": "Given dev servers and recent pages, the Browser region renders them as one list with the dev servers first, and each row opens as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-card-list.ac2",
+            "title": "Given neither, the card shows \"Dev servers and pages you visit appear here.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "explore-section",
+        "title": "Merge Knowledge, Architecture and Timelapse into one Explore section beside Browser",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:38:41Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6898",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/HomePane/ExploreSection.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/ExploreSection.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/KnowledgeHomeCard.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/KnowledgeHomeCard.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/TimelapseHomeCard.tsx",
+            "src/dashboard/frontend/src/components/arch-map/ArchitectureHomeCard.tsx",
+            "src/dashboard/frontend/src/components/arch-map/__tests__/ArchitectureHomeCard.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/home.module.css",
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.tsx",
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/PaneWindowDeckBody.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Stage/HomePane/ExploreSection.test.tsx src/dashboard/frontend/src/components/Stage/HomePane/KnowledgeHomeCard.test.tsx src/dashboard/frontend/src/components/Stage/HomePane/TimelapseHomeCard.test.tsx src/dashboard/frontend/src/components/arch-map/__tests__/ArchitectureHomeCard.test.tsx src/dashboard/frontend/src/components/Stage/ProjectHome.test.tsx src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/PaneWindowDeckBody.test.tsx",
+            "npm run lint:changed",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "ExploreSection.test.tsx, KnowledgeHomeCard.test.tsx, TimelapseHomeCard.test.tsx, ArchitectureHomeCard.test.tsx, ProjectHome.test.tsx, PaneWindowDeckBody.test.tsx pass",
+            "lint:changed exits 0",
+            "React Compiler baseline check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8b and decision D-14. Add ExploreSection and ExploreRow, make the three card components return rows while keeping their files, names, props and test ids, and place Browser and Explore in the .pair grid in ProjectHome."
+        },
+        "items": [
+          {
+            "id": "explore-section.ac1",
+            "title": "Given a project key, ProjectHome renders one Explore region and no Knowledge, Architecture or Timelapse region; given none, it renders no Explore region",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "explore-section.ac2",
+            "title": "Given two wikis and two maps, Explore renders one row for each, and Browse, Full viewer and Open map act as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "explore-section.ac3",
+            "title": "Given no maps, the Architecture row shows \"no map yet\" and \"pan map generate\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "explore-section.ac4",
+            "title": "The Timelapse row shows Open with the accessible name \"Open timelapse\" and opens the timelapse tab",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "inventory-test",
+        "title": "Prove every row of \"Where everything went\" with one table-driven test",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:38:41Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6898",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/HomePane/homeInventory.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Stage/HomePane/homeInventory.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "homeInventory.test.tsx pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9a. Add homeInventory.test.tsx with one table row per INV entry of the mockup (27 rows), each asserting the effect of reaching that action or fact, and add the file to the CI subset list."
+        },
+        "items": [
+          {
+            "id": "inventory-test.ac1",
+            "title": "The table contains all 27 INV keys of mockup.html, and each row asserts the called handler, opened dialog, link target or rendered text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inventory-test.ac2",
+            "title": "Given a rename error, a launch error and a running deploy, each renders inside the header band",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-spec",
+        "title": "Prove colours and layout in a real browser",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-20T02:38:41Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-6898",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6898-project-home-header.spec.ts",
+            "src/dashboard/frontend/tests/fixtures/project-home.ts",
+            "src/dashboard/frontend/src/components/Stage/HomePane/home.module.css"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6898-project-home-header.spec.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "build exits 0",
+            "pan-6898-project-home-header.spec.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-1",
+            "FR-3",
+            "FR-10"
+          ],
+          "parallelSafeReason": "Every item that shares its files is joined to it by a blocks path, so nothing that edits the same file can run beside it."
+        },
+        "narrative": {
+          "Action": "PRD WI-9b. Add the CI-run Playwright spec with the failure-colour, width-sweep and More tests, and its shared fixture module, following the seeding pattern, checkpoint and fallback there. Use an isolated browser profile and the isolated dashboard fixture only."
+        },
+        "items": [
+          {
+            "id": "browser-spec.ac1",
+            "title": "Given a failed CI suite and a failed release, the computed colour of both words equals var(--destructive-foreground) and differs from the metadata line colour, in light and dark",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-spec.ac2",
+            "title": "The colour test fails when the .toneBad rule is deleted, and the PR description records that check",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-spec.ac3",
+            "title": "Given every pane width from 300 to 1300 px in 20 px steps, Home has no horizontal overflow and all visible tool buttons share one row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-spec.ac4",
+            "title": "Given a 1000 px pane, More shows only Main checkout and New workspace and Escape closes it; given 520 px, it also shows Browser; given the no-project deck at 316 px, Terminal and Browser are both visible",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "screenshots",
+        "title": "Capture the twelve comparison screenshots for the PR",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:38:41Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6898",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6898-project-home-screenshots.spec.ts",
+            "docs/screenshots/pan-6898/*.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && HOME_SCREENSHOT_DIR=\"$(git rev-parse --show-toplevel)/docs/screenshots/pan-6898\" npx playwright test tests/pan-6898-project-home-screenshots.spec.ts",
+            "cd src/dashboard/frontend && node scripts/run-playwright-ci.mjs --dry-run"
+          ],
+          "expected_outputs": [
+            "12 PNG files in docs/screenshots/pan-6898",
+            "the dry run excludes the screenshot spec"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-1",
+            "FR-1",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9c. Add the screenshot spec, excluded from CI, with the frame pinned to the mockup pane widths in the table there. Compare each file with the mockup at the same pane width, fix what differs, commit the files and embed them in the PR description."
+        },
+        "items": [
+          {
+            "id": "screenshots.ac1",
+            "title": "Given viewports of 900, 1280 and 1700 px with the frame pinned, the spec asserts panes of 852, 696 and 1116 px before it saves each file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "screenshots.ac2",
+            "title": "The spec saves 12 files: three viewports, light and dark, a busy and a quiet project; the PR description shows all of them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "screenshots.ac3",
+            "title": "The first line of the spec marks it as excluded, and node scripts/run-playwright-ci.mjs --dry-run does not list it to run",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-home",
+        "title": "Describe the new Home in the docs and changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:38:41Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6898",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/dashboard-views.mdx",
+            "features/mission-control.mdx",
+            "features/browser.mdx",
+            "features/timelapse.mdx",
+            "features/architecture-maps.mdx",
+            "features/conversations.mdx",
+            "configuration/knowledge.mdx",
+            "changelog.d/pan-6898.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. Rewrite the Project home sections of docs/DASHBOARD-ARCHITECTURE.md, features/mission-control.mdx and features/dashboard-views.mdx, correct the five one-line references it lists, and add changelog.d/pan-6898.md."
+        },
+        "items": [
+          {
+            "id": "docs-home.ac1",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains the band slots, the breakpoints table, the quiet-state rule, the bookkeeping rule and the reason .metaButton sets no colour",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-home.ac2",
+            "title": "features/mission-control.mdx contains, and features/dashboard-views.mdx contains, the header band, the outside count, the bookkeeping toggle and the Explore section",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-home.ac3",
+            "title": "No page still contains a separate Knowledge, Architecture or Timelapse card on Project home, or More → Browser; npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "header-band",
+        "to": "tool-row",
+        "type": "blocks"
+      },
+      {
+        "from": "new-conversation-primary",
+        "to": "tool-row",
+        "type": "blocks"
+      },
+      {
+        "from": "tool-row",
+        "to": "meta-line",
+        "type": "blocks"
+      },
+      {
+        "from": "bookkeeping-rule",
+        "to": "facts-figures",
+        "type": "blocks"
+      },
+      {
+        "from": "needs-you-split",
+        "to": "facts-figures",
+        "type": "blocks"
+      },
+      {
+        "from": "meta-line",
+        "to": "facts-figures",
+        "type": "blocks"
+      },
+      {
+        "from": "facts-figures",
+        "to": "quiet-state",
+        "type": "blocks"
+      },
+      {
+        "from": "bookkeeping-rule",
+        "to": "recent-changes",
+        "type": "blocks"
+      },
+      {
+        "from": "quiet-state",
+        "to": "explore-section",
+        "type": "blocks"
+      },
+      {
+        "from": "browser-card-list",
+        "to": "explore-section",
+        "type": "blocks"
+      },
+      {
+        "from": "explore-section",
+        "to": "inventory-test",
+        "type": "blocks"
+      },
+      {
+        "from": "recent-changes",
+        "to": "browser-spec",
+        "type": "blocks"
+      },
+      {
+        "from": "explore-section",
+        "to": "browser-spec",
+        "type": "blocks"
+      },
+      {
+        "from": "browser-spec",
+        "to": "screenshots",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

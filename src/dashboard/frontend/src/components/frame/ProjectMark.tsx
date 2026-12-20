@@ -25,15 +25,22 @@ export function projectInitials(name: string): string {
   return (words[0] ?? name).slice(0, 2).toUpperCase();
 }
 
+const SIZE_CLASSES = {
+  md: 'h-7 w-7 rounded-md text-[11px]',
+  sm: 'h-[18px] w-[18px] rounded-[5px] text-[9.5px]',
+  /** PAN-6898: fills its parent, which sets the box and the font size. */
+  fill: 'h-full w-full rounded-[10px] text-[1em]',
+} as const;
+
 export function ProjectMark({ name, projectKey, size = 'md', muted = false, glyph }: {
   name: string;
   projectKey?: string;
-  size?: 'md' | 'sm';
+  size?: keyof typeof SIZE_CLASSES;
   muted?: boolean;
   /** PAN-5343 H-D2: a glyph on the muted background instead of initials or '–' (e.g. ✱ for All projects). */
   glyph?: string;
 }) {
-  const sizeClasses = size === 'md' ? 'h-7 w-7 rounded-md text-[11px]' : 'h-[18px] w-[18px] rounded-[5px] text-[9.5px]';
+  const sizeClasses = SIZE_CLASSES[size];
 
   if (muted || glyph) {
     return (

@@ -57,6 +57,8 @@ function ReadOnlyAction({ decision }: { decision: Decision }) {
   if (decision.diskAlert) return <p className="px-4 pb-3 text-xs text-muted-foreground">{diskAlertPhoneText(decision.diskAlert)}</p>;
   // PAN-5108 D16 — a failed harness update retries by itself; the phone shows a read-only line.
   if (decision.harnessUpdate) return <p className="px-4 pb-3 text-xs text-muted-foreground">{`Update failed. ${harnessUpdateRetryText(decision.harnessUpdate)}`}</p>;
+  // PAN-6896 — only the App's owner changes it, on GitHub; the phone shows a read-only line.
+  if (decision.githubApp) return <p className="px-4 pb-3 text-xs text-muted-foreground">Update the App's permissions from the desktop dashboard.</p>;
   // PAN-5091: Resume all runs from the desktop dashboard's Needs you card.
   if (decision.backendRestart) return <p className="px-4 pb-3 text-xs text-muted-foreground">Resume all from the desktop dashboard.</p>;
   // PAN-5856: held sessions resume by themselves at the reset, or from the desktop card's Resume all now.

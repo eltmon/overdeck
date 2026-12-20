@@ -41,6 +41,16 @@ export const UNGATED_ROUTE_POLICIES: ReadonlyArray<UngatedRoutePolicy> = [
     guard: 'route',
     reason: 'account sign-in redirect_uri: answers only an isLoopbackPeer caller (loopback, or the managed Traefik forwarding a local browser) with no forwarding headers and no Funnel marker, then consumes its PKCE sign-in slot',
   },
+  {
+    surface: 'GET /oauth/github-app/start',
+    guard: 'route',
+    reason: 'GitHub App setup form (PAN-6896): answers only a direct isLoopbackPeer caller with no forwarding headers and no public ingress, and only for the live one-time state value',
+  },
+  {
+    surface: 'GET /oauth/github-app/callback',
+    guard: 'route',
+    reason: 'GitHub App manifest redirect_url (PAN-6896): the same caller check, then consumes the pending setup slot for the matching state value',
+  },
   { surface: 'GET /knowledge-viewer/*', guard: 'route', reason: 'rejectUnauthorizedDashboardRequest, then the per-project viewer access token' },
   {
     surface: 'GET /a/:slug',

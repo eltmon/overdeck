@@ -22,7 +22,7 @@ pan bot tell <bot> "<task>" [--file <path>]... [--expires <hours>] [--from <conv
 | --- | --- |
 | `--file <path>` | Attach a file. Repeat it for up to 4 files. |
 | `--expires <hours>` | Hours until the task expires, a whole number from 1 to 168. The default is 168 (7 days). |
-| `--from <conversation-or-agent>` | The conversation name or agent id that gets the report. The default is described below. |
+| `--from <conversation-or-agent>` | The conversation (its name or `conv-<name>`) or agent id that gets the report. The default is described below. |
 
 `<bot>` is matched in this order, and the first rule that matches decides: the exact client
 id (`odc_…`), then the name the client registered, then its product name (Grok Bot registers
@@ -50,10 +50,12 @@ it with `isolated-fenced`.
 **Who gets the report.** Without `--from`, the sender is the first of these that is set:
 
 1. `$OVERDECK_AGENT_ID`, in an agent's shell.
-2. `$OVERDECK_CONVERSATION`, in a conversation's shell. Its value is the session, `conv-<name>`;
-   the CLI reads it as the conversation `<name>`.
+2. `$OVERDECK_CONVERSATION`, in a conversation's shell. Its value is the session, `conv-<name>`.
 3. Otherwise the operator. An operator's task gets no report message; read the report with
    `pan bot task <id>`.
+
+The dashboard finds a conversation by its name or by its session, `conv-<name>`, so both
+forms work in `--from` too. The Flywheel's name is `conv-flywheel`.
 
 An explicit `--from` is sent as you typed it. If the sender taken from a variable names no
 conversation or agent, the command fails with `unknown-sender` and names the variable; it

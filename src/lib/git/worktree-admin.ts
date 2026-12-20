@@ -65,9 +65,10 @@ export async function addWorktreeFrom(from: string, path: string, args: readonly
 }
 
 async function copySettings(target: string, settings: ReadonlyArray<readonly [key: string, value: string]>, sparse: boolean, patterns: Buffer | null): Promise<void> {
-  await editGitConfig(target, settings.map(([key, value]) => ({ op: 'set', key, value })), { scope: 'worktree' });
+  const env = withoutRepositoryVariables(); // PAN-6895: an inherited GIT_DIR names another repository
+  await editGitConfig(target, settings.map(([key, value]) => ({ op: 'set', key, value })), { scope: 'worktree', env });
   if (!sparse) return;
-  const record = dirname((await gitConfigFiles(target)).worktree);
+  const record = dirname((await gitConfigFiles(target, env)).worktree);
   if (patterns) {
     await mkdir(join(record, 'info'), { recursive: true });
     // git-config-write-ok: a file write into the new record, no git command

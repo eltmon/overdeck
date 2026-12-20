@@ -1,12 +1,15 @@
 import { useRef, useState, type SyntheticEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { useQuery } from '@tanstack/react-query'
+import { Bot, FolderGit2, GitBranch, Tag } from 'lucide-react'
 import { deriveProjectCi } from '@overdeck/contracts'
 import { selectProjectCi, useDashboardStore } from '../../../lib/store'
 import { formatRelativeTime } from '../../../lib/dashboard-utils'
+import { cn } from '../../../lib/utils'
 import { abbreviateHome } from '../../chat/header/ConversationStatusLine'
 import { MenuOverlay, PopoverSurface } from '../../shared/ContextMenu'
 import { ProjectDeployChip } from '../../CommandDeck/ProjectDeployChip'
-import { ProjectIdentityChip } from '../../CommandDeck/ProjectTree/ProjectIdentityChip'
+import { findProjectIdentity, useGitHubIdentities } from '../../CommandDeck/ProjectTree/useGitHubIdentities'
 import { ProjectReleasePanel } from './ProjectReleasePanel'
 import styles from './home.module.css'
 
@@ -18,26 +21,41 @@ interface ReleaseStatus {
 
 export interface HomeMetaLineProps {
   projectKey: string
+  /** The registered repository; absent for a project without one. */
+  repo?: { label: string; href: string }
   /** The registered checkout path; shown with the home directory as `~`. */
   path?: string
   branch: string
 }
 
+type Tone = 'bad' | 'live'
+
+/**
+ * Only these classes colour a word. A module class and a Tailwind utility have
+ * equal specificity, so a colour in .metaItem or .metaButton would win over a
+ * utility: that is how a failing CI run used to render grey (PAN-6898).
+ */
+const TONE_CLASS: Record<Tone, string | undefined> = { bad: styles.toneBad, live: styles.toneLive }
+
 interface ReleaseWord {
   text: string
-  className?: string
+  title?: string
+  tone?: Tone
 }
 
-/** PAN-5294 G-D3 — the release segment's words, or null while unknown. */
+/** The release segment's words, or null while unknown. */
 export function releaseWord(status: ReleaseStatus | undefined): ReleaseWord | null {
   if (!status) return null
-  if (!status.available) return { text: 'no releases' }
+  if (!status.available) return { text: 'No releases' }
   // Read `runs` defensively: a malformed response must not crash Home.
   const latest = Array.isArray(status.runs) ? status.runs[0] : undefined
-  if (!latest) return { text: 'no release runs yet' }
-  if (latest.status !== 'completed') return { text: `releasing ${latest.tag}…`, className: 'text-state-live' }
-  if (latest.conclusion === 'success') return { text: `${latest.tag} released ${formatRelativeTime(latest.updatedAt)}` }
-  return { text: `${latest.tag} release failed`, className: 'text-destructive' }
+  if (!latest) return { text: 'No release runs yet' }
+  if (latest.status !== 'completed') return { text: `releasing ${latest.tag}…`, tone: 'live' }
+  if (latest.conclusion === 'success') {
+    const when = formatRelativeTime(latest.updatedAt)
+    return { text: `${latest.tag}, ${when}`, title: `${latest.tag} released ${when}` }
+  }
+  return { text: `${latest.tag} release failed`, tone: 'bad' }
 }
 
 function ReleaseSegment({ projectKey }: { projectKey: string }) {
@@ -55,48 +73,67 @@ function ReleaseSegment({ projectKey }: { projectKey: string }) {
   })
   const word = releaseWord(data)
   if (!word) return null
-  if (!data?.available) return <span className={word.className}>{word.text}</span>
+  const content = <><Tag aria-hidden />{word.text}</>
+  const tone = word.tone && TONE_CLASS[word.tone]
+  if (!data?.available) return <span className={cn(styles.metaItem, tone)}>{content}</span>
 
   return (
     <>
       <button
         ref={buttonRef}
         type="button"
-        className={`${styles.metaButton} ${word.className ?? ''}`}
+        className={cn(styles.metaItem, styles.metaButton, tone)}
+        title={word.title}
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
-        {word.text}
+        {content}
       </button>
-      {open && (
+      {/* Portaled: Home's size container can become the containing block of a fixed child. */}
+      {open && createPortal(
         <>
           <MenuOverlay onClick={() => setOpen(false)} />
           <PopoverSurface
             aria-label="Release details"
             onClose={() => setOpen(false)}
             returnFocusRef={buttonRef}
-            className={styles.releasePopover}
+            anchorRef={buttonRef}
+            className="fixed z-[1000] w-[520px]"
           >
             <ProjectReleasePanel projectKey={projectKey} />
           </PopoverSurface>
-        </>
+        </>,
+        document.body,
       )}
     </>
   )
 }
 
-const CI_CLASS = {
-  success: 'text-state-done',
-  failure: 'text-destructive',
-  queued: 'text-state-live',
-  in_progress: 'text-state-live',
-} as const
+function Dot({ className }: { className: string }) {
+  return <span aria-hidden className={`h-1.5 w-1.5 shrink-0 rounded-full ${className}`} />
+}
 
-function CiWord({ projectKey }: { projectKey: string }) {
+/** Passing stays muted with a green dot; only failing and running colour the word (D-4). */
+const CI_STYLE: Record<'success' | 'failure' | 'queued' | 'in_progress', { dot: string; tone?: Tone }> = {
+  success: { dot: 'bg-state-done' },
+  failure: { dot: 'bg-state-stuck', tone: 'bad' },
+  queued: { dot: 'bg-state-live', tone: 'live' },
+  in_progress: { dot: 'bg-state-live', tone: 'live' },
+}
+
+function CiSegment({ projectKey }: { projectKey: string }) {
   const record = useDashboardStore(selectProjectCi(projectKey))
-  if (!record || Object.keys(record.suites).length === 0) return <span>CI unknown</span>
+  if (!record || Object.keys(record.suites).length === 0) {
+    return (
+      <span className={styles.metaItem} title="No CI results have been recorded for this project">
+        <Dot className="bg-state-waiting" />
+        No CI yet
+      </span>
+    )
+  }
 
   const { state, completed, total, href } = deriveProjectCi(record)
+  const { dot, tone } = CI_STYLE[state]
   const text = state === 'success' ? 'CI passing'
     : state === 'failure' ? 'CI failing'
     : `CI running ${completed}/${total}`
@@ -109,31 +146,69 @@ function CiWord({ projectKey }: { projectKey: string }) {
       role="link"
       tabIndex={0}
       data-ci-state={state}
-      className={`${styles.metaButton} ${CI_CLASS[state]}`}
+      className={cn(styles.metaItem, styles.metaButton, tone && TONE_CLASS[tone])}
       title={`${record.branch} @ ${record.headSha.slice(0, 7)} — ${state} (${completed}/${total} workflows)`}
       onClick={open}
       onKeyDown={(event) => {
         if (event.key === 'Enter' || event.key === ' ') open(event)
       }}
     >
+      <Dot className={dot} />
       {text}
     </span>
   )
 }
 
+/** Who acts on the repository; the owner is in the tooltip, because the repository link already names it (D-13). */
+function IdentitySegment({ projectKey }: { projectKey: string }) {
+  const { data } = useGitHubIdentities()
+  const found = findProjectIdentity(data, projectKey)
+  if (!found) return null
+
+  const { owner, project } = found
+  const signedOut = project.mode === 'none'
+  return (
+    <span
+      data-meta="identity"
+      className={cn(styles.metaItem, signedOut && TONE_CLASS.bad)}
+      title={signedOut
+        ? `Owner ${owner}. ${project.detail}`
+        : `Owner ${owner}. Overdeck acts on this repository as ${project.actor}. ${project.detail}`}
+    >
+      <Bot aria-hidden />
+      {signedOut ? 'not signed in' : project.actor}
+    </span>
+  )
+}
+
 /**
- * PAN-5294 G-D3 — path · branch · release · CI word · deploy · identity.
- * A segment whose source is absent renders nothing and takes no separator.
+ * PAN-6898 — repository · path · branch · release · CI · deploy · identity.
+ * A segment whose source is absent renders nothing.
  */
-export function HomeMetaLine({ projectKey, path, branch }: HomeMetaLineProps) {
+export function HomeMetaLine({ projectKey, repo, path, branch }: HomeMetaLineProps) {
   return (
     <div className={styles.metaLine} data-testid="home-meta-line">
-      <span className={styles.metaItem}>{path ? abbreviateHome(path) : null}</span>
-      <span className={styles.metaItem}>{branch}</span>
-      <span className={styles.metaItem}><ReleaseSegment projectKey={projectKey} /></span>
-      <span className={styles.metaItem}><CiWord projectKey={projectKey} /></span>
-      <span className={styles.metaItem}><ProjectDeployChip projectKey={projectKey} /></span>
-      <span className={styles.metaItem}><ProjectIdentityChip projectKey={projectKey} /></span>
+      {repo && (
+        <a
+          className={cn(styles.metaItem, styles.metaButton)}
+          href={repo.href}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={`Open ${repo.label}`}
+        >
+          <FolderGit2 aria-hidden />
+          {repo.label}
+        </a>
+      )}
+      {path && <span className={cn(styles.metaItem, styles.metaMono)} data-meta="path">{abbreviateHome(path)}</span>}
+      <span className={cn(styles.metaItem, styles.metaMono)} title="Working branch">
+        <GitBranch aria-hidden />
+        {branch}
+      </span>
+      <ReleaseSegment projectKey={projectKey} />
+      <CiSegment projectKey={projectKey} />
+      <ProjectDeployChip projectKey={projectKey} className={cn(styles.metaItem, styles.metaDeploy)} />
+      <IdentitySegment projectKey={projectKey} />
     </div>
   )
 }

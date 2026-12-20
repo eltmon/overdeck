@@ -1,18 +1,21 @@
 import type { ReactNode } from 'react'
 import type { ProjectChanges, ProjectCommit } from '@overdeck/contracts'
-import { cn } from '../../../lib/utils'
+import { useMoneyFormat } from '../../../lib/displayCurrency'
 import type { AgentsWorking, WorkingRole } from '../../../lib/selectors/agentsWorking'
-import type { NeedsYouItem } from '../../../lib/selectors/needsYou'
+import type { ProjectNeedsYou } from '../../../lib/selectors/needsYou'
 import { Money } from '../../shared/Money'
+import { isBookkeepingCommit, VIA_PR } from './bookkeepingCommits'
+import styles from './home.module.css'
 
 /** The API returns at most this many commits (MAX_PROJECT_COMMITS). */
 const COMMIT_CAP = 500
-const VIA_PR = /\(#\d+\)$/
 
 export function landedSummary(commits: readonly ProjectCommit[]): { count: number; viaPrs: number; capped: boolean } {
+  const work = commits.filter((commit) => !isBookkeepingCommit(commit))
   return {
-    count: commits.length,
-    viaPrs: commits.filter((commit) => VIA_PR.test(commit.subject)).length,
+    count: work.length,
+    viaPrs: work.filter((commit) => VIA_PR.test(commit.subject)).length,
+    // The read stops at the cap, so the filtered count is then a lower bound (D-2).
     capped: commits.length >= COMMIT_CAP,
   }
 }
@@ -33,20 +36,19 @@ function agentsSub(agents: AgentsWorking): string {
 
 function inReviewSub(prNumbers: readonly number[]): string {
   if (prNumbers.length === 0) return '—'
-  if (prNumbers.length === 1) return `PR #${prNumbers[0]}`
-  if (prNumbers.length === 2) return `PR #${prNumbers[0]}, #${prNumbers[1]}`
+  if (prNumbers.length <= 2) return prNumbers.map((n) => `#${n}`).join(', ')
   return `${prNumbers.length} PRs`
 }
 
 export interface HomeFactsProps {
   agents: AgentsWorking
-  needsYou: readonly NeedsYouItem[]
+  needsYou: ProjectNeedsYou
   inReview: { count: number; prNumbers: number[] }
   changes: { data?: ProjectChanges; isLoading: boolean; isError: boolean }
   spend: { week: number; today: number } | null
   /** No issue prefix is known, so spend cannot be scoped to the project. */
   spendUnavailable: boolean
-  /** The spend read failed or timed out (PAN-5370): show "—" / "unavailable", as Landed does. */
+  /** The spend read failed or timed out (PAN-5370): show "–", even over stale data, as Landed does. */
   spendError: boolean
   onAgents: () => void
   onNeedsYou: () => void
@@ -55,37 +57,88 @@ export interface HomeFactsProps {
   onSpend: () => void
 }
 
-function Fact({ label, value, sub, dotClass, valueClass, onClick }: {
+type ValueColor = 'text-foreground' | 'text-muted-foreground' | 'text-state-needs-you' | 'text-signal-cost-foreground'
+
+interface FactProps {
   label: string
   value: ReactNode
-  sub: ReactNode
+  /** The value in words, when `value` is not a plain string or number. */
+  valueText?: string
+  word: string
+  caption: string
+  /** The visible caption, when it is not plain text. */
+  captionNode?: ReactNode
+  /** The caption in the tooltip and accessible name, when it says more than the visible one. */
+  detail?: string
   dotClass?: string
-  valueClass?: string
+  color: ValueColor
   onClick: () => void
-}) {
+}
+
+function Fact({ label, value, valueText = String(value), word, caption, captionNode, detail, dotClass, color, onClick }: FactProps) {
+  const text = `${label}: ${valueText} ${word}. ${detail ?? caption}`
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      data-fact={label}
-      className="min-w-0 border-r border-border px-4 py-3 text-left last:border-r-0 hover:bg-accent"
-    >
-      <span className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
-        {dotClass && <span aria-hidden className={cn('h-1.5 w-1.5 shrink-0 rounded-full', dotClass)} />}
-        {label}
+    <button type="button" onClick={onClick} data-fact={label} aria-label={text} title={text} className={styles.fact}>
+      <span className={styles.factLine}>
+        {dotClass && <span aria-hidden className={`h-1.5 w-1.5 shrink-0 self-center rounded-full ${dotClass}`} />}
+        <b data-fact-value className={color}>{value}</b>
+        {word}
       </span>
-      <span data-fact-value className={cn('mt-0.5 block text-[22px] font-semibold tracking-[-0.01em]', valueClass ?? 'text-foreground')}>
-        {value}
-      </span>
-      <span data-fact-sub className="block truncate text-[11.5px] text-muted-foreground">{sub}</span>
+      <span data-fact-sub className={styles.factSub}>{captionNode ?? caption}</span>
     </button>
   )
 }
 
+const zeroMuted = (count: number): ValueColor => (count > 0 ? 'text-foreground' : 'text-muted-foreground')
+
+function needsYouFact({ here, outside }: ProjectNeedsYou): Omit<FactProps, 'label' | 'onClick'> {
+  const elsewhere = `${outside} outside this project`
+  if (here.length === 0) {
+    return { value: 0, word: 'need you', caption: outside > 0 ? elsewhere : 'nothing waiting', color: 'text-muted-foreground' }
+  }
+  const { ask } = here[0]!
+  return {
+    value: here.length,
+    word: here.length === 1 ? 'needs you' : 'need you',
+    caption: outside > 0 ? `and ${elsewhere}` : ask,
+    detail: outside > 0 ? `${ask}, and ${elsewhere}` : ask,
+    dotClass: 'bg-state-needs-you',
+    color: 'text-state-needs-you',
+  }
+}
+
+function landedFact({ data, isError }: HomeFactsProps['changes']): Omit<FactProps, 'label' | 'onClick'> {
+  if (isError) return { value: '–', word: 'landed', caption: 'unavailable', color: 'text-muted-foreground' }
+  if (!data) return { value: '…', word: 'landed', caption: 'this week', color: 'text-muted-foreground' }
+  const { count, viaPrs, capped } = landedSummary(data.commits)
+  return {
+    value: capped ? `${count}+` : String(count),
+    word: 'landed',
+    caption: viaPrs > 0 ? `this week · ${viaPrs} via PRs` : 'this week',
+    color: zeroMuted(count),
+  }
+}
+
 /**
- * PAN-5294 G-D10 — the project Home facts row. Pure: ProjectHome passes the
- * shared selectors' results (the same counts the project switcher and the
- * Needs you panel show) and the Home data hooks' answers.
+ * Nothing is happening here. Spend never decides it: that read can take 20 s,
+ * and the band must not switch layout when it arrives (D-6).
+ */
+function isQuiet({ agents, needsYou, inReview, changes }: Pick<HomeFactsProps, 'agents' | 'needsYou' | 'inReview' | 'changes'>): boolean {
+  if (agents.count > 0 || needsYou.here.length > 0 || inReview.count > 0) return false
+  if (changes.isError || !changes.data) return false
+  const { count, capped } = landedSummary(changes.data.commits)
+  return count === 0 && !capped
+}
+
+function QuietPart({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
+  return <button type="button" data-fact={label} onClick={onClick}>{children}</button>
+}
+
+/**
+ * The project Home facts (PAN-5294 G-D10, PAN-6898). Pure: ProjectHome passes
+ * the shared selectors' results (the same counts the project switcher and the
+ * Needs you panel show) and the Home data hooks' answers. A quiet project gets
+ * one sentence in place of five zeros.
  */
 export function HomeFacts({
   agents,
@@ -101,38 +154,64 @@ export function HomeFacts({
   onLanded,
   onSpend,
 }: HomeFactsProps) {
-  const landed = changes.data ? landedSummary(changes.data.commits) : null
-  const landedValue = changes.isError ? '—'
-    : landed ? (landed.capped ? `${COMMIT_CAP}+` : String(landed.count))
-    : '…'
-  const landedSub = changes.isError ? 'unavailable'
-    : landed ? (landed.viaPrs > 0 ? `${landed.viaPrs} via PRs` : 'commits go to main')
-    : '…'
+  const { formatCost } = useMoneyFormat()
+  const money = (usd: number) => formatCost(usd, { mode: 'compact' })
+
+  if (isQuiet({ agents, needsYou, inReview, changes })) {
+    return (
+      <p role="group" aria-label="Project facts" className={styles.quiet}>
+        All quiet: <QuietPart label="Agents working" onClick={onAgents}>no agents working</QuietPart>,{' '}
+        <QuietPart label="Needs you" onClick={onNeedsYou}>
+          {needsYou.outside > 0 ? `nothing needs you here (${needsYou.outside} outside this project)` : 'nothing needs you here'}
+        </QuietPart>
+        , <QuietPart label="In review" onClick={onInReview}>nothing in review</QuietPart>,{' '}
+        <QuietPart label="Landed this week" onClick={onLanded}>nothing landed this week</QuietPart>,{' '}
+        <QuietPart label="Spend this week" onClick={onSpend}>
+          {spendUnavailable ? 'spend unknown'
+            : spendError ? 'spend could not be read'
+            : spend ? <><Money usd={spend.week} mode="compact" className="text-signal-cost-foreground" /> spent</>
+            : 'spend is loading'}
+        </QuietPart>
+        {spendUnavailable ? ' until the project has an issue prefix.' : '.'}
+      </p>
+    )
+  }
+
+  const spendFact: Omit<FactProps, 'label' | 'onClick'> = spendUnavailable || spendError
+    ? { value: '–', word: 'spent', caption: spendUnavailable ? 'needs an issue prefix' : 'could not be read', color: 'text-muted-foreground' }
+    : spend
+      ? {
+          value: <Money usd={spend.week} mode="compact" />,
+          valueText: money(spend.week),
+          word: 'spent',
+          caption: `this week · ${money(spend.today)} today`,
+          captionNode: <>this week · <Money usd={spend.today} mode="compact" /> today</>,
+          color: 'text-signal-cost-foreground',
+        }
+      : { value: '…', word: 'spent', caption: 'this week', color: 'text-muted-foreground' }
 
   return (
-    <div
-      role="group"
-      aria-label="Project facts"
-      className="grid overflow-hidden rounded-[10px] border border-border bg-card"
-      style={{ gridTemplateColumns: 'repeat(5, minmax(0, 1fr))' }}
-    >
-      <Fact label="Agents working" value={agents.count} sub={agentsSub(agents)} dotClass="bg-state-live" onClick={onAgents} />
+    <div role="group" aria-label="Project facts" className={styles.facts}>
       <Fact
-        label="Needs you"
-        value={needsYou.length}
-        sub={needsYou[0]?.ask ?? 'nothing waiting'}
-        dotClass={needsYou.length > 0 ? 'bg-state-needs-you' : undefined}
-        onClick={onNeedsYou}
+        label="Agents working"
+        value={agents.count}
+        word="working"
+        caption={agentsSub(agents)}
+        dotClass={agents.count > 0 ? 'bg-state-live' : undefined}
+        color={zeroMuted(agents.count)}
+        onClick={onAgents}
       />
-      <Fact label="In review" value={inReview.count} sub={inReviewSub(inReview.prNumbers)} onClick={onInReview} />
-      <Fact label="Landed this week" value={landedValue} sub={landedSub} onClick={onLanded} />
+      <Fact label="Needs you" {...needsYouFact(needsYou)} onClick={onNeedsYou} />
       <Fact
-        label="Spend this week"
-        value={spendUnavailable || spendError ? '—' : spend ? <Money usd={spend.week} mode="compact" /> : '…'}
-        sub={spendUnavailable ? 'needs an issue prefix' : spendError ? 'unavailable' : spend ? <><Money usd={spend.today} mode="compact" /> today</> : '…'}
-        valueClass={spendUnavailable || spendError ? undefined : 'text-signal-cost-foreground'}
-        onClick={onSpend}
+        label="In review"
+        value={inReview.count}
+        word="in review"
+        caption={inReviewSub(inReview.prNumbers)}
+        color={zeroMuted(inReview.count)}
+        onClick={onInReview}
       />
+      <Fact label="Landed this week" {...landedFact(changes)} onClick={onLanded} />
+      <Fact label="Spend this week" {...spendFact} onClick={onSpend} />
     </div>
   )
 }

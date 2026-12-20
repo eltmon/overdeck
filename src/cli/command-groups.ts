@@ -304,6 +304,11 @@ export const COMMAND_GROUPS = {
     load: () => import('./commands/integrations.js'),
     register: (mod, program) => mod.registerIntegrationsCommands(program),
   }),
+  github: group({
+    names: ['github'],
+    load: () => import('./commands/github.js'),
+    register: (mod, program) => mod.registerGitHubCommands(program),
+  }),
 };
 
 export type CommandGroupKey = keyof typeof COMMAND_GROUPS;

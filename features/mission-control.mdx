@@ -83,28 +83,34 @@ The Issues section lists the selected project's issues in the pipeline. A collap
 
 ## Project home
 
-The **Home** tab of a project deck opens with what you can do, then the facts about the project, then what needs you, then the pipeline and who changed main. The no-project deck shows only the title and the New conversation, Terminal and More actions; New conversation's second line and title say **No project** there too.
+The **Home** tab of a project deck opens with one header band: the project, what you can do, the facts about it and its tools. Below it come what needs you, the pipeline, who changed main, and the Browser and Explore sections. The no-project deck shows only the title, New conversation, **Terminal** and **Browser**; New conversation says **No project** there.
 
-**Header and metadata line.** The title is the registered project name, with a pencil to rename it and the GitHub (or GitLab) repository beside it. **Settings** opens the project settings in a dialog. Under the title, one line names the checkout path, the branch, the latest release, the default branch's CI state and, while they apply, an in-flight deploy and the GitHub identity the project acts as. The release word reads `v1.2.0 released 2h ago`, `releasing v1.2.0…`, `v1.2.0 release failed`, `no release runs yet` or `no releases`; click it to open the release detail (the workflow run, the GitHub Release, each npm package's `latest` dist-tag, and any partial failure with links to the failing jobs). The CI word reads `CI passing`, `CI failing`, `CI running 2/5` or `CI unknown`, and opens the run on GitHub.
+**Header and metadata line.** The title is the registered project name, beside the project's mark, with a pencil to rename it. Under it, one line links the GitHub (or GitLab) repository and names the checkout path, the branch, the latest release, the default branch's CI state, an in-flight deploy while there is one, and the GitHub identity Overdeck acts as; hover the identity for the repository's owner. The release word reads `v1.2.0, 2h ago`, `releasing v1.2.0…`, `v1.2.0 release failed`, `No release runs yet` or `No releases`; click it to open the release detail (the workflow run, the GitHub Release, each npm package's `latest` dist-tag, and any partial failure with links to the failing jobs). The CI word reads `CI passing`, `CI failing`, `CI running 2/5` or `No CI yet`, and opens the run on GitHub. A failing run or release is red, and one in progress is blue.
 
-Per-project release resolution lives in `projects.yaml` under `publish` (`npm_packages`, `release_workflow`), with inference fallbacks: the project root `package.json` name (when not `private`) and `.github/workflows/release.yml` (when present in the checkout). Projects with no publish pipeline say `no releases`. The surface is read-only; cutting a release stays in the CLI (`pan release stable`).
+Per-project release resolution lives in `projects.yaml` under `publish` (`npm_packages`, `release_workflow`), with inference fallbacks: the project root `package.json` name (when not `private`) and `.github/workflows/release.yml` (when present in the checkout). Projects with no publish pipeline say `No releases`. The surface is read-only; cutting a release stays in the CLI (`pan release stable`).
 
-**Action row.** In order:
+**Primary actions.** At the top right of the header:
 
-- **New conversation** is the same split button as in the left column. It names the model, the harness when it is not Claude Code, and the effort, and it creates a conversation in this project with them. Its caret menu holds the model, harness and effort pickers, the Retrospective button and **New conversation with options…**. A change you make here also shows in the left column of the same window. The `N` key belongs to the left column's button, so one press creates one conversation. In a Home tab that you moved to its own window, the new conversation opens in the dashboard window.
-- **Files** (`Ctrl+Shift+E`, `⌘⇧E` on macOS) and **Changes on main** open the work dock on the project checkout.
-- **Terminal** (`⌘T` on macOS) toggles the terminal drawer.
-- **Open in &lt;editor&gt;** opens the checkout in your preferred editor, when one is installed.
 - **Start an issue…** searches this project's issues by title or ID as you type, and can create a new one. A planned issue starts its work agent, an issue without a plan opens the plan dialog, and an issue that is in progress or in review opens. See [Start or create an issue](/features/dashboard-views#start-or-create-an-issue). Guardrail warnings appear in the dialog with **Start anyway**.
-- **More** holds **Web page**, **Main checkout** and **New workspace**.
+- **New conversation** creates a conversation in this project with your default model, harness and effort. The right half of the button names the model; hover it for the harness and effort, or click it for the model, harness and effort pickers, the Retrospective button and **New conversation with options…**. A change you make here also shows in the left column of the same window. The `N` key belongs to the left column's button, so one press creates one conversation. In a Home tab that you moved to its own window, the new conversation opens in the dashboard window. If a conversation cannot start, the reason shows in the header.
 
 **Facts.** Five numbers, each a link:
 
 - **Agents working** counts every agent and conversation working in this project right now, by role (planning, building, reviewing, testing, conversations). It is the same number the project switcher shows. Click it for the Agents page, which is experimental: with Experimental features off, the click lands on Home.
-- **Needs you** counts the items waiting on you in this project and shows the first one's question.
-- **In review** counts the issues in the In review lane and names their pull requests.
-- **Landed this week** counts first-parent commits on the default branch in the last 7 days (`500+` at the cap) and how many came through pull requests. Click it for the Changes dock.
+- **Needs you** counts the items waiting on you in this project and shows the first one's question. It also says how many items wait outside this project, so the two numbers add up to the top bar's count. Click it for the Needs you panel, or for the [Activity feed](#activity-feed) when nothing waits here.
+- **In review** counts the issues in the In review lane and names their pull requests. Click it for the lane, or for Work's board when the page shows no pipeline.
+- **Landed this week** counts first-parent commits on the default branch in the last 7 days and how many came through pull requests. It leaves out bookkeeping commits, which only record planning state: the backlog sequence, order books and the Flywheel's notes. A `+` after the number means that the week has more commits than Overdeck reads (500). Click it for the Changes dock, which lists every commit.
 - **Spend this week** is this project's spend for the week, conversations included, with today's spend below. It needs an issue prefix to scope the costs; without one it says so. Click it to open the [Usage page](/features/usage#the-usage-page) on this project's line of the project breakdown. See [Costs and spend](/features/costs) for how spend is counted.
+
+When no agent works here, nothing needs you here, nothing is in review and nothing landed this week, one sentence that starts with **All quiet** replaces the five numbers. Each part of it is still a link.
+
+**Tools.** One row at the bottom of the header. It never wraps: on a narrow pane, labels shorten and tools move into **More**.
+
+- **Files** (`Ctrl+Shift+E`, `⌘⇧E` on macOS) and **Changes on main** open the work dock on the project checkout.
+- **Terminal** (`⌘T` on macOS) toggles the terminal drawer, and **Browser** opens a browser tab.
+- **Open in &lt;editor&gt;** opens the checkout in your preferred editor, when one is installed.
+- **Main checkout** opens the project's main workspace, and **New workspace** opens the page that creates one.
+- **Team** opens the project's team, and **Settings** opens the project settings in a dialog.
 
 **Needs you.** When anything waits on you, an amber panel lists each item with its question and one action: **Answer** a waiting conversation, **Open** an issue, **Open Flywheel** for a parked Flywheel item, or **Decide** a decision.
 
@@ -117,7 +123,15 @@ Per-project release resolution lives in `projects.yaml` under `publish` (`npm_pa
 
 Backlog, queued and merged issues are not listed; **Open the board** shows them. Each row shows the issue ID, its full title, one tag (`needs you`, `blocked`, `stalled`, `planning`, `building`, `in review`, `changes requested` or `ready`), who is on it (the pull request and its checks for review rows, else the agent's model and item progress), and the time since its last activity. Hover a row for the stuck reason and the issue's spend; click it to open the issue. The project's merge train card follows the pipeline.
 
-**Recent changes on main.** Who changed what: today's commits on the default branch when there are at least ten, else the last ten. Each row names the conversation or agent behind the commit, read from its `Overdeck-Conversation` / `Overdeck-Agent` trailers. Click a conversation row to open that conversation, or an agent row to open its issue; commits with no trailer show as `unattributed`. Click a short SHA to copy the full one. The list refreshes every minute.
+**Recent changes on main.** Who changed what: today's commits on the default branch when there are at least ten, else the last ten. Bookkeeping commits are hidden; a line under the list says how many, and **Show them** lists them in place. Each row names the conversation or agent behind the commit, read from its `Overdeck-Conversation` / `Overdeck-Agent` trailers. Click a conversation row to open that conversation, or an agent row to open its issue; commits with no trailer show as `unattributed`. Click a short SHA to copy the full one. The list refreshes every minute.
+
+**Browser.** One list: the dev servers of this project's running workspaces, then the pages you visited last. Click a row to open it. **Captures** opens your screenshots and recordings, and **Open browser** opens a browser tab.
+
+**Explore.** One section beside Browser, with a row for each way to read the project:
+
+- Each [wiki or knowledge bundle](/configuration/knowledge): **Browse** opens it in a tab, and **Full viewer** opens a bundle on the Knowledge page.
+- Each [architecture map](/features/architecture-maps): **Open map** opens it in a tab. With no map yet, the row shows `pan map generate`, the command that drafts one.
+- **Timelapse**: **Open** plays the [project's history](/features/timelapse), coloured by agent, model and issue.
 
 ## Decisions
 

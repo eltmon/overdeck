@@ -1,0 +1,178 @@
+import { GITHUB_APP_RELAY_NOTICE, type GitHubAppCheck, type GitHubAppView } from '@overdeck/contracts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DashboardUnreachableError } from '../../../src/cli/commands/dashboard-call.js';
+import { runGitHubConnect, runGitHubStatus, type GitHubCommandDeps } from '../../../src/cli/commands/github.js';
+import { gitHubAppRequirements } from '../../../src/lib/github-app-check.js';
+
+const STATE_VALUE = 'abc123state';
+const START_URL = `http://localhost:3011/oauth/github-app/start?state=${STATE_VALUE}`;
+const INSTALL_URL = 'https://github.com/apps/overdeck-octo/installations/new';
+const NONE: GitHubAppView = {
+  state: 'none', slug: null, installUrl: null, canConnect: false, blockedReason: null, owners: [],
+  connect: { state: 'idle', startUrl: null, message: null, deleteUrl: null },
+  requirements: gitHubAppRequirements(), check: null, missingSince: null,
+};
+const PENDING: GitHubAppView = { ...NONE, connect: { ...NONE.connect, state: 'pending' } };
+const CREATED: GitHubAppView = { ...NONE, state: 'created', slug: 'overdeck-octo', installUrl: INSTALL_URL };
+const CONNECTED: GitHubAppView = { ...CREATED, state: 'connected' };
+const COMPLETE: GitHubAppCheck = {
+  checkedAt: '2026-12-20T00:00:00.000Z', slug: 'overdeck-octo', permissionsUrl: 'https://github.com/settings/apps/overdeck-octo/permissions',
+  missing: [], installations: [], error: null,
+};
+
+/** `views` answers each poll in turn; the last one repeats. */
+function harness(views: Array<GitHubAppView | Error>, over: Partial<GitHubCommandDeps> = {}) {
+  const out: string[] = [];
+  const err: string[] = [];
+  const calls: Array<[string, string, unknown]> = [];
+  const deps: GitHubCommandDeps = {
+    call: async (method, path, body) => {
+      calls.push([method, path, body]);
+      if (path.endsWith('/connect')) return { status: 200, json: { startUrl: START_URL } };
+      if (path.endsWith('/identities')) {
+        return { status: 200, json: { owners: [{ projects: [{ name: 'Web', repo: 'octo/web', mode: 'app' }, { name: 'Old', repo: 'octo/old', mode: 'user' }] }] } };
+      }
+      const view = views.length > 1 ? views.shift()! : views[0]!;
+      if (view instanceof Error) throw view;
+      return { status: 200, json: view };
+    },
+    readState: async () => 'connected',
+    readMissingFile: async () => null,
+    readSlug: async () => 'overdeck-octo',
+    check: async () => COMPLETE,
+    hasBrowser: () => true,
+    openBrowser: vi.fn(async () => undefined),
+    stdout: (text) => { out.push(text); },
+    stderr: (text) => { err.push(text); },
+    ...over,
+  };
+  return { deps, calls, out: () => out.join('\n'), err: () => err.join('\n') };
+}
+
+beforeEach(() => { vi.useFakeTimers(); });
+afterEach(() => { vi.useRealTimers(); });
+const finish = async (code: Promise<number>) => {
+  await vi.runAllTimersAsync();
+  return code;
+};
+
+describe('pan github connect', () => {
+  it('prints what it asks for, opens both pages in turn and ends once connected', async () => {
+    const h = harness([NONE, PENDING, new Error('restarting'), CREATED, CREATED, CONNECTED]);
+    expect(await finish(runGitHubConnect({}, h.deps))).toBe(0);
+    for (const { reason, tier } of gitHubAppRequirements()) {
+      if (tier === 'required') expect(h.out()).toContain(reason);
+      else expect(h.out()).not.toContain(reason);
+    }
+    expect(h.out()).toContain(GITHUB_APP_RELAY_NOTICE);
+    expect(h.out().indexOf(GITHUB_APP_RELAY_NOTICE)).toBeLessThan(h.out().indexOf(START_URL));
+    expect(vi.mocked(h.deps.openBrowser).mock.calls).toEqual([[START_URL], [INSTALL_URL]]);
+    expect(h.calls).toContainEqual(['POST', '/api/github/app/connect', { kind: 'user' }]);
+    expect(h.out()).toContain('GitHub is connected (overdeck-octo).');
+    expect(h.out()).toContain('Web (octo/web)');
+    expect(h.out()).not.toContain('octo/old');
+    expect(h.err()).toBe('');
+  });
+
+  it('creates the App in an organization', async () => {
+    const h = harness([NONE, CONNECTED]);
+    await finish(runGitHubConnect({ org: 'acme' }, h.deps));
+    expect(h.calls).toContainEqual(['POST', '/api/github/app/connect', { kind: 'organization', login: 'acme' }]);
+  });
+
+  it.each([
+    ['--no-open', { open: false }, {}],
+    ['no browser', {}, { hasBrowser: () => false }],
+  ])('prints the links and the ssh way with %s', async (_name, options, over) => {
+    const h = harness([NONE, CREATED, CONNECTED], over);
+    expect(await finish(runGitHubConnect(options, h.deps))).toBe(0);
+    expect(h.deps.openBrowser).not.toHaveBeenCalled();
+    expect(h.out()).toContain(START_URL);
+    expect(h.out()).toContain(INSTALL_URL);
+    expect(h.out()).toMatch(/ssh -L 3011:localhost:3011 \S+/);
+  });
+
+  it('goes on with an App that only waits for its installation', async () => {
+    const h = harness([CREATED, CREATED, CONNECTED]);
+    expect(await finish(runGitHubConnect({}, h.deps))).toBe(0);
+    expect(h.calls.some(([method]) => method === 'POST')).toBe(false);
+    expect(vi.mocked(h.deps.openBrowser).mock.calls).toEqual([[INSTALL_URL]]);
+  });
+
+  it('prints why the dashboard refuses and exits 1', async () => {
+    const base = harness([CONNECTED]);
+    const h = harness([CONNECTED], {
+      call: async (method, path, body) => (method === 'POST'
+        ? { status: 409, json: { error: 'A GitHub App is already set up on this machine.' } }
+        : base.deps.call(method, path, body)),
+    });
+    expect(await finish(runGitHubConnect({}, h.deps))).toBe(1);
+    expect(h.err()).toBe('A GitHub App is already set up on this machine.');
+    expect(h.deps.openBrowser).not.toHaveBeenCalled();
+  });
+
+  it('says so when the dashboard does not run', async () => {
+    const h = harness([new DashboardUnreachableError('refused')]);
+    expect(await finish(runGitHubConnect({}, h.deps))).toBe(1);
+    expect(h.err()).toContain('pan up');
+  });
+
+  it('prints a failed setup with the delete link, and a setup the dashboard lost', async () => {
+    const failed = harness([NONE, { ...NONE, connect: { state: 'failed', startUrl: null, message: 'GitHub refused the setup code (404).', deleteUrl: 'https://github.com/settings/apps' } }]);
+    expect(await finish(runGitHubConnect({}, failed.deps))).toBe(1);
+    expect(failed.err()).toContain('GitHub refused the setup code (404).');
+    expect(failed.err()).toContain('https://github.com/settings/apps');
+    const lost = harness([NONE]);
+    expect(await finish(runGitHubConnect({}, lost.deps))).toBe(1);
+    expect(lost.err()).toContain('lost this setup');
+  });
+
+  it('gives up after 60 minutes', async () => {
+    const h = harness([NONE, PENDING]);
+    const code = runGitHubConnect({}, h.deps);
+    await vi.advanceTimersByTimeAsync(59 * 60_000);
+    expect(h.err()).toBe('');
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(await code).toBe(1);
+    expect(h.err()).toContain('60 minutes');
+  });
+});
+
+describe('pan github status', () => {
+  const issues = { ...gitHubAppRequirements().find(({ name }) => name === 'issues')!, current: null };
+
+  it('shows the missing rows without the dashboard, and exits 0', async () => {
+    const call = vi.fn(async () => { throw new DashboardUnreachableError('refused'); });
+    const h = harness([], {
+      call,
+      check: async () => ({ ...COMPLETE, missing: [issues], installations: [{ id: '2', account: 'acme', missing: [issues], reviewUrl: 'https://github.com/settings/installations/2' }] }),
+    });
+    expect(await runGitHubStatus({}, h.deps)).toBe(0);
+    expect(call).not.toHaveBeenCalled();
+    expect(h.out()).toContain('Connected: overdeck-octo');
+    expect(h.out()).toContain(issues.reason);
+    expect(h.out()).toContain(COMPLETE.permissionsUrl!);
+    expect(h.out()).toContain('acme has not accepted:');
+    expect(h.out()).toContain('https://github.com/settings/installations/2');
+  });
+
+  it.each([
+    ['none', 'pan github connect'],
+    ['incomplete', 'private-key.pem is missing'],
+    ['created', INSTALL_URL],
+    ['connected', 'Permissions and events are complete.'],
+  ] as const)('explains state %s', async (state, text) => {
+    const h = harness([], { readState: async () => state, readMissingFile: async () => 'private-key.pem' });
+    expect(await runGitHubStatus({}, h.deps)).toBe(0);
+    expect(h.out()).toContain(text);
+  });
+
+  it('prints JSON with the state and the check and nothing secret', async () => {
+    const h = harness([], { check: async () => ({ ...COMPLETE, missing: [issues] }) });
+    expect(await runGitHubStatus({ json: true }, h.deps)).toBe(0);
+    const json = JSON.parse(h.out()) as Record<string, unknown>;
+    expect(Object.keys(json)).toEqual(['state', 'slug', 'installUrl', 'check']);
+    expect(json).toMatchObject({ state: 'connected', check: { missing: [{ name: 'issues' }] } });
+    for (const text of [STATE_VALUE, 'startUrl', 'BEGIN', 'secret']) expect(h.out()).not.toContain(text);
+  });
+});

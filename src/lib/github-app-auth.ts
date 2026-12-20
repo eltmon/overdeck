@@ -148,7 +148,7 @@ export async function generateInstallationTokenBody(
 ): Promise<InstallationToken> {
   const appConfig = config || loadGitHubAppConfig();
   if (!appConfig) {
-    throw new Error('GitHub App not configured. Run: node scripts/create-github-app.mjs');
+    throw new Error('GitHub App not configured. Run: pan github connect');
   }
 
   const jwt = generateAppJwt(appConfig.appId, appConfig.privateKey);
@@ -203,7 +203,7 @@ export function resetInstallationTokenCacheForTests(): void {
 export async function getInstallationAccessToken(installationId?: string): Promise<string> {
   const config = loadGitHubAppConfig();
   if (!config) {
-    throw new Error('GitHub App not configured. Run: node scripts/create-github-app.mjs');
+    throw new Error('GitHub App not configured. Run: pan github connect');
   }
   const id = installationId ?? config.installationId;
   const memo = installationTokenMemo.get(id);

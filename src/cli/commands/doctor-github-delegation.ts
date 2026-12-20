@@ -1,6 +1,7 @@
 /** Read-only checks for each repository opted into GitHub issue delegation (PAN-6507). */
 import { loadConfigNoMigration } from '../../lib/config-yaml.js';
 import { resolveAppBotLogin } from '../../lib/github-app.js';
+import { accessSatisfies, eventsFor, permissionsFor } from '../../lib/github-app-requirements.js';
 import { repoInstallationAccess } from '../../lib/github-issue-comments.js';
 import { listProjectsSync } from '../../lib/projects.js';
 
@@ -36,7 +37,7 @@ export async function checkGitHubDelegationRows(deps: Dependencies = {}): Promis
       }
       if (!login) {
         problems.push(login === null ? 'GitHub App not configured' : 'Could not read the GitHub App');
-        fixes.push('Run pan auth github to check the App configuration.');
+        fixes.push('Run pan github connect to set it up, or pan github status to check it.');
       } else {
         const [owner, repo] = repository.split('/') as [string, string];
         const slug = login.replace(/\[bot\]$/, '');
@@ -46,10 +47,11 @@ export async function checkGitHubDelegationRows(deps: Dependencies = {}): Promis
             problems.push('GitHub App not installed on this repository');
             fixes.push(`Install https://github.com/apps/${slug} on ${repository}.`);
           } else {
-            const missing = ['issues', 'issue_comment'].filter((event) => !access.events.includes(event));
-            if (access.permissions['issues'] !== 'write') problems.push('Missing issues: write permission');
+            const missing = eventsFor('delegation').map((event) => event.name).filter((event) => !access.events.includes(event));
+            const ungranted = permissionsFor('delegation').filter((need) => !accessSatisfies(access.permissions[need.name], need.access));
+            for (const need of ungranted) problems.push(`Missing ${need.name}: ${need.access} permission`);
             if (missing.length) problems.push(`Missing events: ${missing.join(', ')}`);
-            if (access.permissions['issues'] !== 'write' || missing.length) {
+            if (ungranted.length || missing.length) {
               fixes.push(`Open https://github.com/settings/apps/${slug}/permissions, set Issues to Read and write, subscribe to Issues and Issue comment, then approve the new permissions on the installation.`);
             }
           }

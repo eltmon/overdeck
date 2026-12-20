@@ -11,10 +11,6 @@ vi.mock('../../../lib/wsTransport', () => ({
   })),
 }))
 
-vi.mock('../../CommandDeck/ProjectSettingsDisclosure', () => ({
-  ProjectSettingsSection: () => <div data-testid="project-settings-section" />,
-}))
-
 /**
  * PAN-5294 — the project rename affordance moved from WorkspaceHeader's
  * project variant onto the Home header title. Same behaviours as the
