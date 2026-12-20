@@ -38,7 +38,7 @@ export function TrackerKeysSection({ formData, onSettingsChange }: TrackerKeysSe
     const secret = tracker.secret !== false;
 
     return (
-      <div key={tracker.id} className="flex items-center gap-3 px-4 py-3 rounded-lg hover:bg-muted/30 transition-colors">
+      <div key={tracker.id} className="flex flex-wrap items-center gap-3 px-4 py-3 rounded-lg hover:bg-muted/30 transition-colors sm:flex-nowrap">
         <tracker.icon className="w-4 h-4 text-muted-foreground shrink-0" />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
@@ -51,7 +51,7 @@ export function TrackerKeysSection({ formData, onSettingsChange }: TrackerKeysSe
             </p>
           )}
         </div>
-        <div className="relative w-[200px] shrink-0">
+        <div className="relative w-full shrink-0 sm:w-[200px]">
           <input
             type={!secret || showTrackerKey[tracker.id] ? 'text' : 'password'}
             value={trackerKey.startsWith('$') ? '' : trackerKey}

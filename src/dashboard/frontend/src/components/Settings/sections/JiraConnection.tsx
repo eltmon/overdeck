@@ -33,7 +33,9 @@ import {
   type JiraBindingsView,
 } from '../anywhere/integrationsApi';
 
-const BUTTON = 'shrink-0 rounded-md border border-border px-2.5 py-1 text-xs text-foreground hover:bg-muted transition-colors disabled:opacity-50';
+const BUTTON_BASE = 'shrink-0 rounded-md border border-border px-2.5 py-1 text-xs hover:bg-muted transition-colors disabled:opacity-50';
+const BUTTON = `${BUTTON_BASE} text-foreground`;
+const DESTRUCTIVE_BUTTON = `${BUTTON_BASE} text-destructive`;
 const PRIMARY_BUTTON = 'shrink-0 rounded-md bg-primary px-3 py-1.5 text-xs text-primary-foreground transition-colors disabled:opacity-50';
 /** Until overdeck.ai has said whether it offers the sign-in, ask this machine again this often. */
 const AVAILABILITY_POLL_MS = 5_000;
@@ -295,8 +297,8 @@ function JiraPanel({ data, cloudToken }: { data: IntegrationsResponse; cloudToke
       )}
 
       {waiting !== null && (
-        <div className="mt-3 flex flex-wrap items-center gap-3">
-          <p className="min-w-0 flex-1 text-xs text-muted-foreground">
+        <div className="mt-3 space-y-2">
+          <p className="text-xs text-muted-foreground">
             {waiting.url === null ? 'Choose one site on the Atlassian page and approve access, then come back here.' : 'The browser blocked the new tab. '}
             {waiting.url !== null && (
               <a href={waiting.url} target="_blank" rel="noopener noreferrer" className="text-foreground underline underline-offset-2">
@@ -402,7 +404,7 @@ function SiteRow({ entry, data, busy, onReconnect, onDisconnect, onUseToken }: S
           </button>
         )}
         {entry.state === 'selected' && !unknown && (
-          <button type="button" className={`${BUTTON} text-destructive`} disabled={busy} onClick={onDisconnect}>
+          <button type="button" className={DESTRUCTIVE_BUTTON} disabled={busy} onClick={onDisconnect}>
             Disconnect
           </button>
         )}
