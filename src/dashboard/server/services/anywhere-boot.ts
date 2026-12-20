@@ -23,6 +23,8 @@ import { machineProjectsHashForHeartbeat } from '../../../lib/anywhere/project-o
 import { sharedConversationsHashForHeartbeat } from '../../../lib/anywhere/shared-conversations.js';
 import { resolveDashboardBindHost } from '../../../lib/dashboard-bind-host.js';
 import { ensureEnvironmentIdentity } from '../../../lib/environment-identity.js';
+import { clearJiraBindingsSnapshot, primeJiraBindings } from '../../../lib/tracker/jira-bindings.js';
+import { setJiraOAuthTransport } from '../../../lib/tracker/jira-request.js';
 import { createDefaultRelayCertificates } from '../../../lib/mcp/relay/cert-manager.js';
 import { createDefaultRelayCtWatch } from '../../../lib/mcp/relay/ct-watch.js';
 import { setDirectoryStatusSource, setRelayStatusSource } from '../../../lib/remote-access/anywhere-status.js';
@@ -43,6 +45,7 @@ import { integrationHandlers } from './integration-handlers.js';
 import { IntegrationInstalls, setIntegrationInstalls } from './integration-installs.js';
 import { IntegrationLedgerStore, setIntegrationLedger } from './integration-ledger.js';
 import { IntegrationTokens, setIntegrationTokens } from './integration-tokens.js';
+import { JiraOAuthClient, setJiraOAuthClient } from './jira-oauth.js';
 import { type LinearConversationRelay, startLinearConversationRelay } from './linear-conversation-relay.js';
 import { setGitHubMirror } from './factory-github.js';
 import { startJiraDelegation, stopJiraDelegation } from './factory-jira.js';
@@ -157,6 +160,17 @@ export async function startAnywhere(options: { primary: boolean }): Promise<void
   integrationTokens = new IntegrationTokens({ directory, keyPair: ensureMachineKey, now: Date.now });
   integrationTokens.start();
   setIntegrationTokens(integrationTokens);
+  // PAN-6924: this process makes the Jira calls of connected sites, for itself and for every other process.
+  await primeJiraBindings().catch((error: Error) => console.warn(`[jira-oauth] ${error.message}`));
+  const jiraOAuth = new JiraOAuthClient({
+    tokens: integrationTokens,
+    installs: integrationInstalls,
+    readAccount,
+    environmentId: async () => environmentId,
+    fetch: globalThis.fetch,
+  });
+  setJiraOAuthClient(jiraOAuth);
+  setJiraOAuthTransport(jiraOAuth.call);
   // PAN-6147: the Linear delegation handler and its session map, registered before the intake starts.
   linearSessions = new LinearSessionStore();
   setLinearSessions(linearSessions);
@@ -335,6 +349,9 @@ export function stopAnywhere(): void {
   unregisterLinearHandler = null;
   linearSessions = null;
   setLinearSessions(null);
+  setJiraOAuthTransport(null);
+  setJiraOAuthClient(null);
+  clearJiraBindingsSnapshot();
   integrationTokens?.stop();
   integrationTokens = null;
   setIntegrationTokens(null);
