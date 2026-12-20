@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6891",
   "created": "2026-12-20T02:07:32.429Z",
-  "updated": "2026-12-20T02:07:32.430Z",
+  "updated": "2026-12-20T02:09:28.899Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,18 @@
   "sessionHistory": [],
   "items": {
     "update-plan-leaf": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6891",
-      "claimedAt": "2026-12-20T02:07:32.429Z"
+      "claimedAt": "2026-12-20T02:07:32.429Z",
+      "doneAt": "2026-12-20T02:09:28.899Z"
+    },
+    "update-plan-leaf.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:09:28.899Z"
+    },
+    "update-plan-leaf.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:09:28.899Z"
     }
   }
 }
