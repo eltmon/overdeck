@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6932",
+  "created": "2026-12-20T19:13:41.407Z",
+  "updated": "2026-12-20T19:13:41.407Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "reload-test-probe": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6932",
+      "claimedAt": "2026-12-20T19:13:41.407Z"
+    }
+  }
+}
