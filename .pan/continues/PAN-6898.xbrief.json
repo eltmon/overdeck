@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6898",
   "created": "2026-12-20T02:39:29.885Z",
-  "updated": "2026-12-20T02:45:57.419Z",
+  "updated": "2026-12-20T02:45:58.459Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -22,6 +22,11 @@
     "bookkeeping-rule.ac2": {
       "status": "completed",
       "doneAt": "2026-12-20T02:45:57.418Z"
+    },
+    "needs-you-split": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6898",
+      "claimedAt": "2026-12-20T02:45:58.459Z"
     }
   }
 }
