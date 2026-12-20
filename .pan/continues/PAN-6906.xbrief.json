@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6906",
   "created": "2026-12-20T03:26:58.323Z",
-  "updated": "2026-12-20T04:07:49.405Z",
+  "updated": "2026-12-20T04:07:55.563Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -114,6 +114,11 @@
     "service-causes.ac5": {
       "status": "completed",
       "doneAt": "2026-12-20T04:07:49.404Z"
+    },
+    "service-hourly-retry": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6906",
+      "claimedAt": "2026-12-20T04:07:55.563Z"
     }
   }
 }
