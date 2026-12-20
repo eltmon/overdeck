@@ -21,6 +21,11 @@ export async function fetchIssueTracker(projectKey: string): Promise<ProjectIssu
   return await res.json() as ProjectIssueTrackerView
 }
 
+/** Whether to offer creating an issue. Until the tracker is known the answer is yes; the server refuses what it cannot do. */
+export function canCreateIssue(tracker: ProjectIssueTrackerView | undefined): boolean {
+  return tracker === undefined || tracker.status === 'ready'
+}
+
 export type CreateIssueResult =
   | ({ kind: 'created' } & CreateProjectIssueResponse)
   /** Nothing was created. */

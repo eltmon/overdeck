@@ -51,11 +51,11 @@ function creates(): unknown[] {
     .map(([, init]) => JSON.parse(String(init?.body)))
 }
 
-function open() {
+function open(onFinished?: () => void) {
   const onClose = vi.fn()
   // The app's own options: they retry network errors of a mutation three times.
   const client = new QueryClient({ defaultOptions: DEFAULT_QUERY_CLIENT_OPTIONS })
-  render(<QueryClientProvider client={client}><StartIssueDialog project={PROJECT} features={[]} onClose={onClose} /></QueryClientProvider>)
+  render(<QueryClientProvider client={client}><StartIssueDialog project={PROJECT} features={[]} onClose={onClose} onFinished={onFinished} /></QueryClientProvider>)
   return onClose
 }
 
@@ -177,6 +177,40 @@ describe('StartIssueDialog: create', () => {
     fireEvent.mouseDown(screen.getByRole('option', { name: 'Create new issue' }))
     expect(title()).toHaveValue('')
     expect(button('Create')).toBeDisabled()
+  })
+})
+
+describe('StartIssueDialog: reports a create (PAN-6899)', () => {
+  it.each(['Create', 'Create and plan'])('once after %s', async (name) => {
+    answers.push(() => Response.json(CREATED))
+    const onFinished = vi.fn()
+    open(onFinished)
+    await openCreateStep()
+    expect(onFinished).not.toHaveBeenCalled()
+    fireEvent.click(button(name))
+    await waitFor(() => expect(onFinished).toHaveBeenCalledTimes(1))
+  })
+
+  it('still once when the created issue is then planned in the same dialog', async () => {
+    answers.push(() => Response.json(CREATED))
+    const onFinished = vi.fn()
+    const onClose = open(onFinished)
+    await openCreateStep()
+    fireEvent.click(button('Create'))
+    await waitFor(() => expect(field()).toHaveValue('WFX-50'))
+    fireEvent.click(button('Plan WFX-50…'))
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(onFinished).toHaveBeenCalledTimes(1)
+  })
+
+  it('never while the tracker has not confirmed it', async () => {
+    answers.push(() => new Response('<html>', { status: 502 }))
+    const onFinished = vi.fn()
+    open(onFinished)
+    await openCreateStep()
+    fireEvent.click(button('Create'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('did not confirm this')
+    expect(onFinished).not.toHaveBeenCalled()
   })
 })
 

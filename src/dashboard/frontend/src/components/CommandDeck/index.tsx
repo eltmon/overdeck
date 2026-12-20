@@ -336,7 +336,7 @@ export function CommandDeck({
                   issueCosts={issueCosts}
                   issueCostDetails={issueCostDetails}
                   onSelectFeature={(feature) => handleSelectFeature(feature.issueId)}
-                  onNewConversation={createInDeck}
+                  onNewConversation={(projectKey, message) => createInDeck(projectKey, undefined, message)}
                   api={api}
                 />
               )}

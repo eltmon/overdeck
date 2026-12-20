@@ -3961,9 +3961,12 @@ Top to bottom:
    options…**. `newConversationDefaults.ts` asks for the settings' default
    conversation model once at load, so the line names the real default on
    routes without a model picker; a stored manual pick still wins (PAN-5370).
-   Project home renders the same `NewConversationControl` (PAN-6736) as its
-   filled `variant="primary"` (PAN-6898): the right half names the default
-   model, and the menu is portaled to `document.body`. The
+   `NewConversationControl` (PAN-6736) has three variants. `column` is this
+   button, and only it creates a conversation at once. `primary` (PAN-6898)
+   is Project home's filled button: a press opens Home's message box
+   (PAN-6899), and the right half names the default model. `options`
+   (PAN-6899) is the model and effort button inside that box, with no main
+   button. The last two portal the menu to `document.body`. The
    control registers no shortcut and uses no deck navigation, because Home
    also runs in a detached window. The Retrospective button navigates with
    `openPath`, which a detached window forwards to the dashboard.
@@ -5346,7 +5349,17 @@ The permanent `Home` tab of a project deck (`paneType: 'home'`), mounted by `Com
 | Registered project, no issues loaded | The full header band, Needs you (when non-empty), the merge train card, Recent changes, then Browser beside Explore. |
 | Registered project with issues | All of the above plus the Pipeline panel, with the merge train below it. |
 
-**Header band (PAN-6898).** `HomeHeader` is layout plus rename. `ProjectHome` fills its slots: `actions` (Start an issue… and New conversation), `meta` (`HomeMetaLine`), `errorText` (the last conversation-launch error), `facts` (`HomeFacts`) and `tools` (`HomeTools`).
+**Header band (PAN-6898).** `HomeHeader` is layout plus rename. `ProjectHome` fills its slots: `actions` (Start an issue… and New conversation), `meta` (`HomeMetaLine`), `composer` (the open message box), `facts` (`HomeFacts`) and `tools` (`HomeTools`).
+
+**Message box (PAN-6899).** New conversation on Home opens `HomeMessageBox` in the band's `composer` slot and pushes the facts down; nothing is created yet. Its state is split. `useHomeMessageBox` holds what the band needs: open, busy, the last error and whether a draft waits. The typed text stays in `HomeMessageBox`, so typing does not render the Pipeline panel again.
+
+- **Draft.** Every change is stored with `saveDraft('project-home:<deckKey>', text)`, one draft per deck. It survives Escape, **Close**, a project switch and a reload, and the collapsed button then reads **Continue draft**. `finish` deletes it when a conversation was created or the text was used for an issue. An error, or cancelling the Start an issue dialog, keeps it.
+- **Keys.** Enter acts on the highlighted row, or sends the text when no list shows; an empty box starts an empty conversation. Shift+Enter adds a line. Escape collapses the box, also while the list shows. While a conversation is being created, Escape and **Close** do nothing, so an error always has a box to show in.
+- **List rules.** The list shows while the field has focus, the project is registered, and the trimmed text is one line of 2 to 256 characters (`PROJECT_ISSUE_TITLE_MAX_CHARS`). Row 0 is always the conversation, and every change of the text highlights it again. Then come at most five issues, then the create row when `canCreateIssue(tracker)`. A line under the rows counts the matches left out.
+- **Hand-off.** An issue that only opens or needs a plan acts at once, because neither spends money. A planned issue opens the Start an issue dialog with its ID in the field, so one key press never starts an agent; guardrail warnings, Codex sign-in and recovery stay in that dialog. The create row opens the dialog's create step with the text as the title. The dialog's `onFinished` is the box's `finish`.
+- **Detached Home.** The box uses no deck navigation. Creation goes through the `onNewConversation` prop, and the pane window forwards the issue page and the plan dialog to the dashboard.
+
+`tests/pan-6899-home-message-box.spec.ts` proves the keyboard flow and sweeps the open box and its list from 300 to 1300 px.
 
 **Quiet state.** `HomeFacts` replaces the five figures with one "All quiet: …" sentence when no agent works here, nothing needs you here, nothing is in review, and Landed has loaded with a count of 0 below the 500-commit cap. While Landed loads or after it fails, the figures show. Spend never decides it: that read can take 20 s, and the band must not switch layout when it arrives.
 
@@ -5358,7 +5371,7 @@ The permanent `Home` tab of a project deck (`paneType: 'home'`), mounted by `Com
 | --- | --- |
 | 1080 px | Main checkout and New workspace move into More; the checkout path hides (it stays in the title tooltip); fact captions may wrap; Browser and Explore stack. |
 | 900 px | "on main", "Open in", "Team" and "Settings" drop from the tool labels. |
-| 800 px | Smaller tile and title; five equal fact columns; New conversation drops the keycap and model name; Recent changes drops the author. |
+| 800 px | Smaller tile and title; five equal fact columns; New conversation drops the model name; Recent changes drops the author. |
 | 680 px | The primary actions move under the title; three fact columns; tool icons hide, except on More, Team and Settings. |
 | 560 px | Browser and Open in &lt;editor&gt; move into More. The no-project deck has no More and keeps Browser. |
 | 480 px | The primary actions stack; two fact columns. |
@@ -5374,7 +5387,10 @@ At 620 px and 480 px the page's side padding also shrinks. `tests/pan-6898-proje
 | `Stage/ProjectHome.tsx` | Assembles Home: registered-project lookup, the shared selectors, the data hooks, refs for fact scrolling. `ProjectHomeProps` is the mount contract. |
 | `Stage/HomePane/HomeHeader.tsx` | The band's layout: the project tile, the title (`display-lg`) with rename, and the slots. |
 | `Stage/HomePane/HomeMetaLine.tsx` | Repository link, path, branch, release (popover with `ProjectReleasePanel`), CI word, deploy chip, and the GitHub identity Overdeck acts as (the owner is in its tooltip). |
-| `Stage/HomePane/HomeActions.tsx` | `HomePrimaryActions` (Start an issue…, New conversation) and `HomeTools` (the one-line tool row, More ▾, Team, the Settings modal). Home shares the sidebar’s `NewConversationControl` and its model, harness and effort defaults. Only the sidebar registers `N`. Home passes creation to the host so a detached window can open the conversation in the dashboard. |
+| `Stage/HomePane/HomeActions.tsx` | `HomePrimaryActions` (Start an issue… and New conversation, or only **Close** while the message box is open) and `HomeTools` (the one-line tool row, More ▾, Team, the Settings modal). Home shares the sidebar’s `NewConversationControl` and its model, harness and effort defaults. Only the sidebar registers `N`. |
+| `Stage/HomePane/HomeMessageBox.tsx`, `homeMessageBox.module.css` | The message box: the field, its suggestion list, the error and the controls. |
+| `Stage/HomePane/useHomeMessageBox.ts` | Whether the box is open, busy or failed, whether a draft waits, and the one create request. Home passes creation to the host so a detached window can open the conversation in the dashboard. |
+| `Stage/HomePane/useProjectIssueOptions.ts` | The issues a text finds in one project; the box and the Start an issue dialog share it. |
 | `Stage/HomePane/StartIssueDialog.tsx` and its parts | Search, start, plan or create an issue; see "Start an issue (PAN-6887)" below. |
 | `Stage/HomePane/useHomeData.ts` | `useProjectChanges` and `useProjectSpend`. |
 | `Stage/HomePane/HomeFacts.tsx` | The five facts and the quiet sentence; exports `landedSummary`. |
@@ -5402,7 +5418,9 @@ At 620 px and 480 px the page's side padding also shrinks. `tests/pan-6898-proje
 
 ### Start an issue (PAN-6887)
 
-One dialog searches a project's issues, starts or plans the chosen one, and creates new ones. `openStartIssueDialog({ projectKey?, chooseProject? })` opens it, and `StartIssueDialogHost` in `main.tsx` renders it, so it also works in a detached Home window. Three places open it: the Home button (every registered project), the `+` of the left column's Issues section, and **New issue…** in the palette, which passes the last real project and shows a Project select.
+One dialog searches a project's issues, starts or plans the chosen one, and creates new ones. `openStartIssueDialog({ projectKey?, chooseProject?, query?, create?, onFinished? })` opens it, and `StartIssueDialogHost` in `main.tsx` renders it, so it also works in a detached Home window. Four places open it: the Home button (every registered project), Home's message box (PAN-6899), the `+` of the left column's Issues section, and **New issue…** in the palette, which passes the last real project and shows a Project select.
+
+`query` fills the field and starts nothing. `create` opens the create step with `query` as the title. `onFinished` runs once, when the dialog has opened, planned, started or created an issue; a cancel, a guardrail warning, an error or a recovery never calls it.
 
 | File (under `src/dashboard/frontend/src/components/`) | Role |
 | --- | --- |
@@ -5413,7 +5431,7 @@ One dialog searches a project's issues, starts or plans the chosen one, and crea
 | `Stage/HomePane/useCreateIssue.ts`, `CreateIssueForm.tsx`, `projectIssuesApi.ts` | The create step: the draft and its one request, the form, and the mapping of answers. |
 | `Stage/HomePane/ConnectTrackerNotice.tsx` | The offer to use GitHub Issues. |
 | `Stage/HomePane/startIssue.ts` | The `/api/agents` request sequence; returns a tagged result. |
-| `shared/useCombobox.ts`, `lib/issueSearch.ts` | The combobox behaviour and the match rule shared with `IssuePickerField`. |
+| `shared/useCombobox.ts`, `lib/issueSearch.ts` | The combobox behaviour and the match rule shared with `IssuePickerField`. `multiline` adapts `useCombobox` to Home's `<textarea>`: the field keeps its textbox role, arrows and Enter act only while options show, and Escape and Shift+Enter are left to the caller. |
 
 An issue with an active agent opens at once and is never started again. A planned or unplanned issue goes into the field first; starting its agent needs a second Enter or the button. Key repeats and the second click of a double click do not count. Creating uses plain `fetch`, because the default React Query mutation options retry network errors.
 

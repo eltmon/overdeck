@@ -70,7 +70,6 @@
 3 src/dashboard/frontend/src/components/Stage/HomePane/HomeHeader.tsx
 2 src/dashboard/frontend/src/components/Stage/HomePane/Launcher.tsx
 1 src/dashboard/frontend/src/components/Stage/IssueOverview.tsx
-1 src/dashboard/frontend/src/components/Stage/ProjectHome.tsx
 3 src/dashboard/frontend/src/components/UpdateDialog.tsx
 7 src/dashboard/frontend/src/components/XTerminal.tsx
 5 src/dashboard/frontend/src/components/chat/ComposerFooter.tsx

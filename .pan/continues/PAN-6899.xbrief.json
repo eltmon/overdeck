@@ -1,0 +1,223 @@
+{
+  "version": "1",
+  "issueId": "PAN-6899",
+  "created": "2026-12-20T04:15:20.861Z",
+  "updated": "2026-12-20T04:39:42.997Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "create-with-message": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6899",
+      "claimedAt": "2026-12-20T04:15:20.861Z",
+      "doneAt": "2026-12-20T04:17:16.204Z"
+    },
+    "create-with-message.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:17:16.204Z"
+    },
+    "create-with-message.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:17:16.204Z"
+    },
+    "create-with-message.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:17:16.204Z"
+    },
+    "multiline-combobox": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6899",
+      "claimedAt": "2026-12-20T04:17:16.771Z",
+      "doneAt": "2026-12-20T04:18:58.490Z"
+    },
+    "multiline-combobox.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:18:58.490Z"
+    },
+    "multiline-combobox.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:18:58.490Z"
+    },
+    "multiline-combobox.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:18:58.490Z"
+    },
+    "multiline-combobox.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:18:58.490Z"
+    },
+    "options-button": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6899",
+      "claimedAt": "2026-12-20T04:18:59.077Z",
+      "doneAt": "2026-12-20T04:20:40.358Z"
+    },
+    "options-button.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:20:40.358Z"
+    },
+    "options-button.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:20:40.358Z"
+    },
+    "options-button.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:20:40.358Z"
+    },
+    "dialog-prefill": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6899",
+      "claimedAt": "2026-12-20T04:20:40.939Z",
+      "doneAt": "2026-12-20T04:22:35.827Z"
+    },
+    "dialog-prefill.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:22:35.827Z"
+    },
+    "dialog-prefill.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:22:35.827Z"
+    },
+    "dialog-prefill.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:22:35.827Z"
+    },
+    "dialog-prefill.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:22:35.827Z"
+    },
+    "dialog-prefill.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:22:35.827Z"
+    },
+    "box-state": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6899",
+      "claimedAt": "2026-12-20T04:22:36.337Z",
+      "doneAt": "2026-12-20T04:24:47.585Z"
+    },
+    "box-state.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:24:47.585Z"
+    },
+    "box-state.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:24:47.585Z"
+    },
+    "box-state.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:24:47.585Z"
+    },
+    "box-state.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:24:47.585Z"
+    },
+    "box-state.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:24:47.585Z"
+    },
+    "message-box": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6899",
+      "claimedAt": "2026-12-20T04:24:48.233Z",
+      "doneAt": "2026-12-20T04:27:20.147Z"
+    },
+    "message-box.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:27:20.147Z"
+    },
+    "message-box.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:27:20.147Z"
+    },
+    "message-box.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:27:20.147Z"
+    },
+    "message-box.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:27:20.147Z"
+    },
+    "message-box.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:27:20.147Z"
+    },
+    "suggestions": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6899",
+      "claimedAt": "2026-12-20T04:27:20.827Z",
+      "doneAt": "2026-12-20T04:30:35.158Z"
+    },
+    "suggestions.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:30:35.158Z"
+    },
+    "suggestions.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:30:35.158Z"
+    },
+    "suggestions.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:30:35.158Z"
+    },
+    "suggestions.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:30:35.158Z"
+    },
+    "suggestions.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:30:35.158Z"
+    },
+    "docs-message-box": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6899",
+      "claimedAt": "2026-12-20T04:30:35.795Z",
+      "doneAt": "2026-12-20T04:31:53.190Z"
+    },
+    "docs-message-box.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:31:53.190Z"
+    },
+    "docs-message-box.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:31:53.190Z"
+    },
+    "docs-message-box.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:31:53.190Z"
+    },
+    "docs-message-box.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:31:53.190Z"
+    },
+    "browser-spec": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6899",
+      "claimedAt": "2026-12-20T04:31:53.767Z",
+      "doneAt": "2026-12-20T04:39:42.996Z"
+    },
+    "browser-spec.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:39:42.996Z"
+    },
+    "browser-spec.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:39:42.996Z"
+    },
+    "browser-spec.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:39:42.996Z"
+    },
+    "browser-spec.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:39:42.996Z"
+    },
+    "browser-spec.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:39:42.996Z"
+    }
+  }
+}

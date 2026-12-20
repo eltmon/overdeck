@@ -17,8 +17,12 @@ const IDLE: Phase = { kind: 'idle' }
  * survives going back to the search, and an uncertain answer stays until a
  * person sends the request again or writes about another issue.
  */
-export function useCreateIssue(projectKey: string | undefined, onCreated: (issue: CreatedIssue, plan: boolean) => void) {
-  const [title, setTitle] = useState('')
+export function useCreateIssue(
+  projectKey: string | undefined,
+  onCreated: (issue: CreatedIssue, plan: boolean) => void,
+  initialTitle = '',
+) {
+  const [title, setTitle] = useState(initialTitle)
   const [description, setDescription] = useState('')
   const [last, setLast] = useState<{ projectKey: string | undefined; phase: Phase }>({ projectKey, phase: IDLE })
   // What another project's tracker answered says nothing about this one.

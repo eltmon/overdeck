@@ -5,9 +5,11 @@
  * a tagged result so the dialog can show the guardrail warnings itself
  * instead of a window.confirm.
  */
-import type { StartAgentResponse } from '../../../types'
+import type { Issue, StartAgentResponse } from '../../../types'
 import { isCodexBlockedResponse, setPendingCodexSpawn } from '../../../lib/pending-codex-spawn'
 import { openRecoveryForStartBlock } from '../../../lib/resumeRecovery'
+import { useDashboardStore } from '../../../lib/store'
+import { useDeckDialogs } from '../../frame/deck/useIssueSessionActions'
 
 export type StartIssueResult =
   | { kind: 'started' }
@@ -44,4 +46,15 @@ export async function startIssueAgent(
   // Start-block 409s open the recovery dialog; the dialog closes and it takes over.
   if (openRecoveryForStartBlock(res.status, data, issueId)) return { kind: 'recovery' }
   return { kind: 'error', message: data.error || data.hint || `Failed to start ${issueId}` }
+}
+
+/** Open the deck PlanDialog for `issueId` exactly as useIssueSessionActions' handleOpenPlanDialog does. */
+export function openIssuePlanDialog(issueId: string) {
+  const issues = useDashboardStore.getState().issuesRaw as Issue[]
+  const found = issues.find((i) => i.identifier.toLowerCase() === issueId.toLowerCase())
+  const issue = found ?? ({
+    id: issueId, identifier: issueId, title: issueId, status: 'Todo',
+    priority: 0, labels: [], url: '', createdAt: '', updatedAt: '',
+  } as unknown as Issue)
+  useDeckDialogs.getState().setPlanDialogIssue(issue)
 }

@@ -18,8 +18,8 @@ export interface HomeHeaderProps {
   actions?: ReactNode
   /** HomeMetaLine. */
   meta?: ReactNode
-  /** The last conversation-creation error. */
-  errorText?: string
+  /** The open message box (PAN-6899). */
+  composer?: ReactNode
   facts?: ReactNode
   tools?: ReactNode
 }
@@ -27,10 +27,10 @@ export interface HomeHeaderProps {
 /**
  * PAN-6898 — the project Home header band (approved mockup A): the project
  * tile, the title (display-lg) with its rename pencil, the primary actions,
- * the metadata line, the facts and the tool row. It owns only the layout;
+ * the metadata line, the open message box, the facts and the tool row. It owns only the layout;
  * ProjectHome fills the slots.
  */
-export function HomeHeader({ title, path, rename, projectKey, actions, meta, errorText, facts, tools }: HomeHeaderProps) {
+export function HomeHeader({ title, path, rename, projectKey, actions, meta, composer, facts, tools }: HomeHeaderProps) {
   return (
     <header className={styles.band} aria-label="Project header">
       <div className={styles.col}>
@@ -76,7 +76,7 @@ export function HomeHeader({ title, path, rename, projectKey, actions, meta, err
           {actions && <div className={styles.actions}>{actions}</div>}
           {meta}
         </div>
-        {errorText && <p role="alert" className={styles.error}>{errorText}</p>}
+        {composer}
         {facts}
         {tools}
       </div>

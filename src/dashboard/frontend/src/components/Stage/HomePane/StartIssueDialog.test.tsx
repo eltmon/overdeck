@@ -6,7 +6,7 @@ import { useResumeRecovery } from '../../../lib/resumeRecovery'
 import { useDeckDialogs } from '../../frame/deck/useIssueSessionActions'
 import { installStrictFetchMock } from '../../../test-utils/strictFetchMock'
 import type { ProjectFeature } from '../../CommandDeck/ProjectTree/ProjectNode'
-import { StartIssueDialog } from './StartIssueDialog'
+import { StartIssueDialog, type StartIssueDialogProps } from './StartIssueDialog'
 
 const mocks = vi.hoisted(() => ({
   refreshDashboardState: vi.fn(async () => {}),
@@ -52,11 +52,11 @@ const field = () => screen.getByRole('combobox', { name: 'Issue' })
 /** The issue rows, without the last row, which creates an issue. */
 const rowIds = () => screen.getAllByRole('option').slice(0, -1).map((row) => row.firstElementChild?.textContent)
 
-function render(onClose = vi.fn()) {
+function render(onClose = vi.fn(), props: Partial<StartIssueDialogProps> = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   rtlRender(
     <QueryClientProvider client={client}>
-      <StartIssueDialog project={PROJECT} features={FEATURES} onClose={onClose} />
+      <StartIssueDialog project={PROJECT} features={FEATURES} onClose={onClose} {...props} />
     </QueryClientProvider>,
   )
   return onClose
@@ -227,5 +227,54 @@ describe('StartIssueDialog (PAN-5294 G-D9)', () => {
     // Not from the field: happy-dom's form.contains() misses its own inputs, which Modal checks.
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('StartIssueDialog opened with a text (PAN-6899)', () => {
+  function openWith(initialQuery: string) {
+    const onFinished = vi.fn()
+    const onClose = render(vi.fn(), { initialQuery, onFinished })
+    return { onClose, onFinished }
+  }
+
+  it('starts a prefilled planned issue only on Enter, and reports it once', async () => {
+    agentResponses.push(() => Response.json({ success: true }))
+    const { onClose, onFinished } = openWith('WFX-2')
+    expect(field()).toHaveValue('WFX-2')
+    expect(postedBodies()).toEqual([])
+
+    fireEvent.keyDown(field(), { key: 'Enter' })
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    expect(postedBodies()).toEqual([{ issueId: 'WFX-2' }])
+    expect(onFinished).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([['opened', 'WFX-3', 'Open WFX-3'], ['planned', 'WFX-1', 'Plan WFX-1…']])('reports an issue that was %s once', (_name, id, label) => {
+    const { onFinished } = openWith(id)
+    try {
+      fireEvent.click(screen.getByRole('button', { name: label }))
+      expect(onFinished).toHaveBeenCalledTimes(1)
+    } finally {
+      window.history.replaceState(null, '', '/')
+    }
+  })
+
+  it('does not report a cancel', () => {
+    const { onClose, onFinished } = openWith('WFX-2')
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(2)
+    expect(onFinished).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['guardrail warnings', () => Response.json({ requiresAcknowledgement: true, guardrails: { warnings: [{ message: 'refused' }] } }, { status: 409 })],
+    ['an error', () => Response.json({ error: 'refused' }, { status: 500 })],
+  ])('does not report a start that returns %s', async (_name, answer) => {
+    agentResponses.push(answer)
+    const { onFinished } = openWith('WFX-2')
+    fireEvent.keyDown(field(), { key: 'Enter' })
+    expect(await screen.findByText('refused')).toBeInTheDocument()
+    expect(onFinished).not.toHaveBeenCalled()
   })
 })
