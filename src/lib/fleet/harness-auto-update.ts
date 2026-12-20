@@ -11,6 +11,7 @@
  */
 import type { EmitActivityOptions } from '../activity-logger.js';
 import type { ConfigLoadResult } from '../config-yaml/schema.js';
+import { describeUpdateFailure } from './harness-update-output.js';
 import {
   type QueuedUpdateResult,
   runExclusiveUpdate,
@@ -23,10 +24,6 @@ import {
 export const LAUNCH_UPDATE_TIMEOUT_MS = 180_000;
 /** After a failed update on refusal, launches do not rerun the same command for this long (D11). */
 export const LAUNCH_UPDATE_RETRY_MS = 900_000;
-/** The refusal note keeps this much of the update output. */
-const NOTE_OUTPUT_CHARS = 300;
-/** The feed row keeps this much of the update output. */
-const ROW_OUTPUT_CHARS = 200;
 
 export interface AutoUpdateEnabledDeps {
   loadGlobal?: () => Promise<ConfigLoadResult>;
@@ -89,7 +86,7 @@ async function emitPortable(entry: EmitActivityOptions): Promise<unknown> {
 
 function failureReason(result: UpdateCommandResult, subject: LaunchUpdateSubject): string {
   if (result.code === 0) return `the update finished, but ${subject.binaryPath} still reports ${subject.current()}`;
-  return result.output.trim().slice(0, ROW_OUTPUT_CHARS).trim().replace(/\.+$/, '') || `exited with code ${result.code}`;
+  return describeUpdateFailure(result.output, `exited with code ${result.code}`).line;
 }
 
 /** Runs the command between a start row and a result row that replaces it under the same id. */
@@ -165,10 +162,6 @@ export function _resetLaunchUpdateStateForTests(): void {
   warnedReadFailure = false;
 }
 
-function noteTail(text: string): string {
-  return text.trim().slice(-NOTE_OUTPUT_CHARS).trim().replace(/\.+$/, '');
-}
-
 function minutesAgo(ms: number): string {
   const minutes = Math.floor(ms / 60_000);
   if (minutes < 1) return 'less than a minute ago';
@@ -181,11 +174,11 @@ export function launchUpdateNote(outcome: LaunchUpdateOutcome, now: number = Dat
     return `Overdeck found no ${label} update to run, but the launch binary still reports an older version.`;
   }
   if (outcome.kind === 'cooldown') {
-    return `Overdeck's automatic update failed ${minutesAgo(now - outcome.failedAt)} and retries after 15 minutes: ${noteTail(outcome.error)}.`;
+    return `Overdeck's automatic update failed ${minutesAgo(now - outcome.failedAt)} and retries after 15 minutes: ${describeUpdateFailure(outcome.error, 'no output').line}.`;
   }
   if (outcome.code === 0) {
     return `Overdeck updated ${label} automatically, but the launch binary still reports an older version.`;
   }
-  const detail = noteTail(outcome.output) || `exited with code ${outcome.code}`;
+  const detail = describeUpdateFailure(outcome.output, `exited with code ${outcome.code}`).line;
   return `Overdeck tried to update ${label} automatically and it failed: ${detail}.`;
 }
