@@ -1,7 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseSequenceJson } from './types.js';
-import type { SequenceDoc, SequenceEdge, SequenceNode, SequenceParseError } from './types.js';
+import type { SequenceDoc, SequenceEdge, SequenceNode, SequenceParseError, ZoneMembership } from './types.js';
 import { canonicalizeSequence, mergeOperatorState } from './sequence-canonical.js';
 import { getProjectPanPaths } from '../pan-dir/specs.js';
 
@@ -32,11 +32,32 @@ export function parseSequenceMd(markdown: string): ParseSequenceMdResult {
   return parseSequenceJson(parsed);
 }
 
+/**
+ * D-16: lists each stored zone once, sorted by id, with no threshold and no
+ * plan data applied. An operator entry (excluded or not) hides an AI entry
+ * for the same zone.
+ */
+function renderZonesCell(zones: ZoneMembership[]): string {
+  const byId = new Map<string, ZoneMembership>();
+  for (const z of zones) {
+    const existing = byId.get(z.zone);
+    if (!existing || (existing.source !== 'operator' && z.source === 'operator')) byId.set(z.zone, z);
+  }
+  return [...byId.keys()]
+    .sort()
+    .map((id) => {
+      const z = byId.get(id)!;
+      if (z.source === 'operator') return z.excluded ? `not ${id}` : id;
+      return `${id} (${z.confidence.toFixed(2)})`;
+    })
+    .join(', ');
+}
+
 function renderTable(nodes: SequenceNode[]): string {
-  const header = '| rank | issue | size | importance | condition | epic | depends-on | why |';
-  const sep = '|------|-------|------|------------|-----------|------|------------|-----|';
+  const header = '| rank | issue | size | importance | condition | epic | depends-on | zones | why |';
+  const sep = '|------|-------|------|------------|-----------|------|------------|-------|-----|';
   const rows = nodes.map((n) =>
-    `| ${n.rank} | ${n.issue} | ${n.size} | ${n.importance} | ${n.condition} | ${n.isEpic ? '✓' : ''} | ${n.dependsOn.join(', ')} | ${n.why} |`
+    `| ${n.rank} | ${n.issue} | ${n.size} | ${n.importance} | ${n.condition} | ${n.isEpic ? '✓' : ''} | ${n.dependsOn.join(', ')} | ${renderZonesCell(n.zones)} | ${n.why} |`
   );
   return [header, sep, ...rows].join('\n');
 }

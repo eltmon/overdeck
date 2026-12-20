@@ -62,9 +62,9 @@ describe('writeSequenceMd + parseSequenceMd round-trip', () => {
     writeSequenceMd(tmpDir, doc);
     const md = readFileSync(join(tmpDir, '.pan/backlog/sequence.md'), 'utf-8');
 
-    expect(md).toContain('| rank | issue | size | importance | condition | epic | depends-on | why |');
-    expect(md).toContain('| 1 | PAN-1 | M | high | ok | ✓ |  | Foundation. |');
-    expect(md).toContain('| 2 | PAN-2 | S | medium | ok |  | PAN-1 | Depends on PAN-1. |');
+    expect(md).toContain('| rank | issue | size | importance | condition | epic | depends-on | zones | why |');
+    expect(md).toContain('| 1 | PAN-1 | M | high | ok | ✓ |  |  | Foundation. |');
+    expect(md).toContain('| 2 | PAN-2 | S | medium | ok |  | PAN-1 |  | Depends on PAN-1. |');
   });
 
   it('preserves isEpic nodes and contains edges through the machine block', () => {
@@ -556,5 +556,70 @@ describe('writeSequenceMd – operator-state preservation (PAN-6394)', () => {
     if (!result.ok) return;
     expect(result.doc.nodes.find((n) => n.issue === 'PAN-2')?.dependsOn).toEqual(['PAN-1']);
     expect(result.doc.nodes.find((n) => n.issue === 'PAN-3')?.dependsOn).toEqual([]);
+  });
+});
+
+describe('writeSequenceMd – zones table column (PAN-6394)', () => {
+  let tmpDir: string;
+
+  beforeEach(() => {
+    tmpDir = mkdtempSync(join(tmpdir(), 'sequence-zones-column-test-'));
+  });
+
+  afterEach(() => {
+    rmSync(tmpDir, { recursive: true, force: true });
+    vi.clearAllMocks();
+  });
+
+  it('writes the header "| rank | issue | size | importance | condition | epic | depends-on | zones | why |" (zones-table-column.ac1)', () => {
+    writeSequenceMd(tmpDir, SAMPLE_DOC);
+    const md = readFileSync(join(tmpDir, '.pan/backlog/sequence.md'), 'utf-8');
+    expect(md).toContain('| rank | issue | size | importance | condition | epic | depends-on | zones | why |');
+  });
+
+  it('lists an operator entry as "a", an excluded entry as "not b", and an ai entry as "c (0.80)", sorted by id (zones-table-column.ac2)', () => {
+    const doc: SequenceDoc = {
+      ...SAMPLE_DOC,
+      zones: [
+        { id: 'a', title: 'A', paths: ['src/a/**'], source: 'operator' },
+        { id: 'b', title: 'B', paths: ['src/b/**'], source: 'operator' },
+        { id: 'c', title: 'C', paths: ['src/c/**'], source: 'ai-inferred' },
+      ],
+      nodes: [
+        {
+          ...SAMPLE_DOC.nodes[0]!,
+          issue: 'PAN-1',
+          zones: [
+            { zone: 'a', source: 'operator', confidence: 1 },
+            { zone: 'b', source: 'operator', confidence: 1, excluded: true },
+            { zone: 'c', source: 'ai-inferred', confidence: 0.8 },
+          ],
+        },
+      ],
+    };
+    writeSequenceMd(tmpDir, doc);
+    const md = readFileSync(join(tmpDir, '.pan/backlog/sequence.md'), 'utf-8');
+    expect(md).toContain('a, not b, c (0.80)');
+  });
+
+  it('shows the operator entry only when both an operator and an ai-inferred entry name one zone (zones-table-column.ac3)', () => {
+    const doc: SequenceDoc = {
+      ...SAMPLE_DOC,
+      zones: [{ id: 'dashboard-server', title: 'Dashboard server', paths: ['src/dashboard/server/**'], source: 'operator' }],
+      nodes: [
+        {
+          ...SAMPLE_DOC.nodes[0]!,
+          issue: 'PAN-1',
+          zones: [
+            { zone: 'dashboard-server', source: 'ai-inferred', confidence: 0.9 },
+            { zone: 'dashboard-server', source: 'operator', confidence: 1 },
+          ],
+        },
+      ],
+    };
+    writeSequenceMd(tmpDir, doc);
+    const md = readFileSync(join(tmpDir, '.pan/backlog/sequence.md'), 'utf-8');
+    expect(md).toContain('| dashboard-server | Foundation. |');
+    expect(md).not.toContain('0.90');
   });
 });
