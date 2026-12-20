@@ -78,6 +78,8 @@ GITHUB_TOKEN=ghp_xxxxx
 
 ### GitHub organizations and identities
 
+Connect GitHub in **Settings → GitHub** or with `pan github connect`. Overdeck then creates your own GitHub App and tells you when it lacks something. See [GitHub App](/configuration/github-app). The App is optional.
+
 A project's GitHub **owner** is the first part of its `github_repo` (`mindyournow` in `mindyournow/myn-cli`). Overdeck decides per repository who acts there:
 
 - **The GitHub App's bot** (for example `overdeck-agent[bot]`) acts on every repository where the App is installed. Agents push, open and merge pull requests, and post review verdicts as the bot.
@@ -89,7 +91,7 @@ Overdeck finds the installation that covers each repository by itself (`GET /rep
 
 **If the organization enforces SAML single sign-on**, authorize your `gh` token for it: run `gh auth refresh -h github.com` and authorize the organization in the browser.
 
-**Where to see the identity:** the project switcher in the left column groups projects by owner when they span more than one; the left column's **Issues** header shows `<owner> · <identity>`; **Settings → GitHub Identities** lists every project; and `pan doctor` prints one `GitHub identity: <owner>` row per owner, with a fix when the identity cannot push.
+**Where to see the identity:** the project switcher in the left column groups projects by owner when they span more than one; the left column's **Issues** header shows `<owner> · <identity>`; **Settings → GitHub** lists every project; and `pan doctor` prints one `GitHub identity: <owner>` row per owner, with a fix when the identity cannot push.
 
 **Protect each default branch on GitHub.** Agents cannot force-push, push to the default branch, delete a remote branch, merge a pull request, or publish a release: Overdeck's `git` and `gh` wrappers on the agent's PATH refuse them, and merging stays with the Merge button. Those wrappers do not stop every client, so add a branch protection rule or ruleset to each repository's default branch that requires a pull request and blocks force pushes and deletion. `pan doctor` prints a `Branch protection` row that warns about each repository whose default branch has neither. It only reads; it never changes a repository's settings.
 
@@ -99,8 +101,8 @@ A separate work GitHub account and GitHub Enterprise Server hosts are not suppor
 
 Enable a repository only if everyone with **write or admin access** may start agents on this machine. Overdeck checks the sender's current access with GitHub for each request. Anyone who can read the issue can see the agent's questions and progress.
 
-1. Install your GitHub App on a repository that one Overdeck project tracks with GitHub Issues. Set the project's `github_repo` and issue prefix. Make sure the App sends signed webhooks to `POST /api/webhooks/github` on the primary dashboard.
-2. In the App's **Permissions & events**, set **Issues** to **Read and write** and subscribe to **Issues** and **Issue comment**. Have the installation owner approve the new permissions.
+1. [Connect GitHub](/configuration/github-app) and install the App on a repository that one Overdeck project tracks with GitHub Issues. Set the project's `github_repo` and issue prefix.
+2. Check that nothing is missing in **Settings → GitHub**. Connect GitHub already asks for **Issues: Read and write** and for the **Issues** and **Issue comment** events. An App you created by hand may lack them; the card links to the page that adds them.
 3. Add the repository to the global file `~/.overdeck/config.yaml`. Project settings cannot grant access. The optional `assignee` is a GitHub user login. Omit it to accept mentions only.
 4. Run `pan doctor` and check the `GitHub delegation: acme/web` row. It reports missing projects, installations, permissions and events.
 
