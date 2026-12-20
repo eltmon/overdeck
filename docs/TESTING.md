@@ -423,13 +423,39 @@ holding that PID. The test must spy `process.kill` (`vi.spyOn(process,
 `tests/setup/worker-signal-guard.ts`) refuses a non-zero signal to the
 worker, the Vitest main process, PID `0`, and PID `-1`, and fails the test
 with a `[test-guard] refused process.kill(…)` error even when the code
-under test catches it. It does not protect other workers.
+under test catches it. On Linux it also refuses a signal to a sibling —
+another process whose parent is the same Vitest main process, found by
+reading `/proc/<pid>/stat` — which is how a test's own code can kill a
+different file's worker (PAN-6932). The guard does not cover macOS (no
+`/proc`), a `kill` run through a shell, or `ChildProcess.kill()`.
 
-To diagnose "Worker exited unexpectedly" with every test green: download the
-failed and a passing shard log, strip ANSI codes, extract the sorted
-`✓  root  <file>` lines from each, and `comm -3` them. The file present only
-in the passing log is the one whose worker died. PAN-4925 found
-`tests/unit/lib/smee-process.test.ts` this way.
+**Port teardown on reserved ports (PAN-6932):** a test that calls
+`stopDashboard`, `restartDashboard`, or a command that reaches either, on a
+port it reserved and released (or any other port not permanently owned by
+the dashboard under test) must inject `portOwnerProbe`. The real probe
+(`lsof`/`fuser`/`ss`) cannot tell that port apart from one the kernel has
+since handed to another Vitest worker, and will `SIGTERM`/`SIGKILL` whatever
+it finds there. The signal guard cannot catch this on its own: inject the
+probe so the teardown never reaches a real PID.
+
+To diagnose "Worker exited unexpectedly" with every test green, start from
+the `unfinished-files` reporter's report (`tests/reporters/unfinished-files.ts`,
+registered whenever `CI` or `OVERDECK_TEST_HEADROOM` is set): it names every
+file whose worker never reported a result, and the PID, exit code and signal
+of any such worker Node could still see exit. `SIGTERM` or `SIGKILL` means
+another process killed it — look at what else ran in that shard around the
+same time, as PAN-6932 did. `SIGSEGV` or `SIGABRT` means it crashed.
+
+```sh
+gh api repos/eltmon/overdeck/actions/jobs/<job-id>/logs \
+  | sed -n '/\[unfinished-files:begin\]/,/\[unfinished-files:end\]/p'
+```
+
+For a job log from before this reporter existed, fall back to the older
+recipe: download the failed and a passing shard log, strip ANSI codes,
+extract the sorted `✓  root  <file>` lines from each, and `comm -3` them.
+The file present only in the passing log is the one whose worker died.
+PAN-4925 found `tests/unit/lib/smee-process.test.ts` this way.
 
 ## Dashboard UI Testing
 

@@ -135,7 +135,12 @@
   3-17 / 22-31; Linux budget 50 by the PAN-5836 rule, macOS 30, PAN-5176, PAN-5361).
 - Root `setupFiles` (`vitest.config.ts`) run in order: `tests/setup/overdeck-home.ts`,
   `tests/setup/no-real-home-writes.ts`, `tests/setup/no-worker-signals.ts`, `tests/setup.ts`; the
-  latter two guards throw `[test-guard]` errors (PAN-4925).
+  latter two guards throw `[test-guard]` errors (PAN-4925). `no-worker-signals.ts` also refuses a
+  signal to a sibling Vitest worker on Linux, found via `/proc/<pid>/stat` (PAN-6932). CI (and any
+  local run with `CI` or `OVERDECK_TEST_HEADROOM` set) also loads the `unfinished-files` reporter
+  (`tests/reporters/unfinished-files.ts`), which names every test file whose worker died without
+  reporting a result and, when Node's `child_process` diagnostics channel caught it, that worker's
+  exit code and signal (`docs/TESTING.md`, "Signals and fixture PIDs").
 - Phone-app (`apps/mobile`) acceptance evidence goes in one file per issue,
   `apps/mobile/acceptance/PAN-<n>.md`, never a new section in `apps/mobile/ACCEPTANCE.md`;
   union cannot merge sectioned markdown safely (PAN-5054).
