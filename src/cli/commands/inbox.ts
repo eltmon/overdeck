@@ -1,6 +1,7 @@
 import chalk from 'chalk';
 import { resolveAgentTarget } from '../../lib/agents.js';
 import { listInboxMessages } from '../../lib/agents/monitor-transport.js';
+import { exitCli } from '../exit.js';
 
 /**
  * `pan inbox [id]` — unary full-body re-read of an agent's mail (PAN-3015).
@@ -12,13 +13,13 @@ export async function inboxCommand(id: string | undefined, options: { limit?: st
   const rawTarget = id ?? process.env.OVERDECK_AGENT_ID;
   if (!rawTarget) {
     console.error(chalk.red('pan inbox: pass an agent id or set OVERDECK_AGENT_ID'));
-    process.exit(1);
+    return exitCli(1);
   }
   const agentId = resolveAgentTarget(rawTarget) ?? rawTarget;
   const limit = options.limit ? Number.parseInt(options.limit, 10) : 10;
   if (!Number.isFinite(limit) || limit <= 0) {
     console.error(chalk.red(`pan inbox: invalid --limit "${options.limit}"`));
-    process.exit(1);
+    return exitCli(1);
   }
 
   const messages = listInboxMessages(agentId, limit);

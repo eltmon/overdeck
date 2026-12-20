@@ -3,6 +3,7 @@ import { mkdirSync } from 'fs';
 import type { Command } from 'commander';
 import { resolveAgentTarget } from '../../lib/agents.js';
 import { inboxCommand } from './inbox.js';
+import { exitCli } from '../exit.js';
 import {
   agentMailDir,
   clearMonitorPresence,
@@ -37,7 +38,7 @@ export async function monitorCommand(id: string | undefined): Promise<void> {
   const rawTarget = id ?? process.env.OVERDECK_AGENT_ID;
   if (!rawTarget) {
     console.error('pan monitor: pass an agent id or set OVERDECK_AGENT_ID');
-    process.exit(1);
+    return exitCli(1);
   }
   const agentId = resolveAgentTarget(rawTarget) ?? rawTarget;
 
@@ -80,7 +81,8 @@ export async function monitorCommand(id: string | undefined): Promise<void> {
     watcher?.close();
     clearMonitorPresence(agentId);
     console.error(`[pan monitor] stopped for ${agentId}`);
-    process.exit(0);
+    // PAN-6907: the shutdown handler is synchronous; drain then exit without blocking it.
+    void exitCli(0);
   };
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
