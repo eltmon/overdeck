@@ -22,8 +22,9 @@ const execFileAsync = promisify(execFile);
 
 /** The workspace's checked-out branch, else the conventional `feature/<issue>`. */
 async function currentBranch(workspacePath: string, issueIdLower: string): Promise<string> {
+  const env = await hostGitEnv(workspacePath); // outside the try: a refusal is not a detached HEAD
   try {
-    const { stdout } = await execFileAsync('git', ['branch', '--show-current'], { cwd: workspacePath, env: await hostGitEnv(workspacePath) });
+    const { stdout } = await execFileAsync('git', ['branch', '--show-current'], { cwd: workspacePath, env });
     return stdout.trim() || `feature/${issueIdLower}`;
   } catch {
     return `feature/${issueIdLower}`;

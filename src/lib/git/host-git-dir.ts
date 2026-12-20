@@ -42,6 +42,13 @@ const sharedRoot = (): string => join(hostGitRoot(), 'shared');
 /** Variables that would point git at another repository, index or object store than the pinned one. */
 const LOCATION_VARS = ['GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_COMMON_DIR', 'GIT_NAMESPACE', 'GIT_PREFIX'];
 
+/** `env` without the variables that name a repository, so that git uses the one of the folder it runs in. */
+export function withoutRepositoryVariables(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const next = { ...env };
+  for (const name of ['GIT_DIR', 'GIT_WORK_TREE', ...LOCATION_VARS]) delete next[name];
+  return next;
+}
+
 /** What git looks for in a shared git dir besides `config`. A link to a missing entry reads as missing. */
 const LINKED_ENTRIES = ['objects', 'refs', 'packed-refs', 'logs', 'info', 'hooks', 'worktrees', 'shallow', 'reftable', 'rr-cache', 'lfs'] as const;
 

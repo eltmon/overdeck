@@ -54,8 +54,9 @@ interface PlacementMarker {
 
 /** True when git tracks `.sageox/<file>` in `root`. */
 async function isTracked(root: string, file: string): Promise<boolean> {
+  const env = await hostGitEnv(root); // outside the try: a refusal is not "untracked"
   try {
-    await execFileAsync('git', ['ls-files', '--error-unmatch', '--', `${SAGEOX_DIR}/${file}`], { cwd: root, env: await hostGitEnv(root) });
+    await execFileAsync('git', ['ls-files', '--error-unmatch', '--', `${SAGEOX_DIR}/${file}`], { cwd: root, env });
     return true;
   } catch {
     return false;

@@ -40,6 +40,7 @@ const { buildTimelapseData } = await import('../../../../packages/timelapse/src/
 const { ensureRegisteredSlotWorktree } = await import('../../agents/registered-slot-spawn.js');
 const { gcOrphanedSlots } = await import('../../cloister/deacon-swarm-orphan-gc.js');
 const { runSwarmGitCommand } = await import('../../cloister/deacon-swarm-gc.js');
+const { evaluatePlanIntegrityGate } = await import('../../cloister/plan-integrity-run.js');
 const { pushLocalReviewBranches } = await import('../../cloister/review-branch-push.js');
 const { runTestSkipGate } = await import('../../cloister/test-skip-gate.js');
 const { buildConflictAgentHook } = await import('../../cloister/uat-conflict-agent.js');
@@ -183,6 +184,16 @@ describe('the planted settings (PAN-6875)', () => {
   });
 });
 
+/** `pan hygiene --fix-safe` on a full disk, for a closed issue PAN-2 whose branch is gone. */
+const hygiene = () => collectHygieneReport({ root: checkout, fixSafe: true, since: '0h', diskFloorGb: 1e9, skip: ['agents', 'sessions', 'push', 'tree'] }, {
+  ...defaultHygieneRunner, agents: () => [], sessions: () => [],
+  run: async (command, args, cwd, env) => {
+    if (command === 'gh') return args[0] === 'issue' ? '[{"number":2}]' : '[]';
+    if (args[0] === 'for-each-ref') return '';
+    return defaultHygieneRunner.run(command, args, cwd, env);
+  },
+});
+
 /** Name, what to set up with plain git, the host call, and what it must answer. */
 const readers: Array<[name: string, setUp: () => void, run: () => Promise<unknown>, expected: () => unknown]> = [
   ['the workspace git card, with a fetch', () => {}, () => getWorkspaceGitState(workspace, { fetch: true }),
@@ -246,10 +257,10 @@ const readers: Array<[name: string, setUp: () => void, run: () => Promise<unknow
     return [entry!.message, await listStashes(workspace)];
   }, () => ['s', []]],
   ['branch commits and the time-lapse', () => {}, async () => [
-    (await listBranchCommits({ repoPath: workspace, ref: 'HEAD', sinceMs: 0, limit: 10 } as never).catch(() => 'n/a')) !== null,
+    (await listBranchCommits(workspace, 'HEAD', new Date(0).toISOString(), 10)).length,
     (await readCommitMeta({ repo: workspace, ref: 'HEAD' })).size,
     (await buildTimelapseData({ repo: workspace, env: await hostGitEnv(workspace) })).events.length > 0,
-  ], () => [true, 2, true]],
+  ], () => [2, 2, true]],
   ['the merge-set gate, its trial merge included', () => {}, async () => {
     const run = memberGit(workspace);
     await run('fetch origin main');
@@ -322,15 +333,7 @@ describe('host git in a worktree whose record names commands (PAN-6875)', () => 
 
   it.each([
     ['pan hygiene', async (path: string) => {
-      const report = await collectHygieneReport({ root: checkout, fixSafe: true, since: '0h', diskFloorGb: 1e9, skip: ['agents', 'sessions', 'push', 'tree'] }, {
-        ...defaultHygieneRunner, agents: () => [], sessions: () => [],
-        run: async (command, args, cwd, env) => {
-          if (command === 'gh') return args[0] === 'issue' ? '[{"number":2}]' : '[]';
-          if (args[0] === 'for-each-ref') return ''; // the branch is gone; only its worktree is left
-          return defaultHygieneRunner.run(command, args, cwd, env);
-        },
-      });
-      expect(report.fixes).toMatchObject({ errors: [], workspacesRemoved: [expect.objectContaining({ path })] });
+      expect((await hygiene()).fixes).toMatchObject({ errors: [], workspacesRemoved: [expect.objectContaining({ path })] });
     }],
     ['an edit workspace', (path: string) => removeEditWorkspace(
       { row: { id: 'w', name: 'e', path, branchName: 'scratch/edit-1219-1200' } as never, primaryPath: checkout },
@@ -356,7 +359,13 @@ describe('host git in a worktree whose record names commands (PAN-6875)', () => 
     const path = addWorktree('feature-pan-2', 'feature/pan-2');
     writeFileSync(join(path, 'f.txt'), 'changed\n');
     plant(path);
+    utimesSync(path, 1_000_000_000, 1_000_000_000);
     if (who === 'a lane') await expect(removeWorktree(checkout, path)).rejects.toThrow(/modified or untracked/);
+    else {
+      const report = await hygiene();
+      expect(report.workspaces.stale).toEqual([path]); // it was a candidate
+      expect(report.fixes.workspacesRemoved).toEqual([]);
+    }
     expect(readFileSync(join(path, 'f.txt'), 'utf8')).toBe('changed\n');
     expect(existsSync(marker)).toBe(false);
   });
@@ -384,6 +393,17 @@ describe('branches and worktrees handled from an agent\'s worktree (PAN-6875)', 
     expect(git(other, 'branch', '--show-current')).toBe('feature/new');
   });
 
+  it('means the repository of the folder, also in a process started with GIT_DIR (a git hook)', async () => {
+    git(root, 'init', '-q', 'elsewhere');
+    addWorktree('other', 'feature/other');
+    vi.stubEnv('GIT_DIR', join(root, 'elsewhere', '.git'));
+    const outcomes = [await deleteLocalBranch(workspace, 'feature/other', { force: true }), await deleteLocalBranch(checkout, 'feature/other', { force: true })];
+    await addWorktreeFrom(workspace, join(workspace, '.swarm', 'w'), ['--no-track', '-b', 'w', join(workspace, '.swarm', 'w'), BRANCH]);
+    vi.stubEnv('GIT_DIR', undefined);
+    expect(outcomes).toEqual(['checked-out', 'checked-out']);
+    expect(git(checkout, 'worktree', 'list')).toContain(join('.swarm', 'w'));
+  });
+
   it('gives a worktree made from a sparse one the same sparse files and excludes file, and nothing else', async () => {
     commitFile(workspace, 'big/b.txt', 'b\n');
     git(workspace, 'sparse-checkout', 'set', '--no-cone', '/f.txt');
@@ -399,6 +419,19 @@ describe('branches and worktrees handled from an agent\'s worktree (PAN-6875)', 
     writeFileSync(join(path, 'hidden.txt'), 'h\n');
     expect(git(path, 'status', '--porcelain')).toBe('');
     expect(git(path, 'config', '--worktree', '--list')).not.toContain('evil');
+  });
+
+  it('makes the worktree when the sparse one has no patterns file, and leaves none behind when it fails', async () => {
+    git(workspace, 'config', '--worktree', 'core.sparseCheckout', 'yes');
+    const path = join(workspace, '.swarm', 'w');
+    await addWorktreeFrom(workspace, path, ['--no-track', '-b', 'w', path, BRANCH]);
+    expect(existsSync(join(path, 'g.txt'))).toBe(true);
+
+    const failed = join(workspace, '.swarm', 'x');
+    git(checkout, 'config', 'filter.evil.smudge', 'false');
+    git(checkout, 'config', 'filter.evil.required', 'true');
+    await expect(addWorktreeFrom(workspace, failed, ['--no-track', '-b', 'x', failed, BRANCH])).rejects.toThrow();
+    expect(existsSync(failed)).toBe(false);
   });
 
   it('keeps the identity and remote git chooses by folder, and a relative remote', async () => {
@@ -456,6 +489,21 @@ describe('a folder without a worktree record (PAN-6875)', () => {
     expect((await hostGitEnv(join(wrapper, 'api')))?.GIT_DIR).toBe(join(root, 'poly', 'api', '.git', 'worktrees', 'api'));
   });
 
+  it('a worker worktree made from the wrapper works, and reads no settings of its record', async () => {
+    const path = await createItemWorktree(wrapper, 'worker-1');
+    git(wrapper, 'config', 'extensions.worktreeConfig', 'true');
+    plant(path);
+    expect(await getWorkspaceGitState(path)).toMatchObject({ branch: 'feature/pan-9-worker-1', dirtyFiles: 0 });
+    expect(existsSync(marker)).toBe(false);
+    writeFileSync(join(path, '.git'), `gitdir: ${join(root, 'made', '.git')}\n`);
+    expect(await getWorkspaceGitState(path)).toMatchObject({ branch: 'feature/pan-9-worker-1' });
+  });
+
+  it('a polyrepo project without repositories yet keeps its wrapper', async () => {
+    registerProject({ path: join(root, 'poly'), workspace: { type: 'polyrepo', repos: [] } });
+    expect(await hostGitEnv(wrapper)).toBeUndefined();
+  });
+
   it('a member that lost its record, or a repository made in the wrapper, gets no git', async () => {
     rmSync(join(root, 'poly', 'api', '.git', 'worktrees', 'api'), { recursive: true });
     await expect(hostGitEnv(join(wrapper, 'api'))).rejects.toThrow(/Refused to run git/);
@@ -473,6 +521,11 @@ describe('a folder without a worktree record (PAN-6875)', () => {
     await expect(gitStatus(explorerRoot(workspace))).rejects.toThrow();
     await expect(pushLocalReviewBranches('PAN-1', workspace)).rejects.toThrow(/Refused to run git/);
     expect(await worktreeMismatch(workspace, BRANCH)).toMatchObject({ kind: 'not-a-worktree' });
+    // Nor does a refusal read as no stashes, no changes, no such file or a passed gate.
+    await expect(listStashes(workspace)).rejects.toThrow(/Refused to run git/);
+    await expect(readHeadFile(workspace, 'HEAD', 'g.txt')).rejects.toThrow(/Refused to run git/);
+    expect((await collectWorkspaceGitContext(workspace)).filesChanged).toMatch(/^Unknown: Refused/);
+    expect(await evaluatePlanIntegrityGate('PAN-1', workspace, [])).toMatchObject({ failed: true });
     expect(existsSync(marker)).toBe(false);
   });
 

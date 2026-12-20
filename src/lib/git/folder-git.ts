@@ -43,11 +43,24 @@ import { pinnedGitEnv } from './host-git-dir.js';
 
 export type FolderGit =
   | { readonly kind: 'recorded'; /** The top of the worktree. */ readonly top: string; readonly env: NodeJS.ProcessEnv }
-  | { readonly kind: 'refused'; readonly reason: string; /** The wrapper of a registered polyrepo project, or a folder in it outside every repository. */ readonly wrapper?: true }
+  | { readonly kind: 'refused'; readonly reason: string; /** The wrapper of a registered polyrepo project, or a folder in it outside every repository. */ readonly wrapper?: true; /** Nothing in the folder looks like a repository: a workspace folder that holds only plan files so far. */ readonly noRepository?: true; /** For a worktree that only the wrapper's own repository records (`<wrapper>/.swarm/<name>`): git pinned to that record. */ readonly wrapperEnv?: NodeJS.ProcessEnv }
   | { readonly kind: 'own' };
 
 /** In the message when git is refused because the folder is no recorded worktree, rather than for what it holds. */
 export const NO_WORKTREE_RECORD = 'is no worktree a registered checkout records';
+
+/**
+ * Git is refused in a folder (`resolveFolderGit`). A caller whose `catch` means "no such file" or "nothing
+ * there" must let this one through, unless `noRepository` says that there is nothing to read.
+ */
+export class GitRefusedError extends Error {
+  readonly noRepository: boolean;
+  constructor(dir: string, refusal: { readonly reason: string; readonly noRepository?: true }) {
+    super(`Refused to run git in ${dir}: ${refusal.reason}`);
+    this.name = 'GitRefusedError';
+    this.noRepository = refusal.noRepository === true;
+  }
+}
 
 interface RegisteredProject {
   path?: string;
@@ -106,7 +119,7 @@ async function readRegistry(): Promise<Registry> {
     const root = await canonicalPathAsync(config.path);
     const workspacesDir = await real(join(root, config.workspace?.workspaces_dir ?? 'workspaces'));
     registry.workspacesDirs.add(workspacesDir);
-    if (config.workspace?.type === 'polyrepo' && config.workspace.repos?.length) registry.wrapperDirs.add(workspacesDir);
+    if (config.workspace?.type === 'polyrepo' && config.workspace.repos) registry.wrapperDirs.add(workspacesDir);
     for (const checkout of [root, ...(config.workspace?.repos ?? []).map((repo) => resolve(root, repo.path))]) {
       const dirs = await readGitDirs(checkout);
       if (!dirs) continue;
@@ -212,8 +225,13 @@ async function climb(start: string, registry: Registry, reread: boolean): Promis
     }
     if (inAgentFolder) {
       const what = nested === null || nested === folder ? `${folder} ${NO_WORKTREE_RECORD}` : `${nested} looks like a git repository inside the worktree ${folder}`;
+      if (record === null && nested !== null && nested !== folder && registry.wrapperDirs.has(dirname(folder))) {
+        const wrapperGit = await real(join(folder, '.git'));
+        const own = await recordedGitDir(nested, { ...registry, commonDirs: new Set([wrapperGit]) }, reread);
+        if (own) return { kind: 'refused', reason: `only the wrapper ${folder} records the worktree ${nested}`, wrapperEnv: (await pinnedGitEnv({ ...own, workTree: nested })) };
+      }
       const wrapper = record === null && (nested === null || nested === folder) && registry.wrapperDirs.has(dirname(folder));
-      return { kind: 'refused', reason: `${what}, so an agent may have written its settings`, ...(wrapper ? { wrapper } : {}) };
+      return { kind: 'refused', reason: `${what}, so an agent may have written its settings`, ...(wrapper ? { wrapper } : {}), ...(nested === null ? { noRepository: true } : {}) };
     }
     const parent = dirname(folder);
     if (parent === folder) return { kind: 'own' };
@@ -242,7 +260,7 @@ export async function resolveFolderGit(dir: string): Promise<FolderGit> {
  */
 export async function gitEnvForFolder(dir: string): Promise<NodeJS.ProcessEnv | undefined> {
   const git = await resolveFolderGit(dir);
-  if (git.kind === 'refused') throw new Error(`Refused to run git in ${dir}: ${git.reason}`);
+  if (git.kind === 'refused') throw new GitRefusedError(dir, git);
   return git.kind === 'recorded' ? git.env : undefined;
 }
 
@@ -251,7 +269,8 @@ export async function gitEnvForFolder(dir: string): Promise<NodeJS.ProcessEnv | 
  * worktree a registered checkout records. Undefined (plain git) in a registered checkout itself, whose files
  * no agent can write, outside every agent's folder, and in the wrapper of a registered polyrepo project:
  * Overdeck initialises that repository before any agent starts, and no checkout records it, so there is
- * nothing to pin to. Throws everywhere else. A workspace folder of a single-repository project that no
+ * nothing to pin to. A worktree made from that wrapper is pinned to the wrapper's own record of it.
+ * Throws everywhere else. A workspace folder of a single-repository project that no
  * record covers is refused too: an agent that can write its record could delete it, and must not get plain
  * git back by doing so.
  *
@@ -260,7 +279,8 @@ export async function gitEnvForFolder(dir: string): Promise<NodeJS.ProcessEnv | 
  */
 export async function hostGitEnv(dir: string): Promise<NodeJS.ProcessEnv | undefined> {
   const git = await resolveFolderGit(dir);
-  if (git.kind === 'refused' && !git.wrapper) throw new Error(`Refused to run git in ${dir}: ${git.reason}`);
+  if (git.kind === 'refused' && git.wrapperEnv) return git.wrapperEnv;
+  if (git.kind === 'refused' && !git.wrapper) throw new GitRefusedError(dir, git);
   return git.kind === 'recorded' && git.env.GIT_COMMON_DIR ? git.env : undefined;
 }
 

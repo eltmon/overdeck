@@ -8,13 +8,14 @@
  * no worktree's own settings.
  */
 import { execFile } from 'node:child_process';
-import { copyFile, mkdir } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
 import { editGitConfig, gitConfigFiles } from './config-in-place.js';
 import { hostGitEnv } from './folder-git.js';
-import { registeredCommonDir, worktreeRemovalEnv, worktreeSettings } from './host-git-dir.js';
+import { registeredCommonDir, withoutRepositoryVariables, worktreeRemovalEnv, worktreeSettings } from './host-git-dir.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -44,16 +45,33 @@ export async function cleanRemovalEnv(path: string): Promise<NodeJS.ProcessEnv |
 export async function addWorktreeFrom(from: string, path: string, args: readonly string[]): Promise<void> {
   const env = await hostGitEnv(from);
   const settings = env?.GIT_DIR ? await worktreeSettings(env.GIT_DIR) : [];
-  const sparse = settings.some(([key, value]) => key === 'core.sparsecheckout' && value === 'true');
+  const sparse = settings.some(([key, value]) => key === 'core.sparsecheckout' && /^(true|yes|on|1)$/i.test(value));
+  // git-config-write-ok: a file path, no git command
+  const patternsFile = join(env?.GIT_DIR ?? '', 'info', 'sparse-checkout');
+  // Git allows a sparse checkout without this file. Not read through a link: the agent may have made it.
+  const patterns = sparse ? await readFile(patternsFile, { flag: constants.O_RDONLY | constants.O_NOFOLLOW }).catch(() => null) : null;
+  const admin = await worktreeAdminDir(from, env);
   // git-config-write-ok: callers pass --no-track for a new branch
-  await execFileAsync('git', ['worktree', 'add', ...(sparse ? ['--no-checkout'] : []), ...args], { cwd: await worktreeAdminDir(from, env) });
+  await execFileAsync('git', ['worktree', 'add', ...(sparse ? ['--no-checkout'] : []), ...args], { cwd: admin, env: withoutRepositoryVariables() });
   if (settings.length === 0) return;
   const target = resolve(from, path);
+  try {
+    await copySettings(target, settings, sparse, patterns);
+  } catch (error) {
+    // A retry reuses a worktree that exists, so a half-made one must not stay.
+    await execFileAsync('git', ['worktree', 'remove', '--force', target], { cwd: admin, env: withoutRepositoryVariables() }).catch(() => undefined);
+    throw error;
+  }
+}
+
+async function copySettings(target: string, settings: ReadonlyArray<readonly [key: string, value: string]>, sparse: boolean, patterns: Buffer | null): Promise<void> {
   await editGitConfig(target, settings.map(([key, value]) => ({ op: 'set', key, value })), { scope: 'worktree' });
   if (!sparse) return;
   const record = dirname((await gitConfigFiles(target)).worktree);
-  await mkdir(join(record, 'info'), { recursive: true });
-  // git-config-write-ok: a file copy into the new record, no git command
-  await copyFile(join(env!.GIT_DIR!, 'info', 'sparse-checkout'), join(record, 'info', 'sparse-checkout'));
+  if (patterns) {
+    await mkdir(join(record, 'info'), { recursive: true });
+    // git-config-write-ok: a file write into the new record, no git command
+    await writeFile(join(record, 'info', 'sparse-checkout'), patterns);
+  }
   await execFileAsync('git', ['reset', '--quiet', '--hard'], { cwd: target, env: await hostGitEnv(target) });
 }

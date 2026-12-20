@@ -555,7 +555,16 @@ export async function swarmResetCommand(
     return { ok: false };
   }
 
-  const branches = await listLocalSlotBranches(issue, workspacePath, deps.runGitCommand);
+  // Both lists decide what is deleted, so a failed read must not look like an empty one.
+  let branches: Array<{ branch: string; merged: boolean }>;
+  let worktrees: string[];
+  try {
+    branches = await listLocalSlotBranches(issue, workspacePath, deps.runGitCommand);
+    worktrees = await listSlotWorktreePaths(workspacePath, deps.runGitCommand);
+  } catch (error) {
+    deps.console.error(chalk.red(`Aborting reset for ${issue}: could not list its slots (${(error as Error).message}). Nothing was deleted.`));
+    return { ok: false };
+  }
   const unmerged = branches.filter(branch => !branch.merged);
 
   // Push every unmerged branch BEFORE any deletion — never delete unpushed
@@ -585,7 +594,6 @@ export async function swarmResetCommand(
     }
   }
 
-  const worktrees = await listSlotWorktreePaths(workspacePath, deps.runGitCommand);
   const registered = new Set(worktrees);
   const staleSlotDirectories = deps.listSlotWorkspaceDirectories(workspacePath).filter(path => !registered.has(path));
   const stalePolyrepoSlots = staleSlotDirectories.map(slotWorkspace => ({
@@ -767,6 +775,11 @@ function slotBranchFromPath(issueLower: string, slotWorkspace: string): string {
   return `feature/${issueLower}-slot-${match[1]}`;
 }
 
+/** A workspace that is gone, or a polyrepo wrapper without a repository of its own, has no slots to list. */
+function holdsNoRepository(workspacePath: string, error: unknown): boolean {
+  return !existsSync(workspacePath) || /not a git repository/.test(error instanceof Error ? error.message : String(error));
+}
+
 async function listLocalSlotBranches(
   issueId: string,
   workspacePath: string,
@@ -780,8 +793,9 @@ async function listLocalSlotBranches(
       workspacePath,
     ) as { stdout?: unknown };
     names = String(result?.stdout ?? '').split('\n').map(line => line.trim()).filter(Boolean);
-  } catch {
-    return [];
+  } catch (error) {
+    if (holdsNoRepository(workspacePath, error)) return [];
+    throw error;
   }
 
   const branches: Array<{ branch: string; merged: boolean }> = [];
@@ -813,8 +827,9 @@ async function listSlotWorktreePaths(
       .map(line => line.trim())
       .filter(line => line.startsWith(prefix))
       .map(line => line.slice('worktree '.length));
-  } catch {
-    return [];
+  } catch (error) {
+    if (holdsNoRepository(workspacePath, error)) return [];
+    throw error;
   }
 }
 

@@ -27,7 +27,7 @@ import { execFile } from 'child_process';
 import { realpathSync } from 'fs';
 import { promisify } from 'util';
 
-import { hostGitEnv } from '../git/folder-git.js';
+import { GitRefusedError, hostGitEnv } from '../git/folder-git.js';
 import { resolvePlanHome } from '../pan-dir/paths.js';
 import { parseXBriefFilename } from '../xbrief/lifecycle.js';
 import { PLAN_FINALIZED_TRAILER, isLegacyFinalizeSubject, planFinalizedHash } from '../xbrief/plan-finalized.js';
@@ -218,7 +218,11 @@ export async function evaluatePlanIntegrityGate(
   let topLevel: string;
   try {
     topLevel = (await git(planHome, ['rev-parse', '--show-toplevel'])).trim();
-  } catch {
+  } catch (error) {
+    if (error instanceof GitRefusedError && !error.noRepository) {
+      const message = `plan-integrity: cannot read the plan home ${planHome}: ${error.message}`;
+      return { failed: true, evidence: message, error: message };
+    }
     return { failed: false, evidence: `plan home ${planHome} is not a git work tree; plan-integrity skipped` };
   }
   // A directory nested inside another checkout (a non-repo polyrepo wrapper

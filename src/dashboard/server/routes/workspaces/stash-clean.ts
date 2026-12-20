@@ -21,7 +21,7 @@ import { promisify } from 'node:util';
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
-import { hostGitEnv } from '../../../../lib/git/folder-git.js';
+import { GitRefusedError, hostGitEnv } from '../../../../lib/git/folder-git.js';
 import { ProcessSpawnError, VcsError } from '../../../../lib/errors.js';
 import { parseIssueId, extractPrefix } from '../../../../lib/issue-id.js';
 import {
@@ -303,6 +303,7 @@ const getWorkspaceCleanPreviewRoute = HttpRouter.add(
 
           const filesToCheck = codeFiles.slice(0, 100);
           const reposUsed: string[] = [];
+          let refusedReason: string | null = null;
 
           for (const file of filesToCheck) {
             const workspaceFilePath = join(workspacePath, file);
@@ -336,8 +337,10 @@ const getWorkspaceCleanPreviewRoute = HttpRouter.add(
               } else {
                 diffAnalysis.modifiedFiles.push(file);
               }
-            } catch {
-              diffAnalysis.newFiles.push(file);
+            } catch (compareError: unknown) {
+              // Git refused in this repository: the file was not compared, so it is not new.
+              if (compareError instanceof GitRefusedError) refusedReason = compareError.message;
+              else diffAnalysis.newFiles.push(file);
             }
           }
 
@@ -347,6 +350,7 @@ const getWorkspaceCleanPreviewRoute = HttpRouter.add(
           if (subrepos.length === 0 && !mainGitRoot) {
             diffAnalysis.error = 'Could not find git repository to compare against';
           }
+          if (refusedReason) diffAnalysis.error = `Some files could not be compared. ${refusedReason}`;
         } catch (diffError: unknown) {
           diffAnalysis.error = `Diff analysis failed: ${diffError instanceof Error ? diffError.message : String(diffError)}`;
         }

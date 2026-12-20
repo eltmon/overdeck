@@ -180,12 +180,14 @@ per request — a stdio server serves one caller for its whole life.
     `env: await hostGitEnv(dir)`.** It answers:
     - a linked worktree that a registered checkout records: the pinned environment;
     - the wrapper of a registered project with `type: polyrepo`: undefined, so plain git, as before. No checkout
-      records a wrapper, and Overdeck initialises its repository before any agent starts;
+      records a wrapper, and Overdeck initialises its repository before any agent starts. A worktree made from the
+      wrapper (`<wrapper>/.swarm/<name>`) is pinned to the wrapper's own record of it;
     - a registered checkout itself, or a folder that belongs to no project's workspaces: undefined;
     - anything else is refused: a workspace folder of a single-repository project with no record (an agent that can
       write its record could delete it), a polyrepo member without one, a nested repository. A refusal must reach the
-      caller as an error or as unknown, never as clean, empty or zero: resolve the environment before a `try` whose
-      `catch` means "no such branch".
+      caller as an error or as unknown, never as clean, empty or zero. It is a `GitRefusedError`: resolve the
+      environment before a `try` whose `catch` means "no such branch" or "not tracked", or let that error through.
+      `noRepository` on it marks a workspace folder that holds only plan files so far, where there is nothing to read.
   - Some commands get a wrong answer from a pinned environment and run no command a config names, so they stay plain:
     `rev-parse --git-dir`, `--git-common-dir` and `--git-path` (the sandbox's deny list, the exclude files, the
     task-state lock), `config --local` and `config --worktree`, and `rev-parse --show-toplevel` where the question is
@@ -195,6 +197,9 @@ per request — a stdio server serves one caller for its whole life.
     the new record and checks the files out with it, so a filter named there ran on the host for every worker, item
     and slot worktree. `addWorktreeFrom` carries over only the excludes file and the sparse checkout.
     `cleanRemovalEnv(path)` is the environment for a removal without `--force`.
+  - Workspace creation finds the hooks folder of the worktree it has just made with plain git: no agent has written
+    its settings yet, and `pan workspace add-repo --new` registers the repository only afterwards. A resumed setup
+    uses the pinned lookup.
   - The rebase guard goes into the repository's hooks folder, never into one the worktree's own config names
     (`installPreRebaseHook`); Deft passes the folder it has just configured.
   - Refs still follow the record's `commondir` in git 2.43.0, and Codex can write that file. This runs no command

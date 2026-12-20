@@ -673,6 +673,10 @@ export function restartFromPlan(options: {
       return jsonResponse({ success: false, error: 'Workspace not found' }, { status: 404 });
     }
 
+    // Before anything is stopped or deleted: the reset at the end needs git in the workspace.
+    const refusal = yield* Effect.promise(() => hostGitEnv(workspacePath).then(() => null, (error: Error) => error.message));
+    if (refusal) return jsonResponse({ success: false, error: refusal }, { status: 409 });
+
     // 2. Kill work agent session and remove agent state dir. PAN-5652: through
     // the host's backend, so a Herdr pane is closed too (never throws).
     yield* Effect.promise(async () => {

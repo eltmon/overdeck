@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
-import { hostGitEnv, NO_WORKTREE_RECORD } from './git/folder-git.js';
+import { GitRefusedError, hostGitEnv } from './git/folder-git.js';
 import { createSettledTtlPromiseCache } from './concurrency.js';
 import { resolveGitCommonDir } from './git/git-dir-fs.js';
 
@@ -183,8 +183,9 @@ export async function listStashes(repoPath: string): Promise<ParsedStashEntry[]>
     // own); enumerating its stashes is honestly "none", not a 500 on every
     // workspaces read (2026-07-26 MIN-864 GET /api/workspaces storm).
     const message = error instanceof Error ? error.message : String(error);
+    if (message.includes('not a git repository')) return [];
     // PAN-6875: nor has a workspace folder that holds only plan files so far, and no worktree.
-    if (message.includes('not a git repository') || message.includes(NO_WORKTREE_RECORD)) return [];
+    if (error instanceof GitRefusedError && error.noRepository) return [];
     throw error;
   }
   return stdout

@@ -13,7 +13,7 @@ import { writeFile } from 'node:fs/promises';
 import { basename, dirname, join, relative } from 'node:path';
 import { promisify } from 'node:util';
 
-import { hostGitEnv } from '../git/folder-git.js';
+import { GitRefusedError, hostGitEnv } from '../git/folder-git.js';
 import { planDigest } from '../xbrief/plan-digest.js';
 import {
   evaluateCritiqueGate,
@@ -59,7 +59,8 @@ async function everCommitted(workspacePath: string, path: string, execFileImpl: 
       env: await hostGitEnv(workspacePath),
     });
     return stdout.trim().length > 0;
-  } catch {
+  } catch (error) {
+    if (error instanceof GitRefusedError && !error.noRepository) throw error; // the history is there, unread
     return false;
   }
 }

@@ -218,8 +218,9 @@ export async function applyDeftLaunch(plan: DeftLaunchPlan, root: string, envFil
       warnings.push(`[launcher] WARNING: deft: ${DEFT_FLAG_FILE} is tracked in ${root}; flag not written`);
     } else {
       const issue = issueIdFromWorkspacePath(root) ?? '<ISSUE>';
-      await writeFile(flagPath, `${DEFT_FLAG_MARKER}\n# Remove with: pan skills set --pack deft inherit --issue ${issue}\n`, 'utf8');
+      // First: a flag that is already there is not looked at again, so one git does not ignore would stay.
       await ensureFlagIgnored(root);
+      await writeFile(flagPath, `${DEFT_FLAG_MARKER}\n# Remove with: pan skills set --pack deft inherit --issue ${issue}\n`, 'utf8');
     }
   } else if (!plan.killSwitch && flag !== null && flag.split(/\r?\n/, 1)[0] === DEFT_FLAG_MARKER) {
     if (await isFlagTracked(root)) {

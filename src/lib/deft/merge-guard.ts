@@ -112,10 +112,11 @@ export async function readPrChangedPaths(worktree: string, baseRef: string, head
   return stdout.split('\0').filter(Boolean);
 }
 
-/** `git show <headSha>:<path>`, or null on any error. */
+/** `git show <headSha>:<path>`, or null when git cannot read it. Throws when git is refused in the worktree. */
 export async function readHeadFile(worktree: string, headSha: string, path: string): Promise<string | null> {
+  const env = await hostGitEnv(worktree); // outside the try: a refusal is not an absent file
   try {
-    const { stdout } = await execFileAsync('git', ['show', `${headSha}:${path}`], { cwd: worktree, env: await hostGitEnv(worktree), maxBuffer: MAX_BUFFER });
+    const { stdout } = await execFileAsync('git', ['show', `${headSha}:${path}`], { cwd: worktree, env, maxBuffer: MAX_BUFFER });
     return stdout;
   } catch {
     return null;
