@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6923",
   "created": "2026-12-20T16:57:41.824Z",
-  "updated": "2026-12-20T17:59:38.714Z",
+  "updated": "2026-12-20T17:59:46.253Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -152,6 +152,11 @@
     "problems-link.ac4": {
       "status": "completed",
       "doneAt": "2026-12-20T17:59:38.714Z"
+    },
+    "add-surfaces": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6923",
+      "claimedAt": "2026-12-20T17:59:46.253Z"
     }
   }
 }
