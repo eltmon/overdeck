@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6887",
   "created": "2026-12-20T01:58:59.830Z",
-  "updated": "2026-12-20T02:03:03.224Z",
+  "updated": "2026-12-20T02:03:04.393Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "tracker-resolver.ac4": {
       "status": "completed",
       "doneAt": "2026-12-20T02:03:03.224Z"
+    },
+    "created-issue-row": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6887",
+      "claimedAt": "2026-12-20T02:03:04.393Z"
     }
   }
 }
