@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-20T00:28:37.000Z · model: claude-opus-5-5 · open: 785_
+_Last sequenced: 2026-12-20T00:33:45.000Z · model: claude-opus-5-5 · open: 784_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -154,7 +154,6 @@ _Last sequenced: 2026-12-20T00:28:37.000Z · model: claude-opus-5-5 · open: 785
 | 83 | PAN-5998 | S | medium | needs-refinement |  |  | Uncredentialed loopback requests relayed by a local proxy are judged by the relay; relay identification rule still undecided. |
 | 84 | PAN-6002 | M | medium | needs-refinement |  |  | Isolated agents can add new top-level files to the shared git dir; a plain deny breaks git, so the fix approach is still open. |
 | 84 | PAN-6490 | S | medium | ok |  |  | Isolation exclude block written to shared info/exclude leaks into a worktree added later; could hide a real .gitmodules from git status. |
-| 84 | PAN-6855 | M | medium | ok |  | PAN-6860 | Fixed by merged PR #6871, which runs merges in a private tree and closes this issue. Awaiting close-out; do not start it. |
 | 85 | PAN-5668 | S | medium | needs-refinement |  |  | Suspected: same-name recreated Codex/ACP/Kimi convs serve old transcript by tmux name; verify, then filter by createdAt |
 | 85 | PAN-6004 | XL | high | ok | ✓ |  | Epic, isolation layer 2: no operator-authority process runs, installs or builds agent-writable files; layer 1 (#5754) merged. |
 | 86 | PAN-3118 | S | critical | needs-refinement |  |  | Model-specific quota exhaustion is invisible everywhere but the pane: four planning agents read 'running' at $0.00 with no fallback. |
@@ -1120,10 +1119,10 @@ New test-only follow-up from #6314: the behavior already holds, so it is a cheap
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-20T00:28:37.000Z",
+  "generatedAt": "2026-12-20T00:33:45.000Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 785,
+  "openCount": 784,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -3064,21 +3063,6 @@ New test-only follow-up from #6314: the behavior already holds, so it is a cheap
       "dependsOn": [],
       "why": "Isolation exclude block written to shared info/exclude leaks into a worktree added later; could hide a real .gitmodules from git status.",
       "rationale": "CodeRabbit follow-up from PAN-6162's PR #6488. PAN-6162 has now merged, so its dependency is cleared; the rank stays at 84 because the leak is bounded while isolation is off.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6855",
-      "rank": 84,
-      "size": "M",
-      "importance": "medium",
-      "score": 50,
-      "condition": "ok",
-      "dependsOn": [
-        "PAN-6860"
-      ],
-      "why": "Fixed by merged PR #6871, which runs merges in a private tree and closes this issue. Awaiting close-out; do not start it.",
-      "rationale": "Rank held: PR #6871 merged on 2026-12-20 and lists this issue as closed by it, so no separate work is left although the tracker still shows it open.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12266,20 +12250,6 @@ New test-only follow-up from #6314: the behavior already holds, so it is a cheap
       "type": "contains",
       "source": "github-ref",
       "confidence": 1
-    },
-    {
-      "from": "PAN-6855",
-      "to": "PAN-6876",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6860",
-      "to": "PAN-6855",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.9
     },
     {
       "from": "PAN-6860",
