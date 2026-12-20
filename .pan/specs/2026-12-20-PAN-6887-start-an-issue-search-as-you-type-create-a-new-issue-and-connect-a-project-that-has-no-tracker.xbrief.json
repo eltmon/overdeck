@@ -4,17 +4,17 @@
     "created": "2026-12-20T01:54:15Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6887: Start an issue: search as you type, create a new issue, and connect a project that has no tracker",
-    "updated": "2026-12-20T01:58:08.073Z"
+    "updated": "2026-12-20T01:58:48.999Z"
   },
   "plan": {
     "id": "pan-6887",
     "title": "Start an issue: search as you type, create a new issue, and connect a project that has no tracker",
-    "status": "proposed",
+    "status": "running",
     "uid": "c6a91377-2f17-4f95-ad99-72a8d1108810",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-20T01:54:15Z",
-    "updated": "2026-12-20T01:58:08.073Z",
+    "updated": "2026-12-20T01:58:48.999Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6887",
@@ -1474,5 +1474,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
