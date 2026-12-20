@@ -1,12 +1,11 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-19T23:56:42.000Z · model: claude-opus-5-5 · open: 789_
+_Last sequenced: 2026-12-20T00:28:03.000Z · model: claude-opus-5-5 · open: 785_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6505 | XL | medium | ok | ✓ |  | Epic container for the AI software factory (18 children, order book in drain). PRD not linked yet; held for release checkpoint. |
-| 1 | PAN-6869 | S | high | ok |  |  | Merged in PR #6870 and closed 2026-12-19, after this manifest was built. No work left; the next pass drops it. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
 | 10 | PAN-6698 | L | critical | ok | ✓ |  | GitHub secondary rate limit stalled merges and deploys 2026-12-18; PRD for one webhook-fed reader per machine and a pan wait API. |
 | 14 | PAN-5527 | M | high | needs-refinement |  |  | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
@@ -32,8 +31,6 @@ _Last sequenced: 2026-12-19T23:56:42.000Z · model: claude-opus-5-5 · open: 789
 | 16 | PAN-6284 | S | high | ok |  |  | Isolated agent can commit .claude/settings.json into a forwarded --cwd subdir; deny **/.claude writes, no pre-trust of subdirs. |
 | 16 | PAN-6335 | S | high | ok |  |  | Prod sign-in confirm page hands off to the native app by meta-refresh; Android Custom Tabs may block it. Verify on a device now. |
 | 16 | PAN-6543 | M | high | ok |  |  | 15 unsettled CodeRabbit findings on merged PAN-630 ACLs, several Major (stale member streams, unchecked stop result). |
-| 16 | PAN-6861 | S | high | ok |  |  | Merged in PR #6865 and closed 2026-12-19, after this manifest was built. No work left; the next pass drops it. |
-| 16 | PAN-6874 | S | high | ok |  | PAN-6872 | Shims are skipped when the harness shares a directory with gh or git; approved PR #6878 (PAN-6872) closes it. Do not start it. |
 | 17 | PAN-5833 | M | high | ok |  |  | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
 | 18 | PAN-5899 | S | high | ok |  |  | Merged-PR guard gaps after #5861: /trigger route still refuses follow-ups, ancestor heads count as follow-ups, journal prefix. |
@@ -67,7 +64,6 @@ _Last sequenced: 2026-12-19T23:56:42.000Z · model: claude-opus-5-5 · open: 789
 | 21 | PAN-6499 | S | high | ok |  |  | 5 CodeRabbit findings on merged PAN-6461 PR #6498: hook records first-write cost keys against an unverified archive replacement. |
 | 21 | PAN-6502 | S | high | ok |  |  | 7 Minor CodeRabbit findings on merged PAN-6483 PR #6501: git-dir-fs fast-path fingerprint misses upstream/remote refs and inherited config. |
 | 21 | PAN-6539 | S | high | ok |  |  | 8 CodeRabbit findings (5 Major) on merged PAN-6514 merge gate: check not bound to merging artifact, bad values disable enforcement. |
-| 21 | PAN-6867 | S | medium | ok |  |  | Merged in PR #6873 and closed 2026-12-19, after this manifest was built. No work left; the next pass drops it. |
 | 22 | PAN-4675 | S | critical | ok |  |  | One transient gh label timeout aborts post-merge lifecycle; merge door replies Already merged, so the issue can never close. |
 | 23 | PAN-4705 | S | high | ok |  |  | quality-gate-admission test leaks a poller past afterEach rmSync; unhandled ENOENT fails unrelated PR CI shards. |
 | 24 | PAN-6093 | S | high | needs-refinement |  |  | Agent tokens lack read:costs yet get cost fields on /ws/rpc and SSE; policy (allow vs redact) is undecided in the issue |
@@ -90,8 +86,8 @@ _Last sequenced: 2026-12-19T23:56:42.000Z · model: claude-opus-5-5 · open: 789
 | 30 | PAN-6303 | S | high | ok |  |  | Order-book read tools pass ?project=, so an agent can read any project's order books; scope to the caller or document it. |
 | 30 | PAN-6333 | XS | medium | ok |  |  | Pin that the sign-in confirm endpoint rejects a request with no Origin header; behavior is correct today, only the test is missing. |
 | 30 | PAN-6860 | M | high | ok |  |  | trustedGitEnv accepts a forged record's config.worktree; host refs and terminal hooks are also open. #6856 has landed. |
-| 31 | PAN-6875 | M | high | needs-refinement |  | PAN-6860 | Workspace git card and other host readers run a filter from a record's config.worktree; polyrepo wrapper case is undecided. |
-| 31 | PAN-6876 | S | high | ok |  | PAN-6860 | UAT promotion merges and pushes from a predictable /tmp worktree that isolated agents can write; move it under host-git. |
+| 31 | PAN-6875 | M | high | needs-refinement |  |  | Workspace git card and other host readers run a filter from a record's config.worktree; polyrepo wrapper case is undecided. |
+| 31 | PAN-6876 | S | high | ok |  |  | UAT promotion merges and pushes from a predictable /tmp worktree that isolated agents can write; move it under host-git. |
 | 32 | PAN-3050 | S | high | ok |  |  | Reaper's full-stack tier never fires for any project: it JSON-parses Docker's label string, so compose project is always undefined. |
 | 32 | PAN-3566 | XS | critical | ok |  |  | Test-role launcher execs claude with no user prompt, so the role boots an idle REPL — the deterministic producer of zombie test agents. |
 | 32 | PAN-5537 | M | high | ok |  |  | Nothing emits review.approved, so the test role and browser UAT never run after review approval; re-emit it or retire the step. |
@@ -158,7 +154,7 @@ _Last sequenced: 2026-12-19T23:56:42.000Z · model: claude-opus-5-5 · open: 789
 | 83 | PAN-5998 | S | medium | needs-refinement |  |  | Uncredentialed loopback requests relayed by a local proxy are judged by the relay; relay identification rule still undecided. |
 | 84 | PAN-6002 | M | medium | needs-refinement |  |  | Isolated agents can add new top-level files to the shared git dir; a plain deny breaks git, so the fix approach is still open. |
 | 84 | PAN-6490 | S | medium | ok |  |  | Isolation exclude block written to shared info/exclude leaks into a worktree added later; could hide a real .gitmodules from git status. |
-| 84 | PAN-6855 | M | medium | ok |  |  | Partial clones only: the submodule check runs before the merge, so an agent can race it and run its upload-pack command on the host. |
+| 84 | PAN-6855 | M | medium | ok |  | PAN-6860 | Fixed by merged PR #6871, which runs merges in a private tree and closes this issue. Awaiting close-out; do not start it. |
 | 85 | PAN-5668 | S | medium | needs-refinement |  |  | Suspected: same-name recreated Codex/ACP/Kimi convs serve old transcript by tmux name; verify, then filter by createdAt |
 | 85 | PAN-6004 | XL | high | ok | ✓ |  | Epic, isolation layer 2: no operator-authority process runs, installs or builds agent-writable files; layer 1 (#5754) merged. |
 | 86 | PAN-3118 | S | critical | needs-refinement |  |  | Model-specific quota exhaustion is invisible everywhere but the pane: four planning agents read 'running' at $0.00 with no fallback. |
@@ -801,10 +797,6 @@ _Last sequenced: 2026-12-19T23:56:42.000Z · model: claude-opus-5-5 · open: 789
 
 New in-pipeline epic with a live workspace, so it is pinned at rank 1 beside PAN-6469 as the prior run did for in-pipeline work; it is a container scored by its 18 medium-impact P3 children, never picked itself. Its body defers the design and child PRDs to later, so it is needs-refinement until they are linked, and its campaign order book is in drain posture until the stable npm release checkpoint.
 
-### PAN-6869 (rank 1)
-
-Rank held: PR #6870 merged and the issue closed after the manifest was built, so nothing remains to pick up.
-
 ### PAN-6133 (rank 8)
 
 Rank held but condition set to needs-refinement and score lowered: PAN-6134 merged as #6191 on 2026-12-06 and implements this issue's first proposed fix (host-side upstream at workspace creation plus pre-launch repair), so the remaining work is to confirm a sandboxed agent can close items and then close this issue.
@@ -904,14 +896,6 @@ New follow-up from #6314: the confirmation step is already live, and if Android 
 ### PAN-6543 (rank 16)
 
 New follow-up on the just-merged multi-tenant ACL work; several Major findings touch access enforcement (member streams that outlive membership, connections left open when token persistence fails), so it ranks beside other merged-PR CodeRabbit follow-ups in the high tier. Each finding is either fixed or closed with a reason.
-
-### PAN-6861 (rank 16)
-
-Rank held: PR #6865 merged and the issue closed after the manifest was built, so nothing remains to pick up.
-
-### PAN-6874 (rank 16)
-
-Rank held, but it now depends on PAN-6872: approved PR #6878 fixes both issues, so a separate pickup would duplicate finished work.
 
 ### PAN-5833 (rank 17)
 
@@ -1045,10 +1029,6 @@ New CodeRabbit follow-up on the merged PAN-6483 git-storm fix. Most findings con
 
 New follow-up to PAN-6514, whose PR #6537 merged with eight unsettled CodeRabbit findings; five are Major correctness gaps in the opt-in acceptance-evidence merge gate (the check is not bound to the artifact that merges, an unreadable newer receipt can restore an older pass, invalid-value formatting can disable enforcement, the policy is not resolved at the reviewed commit). The gate is opt-in so blast radius is limited, but a merge gate that can be silently bypassed undermines the verified-delivery campaign, so it ranks with other Major merge-path follow-ups such as PAN-6494.
 
-### PAN-6867 (rank 21)
-
-Rank held: PR #6873 merged and the issue closed after the manifest was built, so nothing remains to pick up.
-
 ### PAN-4675 (rank 22)
 
 New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network timeout becomes a defect that skips pausing agents and stopping the stack, and the merge door then refuses re-runs with Already merged. PAN-4299 is stuck half-closed right now, and pan close refuses on DoD row 5. Substrate bug with clear AC, so it slots into the free rank 19 beside the other merge and close-out fixes; it overlaps PAN-3557 (label retry), and fixing either should consult the other.
@@ -1117,6 +1097,22 @@ New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done
 
 New substrate-improvement issue, the second hot-file conflict source after in-pipeline PAN-4697; on 2026-11-01 it forced merge-main cycles and fresh head reviews on three PRs. It takes the free rank 27 beside its sibling so no other node moves, and it stays needs-refinement because the body asks for a decision among three fixes (frontmatter-generated nav, per-group fragments, JSON merge driver) before work starts.
 
+### PAN-6124 (rank 30)
+
+New issue: the findings are low severity while /ws/browser stays admin-only, but item 6 is a precondition for PAN-6042 (agent browser control), so it ranks in the substrate band below the pipeline-blocking fixes.
+
+### PAN-6288 (rank 30)
+
+New this run. Isolated-token and auth hardening finding from the PAN-6231 second security pass; substrate label sets a high floor, so it ranks with the earlier audit follow-ups (PAN-6255..6258).
+
+### PAN-6303 (rank 30)
+
+New PAN-6231 follow-up with a substrate label. The body rates it low risk (sequencing metadata only) and allows documenting it as intended, so it sits with the other minor hardening at 30.
+
+### PAN-6333 (rank 30)
+
+New test-only follow-up from #6314: the behavior already holds, so it is a cheap regression guard ranked below the functional audit fixes.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1124,10 +1120,10 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-19T23:56:42.000Z",
+  "generatedAt": "2026-12-20T00:28:03.000Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 789,
+  "openCount": 785,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -1142,19 +1138,6 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
       "gate": "auto",
       "planning": "auto",
       "isEpic": true
-    },
-    {
-      "issue": "PAN-6869",
-      "rank": 1,
-      "size": "S",
-      "importance": "high",
-      "score": 74,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Merged in PR #6870 and closed 2026-12-19, after this manifest was built. No work left; the next pass drops it.",
-      "rationale": "Rank held: PR #6870 merged and the issue closed after the manifest was built, so nothing remains to pick up.",
-      "gate": "auto",
-      "planning": "auto"
     },
     {
       "issue": "PAN-6133",
@@ -1479,34 +1462,6 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
       "dependsOn": [],
       "why": "15 unsettled CodeRabbit findings on merged PAN-630 ACLs, several Major (stale member streams, unchecked stop result).",
       "rationale": "New follow-up on the just-merged multi-tenant ACL work; several Major findings touch access enforcement (member streams that outlive membership, connections left open when token persistence fails), so it ranks beside other merged-PR CodeRabbit follow-ups in the high tier. Each finding is either fixed or closed with a reason.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6861",
-      "rank": 16,
-      "size": "S",
-      "importance": "high",
-      "score": 74,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Merged in PR #6865 and closed 2026-12-19, after this manifest was built. No work left; the next pass drops it.",
-      "rationale": "Rank held: PR #6865 merged and the issue closed after the manifest was built, so nothing remains to pick up.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6874",
-      "rank": 16,
-      "size": "S",
-      "importance": "high",
-      "score": 72,
-      "condition": "ok",
-      "dependsOn": [
-        "PAN-6872"
-      ],
-      "why": "Shims are skipped when the harness shares a directory with gh or git; approved PR #6878 (PAN-6872) closes it. Do not start it.",
-      "rationale": "Rank held, but it now depends on PAN-6872: approved PR #6878 fixes both issues, so a separate pickup would duplicate finished work.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1940,19 +1895,6 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
       "planning": "auto"
     },
     {
-      "issue": "PAN-6867",
-      "rank": 21,
-      "size": "S",
-      "importance": "medium",
-      "score": 60,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Merged in PR #6873 and closed 2026-12-19, after this manifest was built. No work left; the next pass drops it.",
-      "rationale": "Rank held: PR #6873 merged and the issue closed after the manifest was built, so nothing remains to pick up.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-4675",
       "rank": 22,
       "size": "S",
@@ -2245,11 +2187,9 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
       "importance": "high",
       "score": 54,
       "condition": "needs-refinement",
-      "dependsOn": [
-        "PAN-6860"
-      ],
+      "dependsOn": [],
       "why": "Workspace git card and other host readers run a filter from a record's config.worktree; polyrepo wrapper case is undecided.",
-      "rationale": "Rank held: the second review of PR #6871 named two worktree removals (pan hygiene and the explorer edit workspace) that need worktreeRemovalEnv, which adds detail but not impact; it still waits for PAN-6860 and a polyrepo wrapper decision.",
+      "rationale": "Rank held: its prerequisite PAN-6860 merged in PR #6871, so the dependency is cleared, but the polyrepo wrapper case still needs a decision.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2260,11 +2200,9 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
       "importance": "high",
       "score": 55,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6860"
-      ],
+      "dependsOn": [],
       "why": "UAT promotion merges and pushes from a predictable /tmp worktree that isolated agents can write; move it under host-git.",
-      "rationale": "New follow-up to PR #6871: the gap was read from the code and not run, and the fix uses withPrivateWorktree, which only exists on that branch, so it ranks just after PAN-6860 and waits for it to land.",
+      "rationale": "Rank held: its prerequisite PAN-6860 merged in PR #6871, so withPrivateWorktree is on main and this can start now.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3136,9 +3074,11 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
       "importance": "medium",
       "score": 50,
       "condition": "ok",
-      "dependsOn": [],
-      "why": "Partial clones only: the submodule check runs before the merge, so an agent can race it and run its upload-pack command on the host.",
-      "rationale": "Rank held: PR #6871 (PAN-6860) also closes this issue by running merges in a private tree, so it needs no separate pickup.",
+      "dependsOn": [
+        "PAN-6860"
+      ],
+      "why": "Fixed by merged PR #6871, which runs merges in a private tree and closes this issue. Awaiting close-out; do not start it.",
+      "rationale": "Rank held: PR #6871 merged on 2026-12-20 and lists this issue as closed by it, so no separate work is left although the tracker still shows it open.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12335,6 +12275,13 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
       "confidence": 0.9
     },
     {
+      "from": "PAN-6855",
+      "to": "PAN-6876",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.9
+    },
+    {
       "from": "PAN-6860",
       "to": "PAN-6855",
       "type": "informs",
@@ -12344,30 +12291,9 @@ New substrate-improvement issue, the second hot-file conflict source after in-pi
     {
       "from": "PAN-6860",
       "to": "PAN-6875",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.8
-    },
-    {
-      "from": "PAN-6860",
-      "to": "PAN-6876",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.8
-    },
-    {
-      "from": "PAN-6869",
-      "to": "PAN-6872",
       "type": "informs",
       "source": "github-ref",
       "confidence": 0.9
-    },
-    {
-      "from": "PAN-6872",
-      "to": "PAN-6874",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.95
     },
     {
       "from": "PAN-750",
