@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { runOrdersAdd, runOrdersCreate } from '../../../src/cli/commands/orders.js';
 import {
+  runOrdersAddWarnings,
   runOrdersCandidates,
   runOrdersCheck,
   runOrdersItem,
@@ -267,5 +268,57 @@ describe('pan orders preview, candidates, check (PAN-5598 WI-9)', () => {
     });
     await expect(runOrdersCheck('b', { projectKey: 'p', callDashboard }))
       .rejects.toThrow('The dashboard is not reachable. Start it with pan up, then retry.');
+  });
+});
+
+describe('runOrdersAddWarnings (PAN-6923)', () => {
+  it('cli-add-warnings.ac1: returns one WARN line for a tracker-not-connected block about an added issue', async () => {
+    const panDir = gitFixture();
+    const callDashboard = vi.fn(async () => new Response(
+      JSON.stringify({
+        validation: {
+          blocks: [{ code: 'tracker-not-connected', issue: 'GOTU-1', issues: ['GOTU-1'], message: 'No connected tracker knows GOTU-1.' }],
+          warns: [],
+        },
+      }),
+      { status: 200 },
+    ));
+
+    const lines = await runOrdersAddWarnings('b', ['GOTU-1'], { panDir, projectKey: 'p', callDashboard });
+
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/^WARN /);
+    expect(lines[0]).toContain('No connected tracker knows GOTU-1.');
+  });
+
+  it('cli-add-warnings.ac2: drops a finding about an issue that was not added', async () => {
+    const panDir = gitFixture();
+    const callDashboard = vi.fn(async () => new Response(
+      JSON.stringify({
+        validation: {
+          blocks: [{ code: 'tracker-not-connected', issue: 'OTHER-1', issues: ['OTHER-1'], message: 'No connected tracker knows OTHER-1.' }],
+          warns: [],
+        },
+      }),
+      { status: 200 },
+    ));
+
+    const lines = await runOrdersAddWarnings('b', ['GOTU-1'], { panDir, projectKey: 'p', callDashboard });
+
+    expect(lines).toEqual([]);
+  });
+
+  it('cli-add-warnings.ac3: an unreachable dashboard returns one line and never throws', async () => {
+    const panDir = gitFixture();
+    const callDashboard = vi.fn(async () => {
+      throw new DashboardUnreachableError('refused');
+    });
+
+    const lines = await runOrdersAddWarnings('b', ['GOTU-1'], { panDir, projectKey: 'p', callDashboard });
+
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('Could not check the added issues');
+    expect(lines[0]).toContain('The dashboard is not reachable');
+    expect(lines[0]).toContain('pan orders check b');
   });
 });

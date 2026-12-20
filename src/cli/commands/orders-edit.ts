@@ -9,8 +9,10 @@ import type { OrderBook } from '@overdeck/contracts';
 import { Command, InvalidArgumentError } from 'commander';
 
 import type { SequenceNode } from '../../lib/backlog/types.js';
+import { addedIssueWarnings } from '../../lib/orders/issue-sources.js';
 import { previewBrief } from '../../lib/orders/brief.js';
-import { backlogCandidates } from '../../lib/orders/resolver.js';
+import { backlogCandidates, normalizeOrderIssueId } from '../../lib/orders/resolver.js';
+import type { OrderBookFinding } from '../../lib/orders/types.js';
 import { renameBook, setItemRequirements, setSettings } from '../../lib/orders/writer.js';
 import { findProjectByPath, listProjectsSync } from '../../lib/projects.js';
 import { callDashboard, errorText, isDashboardUnreachable } from './dashboard-call.js';
@@ -187,7 +189,7 @@ function resolveCheckProjectKey(deps: OrdersCheckDeps): string {
 export async function runOrdersCheck(
   bookId: string,
   deps: OrdersCheckDeps = {},
-): Promise<{ blocks: ReadonlyArray<{ issue: string; message: string }>; warns: ReadonlyArray<{ issue: string; message: string }> }> {
+): Promise<{ blocks: readonly OrderBookFinding[]; warns: readonly OrderBookFinding[] }> {
   const projectKey = resolveCheckProjectKey(deps);
   const call = deps.callDashboard ?? callDashboard;
   let response: Response;
@@ -199,9 +201,31 @@ export async function runOrdersCheck(
   }
   if (!response.ok) throw new Error(await errorText(response));
   const body = await response.json() as {
-    validation?: { blocks?: Array<{ issue: string; message: string }>; warns?: Array<{ issue: string; message: string }> };
+    validation?: { blocks?: OrderBookFinding[]; warns?: OrderBookFinding[] };
   };
   return { blocks: body.validation?.blocks ?? [], warns: body.validation?.warns ?? [] };
+}
+
+/**
+ * PAN-6923: the `WARN <issue> <message>` lines `pan orders add` prints to
+ * stderr for the issues it just added — never throws. `runOrdersCheck` needs
+ * the running dashboard; when it fails, one line says the check did not run.
+ */
+export async function runOrdersAddWarnings(
+  bookId: string,
+  issueIds: readonly string[],
+  deps: OrdersCheckDeps = {},
+): Promise<string[]> {
+  try {
+    const panDir = panDirFor(deps);
+    const normalizedIds = issueIds.map((issue) => normalizeOrderIssueId(panDir, issue).toUpperCase());
+    const { blocks, warns } = await runOrdersCheck(bookId, deps);
+    const findings = addedIssueWarnings({ blocks: [...blocks], warns: [...warns] }, normalizedIds);
+    return findings.map((finding) => `WARN ${finding.issue} ${finding.message}`);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return [`Could not check the added issues: ${message}. Run pan orders check ${bookId} later.`];
+  }
 }
 
 export function registerOrdersEditCommands(orders: Command): void {

@@ -9,7 +9,7 @@ import { mergeConfigs } from '../../../../lib/config-yaml.js';
 
 const mockResolveMissingIssue = vi.hoisted(() => vi.fn());
 vi.mock('../issue-title-fallback.js', () => ({
-  resolveMissingIssue: (id: string) => mockResolveMissingIssue(id),
+  resolveMissingIssue: (id: string, options?: { rereadOpen?: boolean }) => mockResolveMissingIssue(id, options),
   resolveMissingIssueTitles: vi.fn(async () => new Map()),
 }));
 
@@ -593,6 +593,66 @@ describe('IssueDataService.backfillIssue (PAN-3659)', () => {
       ['PAN-2925'],
       expect.objectContaining({ perIssuePrIds: new Set(['PAN-2925']) }),
     );
+  });
+
+  describe('rereading an unpolled open row (PAN-6923)', () => {
+    it('asks resolveMissingIssue to reread, and closing it updates the row to done (ac1)', async () => {
+      const svc = makeService();
+      mockResolveMissingIssue.mockResolvedValueOnce(trackerIssue({ state: 'open', updatedAt: '2026-07-10T00:00:00.000Z' }));
+      await svc.backfillIssue('PAN-2925');
+      expect(mockResolveMissingIssue).toHaveBeenCalledWith('PAN-2925', { rereadOpen: true });
+      expect(svc.getIssues().find((issue: any) => issue.identifier === 'PAN-2925').canonicalStatus).not.toBe('done');
+
+      mockResolveMissingIssue.mockResolvedValueOnce(trackerIssue({ state: 'closed', updatedAt: '2026-07-19T15:27:13.000Z' }));
+      await svc.backfillIssue('PAN-2925');
+
+      expect(svc.getIssues().find((issue: any) => issue.identifier === 'PAN-2925').canonicalStatus).toBe('done');
+    });
+
+    it('re-resolves after a poll covers the row and later drops it again (ac3)', async () => {
+      const svc = makeService();
+      mockResolveMissingIssue.mockResolvedValueOnce(trackerIssue({ state: 'open', updatedAt: '2026-07-10T00:00:00.000Z' }));
+      await svc.backfillIssue('PAN-2925');
+      expect((svc as any).backfilledIssues.size).toBe(1);
+
+      (svc as any).trackers.github.lastFetchedIssues = [
+        { identifier: 'PAN-2925', title: 'fetched title', status: 'In Progress', canonicalStatus: 'in_progress' },
+      ];
+      (svc as any).pushUpdated();
+      expect((svc as any).backfilledIssues.size).toBe(0);
+
+      (svc as any).trackers.github.lastFetchedIssues = [];
+      (svc as any).pushUpdated();
+
+      mockResolveMissingIssue.mockResolvedValueOnce(trackerIssue({ state: 'closed', updatedAt: '2026-07-19T15:27:13.000Z' }));
+      await svc.backfillIssue('PAN-2925');
+
+      expect(svc.getIssues().find((issue: any) => issue.identifier === 'PAN-2925').canonicalStatus).toBe('done');
+    });
+
+    it('keeps the earlier row when a reread fails (ac4)', async () => {
+      const svc = makeService();
+      mockResolveMissingIssue.mockResolvedValueOnce(trackerIssue({ state: 'open', updatedAt: '2026-07-10T00:00:00.000Z' }));
+      await svc.backfillIssue('PAN-2925');
+
+      mockResolveMissingIssue.mockResolvedValueOnce(null);
+      await svc.backfillIssue('PAN-2925');
+
+      const row = svc.getIssues().find((issue: any) => issue.identifier === 'PAN-2925');
+      expect(row).toBeTruthy();
+      expect(row.updatedAt).toBe('2026-07-10T00:00:00.000Z');
+    });
+
+    it('sends no new snapshot when the reread answer is unchanged', async () => {
+      const svc = makeService();
+      mockResolveMissingIssue.mockResolvedValue(trackerIssue({ state: 'open', updatedAt: '2026-07-10T00:00:00.000Z' }));
+      await svc.backfillIssue('PAN-2925');
+      (svc.scheduleDerivedStateRefreshForIssues as any).mockClear();
+
+      await svc.backfillIssue('PAN-2925');
+
+      expect(svc.scheduleDerivedStateRefreshForIssues).not.toHaveBeenCalled();
+    });
   });
 });
 

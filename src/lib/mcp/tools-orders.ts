@@ -230,7 +230,7 @@ const updateOrderBook: OverdeckTool = {
 const addOrderBookIssues: OverdeckTool = {
   name: 'add_order_book_issues',
   title: 'Add issues to order book',
-  description: 'Add issues to an order book lane. Lane A runs in parallel, lane B one at a time.',
+  description: 'Add issues to an order book lane. Lane A runs in parallel, lane B one at a time. Adding succeeds even for an unknown issue: read "warnings" in the result and tell the operator what it says.',
   scope: 'operate',
   audience: 'any',
   fencedForIsolated: true,

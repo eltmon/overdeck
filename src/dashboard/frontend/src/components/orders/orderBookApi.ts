@@ -38,6 +38,23 @@ export function errorMessage(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
 }
 
+/**
+ * PAN-6923: the joined `message` of every entry in an add answer's `warnings`
+ * array, space-separated — or null when there is none, it is empty, or
+ * `payload` is not that shape.
+ */
+export function addWarningText(payload: unknown): string | null {
+  if (!payload || typeof payload !== 'object') return null;
+  const warnings = (payload as { warnings?: unknown }).warnings;
+  if (!Array.isArray(warnings)) return null;
+  const messages = warnings.flatMap((entry) => (
+    entry && typeof entry === 'object' && typeof (entry as { message?: unknown }).message === 'string'
+      ? [(entry as { message: string }).message]
+      : []
+  ));
+  return messages.length > 0 ? messages.join(' ') : null;
+}
+
 /** Props every order-book editing component takes; all but `book` are optional for read-only use. */
 export interface OrderBookEditorProps {
   book: OrderBookView;

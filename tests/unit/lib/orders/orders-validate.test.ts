@@ -2,6 +2,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { OrderBook } from '@overdeck/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { OrderIssueSources, OrderProjectRef } from '../../../../src/lib/orders/issue-sources.js';
 import { ensureOrderIssueStore } from '../../../../src/lib/orders/resolver.js';
 import { createOrderPrdLookup, hasOrderIssuePrd, validateBookForStart } from '../../../../src/lib/orders/validate.js';
 import { getSharedIssueService } from '../../../../src/dashboard/server/services/issue-service-singleton.js';
@@ -36,6 +37,16 @@ function book(items: OrderBook['items'], id = '2026-07-17-campaign'): OrderBook 
     items,
     createdAt: at,
     updatedAt: at,
+  };
+}
+
+function unconnectedProjectSources(project: OrderProjectRef): OrderIssueSources {
+  return {
+    bookProject: project,
+    bookTracker: () => ({ status: 'no-credentials', tracker: 'linear', project }),
+    ownerOf: () => project,
+    trackerOf: vi.fn(() => ({ status: 'no-credentials' as const, tracker: 'linear' as const, project })),
+    lookupFailure: () => null,
   };
 }
 
@@ -119,18 +130,25 @@ describe('order book start validation', () => {
       'prerequisite-cycle',
       'missing-prd',
     ]));
+    expect(result.blocks.find((finding) => finding.code === 'issue-store-unavailable')?.message).not.toContain('pan up');
   });
 
-  it('treats a started but empty store as unavailable', () => {
+  it('a started but empty store is not reported as unavailable', async () => {
     const root = fixtureRoot();
+    await ensureOrderIssueStore();
+    vi.mocked(getSharedIssueService).mockReturnValue({
+      getIssues: vi.fn(() => []),
+    } as never);
+
     const result = validateBookForStart(root, book([item('PAN-1', 'A')]), {
       storeStatus: () => ({ started: true, issueCount: 0 }),
       hasPrd: () => true,
     });
 
     expect(result.blocks).toEqual([
-      expect.objectContaining({ code: 'issue-store-unavailable', issue: '2026-07-17-campaign' }),
+      expect.objectContaining({ code: 'issue-not-open', issue: 'PAN-1' }),
     ]);
+    expect(result.blocks.map((finding) => finding.code)).not.toContain('issue-store-unavailable');
   });
 
   it('reports genuinely missing issues when the default lookup has a populated store', async () => {
@@ -225,6 +243,59 @@ describe('order book start validation', () => {
     });
   });
 
+  it('gives one tracker-not-connected block for two GOTU issues of an unconnected project, and no duplicate findings for them', () => {
+    const root = fixtureRoot();
+    const project: OrderProjectRef = { key: 'gotu', name: 'Gotu' };
+    const value = book([
+      item('GOTU-1', 'A'),
+      item('GOTU-2', 'A', ['GOTU-3']),
+    ]);
+    const issueLookup = () => new Map();
+
+    const result = validateBookForStart(root, value, {
+      issueLookup,
+      hasPrd: () => true,
+      issueSources: unconnectedProjectSources(project),
+    });
+
+    const trackerBlocks = result.blocks.filter((finding) => finding.code === 'tracker-not-connected');
+    expect(trackerBlocks).toHaveLength(1);
+    expect(trackerBlocks[0]!.issues).toEqual(['GOTU-1', 'GOTU-2', 'GOTU-3']);
+    expect(result.blocks.map((finding) => finding.code)).not.toContain('issue-not-open');
+    expect(result.blocks.map((finding) => finding.code)).not.toContain('unresolved-prerequisite');
+  });
+
+  it('never calls trackerOf for a complete book', () => {
+    const root = fixtureRoot();
+    const project: OrderProjectRef = { key: 'gotu', name: 'Gotu' };
+    const sources = unconnectedProjectSources(project);
+    const value: OrderBook = { ...book([item('GOTU-1', 'A')]), status: 'complete' };
+    const issueLookup = () => new Map();
+
+    validateBookForStart(root, value, { issueLookup, hasPrd: () => true, issueSources: sources });
+
+    expect(sources.trackerOf).not.toHaveBeenCalled();
+  });
+
+  it('gives the M-9 tracker finding and empty-book for an empty book whose project has no usable tracker', () => {
+    const root = fixtureRoot();
+    const project: OrderProjectRef = { key: 'gotu', name: 'Gotu' };
+    const sources: OrderIssueSources = {
+      bookProject: project,
+      bookTracker: () => ({ status: 'no-tracker', project }),
+      ownerOf: () => project,
+      trackerOf: vi.fn(),
+      lookupFailure: () => null,
+    };
+    const issueLookup = () => new Map();
+
+    const result = validateBookForStart(root, book([]), { issueLookup, hasPrd: () => true, issueSources: sources });
+
+    expect(result.blocks.map((finding) => finding.code)).toEqual(['tracker-not-connected', 'empty-book']);
+    expect(result.blocks[0]!.issue).toBe('2026-07-17-campaign');
+    expect(result.blocks[0]!.message).toContain('has no usable tracker');
+  });
+
   it('moves only a plan-at-pickup missing-PRD finding to warnings', () => {
     const root = fixtureRoot();
     const value = book([{ ...item('PAN-2', 'B'), planAtPickup: true }]);
@@ -235,5 +306,68 @@ describe('order book start validation', () => {
     const result = validateBookForStart(root, value, { issueLookup, hasPrd: () => false });
     expect(result.blocks).toEqual([]);
     expect(result.warns).toMatchObject([{ code: 'missing-prd', issue: 'PAN-2' }]);
+  });
+
+  describe('PAN-6923: foreign-project warning', () => {
+    const PAN: OrderProjectRef = { key: 'overdeck', name: 'Overdeck' };
+    const MYN: OrderProjectRef = { key: 'myn', name: 'MYN' };
+
+    function foreignSources(ownerOf: (issueId: string) => OrderProjectRef | null): OrderIssueSources {
+      return {
+        bookProject: PAN,
+        bookTracker: () => null,
+        ownerOf,
+        trackerOf: () => ({ status: 'connected', tracker: 'linear', project: PAN }),
+        lookupFailure: () => null,
+      };
+    }
+
+    it('foreign-project-warning.ac1: an open foreign issue warns with M-10 and never blocks', () => {
+      const root = fixtureRoot();
+      const value = book([item('MYN-1', 'A')]);
+      const issueLookup = () => new Map([['MYN-1', { issue: 'MYN-1', open: true, parked: false }]]);
+      const sources = foreignSources(() => MYN);
+
+      const result = validateBookForStart(root, value, { issueLookup, hasPrd: () => true, issueSources: sources });
+
+      expect(result.blocks.map((finding) => finding.code)).not.toContain('foreign-project');
+      expect(result.warns).toEqual([{
+        code: 'foreign-project',
+        issue: 'MYN-1',
+        issues: ['MYN-1'],
+        message: 'MYN-1 belongs to project MYN, not Overdeck. Its work runs in MYN.',
+      }]);
+    });
+
+    it('foreign-project-warning.ac2: two issues of the same other project give one plural warning', () => {
+      const root = fixtureRoot();
+      const value = book([item('MYN-1', 'A'), item('MYN-2', 'A')]);
+      const issueLookup = () => new Map([
+        ['MYN-1', { issue: 'MYN-1', open: true, parked: false }],
+        ['MYN-2', { issue: 'MYN-2', open: true, parked: false }],
+      ]);
+      const sources = foreignSources(() => MYN);
+
+      const result = validateBookForStart(root, value, { issueLookup, hasPrd: () => true, issueSources: sources });
+
+      const foreignWarns = result.warns.filter((finding) => finding.code === 'foreign-project');
+      expect(foreignWarns).toHaveLength(1);
+      expect(foreignWarns[0]!.issues).toEqual(['MYN-1', 'MYN-2']);
+      expect(foreignWarns[0]!.message).toContain('MYN-1 and MYN-2 belong to project MYN');
+    });
+
+    it('foreign-project-warning.ac3: a foreign prerequisite gives no foreign-project warning', () => {
+      const root = fixtureRoot();
+      const value = book([item('PAN-1', 'A', ['MYN-1'])]);
+      const issueLookup = () => new Map([
+        ['PAN-1', { issue: 'PAN-1', open: true, parked: false }],
+        ['MYN-1', { issue: 'MYN-1', open: true, parked: false }],
+      ]);
+      const sources = foreignSources((id) => (id === 'PAN-1' ? PAN : MYN));
+
+      const result = validateBookForStart(root, value, { issueLookup, hasPrd: () => true, issueSources: sources });
+
+      expect(result.warns.filter((finding) => finding.code === 'foreign-project')).toEqual([]);
+    });
   });
 });

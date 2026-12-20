@@ -44,7 +44,7 @@ There is no second path to any operation.
 | `preview_order_book_brief` | Shows the brief the Flywheel receives for an order book. `book`, optional `project`. | `read:state` |
 | `create_order_book` | Creates a draft order book. Nothing starts from a draft. `name`, optional `project`. | `operate` |
 | `update_order_book` | Renames an order book, changes its parallel limit or extra instructions file, pauses or resumes pickup, or changes its status (`ready` queues it, `draft` unqueues it, `complete` archives it). `book`, optional `name`, `parallelLimit` (1 to 8), `briefFile`, `pickup` (`open` or `paused`), `pickupReason`, `status`, `project`. | `operate` |
-| `add_order_book_issues` | Adds issues to an order book lane. Lane A runs in parallel, lane B one at a time. `book`, `issues`, optional `lane` (default `A`), `prereqs`, `reVerify`, `planAtPickup`, `project`. | `operate` |
+| `add_order_book_issues` | Adds issues to an order book lane. Lane A runs in parallel, lane B one at a time. Adding always succeeds; the result's `warnings` names added issues that no connected tracker knows, that are closed, or that belong to another project. `book`, `issues`, optional `lane` (default `A`), `prereqs`, `reVerify`, `planAtPickup`, `project`. | `operate` |
 | `update_order_book_issue` | Moves an issue within or between lanes, or changes what it waits for. `book`, `issue`, optional `lane`, `order`, `prereqs`, `reVerify`, `planAtPickup`, `project`. | `operate` |
 | `remove_order_book_issue` | Removes an issue from an order book. `book`, `issue`, optional `project`. | `operate` |
 | `start_order_book` | Starts the Flywheel on an order book. Refused when the book has blocking problems. `book`, optional `project`. | `operate` |

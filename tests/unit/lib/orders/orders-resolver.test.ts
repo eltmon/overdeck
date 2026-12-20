@@ -6,10 +6,13 @@ import {
   backlogCandidates,
   computeBookProgress,
   firstReadyBookInQueue,
+  liveOrderIssueLookup,
   membership,
   ensureOrderIssueStore,
   orderIssueStoreStatus,
 } from '../../../../src/lib/orders/resolver.js';
+import { formatJiraIssue } from '../../../../src/dashboard/server/services/jira-issue-poller.js';
+import type { Issue } from '../../../../src/lib/tracker/interface.js';
 import {
   getSharedIssueService,
   isSharedIssueServiceStarted,
@@ -175,6 +178,32 @@ describe('orders resolver', () => {
       });
 
       expect(orderIssueStoreStatus()).toEqual({ started: false, issueCount: 0 });
+    });
+  });
+
+  describe('liveOrderIssueLookup with Jira rows (FR-11, open-issue-reread.ac5)', () => {
+    it('resolves open, done and parked rows made by formatJiraIssue', async () => {
+      await ensureOrderIssueStore();
+      const project = { key: 'JGOTU', name: 'Jira Gotu' };
+      const openIssue = {
+        id: '1', ref: 'JGOTU-1', title: 'Open', description: '', state: 'open', labels: [], canonicalState: 'todo',
+      } as Issue;
+      const doneIssue = {
+        id: '2', ref: 'JGOTU-2', title: 'Done', description: '', state: 'closed', labels: [], canonicalState: 'done',
+      } as Issue;
+      const parkedIssue = {
+        id: '3', ref: 'JGOTU-3', title: 'Parked', description: '', state: 'open', labels: ['parked'], canonicalState: 'todo',
+      } as Issue;
+      const rows = [openIssue, doneIssue, parkedIssue].map((issue) => formatJiraIssue(issue, project));
+      vi.mocked(getSharedIssueService).mockReturnValue({
+        getIssues: vi.fn(() => rows),
+      } as never);
+
+      const result = liveOrderIssueLookup(['JGOTU-1', 'JGOTU-2', 'JGOTU-3']);
+
+      expect(result.get('JGOTU-1')).toMatchObject({ open: true, parked: false });
+      expect(result.get('JGOTU-2')).toMatchObject({ open: false });
+      expect(result.get('JGOTU-3')).toMatchObject({ open: true, parked: true });
     });
   });
 });

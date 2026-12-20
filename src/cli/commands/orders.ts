@@ -35,7 +35,7 @@ import {
   type ServerOrdersListing,
 } from './orders-shared.js';
 import type { FlywheelRunResult } from './flywheel.js';
-import { registerOrdersEditCommands } from './orders-edit.js';
+import { registerOrdersEditCommands, runOrdersAddWarnings } from './orders-edit.js';
 import { exitCli } from '../exit.js';
 
 export type { OrdersCommandDeps, ServerOrdersListing } from './orders-shared.js';
@@ -409,6 +409,8 @@ export function createOrdersCommand(): Command {
     .option('--project <key>', 'Resolve the order book in another registered project')
     .action((id: string, issues: string[], options: OrdersAddOptions) => commandAction(async () => {
       console.log(formatBook(await runOrdersAdd(id, issues, options, { projectKey: options.project })));
+      const lines = await runOrdersAddWarnings(id, issues, { projectKey: options.project });
+      for (const line of lines) console.error(chalk.yellow(line));
     }));
 
   orders

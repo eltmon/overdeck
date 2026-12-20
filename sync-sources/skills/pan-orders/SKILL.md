@@ -41,7 +41,7 @@ pan orders list --json
 ```
 
 - `create` makes a draft book with a date-and-name id.
-- `add` defaults to Lane A. `--after` must name an item already in the target lane. `--reverify` requires PRD re-verification before pickup. `--prereqs <issues>` (comma-separated) and `--plan-at-pickup` set the new item's requirements.
+- `add` defaults to Lane A. `--after` must name an item already in the target lane. `--reverify` requires PRD re-verification before pickup. `--prereqs <issues>` (comma-separated) and `--plan-at-pickup` set the new item's requirements. Adding always succeeds: an issue that no connected tracker knows, that is closed, or that belongs to another project prints a `WARN <issue> <message>` line to stderr after the book's JSON, through the running dashboard (one line saying the check could not run when it is not reachable).
 - `move` accepts `--lane <A|B>`, `--order <n>`, or both.
 - `rename` changes the book's name.
 - `set` changes `--parallel <n>` (1 to 8) or `--brief <path>` (a `.md` path; `--no-brief` clears it). One of them is required.

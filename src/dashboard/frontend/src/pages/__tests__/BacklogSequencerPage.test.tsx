@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentType, CSSProperties } from 'react';
+import { toast } from 'sonner';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { BacklogSequencerPage } from '../BacklogSequencerPage';
@@ -8,6 +9,10 @@ import { useDashboardStore } from '../../lib/store';
 
 vi.mock('../../lib/wsTransport', () => ({
   dashboardMutationJsonHeaders: vi.fn(async () => ({ 'content-type': 'application/json', 'x-overdeck-csrf-token': 'test' })),
+}));
+
+vi.mock('sonner', () => ({
+  toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() },
 }));
 
 // PAN-6394 FR-31: the DAG view mocks needed to render BacklogDAG without a
@@ -116,6 +121,35 @@ describe('BacklogSequencerPage order-book promotion', () => {
       method: 'POST',
       body: JSON.stringify({ item: { issue: node.issueId, lane: 'B' } }),
     })));
+    expect(await screen.findByRole('link', { name: 'Open order book' })).toHaveAttribute('href', '/orders');
+  });
+
+  it('shows a warning toast and still marks the row as added when the answer carries a warning (add-surfaces.ac3)', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === '/api/backlog/sequence') return Response.json({ nodes: [node], edges: [] });
+      if (url === '/api/backlog/sequencer-status') return Response.json({ running: false, total: 0, processed: 0, startedAt: null });
+      if (url === '/api/orders' && !init?.method) return Response.json({ books: [book] });
+      if (url === '/api/orders/active-book/items' && init?.method === 'POST') {
+        return Response.json({
+          warnings: [{ code: 'tracker-not-connected', issue: node.issueId, message: `No connected tracker knows ${node.issueId}.` }],
+          ...book,
+          items: [{ issue: node.issueId, lane: 'B', order: 1 }],
+        });
+      }
+      return Response.json({});
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    renderPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+    fireEvent.click(await screen.findByRole('button', { name: '+ Order book' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Lane B' }));
+
+    await waitFor(() => expect(toast.warning).toHaveBeenCalledWith(
+      `${node.issueId} added to the order book. No connected tracker knows ${node.issueId}.`,
+      { duration: 10000 },
+    ));
     expect(await screen.findByRole('link', { name: 'Open order book' })).toHaveAttribute('href', '/orders');
   });
 });

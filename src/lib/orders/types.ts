@@ -74,12 +74,20 @@ export type OrderBookFindingCode =
   | 'missing-prd'
   | 'issue-store-unavailable'
   // PAN-6057: a start-time note that a routed plan is near its usage limit (never blocks).
-  | 'headroom';
+  | 'headroom'
+  // PAN-6923: no connected tracker can resolve one or more issues.
+  | 'tracker-not-connected'
+  // PAN-6923: an issue belongs to another registered project (never blocks).
+  | 'foreign-project';
 
 export interface OrderBookFinding {
   code: OrderBookFindingCode;
   issue: string;
   message: string;
+  /** Every issue the finding is about, when it is about more than `issue` (PAN-6923). */
+  issues?: string[];
+  /** The Settings section that fixes it (PAN-6923). */
+  settingsSection?: 'tracker-keys';
 }
 
 export interface OrderBookValidationResult {

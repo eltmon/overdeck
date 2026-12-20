@@ -8,11 +8,13 @@ import type {
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
+import { addedIssueWarnings, type OrderIssueSources } from '../../../lib/orders/issue-sources.js';
 import { previewBrief } from '../../../lib/orders/brief.js';
-import { backfillUnknownOrderIssues, backlogCandidates, computeBookProgress, getBookAsync, listBooks, liveOrderIssueLookup, normalizeOrderIssueId } from '../../../lib/orders/resolver.js';
+import { backlogCandidates, computeBookProgress, getBookAsync, listBooks, liveOrderIssueLookup, lookUpOrderIssues, normalizeOrderIssueId, orderIssueStoreStatus } from '../../../lib/orders/resolver.js';
 import { deriveBookPhases, type OrderBookPhaseView } from '../../../lib/orders/phase.js';
 import type { OrderIssueLookup, OrderIssueState } from '../../../lib/orders/types.js';
 import { createOrderPrdLookup, hasOrderIssuePrd, validateBookForStart } from '../../../lib/orders/validate.js';
+import { createOrderIssueSources } from '../services/order-issue-sources.js';
 import {
   addItems,
   assertRestorable,
@@ -54,15 +56,22 @@ export interface OrdersRouteDeps {
   backfillIssues?: (books: readonly OrderBook[]) => Promise<void>;
   /** PAN-6057: near-limit lines for the providers the Flywheel routes to. */
   headroomWarnings?: () => Promise<string[]>;
+  /** PAN-6923: the tracker problem behind each of a book project's issues. */
+  issueSources?: (project: { key: string; config: ProjectConfig } | null) => OrderIssueSources;
+  /** PAN-6923: look up the issues just added to a book. Without it, an injected `issueLookup` means no live lookup. */
+  lookUpIssues?: (issueIds: readonly string[]) => Promise<void>;
 }
 
 interface OrdersReadSnapshot {
   stateRoot: string;
   project?: string;
+  projectConfig?: ProjectConfig;
   books: OrderBook[];
   issueState: ReadonlyMap<string, OrderIssueState>;
   issueLookup: OrderIssueLookup;
   hasPrd: (issueId: string) => boolean;
+  storeStarted: boolean;
+  issueSources?: OrderIssueSources;
 }
 
 interface JsonBodyResult {
@@ -104,6 +113,32 @@ function resolveOrdersStateRoot(deps: OrdersRouteDeps, projectKey?: string): Ord
     ...(key !== undefined ? { project: key } : {}),
     projectConfig: project,
   };
+}
+
+/** PAN-6923: true when the real store question is skipped (an injected lookup) or the shared service has started. */
+function storeStartedFor(deps: OrdersRouteDeps): boolean {
+  return deps.issueLookup ? true : orderIssueStoreStatus().started;
+}
+
+/** The `{ key, config }` `createOrderIssueSources` wants, from anything that carries `project` and `projectConfig`. */
+function bookRefFrom(resolved: { project?: string; projectConfig?: ProjectConfig }): { key: string; config: ProjectConfig } | null {
+  return resolved.project !== undefined && resolved.projectConfig
+    ? { key: resolved.project, config: resolved.projectConfig }
+    : null;
+}
+
+/**
+ * PAN-6923: a test that injects `issueLookup` without `issueSources` gets no
+ * tracker question (as `backfillFor` gives such a test no live backfill),
+ * because building one for real would reach the live projects.yaml.
+ */
+function issueSourcesFor(
+  deps: OrdersRouteDeps,
+  book: { key: string; config: ProjectConfig } | null,
+): OrderIssueSources | undefined {
+  if (deps.issueSources) return deps.issueSources(book);
+  if (deps.issueLookup) return undefined;
+  return createOrderIssueSources(book);
 }
 
 function errorResult(error: unknown): RouteResult {
@@ -216,8 +251,9 @@ async function nextBookId(stateRoot: string, name: string, now: Date): Promise<s
   return `${base}-${suffix}`;
 }
 
-function buildOrdersReadSnapshot(deps: OrdersRouteDeps, projectKey?: string): OrdersReadSnapshot {
-  const { stateRoot, project } = resolveOrdersStateRoot(deps, projectKey);
+function buildOrdersReadSnapshot(deps: OrdersRouteDeps, projectKey: string | undefined, sources: OrderIssueSources | undefined): OrdersReadSnapshot {
+  const resolved = resolveOrdersStateRoot(deps, projectKey);
+  const { stateRoot, project, projectConfig } = resolved;
   const books = listBooks(stateRoot);
   const issueIds = [...new Set(books.flatMap((book) => book.items.flatMap((item) => [item.issue, ...item.prereqs])))];
   const issueState = (deps.issueLookup ?? liveOrderIssueLookup)(issueIds);
@@ -228,10 +264,13 @@ function buildOrdersReadSnapshot(deps: OrdersRouteDeps, projectKey?: string): Or
   return {
     stateRoot,
     project,
+    projectConfig,
     books,
     issueState,
     issueLookup,
     hasPrd: deps.hasPrd ?? createOrderPrdLookup(stateRoot),
+    storeStarted: storeStartedFor(deps),
+    issueSources: sources,
   };
 }
 
@@ -240,13 +279,42 @@ function bookPhases(books: readonly OrderBook[], issueLookup?: OrderIssueLookup)
   return deriveBookPhases(books, (candidate) => computeBookProgress(candidate, issueLookup));
 }
 
+function canLookUpWith(sources: OrderIssueSources | undefined): ((issueId: string) => boolean) | undefined {
+  return sources ? (id: string) => sources.trackerOf(id).status === 'connected' : undefined;
+}
+
 /**
- * Ask the tracker for ready/running books' uncached issues before phases are derived (PAN-5599 D5),
- * so a book whose issues closed outside the closed window still reads as finished. A test that
- * injects `issueLookup` gets its own evidence and no live backfill.
+ * PAN-6923 D-8: ask the tracker for the uncached issues of every book that is not archived
+ * (drafts included) before phases are derived, so a book whose issues closed outside the closed
+ * window still reads as finished, and a draft's issue outside the poll window resolves. A test
+ * that injects `issueLookup` gets its own evidence and no live lookup.
  */
-function backfillFor(deps: OrdersRouteDeps): (books: readonly OrderBook[]) => Promise<void> {
-  return deps.backfillIssues ?? (deps.issueLookup ? async () => {} : backfillUnknownOrderIssues);
+function backfillFor(
+  deps: OrdersRouteDeps,
+  sources: OrderIssueSources | undefined,
+): (books: readonly OrderBook[]) => Promise<void> {
+  if (deps.backfillIssues) return deps.backfillIssues;
+  if (deps.issueLookup) return async () => {};
+  const canLookUp = canLookUpWith(sources);
+  return (books) => lookUpOrderIssues(
+    books.flatMap((candidate) => (candidate.status === 'complete' ? [] : candidate.items.map((item) => item.issue))),
+    { canLookUp },
+  );
+}
+
+/**
+ * PAN-6923: look up the issues just added to a book, for at most 3000 ms, so a real issue
+ * outside the poll window does not get a false warning. `deps.lookUpIssues` overrides even an
+ * injected `issueLookup`'s skip, for a test that wants to simulate the lookup resolving one.
+ */
+function lookUpAddedIssues(
+  deps: OrdersRouteDeps,
+  sources: OrderIssueSources | undefined,
+  issueIds: readonly string[],
+): Promise<void> {
+  if (deps.lookUpIssues) return deps.lookUpIssues(issueIds);
+  if (deps.issueLookup) return Promise.resolve();
+  return lookUpOrderIssues(issueIds, { canLookUp: canLookUpWith(sources) });
 }
 
 /** Used only when the book is missing from the list it was derived from (a concurrent write raced the read). */
@@ -264,6 +332,7 @@ function enrichBook(
   snapshot?: OrdersReadSnapshot,
   projectKey?: string,
   phases?: Map<string, OrderBookPhaseView>,
+  sources?: OrderIssueSources,
 ) {
   const resolved = snapshot ?? resolveOrdersStateRoot(deps, projectKey);
   const stateRoot = resolved.stateRoot;
@@ -272,6 +341,10 @@ function enrichBook(
   const prerequisiteIds = [...new Set(book.items.flatMap((item) => item.prereqs.map((prereq) => prereq.toUpperCase())))];
   const prerequisiteState = snapshot?.issueState ?? issueLookup?.(prerequisiteIds) ?? new Map();
   const phaseMap = phases ?? bookPhases(snapshot?.books ?? listBooks(stateRoot), issueLookup);
+  const storeStarted = snapshot?.storeStarted ?? storeStartedFor(deps);
+  // PAN-6923: reuse an already-built sources object (NFR-1) — only build one when neither a
+  // snapshot nor an explicit `sources` was handed in.
+  const issueSources = sources ?? snapshot?.issueSources ?? issueSourcesFor(deps, bookRefFrom(resolved));
   return {
     ...book,
     ...(resolved.project !== undefined ? { project: resolved.project } : {}),
@@ -281,6 +354,8 @@ function enrichBook(
       issueLookup,
       hasPrd,
       books: snapshot?.books,
+      storeStarted,
+      issueSources,
     }),
     itemReadiness: Object.fromEntries(book.items.map((item) => [item.issue, { hasPrd: hasPrd(item.issue) }])),
     prerequisiteTerminal: Object.fromEntries(prerequisiteIds.map((issue) => {
@@ -300,8 +375,9 @@ async function enrichedBook(
   deps: OrdersRouteDeps,
   snapshot?: OrdersReadSnapshot,
   projectKey?: string,
+  sources?: OrderIssueSources,
 ): Promise<ReturnType<typeof enrichBook> & { projectName?: string | null }> {
-  const enriched = enrichBook(book, deps, snapshot, projectKey);
+  const enriched = enrichBook(book, deps, snapshot, projectKey, undefined, sources);
   return enriched.project === undefined ? enriched : { ...enriched, projectName: await projectNameForKey(enriched.project) };
 }
 
@@ -337,9 +413,12 @@ async function defaultStartOrderBook(book: OrderBook, project: ProjectConfig): P
 
 export async function getOrdersPayload(deps: OrdersRouteDeps = {}, projectKey?: string): Promise<RouteResult> {
   return routeResult(async () => {
-    const { stateRoot } = resolveOrdersStateRoot(deps, projectKey);
-    await backfillFor(deps)(listBooks(stateRoot));
-    const snapshot = buildOrdersReadSnapshot(deps, projectKey);
+    const resolved = resolveOrdersStateRoot(deps, projectKey);
+    const { stateRoot } = resolved;
+    // PAN-6923 NFR-1: one sources object for both the backfill lookup and every book's validation.
+    const sources = issueSourcesFor(deps, bookRefFrom(resolved));
+    await backfillFor(deps, sources)(listBooks(stateRoot));
+    const snapshot = buildOrdersReadSnapshot(deps, projectKey, sources);
     const phases = bookPhases(snapshot.books, snapshot.issueLookup);
     if (snapshot.project === undefined) {
       return { books: snapshot.books.map((book) => enrichBook(book, deps, snapshot, undefined, phases)) };
@@ -379,8 +458,10 @@ export async function getOrderPayload(
     const primary = resolveOrdersStateRoot(deps, projectKey);
     const book = await getBookAsync(primary.stateRoot, bookId);
     if (book) {
-      await backfillFor(deps)(listBooks(primary.stateRoot));
-      return enrichedBook(book, deps, undefined, projectKey);
+      // PAN-6923 NFR-1: one sources object for both the backfill lookup and this book's validation.
+      const sources = issueSourcesFor(deps, bookRefFrom(primary));
+      await backfillFor(deps, sources)(listBooks(primary.stateRoot));
+      return enrichedBook(book, deps, undefined, projectKey, sources);
     }
     if (deps.stateRoot || projectKey !== undefined) {
       throw new Error(`Order book not found: ${bookId}`);
@@ -463,12 +544,20 @@ export async function postOrderItemsPayload(
   projectKey?: string,
 ): Promise<RouteResult> {
   return routeResult(async () => {
-    const { stateRoot } = resolveOrdersStateRoot(deps, projectKey);
+    const resolved = resolveOrdersStateRoot(deps, projectKey);
+    const { stateRoot } = resolved;
     const book = await requireBook(stateRoot, bookId);
     const input = body['items'] ?? body['item'];
     if (input === undefined) throw new Error('items is required');
     const actor = (deps.actor ?? (() => 'dashboard'))();
-    return enrichedBook(await addItems(stateRoot, bookId, parseItems(book, input), actor), deps, undefined, projectKey);
+    const items = parseItems(book, input);
+    const updated = await addItems(stateRoot, bookId, items, actor);
+    const addedIds = items.map((item) => normalizeOrderIssueId(stateRoot, item.issue).toUpperCase());
+    // PAN-6923 NFR-1: one sources object for both the added-issue lookup and this book's validation.
+    const sources = issueSourcesFor(deps, bookRefFrom(resolved));
+    await lookUpAddedIssues(deps, sources, addedIds);
+    const enriched = await enrichedBook(updated, deps, undefined, projectKey, sources);
+    return { warnings: addedIssueWarnings(enriched.validation, addedIds), ...enriched };
   });
 }
 
@@ -546,6 +635,8 @@ export async function postOrderStartPayload(
     const validation = validateBookForStart(resolved.stateRoot, book, {
       issueLookup: deps.issueLookup,
       hasPrd: deps.hasPrd,
+      storeStarted: storeStartedFor(deps),
+      issueSources: issueSourcesFor(deps, bookRefFrom(resolved)),
     });
     if (validation.blocks.length > 0) {
       return {

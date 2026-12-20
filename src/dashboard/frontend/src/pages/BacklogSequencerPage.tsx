@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect, useRef } from 'react';
 import type { OrderBook } from '@overdeck/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ListOrdered, GitFork, RefreshCw, Filter, Play, Trash2, TriangleAlert, FileText, Check } from 'lucide-react';
+import { toast } from 'sonner';
 import { BacklogDAG, RationaleSidePanel, type SequenceNode } from '../components/backlog/BacklogDAG';
 import { BacklogForecast } from '../components/backlog/BacklogForecast';
 import { BacklogPickupCell } from '../components/backlog/BacklogPickupCell';
@@ -10,6 +11,7 @@ import { useDashboardStore } from '../lib/store';
 import { BacklogRowContextMenu } from '../components/backlog/BacklogRowContextMenu';
 import { SortableHeader } from '../components/backlog/SortableHeader';
 import { DEFAULT_BACKLOG_SORT, nextSort, sortBacklogNodes, type BacklogSort } from '../components/backlog/backlogTableSort';
+import { addWarningText } from '../components/orders/orderBookApi';
 import { ContextMenuRoot, ContextMenuTrigger } from '../components/shared/ContextMenu';
 import { dashboardMutationJsonHeaders } from '../lib/wsTransport';
 
@@ -342,9 +344,12 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
         const payload = await response.json().catch(() => null) as { error?: unknown } | null;
         throw new Error(typeof payload?.error === 'string' ? payload.error : `Request failed (HTTP ${response.status})`);
       }
+      const payload = await response.json().catch(() => null) as unknown;
       setPromotedIssues((current) => new Set(current).add(issueId.toUpperCase()));
       setPromotionIssueId(null);
       await queryClient.invalidateQueries({ queryKey: ['order-books'] });
+      const warningText = addWarningText(payload);
+      if (warningText) toast.warning(`${issueId} added to the order book. ${warningText}`, { duration: 10000 });
     } catch (cause) {
       setPromotionError(cause instanceof Error ? cause.message : String(cause));
     } finally {
