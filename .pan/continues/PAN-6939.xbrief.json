@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6939",
   "created": "2026-12-20T20:44:49.124Z",
-  "updated": "2026-12-20T21:11:35.926Z",
+  "updated": "2026-12-20T21:13:36.228Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -114,9 +114,18 @@
       "doneAt": "2026-12-20T21:11:32.713Z"
     },
     "cookie-import-settled": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6939",
-      "claimedAt": "2026-12-20T21:11:35.926Z"
+      "claimedAt": "2026-12-20T21:11:35.926Z",
+      "doneAt": "2026-12-20T21:13:36.228Z"
+    },
+    "cookie-import-settled.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T21:13:36.228Z"
+    },
+    "cookie-import-settled.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T21:13:36.228Z"
     }
   }
 }
