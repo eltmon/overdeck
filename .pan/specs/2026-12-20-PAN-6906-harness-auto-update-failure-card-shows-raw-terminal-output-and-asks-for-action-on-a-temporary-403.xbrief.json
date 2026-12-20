@@ -4,17 +4,17 @@
     "created": "2026-12-20T03:19:29Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6906: Harness auto-update failure card shows raw terminal output and asks for action on a temporary 403",
-    "updated": "2026-12-20T03:23:44.759Z"
+    "updated": "2026-12-20T03:26:34.222Z"
   },
   "plan": {
     "id": "pan-6906",
     "title": "Harness auto-update failure card shows raw terminal output and asks for action on a temporary 403",
-    "status": "proposed",
+    "status": "running",
     "uid": "3adb9ff3-f1b0-407c-88bf-5f7b1d89bd9a",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-20T03:19:29Z",
-    "updated": "2026-12-20T03:23:44.759Z",
+    "updated": "2026-12-20T03:26:34.222Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6906",
@@ -789,5 +789,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
