@@ -5,7 +5,7 @@ import { withGitHubCaller } from '../../github-quota/caller-context.js';
 import { _resetGitLabGateForTests, gitLabCall, recordGitLabBudget, recordGitLabRefusal, waitForGitLab } from '../../gitlab-quota/gate.js';
 import { listOpenGitLabMergeRequests } from '../../gitlab-merge-requests.js';
 import { _resetGitLabMrListingCacheForTests, readRepoMergeRequests } from '../gitlab-mr-listing.js';
-import { type GlabMrRow, lastOpenMergeRequest, listOpenRepoMergeRequests } from '../gitlab-mr-rows.js';
+import { type GlabMrRow, lastOpenMergeRequest, listOpenRepoMergeRequests, listRecentMergedRepoMergeRequests } from '../gitlab-mr-rows.js';
 
 const REPO = '/rows/api';
 let open: GlabMrRow[];
@@ -118,5 +118,49 @@ describe('the merged page', () => {
     merged = [{ ...was, state: 'merged' }];
     await vi.advanceTimersByTimeAsync(30_000);
     expect(await readRepoMergeRequests(REPO, api)).toEqual(merged);
+  });
+
+  it('takes turns across repos that were first read together, and serves no page older than ten minutes', async () => {
+    const repos = Array.from({ length: 9 }, (_, i) => `/rows/repo-${i}`);
+    const reads: number[] = [];
+    const stamped = async (): Promise<readonly GlabMrRow[]> => {
+      reads.push(Date.now());
+      return [{ iid: 1, title: String(Date.now()) }];
+    };
+    const ages: number[] = [];
+    const ask = async (): Promise<void> => {
+      for (const repo of repos) {
+        const [row] = await listRecentMergedRepoMergeRequests(repo, stamped);
+        ages.push(Date.now() - Number(row!.title));
+      }
+    };
+    await ask();
+    expect(reads.splice(0)).toHaveLength(9);
+
+    for (let tick = 0; tick < 180; tick += 1) {
+      await vi.advanceTimersByTimeAsync(10_000);
+      await ask();
+    }
+
+    expect(Math.max(...reads.map((from) => reads.filter((at) => at >= from && at < from + 60_000).length))).toBe(2);
+    expect(Math.max(...ages)).toBeLessThan(10 * 60_000);
+    expect(reads.length).toBeGreaterThanOrEqual(9 * 5);
+  });
+
+  it('is read at once after a departure, also when another repo just used the turn', async () => {
+    const other = '/rows/other';
+    await readRepoMergeRequests(REPO, api);
+    await listRecentMergedRepoMergeRequests(other, api);
+    expect(queries('merged')).toBe(2);
+
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    await listRecentMergedRepoMergeRequests(other, api);
+    expect(queries('merged')).toBe(3);
+
+    merged = [{ ...open[0]!, state: 'merged' }];
+    open = [];
+    await listOpenRepoMergeRequests(REPO, api);
+    expect(await listRecentMergedRepoMergeRequests(REPO, api)).toEqual(merged);
+    expect(queries('merged')).toBe(4);
   });
 });
