@@ -36,11 +36,10 @@ describe('KnowledgeHomeCard', () => {
     expect(container).toBeEmptyDOMElement()
   })
 
-  it('lists a wiki and a bundle with their badges', async () => {
+  it('lists a wiki and a bundle with their kinds', async () => {
     mocks.wikiRoots.mockResolvedValue({ wikis: [DOCS, BUNDLE] })
     renderCard()
     const rows = await screen.findAllByTestId('knowledge-wiki')
-    expect(screen.getByRole('region', { name: 'Knowledge' })).toBeInTheDocument()
     expect(within(rows[0]).getByText('wiki')).toBeInTheDocument()
     expect(within(rows[0]).getByText('Wiki')).toBeInTheDocument()
     expect(within(rows[1]).getByText('p-knowledge')).toBeInTheDocument()

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Conversation } from '../../CommandDeck/ConversationList';
 import type { useConversationMutations } from '../../CommandDeck/useConversationMutations';
 import { ConversationHeaderMenu } from '../../chat/header/ConversationHeaderMenu';
-import { HomeHeader } from '../../Stage/HomePane/HomeHeader';
+import { HomeTools } from '../../Stage/HomePane/HomeActions';
 import { ProjectTeamDialogHost, useProjectTeamDialog } from './projectTeamDialog';
 
 // PAN-2608 FR-3: both entry points open the Team dialog without navigating. The section has its own test.
@@ -85,9 +85,9 @@ afterEach(() => {
 });
 
 describe('Team dialog entry points (PAN-2608 FR-3)', () => {
-  it('the project Home header’s Team button opens the dialog from the keyboard, and Escape closes it', async () => {
+  it('project Home’s Team tool opens the dialog from the keyboard, and Escape closes it', async () => {
     const user = userEvent.setup();
-    render(withClient(<HomeHeader title="overdeck" projectKey="overdeck" />));
+    render(withClient(<HomeTools title="overdeck" projectKey="overdeck" onTerminal={vi.fn()} onBrowser={vi.fn()} />));
     const button = screen.getByRole('button', { name: 'Team' });
     button.focus();
     await user.keyboard('{Enter}');
@@ -99,8 +99,8 @@ describe('Team dialog entry points (PAN-2608 FR-3)', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('the Home header shows no Team button without a project', () => {
-    render(withClient(<HomeHeader title="No project" />));
+  it('Home shows no Team tool without a project', () => {
+    render(withClient(<HomeTools title="No project" onTerminal={vi.fn()} onBrowser={vi.fn()} />));
     expect(screen.queryByRole('button', { name: 'Team' })).toBeNull();
   });
 

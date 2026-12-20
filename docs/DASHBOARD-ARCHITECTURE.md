@@ -3961,7 +3961,9 @@ Top to bottom:
    options…**. `newConversationDefaults.ts` asks for the settings' default
    conversation model once at load, so the line names the real default on
    routes without a model picker; a stored manual pick still wins (PAN-5370).
-   Project home renders the same `NewConversationControl` (PAN-6736). The
+   Project home renders the same `NewConversationControl` (PAN-6736) as its
+   filled `variant="primary"` (PAN-6898): the right half names the default
+   model, and the menu is portaled to `document.body`. The
    control registers no shortcut and uses no deck navigation, because Home
    also runs in a detached window. The Retrospective button navigates with
    `openPath`, which a detached window forwards to the dashboard.
@@ -5186,7 +5188,7 @@ routes above; there is no server code of its own. Files are in
 | `ArchMapToolbar.tsx` | Map picker, input chips, Add issue, Changed since presets, legend. |
 | `ArchMapBoxPanel.tsx`, `changeMeta.ts`, `ArchMapStateBadge.tsx`, `archMapStates.ts` | Click-through side panel; source grouping and meta lines; state badges; state words and count lines. |
 | `ArchMapBelow.tsx` | Unmapped list, warnings, computed line. |
-| `ArchitectureHomeCard.tsx` | The project Home Architecture card. |
+| `ArchitectureHomeCard.tsx` | The architecture rows of project Home's Explore section. |
 | `ArchMapMenuItem.tsx` | "Show on architecture map" in the conversation header menu. |
 | `useDeckProjectKey.ts` | The registered project key of a deck, for the issue tab's Architecture map quick tool. |
 | `ArchMapLinkHost.tsx` | The `/architecture-map` view link host, mounted in `App.tsx`. |
@@ -5340,22 +5342,48 @@ The permanent `Home` tab of a project deck (`paneType: 'home'`), mounted by `Com
 
 | State | What renders |
 | --- | --- |
-| No-project deck (`projectKey` undefined) | Title "No project" and the action row (New conversation, Terminal, More ▾ → Browser). |
-| Registered project, no issues loaded | Header with metadata line, action row, facts, Needs you (when non-empty), the merge train card, Recent changes. |
+| No-project deck (`projectKey` undefined) | The header band with the muted mark, the title "No project", New conversation, and a tool row with Terminal and Browser. No facts, metadata, More, Team, Settings or Start an issue. |
+| Registered project, no issues loaded | The full header band, Needs you (when non-empty), the merge train card, Recent changes, then Browser beside Explore. |
 | Registered project with issues | All of the above plus the Pipeline panel, with the merge train below it. |
+
+**Header band (PAN-6898).** `HomeHeader` is layout plus rename. `ProjectHome` fills its slots: `actions` (Start an issue… and New conversation), `meta` (`HomeMetaLine`), `errorText` (the last conversation-launch error), `facts` (`HomeFacts`) and `tools` (`HomeTools`).
+
+**Quiet state.** `HomeFacts` replaces the five figures with one "All quiet: …" sentence when no agent works here, nothing needs you here, nothing is in review, and Landed has loaded with a count of 0 below the 500-commit cap. While Landed loads or after it fails, the figures show. Spend never decides it: that read can take 20 s, and the band must not switch layout when it arrives.
+
+**Bookkeeping commits.** `isBookkeepingCommit` (`HomePane/bookkeepingCommits.ts`) is the one rule for commits that only record planning state: `chore(orders): …`, and `chore(workspace): ` followed by `backlog sequence`, `flywheel state`, `flywheel report` or `order book …`. A subject that ends in a PR number is never bookkeeping, and every other `chore(workspace): …` commit is work. Landed this week leaves these commits out, and at the 500-commit cap shows the filtered count with a `+`. Recent changes hides them behind **Show them**; its count covers only the window the list shows. The Changes dock still lists every commit.
+
+**Breakpoints.** The whole page is one size container, `project-home` (`.page` in `home.module.css`), so every breakpoint reads the pane width, not the window width.
+
+| Pane width, at most | What changes |
+| --- | --- |
+| 1080 px | Main checkout and New workspace move into More; the checkout path hides (it stays in the title tooltip); fact captions may wrap; Browser and Explore stack. |
+| 900 px | "on main", "Open in", "Team" and "Settings" drop from the tool labels. |
+| 800 px | Smaller tile and title; five equal fact columns; New conversation drops the keycap and model name; Recent changes drops the author. |
+| 680 px | The primary actions move under the title; three fact columns; tool icons hide, except on More, Team and Settings. |
+| 560 px | Browser and Open in &lt;editor&gt; move into More. The no-project deck has no More and keeps Browser. |
+| 480 px | The primary actions stack; two fact columns. |
+
+At 620 px and 480 px the page's side padding also shrinks. `tests/pan-6898-project-home-header.spec.ts` sweeps pane widths from 300 to 1300 px.
+
+**Colour.** A CSS-module class and a Tailwind utility have equal specificity, and the module stylesheet comes later, so a module class that sets `color` beats a utility on the same element. `.metaButton` once had `color: inherit`, which rendered a failing CI run grey. So `.metaItem` and `.metaButton` set no colour, and only `.toneBad` and `.toneLive` do. Vitest applies no module CSS, so the Playwright spec proves the colour.
+
+**Popovers.** The New conversation menu and the release details are portaled to `document.body`, because a size container can become the containing block of a `position: fixed` child.
 
 | File (under `src/dashboard/frontend/src/components/`) | Role |
 | --- | --- |
 | `Stage/ProjectHome.tsx` | Assembles Home: registered-project lookup, the shared selectors, the data hooks, refs for fact scrolling. `ProjectHomeProps` is the mount contract. |
-| `Stage/HomePane/HomeHeader.tsx` | Title (`display-lg`) with rename, repository subtitle, Settings modal (`ProjectSettingsSection`). |
-| `Stage/HomePane/HomeMetaLine.tsx` | Path · branch · release (popover with `ProjectReleasePanel`) · CI word · deploy chip · identity chip. |
-| `Stage/HomePane/HomeActions.tsx` | Home shares the sidebar’s `NewConversationControl` and its model, harness and effort defaults. Only the sidebar registers `N`. Home passes creation to the host so a detached window can open the conversation in the dashboard. |
+| `Stage/HomePane/HomeHeader.tsx` | The band's layout: the project tile, the title (`display-lg`) with rename, and the slots. |
+| `Stage/HomePane/HomeMetaLine.tsx` | Repository link, path, branch, release (popover with `ProjectReleasePanel`), CI word, deploy chip, and the GitHub identity Overdeck acts as (the owner is in its tooltip). |
+| `Stage/HomePane/HomeActions.tsx` | `HomePrimaryActions` (Start an issue…, New conversation) and `HomeTools` (the one-line tool row, More ▾, Team, the Settings modal). Home shares the sidebar’s `NewConversationControl` and its model, harness and effort defaults. Only the sidebar registers `N`. Home passes creation to the host so a detached window can open the conversation in the dashboard. |
 | `Stage/HomePane/StartIssueDialog.tsx` and its parts | Search, start, plan or create an issue; see "Start an issue (PAN-6887)" below. |
 | `Stage/HomePane/useHomeData.ts` | `useProjectChanges` and `useProjectSpend`. |
-| `Stage/HomePane/HomeFacts.tsx` | The five facts; exports `landedSummary` and `formatCost`. |
+| `Stage/HomePane/HomeFacts.tsx` | The five facts and the quiet sentence; exports `landedSummary`. |
+| `Stage/HomePane/bookkeepingCommits.ts` | `isBookkeepingCommit`, the rule Landed and Recent changes share. |
 | `Stage/HomePane/HomeNeedsYou.tsx` | The Needs you panel. |
-| `Stage/HomePane/RecentChanges.tsx` | Recent changes on main with commit attribution. |
-| `Stage/HomePane/home.module.css` | Header, metadata line and page layout styles. |
+| `Stage/HomePane/RecentChanges.tsx`, `recentChanges.module.css` | Recent changes on main with commit attribution and the bookkeeping toggle. |
+| `Stage/HomePane/BrowserHomeCard.tsx` | One list: the dev servers of running workspaces, then recent pages. |
+| `Stage/HomePane/ExploreSection.tsx` | The Explore card and its row. `KnowledgeHomeCard`, `ArchitectureHomeCard` and `TimelapseHomeCard` render its rows. |
+| `Stage/HomePane/home.module.css` | The page container, header band, metadata line, facts and tool row, with every breakpoint. |
 | `CommandDeck/ProjectOverview.tsx` | The Pipeline panel: header, `PipelineSection`, then `MergeTrain placement="project"`. On Home an issue here opens the issue drawer; a detached Home window posts `issue-drawer` to the dashboard. |
 | `CommandDeck/PipelineSection.tsx` | One card with a lane bar and rows per lane. |
 | `CommandDeck/PipelineRow.tsx` | One row: id, title, tag, who, age; stuck reason and spend in the tooltip. |
@@ -5364,9 +5392,9 @@ The permanent `Home` tab of a project deck (`paneType: 'home'`), mounted by `Com
 **Data sources.** Every number comes from a shared source, so Home never disagrees with the rest of the frame:
 
 - `useAgentsWorking({ projectKey })` (`lib/selectors/agentsWorking.ts`) — the Agents working fact, the same count as the project switcher.
-- `useNeedsYouItems({ projectKey })` (`lib/selectors/needsYou.ts`) — the Needs you fact and panel, and the `needs you` row tag (an issue is tagged when the list has key `issue:<ID>`).
+- `useNeedsYouByProject(projectKey)` (`lib/selectors/needsYou.ts`) — splits the shared list into `here` (the Needs you fact and panel, and the `needs you` row tag) and `outside`, the count of items in another project or in none. `here.length + outside` is always the top bar's number. With nothing here the fact opens the Activity feed; otherwise it scrolls to the panel.
 - `GET /api/projects/:key/changes?since=7d` (query key `['project-changes', key, '7d']`, 60 s poll) — the Landed fact, the metadata line's branch and Recent changes.
-- `GET /api/costs/summary?project=<prefix>` (query key `['project-recent-spend', prefix]`, 60 s poll) — the Spend fact. The answer comes from the usage ledger (PAN-6894); a request that arrives before the ledger's first read has finished waits for it. The prefix is the registered issue prefix, else the single prefix of the loaded issues. The read gives up after 20 s (`SPEND_TIMEOUT_MS`); on an error or timeout the fact shows `—` / `unavailable`, as Landed does.
+- `GET /api/costs/summary?project=<prefix>` (query key `['project-recent-spend', prefix]`, 60 s poll) — the Spend fact. The answer comes from the usage ledger (PAN-6894); a request that arrives before the ledger's first read has finished waits for it. The prefix is the registered issue prefix, else the single prefix of the loaded issues. The read gives up after 20 s (`SPEND_TIMEOUT_MS`); on an error or timeout the fact shows `–` and `could not be read`.
 - `GET /api/projects/:key/release-status` (query key `['projectReleaseStatus', key]`, shared with `ProjectReleasePanel`) — the release word.
 - The project CI record, `selectProjectCi(key)` + `deriveProjectCi` — the CI word.
 

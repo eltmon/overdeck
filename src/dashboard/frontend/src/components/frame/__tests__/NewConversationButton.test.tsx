@@ -200,3 +200,49 @@ describe('NewConversationButton (PAN-5293 F-D12)', () => {
     expect(create).toHaveBeenLastCalledWith(undefined);
   });
 });
+
+describe('NewConversationControl primary variant (PAN-6898)', () => {
+  beforeEach(() => {
+    useNewConversationDefaults.setState({ model: 'claude-opus-5-5', harness: 'claude-code', effort: 'high' });
+  });
+
+  it('names the default model in the right half and quick-creates from the left', () => {
+    const quickCreate = vi.fn();
+    render(<NewConversationControl variant="primary" projectKey="proj" quickCreate={quickCreate} />);
+
+    const options = screen.getByRole('button', { name: 'New conversation options' });
+    expect(options).toContainElement(screen.getByTestId('new-conversation-summary'));
+    expect(screen.getByTestId('new-conversation-summary')).toHaveTextContent(/^Opus 5.5$/);
+    expect(options).toHaveAttribute('title', expect.stringMatching(/^Defaults for new conversations: .*Opus 5\.5.* · High$/));
+
+    fireEvent.click(screen.getByRole('button', { name: 'New conversation' }));
+    expect(quickCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it('names No project before the model when it would create an unscoped conversation', () => {
+    render(<NewConversationControl variant="primary" quickCreate={vi.fn()} />);
+
+    expect(screen.getByTestId('new-conversation-summary')).toHaveTextContent(/^No project · Opus 5.5$/);
+    expect(screen.getByTestId('new-conversation-button')).toHaveAttribute('title', expect.stringContaining('in No project'));
+  });
+
+  it('portals its menu to the body; Escape closes it and returns focus to the caret', () => {
+    const { container } = render(<NewConversationControl variant="primary" projectKey="proj" quickCreate={vi.fn()} />);
+    const caret = screen.getByTestId('new-conversation-caret');
+    fireEvent.click(caret);
+
+    const menu = screen.getByTestId('new-conversation-menu');
+    expect(menu.parentElement).toBe(document.body);
+    expect(container).not.toContainElement(menu);
+
+    fireEvent.keyDown(menu, { key: 'Escape' });
+    expect(screen.queryByTestId('new-conversation-menu')).not.toBeInTheDocument();
+    expect(caret).toHaveFocus();
+  });
+
+  it('keeps the sidebar menu inside the control', () => {
+    const { container } = render(<Harness selectedProject="proj" />);
+    fireEvent.click(screen.getByTestId('new-conversation-caret'));
+    expect(container).toContainElement(screen.getByTestId('new-conversation-menu'));
+  });
+});
