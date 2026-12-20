@@ -211,6 +211,23 @@ describe('with an App', () => {
     expect(optional.getByRole('link', { name: "App's permissions" })).toHaveAttribute('href', COMPLETE.permissionsUrl);
   });
 
+  it('review-fix: shows an optional row an installation has not accepted, named by account and linked to its reviewUrl', async () => {
+    const optionalRow = { ...ISSUES_WRITE, current: 'read' };
+    const reviewUrl = 'https://github.com/organizations/acme/settings/installations/2';
+    await show({
+      state: 'connected', slug: 'overdeck-octo', canConnect: false,
+      check: {
+        ...COMPLETE,
+        installations: [{ id: '2', account: 'acme', missing: [], optionalMissing: [optionalRow], reviewUrl }],
+      },
+    });
+    expect(screen.getByText('All required permissions and events are there.')).toBeInTheDocument();
+    const optional = within(screen.getByTestId('github-app-optional'));
+    expect(optional.getByText('Optional, not granted')).toBeInTheDocument();
+    expect(optional.getByText(new RegExp(optionalRow.reason))).toBeInTheDocument();
+    expect(optional.getByRole('link', { name: 'Accept on acme' })).toHaveAttribute('href', reviewUrl);
+  });
+
   it('settings-optional.ac2: renders with no optional group when the check has no optionalMissing field', async () => {
     await show({ state: 'connected', slug: 'overdeck-octo', canConnect: false, check: COMPLETE });
     expect(screen.getByText('All required permissions and events are there.')).toBeInTheDocument();

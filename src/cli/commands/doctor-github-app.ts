@@ -26,17 +26,28 @@ export interface GitHubAppDoctorDeps {
 const NAME = 'GitHub App';
 const warn = (message: string, fix?: string): CheckResult => ({ name: NAME, status: 'warn', message, ...(fix ? { fix } : {}) });
 
-/** `Checks (write)` for a permission, `Push event` for an event, as the optional-rows message names them. */
-const optionalLabel = (row: GitHubAppMissing): string => (row.kind === 'event' ? `${row.label} event` : `${row.label} (${row.access})`);
+/** `Checks (read and write)` for a permission, `Push event` for an event, as the CLI and Settings also name them. */
+const optionalAccessText = (access: GitHubAppMissing['access']): string => (access === null ? '' : access === 'write' ? ' (read and write)' : ' (read-only)');
+const optionalLabel = (row: GitHubAppMissing): string => (row.kind === 'event' ? `${row.label} event` : `${row.label}${optionalAccessText(row.access)}`);
+
+/** 'Optional, not granted: ...' for the registration, then one 'Optional, not accepted by <account>: ...' per installation that lacks one. */
+function optionalParts(check: GitHubAppCheck): string[] {
+  const parts: string[] = [];
+  const registrationRows = check.optionalMissing ?? [];
+  if (registrationRows.length > 0) parts.push(`Optional, not granted: ${registrationRows.map(optionalLabel).join(', ')}`);
+  for (const { account, optionalMissing: rows } of check.installations) {
+    if (!rows || rows.length === 0) continue;
+    parts.push(`Optional, not accepted by ${account}: ${rows.map(optionalLabel).join(', ')}`);
+  }
+  return parts;
+}
 
 function checkRow(check: GitHubAppCheck): CheckResult {
   if (check.error !== null) return warn(check.error);
   if (gitHubAppMissingCount(check) === 0) {
     const count = check.installations.length;
     const base = `${check.slug}, ${count} ${count === 1 ? 'installation' : 'installations'}, all required permissions and events`;
-    const optional = [...(check.optionalMissing ?? []), ...check.installations.flatMap(({ optionalMissing }) => optionalMissing ?? [])];
-    const message = optional.length === 0 ? base : `${base}. Optional, not granted: ${optional.map(optionalLabel).join(', ')}`;
-    return { name: NAME, status: 'ok', message };
+    return { name: NAME, status: 'ok', message: [base, ...optionalParts(check)].join('. ') };
   }
   const messages: string[] = [];
   const fixes: string[] = [];
@@ -50,7 +61,7 @@ function checkRow(check: GitHubAppCheck): CheckResult {
     messages.push(`Not accepted by ${account}: ${labels(missing)}`);
     fixes.push(`Accept at ${reviewUrl}`);
   }
-  return warn(messages.join('. '), fixes.join('. '));
+  return warn([...messages, ...optionalParts(check)].join('. '), fixes.join('. '));
 }
 
 /** One row, also when the check itself fails. */

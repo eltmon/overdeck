@@ -143,6 +143,8 @@ export class GitHubAppConnectService {
   private last: GitHubAppConnectView = IDLE;
   private watch: ReturnType<typeof setTimeout> | null = null;
   private fastWatchEndsAt: number | null = null;
+  /** Bumped on every `open()`: an `open()` whose token is no longer current never overwrites a newer one's slot. */
+  private startSeq = 0;
 
   constructor(private readonly deps: GitHubAppConnectDeps) {}
 
@@ -187,7 +189,8 @@ export class GitHubAppConnectService {
     const pending = this.livePending();
     if (pending && pending.key === key) return { ok: true, startUrl: pending.startUrl };
     if (this.starting?.key === key) return this.starting.result;
-    const result = this.open(owner, optional, key);
+    const token = ++this.startSeq;
+    const result = this.open(owner, optional, key, token);
     this.starting = { key, result };
     try {
       return await result;
@@ -196,7 +199,7 @@ export class GitHubAppConnectService {
     }
   }
 
-  private async open(owner: AppOwner, optional: readonly string[], key: string): Promise<BeginResult> {
+  private async open(owner: AppOwner, optional: readonly string[], key: string, token: number): Promise<BeginResult> {
     let relayUrl: string;
     try {
       relayUrl = await withTimeout(this.deps.createRelayChannel(), RELAY_TIMEOUT_MS);
@@ -204,6 +207,8 @@ export class GitHubAppConnectService {
     } catch {
       return { ok: false, status: 502, error: RELAY_UNREACHABLE_MESSAGE };
     }
+    // A newer begin() already opened its own slot while this one waited on the relay; never clobber it.
+    if (token !== this.startSeq) return { ok: false, status: 409, error: 'A newer GitHub setup started. Use that link.' };
     const state = randomBytes(32).toString('hex');
     const origin = `http://localhost:${Number.parseInt(this.deps.env.API_PORT ?? this.deps.env.PORT ?? '3011', 10)}`;
     const startUrl = `${origin}${START_PATH}?state=${state}`;

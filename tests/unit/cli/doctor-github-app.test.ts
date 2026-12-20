@@ -40,15 +40,41 @@ describe('the GitHub App row of pan doctor', () => {
     }]);
   });
 
-  it('doctor-optional.ac1: is ok with no fix when only optional rows are missing, naming them', async () => {
+  it('doctor-optional.ac1: is ok with no fix when only optional rows are missing, naming them with their account', async () => {
     const result = await connected({
       optionalMissing: [row('permission', 'Checks', 'optional')],
       installations: [{ ...installation('octo'), optionalMissing: [row('event', 'Push', 'optional')] }, installation('acme')],
     });
     expect(result).toEqual([{
       name: 'GitHub App', status: 'ok',
-      message: 'overdeck-octo, 2 installations, all required permissions and events. Optional, not granted: Checks (write), Push event',
+      message: 'overdeck-octo, 2 installations, all required permissions and events. '
+        + 'Optional, not granted: Checks (read and write). Optional, not accepted by octo: Push event',
     }]);
+  });
+
+  it('review-fix: appends optional information even when a required row is also missing', async () => {
+    const result = await connected({
+      missing: [row('permission', 'Issues')],
+      optionalMissing: [row('permission', 'Checks', 'optional')],
+    });
+    expect(result).toEqual([{
+      name: 'GitHub App', status: 'warn',
+      message: 'Missing: Issues. Optional, not granted: Checks (read and write)',
+      fix: `Open ${permissionsUrl}`,
+    }]);
+  });
+
+  it('review-fix: names each installation apart, with no duplicate optional rows across them', async () => {
+    const result = await connected({
+      installations: [
+        { ...installation('octo'), optionalMissing: [row('permission', 'Issues', 'optional')] },
+        { ...installation('acme'), optionalMissing: [row('permission', 'Issues', 'optional')] },
+      ],
+    });
+    expect(result[0]!.message).toBe(
+      'overdeck-octo, 2 installations, all required permissions and events. '
+      + 'Optional, not accepted by octo: Issues (read and write). Optional, not accepted by acme: Issues (read and write)',
+    );
   });
 
   it('doctor-optional.ac3: a missing required row still warns, names it and links to each page', async () => {

@@ -56,7 +56,7 @@ async function defaultChooseOptional(rows: readonly GitHubAppRequirement[]): Pro
     type: 'checkbox',
     name: 'optional',
     message: 'Pick any optional rows to also ask for:',
-    choices: rows.map((row) => ({ name: `${row.label}${accessText(row.access)}: ${row.reason}`, value: gitHubAppRowId(row), checked: false })),
+    choices: rows.map((row) => ({ name: `${row.label}${accessText(row.access)}: ${row.reason}${alsoAsksText(row)}`, value: gitHubAppRowId(row), checked: false })),
   }]);
   return answer.optional;
 }
@@ -92,6 +92,11 @@ const installUrlFor = (slug: string): string => `https://github.com/apps/${slug}
 function accessText(access: GitHubAppRequirement['access']): string {
   if (access === null) return '';
   return access === 'write' ? ' (read and write)' : ' (read-only)';
+}
+
+/** ` Also asks for Actions (read-only).`, or `''` when the row brings no extra permission along (D-4). */
+function alsoAsksText(row: GitHubAppRequirement): string {
+  return row.alsoAsks ? ` Also asks for ${row.alsoAsks}.` : '';
 }
 
 function printRequirements(view: GitHubAppView, deps: GitHubCommandDeps): void {
@@ -135,7 +140,7 @@ async function settleOptionalPicks(view: GitHubAppView, options: ConnectOptions,
   const optionalRows = view.requirements.filter(({ tier }) => tier === 'optional');
   const chosen = await deps.chooseOptional(optionalRows);
   if (chosen !== null) return chosen;
-  for (const row of optionalRows) deps.stdout(`  ${gitHubAppRowId(row)}: ${row.reason}`);
+  for (const row of optionalRows) deps.stdout(`  ${gitHubAppRowId(row)}: ${row.reason}${alsoAsksText(row)}`);
   if (optionalRows.length > 0) deps.stdout('Ask for one with: pan github connect --with <id>');
   return [];
 }
@@ -151,8 +156,10 @@ export async function runGitHubConnect(options: ConnectOptions = {}, deps: GitHu
       return 1;
     }
     const view = first.json as GitHubAppView;
-    // An App that only waits for its installation goes on from there.
-    if (view.state !== 'created') {
+    // An App that only waits for its installation, or one already connected, goes on from there
+    // without asking again: the connect endpoint would just refuse it, after the picker asked for
+    // nothing useful.
+    if (view.state !== 'created' && view.state !== 'connected') {
       printRequirements(view, deps);
       const optional = await settleOptionalPicks(view, options, deps);
       const ownerFields = options.org === undefined ? { kind: 'user' } : { kind: 'organization', login: options.org };

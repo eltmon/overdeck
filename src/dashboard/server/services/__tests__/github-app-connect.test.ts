@@ -227,6 +227,25 @@ describe('optional picks', () => {
     expect(other.startUrl).not.toBe(first.startUrl);
     expect(h.service.startPage(first.state)).toBeNull();
   });
+
+  it('review-fix: a slower open for older picks never overwrites the newer slot that already won', async () => {
+    vi.useFakeTimers();
+    const resolvers: Array<(url: string) => void> = [];
+    const h = harness({ createRelayChannel: vi.fn(() => new Promise<string>((resolve) => { resolvers.push(resolve); })) });
+    const older = h.service.begin(OCTO, ['issues:write']);
+    await vi.advanceTimersByTimeAsync(0);
+    const newer = h.service.begin(OCTO, ['actions:read']);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(resolvers).toHaveLength(2);
+    // The newer call's relay answers first; the older one answers after.
+    resolvers[1]!('https://smee.io/newer');
+    const newerResult = await newer;
+    if (!newerResult.ok) throw new Error(newerResult.error);
+    resolvers[0]!('https://smee.io/older');
+    expect(await older).toMatchObject({ ok: false, status: 409 });
+    const newerState = new URL(newerResult.startUrl).searchParams.get('state')!;
+    expect(h.service.startPage(newerState)?.manifest.default_permissions.actions).toBe('read');
+  });
 });
 
 describe('complete', () => {

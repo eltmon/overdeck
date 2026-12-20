@@ -198,9 +198,16 @@ describe('POST /api/github/app/connect', () => {
 
   it.each([
     'not json', 'null', '{}', { kind: 'organization' }, { kind: 'user', login: 5 }, { kind: 'organization', login: 'a/b' },
-    { kind: 'user', optional: 'issues:write' }, { kind: 'user', optional: [1] },
+    { kind: 'user', optional: 'issues:write' }, { kind: 'user', optional: [1] }, { kind: 'user', optional: null },
   ])('answers 400 to %j', async (body) => {
     expect((await call('POST', '/api/github/app/connect', { headers: INTERNAL, body })).status).toBe(400);
+  });
+
+  it('review-fix: names the owner or the optional list, whichever is malformed', async () => {
+    const badOwner = await call('POST', '/api/github/app/connect', { headers: INTERNAL, body: { kind: 'organization' } });
+    expect(badOwner.json.error).toBe('Choose your account or an organization.');
+    const badOptional = await call('POST', '/api/github/app/connect', { headers: INTERNAL, body: { kind: 'user', optional: null } });
+    expect(badOptional.json.error).toBe('optional must be a list of optional permission or event ids.');
   });
 
   it('connect-optional.ac1, ac2: a picked row reaches the manifest; a required or unknown pick is refused before the relay channel opens', async () => {

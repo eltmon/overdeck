@@ -63,14 +63,10 @@ export function GitHubAppMissingRows({ check }: { check: GitHubAppCheck }) {
   );
 }
 
-/** The registration's optional rows the App does not have yet. Overdeck works without them (D-2, D-3). */
-export function GitHubAppOptionalRows({ check }: { check: GitHubAppCheck }) {
-  const rows = check.optionalMissing ?? [];
+function OptionalGroup({ rows, href, linkText }: { rows: readonly MissingRow[]; href: string | null; linkText: string }) {
   if (rows.length === 0) return null;
   return (
-    <div className="space-y-1.5" data-testid="github-app-optional">
-      <h4 className="text-xs font-medium text-muted-foreground">Optional, not granted</h4>
-      <p className="text-xs text-muted-foreground">Overdeck works without these.</p>
+    <div className="space-y-1.5">
       <ul className="space-y-1 text-xs">
         {rows.map((row) => (
           <li key={gitHubAppRowId(row)} className="text-muted-foreground">
@@ -79,11 +75,33 @@ export function GitHubAppOptionalRows({ check }: { check: GitHubAppCheck }) {
           </li>
         ))}
       </ul>
-      {check.permissionsUrl && (
-        <ExternalLink href={check.permissionsUrl} className="inline-block text-xs text-muted-foreground hover:underline">
-          App&apos;s permissions
-        </ExternalLink>
-      )}
+      {href && <ExternalLink href={href} className="inline-block text-xs text-muted-foreground hover:underline">{linkText}</ExternalLink>}
+    </div>
+  );
+}
+
+/**
+ * The registration's optional rows the App does not have yet, then one group for each
+ * installation that has not accepted an optional row the registration already has (D-3).
+ * Overdeck works without all of these (D-2).
+ */
+export function GitHubAppOptionalRows({ check }: { check: GitHubAppCheck }) {
+  const registrationRows = check.optionalMissing ?? [];
+  const installationsWithRows = check.installations.filter(({ optionalMissing }) => (optionalMissing ?? []).length > 0);
+  if (registrationRows.length === 0 && installationsWithRows.length === 0) return null;
+  return (
+    <div className="space-y-3" data-testid="github-app-optional">
+      <h4 className="text-xs font-medium text-muted-foreground">Optional, not granted</h4>
+      <p className="text-xs text-muted-foreground">Overdeck works without these.</p>
+      <OptionalGroup rows={registrationRows} href={check.permissionsUrl} linkText="App's permissions" />
+      {installationsWithRows.map((installation) => (
+        <OptionalGroup
+          key={installation.id}
+          rows={installation.optionalMissing ?? []}
+          href={installation.reviewUrl}
+          linkText={`Accept on ${installation.account}`}
+        />
+      ))}
     </div>
   );
 }

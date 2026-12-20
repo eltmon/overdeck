@@ -57,7 +57,7 @@ export const GITHUB_APP_PERMISSIONS: readonly PermissionRequirement[] = [
     access: 'read',
     tier: 'required',
     features: ['agents'],
-    reason: 'GitHub requires it for every App, and Overdeck uses it to check what access a commenter has.',
+    reason: 'Overdeck reads basic facts about a repository, such as what access a commenter has.',
   },
   {
     name: 'pull_requests',
@@ -115,6 +115,10 @@ export const GITHUB_APP_PERMISSIONS: readonly PermissionRequirement[] = [
     features: ['issues', 'delegation'],
     reason: 'Overdeck can file follow-up issues and answer an issue you delegate from GitHub; any process that can read the App\'s token can then also change issues and their labels as the App\'s bot.',
   },
+  // This row was seen working only on a public repository: on a private one the state reader gets
+  // no CI state for the App and does not try `gh`, and today nothing is served from that reader
+  // anyway. If `github_reader.mode: serve` becomes the default (PAN-6698 phase 5), judge this row
+  // again (D-12).
   {
     name: 'actions',
     label: 'Actions',

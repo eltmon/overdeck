@@ -41,7 +41,7 @@ A **required** row has no other path in the code: without it something stops wor
 
 | Permission | API name | Access | Need | Why |
 |---|---|---|---|---|
-| Metadata | `metadata` | read | required | GitHub requires it for every App, and Overdeck uses it to check what access a commenter has. |
+| Metadata | `metadata` | read | required | Overdeck reads basic facts about a repository, such as what access a commenter has. |
 | Pull requests | `pull_requests` | write | required | Overdeck reads pull requests, posts its reviews on them and merges them. |
 | Contents | `contents` | write | required | Agents push their branches, and Overdeck merges approved pull requests. |
 | Checks | `checks` | read | required | Overdeck reads your CI results before it merges. |
@@ -76,7 +76,7 @@ The Permission column is the access [GitHub's webhook docs](https://docs.github.
 
 The App's installation token always carries every permission the installation has, not only the ones a given action needs: Overdeck asks GitHub for a token with no `permissions` field. Every process the user runs can read it: agents without isolation, conversations and the Flywheel can read `~/.overdeck/credentials/<owner>-<repo>` and the App's private key in `~/.overdeck/github-app/`. An isolated Claude Code agent cannot; both paths are in that policy's deny list.
 
-An agent can already change a pull request's grant labels (`released`, `auto-merge`, `hold-for-uat`, `vetoed`) without the App, using `gh` or `curl` with the operator's own `gh auth token`; the `gh` shim refuses those labels, but a direct `curl` call does not. Picking `issues:write` adds a second route to the same labels, as the App's bot, because GitHub lists `labels` endpoints under both Issues write and Pull requests write. That is why the row stays optional: least privilege, not label protection — leaving it out does not protect the labels of a pull request, since Pull requests write already can.
+An agent can already change a pull request's grant labels (`released`, `auto-merge`, `hold-for-uat`, `vetoed`) without the App: the `gh` shim refuses those labels, but `gh` run by its absolute path, or a direct `curl` call with the operator's own `gh auth token`, does not. Picking `issues:write` adds a second route to the same labels, as the App's bot, because GitHub's docs list the `labels` endpoints under both Issues write and Pull requests write; nobody has tested here what Pull requests write alone allows. That is why the row stays optional for least privilege, not for label protection — leaving it out is not shown to protect the labels of a pull request.
 
 ## When something is missing
 

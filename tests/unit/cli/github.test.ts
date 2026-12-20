@@ -63,6 +63,7 @@ describe('pan github connect', () => {
     expect(await finish(runGitHubConnect({}, h.deps))).toBe(0);
     for (const { reason } of gitHubAppRequirements()) expect(h.out()).toContain(reason);
     expect(h.out()).toContain('Ask for one with: pan github connect --with <id>');
+    expect(h.out()).toContain('Also asks for Actions (read-only).');
     expect(h.out()).toContain(GITHUB_APP_RELAY_NOTICE);
     expect(h.out().indexOf(GITHUB_APP_RELAY_NOTICE)).toBeLessThan(h.out().indexOf(START_URL));
     expect(vi.mocked(h.deps.openBrowser).mock.calls).toEqual([[START_URL], [INSTALL_URL]]);
@@ -102,6 +103,14 @@ describe('pan github connect', () => {
     expect(h.err()).toBe('This is not an optional permission or event.');
   });
 
+  it('review-fix: an already-connected App skips the picker and the POST entirely', async () => {
+    const h = harness([CONNECTED]);
+    expect(await finish(runGitHubConnect({}, h.deps))).toBe(0);
+    expect(h.deps.chooseOptional).not.toHaveBeenCalled();
+    expect(h.calls.some(([method, path]) => method === 'POST' && path.endsWith('/connect'))).toBe(false);
+    expect(h.out()).toContain('GitHub is connected (overdeck-octo).');
+  });
+
   it('creates the App in an organization', async () => {
     const h = harness([NONE, CONNECTED]);
     await finish(runGitHubConnect({ org: 'acme' }, h.deps));
@@ -128,14 +137,14 @@ describe('pan github connect', () => {
   });
 
   it('prints why the dashboard refuses and exits 1', async () => {
-    const base = harness([CONNECTED]);
-    const h = harness([CONNECTED], {
+    const base = harness([NONE]);
+    const h = harness([NONE], {
       call: async (method, path, body) => (method === 'POST'
-        ? { status: 409, json: { error: 'A GitHub App is already set up on this machine.' } }
+        ? { status: 409, json: { error: 'This is a second dashboard. Connect GitHub from the main one.' } }
         : base.deps.call(method, path, body)),
     });
     expect(await finish(runGitHubConnect({}, h.deps))).toBe(1);
-    expect(h.err()).toBe('A GitHub App is already set up on this machine.');
+    expect(h.err()).toBe('This is a second dashboard. Connect GitHub from the main one.');
     expect(h.deps.openBrowser).not.toHaveBeenCalled();
   });
 

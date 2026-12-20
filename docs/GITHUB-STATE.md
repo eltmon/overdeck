@@ -86,7 +86,7 @@ The store works without these; the reader's REST reads stand in. The doctor name
 | `push` | a new commit on the default branch is seen when its first suite starts |
 | `issues` | issue states come from the issue poller |
 
-`workflow_run`, `push` and `issues` are optional events (PAN-6917): **Connect GitHub**'s picker offers them, but asks for them only if you pick them, and a missing one never raises a Needs-you item. Pick them later with `pan github connect --with workflow_run,push,issues`, or add them by hand on the App's **Permissions & events** page. See [GitHub App](../configuration/github-app.mdx).
+`workflow_run`, `push` and `issues` are optional events (PAN-6917): **Connect GitHub**'s picker offers them when you first create the App, including with `pan github connect --with workflow_run,push,issues`, but asks for them only if you pick them, and a missing one never raises a Needs-you item. For an App that already exists, add them by hand on the App's **Permissions & events** page. See [GitHub App](../configuration/github-app.mdx).
 
 To move a repository to the "webhooks arrive" column, install the App on it. This is optional.
 
