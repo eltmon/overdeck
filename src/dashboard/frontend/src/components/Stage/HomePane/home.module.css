@@ -501,17 +501,17 @@
   }
 
   .tool {
-    padding: 0 5px;
+    padding: 0 4px;
   }
 
   .tools {
     gap: 0;
-    margin-inline: -5px;
+    margin-inline: -4px;
   }
 
   .tools::before {
-    left: 5px;
-    right: 5px;
+    left: 4px;
+    right: 4px;
   }
 
   :global([data-theme='broadsheet']) .title {
