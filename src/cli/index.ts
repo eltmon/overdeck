@@ -4,7 +4,10 @@ import { join } from 'path';
 import { homedir } from 'os';
 import { ensureCompatibleNode } from './node-preflight.js';
 import { maybeForwardIsolatedVerbEarly, maybePrintVersionAndExit, preparseYoloFlag } from './cli-preflight.js';
+import { ignoreClosedReaders } from './stdio.js';
 
+// PAN-6907: `pan … | head` ends quietly; the command still runs to its end.
+ignoreClosedReaders();
 // Relaunch under a compatible Node (>=22) before anything else runs. If the
 // current runtime is already Node 22+ this is a no-op; otherwise it re-execs the
 // CLI under an installed Node 22+, or exits with a specific fix command.
