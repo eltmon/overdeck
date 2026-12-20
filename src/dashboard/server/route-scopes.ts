@@ -82,6 +82,9 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // PAN-5045: the phone groups its conversation list by project with the desktop's resolver.
   { method: 'GET', path: '/api/registered-projects', scope: 'read:state' },
   { method: 'GET', path: '/api/github/identities', scope: 'read:state' },
+  // PAN-6896: the phone's Needs-you shows what the GitHub App lacks. POST /api/github/app/connect and
+  // POST /api/github/app/check have no row (root credentials only).
+  { method: 'GET', path: '/api/github/app', scope: 'read:state' },
   // PAN-5100: the phone reads the machine's telemetry setting.
   { method: 'GET', path: '/api/telemetry/client-config', scope: 'read:state' },
   { method: 'GET', path: '/api/conversations', scope: 'read:conversations' },

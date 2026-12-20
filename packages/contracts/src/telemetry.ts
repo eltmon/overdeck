@@ -397,6 +397,7 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/fleet/workers",
   "/api/fleet/workers/:id/stop",
   "/api/flywheel/status",
+  "/api/github/app",
   "/api/github/ci/:owner/:repo",
   "/api/github/ci/:owner/:repo/wait",
   "/api/github/identities",
