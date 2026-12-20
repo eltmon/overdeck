@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6891",
   "created": "2026-12-20T02:07:32.429Z",
-  "updated": "2026-12-20T02:24:52.920Z",
+  "updated": "2026-12-20T02:25:24.644Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -190,9 +190,10 @@
       "doneAt": "2026-12-20T02:24:52.919Z"
     },
     "policy-context": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6891",
-      "claimedAt": "2026-12-20T02:22:33.207Z"
+      "claimedAt": "2026-12-20T02:22:33.207Z",
+      "doneAt": "2026-12-20T02:25:24.643Z"
     },
     "doctor-floors": {
       "status": "in_progress",
@@ -210,6 +211,22 @@
     "codex-preflight.ac3": {
       "status": "completed",
       "doneAt": "2026-12-20T02:24:52.919Z"
+    },
+    "policy-context.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:25:24.643Z"
+    },
+    "policy-context.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:25:24.643Z"
+    },
+    "policy-context.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:25:24.643Z"
+    },
+    "policy-context.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:25:24.643Z"
     }
   }
 }
