@@ -79,10 +79,15 @@ vi.mock('../../../lib/pan-cli-shim.js', () => ({
   writePanCliShims: mocks.writePanCliShims,
 }));
 
-vi.mock('../../../lib/platform-lifecycle.js', async (importActual) => ({
-  ...(await importActual<typeof import('../../../lib/platform-lifecycle.js')>()),
-  readPlatformConfig: mocks.readPlatformConfig,
-}));
+// PAN-6932: the ports here are reserved and then released, so another Vitest
+// worker can be listening on one by the time reload tears down "the old
+// dashboard". The real probe would find that worker and SIGTERM it.
+vi.mock('../../../lib/platform-lifecycle.js', async (importActual) => {
+  const actual = await importActual<typeof import('../../../lib/platform-lifecycle.js')>();
+  const restartDashboard: typeof actual.restartDashboard = (config, start, opts) =>
+    actual.restartDashboard(config, start, { ...opts, portOwnerProbe: async () => [] });
+  return { ...actual, readPlatformConfig: mocks.readPlatformConfig, restartDashboard };
+});
 
 // PAN-3899: the pre-restart boot-gate read would be the first fetch this test
 // waits on; no old dashboard runs here, so report none.
@@ -443,5 +448,33 @@ describe('reloadCommand when the new dashboard never becomes healthy (PAN-3899)'
     await expect(fs.readFile(fixture.serverPath, 'utf8')).resolves.toBe('canonical bundle');
     expect(mocks.removeDashboardDeployment).not.toHaveBeenCalled();
     expect(mocks.repointGlobalCliToDeployment).toHaveBeenCalledWith(fixture.deployRoot);
+  });
+
+  it('never signals another process that holds the reserved API port (PAN-6932)', async () => {
+    temporaryRoot = await fs.mkdtemp(join(tmpdir(), 'overdeck-reload-port-holder-'));
+    const pid = await spawnedServerPid('alive');
+    const fixture = await setUpTimedOutReload(pid);
+    const port = mocks.readPlatformConfig().dashboardApiPort;
+
+    const holder = spawn(process.execPath, ['-e',
+      `require('http').createServer((_, r) => r.writeHead(404).end()).listen(${port}, '127.0.0.1', () => console.log('up'))`,
+    ], { stdio: ['ignore', 'pipe', 'ignore'] });
+    children.push(holder);
+    // reservePort() releases the port before this spawn, so another process
+    // can take it first in that window; race bind confirmation against the
+    // holder exiting (EADDRINUSE), instead of hanging until the test's own
+    // timeout (PAN-6932 review / CodeRabbit).
+    const bound = once(holder.stdout!, 'data').then(() => true as const);
+    const exited = once(holder, 'exit').then(() => false as const);
+    if (!(await Promise.race([bound, exited]))) {
+      throw new Error(`holder process exited before binding port ${port} (lost the reserve-then-bind race)`);
+    }
+    const kill = vi.spyOn(process, 'kill');
+
+    await fixture.run();
+
+    expect(kill.mock.calls.filter(([, signal]) => signal !== 0)).toEqual([]);
+    expect(holder.exitCode).toBeNull();
+    expect(holder.signalCode).toBeNull();
   });
 });

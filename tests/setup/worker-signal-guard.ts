@@ -7,9 +7,16 @@
  * the worker, its parent, PID 0, or PID -1, so a missing spy fails the test
  * instead of silently sending a real SIGTERM.
  *
+ * PAN-6932: the same signal can reach a sibling Vitest worker — another
+ * process whose parent is the same main process — for example when a test's
+ * code under test does its own real port teardown. The guard refuses those
+ * too, on Linux, by reading `/proc/<pid>/stat`.
+ *
  * Pure logic, no `vitest` import, no global side effects — so the meta test
  * can exercise every refusal with a fake `kill` and synthetic PIDs.
  */
+
+import { readFileSync } from 'node:fs';
 
 export type KillFn = (pid: number, signal?: string | number) => boolean;
 
@@ -19,9 +26,37 @@ export interface WorkerSignalGuard {
   assertNoPendingRefusals(): void;
 }
 
+// Captured at load, before any test file can mock node:fs.
+const readProcFile = readFileSync;
+
+/** The parent PID from /proc/<pid>/stat, or null when it cannot be read (macOS, or the process is gone). */
+export function readParentPid(
+  pid: number,
+  read: (path: string) => string = (path) => readProcFile(path, 'utf8'),
+): number | null {
+  try {
+    const stat = read(`/proc/${pid}/stat`);
+    // "pid (comm) state ppid …": comm may contain spaces and parentheses.
+    const ppid = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1]);
+    return Number.isInteger(ppid) ? ppid : null;
+  } catch {
+    return null;
+  }
+}
+
+/** PID 1 adopts orphans, so a main process running as PID 1 proves nothing about its children. */
+export function isSiblingWorker(
+  pid: number,
+  mainPid: number,
+  parentOf: (pid: number) => number | null = readParentPid,
+): boolean {
+  return mainPid > 1 && parentOf(Math.abs(pid)) === mainPid;
+}
+
 export function createWorkerSignalGuard(options: {
   kill: KillFn;
   protectedPids: readonly number[];
+  isSibling?: (pid: number) => boolean;
 }): WorkerSignalGuard {
   const refusals: string[] = [];
 
@@ -29,6 +64,12 @@ export function createWorkerSignalGuard(options: {
     const isNonZeroSignal = signal !== 0;
     if (isNonZeroSignal && options.protectedPids.includes(pid)) {
       const message = `[test-guard] refused process.kill(${pid}, ${String(signal ?? 'SIGTERM')}): that PID is this Vitest worker, the Vitest main process, or a process group — spy process.kill in the test (PAN-4925)`;
+      refusals.push(message);
+      console.error(message);
+      throw new Error(message);
+    }
+    if (isNonZeroSignal && options.isSibling?.(pid)) {
+      const message = `[test-guard] refused process.kill(${pid}, ${String(signal ?? 'SIGTERM')}): that PID is another Vitest worker — inject the port or PID lookup, or spy process.kill in the test (PAN-6932)`;
       refusals.push(message);
       console.error(message);
       throw new Error(message);
@@ -61,6 +102,7 @@ export function installWorkerSignalGuard(
   const guard = createWorkerSignalGuard({
     kill: original,
     protectedPids: [target.pid, target.ppid, 0, -1, -target.pid, -target.ppid],
+    isSibling: (pid) => isSiblingWorker(pid, target.ppid),
   });
   target.kill = guard.kill;
   withGuard[installedKey] = guard;

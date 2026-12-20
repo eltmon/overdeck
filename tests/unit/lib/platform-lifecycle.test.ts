@@ -24,8 +24,9 @@ import {
 } from '../../../src/lib/platform-lifecycle.js';
 import { dashboardStopIntentPath } from '../../../src/lib/dashboard-stop-intent.js';
 
-// Use ephemeral ports so stopDashboard's lsof scan never hits a real
-// dashboard process during verification-gate test runs.
+// These ports are ephemeral: any Vitest worker can be given one by the time a
+// test here tears down against it, so every stopDashboard/restartDashboard
+// call below must inject portOwnerProbe (PAN-6932).
 const baseConfig = {
   dashboardPort: 43990,
   dashboardApiPort: 43991,
@@ -33,6 +34,8 @@ const baseConfig = {
   traefikDomain: 'overdeck.localhost',
   traefikDir: '/tmp/does-not-exist/traefik',
 };
+
+const noPortOwners = async (): Promise<number[]> => [];
 
 describe('pidsOnPort', () => {
   afterEach(() => {
@@ -228,8 +231,8 @@ describe('stopDashboard stop intent (PAN-6465)', () => {
 
 describe('restartDashboard — scope contract', () => {
   beforeEach(() => {
-    // stopDashboard internally shells out to lsof; with no matching process it
-    // returns immediately. Tests here assert orchestration, not shell-out.
+    // Every restartDashboard call below injects portOwnerProbe (PAN-6932), so
+    // none of these tests shells out to lsof. Tests here assert orchestration.
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue({ ok: true, status: 200 }),
@@ -243,7 +246,7 @@ describe('restartDashboard — scope contract', () => {
 
   it('invokes the caller-provided start hook exactly once', async () => {
     const startHook = vi.fn().mockResolvedValue(undefined);
-    await restartDashboard(baseConfig, startHook, { healthTimeoutMs: 2000 });
+    await restartDashboard(baseConfig, startHook, { healthTimeoutMs: 2000, portOwnerProbe: noPortOwners });
     expect(startHook).toHaveBeenCalledTimes(1);
   });
 
@@ -275,7 +278,7 @@ describe('restartDashboard — scope contract', () => {
     };
     const startHook = vi.fn().mockResolvedValue(undefined);
 
-    await restartDashboard(baseConfig, startHook, { healthTimeoutMs: 2000 });
+    await restartDashboard(baseConfig, startHook, { healthTimeoutMs: 2000, portOwnerProbe: noPortOwners });
 
     // We never passed cliproxySpies to the function, so none of its methods
     // should have been called. The assertion doubles as documentation: the
@@ -294,7 +297,7 @@ describe('restartDashboard — scope contract', () => {
     const startHook = vi.fn().mockResolvedValue({ stop });
 
     try {
-      const restart = restartDashboard(baseConfig, startHook, { healthTimeoutMs: 300 });
+      const restart = restartDashboard(baseConfig, startHook, { healthTimeoutMs: 300, portOwnerProbe: noPortOwners });
       while (fetchMock.mock.calls.length === 0) {
         await new Promise<void>((resolve) => setImmediate(resolve));
       }
@@ -483,6 +486,7 @@ describe('dashboard health ownership', () => {
         healthTimeoutMs: 200,
         expectedIdentity: { repoRoot: '/repo', mode: 'primary' },
         spawnedPidAlive: async () => true,
+        portOwnerProbe: noPortOwners,
       },
     );
     const rejection = expect(restart).rejects.toMatchObject({
@@ -510,7 +514,7 @@ describe('dashboard health ownership', () => {
     await expect(restartDashboard(
       baseConfig,
       () => ({ stop: vi.fn(), pid: async () => 7303 }),
-      { expectedIdentity: { repoRoot: '/repo', mode: 'primary' } },
+      { expectedIdentity: { repoRoot: '/repo', mode: 'primary' }, portOwnerProbe: noPortOwners },
     )).resolves.toEqual({ ownershipVerified: true, spawnedPid: 7303 });
   });
 
@@ -525,6 +529,7 @@ describe('dashboard health ownership', () => {
         healthTimeoutMs: 200,
         expectedIdentity: { repoRoot: '/repo', mode: 'primary' },
         spawnedPidAlive,
+        portOwnerProbe: noPortOwners,
       },
     );
     const rejection = expect(restart).rejects.toSatisfy((error: StageError) =>
@@ -554,6 +559,7 @@ describe('dashboard health ownership', () => {
         healthTimeoutMs: 200,
         expectedIdentity: { repoRoot: '/repo', mode: 'primary' },
         spawnedPidAlive: async () => true,
+        portOwnerProbe: noPortOwners,
       },
     );
     const rejection = expect(restart).rejects.toMatchObject({
@@ -586,7 +592,7 @@ describe('dashboard health ownership', () => {
     await expect(restartDashboard(
       baseConfig,
       () => ({ stop: vi.fn(), pid: async () => null }),
-      { expectedIdentity: { repoRoot: '/repo', mode: 'primary' } },
+      { expectedIdentity: { repoRoot: '/repo', mode: 'primary' }, portOwnerProbe: noPortOwners },
     )).resolves.toEqual({ ownershipVerified: false, spawnedPid: null });
   });
 });
@@ -670,6 +676,7 @@ describe('dashboard EADDRINUSE fast failure', () => {
       {
         expectedIdentity: { repoRoot: '/repo', mode: 'primary' },
         eaddrinuseLogPath: logPath,
+        portOwnerProbe: noPortOwners,
       },
     )).resolves.toEqual({ ownershipVerified: true, spawnedPid: 8303 });
   });
