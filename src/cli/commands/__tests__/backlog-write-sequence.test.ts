@@ -49,8 +49,9 @@ const SAMPLE_DOC: SequenceDoc = {
   model: 'claude-opus-4-8',
   pass: 'creation',
   openCount: 1,
+  zones: [],
   nodes: [
-    { issue: 'PAN-1', rank: 1, size: 'M', importance: 'high', score: 90, condition: 'ok', dependsOn: [], why: 'Foundation.', gate: 'auto', planning: 'auto' },
+    { issue: 'PAN-1', rank: 1, size: 'M', importance: 'high', score: 90, condition: 'ok', dependsOn: [], zones: [], why: 'Foundation.', gate: 'auto', planning: 'auto' },
   ],
   edges: [],
 };
@@ -110,8 +111,10 @@ describe('backlogWriteSequenceCommand', () => {
     await backlogWriteSequenceCommand(docFile, { projectRoot: tmp });
     const countAfterFirst = commitCount();
 
-    // Write directly so sequence.md changes without a commit.
-    const uncommitted: SequenceDoc = { ...SAMPLE_DOC, generatedAt: '2026-06-21T00:00:00Z', nodes: [{ ...SAMPLE_DOC.nodes[0]!, rank: 2 }] };
+    // Write directly so sequence.md changes without a commit. version: 2 because
+    // writeSequenceMd itself never normalizes version — only parseSequenceJson
+    // does — so a bypass write must already carry the shape a real write would.
+    const uncommitted: SequenceDoc = { ...SAMPLE_DOC, version: 2, generatedAt: '2026-06-21T00:00:00Z', nodes: [{ ...SAMPLE_DOC.nodes[0]!, rank: 2 }] };
     writeSequenceMd(tmp, uncommitted);
     expect(git('status', '--porcelain').trim()).not.toBe('');
 

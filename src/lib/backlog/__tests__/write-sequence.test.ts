@@ -13,10 +13,11 @@ const SAMPLE_DOC: SequenceDoc = {
   model: 'claude-opus-4-8',
   pass: 'creation',
   openCount: 3,
+  zones: [],
   nodes: [
-    { issue: 'PAN-1', rank: 1, size: 'M', importance: 'high', score: 90, condition: 'ok', dependsOn: [], why: 'Foundation.', gate: 'auto', planning: 'auto' },
-    { issue: 'PAN-2', rank: 2, size: 'S', importance: 'medium', score: 70, condition: 'ok', dependsOn: ['PAN-1'], why: 'Depends on PAN-1.', gate: 'auto', planning: 'skip', rationale: 'Full paragraph for top-tier.' },
-    { issue: 'PAN-3', rank: 3, size: 'L', importance: 'low', score: 50, condition: 'needs-refinement', dependsOn: [], why: 'Long tail.', gate: 'blocked', planning: 'interactive' },
+    { issue: 'PAN-1', rank: 1, size: 'M', importance: 'high', score: 90, condition: 'ok', dependsOn: [], zones: [], why: 'Foundation.', gate: 'auto', planning: 'auto' },
+    { issue: 'PAN-2', rank: 2, size: 'S', importance: 'medium', score: 70, condition: 'ok', dependsOn: ['PAN-1'], zones: [], why: 'Depends on PAN-1.', gate: 'auto', planning: 'skip', rationale: 'Full paragraph for top-tier.' },
+    { issue: 'PAN-3', rank: 3, size: 'L', importance: 'low', score: 50, condition: 'needs-refinement', dependsOn: [], zones: [], why: 'Long tail.', gate: 'blocked', planning: 'interactive' },
   ],
   edges: [],
 };
@@ -66,7 +67,7 @@ describe('writeSequenceMd + parseSequenceMd round-trip', () => {
       ...SAMPLE_DOC,
       nodes: [
         { ...SAMPLE_DOC.nodes[0]!, issue: 'PAN-1', isEpic: true },
-        { ...SAMPLE_DOC.nodes[1]!, issue: 'PAN-2' },
+        { ...SAMPLE_DOC.nodes[1]!, issue: 'PAN-2', dependsOn: [] },
       ],
       edges: [{ from: 'PAN-1', to: 'PAN-2', type: 'contains', source: 'github-ref', confidence: 1 }],
     };
@@ -99,6 +100,7 @@ describe('writeSequenceMd + parseSequenceMd round-trip', () => {
         score: 50,
         condition: 'ok' as const,
         dependsOn: [],
+        zones: [],
         why: `Short why for PAN-${i + 1}.`,
         gate: 'auto' as const,
         planning: 'auto' as const,
@@ -132,8 +134,8 @@ describe('writeSequenceMd – merge-preservation (FR-13, FR-15, FR-16, FR-17)', 
     // Write initial doc with operator-set gates
     const initial = makeDoc({
       nodes: [
-        { issue: 'PAN-1', rank: 1, size: 'S', importance: 'high', score: 90, condition: 'ok', dependsOn: [], why: 'First.', gate: 'blocked', planning: 'auto' },
-        { issue: 'PAN-2', rank: 2, size: 'S', importance: 'medium', score: 70, condition: 'ok', dependsOn: [], why: 'Second.', gate: 'ready', planning: 'auto' },
+        { issue: 'PAN-1', rank: 1, size: 'S', importance: 'high', score: 90, condition: 'ok', dependsOn: [], zones: [], why: 'First.', gate: 'blocked', planning: 'auto' },
+        { issue: 'PAN-2', rank: 2, size: 'S', importance: 'medium', score: 70, condition: 'ok', dependsOn: [], zones: [], why: 'Second.', gate: 'ready', planning: 'auto' },
       ],
     });
     writeSequenceMd(tmpDir, initial);
@@ -141,8 +143,8 @@ describe('writeSequenceMd – merge-preservation (FR-13, FR-15, FR-16, FR-17)', 
     // Re-sequence: AI resets gates back to auto
     const resequenced = makeDoc({
       nodes: [
-        { issue: 'PAN-1', rank: 1, size: 'S', importance: 'high', score: 90, condition: 'ok', dependsOn: [], why: 'First.', gate: 'auto', planning: 'auto' },
-        { issue: 'PAN-2', rank: 2, size: 'S', importance: 'medium', score: 70, condition: 'ok', dependsOn: [], why: 'Second.', gate: 'auto', planning: 'auto' },
+        { issue: 'PAN-1', rank: 1, size: 'S', importance: 'high', score: 90, condition: 'ok', dependsOn: [], zones: [], why: 'First.', gate: 'auto', planning: 'auto' },
+        { issue: 'PAN-2', rank: 2, size: 'S', importance: 'medium', score: 70, condition: 'ok', dependsOn: [], zones: [], why: 'Second.', gate: 'auto', planning: 'auto' },
       ],
     });
     writeSequenceMd(tmpDir, resequenced);
@@ -159,14 +161,14 @@ describe('writeSequenceMd – merge-preservation (FR-13, FR-15, FR-16, FR-17)', 
   it('preserves operator-set planning policy across re-sequence', () => {
     const initial = makeDoc({
       nodes: [
-        { issue: 'PAN-1', rank: 1, size: 'S', importance: 'high', score: 90, condition: 'ok', dependsOn: [], why: 'First.', gate: 'auto', planning: 'interactive' },
+        { issue: 'PAN-1', rank: 1, size: 'S', importance: 'high', score: 90, condition: 'ok', dependsOn: [], zones: [], why: 'First.', gate: 'auto', planning: 'interactive' },
       ],
     });
     writeSequenceMd(tmpDir, initial);
 
     const resequenced = makeDoc({
       nodes: [
-        { issue: 'PAN-1', rank: 1, size: 'S', importance: 'high', score: 90, condition: 'ok', dependsOn: [], why: 'First.', gate: 'auto', planning: 'auto' },
+        { issue: 'PAN-1', rank: 1, size: 'S', importance: 'high', score: 90, condition: 'ok', dependsOn: [], zones: [], why: 'First.', gate: 'auto', planning: 'auto' },
       ],
     });
     writeSequenceMd(tmpDir, resequenced);
@@ -184,8 +186,8 @@ describe('writeSequenceMd – merge-preservation (FR-13, FR-15, FR-16, FR-17)', 
 
     const initial = makeDoc({
       nodes: [
-        { issue: 'PAN-1', rank: 1, size: 'S', importance: 'high', score: 90, condition: 'ok', dependsOn: [], why: 'Original why.', gate: 'auto', planning: 'auto', rationale: 'Original rationale.' },
-        { issue: 'PAN-2', rank: 2, size: 'S', importance: 'medium', score: 50, condition: 'ok', dependsOn: [], why: 'Not pinned.', gate: 'auto', planning: 'auto' },
+        { issue: 'PAN-1', rank: 1, size: 'S', importance: 'high', score: 90, condition: 'ok', dependsOn: [], zones: [], why: 'Original why.', gate: 'auto', planning: 'auto', rationale: 'Original rationale.' },
+        { issue: 'PAN-2', rank: 2, size: 'S', importance: 'medium', score: 50, condition: 'ok', dependsOn: [], zones: [], why: 'Not pinned.', gate: 'auto', planning: 'auto' },
       ],
     });
     writeSequenceMd(tmpDir, initial);
@@ -193,8 +195,8 @@ describe('writeSequenceMd – merge-preservation (FR-13, FR-15, FR-16, FR-17)', 
     // Re-sequence tries to change rank/why for PAN-1 (in-pipeline)
     const resequenced = makeDoc({
       nodes: [
-        { issue: 'PAN-2', rank: 1, size: 'S', importance: 'medium', score: 60, condition: 'ok', dependsOn: [], why: 'Moved up.', gate: 'auto', planning: 'auto' },
-        { issue: 'PAN-1', rank: 2, size: 'S', importance: 'high', score: 90, condition: 'ok', dependsOn: [], why: 'Changed why.', gate: 'auto', planning: 'auto', rationale: 'Changed rationale.' },
+        { issue: 'PAN-2', rank: 1, size: 'S', importance: 'medium', score: 60, condition: 'ok', dependsOn: [], zones: [], why: 'Moved up.', gate: 'auto', planning: 'auto' },
+        { issue: 'PAN-1', rank: 2, size: 'S', importance: 'high', score: 90, condition: 'ok', dependsOn: [], zones: [], why: 'Changed why.', gate: 'auto', planning: 'auto', rationale: 'Changed rationale.' },
       ],
     });
     writeSequenceMd(tmpDir, resequenced);
@@ -210,20 +212,26 @@ describe('writeSequenceMd – merge-preservation (FR-13, FR-15, FR-16, FR-17)', 
   });
 
   it('preserves operator edges and drops ai-inferred duplicates replaced by re-sequence', () => {
+    const nodes = [
+      { issue: 'PAN-1', rank: 1, size: 'S' as const, importance: 'high' as const, score: 90, condition: 'ok' as const, dependsOn: [], zones: [], why: 'First.', gate: 'auto' as const, planning: 'auto' as const },
+      { issue: 'PAN-2', rank: 2, size: 'S' as const, importance: 'high' as const, score: 90, condition: 'ok' as const, dependsOn: [], zones: [], why: 'Second.', gate: 'auto' as const, planning: 'auto' as const },
+      { issue: 'PAN-3', rank: 3, size: 'S' as const, importance: 'high' as const, score: 90, condition: 'ok' as const, dependsOn: [], zones: [], why: 'Third.', gate: 'auto' as const, planning: 'auto' as const },
+      { issue: 'PAN-4', rank: 4, size: 'S' as const, importance: 'high' as const, score: 90, condition: 'ok' as const, dependsOn: [], zones: [], why: 'Fourth.', gate: 'auto' as const, planning: 'auto' as const },
+    ];
     const initial = makeDoc({
-      nodes: [{ issue: 'PAN-1', rank: 1, size: 'S', importance: 'high', score: 90, condition: 'ok', dependsOn: [], why: 'First.', gate: 'auto', planning: 'auto' }],
+      nodes,
       edges: [
         { from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'operator', confidence: 1 },
-        { from: 'PAN-2', to: 'PAN-3', type: 'informs', source: 'ai-inferred', confidence: 0.7 },
+        { from: 'PAN-2', to: 'PAN-3', type: 'unblocks', source: 'ai-inferred', confidence: 0.7 },
       ],
     });
     writeSequenceMd(tmpDir, initial);
 
     // Re-sequence provides new ai-inferred edges but no operator edge
     const resequenced = makeDoc({
-      nodes: [{ issue: 'PAN-1', rank: 1, size: 'S', importance: 'high', score: 90, condition: 'ok', dependsOn: [], why: 'First.', gate: 'auto', planning: 'auto' }],
+      nodes,
       edges: [
-        { from: 'PAN-3', to: 'PAN-4', type: 'informs', source: 'ai-inferred', confidence: 0.5 },
+        { from: 'PAN-3', to: 'PAN-4', type: 'unblocks', source: 'ai-inferred', confidence: 0.5 },
       ],
     });
     writeSequenceMd(tmpDir, resequenced);
@@ -255,7 +263,7 @@ describe('writeSequenceMd – operatorEdit mode resets gate/planning (FR-15/FR-1
   });
 
   function makeNode(issue: string, gate: 'auto' | 'ready' | 'blocked', planning: 'auto' | 'skip' | 'interactive') {
-    return { issue, rank: 1, size: 'S' as const, importance: 'medium' as const, score: 50, condition: 'ok' as const, dependsOn: [], why: 'Why.', gate, planning };
+    return { issue, rank: 1, size: 'S' as const, importance: 'medium' as const, score: 50, condition: 'ok' as const, dependsOn: [], zones: [], why: 'Why.', gate, planning };
   }
 
   function makeDoc(gate: 'auto' | 'ready' | 'blocked', planning: 'auto' | 'skip' | 'interactive'): SequenceDoc {
@@ -341,7 +349,7 @@ describe('writeSequenceMd change detection (PAN-5357)', () => {
       edges: [
         { from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'github-ref', confidence: 0.4 },
         { from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'github-ref', confidence: 0.9 },
-        { from: 'PAN-2', to: 'PAN-3', type: 'informs', source: 'ai-inferred', confidence: 0.7 },
+        { from: 'PAN-2', to: 'PAN-3', type: 'unblocks', source: 'ai-inferred', confidence: 0.7 },
       ],
     };
     writeSequenceMd(tmpDir, doc);
