@@ -147,6 +147,23 @@ describe('fork route issue workspace placement (PAN-3921 FR-6)', () => {
   });
 });
 
+describe('fork route refuses an outside cwd (PAN-6888)', () => {
+  it('names the folder and the reason, and creates no conversation', async () => {
+    const outside = `${testHome}-outside`;
+    mkdirSync(outside, { recursive: true });
+    try {
+      const { listConversations } = await import('../conversations.js');
+      const before = listConversations().length;
+      const { status, body } = await fork({ cwd: outside });
+      expect(status).toBe(400);
+      expect(body['error']).toBe(`Invalid cwd: ${outside} is outside your home directory and every registered project`);
+      expect(listConversations().length).toBe(before);
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('fork route refuses a primary checkout as cwd (PAN-4338)', () => {
   it('refuses a summary fork with a 400 and creates no conversation', async () => {
     primaryRoot.current = join(testHome, 'project');

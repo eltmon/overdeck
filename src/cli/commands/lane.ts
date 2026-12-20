@@ -189,11 +189,9 @@ export interface LaneStartOptions {
   json?: boolean;
 }
 
-/** D5: --parent, else $OVERDECK_CONVERSATION without its conv- prefix. */
+/** D5: --parent, else $OVERDECK_CONVERSATION. The server resolves it with or without `conv-` (PAN-6885). */
 export function resolveLaneParent(explicit: string | undefined, env: NodeJS.ProcessEnv): string | null {
-  const candidate = explicit?.trim() || env.OVERDECK_CONVERSATION?.trim();
-  if (!candidate) return null;
-  return candidate.startsWith('conv-') ? candidate.slice('conv-'.length) : candidate;
+  return explicit?.trim() || env.OVERDECK_CONVERSATION?.trim() || null;
 }
 
 export async function laneStartCommand(options: LaneStartOptions, deps: LaneCliDeps): Promise<number> {

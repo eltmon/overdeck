@@ -57,7 +57,8 @@ export type BrowserCallerCredential =
 
 export interface BrowserCallerDeps {
   readonly agentState: (agentId: string) => { readonly issueId: string; readonly role: string; readonly workspace: string } | null;
-  readonly conversation: (name: string) => {
+  /** The conversation an agent id names, with or without its `conv-` prefix. */
+  readonly conversation: (agentId: string) => {
     readonly name: string;
     readonly title: string | null;
     readonly issueId: string | null;
@@ -72,19 +73,24 @@ export const AGENT_ONLY_MESSAGE = 'Only Overdeck agents and the operator can dri
 const OPERATOR: BrowserCaller = { kind: 'operator', label: 'Operator' };
 
 async function defaultDeps(): Promise<BrowserCallerDeps> {
-  const [{ getConversationByName }, { resolveProjectFromIssueSync }] = await Promise.all([
+  const [{ getConversationByAgentId }, { resolveProjectFromIssueSync }] = await Promise.all([
     import('../overdeck/conversations.js'),
     import('../projects.js'),
   ]);
   return {
     agentState: (agentId) => getAgentState(agentId),
-    conversation: (name) => getConversationByName(name),
+    conversation: (agentId) => getConversationByAgentId(agentId),
     projectForIssue: (issueId) => resolveProjectFromIssueSync(issueId)?.projectKey ?? null,
     overdeckTmpDir: () => path.join(getOverdeckHome(), 'tmp'),
   };
 }
 
-const conversationName = (id: string) => (id.startsWith('conv-') ? id.slice('conv-'.length) : id);
+/** The stored name of a conversation caller, from its conversation scope; null for any other caller. */
+export function callerConversationName(caller: Pick<AgentBrowserCaller, 'agentKind' | 'scopes'>): string | null {
+  if (caller.agentKind !== 'conversation') return null;
+  const scope = caller.scopes.find((owner) => owner.kind === 'conversation');
+  return scope?.kind === 'conversation' ? scope.name : null;
+}
 
 function agentCaller(agentId: string, deps: BrowserCallerDeps): AgentBrowserCaller | BrowserCallerRefusal {
   const state = deps.agentState(agentId);
@@ -103,7 +109,7 @@ function agentCaller(agentId: string, deps: BrowserCallerDeps): AgentBrowserCall
 }
 
 function conversationCaller(agentId: string, deps: BrowserCallerDeps): AgentBrowserCaller | BrowserCallerRefusal {
-  const conversation = deps.conversation(conversationName(agentId));
+  const conversation = deps.conversation(agentId);
   if (!conversation) {
     return { refused: 'browser_no_scope', message: `Conversation ${agentId} was not found, so it has no browser tabs to reach.` };
   }
@@ -145,7 +151,7 @@ export async function resolveBrowserCaller(
     if (!header) return OPERATOR;
     const resolved = deps ?? (await defaultDeps());
     if (resolved.agentState(header)) return agentCaller(header, resolved);
-    if (resolved.conversation(conversationName(header))) return conversationCaller(header, resolved);
+    if (resolved.conversation(header)) return conversationCaller(header, resolved);
     return { refused: 'browser_no_scope', message: `No agent or conversation is named ${header}.` };
   }
   return { refused: 'browser_agent_only', message: AGENT_ONLY_MESSAGE };

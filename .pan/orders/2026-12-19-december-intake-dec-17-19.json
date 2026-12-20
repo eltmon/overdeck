@@ -38,9 +38,19 @@
       "addedBy": "conv-20261220-2666"
     },
     {
-      "issue": "PAN-6395",
+      "issue": "PAN-6894",
       "lane": "A",
       "order": 4,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-20T02:20:50.338Z",
+      "addedBy": "conv-20261220-2666"
+    },
+    {
+      "issue": "PAN-6395",
+      "lane": "A",
+      "order": 5,
       "prereqs": [
         "PAN-6394"
       ],
@@ -52,7 +62,7 @@
     {
       "issue": "PAN-6397",
       "lane": "A",
-      "order": 5,
+      "order": 6,
       "prereqs": [
         "PAN-6887"
       ],
@@ -62,9 +72,22 @@
       "addedBy": "conv-20261220-2666"
     },
     {
+      "issue": "PAN-6899",
+      "lane": "A",
+      "order": 7,
+      "prereqs": [
+        "PAN-6898",
+        "PAN-6887"
+      ],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-20T02:21:30.100Z",
+      "addedBy": "conv-20261220-2666"
+    },
+    {
       "issue": "PAN-6398",
       "lane": "A",
-      "order": 6,
+      "order": 8,
       "prereqs": [
         "PAN-6394",
         "PAN-6395"
@@ -77,7 +100,7 @@
     {
       "issue": "PAN-1999",
       "lane": "A",
-      "order": 7,
+      "order": 9,
       "prereqs": [
         "PAN-6394",
         "PAN-6395"
@@ -90,7 +113,7 @@
     {
       "issue": "PAN-6396",
       "lane": "A",
-      "order": 8,
+      "order": 10,
       "prereqs": [
         "PAN-6395",
         "PAN-6397"
@@ -103,7 +126,7 @@
     {
       "issue": "PAN-3771",
       "lane": "A",
-      "order": 9,
+      "order": 11,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T00:19:01.316Z",
@@ -112,7 +135,7 @@
     {
       "issue": "PAN-4733",
       "lane": "A",
-      "order": 10,
+      "order": 12,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T00:19:01.316Z",
@@ -121,7 +144,7 @@
     {
       "issue": "PAN-6476",
       "lane": "A",
-      "order": 11,
+      "order": 13,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T00:19:01.316Z",
@@ -130,7 +153,7 @@
     {
       "issue": "PAN-6649",
       "lane": "A",
-      "order": 12,
+      "order": 14,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T00:19:01.316Z",
@@ -139,7 +162,7 @@
     {
       "issue": "PAN-6652",
       "lane": "A",
-      "order": 13,
+      "order": 15,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T00:19:01.316Z",
@@ -148,7 +171,7 @@
     {
       "issue": "PAN-6653",
       "lane": "A",
-      "order": 14,
+      "order": 16,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T00:19:01.316Z",
@@ -157,7 +180,7 @@
     {
       "issue": "PAN-6657",
       "lane": "A",
-      "order": 15,
+      "order": 17,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T00:19:01.316Z",
@@ -166,7 +189,7 @@
     {
       "issue": "PAN-6658",
       "lane": "A",
-      "order": 16,
+      "order": 18,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T00:19:01.316Z",
@@ -175,7 +198,7 @@
     {
       "issue": "PAN-6669",
       "lane": "A",
-      "order": 17,
+      "order": 19,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T00:19:01.316Z",
@@ -184,7 +207,7 @@
     {
       "issue": "PAN-6672",
       "lane": "A",
-      "order": 18,
+      "order": 20,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T00:19:01.316Z",
@@ -193,7 +216,7 @@
     {
       "issue": "PAN-6682",
       "lane": "A",
-      "order": 19,
+      "order": 21,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T00:19:01.316Z",
@@ -202,7 +225,7 @@
     {
       "issue": "PAN-6686",
       "lane": "A",
-      "order": 20,
+      "order": 22,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T00:19:01.316Z",
@@ -211,7 +234,7 @@
     {
       "issue": "PAN-6687",
       "lane": "A",
-      "order": 21,
+      "order": 23,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T00:19:01.316Z",
@@ -220,7 +243,7 @@
     {
       "issue": "PAN-6689",
       "lane": "A",
-      "order": 22,
+      "order": 24,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T00:19:01.316Z",
@@ -229,7 +252,7 @@
     {
       "issue": "PAN-6694",
       "lane": "A",
-      "order": 23,
+      "order": 25,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T00:19:01.316Z",
@@ -238,7 +261,7 @@
     {
       "issue": "PAN-6697",
       "lane": "A",
-      "order": 24,
+      "order": 26,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T00:19:01.316Z",
@@ -247,7 +270,7 @@
     {
       "issue": "PAN-6698",
       "lane": "A",
-      "order": 25,
+      "order": 27,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T00:19:01.316Z",
@@ -256,7 +279,7 @@
     {
       "issue": "PAN-6702",
       "lane": "A",
-      "order": 26,
+      "order": 28,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T00:19:01.316Z",
@@ -265,7 +288,7 @@
     {
       "issue": "PAN-6703",
       "lane": "A",
-      "order": 27,
+      "order": 29,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T00:19:01.316Z",
@@ -274,7 +297,7 @@
     {
       "issue": "PAN-6704",
       "lane": "A",
-      "order": 28,
+      "order": 30,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T00:19:01.316Z",
@@ -283,7 +306,7 @@
     {
       "issue": "PAN-6710",
       "lane": "A",
-      "order": 29,
+      "order": 31,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T00:19:01.316Z",
@@ -292,7 +315,7 @@
     {
       "issue": "PAN-6712",
       "lane": "A",
-      "order": 30,
+      "order": 32,
       "prereqs": [
         "PAN-6658"
       ],
@@ -303,7 +326,7 @@
     {
       "issue": "PAN-6714",
       "lane": "A",
-      "order": 31,
+      "order": 33,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T00:19:01.316Z",
@@ -312,7 +335,7 @@
     {
       "issue": "PAN-6715",
       "lane": "A",
-      "order": 32,
+      "order": 34,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T00:19:01.316Z",
@@ -321,7 +344,7 @@
     {
       "issue": "PAN-6718",
       "lane": "A",
-      "order": 33,
+      "order": 35,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T00:19:01.316Z",
@@ -330,7 +353,7 @@
     {
       "issue": "PAN-6720",
       "lane": "A",
-      "order": 34,
+      "order": 36,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T00:19:01.316Z",
@@ -339,7 +362,7 @@
     {
       "issue": "PAN-6721",
       "lane": "A",
-      "order": 35,
+      "order": 37,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T00:19:01.316Z",
@@ -348,7 +371,7 @@
     {
       "issue": "PAN-6730",
       "lane": "A",
-      "order": 36,
+      "order": 38,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T00:19:01.316Z",
@@ -357,7 +380,7 @@
     {
       "issue": "PAN-6731",
       "lane": "A",
-      "order": 37,
+      "order": 39,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T00:19:01.316Z",
@@ -366,7 +389,7 @@
     {
       "issue": "PAN-6732",
       "lane": "A",
-      "order": 38,
+      "order": 40,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T00:19:01.316Z",
@@ -375,7 +398,7 @@
     {
       "issue": "PAN-6733",
       "lane": "A",
-      "order": 39,
+      "order": 41,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T00:19:01.316Z",
@@ -383,28 +406,6 @@
     },
     {
       "issue": "PAN-6706",
-      "lane": "A",
-      "order": 40,
-      "prereqs": [
-        "PAN-6657"
-      ],
-      "reVerify": false,
-      "addedAt": "2026-12-19T00:19:54.829Z",
-      "addedBy": "conv-flywheel"
-    },
-    {
-      "issue": "PAN-6707",
-      "lane": "A",
-      "order": 41,
-      "prereqs": [
-        "PAN-6657"
-      ],
-      "reVerify": false,
-      "addedAt": "2026-12-19T00:19:54.829Z",
-      "addedBy": "conv-flywheel"
-    },
-    {
-      "issue": "PAN-6723",
       "lane": "A",
       "order": 42,
       "prereqs": [
@@ -415,9 +416,31 @@
       "addedBy": "conv-flywheel"
     },
     {
-      "issue": "PAN-6708",
+      "issue": "PAN-6707",
       "lane": "A",
       "order": 43,
+      "prereqs": [
+        "PAN-6657"
+      ],
+      "reVerify": false,
+      "addedAt": "2026-12-19T00:19:54.829Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6723",
+      "lane": "A",
+      "order": 44,
+      "prereqs": [
+        "PAN-6657"
+      ],
+      "reVerify": false,
+      "addedAt": "2026-12-19T00:19:54.829Z",
+      "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6708",
+      "lane": "A",
+      "order": 45,
       "prereqs": [
         "PAN-6669"
       ],
@@ -428,7 +451,7 @@
     {
       "issue": "PAN-6709",
       "lane": "A",
-      "order": 44,
+      "order": 46,
       "prereqs": [
         "PAN-6669"
       ],
@@ -439,7 +462,7 @@
     {
       "issue": "PAN-6711",
       "lane": "A",
-      "order": 45,
+      "order": 47,
       "prereqs": [
         "PAN-6658"
       ],
@@ -450,7 +473,7 @@
     {
       "issue": "PAN-6725",
       "lane": "A",
-      "order": 46,
+      "order": 48,
       "prereqs": [
         "PAN-6711"
       ],
@@ -461,7 +484,7 @@
     {
       "issue": "PAN-6734",
       "lane": "A",
-      "order": 47,
+      "order": 49,
       "prereqs": [
         "PAN-6702"
       ],
@@ -472,7 +495,7 @@
     {
       "issue": "PAN-6735",
       "lane": "A",
-      "order": 48,
+      "order": 50,
       "prereqs": [
         "PAN-6702"
       ],
@@ -483,7 +506,7 @@
     {
       "issue": "PAN-6736",
       "lane": "A",
-      "order": 49,
+      "order": 51,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T00:47:37.356Z",
@@ -492,7 +515,7 @@
     {
       "issue": "PAN-6748",
       "lane": "A",
-      "order": 50,
+      "order": 52,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T01:22:37.658Z",
@@ -501,7 +524,7 @@
     {
       "issue": "PAN-6752",
       "lane": "A",
-      "order": 51,
+      "order": 53,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T02:25:31.718Z",
@@ -510,7 +533,7 @@
     {
       "issue": "PAN-6755",
       "lane": "A",
-      "order": 52,
+      "order": 54,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T02:25:31.718Z",
@@ -519,7 +542,7 @@
     {
       "issue": "PAN-6765",
       "lane": "A",
-      "order": 53,
+      "order": 55,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T02:58:28.465Z",
@@ -528,7 +551,7 @@
     {
       "issue": "PAN-6770",
       "lane": "A",
-      "order": 54,
+      "order": 56,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T04:54:24.219Z",
@@ -537,7 +560,7 @@
     {
       "issue": "PAN-6772",
       "lane": "A",
-      "order": 55,
+      "order": 57,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T04:54:24.219Z",
@@ -546,7 +569,7 @@
     {
       "issue": "PAN-6774",
       "lane": "A",
-      "order": 56,
+      "order": 58,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T04:54:24.219Z",
@@ -555,7 +578,7 @@
     {
       "issue": "PAN-6778",
       "lane": "A",
-      "order": 57,
+      "order": 59,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T05:36:31.927Z",
@@ -564,7 +587,7 @@
     {
       "issue": "PAN-6782",
       "lane": "A",
-      "order": 58,
+      "order": 60,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T05:57:47.615Z",
@@ -573,7 +596,7 @@
     {
       "issue": "PAN-6788",
       "lane": "A",
-      "order": 59,
+      "order": 61,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T06:50:09.011Z",
@@ -582,7 +605,7 @@
     {
       "issue": "PAN-6759",
       "lane": "A",
-      "order": 60,
+      "order": 62,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T07:53:24.782Z",
@@ -591,7 +614,7 @@
     {
       "issue": "PAN-6792",
       "lane": "A",
-      "order": 61,
+      "order": 63,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T08:46:17.964Z",
@@ -600,7 +623,7 @@
     {
       "issue": "PAN-3522",
       "lane": "A",
-      "order": 62,
+      "order": 64,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T09:07:46.756Z",
@@ -609,7 +632,7 @@
     {
       "issue": "PAN-5987",
       "lane": "A",
-      "order": 63,
+      "order": 65,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T09:07:46.756Z",
@@ -618,7 +641,7 @@
     {
       "issue": "PAN-5641",
       "lane": "A",
-      "order": 64,
+      "order": 66,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T09:07:46.756Z",
@@ -627,7 +650,7 @@
     {
       "issue": "PAN-5926",
       "lane": "A",
-      "order": 65,
+      "order": 67,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T09:07:46.756Z",
@@ -636,7 +659,7 @@
     {
       "issue": "PAN-6346",
       "lane": "A",
-      "order": 66,
+      "order": 68,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T09:07:46.756Z",
@@ -645,7 +668,7 @@
     {
       "issue": "PAN-5967",
       "lane": "A",
-      "order": 67,
+      "order": 69,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T09:07:46.756Z",
@@ -654,7 +677,7 @@
     {
       "issue": "PAN-6135",
       "lane": "A",
-      "order": 68,
+      "order": 70,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T09:07:46.756Z",
@@ -663,7 +686,7 @@
     {
       "issue": "PAN-6799",
       "lane": "A",
-      "order": 69,
+      "order": 71,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T09:49:04.420Z",
@@ -672,7 +695,7 @@
     {
       "issue": "PAN-6800",
       "lane": "A",
-      "order": 70,
+      "order": 72,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T09:59:51.830Z",
@@ -681,7 +704,7 @@
     {
       "issue": "PAN-6579",
       "lane": "A",
-      "order": 71,
+      "order": 73,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T11:44:01.229Z",
@@ -690,7 +713,7 @@
     {
       "issue": "PAN-5794",
       "lane": "A",
-      "order": 72,
+      "order": 74,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T11:44:01.229Z",
@@ -699,7 +722,7 @@
     {
       "issue": "PAN-4554",
       "lane": "A",
-      "order": 73,
+      "order": 75,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T11:44:01.229Z",
@@ -708,7 +731,7 @@
     {
       "issue": "PAN-5529",
       "lane": "A",
-      "order": 74,
+      "order": 76,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T11:44:01.229Z",
@@ -717,7 +740,7 @@
     {
       "issue": "PAN-5983",
       "lane": "A",
-      "order": 75,
+      "order": 77,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T11:44:01.229Z",
@@ -726,7 +749,7 @@
     {
       "issue": "PAN-4547",
       "lane": "A",
-      "order": 76,
+      "order": 78,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T11:44:01.229Z",
@@ -735,7 +758,7 @@
     {
       "issue": "PAN-6809",
       "lane": "A",
-      "order": 77,
+      "order": 79,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T12:46:02.450Z",
@@ -744,7 +767,7 @@
     {
       "issue": "PAN-5994",
       "lane": "A",
-      "order": 78,
+      "order": 80,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T13:17:24.449Z",
@@ -753,7 +776,7 @@
     {
       "issue": "PAN-5791",
       "lane": "A",
-      "order": 79,
+      "order": 81,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T13:17:24.449Z",
@@ -762,7 +785,7 @@
     {
       "issue": "PAN-6006",
       "lane": "A",
-      "order": 80,
+      "order": 82,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T13:17:24.449Z",
@@ -771,7 +794,7 @@
     {
       "issue": "PAN-6814",
       "lane": "A",
-      "order": 81,
+      "order": 83,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T13:51:14.740Z",
@@ -780,7 +803,7 @@
     {
       "issue": "PAN-6813",
       "lane": "A",
-      "order": 82,
+      "order": 84,
       "prereqs": [
         "PAN-5791"
       ],
@@ -791,7 +814,7 @@
     {
       "issue": "PAN-6816",
       "lane": "A",
-      "order": 83,
+      "order": 85,
       "prereqs": [
         "PAN-5791"
       ],
@@ -802,7 +825,7 @@
     {
       "issue": "PAN-6817",
       "lane": "A",
-      "order": 84,
+      "order": 86,
       "prereqs": [
         "PAN-5791"
       ],
@@ -813,7 +836,7 @@
     {
       "issue": "PAN-6818",
       "lane": "A",
-      "order": 85,
+      "order": 87,
       "prereqs": [
         "PAN-5791"
       ],
@@ -824,7 +847,7 @@
     {
       "issue": "PAN-5915",
       "lane": "A",
-      "order": 86,
+      "order": 88,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T14:27:20.200Z",
@@ -833,7 +856,7 @@
     {
       "issue": "PAN-5916",
       "lane": "A",
-      "order": 87,
+      "order": 89,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T14:27:20.200Z",
@@ -842,7 +865,7 @@
     {
       "issue": "PAN-5917",
       "lane": "A",
-      "order": 88,
+      "order": 90,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T14:27:20.200Z",
@@ -851,7 +874,7 @@
     {
       "issue": "PAN-6007",
       "lane": "A",
-      "order": 89,
+      "order": 91,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T14:27:20.200Z",
@@ -860,7 +883,7 @@
     {
       "issue": "PAN-6129",
       "lane": "A",
-      "order": 90,
+      "order": 92,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T14:27:20.200Z",
@@ -869,7 +892,7 @@
     {
       "issue": "PAN-6823",
       "lane": "A",
-      "order": 91,
+      "order": 93,
       "prereqs": [
         "PAN-6817"
       ],
@@ -880,7 +903,7 @@
     {
       "issue": "PAN-6824",
       "lane": "A",
-      "order": 92,
+      "order": 94,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T15:07:21.921Z",
@@ -889,7 +912,7 @@
     {
       "issue": "PAN-6825",
       "lane": "A",
-      "order": 93,
+      "order": 95,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T15:07:21.921Z",
@@ -898,7 +921,7 @@
     {
       "issue": "PAN-5863",
       "lane": "A",
-      "order": 94,
+      "order": 96,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T15:38:09.422Z",
@@ -907,7 +930,7 @@
     {
       "issue": "PAN-5999",
       "lane": "A",
-      "order": 95,
+      "order": 97,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T15:38:09.422Z",
@@ -916,7 +939,7 @@
     {
       "issue": "PAN-6113",
       "lane": "A",
-      "order": 96,
+      "order": 98,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T15:38:09.422Z",
@@ -925,7 +948,7 @@
     {
       "issue": "PAN-6000",
       "lane": "A",
-      "order": 97,
+      "order": 99,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T15:38:09.422Z",
@@ -934,7 +957,7 @@
     {
       "issue": "PAN-6828",
       "lane": "A",
-      "order": 98,
+      "order": 100,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T15:42:42.839Z",
@@ -943,7 +966,7 @@
     {
       "issue": "PAN-6830",
       "lane": "A",
-      "order": 99,
+      "order": 101,
       "prereqs": [
         "PAN-6817"
       ],
@@ -954,7 +977,7 @@
     {
       "issue": "PAN-6829",
       "lane": "A",
-      "order": 100,
+      "order": 102,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T15:59:05.583Z",
@@ -963,7 +986,7 @@
     {
       "issue": "PAN-6832",
       "lane": "A",
-      "order": 101,
+      "order": 103,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T16:09:11.170Z",
@@ -972,7 +995,7 @@
     {
       "issue": "PAN-6839",
       "lane": "A",
-      "order": 102,
+      "order": 104,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T16:42:55.402Z",
@@ -981,7 +1004,7 @@
     {
       "issue": "PAN-6840",
       "lane": "A",
-      "order": 103,
+      "order": 105,
       "prereqs": [
         "PAN-6837"
       ],
@@ -992,7 +1015,7 @@
     {
       "issue": "PAN-6747",
       "lane": "A",
-      "order": 104,
+      "order": 106,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T16:58:50.991Z",
@@ -1001,7 +1024,7 @@
     {
       "issue": "PAN-6757",
       "lane": "A",
-      "order": 105,
+      "order": 107,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T16:58:50.991Z",
@@ -1010,7 +1033,7 @@
     {
       "issue": "PAN-6837",
       "lane": "A",
-      "order": 106,
+      "order": 108,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T16:58:50.991Z",
@@ -1019,7 +1042,7 @@
     {
       "issue": "PAN-6841",
       "lane": "A",
-      "order": 107,
+      "order": 109,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T17:02:53.884Z",
@@ -1028,7 +1051,7 @@
     {
       "issue": "PAN-6845",
       "lane": "A",
-      "order": 108,
+      "order": 110,
       "prereqs": [
         "PAN-6747"
       ],
@@ -1039,7 +1062,7 @@
     {
       "issue": "PAN-6847",
       "lane": "A",
-      "order": 109,
+      "order": 111,
       "prereqs": [
         "PAN-6747"
       ],
@@ -1050,7 +1073,7 @@
     {
       "issue": "PAN-6848",
       "lane": "A",
-      "order": 110,
+      "order": 112,
       "prereqs": [
         "PAN-6732"
       ],
@@ -1061,7 +1084,7 @@
     {
       "issue": "PAN-6850",
       "lane": "A",
-      "order": 111,
+      "order": 113,
       "prereqs": [
         "PAN-6845"
       ],
@@ -1072,7 +1095,7 @@
     {
       "issue": "PAN-6849",
       "lane": "A",
-      "order": 112,
+      "order": 114,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T19:15:32.831Z",
@@ -1081,7 +1104,7 @@
     {
       "issue": "PAN-6854",
       "lane": "A",
-      "order": 113,
+      "order": 115,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T20:16:04.496Z",
@@ -1090,7 +1113,7 @@
     {
       "issue": "PAN-6855",
       "lane": "A",
-      "order": 114,
+      "order": 116,
       "prereqs": [
         "PAN-6850"
       ],
@@ -1101,7 +1124,7 @@
     {
       "issue": "PAN-6858",
       "lane": "A",
-      "order": 115,
+      "order": 117,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T21:18:15.617Z",
@@ -1110,7 +1133,7 @@
     {
       "issue": "PAN-4511",
       "lane": "A",
-      "order": 116,
+      "order": 118,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T21:18:15.617Z",
@@ -1119,7 +1142,7 @@
     {
       "issue": "PAN-6861",
       "lane": "A",
-      "order": 117,
+      "order": 119,
       "prereqs": [
         "PAN-6858"
       ],
@@ -1130,7 +1153,7 @@
     {
       "issue": "PAN-6862",
       "lane": "A",
-      "order": 118,
+      "order": 120,
       "prereqs": [
         "PAN-6858"
       ],
@@ -1141,7 +1164,7 @@
     {
       "issue": "PAN-6860",
       "lane": "A",
-      "order": 119,
+      "order": 121,
       "prereqs": [
         "PAN-6850"
       ],
@@ -1152,7 +1175,7 @@
     {
       "issue": "PAN-6339",
       "lane": "A",
-      "order": 120,
+      "order": 122,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T22:09:20.979Z",
@@ -1161,7 +1184,7 @@
     {
       "issue": "PAN-6868",
       "lane": "A",
-      "order": 121,
+      "order": 123,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T22:45:47.132Z",
@@ -1170,7 +1193,7 @@
     {
       "issue": "PAN-6867",
       "lane": "A",
-      "order": 122,
+      "order": 124,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T22:46:42.817Z",
@@ -1179,7 +1202,7 @@
     {
       "issue": "PAN-6866",
       "lane": "A",
-      "order": 123,
+      "order": 125,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T22:46:42.817Z",
@@ -1188,7 +1211,7 @@
     {
       "issue": "PAN-6869",
       "lane": "A",
-      "order": 124,
+      "order": 126,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T22:50:38.206Z",
@@ -1197,7 +1220,7 @@
     {
       "issue": "PAN-6872",
       "lane": "A",
-      "order": 125,
+      "order": 127,
       "prereqs": [
         "PAN-6869"
       ],
@@ -1208,7 +1231,7 @@
     {
       "issue": "PAN-6874",
       "lane": "A",
-      "order": 126,
+      "order": 128,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T23:21:06.978Z",
@@ -1217,7 +1240,7 @@
     {
       "issue": "PAN-5824",
       "lane": "A",
-      "order": 127,
+      "order": 129,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T23:29:08.279Z",
@@ -1226,7 +1249,7 @@
     {
       "issue": "PAN-6875",
       "lane": "A",
-      "order": 128,
+      "order": 130,
       "prereqs": [
         "PAN-6860"
       ],
@@ -1237,7 +1260,7 @@
     {
       "issue": "PAN-6876",
       "lane": "A",
-      "order": 129,
+      "order": 131,
       "prereqs": [
         "PAN-6860"
       ],
@@ -1248,7 +1271,7 @@
     {
       "issue": "PAN-5868",
       "lane": "A",
-      "order": 130,
+      "order": 132,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-19T23:59:21.139Z",
@@ -1257,7 +1280,7 @@
     {
       "issue": "PAN-6645",
       "lane": "A",
-      "order": 131,
+      "order": 133,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-20T00:35:36.156Z",
@@ -1266,7 +1289,7 @@
     {
       "issue": "PAN-6884",
       "lane": "A",
-      "order": 132,
+      "order": 134,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-20T01:39:50.127Z",
@@ -1275,7 +1298,7 @@
     {
       "issue": "PAN-6885",
       "lane": "A",
-      "order": 133,
+      "order": 135,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-20T01:39:50.127Z",
@@ -1284,7 +1307,7 @@
     {
       "issue": "PAN-6888",
       "lane": "A",
-      "order": 134,
+      "order": 136,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-20T01:41:33.840Z",
@@ -1293,7 +1316,7 @@
     {
       "issue": "PAN-6889",
       "lane": "A",
-      "order": 135,
+      "order": 137,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-20T01:43:17.828Z",
@@ -1302,7 +1325,7 @@
     {
       "issue": "PAN-6891",
       "lane": "A",
-      "order": 136,
+      "order": 138,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-20T01:56:05.964Z",
@@ -1311,13 +1334,22 @@
     {
       "issue": "PAN-6896",
       "lane": "A",
-      "order": 137,
+      "order": 139,
       "prereqs": [],
       "reVerify": false,
       "addedAt": "2026-12-20T02:12:50.878Z",
       "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6900",
+      "lane": "A",
+      "order": 140,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-20T02:20:10.929Z",
+      "addedBy": "conv-flywheel"
     }
   ],
   "createdAt": "2026-12-19T00:17:20.937Z",
-  "updatedAt": "2026-12-20T02:20:05.684Z"
+  "updatedAt": "2026-12-20T02:21:30.104Z"
 }

@@ -58,7 +58,7 @@ describe('pan lane start --machine (PAN-4638 WI-9)', () => {
     const { deps, out, err, posts } = makeDeps({ status: 201, body: REMOTE_RESULT });
     expect(await laneStartCommand({ ...OPTIONS, machine: 'desk', needs: 'docker, GPU' }, deps)).toBe(WORKER_EXIT.done);
     expect(posts).toHaveLength(1);
-    expect(posts[0]!.body).toMatchObject({ parent: 'root', machine: 'desk', needs: ['docker', 'gpu'] });
+    expect(posts[0]!.body).toMatchObject({ parent: 'conv-root', machine: 'desk', needs: ['docker', 'gpu'] });
     expect(posts[0]!.headers['x-overdeck-sender']).toBe('agent-pan-7');
     expect(out).toEqual(['Lane r1/k1 builder i1: 20261101-1234 on desk in /home/desk/lanes/r1-k1']);
     expect(err).toContain('Auto → desk (CPU pressure 1%, 8 GB free, 0 agents)');

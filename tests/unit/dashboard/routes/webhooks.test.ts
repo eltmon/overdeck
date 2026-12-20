@@ -19,6 +19,7 @@ import {
 import { runWebhookHandler, verifySignature, _resetWebhookSecretForTests, _setWebhookReplayGuardForTests } from '../../../../src/dashboard/server/routes/webhooks.ts';
 import { setActiveGitHubState } from '../../../../src/lib/github-state/active.js';
 import { REPLAY_SCOPES, SignedReplayGuard } from '../../../../src/lib/signed-delivery-replay.ts';
+import { _resetWebhookEventCounterForTests } from '../../../../src/dashboard/server/services/webhook-event-counter.ts';
 
 vi.mock('node:fs', () => ({
   existsSync: vi.fn(),
@@ -500,5 +501,86 @@ describe('the GitHub state store takes webhooks (PAN-6698 WI-13)', () => {
     await deliver('workflow_run', { workflow_run: { updated_at: '2020-01-01T00:00:00Z' } });
     stop();
     expect(onWebhook).not.toHaveBeenCalled();
+  });
+});
+
+describe('one log line a minute for accepted deliveries (PAN-6889)', () => {
+  let log: ReturnType<typeof vi.spyOn>;
+  let warn: ReturnType<typeof vi.spyOn>;
+  let error: ReturnType<typeof vi.spyOn>;
+  let sequence = 0;
+
+  /** Every body is different: the replay guard answers an identical one as a duplicate. */
+  const newBody = () => JSON.stringify({ repository: { full_name: 'test-owner/test-repo' }, sequence: sequence++ });
+  const deliver = async (event: string, body = newBody(), signature?: string) => {
+    const { createHmac } = await import('node:crypto');
+    const valid = `sha256=${createHmac('sha256', 'test-webhook-secret').update(body, 'utf-8').digest('hex')}`;
+    return Effect.runPromise(runWebhookHandler(body, { 'x-github-event': event, 'x-hub-signature-256': signature ?? valid }));
+  };
+  const settle = () => new Promise((r) => setImmediate(r));
+
+  beforeEach(() => {
+    // Only Date: the detached dispatch needs the real setImmediate.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.clearAllMocks();
+    _resetWebhookSecretForTests();
+    _resetWebhookEventCounterForTests();
+    _setWebhookReplayGuardForTests(new SignedReplayGuard(REPLAY_SCOPES.githubWebhook, () => '/nonexistent/webhook-replays.json'));
+    mockExistsSync.mockReturnValue(true);
+    mockReadFile.mockResolvedValue('test-webhook-secret');
+    mockIsTrackedRepository.mockReturnValue(true);
+    log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    log.mockRestore();
+    warn.mockRestore();
+    error.mockRestore();
+    vi.useRealTimers();
+  });
+
+  it('logs 42 deliveries in one minute as one line', async () => {
+    for (let i = 0; i < 38; i++) await deliver('check_run');
+    for (let i = 0; i < 4; i++) await deliver('check_suite');
+    expect(log).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(60_000);
+    await deliver('check_run');
+    expect(log.mock.calls).toEqual([['[webhook] 42 events in 60s: test-owner/test-repo check_run=38, check_suite=4']]);
+  });
+
+  it('logs a failed dispatch at once, and still counts the delivery', async () => {
+    const boom = new Error('boom');
+    (handleCheckRun as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(boom);
+    await deliver('check_run');
+    await settle();
+    expect(error).toHaveBeenCalledWith('[webhook] Dispatch failed for check_run:', boom);
+    expect(log).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(60_000);
+    await deliver('check_run');
+    expect(log.mock.calls).toEqual([['[webhook] 1 events in 60s: test-owner/test-repo check_run=1']]);
+  });
+
+  it('logs a refused signature, a stale and a duplicate delivery at once and does not count them', async () => {
+    const body = newBody();
+    await deliver('check_run', body);
+    await settle();
+    await deliver('check_run', body);
+    expect(log.mock.calls).toEqual([['[webhook] Duplicate check_run delivery from test-owner/test-repo ignored']]);
+
+    expect((await deliver('check_run', newBody(), 'sha256=bad')).status).toBe(401);
+    const old = new Date(Date.now() - 25 * 3_600_000).toISOString();
+    await deliver('check_run', JSON.stringify({ repository: { full_name: 'test-owner/test-repo' }, check_run: { completed_at: old } }));
+    expect(warn.mock.calls).toEqual([
+      ['[webhook] Invalid HMAC signature — rejecting'],
+      ['[webhook] Stale check_run delivery from test-owner/test-repo ignored'],
+    ]);
+
+    vi.advanceTimersByTime(60_000);
+    await deliver('check_run');
+    expect(log).toHaveBeenLastCalledWith('[webhook] 1 events in 60s: test-owner/test-repo check_run=1');
   });
 });

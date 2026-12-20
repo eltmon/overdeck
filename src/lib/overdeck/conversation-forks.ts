@@ -11,7 +11,7 @@ import { parseIssueId } from '../issue-id.js';
 import { MODEL_ID_PATTERN } from '../model-validation.js';
 import { resolveProjectKeyForCwdAsync } from '../projects.js';
 import { findPrimaryCheckout, primaryCheckoutLabel } from '../projects/primary-checkout.js';
-import { validateCwdContainment } from './cwd-containment.js';
+import { cwdRefusal } from './cwd-containment.js';
 import { isValidConversationEffort, resolveConversationEffort } from './conversation-effort.js';
 import { issueIdFromBranch } from '../webhook-handlers.js';
 import { execFile } from 'node:child_process';
@@ -834,10 +834,9 @@ export async function handleConversationSummaryFork(
     const localSummaryOnly = body['localSummaryOnly'] === true;
     const includeThinkingInSummary = body['includeThinkingInSummary'] === true;
     const customTitle = typeof body['title'] === 'string' ? body['title'].trim() : undefined;
-    if (cwd && !(await validateCwdContainment(cwd))) {
-      return jsonResponse({ error: 'Invalid cwd' }, { status: 400 });
-    }
     if (cwd) {
+      const refusedCwd = await cwdRefusal(cwd);
+      if (refusedCwd) return jsonResponse({ error: refusedCwd }, { status: 400 });
       const primary = await findPrimaryCheckout(cwd);
       const operatorOverride = body['allowPrimary'] === true
         && (body['callerKind'] === undefined || body['callerKind'] === 'operator');
