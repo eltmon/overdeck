@@ -2,16 +2,15 @@
  * `pan doctor` check for the Codex per-model client-version floor (PAN-4363).
  *
  * Under ChatGPT sign-in, OpenAI's backend rejects some GPT-6 models below a
- * Codex CLI version (CODEX_MODEL_MINIMUM_VERSIONS). Warns when the installed
- * version is below a model's floor or unreadable; api-key auth has no floor.
+ * Codex CLI version (CODEX_MODEL_MINIMUM_VERSIONS). Each row follows the launch
+ * gate (PAN-6891): ok when any install meets the model's floor, else a warning
+ * that names the install to update. Api-key auth has no floor.
  */
-import { configuredHarnessBinaryPath, resolveHarnessBinary } from '../../lib/harness-binary.js';
-import {
-  CODEX_CLI_INSTALL_COMMAND,
-  CODEX_MODEL_MINIMUM_VERSIONS,
-  compareVersions,
-  readCodexCliVersion,
-} from '../../lib/codex/app-server-manager.js';
+import { CODEX_MODEL_MINIMUM_VERSIONS, readCodexCliVersion } from '../../lib/codex/app-server-manager.js';
+import { isHarnessAutoUpdateEnabled } from '../../lib/fleet/harness-auto-update.js';
+import { findInstallMeeting, pickUpdateTarget, updateCommandOf } from '../../lib/fleet/harness-installs.js';
+import type { HarnessUpdatePlan } from '../../lib/fleet/harness-update-plan.js';
+import { configuredHarnessBinaryPath, listHarnessInstalls, resolveHarnessBinary } from '../../lib/harness-binary.js';
 import type { AuthMode } from '../../lib/subscription-types.js';
 
 interface CheckResult {
@@ -25,6 +24,9 @@ export interface CodexModelsDoctorDeps {
   resolveBinary?: () => Promise<string | null>;
   readVersion?: (binary: string) => Promise<string | undefined>;
   authMode?: (model: string) => Promise<AuthMode | undefined>;
+  listInstalls?: () => Promise<string[]>;
+  planFor?: (path: string) => Promise<HarnessUpdatePlan>;
+  autoUpdateEnabled?: () => Promise<boolean>;
 }
 
 function defaultResolveBinary(): Promise<string | null> {
@@ -39,8 +41,17 @@ async function defaultAuthMode(model: string): Promise<AuthMode | undefined> {
 
 export async function checkCodexModelFloors(deps: CodexModelsDoctorDeps = {}): Promise<CheckResult[]> {
   const resolveBinary = deps.resolveBinary ?? defaultResolveBinary;
-  const readVersion = deps.readVersion ?? readCodexCliVersion;
+  const listInstalls = deps.listInstalls ?? (() => listHarnessInstalls('codex'));
   const authModeFor = deps.authMode ?? defaultAuthMode;
+  const versions = new Map<string, Promise<string | null>>();
+  const readVersion = (path: string): Promise<string | null> => {
+    let version = versions.get(path);
+    if (!version) {
+      version = (deps.readVersion ?? readCodexCliVersion)(path).then((read) => read ?? null);
+      versions.set(path, version);
+    }
+    return version;
+  };
 
   const binary = await resolveBinary();
   if (!binary) return [];
@@ -53,28 +64,31 @@ export async function checkCodexModelFloors(deps: CodexModelsDoctorDeps = {}): P
       continue;
     }
 
-    const installed = await readVersion(binary);
-    if (installed === undefined) {
+    const { install, checked } = await findInstallMeeting(binary, floor, listInstalls, readVersion);
+    if (install?.version === null) {
       results.push({
         name: 'Codex model floor',
         status: 'warn',
         message: `${model}: Codex CLI version unknown; needs ${floor} or newer under ChatGPT sign-in`,
-        fix: 'Check `codex --version`',
+        fix: `Check \`${install.path} --version\``,
       });
       continue;
     }
-
-    if (compareVersions(installed, floor) < 0) {
-      results.push({
-        name: 'Codex model floor',
-        status: 'warn',
-        message: `${model} needs Codex CLI ${floor} or newer under ChatGPT sign-in (installed ${installed}); Overdeck refuses these launches`,
-        fix: `Upgrade: ${CODEX_CLI_INSTALL_COMMAND}`,
-      });
+    if (install) {
+      results.push({ name: 'Codex model floor', status: 'ok', message: `${model}: Codex CLI ${install.version} at ${install.path} meets ${floor}` });
       continue;
     }
 
-    results.push({ name: 'Codex model floor', status: 'ok', message: `${model}: Codex CLI ${installed} meets ${floor}` });
+    const { target, plan } = await pickUpdateTarget('codex', checked, deps.planFor);
+    const updates = plan.argv !== null && (await (deps.autoUpdateEnabled ?? isHarnessAutoUpdateEnabled)());
+    results.push({
+      name: 'Codex model floor',
+      status: 'warn',
+      message:
+        `${model} needs Codex CLI ${floor} or newer under ChatGPT sign-in; ${target.path} is ${target.version}. ` +
+        (updates ? 'Overdeck updates it at the next launch' : 'Overdeck refuses these launches'),
+      fix: `Update: ${updateCommandOf(plan)}`,
+    });
   }
   return results;
 }
