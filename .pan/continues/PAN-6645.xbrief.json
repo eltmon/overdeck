@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6645",
+  "created": "2026-12-20T00:51:25.758Z",
+  "updated": "2026-12-20T00:51:25.758Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "idempotent-dispose": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6645",
+      "claimedAt": "2026-12-20T00:51:25.758Z"
+    }
+  }
+}
