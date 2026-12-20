@@ -188,6 +188,8 @@ per request — a stdio server serves one caller for its whole life.
       caller as an error or as unknown, never as clean, empty or zero. It is a `GitRefusedError`: resolve the
       environment before a `try` whose `catch` means "no such branch" or "not tracked", or let that error through.
       `noRepository` on it marks a workspace folder that holds only plan files so far, where there is nothing to read.
+      A page that shows more than git answers the rest: `GET /api/workspaces/:issueId` sends `salvageableStashes: null`
+      (unknown) for a refusal, and the stash routes keep the error (PAN-6895).
   - Some commands get a wrong answer from a pinned environment and run no command a config names, so they stay plain:
     `rev-parse --git-dir`, `--git-common-dir` and `--git-path` (the sandbox's deny list, the exclude files, the
     task-state lock), `config --local` and `config --worktree`, and `rev-parse --show-toplevel` where the question is
@@ -195,7 +197,8 @@ per request — a stdio server serves one caller for its whole life.
   - *`git worktree` commands* (`src/lib/git/worktree-admin.ts`, PAN-6875) run with plain git in the registered git dir
     (`worktreeAdminDir`). `git worktree add` run in an agent's worktree copies that worktree's `config.worktree` into
     the new record and checks the files out with it, so a filter named there ran on the host for every worker, item
-    and slot worktree. `addWorktreeFrom` carries over only the excludes file and the sparse checkout.
+    and slot worktree. `addWorktreeFrom` carries over only the excludes file and the sparse checkout, and ignores an
+    inherited `GIT_DIR` while it writes them (PAN-6895).
     `cleanRemovalEnv(path)` is the environment for a removal without `--force`.
   - Workspace creation finds the hooks folder of the worktree it has just made with plain git: no agent has written
     its settings yet, and `pan workspace add-repo --new` registers the repository only afterwards. A resumed setup
