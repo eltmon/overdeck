@@ -28,8 +28,10 @@ export interface OrderIssueSources {
   bookProject: OrderProjectRef | null;
   /** The tracker of the book's own project; null when the project is unknown. */
   bookTracker(): OrderIssueTracker | null;
-  /** The registered project that owns the issue's prefix. */
+  /** The registered project whose tracker knows the issue; the book project wins a prefix it shares. */
   ownerOf(issueId: string): OrderProjectRef | null;
+  /** The registered project `pan start` and dispatch run the issue in: the first to claim its prefix (PAN-6935). */
+  workProjectOf(issueId: string): OrderProjectRef | null;
   trackerOf(issueId: string): OrderIssueTracker;
   lookupFailure(issueId: string): 'not-found' | 'unavailable' | null;
 }
@@ -179,25 +181,33 @@ export function emptyBookTrackerFinding(bookId: string, sources: OrderIssueSourc
   }
 }
 
-/** M-10: one warning per owner other than the book's own project. Never blocks (D-5). */
+/**
+ * M-10: one warning per project other than the book's own that runs an issue's work. Never
+ * blocks (D-5). M-12 (PAN-6935): a separate group, same code, when the book project also claims
+ * the issue's prefix, so `ownerOf` says the book owns it but the work runs elsewhere.
+ */
 export function foreignProjectFindings(issueIds: readonly string[], sources: OrderIssueSources): OrderBookFinding[] {
   const bookProject = sources.bookProject;
   if (!bookProject) return [];
-  const groups = new Map<string, { owner: OrderProjectRef; ids: string[] }>();
+  const groups = new Map<string, { runner: OrderProjectRef; shared: boolean; ids: string[] }>();
   for (const issueId of issueIds) {
-    const owner = sources.ownerOf(issueId);
-    if (!owner || owner.key === bookProject.key) continue;
-    const existing = groups.get(owner.key);
+    const runner = sources.workProjectOf(issueId);
+    if (!runner || runner.key === bookProject.key) continue;
+    const shared = sources.ownerOf(issueId)?.key === bookProject.key;
+    const groupKey = `${shared ? 'shared' : 'foreign'}:${runner.key}`;
+    const existing = groups.get(groupKey);
     if (existing) existing.ids.push(issueId);
-    else groups.set(owner.key, { owner, ids: [issueId] });
+    else groups.set(groupKey, { runner, shared, ids: [issueId] });
   }
-  return [...groups.values()].map(({ owner, ids }) => ({
+  return [...groups.values()].map(({ runner, shared, ids }) => ({
     code: 'foreign-project',
     issue: ids[0]!,
     issues: [...ids],
-    message: ids.length === 1
-      ? `${ids[0]} belongs to project ${owner.name}, not ${bookProject.name}. Its work runs in ${owner.name}.`
-      : `${formatIds(ids)} belong to project ${owner.name}, not ${bookProject.name}. Their work runs in ${owner.name}.`,
+    message: shared
+      ? `The work of ${formatIds(ids)} runs in ${runner.name}, not ${bookProject.name}: both projects use the same issue prefix, and ${runner.name} comes first in ~/.overdeck/projects.yaml.`
+      : (ids.length === 1
+        ? `${ids[0]} belongs to project ${runner.name}, not ${bookProject.name}. Its work runs in ${runner.name}.`
+        : `${formatIds(ids)} belong to project ${runner.name}, not ${bookProject.name}. Their work runs in ${runner.name}.`),
   }));
 }
 

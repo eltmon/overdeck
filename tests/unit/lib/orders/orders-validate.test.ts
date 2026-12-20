@@ -45,6 +45,7 @@ function unconnectedProjectSources(project: OrderProjectRef): OrderIssueSources 
     bookProject: project,
     bookTracker: () => ({ status: 'no-credentials', tracker: 'linear', project }),
     ownerOf: () => project,
+    workProjectOf: () => project,
     trackerOf: vi.fn(() => ({ status: 'no-credentials' as const, tracker: 'linear' as const, project })),
     lookupFailure: () => null,
   };
@@ -284,6 +285,7 @@ describe('order book start validation', () => {
       bookProject: project,
       bookTracker: () => ({ status: 'no-tracker', project }),
       ownerOf: () => project,
+      workProjectOf: () => project,
       trackerOf: vi.fn(),
       lookupFailure: () => null,
     };
@@ -317,6 +319,7 @@ describe('order book start validation', () => {
         bookProject: PAN,
         bookTracker: () => null,
         ownerOf,
+        workProjectOf: ownerOf,
         trackerOf: () => ({ status: 'connected', tracker: 'linear', project: PAN }),
         lookupFailure: () => null,
       };
@@ -368,6 +371,30 @@ describe('order book start validation', () => {
       const result = validateBookForStart(root, value, { issueLookup, hasPrd: () => true, issueSources: sources });
 
       expect(result.warns.filter((finding) => finding.code === 'foreign-project')).toEqual([]);
+    });
+
+    it('shared-prefix-warning.ac1: a shared-prefix issue (ownerOf is the book, workProjectOf is not) warns and never blocks', () => {
+      const root = fixtureRoot();
+      const value = book([item('MYN-1', 'A')]);
+      const issueLookup = () => new Map([['MYN-1', { issue: 'MYN-1', open: true, parked: false }]]);
+      const sources: OrderIssueSources = {
+        bookProject: PAN,
+        bookTracker: () => null,
+        ownerOf: () => PAN,
+        workProjectOf: () => MYN,
+        trackerOf: () => ({ status: 'connected', tracker: 'linear', project: PAN }),
+        lookupFailure: () => null,
+      };
+
+      const result = validateBookForStart(root, value, { issueLookup, hasPrd: () => true, issueSources: sources });
+
+      expect(result.blocks.map((finding) => finding.code)).not.toContain('foreign-project');
+      expect(result.warns).toEqual([{
+        code: 'foreign-project',
+        issue: 'MYN-1',
+        issues: ['MYN-1'],
+        message: 'The work of MYN-1 runs in MYN, not Overdeck: both projects use the same issue prefix, and MYN comes first in ~/.overdeck/projects.yaml.',
+      }]);
     });
   });
 });

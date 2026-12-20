@@ -18,6 +18,7 @@ function sourcesWith(trackerOf: (issueId: string) => OrderIssueTracker, override
     bookProject: null,
     bookTracker: () => null,
     ownerOf: () => null,
+    workProjectOf: () => null,
     trackerOf,
     lookupFailure: () => null,
     ...overrides,
@@ -339,6 +340,7 @@ describe('foreignProjectFindings', () => {
       bookProject: GOTU,
       bookTracker: () => null,
       ownerOf,
+      workProjectOf: ownerOf,
       trackerOf: () => ({ status: 'connected', tracker: 'linear', project: GOTU }),
       lookupFailure: () => null,
     };
@@ -387,10 +389,52 @@ describe('foreignProjectFindings', () => {
       bookProject: null,
       bookTracker: () => null,
       ownerOf: () => MYN,
+      workProjectOf: () => MYN,
       trackerOf: () => ({ status: 'connected', tracker: 'linear', project: MYN }),
       lookupFailure: () => null,
     };
 
     expect(foreignProjectFindings(['MYN-1'], sources)).toEqual([]);
+  });
+
+  it('shared-prefix-warning.ac2: a shared-prefix group and a foreign group give two findings', () => {
+    const sources: OrderIssueSources = {
+      bookProject: GOTU,
+      bookTracker: () => null,
+      ownerOf: (id) => (id === 'GOTU-9' ? GOTU : MYN),
+      workProjectOf: () => MYN,
+      trackerOf: () => ({ status: 'connected', tracker: 'linear', project: GOTU }),
+      lookupFailure: () => null,
+    };
+
+    const findings = foreignProjectFindings(['GOTU-9', 'MYN-1'], sources);
+
+    expect(findings).toEqual([
+      {
+        code: 'foreign-project',
+        issue: 'GOTU-9',
+        issues: ['GOTU-9'],
+        message: 'The work of GOTU-9 runs in MYN, not Gotu: both projects use the same issue prefix, and MYN comes first in ~/.overdeck/projects.yaml.',
+      },
+      {
+        code: 'foreign-project',
+        issue: 'MYN-1',
+        issues: ['MYN-1'],
+        message: 'MYN-1 belongs to project MYN, not Gotu. Its work runs in MYN.',
+      },
+    ]);
+  });
+
+  it('shared-prefix-warning.ac3: no finding when the work project is the book project', () => {
+    const sources: OrderIssueSources = {
+      bookProject: GOTU,
+      bookTracker: () => null,
+      ownerOf: () => MYN,
+      workProjectOf: () => GOTU,
+      trackerOf: () => ({ status: 'connected', tracker: 'linear', project: GOTU }),
+      lookupFailure: () => null,
+    };
+
+    expect(foreignProjectFindings(['GOTU-1'], sources)).toEqual([]);
   });
 });

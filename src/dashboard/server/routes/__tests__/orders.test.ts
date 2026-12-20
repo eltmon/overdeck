@@ -816,6 +816,7 @@ describe('/api/orders routes', () => {
         bookProject: { key: 'gotu', name: 'Gotu' },
         bookTracker: () => null,
         ownerOf: () => ({ key: 'gotu', name: 'Gotu' }),
+        workProjectOf: () => ({ key: 'gotu', name: 'Gotu' }),
         trackerOf: () => ({ status: 'connected', tracker: 'linear', project: { key: 'gotu', name: 'Gotu' } }),
         lookupFailure: () => null,
         ...overrides,
