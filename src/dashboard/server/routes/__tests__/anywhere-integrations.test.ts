@@ -16,7 +16,6 @@ import type { DirectoryToMachineFrame, IntegrationInstallView, MachineToDirector
 import { sealTo } from '../../../../../services/connect/src/seal.ts';
 import { eventually } from '../../../../../tests/helpers/eventually.js';
 import type { MachineKeyPair } from '../../../../lib/anywhere/machine-key.js';
-import { eventually } from '../../../../../tests/helpers/eventually.js';
 
 const THIS_ENV = '11111111-1111-4111-8111-111111111111';
 const OTHER_ENV = '22222222-2222-4222-8222-222222222222';
