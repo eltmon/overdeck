@@ -95,7 +95,7 @@
 1 src/lib/__tests__/tmux-dedup.test.ts
 2 src/lib/acp/__tests__/host-replay.test.ts
 1 src/lib/agent-isolation/__tests__/policy.test.ts
-2 src/lib/agents/__tests__/delivery.test.ts
+1 src/lib/agents/__tests__/delivery.test.ts
 1 src/lib/agents/__tests__/issue-pause.test.ts
 1 src/lib/agents/__tests__/recovery-pending-decision.test.ts
 1 src/lib/agents/__tests__/recovery-terminal-backend.test.ts

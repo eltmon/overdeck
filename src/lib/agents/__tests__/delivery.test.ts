@@ -5,8 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-/** The real timer, captured before any test installs a fake clock. */
-const realSetTimeout = globalThis.setTimeout.bind(globalThis);
+import { eventually } from '../../../../tests/helpers/eventually.js';
 
 let tmpHome: string;
 let stateDir: string;
@@ -363,18 +362,12 @@ describe('app-server delivery tier', () => {
     try {
       const delivered = deliverAgentMessage(agentId, 'timeout', 'timeout-caller');
       // PAN-3917: the delivery door asks the terminal backend where this agent
-      // lives before it reaches the app-server tier, so the 8s timer is armed a
-      // few real I/O turns in. Advance in slices, yielding the event loop
-      // between them, instead of one jump that lands before the timer exists.
+      // lives before it reaches the app-server tier, so the 8s timer is armed
+      // after real socket and file work. Advance the fake clock until the
+      // delivery settles, with no turn count (PAN-6939).
       let settled = false;
       void delivered.then(() => { settled = true; });
-      for (let slice = 0; slice < 100 && !settled; slice += 1) {
-        await vi.advanceTimersByTimeAsync(500);
-        // A real pause between slices, on the timer captured before the fake
-        // clock was installed: the probe's socket round trip needs event-loop
-        // turns that advancing a fake clock does not provide.
-        await new Promise<void>((resolve) => { realSetTimeout(resolve, 10); });
-      }
+      await eventually(() => expect(settled).toBe(true), { intervalMs: 500 });
       const result = await delivered;
       expect(result).toMatchObject({ ok: true, path: 'tmux' });
       expect(vi.mocked(sendKeys)).toHaveBeenCalledWith(agentId, 'timeout');
