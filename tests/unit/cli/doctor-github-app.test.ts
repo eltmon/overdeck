@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { checkGitHubAppRows } from '../../../src/cli/commands/doctor-github-app.js';
 
 const permissionsUrl = 'https://github.com/settings/apps/overdeck-octo/permissions';
-const row = (kind: 'permission' | 'event', label: string): GitHubAppMissing => ({
-  kind, name: label.toLowerCase(), label, access: kind === 'event' ? null : 'write', tier: 'required', reason: 'A reason.', current: null,
+const row = (kind: 'permission' | 'event', label: string, tier: 'required' | 'optional' = 'required'): GitHubAppMissing => ({
+  kind, name: label.toLowerCase(), label, access: kind === 'event' ? null : 'write', tier, reason: 'A reason.', current: null,
 });
 const installation = (account: string, missing: GitHubAppMissing[] = []) => ({ id: '1', account, missing, reviewUrl: `https://github.com/settings/installations/${account}` });
 const check = (over: Partial<GitHubAppCheck>): GitHubAppCheck => ({
@@ -34,13 +34,24 @@ describe('the GitHub App row of pan doctor', () => {
     expect((await created(null))[0]!.fix).toContain('https://github.com/settings/apps');
   });
 
-  it('is ok for a complete App', async () => {
+  it('doctor-optional.ac2: is ok for a complete App', async () => {
     expect(await connected({ installations: [installation('octo'), installation('acme')] })).toEqual([{
-      name: 'GitHub App', status: 'ok', message: 'overdeck-octo, 2 installations, permissions and events complete',
+      name: 'GitHub App', status: 'ok', message: 'overdeck-octo, 2 installations, all required permissions and events',
     }]);
   });
 
-  it('names every missing row and links to each page', async () => {
+  it('doctor-optional.ac1: is ok with no fix when only optional rows are missing, naming them', async () => {
+    const result = await connected({
+      optionalMissing: [row('permission', 'Checks', 'optional')],
+      installations: [{ ...installation('octo'), optionalMissing: [row('event', 'Push', 'optional')] }, installation('acme')],
+    });
+    expect(result).toEqual([{
+      name: 'GitHub App', status: 'ok',
+      message: 'overdeck-octo, 2 installations, all required permissions and events. Optional, not granted: Checks (write), Push event',
+    }]);
+  });
+
+  it('doctor-optional.ac3: a missing required row still warns, names it and links to each page', async () => {
     const [result] = await connected({
       missing: [row('permission', 'Issues'), row('event', 'Workflow run')],
       installations: [installation('octo'), installation('acme', [row('permission', 'Checks')])],
