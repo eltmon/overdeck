@@ -21,6 +21,8 @@ export interface HomeSeed {
   activityFeed?: 'open' | 'closed';
   /** Open the no-project deck instead of the project's. */
   noProject?: boolean;
+  /** Issues of the project in the store, newest first; `state` is the derived state (PAN-6899). */
+  issues?: Array<{ id: string; title: string; state: string }>;
 }
 
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
@@ -48,18 +50,22 @@ function feature({ id, title, stateLabel }: (typeof ISSUES)[number]) {
   };
 }
 
-function snapshot(busy: boolean, ci: 'success' | 'failure') {
+function snapshot(busy: boolean, ci: 'success' | 'failure', issues: NonNullable<HomeSeed['issues']>) {
   const derived = [
     // No registered project has this prefix, so these wait outside the project.
     ...['ZZZ-1', 'ZZZ-2', 'ZZZ-3'].map((issueId) => ({ issueId, state: 'working', attention: 'needs-you' })),
     ...(busy ? ISSUES.map(({ id, state, pr }) => ({ issueId: id, state, ...(pr ? { pr: { number: pr, url: `https://github.test/pull/${pr}`, state: 'open', reviewState: 'none', checks: 'pending', mergeable: true } } : {}) })) : []),
+    ...issues.map(({ id, state }) => ({ issueId: id, state })),
   ];
   return {
     sequence: 1,
     timestamp: minutesAgo(0),
     specialists: [],
     backendPanes: [],
-    issues: [],
+    issues: issues.map(({ id, title }, i) => ({
+      id, identifier: id, title, createdAt: minutesAgo(60 * (i + 1)), updatedAt: minutesAgo(60 * (i + 1)), status: 'Todo', state: 'todo',
+      priority: 3, labels: [], url: `https://github.test/issues/${id.split('-')[1]}`, source: 'github',
+    })),
     derivedIssueStates: derived,
     agents: busy
       ? [
@@ -98,7 +104,7 @@ function commits() {
 
 async function routeHome(page: Page, busy: boolean, release: 'success' | 'failure'): Promise<void> {
   await page.route('**/api/registered-projects', (route) => route.fulfill({ json: [{
-    key: PROJECT_KEY, name: PROJECT_KEY, path: '/home/dev/Projects/overdeck', linearTeam: 'PAN', githubRepo: 'eltmon/overdeck',
+    key: PROJECT_KEY, name: PROJECT_KEY, path: '/home/dev/Projects/overdeck', linearTeam: 'PAN', githubRepo: 'eltmon/overdeck', issuePrefixes: ['PAN'],
   }] }));
   await page.route('**/api/issues/resource-allocated', (route) => route.fulfill({ json: busy ? ISSUES.map(feature) : [] }));
   await page.route('**/api/conversations', (route) => route.fulfill({ json: [] }));
@@ -147,7 +153,7 @@ export async function openSeededHome(page: Page, baseUrl: string, seed: HomeSeed
       theme: seed.theme,
       collapsed: String(seed.leftColumn !== 'open'),
       feed: String(seed.activityFeed === 'open'),
-      cache: { data: snapshot(busy, seed.ci ?? 'success'), timestamp: minutesAgo(0), issuesStripped: false },
+      cache: { data: snapshot(busy, seed.ci ?? 'success', seed.issues ?? []), timestamp: minutesAgo(0), issuesStripped: false },
     },
   );
   await routeHome(page, busy, release);
