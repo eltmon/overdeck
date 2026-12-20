@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6924",
   "created": "2026-12-20T17:25:26.390Z",
-  "updated": "2026-12-20T18:05:47.342Z",
+  "updated": "2026-12-20T18:05:51.974Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -412,9 +412,26 @@
       "doneAt": "2026-12-20T18:05:46.493Z"
     },
     "doctor-jira-oauth": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6924",
-      "claimedAt": "2026-12-20T18:05:47.341Z"
+      "claimedAt": "2026-12-20T18:05:47.341Z",
+      "doneAt": "2026-12-20T18:05:51.974Z"
+    },
+    "doctor-jira-oauth.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:05:51.974Z"
+    },
+    "doctor-jira-oauth.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:05:51.974Z"
+    },
+    "doctor-jira-oauth.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:05:51.974Z"
+    },
+    "doctor-jira-oauth.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:05:51.974Z"
     }
   }
 }
