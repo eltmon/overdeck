@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6924",
   "created": "2026-12-20T17:25:26.390Z",
-  "updated": "2026-12-20T17:39:02.938Z",
+  "updated": "2026-12-20T17:39:04.698Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,6 +82,11 @@
     "jira-install-host.ac5": {
       "status": "completed",
       "doneAt": "2026-12-20T17:39:02.937Z"
+    },
+    "jira-token-refresh": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6924",
+      "claimedAt": "2026-12-20T17:39:04.697Z"
     }
   }
 }
