@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6896",
   "created": "2026-12-20T02:33:09.068Z",
-  "updated": "2026-12-20T03:16:09.444Z",
+  "updated": "2026-12-20T03:22:59.477Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -410,9 +410,18 @@
       "doneAt": "2026-12-20T03:16:08.870Z"
     },
     "retire-scripts": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6896",
-      "claimedAt": "2026-12-20T03:16:09.443Z"
+      "claimedAt": "2026-12-20T03:16:09.443Z",
+      "doneAt": "2026-12-20T03:22:59.477Z"
+    },
+    "retire-scripts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:22:59.477Z"
+    },
+    "retire-scripts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:22:59.477Z"
     }
   }
 }
