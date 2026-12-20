@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6908",
   "created": "2026-12-20T03:47:44.945Z",
-  "updated": "2026-12-20T03:58:02.176Z",
+  "updated": "2026-12-20T04:00:19.894Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -90,14 +90,31 @@
       "doneAt": "2026-12-20T03:57:23.532Z"
     },
     "membership-merged-heads": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6908",
-      "claimedAt": "2026-12-20T03:57:24.071Z"
+      "claimedAt": "2026-12-20T03:57:24.071Z",
+      "doneAt": "2026-12-20T04:00:19.894Z"
     },
     "sweep-skips-open-mr": {
       "status": "in_progress",
       "claimedBy": "agent-pan-6908",
       "claimedAt": "2026-12-20T03:58:02.176Z"
+    },
+    "membership-merged-heads.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:00:19.894Z"
+    },
+    "membership-merged-heads.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:00:19.894Z"
+    },
+    "membership-merged-heads.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:00:19.894Z"
+    },
+    "membership-merged-heads.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:00:19.894Z"
     }
   }
 }
