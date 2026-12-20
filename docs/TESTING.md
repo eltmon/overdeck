@@ -359,9 +359,13 @@ test must keep an installed fake clock still while it waits for real I/O; `inter
 the same, because `vi.advanceTimersByTime(0)` still fires timers that are due now.
 
 `npm run lint:test-turn-count` (`scripts/lint-test-turn-count.mjs`) refuses an unmarked
-turn-count wait in a root-suite test file, with the same file set as the wall-clock ratchet. A
-loop whose condition depends only on fake timers, mocks or in-memory streams — its turn budget
-cannot run out on a slow machine — can be marked `// turn-count-ok: <reason>` on its own first
+turn-count wait in a root-suite test file, with the same file set as the wall-clock ratchet. It
+counts these awaits as yields: `setImmediate`, `setTimeout`, `process.nextTick`,
+`queueMicrotask`, the async fake-clock steps (`vi.advanceTimersByTimeAsync` and its siblings), a
+no-argument `Promise.resolve()` in any spelling (`Promise.resolve<void>()` included), and helpers
+named `sleep`, `pause`, `delay`, `tick`, `turn`, `nextTurn` or `yieldTurn` (any case), or starting
+with `real`. A loop whose condition depends only on fake timers, mocks or in-memory streams — its
+turn budget cannot run out on a slow machine — can be marked `// turn-count-ok: <reason>` on its own first
 line or the line above. This is a hard check with no baseline: any unmarked hit fails the build.
 
 What it does not flag: a loop whose body awaits progress each time instead of a fixed yield (a
