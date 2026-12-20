@@ -70,6 +70,12 @@ describe('attributeProcess', () => {
     expect(owners).toEqual([{ kind: 'conversation', name: 'bar' }]);
   });
 
+  it('keeps the prefix of a conversation stored with it, conv-flywheel (PAN-6885)', async () => {
+    const inputs = { ...INPUTS, conversations: [...INPUTS.conversations, { name: 'conv-flywheel', cwd: '/home/op/Projects/app', issueId: null }] };
+    const owners = await attributeProcess(100, 'node', inputs, procDeps({ 100: { env: { OVERDECK_CONVERSATION: 'conv-flywheel' } } }));
+    expect(owners).toEqual([{ kind: 'conversation', name: 'conv-flywheel' }]);
+  });
+
   it('attributes OVERDECK_AGENT_ID with an agent state to that agent issue, then OVERDECK_ISSUE_ID', async () => {
     expect(
       await attributeProcess(100, 'node', INPUTS, procDeps({ 100: { env: { OVERDECK_AGENT_ID: 'agent-pan-9' } } })),

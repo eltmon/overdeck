@@ -6,6 +6,7 @@
  * answered within 70 s answers 504 `browser_bridge_timeout`, and a bridge that closes fails its
  * pending calls with 503 `browser_bridge_lost`.
  */
+import { callerConversationName, type AgentBrowserCaller } from '../agent-caller.js';
 import {
   BRIDGE_CALL_TIMEOUT_MS,
   BRIDGE_REPLACED_CLOSE_CODE,
@@ -127,13 +128,13 @@ export interface BridgeChoiceDeps {
  * are connected). The operator never goes down a bridge.
  */
 export function chooseBridge(
-  caller: { readonly kind: 'operator' } | { readonly kind: 'agent'; readonly agentId: string; readonly agentKind: 'agent' | 'conversation' },
+  caller: { readonly kind: 'operator' } | Pick<AgentBrowserCaller, 'kind' | 'agentId' | 'agentKind' | 'scopes'>,
   deps: BridgeChoiceDeps,
 ): string | null {
   if (caller.kind !== 'agent') return null;
   const environments = deps.environments();
   if (environments.length === 0) return null;
-  const conversation = caller.agentKind === 'conversation' ? caller.agentId.replace(/^conv-/, '') : null;
+  const conversation = callerConversationName(caller);
   const startedBy = conversation === null ? null : deps.startedBy(conversation);
   if (startedBy !== null) return environments.includes(startedBy) ? startedBy : null;
   return deps.publicLinkOnly() && environments.length === 1 ? environments[0]! : null;

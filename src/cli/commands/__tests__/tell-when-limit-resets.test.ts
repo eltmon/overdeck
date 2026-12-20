@@ -67,6 +67,17 @@ describe('pan tell --when-limit-resets (PAN-4641)', () => {
     expect(printed(logSpy)).toContain('when the 5-hour limit resets');
   });
 
+  it('queues for conv-flywheel under its stored name (PAN-6885)', async () => {
+    const { createConversation } = await import('../../../lib/overdeck/conversations.js');
+    createConversation({ name: 'conv-flywheel', tmuxSession: 'conv-flywheel', cwd: '/tmp' });
+    doorMocks.scheduleConversationMessage.mockResolvedValue({ status: 'queue-full' });
+    const { tellCommand } = await import('../tell.js');
+
+    await tellCommand('conv-flywheel', 'hi', { whenLimitResets: true });
+
+    expect(doorMocks.scheduleConversationMessage).toHaveBeenCalledWith('conv-flywheel', 'hi');
+  });
+
   it('refuses an agent target with exit 1 and queues nothing', async () => {
     const { tellCommand } = await import('../tell.js');
 

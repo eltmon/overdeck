@@ -34,6 +34,7 @@ vi.mock('../conversations.js', () => ({ conversationArchiveDependencies: ARCHIVE
 vi.mock('../../../../lib/overdeck/conversations.js', () => ({
   LANE_ROLES: ['builder', 'critic', 'verifier', 'play', 'orchestrator'],
   getConversationByName: (...args: unknown[]) => getByNameMock(...args),
+  getConversationByAgentId: (id: string) => (id === 'conv-flywheel' ? { name: id } : null),
 }));
 
 // PAN-6230 FR-3: GET /api/lanes/:name names the lane's project from this map.
@@ -134,6 +135,12 @@ describe('lanes routes (PAN-4223 WI-5)', () => {
     expect(res.status).toBe(200);
     expect(res.json).toMatchObject({ generatedAt: expect.any(String), lanes: [{ name: 'lane-1' }] });
     expect(listMock).toHaveBeenCalledWith({ run: 'hotel', parentName: 'root-1', key: '663' });
+  });
+
+  it('filters by the stored name of a parent that keeps the conv- prefix (PAN-6885)', async () => {
+    listMock.mockResolvedValue([]);
+    expect((await call('GET', '/api/lanes?parent=conv-flywheel')).status).toBe(200);
+    expect(listMock).toHaveBeenCalledWith({ parentName: 'conv-flywheel' });
   });
 
   it('returns one lane by name, and 404 for a name that is not a lane', async () => {
