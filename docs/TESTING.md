@@ -331,6 +331,15 @@ back to a default that may spawn a host tool (`patrolMemoryPressure` spawned `jo
 read the shared worker home. Guard the file with the spawn ledger and an `afterEach` that
 expects no records.
 
+Real I/O can also come before the faked timer starts. Do not advance the clock in a loop with a
+step limit: 2,000 `setImmediate` steps can pass in about 10 ms, and when the loop ends first, nothing
+fires the timer and the test hangs (PAN-6934). Drive the clock until the work settles:
+`await eventually(() => expect(settled).toBe(true), { intervalMs: budgetMs })`. This is safer than waiting
+for an exact `vi.getTimerCount()` when an earlier test in the file can time out, because its
+abandoned work can leave another timer on the clock. To prove such a test, make a fixture await 10,000 `setImmediate`
+turns before the timer starts; a bounded loop then fails every time. Example:
+`src/lib/overdeck/__tests__/conversation-message-rewind-snapshot.test.ts`.
+
 Examples: `tests/unit/dashboard/server/services/vault-service.test.ts` and
 `tests/unit/lib/cloister/memory-pressure-patrol.test.ts` (PAN-5953).
 
