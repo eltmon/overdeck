@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6924",
   "created": "2026-12-20T17:25:26.390Z",
-  "updated": "2026-12-20T17:34:25.619Z",
+  "updated": "2026-12-20T17:39:02.938Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -58,9 +58,30 @@
       "doneAt": "2026-12-20T17:34:24.829Z"
     },
     "jira-install-host": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6924",
-      "claimedAt": "2026-12-20T17:34:25.619Z"
+      "claimedAt": "2026-12-20T17:34:25.619Z",
+      "doneAt": "2026-12-20T17:39:02.937Z"
+    },
+    "jira-install-host.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:39:02.937Z"
+    },
+    "jira-install-host.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:39:02.937Z"
+    },
+    "jira-install-host.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:39:02.937Z"
+    },
+    "jira-install-host.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:39:02.937Z"
+    },
+    "jira-install-host.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:39:02.937Z"
     }
   }
 }
