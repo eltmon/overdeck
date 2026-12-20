@@ -1,0 +1,1268 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-20T02:05:45Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6394: Backlog sequence schema v2: conflict zones, one stored form for dependencies, no informs edges, and a sequencer prompt that defines them",
+    "updated": "2026-12-20T02:05:50.856Z"
+  },
+  "plan": {
+    "id": "pan-6394",
+    "title": "Backlog sequence schema v2: conflict zones, one stored form for dependencies, no informs edges, and a sequencer prompt that defines them",
+    "status": "proposed",
+    "uid": "83cafe25-9e56-4851-b573-2872f767b7e3",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-20T02:05:45Z",
+    "updated": "2026-12-20T02:05:50.856Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6394",
+        "label": "PAN-6394",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6393",
+        "label": "PAN-6393",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/3498",
+        "label": "PAN-3498",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "backlog",
+      "sequencer",
+      "schema"
+    ],
+    "metadata": {
+      "sizeJustification": "The schema, its only write door and the routes that write through it must ship together: a half-landed schema would let one writer drop what another stores. Nine product source files, the role file and .gitignore change; the rest are tests, the no-loss matrix and the required docs. The parent epic is already split into five sibling issues, and this is the smallest one the others can build on.",
+      "canonicalFilename": "2026-12-20-PAN-6394-backlog-sequence-schema-v2-conflict-zones-one-stored-form-for-dependencies-no-informs-edges-and-a-sequencer-prompt-that-defines-them.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "The backlog sequence stores dependencies twice, has no way to say that two issues touch the same code, shares 86 ranks between issues, and is 56% informs edges that only the graph view reads. The sequencer prompt never says what an edge means.",
+      "Proposal": "Move the sequence to schema version 2 with a zone catalog, zone entries and dismissible operator dependencies, and make edges the one stored form of a dependency. The write door keeps operator entries, removes stale data, refuses cycles and renumbers ranks. Three admin routes let the operator correct the sequence. The sequencer prompt and role file define dependencies, zones and decimal ranks. Version 1 files still read, and older builds still read version 2 files.",
+      "NonGoals": "- Do not change what the Flywheel starts: pickup.ts, pan backlog next, the Flywheel skill and the work-dispatch gate belong to #6395.\n- Do not add dashboard controls or redesign the graph; that is #6396 and #6397.\n- Do not build order books from epics; that is #6398.\n- Do not add CLI verbs or MCP tools for dependency or zone edits.\n- Do not compute effective zones or use the confidence threshold outside isEnforcedEdge.\n- Do not detect cycles that pass through epic containment; #6395 handles them when it expands epic edges.\n- Do not store rejected zones; a later pass may propose a deleted zone again.\n- Do not commit or push from the dashboard correction routes.\n- Do not support more than one sequencer per project (#1999)."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Canonical write-door steps run on operator edits too",
+        "rationale": "The parent PRD scopes FR-3 to sequencer writes, but a dismissed dependency would then stay enforced through the sequencer copy until the next pass."
+      },
+      {
+        "summary": "Operator entries in a sequencer submission that the prior file lacks are dropped",
+        "rationale": "A pass takes minutes; without this an operator removal made during the pass would be undone by the echoed old copy."
+      },
+      {
+        "summary": "The prompt and role file do not name the removed edge type",
+        "rationale": "Parent FR-7 and AC-3 conflict; AC-3 is testable, and the prompt covers it with \"exactly two edge types\"."
+      },
+      {
+        "summary": "The parser drops informs edges at any version",
+        "rationale": "A pass that copies old edges into a version 2 document should not be refused for data nothing reads."
+      },
+      {
+        "summary": "dependsOn is ignored in version 2 input and always derived from enforced edges",
+        "rationale": "Otherwise a dropped dependency could come back from a copied list."
+      },
+      {
+        "summary": "Old-build compatibility is proved with a frozen copy of the version 1 parser",
+        "rationale": "Nothing else can check it mechanically once the parser changes."
+      },
+      {
+        "summary": "The write door drops unblocks edges between an epic and its own member",
+        "rationale": "The live file has one (PAN-2642 and PAN-570) and it would deadlock once pickup enforces dependencies."
+      },
+      {
+        "summary": "The three correction routes stay unlisted in route-scopes.ts, so they need admin",
+        "rationale": "Same as the existing backlog routes; an agent must not be able to overrule the operator."
+      },
+      {
+        "summary": "An incremental pass with no catalog builds zones from titles and why texts",
+        "rationale": "It covers the whole backlog at once without reading about 780 issue bodies."
+      },
+      {
+        "summary": "The backlog graph hides dismissed edges in this issue",
+        "rationale": "The route starts to return them here, so waiting for the redesign in 6396 would show rejected dependencies as real."
+      }
+    ],
+    "items": [
+      {
+        "id": "schema-v2-types",
+        "title": "Read version 1 and version 2 sequences into the version 2 schema",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-20T02:05:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6394",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/backlog/types.ts",
+            "src/lib/backlog/__tests__/types.test.ts",
+            "src/lib/backlog/__tests__/sequence-v2.test.ts",
+            "src/lib/backlog/__tests__/fixtures/sequence-v1.json",
+            "src/lib/backlog/__tests__/fixtures/parse-sequence-v1.ts",
+            "src/lib/backlog/__tests__/write-sequence.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/backlog/__tests__/types.test.ts src/lib/backlog/__tests__/sequence-v2.test.ts src/lib/backlog/__tests__/write-sequence.test.ts tests/unit/lib/backlog/types-epics.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "types.test.ts passes",
+            "sequence-v2.test.ts passes",
+            "write-sequence.test.ts passes",
+            "types-epics.test.ts passes",
+            "lint:changed exits 0",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-7"
+          ],
+          "foundationFor": [
+            "canonicalize-sequence",
+            "preserve-operator-state",
+            "cycle-refusal",
+            "zones-table-column",
+            "sequence-route-payload",
+            "dependency-route",
+            "zone-membership-route",
+            "zone-catalog-route"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6394.md, work item 1. FIRST copy the current types.ts verbatim to __tests__/fixtures/parse-sequence-v1.ts (the frozen old-build parser). Then add the zone types, dismissed, SEQUENCE_VERSION, ENFORCE_CONFIDENCE, isEnforcedEdge, compareIssueIds, withDependsOnMirror and ZONE_ID_RE to types.ts with the code in the PRD, and change parseSequenceJson to upgrade version 1, drop informs edges at any version, ignore dependsOn in version 2 and always return version 2 with a derived dependsOn. Build the ten-node fixture from commit c2d05aea99f as the PRD describes. Update the existing tests the PRD lists; those changes are planned, not regressions."
+        },
+        "items": [
+          {
+            "id": "schema-v2-types.ac1",
+            "title": "Given the ten-node version 1 fixture, parseSequenceJson returns ok: true, version 2, no informs edge, and exactly one unblocks edge for each dependsOn pair, including the pair whose edge was removed (ai-inferred, confidence 0.7)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "schema-v2-types.ac2",
+            "title": "Given a version 2 document whose node lists dependsOn PAN-9 with no edge, the parser returns that node with an empty dependsOn and adds no edge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "schema-v2-types.ac3",
+            "title": "isEnforcedEdge returns false for an ai-inferred edge at 0.69 and for a dismissed operator edge, and returns true at 0.7 and for operator and github-ref sources",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "schema-v2-types.ac4",
+            "title": "The parser rejects dismissed: true on a non-operator edge, excluded: true on a non-operator zone entry, a duplicate or non-kebab-case zone id, and a zone without paths, and each error names the field",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "schema-v2-types.ac5",
+            "title": "Given a version 2 document with zones and a dismissed edge, the frozen version 1 parser fixture returns ok: true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "canonicalize-sequence",
+        "title": "Canonicalize the sequence on every write",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-20T02:05:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6394",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/backlog/sequence-canonical.ts",
+            "src/lib/backlog/sequence-io.ts",
+            "src/lib/backlog/__tests__/sequence-canonical.test.ts",
+            "src/lib/backlog/__tests__/write-sequence.test.ts",
+            "src/cli/commands/__tests__/backlog-write-sequence.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/backlog/__tests__/sequence-canonical.test.ts src/lib/backlog/__tests__/write-sequence.test.ts src/cli/commands/__tests__/backlog-write-sequence.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "sequence-canonical.test.ts passes",
+            "write-sequence.test.ts passes",
+            "backlog-write-sequence.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-30",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "preserve-operator-state",
+            "cycle-refusal",
+            "dependency-route",
+            "zone-catalog-route"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6394.md, work item 2. Create the pure module sequence-canonical.ts with epicMembers and canonicalizeSequence (decision D-1 steps c, d, d2, e, f, g in that order) and call it in writeSequenceMd where mergedDoc is built, for both the sequencer path and the operator path. Assign ranks by position in the sorted array. Update the three existing tests the PRD names for the new depends-on source and the renumbering."
+        },
+        "items": [
+          {
+            "id": "canonicalize-sequence.ac1",
+            "title": "Given ranks 3, 3, 3.5 and 7, a write stores ranks 1, 2, 3 and 4, the tie resolves by higher score, and an equal score resolves by lower issue number",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "canonicalize-sequence.ac2",
+            "title": "Given an ai-inferred edge and a dismissed operator edge for the same pair, a write with operatorEdit true stores only the operator edge and the blocker is absent from the written dependsOn",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "canonicalize-sequence.ac3",
+            "title": "Given a non-operator unblocks edge to an issue that is not a node, a write drops it, and an operator edge to the same missing issue survives",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "canonicalize-sequence.ac4",
+            "title": "Given an epic that contains a child directly or through a nested epic, a write drops a non-operator unblocks edge between the two in either direction",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "canonicalize-sequence.ac5",
+            "title": "Given the document a write produced, parsing and submitting it again returns written: false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "preserve-operator-state",
+        "title": "Keep operator edges, zones and zone entries on a sequencer write",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:05:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6394",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/backlog/sequence-canonical.ts",
+            "src/lib/backlog/sequence-io.ts",
+            "src/lib/backlog/__tests__/sequence-canonical.test.ts",
+            "src/lib/backlog/__tests__/write-sequence.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/backlog/__tests__/sequence-canonical.test.ts src/lib/backlog/__tests__/write-sequence.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "sequence-canonical.test.ts passes",
+            "write-sequence.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6394.md, work item 3. Add mergeOperatorState(prior, doc) to sequence-canonical.ts and call it in writeSequenceMd on the sequencer path when the prior file parsed, before canonicalizeSequence, replacing the existing operator-edge union block. Operator entries come only from the prior file (D-2). A prior ai-inferred zone named by a kept operator entry stays (D-3). Leave the gate, planning and pinned-rank merge unchanged and correct the writeSequenceMd doc comment."
+        },
+        "items": [
+          {
+            "id": "preserve-operator-state.ac1",
+            "title": "Given a prior file with an operator zone, an operator zone entry and a dismissed edge, a sequencer write that omits all three preserves them unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "preserve-operator-state.ac2",
+            "title": "Given a submission with an operator edge the prior file does not have, a sequencer write drops that edge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "preserve-operator-state.ac3",
+            "title": "Given an operator entry that names an ai-inferred zone, a sequencer write that omits the zone preserves both the zone and the entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "preserve-operator-state.ac4",
+            "title": "Given no readable prior file, a sequencer write stores the submitted operator entries",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "preserve-operator-state.ac5",
+            "title": "Given a file that a sequencer write produced with an enforced edge, an operator zone entry and a dismissed edge, the frozen version 1 parser returns ok: true for it and each written dependsOn contains exactly the enforced blockers of that node",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cycle-refusal",
+        "title": "Refuse a dependency cycle at the write door and in the CLI",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:05:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6394",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/backlog/sequence-canonical.ts",
+            "src/lib/backlog/sequence-io.ts",
+            "src/cli/commands/backlog-write-sequence.ts",
+            "src/lib/backlog/__tests__/sequence-canonical.test.ts",
+            "src/lib/backlog/__tests__/write-sequence.test.ts",
+            "src/cli/commands/__tests__/backlog-write-sequence.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/backlog/__tests__/sequence-canonical.test.ts src/lib/backlog/__tests__/write-sequence.test.ts src/cli/commands/__tests__/backlog-write-sequence.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "sequence-canonical.test.ts passes",
+            "write-sequence.test.ts passes",
+            "backlog-write-sequence.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6394.md, work item 4. Add findDependencyCycle and SequenceCycleError to sequence-canonical.ts, throw from canonicalizeSequence after step e on the merged document, and make the CLI print the validation error and exit 1. Rotate the cycle to start at the lowest issue number so the text is stable."
+        },
+        "items": [
+          {
+            "id": "cycle-refusal.ac1",
+            "title": "Given enforced edges PAN-2 to PAN-1 and PAN-1 to PAN-2, pan backlog write-sequence prints \"Validation error: dependency cycle: PAN-1 → PAN-2 → PAN-1\" and exits 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cycle-refusal.ac2",
+            "title": "Given a refused cycle, the bytes of sequence.md stay the same and no commit is added, so the prior file survives",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cycle-refusal.ac3",
+            "title": "Given a prior operator edge PAN-1 to PAN-2 and a submitted github-ref edge PAN-2 to PAN-1, the write throws SequenceCycleError",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cycle-refusal.ac4",
+            "title": "Given a loop closed only by a dismissed edge or an ai-inferred edge at 0.6, the write returns written: true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "zones-table-column",
+        "title": "Show stored zones in the sequence table",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:05:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6394",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/backlog/sequence-io.ts",
+            "src/lib/backlog/__tests__/write-sequence.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/backlog/__tests__/write-sequence.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "write-sequence.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6394.md, work item 5. Add a zones column between depends-on and why in renderTable. It lists stored entries only and applies no threshold (D-16). Update the exact header and row assertions in write-sequence.test.ts."
+        },
+        "items": [
+          {
+            "id": "zones-table-column.ac1",
+            "title": "The written table contains the header \"| rank | issue | size | importance | condition | epic | depends-on | zones | why |\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "zones-table-column.ac2",
+            "title": "Given an operator entry for zone a, an excluded entry for zone b and an ai-inferred entry for zone c at 0.8, the cell shows \"a, not b, c (0.80)\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "zones-table-column.ac3",
+            "title": "Given both an operator and an ai-inferred entry for one zone, the cell shows the operator entry only",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "result-file-lifecycle",
+        "title": "Keep the sequencer result file in .pan/backlog and delete it after a successful write",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:05:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6394",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/backlog/sequence-io.ts",
+            "src/cli/commands/backlog-write-sequence.ts",
+            "src/cli/commands/__tests__/backlog-write-sequence.test.ts",
+            ".gitignore"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/backlog-write-sequence.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "backlog-write-sequence.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6394.md, work item 6. Export sequenceResultPath from sequence-io.ts, delete that exact file in the CLI after writeSequenceMd returns and before commitPlanArtifacts, and add it to .gitignore next to manifest.json. Never delete any other file argument."
+        },
+        "items": [
+          {
+            "id": "result-file-lifecycle.ac1",
+            "title": "Given the result file as the argument, a successful pan backlog write-sequence deletes it and the new commit contains only sequence.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "result-file-lifecycle.ac2",
+            "title": "Given the result file with a dependency cycle or a validation error, the command exits 1 and the result file survives",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "result-file-lifecycle.ac3",
+            "title": "Given a file outside .pan/backlog as the argument, a successful write preserves that file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sequence-route-payload",
+        "title": "Return zones and full edges from GET /api/backlog/sequence",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:05:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6394",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/backlog.ts",
+            "tests/unit/dashboard/routes/backlog-sequence.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/backlog-sequence.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck:dashboard"
+          ],
+          "expected_outputs": [
+            "backlog-sequence.test.ts passes",
+            "lint:changed exits 0",
+            "typecheck:dashboard exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6394.md, work item 7. Stop stripping edge fields in readBacklogSequence, return the zone catalog at the top level (an empty array in the empty response) and the stored zones on each node. Keep dependsOn, which the parser now derives. Do not mutate the cached document."
+        },
+        "items": [
+          {
+            "id": "sequence-route-payload.ac1",
+            "title": "GET /api/backlog/sequence returns each edge with source and confidence, and returns dismissed: true on a dismissed edge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sequence-route-payload.ac2",
+            "title": "GET /api/backlog/sequence returns the zone catalog and the stored zones of each node",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sequence-route-payload.ac3",
+            "title": "Given no sequence.md, the route returns nodes, edges and zones as empty arrays",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "frontend-edge-cleanup",
+        "title": "Do not draw dismissed edges in the backlog graph",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:05:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6394",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/backlog/BacklogDAG.tsx",
+            "src/dashboard/frontend/src/pages/BacklogSequencerPage.tsx",
+            "src/dashboard/frontend/src/components/backlog/__tests__/BacklogDAG.test.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/BacklogSequencerPage.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/backlog/__tests__/BacklogDAG.test.tsx src/pages/__tests__/BacklogSequencerPage.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "BacklogDAG.test.tsx passes",
+            "BacklogSequencerPage.test.tsx passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-31"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6394.md, work item 8. Add dismissed to both local SequenceEdge types, filter dismissed edges once at the top of dagData and use the result in both branches, and remove the isInforms branch from BacklogDAG.tsx. Add no useMemo, useCallback or memo and no other UI change."
+        },
+        "items": [
+          {
+            "id": "frontend-edge-cleanup.ac1",
+            "title": "Given a sequence response with one live and one dismissed unblocks edge, the DAG view renders only the live edge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frontend-edge-cleanup.ac2",
+            "title": "Given more nodes than the graph budget, an issue linked to the top set only by a dismissed edge is not added, so the collapsed view shows it in the hidden count",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frontend-edge-cleanup.ac3",
+            "title": "Given unblocks and contains edges, the graph renders the unblocks edge solid and the contains edge with dash pattern \"2 5\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dependency-route",
+        "title": "Let the operator add, dismiss or remove a dependency",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:05:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6394",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/backlog/operator-edits.ts",
+            "src/dashboard/server/routes/backlog.ts",
+            "src/lib/backlog/__tests__/operator-edits.test.ts",
+            "tests/unit/dashboard/routes/backlog-corrections.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/backlog/__tests__/operator-edits.test.ts tests/unit/dashboard/routes/backlog-corrections.test.ts tests/unit/dashboard/routes/backlog-sequence.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck:dashboard"
+          ],
+          "expected_outputs": [
+            "operator-edits.test.ts passes",
+            "backlog-corrections.test.ts passes",
+            "backlog-sequence.test.ts passes",
+            "no-loss-matrix.test.ts passes",
+            "lint:changed exits 0",
+            "typecheck:dashboard exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-30",
+            "FR-32",
+            "NFR-5",
+            "NFR-8"
+          ],
+          "foundationFor": [
+            "zone-membership-route",
+            "zone-catalog-route"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6394.md, work item 9. Create operator-edits.ts with SequenceEditResult and applyDependencyEdit, add the editSequence queue and the correctSequence status mapping to routes/backlog.ts, move the gate and planning routes onto editSequence, and add POST /api/backlog/sequence/dependency with the auth guard, the route layer entry and the no-loss matrix row. Add no route-scopes.ts row (D-12). The PRD holds the code and the table of checks per action."
+        },
+        "items": [
+          {
+            "id": "dependency-route.ac1",
+            "title": "Given an ai-inferred edge, POST dependency with action dismiss returns 200 and a following sequencer write that submits the edge again stores only the dismissed operator edge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dependency-route.ac2",
+            "title": "POST dependency with action add returns 404 for an issue that is not a node, 400 for equal ids or an epic and its own member, and 409 with the cycle text when the edge closes a cycle",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dependency-route.ac3",
+            "title": "POST dependency with action remove deletes an operator edge, and returns 404 with a hint to use dismiss when the pair has only a sequencer edge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dependency-route.ac4",
+            "title": "Given a gate edit and a dependency edit sent at the same time, sequence.md contains both changes after both requests return",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dependency-route.ac5",
+            "title": "Given a request that rejectUnsafeDashboardMutationRequest refuses, the route returns that response and sequence.md stays the same when compared byte for byte",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "zone-membership-route",
+        "title": "Let the operator add or exclude an issue's zone",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:05:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6394",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/backlog/operator-edits.ts",
+            "src/dashboard/server/routes/backlog.ts",
+            "src/lib/backlog/__tests__/operator-edits.test.ts",
+            "tests/unit/dashboard/routes/backlog-corrections.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/backlog/__tests__/operator-edits.test.ts tests/unit/dashboard/routes/backlog-corrections.test.ts tests/unit/dashboard/routes/backlog-sequence.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "operator-edits.test.ts passes",
+            "backlog-corrections.test.ts passes",
+            "backlog-sequence.test.ts passes",
+            "no-loss-matrix.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6394.md, work item 10. Add applyZoneMembershipEdit to operator-edits.ts and POST /api/backlog/sequence/zone-membership through correctSequence, with its no-loss matrix row. Never change an ai-inferred entry."
+        },
+        "items": [
+          {
+            "id": "zone-membership-route.ac1",
+            "title": "POST zone-membership with action add stores an operator entry with confidence 1, and action exclude stores it with excluded: true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "zone-membership-route.ac2",
+            "title": "POST zone-membership with action clear deletes the operator entry and preserves the ai-inferred entry for the same zone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "zone-membership-route.ac3",
+            "title": "POST zone-membership returns 404 for an unknown issue or zone, and returns 400 for an epic",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "zone-catalog-route",
+        "title": "Let the operator create, update and delete catalog zones",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:05:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6394",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/backlog/operator-edits.ts",
+            "src/dashboard/server/routes/backlog.ts",
+            "src/lib/backlog/__tests__/operator-edits.test.ts",
+            "tests/unit/dashboard/routes/backlog-corrections.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/backlog/__tests__/operator-edits.test.ts tests/unit/dashboard/routes/backlog-corrections.test.ts tests/unit/dashboard/routes/backlog-sequence.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "operator-edits.test.ts passes",
+            "backlog-corrections.test.ts passes",
+            "backlog-sequence.test.ts passes",
+            "no-loss-matrix.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6394.md, work item 11. Add applyZoneCatalogEdit to operator-edits.ts and POST /api/backlog/sequence/zones through correctSequence, with its no-loss matrix row. The zone id never changes; a rename changes the title."
+        },
+        "items": [
+          {
+            "id": "zone-catalog-route.ac1",
+            "title": "POST zones with action create stores an operator zone, and returns 409 when the id exists and 400 for a non-kebab-case id or empty paths",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "zone-catalog-route.ac2",
+            "title": "Given an ai-inferred zone, POST zones with action update stores the new title or paths with source operator, and a later sequencer write preserves them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "zone-catalog-route.ac3",
+            "title": "POST zones with action delete removes the zone, and when the file is read again no node contains an entry for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sequencer-prompt",
+        "title": "Define dependencies, zones and decimal ranks in the sequencer prompt",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:05:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6394",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/backlog/sequencer-agent.ts",
+            "src/lib/backlog/__tests__/sequencer-agent.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/backlog/__tests__/sequencer-agent.test.ts src/lib/backlog/__tests__/spawn-sequencer.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "sequencer-agent.test.ts passes",
+            "spawn-sequencer.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6394.md, work item 12. Edit buildSequencerPrompt with the replacements and the three sections quoted in the PRD (Dependencies, Conflict zones, Ranks), the version 2 schema text, and the result path from sequenceResultPath. Keep every phrase the current tests assert. New assertions use projectRoot /srv/proj because the existing /tmp/proj fixture would itself put /tmp in the prompt."
+        },
+        "items": [
+          {
+            "id": "sequencer-prompt.ac1",
+            "title": "Given each pass mode with a prior sequence and projectRoot /srv/proj, the prompt contains neither \"informs\" nor \"/tmp\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sequencer-prompt.ac2",
+            "title": "Given each pass mode, the prompt contains the rule that from is the blocker, the 0.7 rule for dependencies and for zones, and the rule never to use unblocks for \"same files\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sequencer-prompt.ac3",
+            "title": "Given each pass mode, the prompt contains the three-issue rule for a new zone, the rule for a prior sequence without zones, and the 16.5 rank example",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sequencer-prompt.ac4",
+            "title": "Given each pass mode, the prompt contains the recovery rule for a refused dependency cycle and the command \"pan backlog write-sequence /srv/proj/.pan/backlog/sequence-result.json\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sequencer-role-file",
+        "title": "Correct the sequencer role file",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:05:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6394",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "roles/sequencer.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:prompt-trailer",
+            "npm run lint:prompts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:prompt-trailer prints \"Prompt-Change trailer found; ok\"",
+            "lint:prompts exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-10",
+            "NFR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6394.md, work item 13. Apply the listed edits to roles/sequencer.md: the entrypoint (X-2), the gate rule for in-flight issues (X-1), the dependency and zone rules, the result path (X-4) and the cycle exit. Put a Prompt-Change: trailer in the commit."
+        },
+        "items": [
+          {
+            "id": "sequencer-role-file.ac1",
+            "title": "roles/sequencer.md contains the unblocks direction rule, the 0.7 rule and the zone rule, and a grep for \"informs\" or \"/tmp\" in it returns nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sequencer-role-file.ac2",
+            "title": "roles/sequencer.md contains \"Leave `gate` as it is\" for in-flight issues and names .pan/backlog/manifest.json as the issue list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sequencer-role-file.ac3",
+            "title": "Given the commit with its Prompt-Change: trailer, npm run lint:prompt-trailer exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "developer-doc",
+        "title": "Write docs/BACKLOG-SEQUENCING.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:05:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-6394",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/BACKLOG-SEQUENCING.md",
+            "CLAUDE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6394.md, work item 14. Write the developer doc from the landed code: the status table first, then parent PRD sections 2 to 8, the schema with one JSON example, the write-door steps per path, the version rules and the rollback hazard, the three routes, the result file and the gate mapping. Add the Topic Index row to CLAUDE.md."
+        },
+        "items": [
+          {
+            "id": "developer-doc.ac1",
+            "title": "docs/BACKLOG-SEQUENCING.md contains a status table that marks pickup enforcement, the correction UI, the Home panel and a book from an epic as not live and links #6395, #6396, #6397 and #6398",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "developer-doc.ac2",
+            "title": "docs/BACKLOG-SEQUENCING.md contains the write-door steps in code order with the path each runs on, and the body and status codes of the three correction routes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "developer-doc.ac3",
+            "title": "docs/BACKLOG-SEQUENCING.md contains the gate mapping auto/ready/blocked to auto/promote/vetoed and the rollback hazard for zones and dismissed edges",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "developer-doc.ac4",
+            "title": "The CLAUDE.md Topic Index contains a \"Backlog sequencing\" row that links the new file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "developer-doc.ac5",
+            "title": "docs/BACKLOG-SEQUENCING.md contains one section each for hard dependencies, conflict zones, epic containment, the removed informs edges, rank and pickup order, start selection, and an order book from an epic",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "user-docs",
+        "title": "Write the user page and correct the pages this change makes wrong",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T02:05:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-6394",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/backlog-sequencing.mdx",
+            "docs.json",
+            "features/flywheel.mdx",
+            "cli/pipeline-commands.mdx",
+            "changelog.d/pan-6394.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npx vitest run tests/unit/telemetry-docs.test.ts"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "telemetry-docs.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-9",
+            "NFR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-6394.md, work item 15. Create features/backlog-sequencing.mdx and list it in docs.json after features/flywheel, correct the two field lists in features/flywheel.mdx and the pan backlog section of cli/pipeline-commands.mdx, and add changelog.d/pan-6394.md. Describe no button or enforcement that does not exist yet."
+        },
+        "items": [
+          {
+            "id": "user-docs.ac1",
+            "title": "features/backlog-sequencing.mdx contains the meaning of a hard dependency and of a conflict zone, shows how to state a dependency with \"depends on #N\", and says the Flywheel does not hold work back for zones yet",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "user-docs.ac2",
+            "title": "docs.json contains features/backlog-sequencing directly after features/flywheel, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "user-docs.ac3",
+            "title": "cli/pipeline-commands.mdx contains the cycle refusal with exit code 1, the rank renumbering and the deletion of the result file for pan backlog write-sequence",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "user-docs.ac4",
+            "title": "changelog.d/pan-6394.md contains one Improved and one Fixed bullet, and the Fixed bullet links issue 3498",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "schema-v2-types",
+        "to": "canonicalize-sequence",
+        "type": "blocks"
+      },
+      {
+        "from": "canonicalize-sequence",
+        "to": "preserve-operator-state",
+        "type": "blocks"
+      },
+      {
+        "from": "preserve-operator-state",
+        "to": "cycle-refusal",
+        "type": "blocks"
+      },
+      {
+        "from": "cycle-refusal",
+        "to": "zones-table-column",
+        "type": "blocks"
+      },
+      {
+        "from": "zones-table-column",
+        "to": "result-file-lifecycle",
+        "type": "blocks"
+      },
+      {
+        "from": "schema-v2-types",
+        "to": "sequence-route-payload",
+        "type": "blocks"
+      },
+      {
+        "from": "sequence-route-payload",
+        "to": "dependency-route",
+        "type": "blocks"
+      },
+      {
+        "from": "cycle-refusal",
+        "to": "dependency-route",
+        "type": "blocks"
+      },
+      {
+        "from": "dependency-route",
+        "to": "zone-membership-route",
+        "type": "blocks"
+      },
+      {
+        "from": "zone-membership-route",
+        "to": "zone-catalog-route",
+        "type": "blocks"
+      },
+      {
+        "from": "result-file-lifecycle",
+        "to": "sequencer-prompt",
+        "type": "blocks"
+      },
+      {
+        "from": "zone-catalog-route",
+        "to": "developer-doc",
+        "type": "blocks"
+      },
+      {
+        "from": "result-file-lifecycle",
+        "to": "developer-doc",
+        "type": "blocks"
+      },
+      {
+        "from": "result-file-lifecycle",
+        "to": "user-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
