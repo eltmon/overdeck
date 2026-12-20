@@ -4,6 +4,10 @@ import { HttpRouter } from 'effect/unstable/http';
 import { loadConfigSync as loadPanConfig } from '../../../../lib/config.js';
 import { loadConfigSync as loadYamlConfig } from '../../../../lib/config-yaml.js';
 import { listProjectsSync } from '../../../../lib/projects.js';
+import { canonicalJiraSite, jiraBindingsSnapshot } from '../../../../lib/tracker/jira-bindings.js';
+import { type JiraCredentials, type JiraProjectConfig, selectJiraCredentials } from '../../../../lib/tracker/jira-config.js';
+import { currentIntegrationInstalls } from '../../services/integration-installs.js';
+import { currentJiraOAuthClient } from '../../services/jira-oauth.js';
 import type { IssueDataService } from '../../services/issue-data-service.js';
 import {
   getLinearApiKey,
@@ -40,6 +44,65 @@ const postTrackersRefreshRoute = HttpRouter.add(
       }}),
 );
 
+/** PAN-6924: how one Jira site is reached, for the banner and Settings. */
+export interface JiraSiteStatus {
+  readonly site: string;
+  readonly state: 'connected' | 'needs_reconnect' | 'no_permission' | 'unavailable' | 'disconnected' | 'token' | 'missing';
+  readonly message: string;
+}
+
+const JIRA_SITE_MESSAGES: Readonly<Record<JiraSiteStatus['state'], string>> = {
+  connected: 'Connected',
+  needs_reconnect: 'Jira no longer accepts this sign-in',
+  no_permission: 'Your Jira account has no permission for the last request on this site',
+  unavailable: 'The last Jira request did not get through; Overdeck will try again',
+  disconnected: 'Disconnected',
+  token: 'Uses an API token',
+  missing: 'Not connected, and no API token is set',
+};
+
+/** A site whose own credentials can work; a refused or failed last request does not make them missing. */
+const usableJiraState = (state: JiraSiteStatus['state']): boolean => state !== 'disconnected' && state !== 'missing' && state !== 'needs_reconnect';
+
+/**
+ * One row per Jira site of the registered projects, from what this process already knows: the
+ * bindings, the cached list of sign-ins and the last call with each grant. It makes no request, so the
+ * 60 s poll costs nothing. A project with no site anywhere has no row.
+ */
+function jiraSiteRows(projects: ReadonlyArray<{ jira?: JiraProjectConfig }>, keys: { jira?: string; jiraEmail?: string; jiraBaseUrl?: string } | undefined): JiraSiteStatus[] {
+  const rows = new Map<string, JiraSiteStatus>();
+  for (const { jira } of projects) {
+    let named = jira?.site || keys?.jiraBaseUrl;
+    let state: JiraSiteStatus['state'];
+    let message: string | null = null;
+    try {
+      const bindings = jiraBindingsSnapshot();
+      named ||= bindings.defaultSite ?? undefined;
+      state = jiraStateOf(selectJiraCredentials({ site: named, deployment: jira?.deployment, keys: { token: keys?.jira, email: keys?.jiraEmail }, bindings }));
+    } catch (error) {
+      // The selector throws its tagged error for a disconnected site; anything else is an unreadable file.
+      const disconnected = (error as { _tag?: unknown })._tag === 'TrackerAuthError';
+      state = disconnected ? 'disconnected' : 'unavailable';
+      if (!disconnected && error instanceof Error) message = error.message;
+    }
+    if (!named) continue;
+    const site = canonicalJiraSite(named) ?? named;
+    if (!rows.has(site)) rows.set(site, { site, state, message: message ?? JIRA_SITE_MESSAGES[state] });
+  }
+  return [...rows.values()];
+}
+
+function jiraStateOf(credentials: JiraCredentials | null): JiraSiteStatus['state'] {
+  if (credentials === null) return 'missing';
+  if (credentials.kind !== 'oauth') return 'token';
+  const { workspaceId } = credentials;
+  const installs = currentIntegrationInstalls()?.peek() ?? null;
+  const grant = installs?.find((install) => install.provider === 'jira' && install.workspaceId === workspaceId);
+  if (installs !== null && grant?.status !== 'active') return 'needs_reconnect';
+  const outcome = currentJiraOAuthClient()?.lastOutcome(workspaceId) ?? 'ok';
+  return outcome === 'ok' ? 'connected' : outcome;
+}
+
 const getTrackerStatusRoute = HttpRouter.add(
   'GET',
   '/api/tracker-status',
@@ -72,6 +135,7 @@ const getTrackerStatusRoute = HttpRouter.add(
         hasKey: boolean;
         envVar: string;
         isPrimary: boolean;
+        jiraSites?: JiraSiteStatus[];
       }> = [];
 
       // Only report trackers that have at least one project using them
@@ -89,8 +153,8 @@ const getTrackerStatusRoute = HttpRouter.add(
       // PAN-5152: Jira is configured per project, never as the global primary.
       if (trackerHasProjects.jira && !trackersToCheck.includes('jira')) trackersToCheck.push('jira');
       const jiraKeys = yamlConfig.config?.trackerKeys;
-      const jiraHasKey = !!(jiraKeys?.jira && (jiraKeys.jiraBaseUrl
-        || cfgs.some(c => c.tracker === 'jira' && !!(c.jira as { site?: string } | undefined)?.site)));
+      const jiraSites = jiraSiteRows(cfgs.filter(c => c.tracker === 'jira') as Array<{ jira?: JiraProjectConfig }>, jiraKeys);
+      const jiraHasKey = jiraSites.length > 0 && jiraSites.every((row) => usableJiraState(row.state));
       for (const trackerType of trackersToCheck) {
         // Skip trackers that no project uses
         if (trackerHasProjects[trackerType] === false) continue;
@@ -111,6 +175,7 @@ const getTrackerStatusRoute = HttpRouter.add(
           hasKey: trackerType === 'jira' ? jiraHasKey : hasEnvKey || hasConfigKey || hasEnvFileKey,
           envVar,
           isPrimary: trackerType === primary,
+          ...(trackerType === 'jira' ? { jiraSites } : {}),
         });
       }
 

@@ -1,6 +1,11 @@
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+
+import type { IntegrationInstallView } from '@overdeck/contracts';
 import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   listProjectsSync: vi.fn(),
@@ -18,6 +23,9 @@ vi.mock('../../../../src/dashboard/server/services/tracker-config.js', () => ({
 }));
 
 import { trackersRouteLayer } from '../../../../src/dashboard/server/routes/misc/trackers.js';
+import { IntegrationInstalls, setIntegrationInstalls } from '../../../../src/dashboard/server/services/integration-installs.js';
+import { type JiraCallOutcome, type JiraOAuthClient, setJiraOAuthClient } from '../../../../src/dashboard/server/services/jira-oauth.js';
+import { clearJiraBindingsSnapshot, jiraBindingsPath, markDisconnected, selectBinding } from '../../../../src/lib/tracker/jira-bindings.js';
 
 // Built at runtime so push protection never sees a token-shaped literal (NFR-3).
 const fakeToken = ['fake', 'jira', 'token'].join('-');
@@ -35,12 +43,23 @@ async function request(method: string, path: string): Promise<{ status: number; 
   return { status: response.status, body: JSON.parse(text) };
 }
 
-beforeEach(() => {
+let home = '';
+beforeEach(async () => {
+  home = await mkdtemp(join(tmpdir(), 'overdeck-tracker-status-'));
+  vi.stubEnv('OVERDECK_HOME', home);
+  clearJiraBindingsSnapshot();
   vi.clearAllMocks();
   mocks.loadPanConfig.mockReturnValue({ trackers: { primary: 'linear' } });
   mocks.listProjectsSync.mockReturnValue([
     { key: 'proj', config: { name: 'Proj', path: '/p', tracker: 'jira', issue_prefix: 'PROJ', jira: { site: 'https://acme.atlassian.net' } } },
   ]);
+});
+
+afterEach(async () => {
+  setIntegrationInstalls(null);
+  setJiraOAuthClient(null);
+  vi.unstubAllEnvs();
+  await rm(home, { recursive: true, force: true });
 });
 
 describe('GET /api/tracker-status with a Jira project (PAN-5152)', () => {
@@ -78,5 +97,95 @@ describe('GET /api/tracker-status with a Jira project (PAN-5152)', () => {
     } finally {
       if (saved !== undefined) process.env.LINEAR_API_KEY = saved;
     }
+  });
+});
+
+describe('GET /api/tracker-status per Jira site (PAN-6924)', () => {
+  const A = 'https://a.atlassian.net';
+  const B = 'https://b.atlassian.net';
+  const DC = 'https://jira.example.com';
+  const GRANT_A = '1'.repeat(64);
+  const GRANT_B = '2'.repeat(64);
+  const project = (site?: string, deployment?: string) => ({ key: site ?? 'none', config: { name: 'P', path: '/p', tracker: 'jira', issue_prefix: 'P', jira: { site, deployment } } });
+  const grant = (workspaceId: string, status: 'active' | 'reconnect' = 'active') => ({ provider: 'jira', workspaceId, status }) as IntegrationInstallView;
+  let outcomes: Record<string, JiraCallOutcome>;
+  const noFrame = vi.fn(async () => { throw new Error('a directory request was made'); });
+  const noFetch = vi.fn(async () => { throw new Error('a network request was made'); });
+
+  /** Fills the real installs cache the way an `integration-installs` frame does. */
+  function cached(list: IntegrationInstallView[]): void {
+    const handlers = new Map<string, (frame: unknown) => void>();
+    const installs = new IntegrationInstalls({ isOnline: () => true, send: () => true, on: (type: string, handler: (frame: never) => void) => { handlers.set(type, handler as (frame: unknown) => void); return () => {}; } } as never, noFrame as never);
+    installs.start();
+    handlers.get('integration-installs')?.({ installs: list });
+    setIntegrationInstalls(installs);
+  }
+
+  beforeEach(async () => {
+    outcomes = {};
+    vi.stubGlobal('fetch', noFetch);
+    setJiraOAuthClient({ lastOutcome: (id: string) => outcomes[id] ?? null } as unknown as JiraOAuthClient);
+    mocks.loadYamlConfig.mockReturnValue({ config: { trackerKeys: {} } });
+    await selectBinding(A, { cloudId: 'cloud-a', workspaceId: GRANT_A, deviceId: 'device-secret' }, null);
+    await selectBinding(B, { cloudId: 'cloud-b', workspaceId: GRANT_B, deviceId: 'device-secret' }, null);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    expect(noFrame).not.toHaveBeenCalled();
+    expect(noFetch).not.toHaveBeenCalled();
+  });
+
+  async function jira(...projects: unknown[]): Promise<{ hasKey: boolean; sites: Record<string, string>; rows: Array<{ message: string }>; text: string }> {
+    mocks.listProjectsSync.mockReturnValue(projects);
+    const { body } = await request('GET', '/api/tracker-status');
+    const entry = body.configured.find((candidate: { type: string }) => candidate.type === 'jira');
+    return { hasKey: entry.hasKey, sites: Object.fromEntries(entry.jiraSites.map((row: { site: string; state: string }) => [row.site, row.state])), rows: entry.jiraSites, text: JSON.stringify(body) };
+  }
+
+  it('one disconnected site remains visible beside a healthy site', async () => {
+    await markDisconnected(GRANT_A);
+    const status = await jira(project(A), project(`${B}/`), project(B));
+    expect(status.sites).toEqual({ [A]: 'disconnected', [B]: 'connected' });
+    expect(status.hasKey).toBe(false);
+  });
+
+  it('a project that only uses a connected site needs no token', async () => {
+    cached([grant(GRANT_A), grant(GRANT_B)]);
+    const status = await jira(project(A));
+    expect(status).toMatchObject({ hasKey: true, sites: { [A]: 'connected' } });
+    expect((await jira(project())).sites).toEqual({ [A]: 'connected' });
+  });
+
+  it('follows the last outcome, and a newer success clears it', async () => {
+    for (const [outcome, state, hasKey] of [['unavailable', 'unavailable', true], ['no_permission', 'no_permission', true], ['needs_reconnect', 'needs_reconnect', false], ['ok', 'connected', true]] as const) {
+      outcomes[GRANT_A] = outcome;
+      expect(await jira(project(A)), outcome).toMatchObject({ hasKey, sites: { [A]: state } });
+    }
+  });
+
+  it('a grant the account lost or that stopped working needs a reconnect', async () => {
+    cached([grant(GRANT_A, 'reconnect')]);
+    expect((await jira(project(A), project(B))).sites).toEqual({ [A]: 'needs_reconnect', [B]: 'needs_reconnect' });
+  });
+
+  it('shows token and missing sites as they are', async () => {
+    mocks.loadYamlConfig.mockReturnValue({ config: { trackerKeys: { jira: fakeToken } } });
+    expect(await jira(project(DC, 'datacenter'), project(A))).toMatchObject({ hasKey: true, sites: { [DC]: 'token', [A]: 'connected' } });
+    mocks.loadYamlConfig.mockReturnValue({ config: { trackerKeys: {} } });
+    expect(await jira(project(DC, 'datacenter'))).toMatchObject({ hasKey: false, sites: { [DC]: 'missing' } });
+  });
+
+  it('carries no token, email, grant id or device', async () => {
+    mocks.loadYamlConfig.mockReturnValue({ config: { trackerKeys: { jira: fakeToken, jiraEmail: 'dev@example.com' } } });
+    const { text } = await jira(project(A), project(B), project(DC));
+    for (const secret of [fakeToken, 'dev@example.com', GRANT_A, GRANT_B, 'device-secret']) expect(text).not.toContain(secret);
+  });
+
+  it('names an unreadable bindings file instead of failing the whole answer', async () => {
+    await mkdir(dirname(jiraBindingsPath()), { recursive: true });
+    await writeFile(jiraBindingsPath(), 'not json');
+    const status = await jira(project(A));
+    expect(status.sites).toEqual({ [A]: 'unavailable' });
+    expect(status.rows[0]?.message).toContain('jira-sites.json');
   });
 });
