@@ -4,7 +4,7 @@ import { openSettingsSection } from '../../../lib/settingsSection'
 import { cn } from '../../../lib/utils'
 import form from '../../shared/ModalForm.module.css'
 import { useCombobox } from '../../shared/useCombobox'
-import { TRACKER_LABELS } from './projectIssuesApi'
+import { canCreateIssue, TRACKER_LABELS } from './projectIssuesApi'
 import type { IssueOption } from './startIssueOptions'
 
 export interface StartIssueSearchProps {
@@ -56,8 +56,7 @@ function NoCreateReason({ tracker, projectName, onLeave }: Pick<StartIssueSearch
 export function StartIssueSearch({
   query, onQueryChange, placeholder, options, hidden, onChoose, tracker, projectName, createLabel, onCreate, onLeave,
 }: StartIssueSearchProps) {
-  // Until the tracker is known the row shows; the server refuses what it cannot do.
-  const canCreate = tracker === undefined || tracker.status === 'ready'
+  const canCreate = canCreateIssue(tracker)
   const { active, onTextChange, inputProps, listProps, optionProps } = useCombobox({
     inline: true,
     count: options.length + (canCreate ? 1 : 0),

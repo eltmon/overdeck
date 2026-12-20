@@ -116,7 +116,7 @@ function installFetch() {
     if (url === '/api/conversations' && init?.method === 'POST') return createResponse()
     if (url === '/api/conversations') return Response.json([])
     if (url === '/api/registered-projects') {
-      return Response.json([{ key: DECK, name: 'Proj', path: '/home/someone/proj', linearTeam: null, githubRepo: null }])
+      return Response.json([{ key: DECK, name: 'Proj', path: '/home/someone/proj', linearTeam: null, githubRepo: null, issuePrefixes: ['PRJ'] }])
     }
     if (url === '/api/conversations/retrospective' && init?.method === 'POST') {
       return Response.json({ id: 43, name: 'conv-retro' })
@@ -324,6 +324,27 @@ describe('PaneWindowDeckBody: the real Home (PAN-6404)', () => {
     expect(creates.map(([, init]) => JSON.parse(String((init as RequestInit).body)).message)).toEqual(['Fix the login'])
     expect(posted(post).some((m) => m.kind === 'stage-api')).toBe(false)
     expect(localStorage.getItem(`pan-panes:${DECK}`)).toBe(STORED)
+  })
+
+  it('an unplanned issue chosen in the message box of a detached Home opens its plan dialog in the dashboard (PAN-6899)', async () => {
+    useDashboardStore.setState({
+      issuesRaw: [{ id: 'PRJ-7', identifier: 'PRJ-7', title: 'Slack bot', status: 'Todo', priority: 0, labels: [], createdAt: '', updatedAt: '' }],
+    } as unknown as Parameters<typeof useDashboardStore.setState>[0])
+    try {
+      const { post } = mount()
+      fireEvent.click(await screen.findByRole('button', { name: 'New conversation' }))
+      const field = await screen.findByRole('textbox', { name: 'Start a conversation or an issue' })
+      fireEvent.change(field, { target: { value: 'slack' } })
+      fireEvent.keyDown(field, { key: 'ArrowDown' })
+      fireEvent.keyDown(field, { key: 'Enter' })
+
+      expect(posted(post).filter((m) => m.kind === 'plan-dialog')).toEqual([
+        expect.objectContaining({ deckKey: DECK, paneId: 'p1', issue: expect.objectContaining({ identifier: 'PRJ-7' }) }),
+      ])
+      expect(posted(post).some((m) => m.kind === 'created-conversation')).toBe(false)
+    } finally {
+      act(() => useDashboardStore.setState({ issuesRaw: [] }))
+    }
   })
 
   it('starting a retrospective in a detached Home opens it in the dashboard and keeps the window on Home', async () => {

@@ -62,7 +62,7 @@ function installFetch(costsSummary: unknown = { week: { totalCost: 12 }, today: 
     const url = String(input)
     if (url === '/api/registered-projects') {
       return Response.json([
-        { key: 'overdeck', name: 'Overdeck', path: '/home/someone/overdeck', linearTeam: 'PAN', githubRepo: 'eltmon/overdeck' },
+        { key: 'overdeck', name: 'Overdeck', path: '/home/someone/overdeck', linearTeam: 'PAN', githubRepo: 'eltmon/overdeck', issuePrefixes: ['PAN'] },
         { key: 'myn', name: 'Mind Your Now', path: '/home/someone/myn', linearTeam: null, githubRepo: null, gitlabRepo: 'myn/app' },
       ])
     }
@@ -180,6 +180,23 @@ describe('ProjectHome', () => {
     expect(button).toHaveFocus()
     fireEvent.click(button)
     expect(screen.getByRole('textbox', { name: /^Start a conversation/ })).toHaveValue('Fix the login')
+  })
+
+  it('choosing an issue in progress opens it, closes the box and forgets the text (PAN-6899)', async () => {
+    useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'working' } } } as unknown as Parameters<typeof useDashboardStore.setState>[0])
+    render(<ProjectHome projectName="Overdeck" projectKey="overdeck" features={[feature('PAN-1')]} onNewConversation={vi.fn()} api={api()} />)
+    expect(await screen.findByRole('link', { name: 'eltmon/overdeck' })).toBeInTheDocument()
+    const field = openBox()
+    fireEvent.change(field, { target: { value: 'PAN-1 title' } })
+    fireEvent.keyDown(field, { key: 'ArrowDown' })
+    fireEvent.keyDown(field, { key: 'Enter' })
+    try {
+      expect(window.location.pathname).toBe('/issues/PAN-1')
+      expect(screen.queryByTestId('home-message-box')).not.toBeInTheDocument()
+      expect(openBox()).toHaveValue('')
+    } finally {
+      window.history.replaceState(null, '', '/')
+    }
   })
 
   it('typing in the box does not render the Pipeline panel again (PAN-6899)', async () => {

@@ -188,10 +188,13 @@ export function ProjectHome({
               draftKey={box.draftKey}
               creationProjectKey={deckProjectKey}
               projectKey={registered?.key}
+              prefixes={registered?.issuePrefixes ?? []}
+              features={features ?? []}
               busy={box.busy}
               error={box.error}
               onSend={box.send}
               onCollapse={box.collapse}
+              onFinish={box.finish}
             />
           ) : undefined}
           meta={projectKey ? (

@@ -1,14 +1,12 @@
 import { useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { selectIssues, useDashboardStore } from '../../../lib/store'
 import { refreshDashboardState } from '../../../lib/refresh-dashboard-state'
 import { useDeckProjects } from '../../frame/deck/useDeckProjects'
 import { useDeckDialogs } from '../../frame/deck/useIssueSessionActions'
-import { isRunningAgentStatus, navigateToIssue } from '../../AgentPillPopoverRow'
+import { navigateToIssue } from '../../AgentPillPopoverRow'
 import { fetchRegisteredProjects, findRegisteredProject, type RegisteredProject } from '../../CommandDeck/UnknownProjectState'
 import type { ProjectFeature } from '../../CommandDeck/ProjectTree/ProjectNode'
-import type { Issue } from '../../../types'
 import { Modal } from '../../shared/Modal'
 import form from '../../shared/ModalForm.module.css'
 import { openIssuePlanDialog, startIssueAgent } from './startIssue'
@@ -17,8 +15,9 @@ import { CreateIssueActions, CreateIssueForm, CreateIssueProblem } from './Creat
 import { fetchIssueTracker, issueTrackerQueryKey } from './projectIssuesApi'
 import { StartIssueSearch } from './StartIssueSearch'
 import { useStartIssueDialogStore, type StartIssueDialogOptions } from './startIssueDialogStore'
-import { buildIssueOptions, createRowLabel, parseProjectIssueId, type IssueOption } from './startIssueOptions'
+import { createRowLabel, parseProjectIssueId, type IssueOption } from './startIssueOptions'
 import { useCreateIssue } from './useCreateIssue'
+import { useProjectIssueOptions } from './useProjectIssueOptions'
 
 export interface StartIssueDialogProps {
   /** The project to search; undefined until one is chosen. */
@@ -108,9 +107,6 @@ export function StartIssueDialog({
   project, projectField, features, onClose, initialQuery = '', initialCreate = false, onFinished,
 }: StartIssueDialogProps) {
   const queryClient = useQueryClient()
-  const issues = useDashboardStore(selectIssues) as Issue[]
-  const derivedById = useDashboardStore((s) => s.derivedIssueStateByIssueId)
-  const agentsById = useDashboardStore((s) => s.agentsById)
   const [query, setQuery] = useState(initialQuery)
   const [pending, setPending] = useState(false)
   const [notice, setNotice] = useState<StartNotice | null>(null)
@@ -125,10 +121,7 @@ export function StartIssueDialog({
   })
 
   const prefixes = project?.issuePrefixes ?? []
-  const activeIssueIds = new Set(
-    Object.values(agentsById).flatMap((agent) => (agent.issueId && isRunningAgentStatus(agent.status) ? [agent.issueId.toUpperCase()] : [])),
-  )
-  const { options, hidden } = buildIssueOptions({ query, prefixes, issues, features, derivedById, activeIssueIds })
+  const { options, hidden } = useProjectIssueOptions({ query, prefixes, features })
   // The issue whose ID is in the field: buildIssueOptions always lists it first.
   const target = parseProjectIssueId(query, prefixes) === null ? undefined : options[0]
   const shown = notice && notice.issueId === target?.issueId ? notice : null
