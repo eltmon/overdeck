@@ -15,7 +15,16 @@ const excludeQuarantined = (isCI || isVerification) && !isFlakeLane;
 // peaks (docs/TESTING.md, "Test timing headroom on CI"). Set reporters only then:
 // an explicit list turns off Vitest's automatic github-actions and agent reporters.
 const headroomReporters = isCI || process.env['OVERDECK_TEST_HEADROOM'] === '1'
-  ? { reporters: ['default', ...(process.env['GITHUB_ACTIONS'] === 'true' ? ['github-actions'] : []), './tests/reporters/timeout-headroom.ts'] }
+  ? {
+      reporters: [
+        'default',
+        ...(process.env['GITHUB_ACTIONS'] === 'true' ? ['github-actions'] : []),
+        './tests/reporters/timeout-headroom.ts',
+        // PAN-6932: lists every file whose worker exited without reporting a
+        // result. No enabled check of its own — this list decides whether it loads.
+        './tests/reporters/unfinished-files.ts',
+      ],
+    }
   : {};
 
 const quarantined = readQuarantineList(__dirname);

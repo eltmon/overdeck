@@ -1,0 +1,107 @@
+/**
+ * CI-only Vitest reporter: when a worker exits without ever reporting a
+ * result for its file — the cause of PAN-6932 turning main red while every
+ * reported test stayed green — this lists every unfinished file in the
+ * GitHub job log and job summary (docs/TESTING.md, "Signals and fixture
+ * PIDs"). Unlike TimeoutHeadroomReporter, this reporter has no enabled check
+ * of its own: it is active whenever vitest.config.ts loads it. Never throws
+ * and never sets a non-zero exit code.
+ */
+
+import { appendFileSync } from 'node:fs';
+import { relative } from 'node:path';
+import type { Reporter, SerializedError, TestModule, TestRunEndReason, TestSpecification, Vitest } from 'vitest/node';
+
+import { renderUnfinished, unfinishedAnnotations } from './unfinished-files-core.js';
+
+export interface UnfinishedFilesReporterDeps {
+  write?: (markdown: string) => void;
+  log?: (line: string) => void;
+  env?: NodeJS.ProcessEnv;
+}
+
+export default class UnfinishedFilesReporter implements Reporter {
+  private readonly write: (markdown: string) => void;
+  private readonly log: (line: string) => void;
+  private readonly env: NodeJS.ProcessEnv;
+
+  private vitest: Vitest | undefined;
+  private scheduled: string[] = [];
+
+  constructor(deps: UnfinishedFilesReporterDeps = {}) {
+    this.env = deps.env ?? process.env;
+    this.write =
+      deps.write ??
+      ((markdown: string) => {
+        const target = this.env['GITHUB_STEP_SUMMARY'];
+        if (target) appendFileSync(target, `${markdown}\n`);
+      });
+    this.log = deps.log ?? ((line: string) => { process.stdout.write(`${line}\n`); });
+  }
+
+  onInit(vitest: Vitest): void {
+    this.vitest = vitest;
+  }
+
+  // The specifications Vitest hands onTestRunStart are taken before
+  // sharding, so narrowing with the sequencer Vitest itself uses is what
+  // keeps each shard from reporting the other shards' files as unfinished.
+  async onTestRunStart(specifications: ReadonlyArray<TestSpecification>): Promise<void> {
+    this.scheduled = [];
+    const vitest = this.vitest;
+    const config = vitest?.config;
+    if (!config) return;
+    try {
+      const mine = config.shard
+        ? await new config.sequence.sequencer(vitest!).shard([...specifications])
+        : specifications;
+      this.scheduled = mine.map((spec) => spec.moduleId);
+    } catch (error) {
+      // Only the pending/queued check below is left; never list other shards' files.
+      this.log(`[unfinished-files] could not read this shard's files: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  onTestRunEnd(
+    testModules: ReadonlyArray<TestModule>,
+    _unhandledErrors: ReadonlyArray<SerializedError>,
+    reason: TestRunEndReason,
+  ): void {
+    if (reason === 'interrupted') return;
+    try {
+      const vitest = this.vitest;
+      const root = vitest?.config.root;
+      const toRelative = (moduleId: string): string => (root ? relative(root, moduleId) : moduleId);
+
+      // A module that died before Vitest queued it never appears here at
+      // all, which is why `absent` exists alongside the state check: the two
+      // together cover a worker that dies before, during, or after import.
+      const present = new Set(testModules.map((module) => module.moduleId));
+      const pendingOrQueued = testModules
+        .filter((module) => module.state() === 'pending' || module.state() === 'queued')
+        .map((module) => module.moduleId);
+      const absent = this.scheduled.filter((moduleId) => !present.has(moduleId));
+      const unfinished = [...new Set([...pendingOrQueued, ...absent])].map(toRelative).sort();
+
+      if (unfinished.length === 0) return;
+
+      const shard = vitest?.config.shard;
+      const label = shard ? `shard ${shard.index}/${shard.count}` : 'full run';
+      const markdown = renderUnfinished({ label, files: unfinished });
+
+      // A failed summary-file write must not skip the unconditional stdout
+      // report — isolate it, as TimeoutHeadroomReporter does.
+      try {
+        this.write(markdown);
+      } catch (error) {
+        this.log(`[unfinished-files] summary write failed: ${error instanceof Error ? error.message : String(error)}`);
+      }
+      this.log('[unfinished-files:begin]');
+      this.log(markdown);
+      this.log('[unfinished-files:end]');
+      for (const annotation of unfinishedAnnotations(unfinished)) this.log(annotation);
+    } catch (error) {
+      this.log(`[unfinished-files] ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+}

@@ -35,11 +35,11 @@ export function atRiskTests(timings: readonly TestTiming[], threshold = 0.4): Te
 }
 
 // GitHub workflow-command escaping: https://docs.github.com/actions/using-workflow-commands/workflow-commands-for-github-actions#about-workflow-commands
-function escapeAnnotationData(value: string): string {
+export function escapeAnnotationData(value: string): string {
   return value.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
 }
 
-function escapeAnnotationProperty(value: string): string {
+export function escapeAnnotationProperty(value: string): string {
   return escapeAnnotationData(value).replace(/:/g, '%3A').replace(/,/g, '%2C');
 }
 
