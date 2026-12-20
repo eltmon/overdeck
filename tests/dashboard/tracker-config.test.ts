@@ -87,3 +87,53 @@ describe('initTrackerConfigCache() — async env-file loading (PAN-446 regressio
     await expect(initTrackerConfigCache()).resolves.toBeUndefined();
   });
 });
+
+describe('getGitHubConfig() — projects.yaml repos beside GITHUB_REPOS (PAN-6887)', () => {
+  const savedHome = process.env.OVERDECK_HOME;
+
+  beforeEach(() => { process.env.OVERDECK_HOME = testDir; });
+  afterEach(() => {
+    if (savedHome === undefined) delete process.env.OVERDECK_HOME; else process.env.OVERDECK_HOME = savedHome;
+  });
+
+  const PROJECTS = {
+    dfai: { issue_prefix: 'DFAI', github_repo: 'eltmon/dfai' },
+    orca: { github_repo: 'stablyai/orca' },
+    board: { issue_prefix: 'JIR', github_repo: 'acme/board', tracker: 'jira' },
+  };
+
+  async function reposFor(githubRepos: string | null, projects: Record<string, Record<string, string>> = PROJECTS) {
+    writeFileSync(join(testDir, '.overdeck.env'), `GITHUB_TOKEN=test\n${githubRepos === null ? '' : `GITHUB_REPOS=${githubRepos}\n`}`);
+    const lines = ['projects:'];
+    for (const [key, fields] of Object.entries(projects)) {
+      lines.push(`  ${key}:`, `    name: ${key}`, `    path: /repo/${key}`, ...Object.entries(fields).map(([name, value]) => `    ${name}: ${value}`));
+    }
+    writeFileSync(join(testDir, 'projects.yaml'), `${lines.join('\n')}\n`);
+    const { initTrackerConfigCache, getGitHubConfig } = await importTrackerConfig();
+    await initTrackerConfigCache();
+    return getGitHubConfig()?.repos;
+  }
+
+  it('adds only connected repos with an issue_prefix that are not tracked in Jira', async () => {
+    expect(await reposFor('eltmon/overdeck:PAN')).toEqual([
+      { owner: 'eltmon', repo: 'overdeck', prefix: 'PAN' },
+      { owner: 'eltmon', repo: 'dfai', prefix: 'DFAI' },
+    ]);
+  });
+
+  it('keeps the GITHUB_REPOS entry when the same repo is listed there under another prefix', async () => {
+    expect(await reposFor('Eltmon/DFAI:DF')).toEqual([{ owner: 'Eltmon', repo: 'DFAI', prefix: 'DF' }]);
+  });
+
+  it('keeps the GITHUB_REPOS entry when its prefix is already used there', async () => {
+    expect(await reposFor('eltmon/other:dfai')).toEqual([{ owner: 'eltmon', repo: 'other', prefix: 'dfai' }]);
+  });
+
+  it('returns every projects.yaml repo without GITHUB_REPOS, as before', async () => {
+    expect(await reposFor(null)).toEqual([
+      { owner: 'eltmon', repo: 'dfai', prefix: 'DFAI' },
+      { owner: 'stablyai', repo: 'orca', prefix: undefined },
+      { owner: 'acme', repo: 'board', prefix: 'JIR' },
+    ]);
+  });
+});

@@ -15,9 +15,13 @@ import { homedir } from 'os';
 import { loadConfigSync as loadYamlConfig } from '../../../lib/config-yaml.js';
 import { loadProjectsConfigSync, getIssuePrefix } from '../../../lib/projects.js';
 
+interface GitHubRepoEntry { owner: string; repo: string; prefix?: string }
+
 // ─── In-memory cache (populated at startup) ───────────────────────────────────
 let cachedEnvContent: string | null = null;
-let cachedTrackedRepos: Array<{ owner: string; repo: string; prefix?: string }> | null = null;
+let cachedTrackedRepos: GitHubRepoEntry[] | null = null;
+/** PAN-6887: the projects.yaml repos polled beside GITHUB_REPOS; see `mergePrefixedRepos`. */
+let cachedPrefixedRepos: GitHubRepoEntry[] | null = null;
 
 export async function initTrackerConfigCache(): Promise<void> {
   try {
@@ -31,22 +35,26 @@ export async function initTrackerConfigCache(): Promise<void> {
 
   try {
     const projectsConfig = loadProjectsConfigSync();
-    cachedTrackedRepos = Object.values(projectsConfig.projects)
+    const tracked = Object.values(projectsConfig.projects)
       .flatMap((project) => {
         if (!project.github_repo) return [];
         const [owner, repo] = project.github_repo.split('/');
         if (!owner || !repo) return [];
-        return [{ owner, repo, prefix: getIssuePrefix(project) ? getIssuePrefix(project) : undefined }];
+        const entry: GitHubRepoEntry = { owner, repo, prefix: getIssuePrefix(project) ? getIssuePrefix(project) : undefined };
+        return [{ entry, jira: project.tracker === 'jira' }];
       });
+    cachedTrackedRepos = tracked.map(({ entry }) => entry);
+    cachedPrefixedRepos = tracked.filter(({ entry, jira }) => entry.prefix && !jira).map(({ entry }) => entry);
   } catch {
     cachedTrackedRepos = null;
+    cachedPrefixedRepos = null;
   }
 }
 
 // GitHub configuration
 export interface GitHubConfig {
   token: string;
-  repos: Array<{ owner: string; repo: string; prefix?: string }>;
+  repos: GitHubRepoEntry[];
 }
 
 // Rally configuration
@@ -143,12 +151,26 @@ export function validateRallyConfig(config: RallyConfig): {
 }
 
 /**
+ * PAN-6887: the GITHUB_REPOS entries, then every projects.yaml repo whose prefix
+ * and `owner/repo` GITHUB_REPOS does not list (ignoring case). Only entries with
+ * an explicit `issue_prefix` are offered here: a registered project without one
+ * can point at a repository with thousands of open issues, and the poller reads
+ * every page.
+ */
+export function mergePrefixedRepos(env: readonly GitHubRepoEntry[], prefixed: readonly GitHubRepoEntry[]): GitHubRepoEntry[] {
+  const slug = (entry: GitHubRepoEntry) => `${entry.owner}/${entry.repo}`.toLowerCase();
+  const slugs = new Set(env.map(slug));
+  const prefixes = new Set(env.map((entry) => entry.prefix?.toUpperCase()));
+  return [...env, ...prefixed.filter((entry) => !slugs.has(slug(entry)) && !prefixes.has(entry.prefix?.toUpperCase()))];
+}
+
+/**
  * Load GitHub configuration.
  * Priority: config.yaml > ~/.overdeck.env > env var
  */
 export function getGitHubConfig(): GitHubConfig | null {
   let token: string | undefined;
-  let repos: Array<{ owner: string; repo: string; prefix?: string }> = [];
+  let repos: GitHubRepoEntry[] = [];
 
   // 1. Check config.yaml (Settings page)
   try {
@@ -176,9 +198,12 @@ export function getGitHubConfig(): GitHubConfig | null {
   // 3. Check environment variable
   if (!token) token = process.env.GITHUB_TOKEN;
 
-  // 4. Auto-derive repos from startup-cached projects.yaml if none explicitly configured
-  if (repos.length === 0 && cachedTrackedRepos) {
-    repos = [...cachedTrackedRepos];
+  // 4. Auto-derive repos from startup-cached projects.yaml if none explicitly configured,
+  // else poll the connected ones beside GITHUB_REPOS (PAN-6887)
+  if (repos.length === 0) {
+    repos = [...(cachedTrackedRepos ?? [])];
+  } else {
+    repos = mergePrefixedRepos(repos, cachedPrefixedRepos ?? []);
   }
 
   if (!token || repos.length === 0) return null;
