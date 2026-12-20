@@ -11,9 +11,10 @@ import { toast } from 'sonner';
 import { DegradedModeBanner } from '../components/DegradedModeBanner';
 import { HiddenWhenShutDown } from '../components/ShutdownBanner';
 import { useConnectionState } from '../lib/connectionState';
+import { requestSettingsSection } from '../lib/settingsSection';
 import { selectDashboardLifecycle, useDashboardStore } from '../lib/store';
 import { dashboardMutationJsonHeaders } from '../lib/wsTransport';
-import { fetchBackendHealth, fetchCliproxyStatus, fetchTrackerStatus, getCachedSupervisorUrl, restartCliproxy } from './api';
+import { fetchBackendHealth, fetchCliproxyStatus, fetchTrackerStatus, getCachedSupervisorUrl, type JiraSiteStatus, restartCliproxy } from './api';
 import { countRunningAgents } from './AppLiveStoreHost';
 import { UpdateDialog } from './LazyHosts';
 
@@ -114,7 +115,37 @@ export function DegradedModeHost() {
   );
 }
 
-/** Missing tracker API key banner; polls tracker status every 60 s. */
+/** What a Jira site that does not work needs, and the label of its button when Settings can fix it. */
+const JIRA_PROBLEMS: Partial<Record<JiraSiteStatus['state'], { text: (row: JiraSiteStatus) => string; action?: string }>> = {
+  needs_reconnect: { text: () => 'Jira no longer accepts this sign-in.', action: 'Reconnect Jira' },
+  disconnected: { text: () => 'This site is disconnected from Jira.', action: 'Reconnect Jira' },
+  missing: { text: () => 'This site has no Jira sign-in or API token.', action: 'Connect Jira' },
+  no_permission: { text: () => 'Your Jira account has no permission here. Ask a Jira administrator for access.' },
+  unavailable: { text: (row) => `${row.message}.` },
+};
+
+function JiraSiteProblem({ row, onOpenSettings }: { row: JiraSiteStatus; onOpenSettings: () => void }) {
+  const problem = JIRA_PROBLEMS[row.state];
+  if (!problem) return null;
+  return (
+    <p data-jira-site={row.site} className="text-warning-foreground text-sm">
+      <span className="font-semibold">{row.site.replace(/^https?:\/\//, '')}:</span> {problem.text(row)}{' '}
+      {problem.action && (
+        <button
+          onClick={() => {
+            requestSettingsSection('tracker-keys');
+            onOpenSettings();
+          }}
+          className="underline hover:opacity-80 font-semibold"
+        >
+          {problem.action}
+        </button>
+      )}
+    </p>
+  );
+}
+
+/** Missing tracker API keys and Jira sites that do not work (PAN-6924); polls tracker status every 60 s. */
 export function MissingTrackerKeysBanner({ onOpenSettings }: { onOpenSettings: () => void }) {
   const [trackerBannerDismissed, setTrackerBannerDismissed] = useState(false);
   // Check tracker status for missing API keys
@@ -124,25 +155,33 @@ export function MissingTrackerKeysBanner({ onOpenSettings }: { onOpenSettings: (
     refetchInterval: 60000,
     retry: false,
   });
-  const missingKeyTrackers = trackerStatus?.configured.filter(t => !t.hasKey) || [];
-  if (missingKeyTrackers.length === 0 || trackerBannerDismissed) return null;
+  const configured = trackerStatus?.configured ?? [];
+  // A Jira site says itself what it needs, so it is not also listed as a missing JIRA_API_TOKEN.
+  const missingKeyTrackers = configured.filter(t => !t.hasKey && !t.jiraSites?.length);
+  const jiraProblems = configured.flatMap(t => t.jiraSites ?? []).filter(row => JIRA_PROBLEMS[row.state] !== undefined);
+  if ((missingKeyTrackers.length === 0 && jiraProblems.length === 0) || trackerBannerDismissed) return null;
   return (
     <div className="bg-warning/10 border-b border-warning/30 px-4 py-2 flex items-center gap-3 shrink-0">
       <AlertTriangle className="w-4 h-4 text-warning-foreground shrink-0" />
-      <p className="text-warning-foreground text-sm flex-1">
-        <span className="font-semibold">Missing API key{missingKeyTrackers.length > 1 ? 's' : ''}:</span>{' '}
-        {missingKeyTrackers.map(t => (
-          <span key={t.type}>
-            {t.name} (<code className="font-mono text-xs bg-warning/20 px-1 rounded">{t.envVar}</code>)
-          </span>
-        )).reduce((prev, curr, i) => i === 0 ? [curr] : [...prev, ', ', curr], [] as React.ReactNode[])}.{' '}
-        <button
-          onClick={onOpenSettings}
-          className="underline hover:opacity-80 font-semibold"
-        >
-          Configure in Settings
-        </button>
-      </p>
+      <div className="min-w-0 flex-1">
+        {jiraProblems.map(row => <JiraSiteProblem key={row.site} row={row} onOpenSettings={onOpenSettings} />)}
+        {missingKeyTrackers.length > 0 && (
+          <p className="text-warning-foreground text-sm">
+            <span className="font-semibold">Missing API key{missingKeyTrackers.length > 1 ? 's' : ''}:</span>{' '}
+            {missingKeyTrackers.map(t => (
+              <span key={t.type}>
+                {t.name} (<code className="font-mono text-xs bg-warning/20 px-1 rounded">{t.envVar}</code>)
+              </span>
+            )).reduce((prev, curr, i) => i === 0 ? [curr] : [...prev, ', ', curr], [] as React.ReactNode[])}.{' '}
+            <button
+              onClick={onOpenSettings}
+              className="underline hover:opacity-80 font-semibold"
+            >
+              Configure in Settings
+            </button>
+          </p>
+        )}
+      </div>
       <button
         onClick={() => setTrackerBannerDismissed(true)}
         className="text-warning-foreground/60 hover:text-warning-foreground shrink-0"

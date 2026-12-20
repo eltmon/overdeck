@@ -18,6 +18,7 @@ import { readDeckHistoryEntry } from './lib/deckHistory';
 import type { ConversationPaletteOpenRequest } from './components/CommandPalette';
 import { useDashboardStore } from './lib/store';
 import { useConnectionState } from './lib/connectionState';
+import { MissingTrackerKeysBanner } from './App/AppHealthHosts';
 
 const {
   mockDashboardState,
@@ -348,6 +349,58 @@ describe('conversation route helpers', () => {
     expect(getConversationRouteState().tab).toBe('home');
   });
 
+});
+
+describe('Jira sites in the tracker banner (PAN-6924)', () => {
+  const BAD = 'https://bad.atlassian.net';
+  const GOOD = 'https://good.atlassian.net';
+  const jira = (state: string, site = BAD) => ({ site, state, message: `the ${state} message` });
+  let configured: unknown[] = [];
+  let others: unknown[] = [];
+  const onOpenSettings = vi.fn();
+
+  beforeEach(() => {
+    others = [];
+    sessionStorage.clear();
+    onOpenSettings.mockClear();
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ primary: 'linear', configured }), { status: 200 })));
+  });
+
+  function renderBanner(...sites: unknown[]): QueryClient {
+    configured = [{ type: 'jira', name: 'Jira', hasKey: false, envVar: 'JIRA_API_TOKEN', isPrimary: false, jiraSites: sites }, ...others];
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><MissingTrackerKeysBanner onOpenSettings={onOpenSettings} /></QueryClientProvider>);
+    return client;
+  }
+
+  it('names only the failing site, opens Tracker Keys, and closes when the site is connected again', async () => {
+    const client = renderBanner(jira('needs_reconnect'), jira('connected', GOOD));
+    const button = await screen.findByRole('button', { name: 'Reconnect Jira' });
+    expect(screen.getByText('bad.atlassian.net:')).toBeInTheDocument();
+    expect(screen.queryByText(/good\.atlassian\.net/)).toBeNull();
+    expect(screen.queryByText(/JIRA_API_TOKEN/)).toBeNull();
+    fireEvent.click(button);
+    expect(sessionStorage.getItem('overdeck.settingsSection')).toBe('tracker-keys');
+    expect(onOpenSettings).toHaveBeenCalledTimes(1);
+
+    configured = [{ type: 'jira', name: 'Jira', hasKey: true, envVar: 'JIRA_API_TOKEN', isPrimary: false, jiraSites: [jira('connected'), jira('connected', GOOD)] }];
+    await act(() => client.refetchQueries({ queryKey: ['tracker-status'] }));
+    await waitFor(() => expect(screen.queryByText('bad.atlassian.net:')).toBeNull());
+  });
+
+  it('explains a missing permission and a transient failure without a button that cannot help', async () => {
+    renderBanner(jira('no_permission'), jira('unavailable', GOOD), jira('disconnected', 'https://off.atlassian.net'));
+    expect(await screen.findByText(/no permission here\. Ask a Jira administrator/)).toBeInTheDocument();
+    expect(screen.getByText(/the unavailable message\./)).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Reconnect Jira' })).toHaveLength(1);
+  });
+
+  it('still names a missing key of another tracker', async () => {
+    others = [{ type: 'linear', name: 'Linear', hasKey: false, envVar: 'LINEAR_API_KEY', isPrimary: true }];
+    renderBanner(jira('token'));
+    expect(await screen.findByText('Missing API key:')).toBeInTheDocument();
+    expect(screen.getByText('LINEAR_API_KEY')).toBeInTheDocument();
+  });
 });
 
 describe('App conversation view routing', () => {
