@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6896",
   "created": "2026-12-20T02:33:09.068Z",
-  "updated": "2026-12-20T02:46:20.354Z",
+  "updated": "2026-12-20T02:50:18.867Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -126,9 +126,30 @@
       "doneAt": "2026-12-20T02:46:19.252Z"
     },
     "manifest-exchange": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6896",
-      "claimedAt": "2026-12-20T02:46:20.354Z"
+      "claimedAt": "2026-12-20T02:46:20.354Z",
+      "doneAt": "2026-12-20T02:50:18.866Z"
+    },
+    "manifest-exchange.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:50:18.866Z"
+    },
+    "manifest-exchange.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:50:18.866Z"
+    },
+    "manifest-exchange.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:50:18.866Z"
+    },
+    "manifest-exchange.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:50:18.866Z"
+    },
+    "manifest-exchange.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:50:18.866Z"
     }
   }
 }
