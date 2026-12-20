@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6939",
   "created": "2026-12-20T20:44:49.124Z",
-  "updated": "2026-12-20T21:15:40.983Z",
+  "updated": "2026-12-20T21:30:08.024Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -140,6 +140,11 @@
     "fake-clock-markers.ac2": {
       "status": "completed",
       "doneAt": "2026-12-20T21:15:40.983Z"
+    },
+    "turn-count-guard": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6939",
+      "claimedAt": "2026-12-20T21:30:08.024Z"
     }
   }
 }
