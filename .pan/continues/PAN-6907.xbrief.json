@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6907",
   "created": "2026-12-20T03:30:15.098Z",
-  "updated": "2026-12-20T03:51:18.538Z",
+  "updated": "2026-12-20T03:51:21.818Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -98,6 +98,11 @@
     "forwarded-verb-exit.ac3": {
       "status": "completed",
       "doneAt": "2026-12-20T03:51:18.538Z"
+    },
+    "skills-exit-door": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6907",
+      "claimedAt": "2026-12-20T03:51:21.818Z"
     }
   }
 }
