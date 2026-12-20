@@ -373,7 +373,7 @@ describe('order book start validation', () => {
       expect(result.warns.filter((finding) => finding.code === 'foreign-project')).toEqual([]);
     });
 
-    it('shared-prefix-warning.ac1: a shared-prefix issue (ownerOf is the book, workProjectOf is not) warns and never blocks', () => {
+    it('shared-prefix-warning.ac4: a shared-prefix issue (ownerOf is the book, workProjectOf is not) warns and never blocks', () => {
       const root = fixtureRoot();
       const value = book([item('MYN-1', 'A')]);
       const issueLookup = () => new Map([['MYN-1', { issue: 'MYN-1', open: true, parked: false }]]);

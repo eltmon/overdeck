@@ -397,7 +397,32 @@ describe('foreignProjectFindings', () => {
     expect(foreignProjectFindings(['MYN-1'], sources)).toEqual([]);
   });
 
-  it('shared-prefix-warning.ac2: a shared-prefix group and a foreign group give two findings', () => {
+  it('shared-prefix-warning.ac2: M-12 is exact for one shared-prefix issue and for two', () => {
+    const sharedOne: OrderIssueSources = {
+      bookProject: GOTU,
+      bookTracker: () => null,
+      ownerOf: () => GOTU,
+      workProjectOf: () => MYN,
+      trackerOf: () => ({ status: 'connected', tracker: 'linear', project: GOTU }),
+      lookupFailure: () => null,
+    };
+
+    expect(foreignProjectFindings(['GOTU-9'], sharedOne)).toEqual([{
+      code: 'foreign-project',
+      issue: 'GOTU-9',
+      issues: ['GOTU-9'],
+      message: 'The work of GOTU-9 runs in MYN, not Gotu: both projects use the same issue prefix, and MYN comes first in ~/.overdeck/projects.yaml.',
+    }]);
+
+    expect(foreignProjectFindings(['GOTU-9', 'GOTU-10'], sharedOne)).toEqual([{
+      code: 'foreign-project',
+      issue: 'GOTU-9',
+      issues: ['GOTU-9', 'GOTU-10'],
+      message: 'The work of GOTU-9 and GOTU-10 runs in MYN, not Gotu: both projects use the same issue prefix, and MYN comes first in ~/.overdeck/projects.yaml.',
+    }]);
+  });
+
+  it('shared-prefix-warning.ac3: a shared-prefix group and a foreign group give two findings', () => {
     const sources: OrderIssueSources = {
       bookProject: GOTU,
       bookTracker: () => null,
@@ -425,7 +450,7 @@ describe('foreignProjectFindings', () => {
     ]);
   });
 
-  it('shared-prefix-warning.ac3: no finding when the work project is the book project', () => {
+  it('shared-prefix-warning.ac5: no finding when the work project is the book project', () => {
     const sources: OrderIssueSources = {
       bookProject: GOTU,
       bookTracker: () => null,
