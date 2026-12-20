@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6935",
   "created": "2026-12-20T19:41:52.712Z",
-  "updated": "2026-12-20T20:00:20.500Z",
+  "updated": "2026-12-20T20:00:27.668Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -96,6 +96,11 @@
     "shared-prefix-warning.ac5": {
       "status": "completed",
       "doneAt": "2026-12-20T20:00:20.499Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6935",
+      "claimedAt": "2026-12-20T20:00:27.668Z"
     }
   }
 }
