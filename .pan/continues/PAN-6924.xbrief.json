@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6924",
   "created": "2026-12-20T17:25:26.390Z",
-  "updated": "2026-12-20T17:48:36.503Z",
+  "updated": "2026-12-20T17:48:39.074Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -166,6 +166,11 @@
     "jira-worker-integration-test.ac4": {
       "status": "completed",
       "doneAt": "2026-12-20T17:48:36.503Z"
+    },
+    "jira-rest-oauth-branch": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6924",
+      "claimedAt": "2026-12-20T17:48:39.074Z"
     }
   }
 }
