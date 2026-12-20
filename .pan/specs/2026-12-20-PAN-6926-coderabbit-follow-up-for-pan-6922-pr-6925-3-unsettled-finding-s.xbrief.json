@@ -1,0 +1,274 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-20T17:37:17Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6926: CodeRabbit follow-up for PAN-6922 (PR #6925): 3 unsettled finding(s)",
+    "updated": "2026-12-20T17:37:53.753Z"
+  },
+  "plan": {
+    "id": "pan-6926",
+    "title": "CodeRabbit follow-up for PAN-6922 (PR #6925): 3 unsettled finding(s)",
+    "status": "running",
+    "uid": "45cb8ba3-36ad-471d-b8b0-dd58839a7a3f",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-20T17:37:17Z",
+    "updated": "2026-12-20T17:37:53.753Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6926",
+        "label": "PAN-6926",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/6925",
+        "label": "PR #6925",
+        "type": "pull_request"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "project-home",
+      "coderabbit-follow-up"
+    ],
+    "narratives": {
+      "Problem": "CodeRabbit left three findings on PR #6925 that nobody settled before the merge. A parent row hides a retrying or held work start behind its child progress. A close-out leaves completedAt empty in the cached row, so an epic can read '26 of 27 done' until the next convergence tick. A body-only edit of an epic shows late.",
+      "Proposal": "Show the pending work start first inside the parent branch of sublineFor. Write completedAt in the single and bulk close-out patches, after the close succeeded. Accept the bounded lag of a body-only edit and document it.",
+      "NonGoals": "- The lane, tag and who cell of a parent with a pending work start do not change.\n- The subline of a Stalled non-epic row does not change.\n- patchIssue, epic-progress.ts and the lifecycle, reopen, reset, cancel and deep-wipe patches do not change.\n- membership-tracker-trigger.ts gets no wider fingerprint.\n- No new GitHub request and no new refresh trigger.\n- No changelog entry while changelog.d/pan-6922.md is still unreleased."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Fix F1 inside the parent branch only.",
+        "rationale": "Moving the retry text to the top of sublineFor would put it ahead of needs-you and blocked text on every row."
+      },
+      {
+        "summary": "Fix F2 at the two close-out patches, not in the lifecycle close and reopen patches the finding names.",
+        "rationale": "Only close-out sets state, so only there does the next poll leave the fingerprint unchanged and the stale count in place. The lifecycle patches are corrected by the next poll, and IssueLifecycle.close has no production caller."
+      },
+      {
+        "summary": "Do not stamp completedAt inside patchIssue.",
+        "rationale": "Cancel only adds the wontfix label on GitHub and a card move without sync leaves the issue open, so open children would count as closed."
+      },
+      {
+        "summary": "Accept and document F3.",
+        "rationale": "The lag is bounded and recovers by itself, and a wider trigger also runs the membership refresh, which reads GitHub."
+      },
+      {
+        "summary": "No changelog entry, with a checkpoint.",
+        "rationale": "The Parent tickets lane is unreleased, so no user saw these defects. If PAN-6922 ships first, the docs item adds the entry."
+      },
+      {
+        "summary": "The work agent replies once on each of the three PR #6925 threads.",
+        "rationale": "Operator fact coderabbit-advisory-not-blocking: findings get a fix or a reply with the reason. It is a step before pan done, not a checklist item."
+      }
+    ],
+    "items": [
+      {
+        "id": "parent-row-pending-start",
+        "title": "Show a pending work start on a parent row",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T17:37:17Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6926",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/pipeline-helpers.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/pipeline-helpers.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/CommandDeck/__tests__/pipeline-helpers.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pipeline-helpers.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1 (finding F1). In pipeline-helpers.ts add pendingWorkStartText(derived) and use it twice in sublineFor: first inside the `phase === 'parent' && !derived?.attention` branch, and in place of the two existing retrying lines at their current position. Do not move the retry text to the top of sublineFor (D-1). The lane, tag and who cell stay as they are (D-2)."
+        },
+        "items": [
+          {
+            "id": "parent-row-pending-start.ac1",
+            "title": "Given an epic with 1 of 3 children closed and a retrying workStart, its entry in the `parents` lane from groupPipelineEntries makes sublineFor return `work agent start retrying`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "parent-row-pending-start.ac2",
+            "title": "Given the same epic with workStart.held true, sublineFor returns `work agent start held while the Deacon is frozen`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "parent-row-pending-start.ac3",
+            "title": "Given an epic whose children are all closed and a retrying workStart, sublineFor returns the retry text, and without a workStart it returns `all child tickets are closed — ready to close`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "parent-row-pending-start.ac4",
+            "title": "Given a non-epic row with agentStatus `failed` and a retrying workStart, sublineFor returns `Needs attention`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "close-out-completed-at",
+        "title": "Close-out writes completedAt into the cached row",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T17:37:17Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6926",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/issue-close-out.ts",
+            "src/dashboard/server/routes/__tests__/issues-close-out.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/issues-close-out.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "issues-close-out.test.ts passes, with a bulk close-out success case",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2 (finding F2). In issue-close-out.ts add `completedAt: cachedIssue?.completedAt ?? new Date().toISOString()` to the patchIssue call of closeOutIssue and to the one of bulkCloseOut. Do not change the issue.statusChanged payload, patchIssue, epic-progress.ts or the lifecycle and transition patches (D-3, D-4). The bulk route has no success test today: add one with the single close-out mocks."
+        },
+        "items": [
+          {
+            "id": "close-out-completed-at.ac1",
+            "title": "Given a successful single close-out of a row without completedAt, patchIssue receives a patch that contains completedAt as a string",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "close-out-completed-at.ac2",
+            "title": "Given a cached row with completedAt `2026-12-01T00:00:00.000Z`, the close-out patch preserves that exact value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "close-out-completed-at.ac3",
+            "title": "Given an epic whose body lists `- #1190` and that child's open row merged with the close-out patch, epicProgressByIssue returns { childTotal: 1, childDone: 1 }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "close-out-completed-at.ac4",
+            "title": "Given a successful POST /api/issues/bulk-close-out, patchIssue receives a patch that contains completedAt as a string",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "close-out-completed-at.ac5",
+            "title": "Given a bulk close-out whose closeOut result has success false, the route returns that failure and patchIssue is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "child-count-refresh-docs",
+        "title": "Document when an epic's child count refreshes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T17:37:17Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6926",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n 'convergence tick' docs/DASHBOARD-ARCHITECTURE.md",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "grep prints the paragraph that starts `An epic's child count`",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 (finding F3). In docs/DASHBOARD-ARCHITECTURE.md, extend the paragraph that starts `An epic's child count` with the text given in the PRD. Then run the D-7 checkpoint: only if changelog.d/pan-6922.md no longer exists on origin/main, add changelog.d/pan-6926.md with a Fixed bullet."
+        },
+        "items": [
+          {
+            "id": "child-count-refresh-docs.ac1",
+            "title": "The `An epic's child count` paragraph states when a count refreshes: it shows that a child's state or label change starts a refresh at once and that a close-out counts the child immediately",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "child-count-refresh-docs.ac2",
+            "title": "The same paragraph shows the bound for a body-only edit: the next convergence tick after the poll, every 5 minutes, spread over 4 minutes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-20-PAN-6926-coderabbit-follow-up-for-pan-6922-pr-6925-3-unsettled-finding-s.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

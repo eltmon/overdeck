@@ -228,6 +228,14 @@ export function pipelineChipFor(entry: BucketedFeature): PipelineChipSpec {
   };
 }
 
+/** PAN-6926: the retrying/held workStart text, shared by the parent row and the ordinary work subline. */
+function pendingWorkStartText(derived: DerivedIssueState | undefined): string | null {
+  if (derived?.workStart?.status !== 'retrying') return null;
+  return derived.workStart.held
+    ? 'work agent start held while the Deacon is frozen'
+    : 'work agent start retrying';
+}
+
 export function sublineFor(entry: BucketedFeature): string {
   const { feature, derived, phase } = entry;
   const progress = feature.childCount && feature.childCount > 0
@@ -235,6 +243,8 @@ export function sublineFor(entry: BucketedFeature): string {
     : null;
 
   if (phase === 'parent' && !derived?.attention) {
+    const pendingStart = pendingWorkStartText(derived);
+    if (pendingStart) return pendingStart;
     if (isParentReadyToClose(feature)) return 'all child tickets are closed — ready to close';
     const parent = parentProgress(feature);
     return parent ? `parent ticket · ${parent}` : 'parent ticket — its child tickets carry the work';
@@ -266,8 +276,8 @@ export function sublineFor(entry: BucketedFeature): string {
     return derived.pr?.checks === 'pending' ? 'in review · checks running' : 'reviewer checking the finished work';
   }
   if (derived?.state === 'merged') return 'merged';
-  if (derived?.workStart?.status === 'retrying' && derived.workStart.held) return 'work agent start held while the Deacon is frozen';
-  if (derived?.workStart?.status === 'retrying') return 'work agent start retrying';
+  const pendingStart = pendingWorkStartText(derived);
+  if (pendingStart) return pendingStart;
   if (phase === 'work') return progress ?? 'writing code';
   if (phase === 'plan') return 'planning what to build';
   if (phase === 'ship') return 'lining up to ship';

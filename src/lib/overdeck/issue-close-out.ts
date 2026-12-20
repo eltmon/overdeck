@@ -179,6 +179,8 @@ export function closeOutIssue(id: string, opts: { acceptedRows?: DodRowId[]; acc
         state: 'done',
         canonicalStatus: 'done',
         targetCanonicalState: 'done',
+        // PAN-6926: an epic counts a child as open until its row has completedAt.
+        completedAt: cachedIssue?.completedAt ?? new Date().toISOString(),
         labels: newLabels,
       });
     } catch { /* non-fatal */ }
@@ -376,7 +378,9 @@ export function bulkCloseOut(body: Record<string, unknown>) {
             state: 'done',
             canonicalStatus: 'done',
             targetCanonicalState: 'done',
-                labels: newLabels,
+            // PAN-6926: an epic counts a child as open until its row has completedAt.
+            completedAt: cachedIssue?.completedAt ?? new Date().toISOString(),
+            labels: newLabels,
           });
         } catch (e) {
           console.error('Failed to patch issue status:', e);

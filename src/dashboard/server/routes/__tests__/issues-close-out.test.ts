@@ -212,6 +212,7 @@ describe('POST /api/issues/:id/close-out', () => {
       state: 'done',
       canonicalStatus: 'done',
       targetCanonicalState: 'done',
+      completedAt: expect.any(String),
       labels: ['bug', 'closed-out'],
     });
     expect(result.appendedEvents).toEqual([
@@ -287,6 +288,38 @@ describe('POST /api/issues/:id/close-out', () => {
     expect(closeOutMock).toHaveBeenCalledOnce();
   });
 
+  it('PAN-6926: preserves an existing completedAt instead of overwriting it', async () => {
+    issueDataServiceMock.getIssues.mockReturnValue([
+      {
+        identifier: 'PAN-1190',
+        status: 'Verifying on Main',
+        state: 'verifying_on_main',
+        canonicalStatus: 'verifying_on_main',
+        labels: ['bug', 'verifying-on-main', 'needs-close-out'],
+        completedAt: '2026-12-01T00:00:00.000Z',
+      },
+    ]);
+
+    const result = await postCloseOut('PAN-1190');
+
+    expect(result.status).toBe(200);
+    expect(issueDataServiceMock.patchIssue).toHaveBeenCalledWith('PAN-1190', expect.objectContaining({
+      completedAt: '2026-12-01T00:00:00.000Z',
+    }));
+  });
+
+  it('PAN-6926: the close-out patch, merged over the child row, makes epicProgressByIssue count it closed', async () => {
+    const { epicProgressByIssue } = await import('../../services/epic-progress.js');
+
+    await postCloseOut('PAN-1190');
+
+    const patch = issueDataServiceMock.patchIssue.mock.calls[0][1] as Record<string, unknown>;
+    const childRow = { identifier: 'PAN-1190', source: 'github', completedAt: null, ...patch };
+    const epicRow = { identifier: 'PAN-1', source: 'github', labels: ['epic'], description: '- #1190' };
+
+    expect(epicProgressByIssue([epicRow, childRow]).get('PAN-1')).toEqual({ childTotal: 1, childDone: 1 });
+  });
+
   it('allows cookie-authenticated dashboard requests with exact trusted origin and CSRF token', async () => {
     const result = await postCloseOut('PAN-1190', {
       [INTERNAL_TOKEN_HEADER]: '',
@@ -359,5 +392,83 @@ describe('POST /api/issues/bulk-close-out', () => {
     expect(result.status).toBe(403);
     expect(result.body).toEqual({ error: 'Invalid origin' });
     expect(closeOutMock).not.toHaveBeenCalled();
+  });
+
+  it('PAN-6926: a successful bulk close-out patches the cache with completedAt', async () => {
+    resolveProjectFromIssueMock.mockReturnValue({
+      projectName: 'overdeck',
+      projectPath: '/tmp/overdeck',
+    });
+    resolveGitHubIssueMock.mockReturnValue({
+      isGitHub: true,
+      owner: 'eltmon',
+      repo: 'overdeck',
+      number: 1190,
+    });
+    issueDataServiceMock.getIssueSource.mockReturnValue('github');
+    issueDataServiceMock.getIssues.mockReturnValue([
+      {
+        identifier: 'PAN-1190',
+        status: 'Verifying on Main',
+        state: 'verifying_on_main',
+        canonicalStatus: 'verifying_on_main',
+        labels: ['bug', 'verifying-on-main', 'needs-close-out'],
+      },
+    ]);
+    issueDataServiceMock.invalidateTracker.mockResolvedValue(undefined);
+    closeOutMock.mockReturnValue(Effect.succeed({
+      workflow: 'close-out',
+      issueId: 'PAN-1190',
+      success: true,
+      steps: [
+        { step: 'close-out:verify-merged', success: true, details: ['Branch already cleaned up (squash-merged)'] },
+        { step: 'close-out:vbrief-completed', success: true },
+        { step: 'close-issue:github', success: true },
+      ],
+      duration: 12,
+    }));
+
+    const result = await postBulkCloseOut({ [INTERNAL_TOKEN_HEADER]: 'test-token' });
+
+    expect(result.status).toBe(200);
+    expect(issueDataServiceMock.patchIssue).toHaveBeenCalledWith('PAN-1190', expect.objectContaining({
+      completedAt: expect.any(String),
+    }));
+  });
+
+  it('PAN-6926: a failed bulk close-out result never patches the cache', async () => {
+    resolveProjectFromIssueMock.mockReturnValue({
+      projectName: 'overdeck',
+      projectPath: '/tmp/overdeck',
+    });
+    resolveGitHubIssueMock.mockReturnValue({
+      isGitHub: true,
+      owner: 'eltmon',
+      repo: 'overdeck',
+      number: 1190,
+    });
+    issueDataServiceMock.getIssueSource.mockReturnValue('github');
+    issueDataServiceMock.getIssues.mockReturnValue([
+      {
+        identifier: 'PAN-1190',
+        status: 'Verifying on Main',
+        state: 'verifying_on_main',
+        canonicalStatus: 'verifying_on_main',
+        labels: ['bug', 'verifying-on-main', 'needs-close-out'],
+      },
+    ]);
+    issueDataServiceMock.invalidateTracker.mockResolvedValue(undefined);
+    closeOutMock.mockReturnValue(Effect.succeed({
+      workflow: 'close-out',
+      issueId: 'PAN-1190',
+      success: false,
+      steps: [{ step: 'close-out:dod-gate', success: false, skipped: false, error: 'blocked' }],
+      duration: 2,
+    }));
+
+    const result = await postBulkCloseOut({ [INTERNAL_TOKEN_HEADER]: 'test-token' });
+
+    expect(result.status).toBe(200);
+    expect(issueDataServiceMock.patchIssue).not.toHaveBeenCalled();
   });
 });
