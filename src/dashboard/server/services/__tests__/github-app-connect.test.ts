@@ -88,8 +88,8 @@ function harness(over: Partial<GitHubAppConnectDeps> = {}) {
 }
 type Harness = ReturnType<typeof harness>;
 
-const begin = async (h: Harness, owner: Parameters<Harness['service']['begin']>[0] = OCTO) => {
-  const result = await h.service.begin(owner);
+const begin = async (h: Harness, owner: Parameters<Harness['service']['begin']>[0] = OCTO, optional?: readonly string[]) => {
+  const result = await h.service.begin(owner, optional);
   if (!result.ok) throw new Error(result.error);
   return { startUrl: result.startUrl, state: new URL(result.startUrl).searchParams.get('state')! };
 };
@@ -192,6 +192,40 @@ describe('begin', () => {
     const hanging = harness({ createRelayChannel: () => new Promise<string>(() => undefined) }).service.begin(OCTO);
     await vi.advanceTimersByTimeAsync(connect.RELAY_TIMEOUT_MS);
     expect(await hanging).toMatchObject({ status: 502 });
+  });
+});
+
+describe('optional picks', () => {
+  it('connect-optional.ac1: a picked row reaches the manifest the start page posts', async () => {
+    const h = harness();
+    const { state } = await begin(h, OCTO, ['issues:write']);
+    expect(h.service.startPage(state)?.manifest.default_permissions.issues).toBe('write');
+  });
+
+  it('connect-optional.ac4: no picks gives only the required rows', async () => {
+    const h = harness();
+    const { state } = await begin(h);
+    expect(h.service.startPage(state)?.manifest.default_permissions).toEqual({
+      metadata: 'read', pull_requests: 'write', contents: 'write', checks: 'read', statuses: 'write', issues: 'read',
+    });
+  });
+
+  it('connect-optional.ac2: a required or unknown pick is refused before the relay channel opens', async () => {
+    const h = harness();
+    expect(await h.service.begin(OCTO, ['issues:read'])).toMatchObject({ ok: false, status: 400, error: connect.UNKNOWN_OPTIONAL_MESSAGE });
+    expect(await h.service.begin(OCTO, ['nonsense'])).toMatchObject({ ok: false, status: 400, error: connect.UNKNOWN_OPTIONAL_MESSAGE });
+    expect(h.deps.createRelayChannel).not.toHaveBeenCalled();
+  });
+
+  it('connect-optional.ac3: the same owner and picks, in another order, reuse the slot; other picks open a new one', async () => {
+    const h = harness();
+    const first = await begin(h, OCTO, ['issues:write', 'actions:read']);
+    const same = await begin(h, OCTO, ['actions:read', 'issues:write']);
+    expect(same.startUrl).toBe(first.startUrl);
+    expect(h.deps.createRelayChannel).toHaveBeenCalledTimes(1);
+    const other = await begin(h, OCTO, ['issue_comment']);
+    expect(other.startUrl).not.toBe(first.startUrl);
+    expect(h.service.startPage(first.state)).toBeNull();
   });
 });
 

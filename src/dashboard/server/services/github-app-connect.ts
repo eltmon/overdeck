@@ -28,7 +28,9 @@ import {
   type NewGitHubApp,
 } from '../../../lib/github-app-credential-store.js';
 import { exchangeManifestCode, type ExchangeResult } from '../../../lib/github-app-exchange.js';
-import { buildManifest, isGitHubLogin, manifestFormAction, type AppOwner, type GitHubAppManifest } from '../../../lib/github-app-manifest.js';
+import {
+  buildManifest, isGitHubLogin, manifestFormAction, unknownOptionalRows, type AppOwner, type GitHubAppManifest,
+} from '../../../lib/github-app-manifest.js';
 import { getOverdeckHome } from '../../../lib/paths.js';
 import { activateGitHubApp } from './github-app-activation.js';
 import { runGitHubAppCheck } from './github-app-check-service.js';
@@ -48,6 +50,7 @@ const LOOPBACK_BINDS = new Set(['0.0.0.0', '::', '127.0.0.1', 'localhost']);
 export const CONNECT_EXPIRED_MESSAGE = 'The setup link expired. Connect GitHub again.';
 export const RELAY_UNREACHABLE_MESSAGE = 'Could not reach smee.io. Try again.';
 export const ALREADY_SET_UP_MESSAGE = 'A GitHub App is already set up on this machine.';
+export const UNKNOWN_OPTIONAL_MESSAGE = 'This is not an optional permission or event.';
 
 export interface GitHubAppConnectDeps {
   env: NodeJS.ProcessEnv;
@@ -77,6 +80,7 @@ export type CallbackResult =
   | { kind: 'succeeded'; slug: string; installUrl: string };
 
 interface PendingConnect {
+  key: string;
   state: string;
   owner: AppOwner;
   relayUrl: string;
@@ -90,6 +94,8 @@ const IDLE: GitHubAppConnectView = { state: 'idle', startUrl: null, message: nul
 const digest = (value: string): Buffer => createHash('sha256').update(value, 'utf8').digest();
 const statesMatch = (received: string, expected: string): boolean => timingSafeEqual(digest(received), digest(expected));
 const ownerKey = (owner: AppOwner): string => `${owner.kind}:${owner.login?.toLowerCase() ?? ''}`;
+/** The owner plus the sorted, de-duplicated picks (D-6): other picks for the same owner get another slot. */
+const requestKey = (owner: AppOwner, optional: readonly string[]): string => `${ownerKey(owner)}|${[...new Set(optional)].sort().join(',')}`;
 
 export const installUrlFor = (slug: string): string => `https://github.com/apps/${slug}/installations/new`;
 
@@ -167,20 +173,21 @@ export class GitHubAppConnectService {
     return `The GitHub App setup is incomplete: ${await this.deps.store.readMissingAppFile()} is missing in ${APP_DIR}.`;
   }
 
-  async begin(owner: AppOwner): Promise<BeginResult> {
+  async begin(owner: AppOwner, optional: readonly string[] = []): Promise<BeginResult> {
     if (owner.login === null ? owner.kind !== 'user' : !isGitHubLogin(owner.login)) {
       return { ok: false, status: 400, error: 'This is not a valid GitHub login.' };
     }
+    if (unknownOptionalRows(optional).length > 0) return { ok: false, status: 400, error: UNKNOWN_OPTIONAL_MESSAGE };
     const blocked = await this.blockedReason();
     if (blocked !== null) return { ok: false, status: 409, error: blocked };
     if (this.completing) return { ok: false, status: 409, error: 'Overdeck is finishing a GitHub setup. Wait a moment.' };
 
-    // Two clicks get the same link, so the second never strands an App the first one creates.
-    const key = ownerKey(owner);
+    // Two clicks with the same owner and picks get the same link, so the second never strands an App the first one creates.
+    const key = requestKey(owner, optional);
     const pending = this.livePending();
-    if (pending && ownerKey(pending.owner) === key) return { ok: true, startUrl: pending.startUrl };
+    if (pending && pending.key === key) return { ok: true, startUrl: pending.startUrl };
     if (this.starting?.key === key) return this.starting.result;
-    const result = this.open(owner);
+    const result = this.open(owner, optional, key);
     this.starting = { key, result };
     try {
       return await result;
@@ -189,7 +196,7 @@ export class GitHubAppConnectService {
     }
   }
 
-  private async open(owner: AppOwner): Promise<BeginResult> {
+  private async open(owner: AppOwner, optional: readonly string[], key: string): Promise<BeginResult> {
     let relayUrl: string;
     try {
       relayUrl = await withTimeout(this.deps.createRelayChannel(), RELAY_TIMEOUT_MS);
@@ -200,8 +207,8 @@ export class GitHubAppConnectService {
     const state = randomBytes(32).toString('hex');
     const origin = `http://localhost:${Number.parseInt(this.deps.env.API_PORT ?? this.deps.env.PORT ?? '3011', 10)}`;
     const startUrl = `${origin}${START_PATH}?state=${state}`;
-    const manifest = buildManifest({ owner, suffix: randomBytes(3).toString('hex'), relayUrl, redirectUrl: `${origin}${CALLBACK_PATH}` });
-    this.pending = { state, owner, relayUrl, startUrl, manifest, createdAt: this.deps.now() };
+    const manifest = buildManifest({ owner, suffix: randomBytes(3).toString('hex'), relayUrl, redirectUrl: `${origin}${CALLBACK_PATH}`, optional });
+    this.pending = { key, state, owner, relayUrl, startUrl, manifest, createdAt: this.deps.now() };
     return { ok: true, startUrl };
   }
 

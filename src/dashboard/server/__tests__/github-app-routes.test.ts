@@ -196,8 +196,29 @@ describe('POST /api/github/app/connect', () => {
     expect(res.json.error).toBe('A GitHub App is already set up on this machine.');
   });
 
-  it.each(['not json', 'null', '{}', { kind: 'organization' }, { kind: 'user', login: 5 }, { kind: 'organization', login: 'a/b' }])('answers 400 to %j', async (body) => {
+  it.each([
+    'not json', 'null', '{}', { kind: 'organization' }, { kind: 'user', login: 5 }, { kind: 'organization', login: 'a/b' },
+    { kind: 'user', optional: 'issues:write' }, { kind: 'user', optional: [1] },
+  ])('answers 400 to %j', async (body) => {
     expect((await call('POST', '/api/github/app/connect', { headers: INTERNAL, body })).status).toBe(400);
+  });
+
+  it('connect-optional.ac1, ac2: a picked row reaches the manifest; a required or unknown pick is refused before the relay channel opens', async () => {
+    const createRelayChannel = vi.fn(async () => 'https://smee.io/fake');
+    m.connect.setGitHubAppConnectServiceForTests(new m.connect.GitHubAppConnectService({
+      ...m.connect.defaultGitHubAppConnectDeps(), createRelayChannel, findInstallation: async () => null,
+    }));
+    for (const optional of [['issues:read'], ['nonsense']]) {
+      const res = await call('POST', '/api/github/app/connect', { headers: INTERNAL, body: { kind: 'user', optional } });
+      expect(res.status).toBe(400);
+      expect(res.json.error).toBe('This is not an optional permission or event.');
+    }
+    expect(createRelayChannel).not.toHaveBeenCalled();
+    const res = await call('POST', '/api/github/app/connect', { headers: INTERNAL, body: { kind: 'user', optional: ['issues:write'] } });
+    expect(res.status).toBe(200);
+    const state = new URL(res.json.startUrl!).searchParams.get('state')!;
+    const service = m.connect.gitHubAppConnectService();
+    expect(service.startPage(state)?.manifest.default_permissions.issues).toBe('write');
   });
 });
 

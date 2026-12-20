@@ -78,9 +78,9 @@ function refuseUnlessRoot(request: HttpServerRequest.HttpServerRequest): HttpSer
   return jsonResponse({ error: 'Only this machine can manage its GitHub App.' }, { status: 403, headers: NO_STORE });
 }
 
-/** `{ kind: 'user' }` or `{ kind: 'organization', login }`; null for anything else. */
-function readOwner(text: string): AppOwner | null {
-  let body: { kind?: unknown; login?: unknown } | null;
+/** `{ owner, optional }`: owner is `{ kind: 'user' }` or `{ kind: 'organization', login }`; optional defaults to `[]`. Null for anything else. */
+function readConnectRequest(text: string): { owner: AppOwner; optional: string[] } | null {
+  let body: { kind?: unknown; login?: unknown; optional?: unknown } | null;
   try {
     body = JSON.parse(text) as typeof body;
   } catch {
@@ -88,8 +88,13 @@ function readOwner(text: string): AppOwner | null {
   }
   const login = body?.login ?? null;
   if (login !== null && typeof login !== 'string') return null;
-  if (body?.kind === 'user') return { kind: 'user', login };
-  return body?.kind === 'organization' && login !== null ? { kind: 'organization', login } : null;
+  const owner: AppOwner | null = body?.kind === 'user'
+    ? { kind: 'user', login }
+    : body?.kind === 'organization' && login !== null ? { kind: 'organization', login } : null;
+  if (owner === null) return null;
+  const optional = body?.optional ?? [];
+  if (!Array.isArray(optional) || optional.some((id) => typeof id !== 'string')) return null;
+  return { owner, optional };
 }
 
 const viewRoute = HttpRouter.add(
@@ -116,10 +121,12 @@ const connectRoute = HttpRouter.add(
         { status: 403, headers: NO_STORE },
       );
     }
-    const owner = readOwner(yield* request.text);
-    if (owner === null) return jsonResponse({ error: 'Choose your account or an organization.' }, { status: 400, headers: NO_STORE });
+    const parsed = readConnectRequest(yield* request.text);
+    if (parsed === null) return jsonResponse({ error: 'Choose your account or an organization.' }, { status: 400, headers: NO_STORE });
+    const { owner, optional } = parsed;
     const result = yield* Effect.promise(async () => gitHubAppConnectService().begin(
       owner.kind === 'user' && owner.login === null ? { kind: 'user', login: await getGitHubLogin() } : owner,
+      optional,
     ));
     if (!result.ok) return jsonResponse({ error: result.error }, { status: result.status, headers: NO_STORE });
     return jsonResponse({ startUrl: result.startUrl }, { headers: NO_STORE });
