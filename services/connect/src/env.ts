@@ -7,7 +7,8 @@
  * 503 either: that platform's pushes answer `delivery_failed` (push/config.ts, PAN-4830).
  * Missing Linear secrets (PAN-6140) are not a 503: the Linear routes answer `integration_not_configured`
  * and /healthz reports `linear: false`. Missing Slack secrets (PAN-6141) are not a 503 either: the Slack
- * routes answer `slack_not_configured` and /healthz reports `slack: false`.
+ * routes answer `slack_not_configured` and /healthz reports `slack: false`. Missing Jira secrets (PAN-6924)
+ * are not a 503 either: Jira frames answer `integration_not_configured` and /healthz reports `jira: false`.
  */
 import type { ConnectPlan } from '../../../packages/contracts/src/connect.ts';
 import type { AccountBinding } from './account-types.ts';
@@ -46,6 +47,11 @@ export interface Env {
   SLACK_CLIENT_ID?: string;
   SLACK_CLIENT_SECRET?: string;
   SLACK_SIGNING_SECRET?: string;
+  /** Worker secrets for the Jira Cloud app (PAN-6924): OAuth client id and secret. */
+  JIRA_CLIENT_ID?: string;
+  JIRA_CLIENT_SECRET?: string;
+  /** PAN-6924 D-5: any non-empty value stops new Jira sign-ins; existing grants keep working. */
+  JIRA_INSTALLS_PAUSED?: string;
   /** Worker secret (PAN-6140): `<id>:<base64 32-byte key>` entries, comma-separated, newest first (token-crypto.ts). */
   INTEGRATION_TOKEN_KEYS?: string;
 }
@@ -128,6 +134,39 @@ export function parseSlackConfig(env: Env): SlackConfig | null {
     signingSecret: env.SLACK_SIGNING_SECRET.trim(),
     tokenKeysRaw: env.INTEGRATION_TOKEN_KEYS.trim(),
   };
+}
+
+export interface JiraConfig {
+  clientId: string;
+  clientSecret: string;
+  /** Unparsed; integrations/token-crypto.ts parses the key set. */
+  tokenKeysRaw: string;
+}
+
+/** PAN-6924: the Jira app secrets, or null unless both, INTEGRATION_TOKEN_KEYS and an https PUBLIC_BASE_URL are set. */
+export function parseJiraConfig(env: Env): JiraConfig | null {
+  if (!present(env.JIRA_CLIENT_ID) || !present(env.JIRA_CLIENT_SECRET) || !present(env.INTEGRATION_TOKEN_KEYS) || !isHttpsUrl(env.PUBLIC_BASE_URL)) {
+    return null;
+  }
+  return {
+    clientId: env.JIRA_CLIENT_ID.trim(),
+    clientSecret: env.JIRA_CLIENT_SECRET.trim(),
+    tokenKeysRaw: env.INTEGRATION_TOKEN_KEYS.trim(),
+  };
+}
+
+/** PAN-6924 D-5: whether a new Jira sign-in may start. A pause leaves tokens, status and uninstall working. */
+export function jiraInstallsOpen(env: Env): boolean {
+  return parseJiraConfig(env) !== null && !present(env.JIRA_INSTALLS_PAUSED);
+}
+
+function isHttpsUrl(value: string | undefined): boolean {
+  if (!present(value)) return false;
+  try {
+    return new URL(value.trim()).protocol === 'https:';
+  } catch {
+    return false;
+  }
 }
 
 export function parseConfig(env: Env): ConfigResult {

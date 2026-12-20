@@ -62,7 +62,7 @@ export const ACTIVITY_STALE_MS = 600_000
 export const ACTIVITY_REFRESH_MS = 240_000
 /** Live Activity pushes per account per minute, counted apart from alert pushes (NFR-1). */
 export const ACTIVITY_PUSH_RATE_PER_MINUTE = 60
-/** PAN-6140/PAN-6506: providers of the integration intake, from the delegation contract. The Worker serves Linear (PAN-6140) and Slack (PAN-6141). */
+/** PAN-6140/PAN-6506: providers of the integration intake, from the delegation contract. The Worker serves Linear (PAN-6140), Slack (PAN-6141) and Jira sign-in (PAN-6924). */
 export type IntegrationProvider = DelegationProvider
 /** How long a held integration event waits for its machine (D-6140-8). */
 export const INTEGRATION_HOLD_MS = 86_400_000
@@ -85,6 +85,8 @@ export interface IntegrationInstallView {
   readonly installedAt: number
   readonly installer: IntegrationUser
   readonly allowlist: readonly IntegrationUser[]
+  /** PAN-6924: the Jira Cloud site of a `jira` install; `workspaceId` there is an opaque key. A Jira view without it is unusable. */
+  readonly jira?: { readonly site: string; readonly cloudId: string }
 }
 /** Plaintext sealed into `integration-event` (D-6140-6). */
 export interface IntegrationEventEnvelope {

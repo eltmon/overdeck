@@ -17,6 +17,9 @@
  * PAN-6141: Slack is served beside Linear. Each request frame needs its own provider's secrets, every
  * install DO request names its provider in `HDR_PROVIDER`, and an install state only completes on its
  * own provider's routes.
+ *
+ * PAN-6924: Jira is served for sign-in only. It has no allowlist and no events, its install is usable
+ * and removable only from its target machine (D-16), and removing it needs no Jira secrets (D-6).
  */
 import {
   INTEGRATION_HOLD_MS,
@@ -34,7 +37,7 @@ import type {
 } from '../../../../packages/contracts/src/connect.ts';
 import type { IntegrationRequestFrame } from '../directory-state.ts';
 import type { Deps, Env } from '../env.ts';
-import { HDR_ACCOUNT_DO, HDR_PROVIDER, INSTALL_PATHS, INTERNAL, parseConfig, parseLinearConfig, parseSlackConfig } from '../env.ts';
+import { HDR_ACCOUNT_DO, HDR_PROVIDER, INSTALL_PATHS, INTERNAL, jiraInstallsOpen, parseConfig, parseJiraConfig, parseLinearConfig, parseSlackConfig } from '../env.ts';
 import { bytesToHex, hexToBytes } from '../fingerprint.ts';
 import { json } from '../http.ts';
 import type { InboxSql } from '../inbox.ts';
@@ -46,11 +49,12 @@ import { sealTo } from '../seal.ts';
  * PAN-6506 D-3: the providers this Worker serves. A machine frame naming another known provider, or a
  * served provider whose secrets are not set, is answered `integration_not_configured`.
  */
-export const SERVED_INTEGRATION_PROVIDERS: readonly IntegrationProvider[] = ['linear', 'slack'];
+export const SERVED_INTEGRATION_PROVIDERS: readonly IntegrationProvider[] = ['linear', 'slack', 'jira'];
 
 /** PAN-6141: whether this Worker serves `provider` and holds its secrets. */
 export function providerConfigured(env: Env, provider: IntegrationProvider): boolean {
   if (!SERVED_INTEGRATION_PROVIDERS.includes(provider)) return false;
+  if (provider === 'jira') return parseJiraConfig(env) !== null;
   return provider === 'slack' ? parseSlackConfig(env) !== null : parseLinearConfig(env) !== null;
 }
 
@@ -428,6 +432,7 @@ const MESSAGES = {
   upstream_unavailable: 'The integration service did not answer; try again',
   allowlist_full: 'The allowlist holds at most 200 people besides the installer',
   unknown_machine: 'This machine is not in the directory',
+  bad_frame: 'A Jira sign-in has no allowlist',
 } as const satisfies { readonly [K in ConnectErrorCode]?: string };
 
 type IntegrationErrorCode = keyof typeof MESSAGES;
@@ -452,12 +457,14 @@ export async function handleIntegrationRequest(frame: IntegrationRequestFrame, c
 
 async function answer(frame: IntegrationRequestFrame, ctx: IntegrationRequestContext): Promise<DirectoryToMachineFrame> {
   // PAN-6141: a frame naming a provider needs that provider's secrets; a list needs at least one.
+  // PAN-6924 D-6: disconnecting Jira never depends on Atlassian's secrets.
   const configured = 'provider' in frame
-    ? providerConfigured(ctx.env, frame.provider)
+    ? providerConfigured(ctx.env, frame.provider) || (frame.provider === 'jira' && frame.type === 'integration-uninstall')
     : SERVED_INTEGRATION_PROVIDERS.some((provider) => providerConfigured(ctx.env, provider));
   if (!configured) throw new IntegrationRequestError('integration_not_configured');
   switch (frame.type) {
     case 'integration-install-start': {
+      if (frame.provider === 'jira' && !jiraInstallsOpen(ctx.env)) throw new IntegrationRequestError('integration_not_configured');
       const config = parseConfig(ctx.env);
       if (!config.ok) throw new IntegrationRequestError('integration_not_configured');
       const { nonce, expiresAt } = await ctx.store.createState(frame.provider, ctx.environmentId);
@@ -467,6 +474,7 @@ async function answer(frame: IntegrationRequestFrame, ctx: IntegrationRequestCon
     case 'integration-list':
       return { type: 'integration-installs', requestId: frame.requestId, installs: await listInstalls(ctx) };
     case 'integration-allowlist': {
+      if (frame.provider === 'jira') throw new IntegrationRequestError('bad_frame');
       indexed(ctx, frame.provider, frame.workspaceId);
       await callInstallAs(ctx, frame.provider, frame.workspaceId, INSTALL_PATHS.allowlist, { add: frame.add, remove: frame.remove });
       return { type: 'integration-installs', requestId: frame.requestId, installs: await listInstalls(ctx) };
@@ -486,7 +494,9 @@ async function answer(frame: IntegrationRequestFrame, ctx: IntegrationRequestCon
       return { type: 'integration-token-result', requestId: frame.requestId, sealed: bytesToBase64(sealed) };
     }
     case 'integration-uninstall': {
-      indexed(ctx, frame.provider, frame.workspaceId);
+      const row = indexed(ctx, frame.provider, frame.workspaceId);
+      // PAN-6924 D-16: a Jira grant is one person's access on one machine, so only that machine removes it.
+      if (frame.provider === 'jira' && row.environmentId !== ctx.environmentId) throw new IntegrationRequestError('not_target_machine');
       await callInstallAs(ctx, frame.provider, frame.workspaceId, INSTALL_PATHS.uninstall, { environmentId: null, revoke: true });
       ctx.store.removeInstall(frame.provider, frame.workspaceId);
       ctx.broadcastChanged();
@@ -590,13 +600,19 @@ export async function handleIntegrationInternal(pathname: string, req: Request, 
       case INTERNAL.integrationState:
         return await stateOp(body, ctx);
       case INTERNAL.integrationInstalled: {
-        ctx.store.upsertInstall({
+        const row: IntegrationIndexRow = {
           provider: providerOf(body['provider']),
           workspaceId: idOf(body['workspaceId']),
           workspaceName: nameOf(body['workspaceName']),
           environmentId: idOf(body['environmentId']),
           installedAt: timeOf(body['installedAt']),
-        });
+        };
+        // PAN-6924 D-7: a machine removed during the sign-in gets no grant; the install DO undoes its side.
+        if (row.provider === 'jira' && ctx.machine(row.environmentId) === null) {
+          logFrame('integration-installed', row.environmentId, 'unknown_machine');
+          return json({ error: 'unknown_machine' }, 404);
+        }
+        ctx.store.upsertInstall(row);
         ctx.broadcastChanged();
         logFrame('integration-installed', null, 'ok');
         return json({ ok: true });
@@ -626,6 +642,8 @@ export async function handleIntegrationInternal(pathname: string, req: Request, 
  */
 async function integrationEvent(body: Record<string, unknown>, ctx: IntegrationHost): Promise<Response> {
   const provider = providerOf(body['provider']);
+  // PAN-6924: Jira triggers never pass through the Worker.
+  if (provider === 'jira') throw new BadInternal();
   const workspaceId = idOf(body['workspaceId']);
   const environmentId = idOf(body['environmentId']);
   const sessionId = idOf(body['sessionId']);

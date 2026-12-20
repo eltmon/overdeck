@@ -67,10 +67,10 @@ describe('connect routes (PAN-2356 WI-3)', () => {
   it('GET /healthz reports configuration and TURN without revealing values', async () => {
     const res = await handle(new Request(`${BASE}/healthz`), envWith(), deps);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, configured: true, turn: false, apns: false, fcm: false, linear: false, slack: false });
+    expect(await res.json()).toEqual({ ok: true, configured: true, turn: false, apns: false, fcm: false, linear: false, slack: false, jira: false });
 
     const withTurn = await handle(new Request(`${BASE}/healthz`), envWith({ TURN_KEY_ID: 'k', TURN_KEY_API_TOKEN: 't' }), deps);
-    expect(await withTurn.json()).toEqual({ ok: true, configured: true, turn: true, apns: false, fcm: false, linear: false, slack: false });
+    expect(await withTurn.json()).toEqual({ ok: true, configured: true, turn: true, apns: false, fcm: false, linear: false, slack: false, jira: false });
   });
 
   it('GET /healthz reports APNs and FCM when their secrets parse, without revealing values (PAN-4830)', async () => {
@@ -83,7 +83,7 @@ describe('connect routes (PAN-2356 WI-3)', () => {
     };
     const res = await handle(new Request(`${BASE}/healthz`), envWith(secrets), deps);
     const text = await res.text();
-    expect(JSON.parse(text)).toEqual({ ok: true, configured: true, turn: false, apns: true, fcm: true, linear: false, slack: false });
+    expect(JSON.parse(text)).toEqual({ ok: true, configured: true, turn: false, apns: true, fcm: true, linear: false, slack: false, jira: false });
     for (const value of ['apns-p8-secret-value', 'apns-key-id-value', 'apns-team-id-value', 'fcm-email-value', 'fcm-private-key-value', 'fcm-project-id-value']) {
       expect(text).not.toContain(value);
     }
@@ -98,7 +98,7 @@ describe('connect routes (PAN-2356 WI-3)', () => {
     };
     const res = await handle(new Request(`${BASE}/healthz`), envWith(secrets), deps);
     const text = await res.text();
-    expect(JSON.parse(text)).toEqual({ ok: true, configured: true, turn: false, apns: false, fcm: false, linear: true, slack: false });
+    expect(JSON.parse(text)).toEqual({ ok: true, configured: true, turn: false, apns: false, fcm: false, linear: true, slack: false, jira: false });
     for (const value of Object.values(secrets)) expect(text).not.toContain(value);
 
     const partial = await handle(new Request(`${BASE}/healthz`), envWith({ ...secrets, INTEGRATION_TOKEN_KEYS: ' ' }), deps);
@@ -114,7 +114,7 @@ describe('connect routes (PAN-2356 WI-3)', () => {
     };
     const res = await handle(new Request(`${BASE}/healthz`), envWith(secrets), deps);
     const text = await res.text();
-    expect(JSON.parse(text)).toEqual({ ok: true, configured: true, turn: false, apns: false, fcm: false, linear: false, slack: true });
+    expect(JSON.parse(text)).toEqual({ ok: true, configured: true, turn: false, apns: false, fcm: false, linear: false, slack: true, jira: false });
     for (const value of Object.values(secrets)) expect(text).not.toContain(value);
 
     for (const name of Object.keys(secrets)) {
