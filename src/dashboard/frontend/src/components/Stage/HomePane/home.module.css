@@ -4,17 +4,54 @@
  * var() tokens. Stage/stage.module.css is not edited (PAN-5295 owns it).
  */
 
-/* Header: title row (title, repo subtitle, rename, Settings) + metadata line. */
-.header {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+/* PAN-6898: one size container for the whole page; every Home breakpoint reads the pane, not the window. */
+.page {
+  container: project-home / inline-size;
 }
 
-.titleRow {
+.col {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0 36px;
+}
+
+.body {
   display: flex;
-  align-items: baseline;
-  gap: 12px;
+  flex-direction: column;
+  gap: 30px;
+  padding-top: 26px;
+  padding-bottom: 64px;
+}
+
+/* The header band: identity, primary actions, metadata, facts and tools. */
+.band {
+  background: color-mix(in srgb, var(--card) 82%, transparent);
+  border-bottom: 1px solid var(--border);
+}
+
+.identity {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 16px;
+  padding-top: 26px;
+}
+
+.tile {
+  grid-row: 1 / 3;
+  width: 52px;
+  height: 52px;
+  font-size: 17px;
+}
+
+.who {
+  min-width: 0;
+}
+
+.name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -27,6 +64,11 @@
   color: var(--foreground);
 }
 
+:global([data-theme='broadsheet']) .title {
+  --display-lg-size: 32px;
+  --display-lg-leading: 1.15;
+}
+
 .subtitle {
   color: var(--faint-foreground, var(--muted-foreground));
   font-size: 13px;
@@ -35,6 +77,7 @@
 
 .renameInput {
   font: inherit;
+  letter-spacing: inherit;
   color: inherit;
   background: var(--background);
   border: 1px solid var(--border);
@@ -42,6 +85,8 @@
   padding: 0 6px;
   outline: none;
   min-width: 0;
+  width: 100%;
+  max-width: 420px;
 }
 
 .renameInput:focus {
@@ -63,26 +108,44 @@
   color: var(--foreground);
 }
 
-.renameError {
-  align-self: center;
+.actions {
+  display: flex;
+  gap: 8px;
+  flex: none;
+}
+
+.identity > .metaLine {
+  grid-column: 2 / 4;
+  margin-top: 4px;
+}
+
+.error {
+  margin-top: 8px;
   font-size: 12px;
-  color: var(--destructive);
+  color: var(--destructive-foreground);
+}
+
+.toolSlot {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 16px 0;
+}
+
+.toolSlotMain {
+  flex: 1;
+  min-width: 0;
 }
 
 .settingsButton {
-  margin-left: auto;
-  align-self: center;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 30px;
+  height: 36px;
   padding: 0 10px;
-  border: 1px solid transparent;
   border-radius: 6px;
-  background: transparent;
   color: var(--muted-foreground);
   font-size: 13px;
-  cursor: pointer;
   white-space: nowrap;
 }
 
@@ -144,18 +207,64 @@
   font-family: var(--font-body, inherit);
 }
 
-/* ProjectHome layout (PAN-5294 §5a): one scrolling column, max 1120px wide. */
+/* ProjectHome's scroller (PAN-5294 §5a). */
 .scroll {
   height: 100%;
   overflow: auto;
   background: var(--background);
 }
 
-.inner {
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: 26px 36px 60px;
-  display: flex;
-  flex-direction: column;
-  gap: 22px;
+/* Breakpoints. A container query adds no specificity, so these stay after the plain rules they change. */
+@container project-home (max-width: 800px) {
+  .tile {
+    width: 44px;
+    height: 44px;
+    font-size: 15px;
+  }
+
+  .identity {
+    column-gap: 13px;
+  }
+
+  :global([data-theme='broadsheet']) .title {
+    --display-lg-size: 28px;
+  }
+}
+
+@container project-home (max-width: 680px) {
+  .identity {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .identity > .metaLine {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .actions {
+    grid-column: 1 / 3;
+    grid-row: 3;
+    margin-top: 12px;
+  }
+}
+
+@container project-home (max-width: 620px) {
+  .col {
+    padding: 0 20px;
+  }
+}
+
+@container project-home (max-width: 480px) {
+  .col {
+    padding: 0 16px;
+  }
+
+  .actions {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  :global([data-theme='broadsheet']) .title {
+    --display-lg-size: 24px;
+  }
 }

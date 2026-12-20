@@ -87,10 +87,10 @@ function singlePrefix(features: readonly ProjectFeature[] | undefined): string |
 
 /**
  * ProjectHome — the permanent HOME tab of a project deck, rebuilt in
- * PAN-5294 (mockup screen 2). One layout with three states (G-D1): the
- * no-project deck shows only the title and the action row; a registered
- * project adds the metadata line, facts, Needs you and Recent changes; with
- * loaded issues the Pipeline panel and merge train render too.
+ * PAN-5294 and given its header band in PAN-6898. One layout with three
+ * states (G-D1): the no-project deck shows only the title and the actions; a
+ * registered project adds the metadata line, facts, Needs you and Recent
+ * changes; with loaded issues the Pipeline panel and merge train render too.
  */
 export function ProjectHome({
   projectName,
@@ -161,121 +161,124 @@ export function ProjectHome({
 
   return (
     <div className={home.scroll} data-testid="project-home">
-      <div className={home.inner}>
+      <div className={home.page}>
         <HomeHeader
           title={title}
           subtitle={projectKey ? registered?.githubRepo ?? registered?.gitlabRepo ?? undefined : undefined}
+          path={registered?.path}
           rename={projectKey ? rename : undefined}
           projectKey={projectKey}
           meta={projectKey ? (
             <HomeMetaLine projectKey={projectKey} path={registered?.path} branch={changes.data?.branch ?? branch} />
           ) : undefined}
+          facts={projectKey ? (
+            <HomeFacts
+              agents={agentsWorking}
+              needsYou={needsYou}
+              inReview={{
+                count: reviewEntries.length,
+                prNumbers: reviewEntries.flatMap((entry) => (entry.derived?.pr ? [entry.derived.pr.number] : [])),
+              }}
+              changes={changes}
+              spend={spend.data ?? null}
+              spendUnavailable={!prefix}
+              spendError={spend.isError}
+              onAgents={() => navigate('/agents', 'agents')}
+              onNeedsYou={() => needsYouRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+              onInReview={() => inReviewRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+              onLanded={() => api.openDock?.({ tab: 'changes' })}
+              onSpend={() => navigateToUsage(projectSpendUsageQuery(prefix))}
+            />
+          ) : undefined}
+          tools={(
+            <HomeActions
+              projectKey={projectKey}
+              newConversationProjectKey={deckProjectKey}
+              projectPath={registered?.path}
+              hasIssuePrefix={Boolean(registered?.linearTeam)}
+              busy={launchBusy}
+              errorText={launchError ?? undefined}
+              onNewConversation={quickCreate}
+              onFiles={() => api.openDock?.({ tab: 'files' })}
+              onChanges={() => api.openDock?.({ tab: 'changes' })}
+              onTerminal={api.toggleTerminal}
+              onBrowser={() => api.openPane({ paneType: 'browser', label: 'Browser', browserOwner: { kind: 'floating' } })}
+              onStartIssue={() => setStartIssueOpen(true)}
+            />
+          )}
         />
 
-        <HomeActions
-          projectKey={projectKey}
-          newConversationProjectKey={deckProjectKey}
-          projectPath={registered?.path}
-          hasIssuePrefix={Boolean(registered?.linearTeam)}
-          busy={launchBusy}
-          errorText={launchError ?? undefined}
-          onNewConversation={quickCreate}
-          onFiles={() => api.openDock?.({ tab: 'files' })}
-          onChanges={() => api.openDock?.({ tab: 'changes' })}
-          onTerminal={api.toggleTerminal}
-          onBrowser={() => api.openPane({ paneType: 'browser', label: 'Browser', browserOwner: { kind: 'floating' } })}
-          onStartIssue={() => setStartIssueOpen(true)}
-        />
+        <div className={`${home.col} ${home.body}`}>
+          {projectKey && needsYou.length > 0 && <HomeNeedsYou ref={needsYouRef} items={needsYou} onOpen={onOpenNeedsYou} />}
 
-        {projectKey && (
-          <HomeFacts
-            agents={agentsWorking}
-            needsYou={needsYou}
-            inReview={{
-              count: reviewEntries.length,
-              prNumbers: reviewEntries.flatMap((entry) => (entry.derived?.pr ? [entry.derived.pr.number] : [])),
-            }}
-            changes={changes}
-            spend={spend.data ?? null}
-            spendUnavailable={!prefix}
-            spendError={spend.isError}
-            onAgents={() => navigate('/agents', 'agents')}
-            onNeedsYou={() => needsYouRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-            onInReview={() => inReviewRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-            onLanded={() => api.openDock?.({ tab: 'changes' })}
-            onSpend={() => navigateToUsage(projectSpendUsageQuery(prefix))}
-          />
-        )}
+          {showPipeline && (
+            <ProjectOverview
+              projectName={projectName}
+              projectKey={projectKey}
+              features={features!}
+              issueCosts={issueCosts ?? {}}
+              issueCostDetails={issueCostDetails}
+              onSelectFeature={(feature) => (onOpenPipelineIssue ?? openIssueDrawer)(feature.issueId)}
+              needsYouIssueIds={needsYouIssueIds}
+              inReviewRef={inReviewRef}
+            />
+          )}
 
-        {projectKey && needsYou.length > 0 && <HomeNeedsYou ref={needsYouRef} items={needsYou} onOpen={onOpenNeedsYou} />}
+          {projectKey && !showPipeline && (
+            // G-D1: with no issues loaded the Pipeline panel is hidden, but a
+            // running merge train still shows (it renders nothing without one).
+            <MergeTrain placement="project" projectKey={projectKey} active onNavigateIssue={navigateToIssue} />
+          )}
 
-        {showPipeline && (
-          <ProjectOverview
-            projectName={projectName}
-            projectKey={projectKey}
-            features={features!}
-            issueCosts={issueCosts ?? {}}
-            issueCostDetails={issueCostDetails}
-            onSelectFeature={(feature) => (onOpenPipelineIssue ?? openIssueDrawer)(feature.issueId)}
-            needsYouIssueIds={needsYouIssueIds}
-            inReviewRef={inReviewRef}
-          />
-        )}
+          {projectKey && (
+            <RecentChanges
+              changes={changes}
+              conversations={conversations}
+              features={features ?? []}
+              onOpenConversation={(name, conversationTitle) => api.openOrFocusAgentPane(name, conversationTitle)}
+              onSelectFeature={(feature) => onSelectFeature?.(feature)}
+              onAllChanges={() => api.openDock?.({ tab: 'changes' })}
+            />
+          )}
 
-        {projectKey && !showPipeline && (
-          // G-D1: with no issues loaded the Pipeline panel is hidden, but a
-          // running merge train still shows (it renders nothing without one).
-          <MergeTrain placement="project" projectKey={projectKey} active onNavigateIssue={navigateToIssue} />
-        )}
+          {projectKey && (
+            <BrowserHomeCard
+              projectKey={projectKey}
+              features={features ?? []}
+              onOpenBrowser={(url) => api.openPane({
+                paneType: 'browser',
+                label: 'Browser',
+                browserOwner: { kind: 'floating' },
+                ...(url ? { browserInitialUrl: url } : {}),
+              })}
+            />
+          )}
 
-        {projectKey && (
-          <RecentChanges
-            changes={changes}
-            conversations={conversations}
-            features={features ?? []}
-            onOpenConversation={(name, conversationTitle) => api.openOrFocusAgentPane(name, conversationTitle)}
-            onSelectFeature={(feature) => onSelectFeature?.(feature)}
-            onAllChanges={() => api.openDock?.({ tab: 'changes' })}
-          />
-        )}
+          {projectKey && (
+            <ArchitectureHomeCard
+              projectKey={projectKey}
+              onOpenMap={(mapName) => api.openPane(archMapPaneSpec({ projectKey, mapName }))}
+            />
+          )}
 
-        {projectKey && (
-          <BrowserHomeCard
-            projectKey={projectKey}
-            features={features ?? []}
-            onOpenBrowser={(url) => api.openPane({
-              paneType: 'browser',
-              label: 'Browser',
-              browserOwner: { kind: 'floating' },
-              ...(url ? { browserInitialUrl: url } : {}),
-            })}
-          />
-        )}
+          {projectKey && (
+            <KnowledgeHomeCard
+              projectKey={projectKey}
+              onBrowse={(wiki) => (onOpenWiki ? onOpenWiki(wiki) : openWikiPane(api.deckKey, wiki))}
+            />
+          )}
 
-        {projectKey && (
-          <ArchitectureHomeCard
-            projectKey={projectKey}
-            onOpenMap={(mapName) => api.openPane(archMapPaneSpec({ projectKey, mapName }))}
-          />
-        )}
-
-        {projectKey && (
-          <KnowledgeHomeCard
-            projectKey={projectKey}
-            onBrowse={(wiki) => (onOpenWiki ? onOpenWiki(wiki) : openWikiPane(api.deckKey, wiki))}
-          />
-        )}
-
-        {projectKey && (
-          <TimelapseHomeCard
-            onOpen={() => openTimelapsePane(api.deckKey, { kind: 'project', projectKey }, `project:${projectKey}`, 'Timelapse')}
-          />
-        )}
-
-        {startIssueOpen && registered?.linearTeam && (
-          <StartIssueDialog prefix={registered.linearTeam} features={features ?? []} onClose={() => setStartIssueOpen(false)} />
-        )}
+          {projectKey && (
+            <TimelapseHomeCard
+              onOpen={() => openTimelapsePane(api.deckKey, { kind: 'project', projectKey }, `project:${projectKey}`, 'Timelapse')}
+            />
+          )}
+        </div>
       </div>
+
+      {startIssueOpen && registered?.linearTeam && (
+        <StartIssueDialog prefix={registered.linearTeam} features={features ?? []} onClose={() => setStartIssueOpen(false)} />
+      )}
     </div>
   )
 }
