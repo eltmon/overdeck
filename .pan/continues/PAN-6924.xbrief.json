@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6924",
   "created": "2026-12-20T17:25:26.390Z",
-  "updated": "2026-12-20T17:54:16.909Z",
+  "updated": "2026-12-20T17:54:21.453Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -170,9 +170,10 @@
       "doneAt": "2026-12-20T17:48:36.503Z"
     },
     "jira-rest-oauth-branch": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6924",
-      "claimedAt": "2026-12-20T17:48:39.074Z"
+      "claimedAt": "2026-12-20T17:48:39.074Z",
+      "doneAt": "2026-12-20T17:54:21.453Z"
     },
     "jira-request-contract.ac1": {
       "status": "completed",
@@ -214,6 +215,22 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6924",
       "claimedAt": "2026-12-20T17:54:16.909Z"
+    },
+    "jira-rest-oauth-branch.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:54:21.453Z"
+    },
+    "jira-rest-oauth-branch.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:54:21.453Z"
+    },
+    "jira-rest-oauth-branch.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:54:21.453Z"
+    },
+    "jira-rest-oauth-branch.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:54:21.453Z"
     }
   }
 }
