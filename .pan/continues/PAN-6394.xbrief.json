@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6394",
   "created": "2026-12-20T02:10:05.995Z",
-  "updated": "2026-12-20T02:57:18.302Z",
+  "updated": "2026-12-20T02:57:23.806Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -126,6 +126,11 @@
     "zones-table-column.ac3": {
       "status": "completed",
       "doneAt": "2026-12-20T02:57:18.302Z"
+    },
+    "result-file-lifecycle": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6394",
+      "claimedAt": "2026-12-20T02:57:23.806Z"
     }
   }
 }
