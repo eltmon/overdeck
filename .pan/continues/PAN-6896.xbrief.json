@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6896",
   "created": "2026-12-20T02:33:09.068Z",
-  "updated": "2026-12-20T03:16:04.530Z",
+  "updated": "2026-12-20T03:16:05.190Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -386,6 +386,11 @@
     "install-step.ac4": {
       "status": "completed",
       "doneAt": "2026-12-20T03:16:04.529Z"
+    },
+    "doctor-row": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6896",
+      "claimedAt": "2026-12-20T03:16:05.190Z"
     }
   }
 }
