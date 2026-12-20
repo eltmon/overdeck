@@ -1,25 +1,63 @@
 import { describe, expect, it } from 'vitest';
-import { appNameFor, buildManifest, isGitHubLogin, manifestFormAction, ownerChoices } from '../../../src/lib/github-app-manifest.js';
+import { appNameFor, buildManifest, isGitHubLogin, manifestFormAction, ownerChoices, unknownOptionalRows } from '../../../src/lib/github-app-manifest.js';
 
 const user = { kind: 'user', login: 'octo' } as const;
 const org = { kind: 'organization', login: 'acme' } as const;
+const manifest = (optional?: readonly string[]) => buildManifest({
+  owner: user, suffix: 'ab12', relayUrl: 'https://smee.io/x', redirectUrl: 'http://localhost:3011/cb', optional,
+});
+const REQUIRED_PERMISSIONS = { metadata: 'read', pull_requests: 'write', contents: 'write', checks: 'read', statuses: 'write', issues: 'read' };
+const REQUIRED_EVENTS = ['pull_request', 'pull_request_review', 'check_run', 'check_suite', 'status'];
 
 describe('buildManifest', () => {
-  it('asks for exactly the required rows and makes a private App', () => {
-    expect(buildManifest({ owner: user, suffix: 'ab12', relayUrl: 'https://smee.io/x', redirectUrl: 'http://localhost:3011/cb' })).toEqual({
+  it('asks for exactly the required rows and makes a private App, with no picks', () => {
+    expect(manifest()).toEqual({
       name: 'overdeck-octo',
       url: 'https://overdeck.ai',
       hook_attributes: { url: 'https://smee.io/x', active: true },
       redirect_url: 'http://localhost:3011/cb',
       public: false,
-      default_permissions: {
-        metadata: 'read', pull_requests: 'write', contents: 'write', checks: 'write', statuses: 'write', issues: 'write', actions: 'read',
-      },
-      default_events: [
-        'pull_request', 'pull_request_review', 'pull_request_review_comment', 'pull_request_review_thread',
-        'check_run', 'check_suite', 'status', 'workflow_run', 'push', 'issues', 'issue_comment',
-      ],
+      default_permissions: REQUIRED_PERMISSIONS,
+      default_events: REQUIRED_EVENTS,
     });
+  });
+
+  it('manifest-optional.ac1: a picked write replaces the required read of the same name, nothing else changes', () => {
+    const built = manifest(['issues:write']);
+    expect(built.default_permissions).toEqual({ ...REQUIRED_PERMISSIONS, issues: 'write' });
+    expect(built.default_events).toEqual(REQUIRED_EVENTS);
+  });
+
+  it('manifest-optional.ac2: a picked event brings the permission it needs, at read level', () => {
+    const built = manifest(['workflow_run']);
+    expect(built.default_events).toContain('workflow_run');
+    expect(built.default_permissions).toEqual({ ...REQUIRED_PERMISSIONS, actions: 'read' });
+  });
+
+  it('manifest-optional.ac3: a picked event whose permission is already required brings nothing extra', () => {
+    const built = manifest(['issue_comment']);
+    expect(built.default_events).toContain('issue_comment');
+    expect(built.default_permissions).toEqual(REQUIRED_PERMISSIONS);
+  });
+
+  it('keeps the order of the list and never lowers an access level it already granted', () => {
+    const built = manifest(['checks:write', 'deployment_status']);
+    expect(built.default_events).toEqual([...REQUIRED_EVENTS, 'deployment_status']);
+    expect(built.default_permissions).toEqual({ ...REQUIRED_PERMISSIONS, checks: 'write', deployments: 'read' });
+  });
+});
+
+describe('unknownOptionalRows', () => {
+  it('manifest-optional.ac4: keeps a required row id, an event id and nonsense, drops a real optional row id', () => {
+    expect(unknownOptionalRows(['issues:read', 'pull_request', 'nonsense', 'issues:write'])).toEqual(['issues:read', 'pull_request', 'nonsense']);
+  });
+
+  it('accepts every optional permission and event row id', () => {
+    const allOptional = [
+      'checks:write', 'issues:write', 'actions:read', 'workflows:write', 'deployments:read',
+      'pull_request_review_comment', 'pull_request_review_thread', 'workflow_run', 'push', 'issues', 'issue_comment', 'deployment_status',
+    ];
+    expect(unknownOptionalRows(allOptional)).toEqual([]);
   });
 });
 

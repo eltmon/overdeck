@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { gitHubAppMissingCount, type GitHubAppCheck, type GitHubAppInstallationCheck, type GitHubAppMissing } from "../github-app"
+import { gitHubAppMissingCount, gitHubAppRowId, type GitHubAppCheck, type GitHubAppInstallationCheck, type GitHubAppMissing } from "../github-app"
 
 const row = (name: string): GitHubAppMissing => ({
   kind: "permission", name, label: name, access: "write", tier: "required", reason: "A reason.", current: null,
@@ -28,5 +28,21 @@ describe("gitHubAppMissingCount", () => {
 
   it("adds both levels", () => {
     expect(gitHubAppMissingCount(check([row("actions")], [installation("1", [row("issues")])]))).toBe(2)
+  })
+
+  it("ignores optionalMissing", () => {
+    const withOptional: GitHubAppCheck = { ...check([], []), optionalMissing: [row("actions"), row("issues")] }
+    expect(gitHubAppMissingCount(withOptional)).toBe(0)
+  })
+})
+
+describe("gitHubAppRowId", () => {
+  it("names a permission by its name and access", () => {
+    expect(gitHubAppRowId({ kind: "permission", name: "issues", access: "write" })).toBe("issues:write")
+    expect(gitHubAppRowId({ kind: "permission", name: "checks", access: "read" })).toBe("checks:read")
+  })
+
+  it("names an event by its name alone", () => {
+    expect(gitHubAppRowId({ kind: "event", name: "issue_comment", access: null })).toBe("issue_comment")
   })
 })

@@ -38,4 +38,17 @@ describe('githubAppDecisions', () => {
   it('also covers a change that one account has not accepted', () => {
     expect(githubAppDecisions(view({ installations: [{ id: '2', account: 'acme', missing: [row('permission', 'issues')], reviewUrl: '' }] }))).toHaveLength(1);
   });
+
+  it('no-item-tests.ac1: exactly one item for one missing required row', () => {
+    expect(githubAppDecisions(view({ missing: [row('permission', 'issues')] }))).toHaveLength(1);
+  });
+
+  it('no-item-tests.ac2: no item while only optional rows are missing, at either level', () => {
+    const optionalRow = { ...row('permission', 'checks'), tier: 'optional' as const };
+    expect(githubAppDecisions(view({
+      missing: [],
+      optionalMissing: [optionalRow],
+      installations: [{ id: '2', account: 'acme', missing: [], optionalMissing: [optionalRow], reviewUrl: '' }],
+    }))).toEqual([]);
+  });
 });

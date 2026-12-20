@@ -11,6 +11,7 @@ import type { Command } from 'commander';
 import {
   GITHUB_APP_RELAY_NOTICE,
   gitHubAppMissingCount,
+  gitHubAppRowId,
   type GitHubAppCheck,
   type GitHubAppMissing,
   type GitHubAppRequirement,
@@ -33,6 +34,8 @@ export interface GitHubCommandDeps {
   /** False where no browser can open, as over SSH. */
   hasBrowser: () => boolean;
   openBrowser: (url: string) => Promise<void>;
+  /** The optional rows to also ask for, as picked ids; null when there is no terminal to ask on. */
+  chooseOptional: (rows: readonly GitHubAppRequirement[]) => Promise<string[] | null>;
   stdout: (text: string) => void;
   stderr: (text: string) => void;
 }
@@ -44,6 +47,18 @@ async function openInBrowser(url: string): Promise<void> {
     import('@effect/platform-node/NodeServices'),
   ]);
   await Effect.runPromise(openBrowser(url).pipe(Effect.provide(nodeServicesLayer)));
+}
+
+async function defaultChooseOptional(rows: readonly GitHubAppRequirement[]): Promise<string[] | null> {
+  if (!process.stdin.isTTY || !process.stdout.isTTY) return null;
+  const inquirer = (await import('inquirer')).default;
+  const answer = await inquirer.prompt<{ optional: string[] }>([{
+    type: 'checkbox',
+    name: 'optional',
+    message: 'Pick any optional rows to also ask for:',
+    choices: rows.map((row) => ({ name: `${row.label}${accessText(row.access)}: ${row.reason}${alsoAsksText(row)}`, value: gitHubAppRowId(row), checked: false })),
+  }]);
+  return answer.optional;
 }
 
 export function defaultGitHubCommandDeps(): GitHubCommandDeps {
@@ -66,6 +81,7 @@ export function defaultGitHubCommandDeps(): GitHubCommandDeps {
     },
     hasBrowser: () => process.platform !== 'linux' || Boolean(process.env.DISPLAY || process.env.WAYLAND_DISPLAY),
     openBrowser: openInBrowser,
+    chooseOptional: defaultChooseOptional,
     stdout: (text) => console.log(text),
     stderr: (text) => console.error(text),
   };
@@ -76,6 +92,11 @@ const installUrlFor = (slug: string): string => `https://github.com/apps/${slug}
 function accessText(access: GitHubAppRequirement['access']): string {
   if (access === null) return '';
   return access === 'write' ? ' (read and write)' : ' (read-only)';
+}
+
+/** ` Also asks for Actions (read-only).`, or `''` when the row brings no extra permission along (D-4). */
+function alsoAsksText(row: GitHubAppRequirement): string {
+  return row.alsoAsks ? ` Also asks for ${row.alsoAsks}.` : '';
 }
 
 function printRequirements(view: GitHubAppView, deps: GitHubCommandDeps): void {
@@ -109,6 +130,19 @@ export interface ConnectOptions {
   org?: string;
   /** Commander's `--no-open` sets it to false. */
   open?: boolean;
+  /** Comma-separated optional row ids, e.g. `issues:write,issue_comment`. Wins over the picker and asks nothing. */
+  with?: string;
+}
+
+/** `--with` wins and asks nothing; else the terminal picks, or else each row and how to ask for one are printed. */
+async function settleOptionalPicks(view: GitHubAppView, options: ConnectOptions, deps: GitHubCommandDeps): Promise<string[]> {
+  if (options.with !== undefined) return options.with.split(',').map((id) => id.trim()).filter((id) => id.length > 0);
+  const optionalRows = view.requirements.filter(({ tier }) => tier === 'optional');
+  const chosen = await deps.chooseOptional(optionalRows);
+  if (chosen !== null) return chosen;
+  for (const row of optionalRows) deps.stdout(`  ${gitHubAppRowId(row)}: ${row.reason}${alsoAsksText(row)}`);
+  if (optionalRows.length > 0) deps.stdout('Ask for one with: pan github connect --with <id>');
+  return [];
 }
 
 /** Exit code: 0 once the App is connected, 1 on a refusal, a failure or after 60 minutes. */
@@ -122,10 +156,14 @@ export async function runGitHubConnect(options: ConnectOptions = {}, deps: GitHu
       return 1;
     }
     const view = first.json as GitHubAppView;
-    // An App that only waits for its installation goes on from there.
-    if (view.state !== 'created') {
+    // An App that only waits for its installation, or one already connected, goes on from there
+    // without asking again: the connect endpoint would just refuse it, after the picker asked for
+    // nothing useful.
+    if (view.state !== 'created' && view.state !== 'connected') {
       printRequirements(view, deps);
-      const owner = options.org === undefined ? { kind: 'user' } : { kind: 'organization', login: options.org };
+      const optional = await settleOptionalPicks(view, options, deps);
+      const ownerFields = options.org === undefined ? { kind: 'user' } : { kind: 'organization', login: options.org };
+      const owner = optional.length > 0 ? { ...ownerFields, optional } : ownerFields;
       const started = await deps.call('POST', '/api/github/app/connect', owner);
       if (started.status !== 200) {
         deps.stderr((started.json as { error?: string }).error ?? `HTTP ${started.status}`);
@@ -182,20 +220,34 @@ function printCheck(check: GitHubAppCheck, deps: GitHubCommandDeps): void {
     return;
   }
   if (gitHubAppMissingCount(check) === 0) {
-    deps.stdout('Permissions and events are complete.');
-    return;
+    deps.stdout('All required permissions and events are there.');
+  } else {
+    if (check.missing.length > 0) {
+      deps.stdout('The App lacks:');
+      for (const row of check.missing) deps.stdout(missingLine(row));
+      deps.stdout(`Change it at ${check.permissionsUrl}`);
+    }
+    for (const installation of check.installations) {
+      if (installation.missing.length === 0) continue;
+      deps.stdout(`${installation.account} has not accepted:`);
+      for (const row of installation.missing) deps.stdout(missingLine(row));
+      deps.stdout(`Accept it at ${installation.reviewUrl}`);
+    }
   }
-  if (check.missing.length > 0) {
-    deps.stdout('The App lacks:');
-    for (const row of check.missing) deps.stdout(missingLine(row));
-    deps.stdout(`Change it at ${check.permissionsUrl}`);
+  const optionalMissing = check.optionalMissing ?? [];
+  let anyOptional = optionalMissing.length > 0;
+  if (anyOptional) {
+    deps.stdout('Optional, not granted (Overdeck works without them):');
+    for (const row of optionalMissing) deps.stdout(missingLine(row));
   }
   for (const installation of check.installations) {
-    if (installation.missing.length === 0) continue;
-    deps.stdout(`${installation.account} has not accepted:`);
-    for (const row of installation.missing) deps.stdout(missingLine(row));
-    deps.stdout(`Accept it at ${installation.reviewUrl}`);
+    const rows = installation.optionalMissing ?? [];
+    if (rows.length === 0) continue;
+    anyOptional = true;
+    deps.stdout(`Optional, not accepted by ${installation.account}:`);
+    for (const row of rows) deps.stdout(missingLine(row));
   }
+  if (anyOptional) deps.stdout(`To add one: ${check.permissionsUrl}`);
 }
 
 /** Always exits 0 when it could read the setup; missing rows are a report, not a failure. */
@@ -240,6 +292,7 @@ export function registerGitHubCommands(program: Command): void {
     .description('Create your GitHub App, install it and connect it to this machine')
     .option('--org <login>', 'Create the App in this organization instead of your account')
     .option('--no-open', 'Print the links without opening a browser')
+    .option('--with <rows>', 'Also ask for these optional rows, separated by commas (for example issues:write,issue_comment)')
     .action((options: ConnectOptions) => exitWith(runGitHubConnect(options)));
   github
     .command('status')

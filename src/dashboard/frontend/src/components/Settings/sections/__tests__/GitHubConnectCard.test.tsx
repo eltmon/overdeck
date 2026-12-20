@@ -14,6 +14,11 @@ const START_URL = 'http://localhost:3011/oauth/github-app/start?state=abc';
 const ISSUES: GitHubAppRequirement = { kind: 'permission', name: 'issues', label: 'Issues', access: 'write', tier: 'required', reason: 'Overdeck reads your issues.' };
 const PUSH: GitHubAppRequirement = { kind: 'event', name: 'push', label: 'Push', access: null, tier: 'required', reason: 'Overdeck sees new commits.' };
 const WORKFLOWS: GitHubAppRequirement = { kind: 'permission', name: 'workflows', label: 'Workflows', access: 'write', tier: 'optional', reason: 'Only some users need this.' };
+const ISSUES_WRITE: GitHubAppRequirement = { kind: 'permission', name: 'issues', label: 'Issues', access: 'write', tier: 'optional', reason: 'Overdeck can file follow-up issues.' };
+const WORKFLOW_RUN: GitHubAppRequirement = {
+  kind: 'event', name: 'workflow_run', label: 'Workflow run', access: null, tier: 'optional',
+  reason: 'Overdeck knows at once which workflow a CI run belongs to.', alsoAsks: 'Actions (read-only)',
+};
 const COMPLETE: GitHubAppCheck = {
   checkedAt: '2026-12-20T00:00:00.000Z', slug: 'overdeck-octo', permissionsUrl: 'https://github.com/settings/apps/overdeck-octo/permissions',
   missing: [], installations: [], error: null,
@@ -22,7 +27,7 @@ const BASE: GitHubAppView = {
   state: 'none', slug: null, installUrl: null, canConnect: true, blockedReason: null,
   owners: [{ kind: 'user', login: 'octo' }, { kind: 'organization', login: 'acme' }],
   connect: { state: 'idle', startUrl: null, message: null, deleteUrl: null },
-  requirements: [ISSUES, PUSH, WORKFLOWS], check: null, missingSince: null,
+  requirements: [ISSUES, PUSH, WORKFLOWS, ISSUES_WRITE, WORKFLOW_RUN], check: null, missingSince: null,
 };
 
 let view: unknown;
@@ -58,14 +63,24 @@ afterEach(() => {
 });
 
 describe('without an App', () => {
-  it('shows every required row with its reason and the relay sentence before Connect is pressed', async () => {
+  it('shows every required row with its reason, and no checkbox, before Connect is pressed', async () => {
     await show({});
-    for (const { reason } of [ISSUES, PUSH]) expect(screen.getByText(new RegExp(reason))).toBeInTheDocument();
-    expect(screen.queryByText(new RegExp(WORKFLOWS.reason))).not.toBeInTheDocument();
+    for (const { reason } of [ISSUES, PUSH]) {
+      expect(screen.getByText(new RegExp(reason))).toBeInTheDocument();
+      expect(screen.getByText(new RegExp(reason)).closest('div')?.querySelector('input[type="checkbox"]')).toBeNull();
+    }
     expect(screen.getByText(GITHUB_APP_RELAY_NOTICE)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Connect GitHub' })).toBeEnabled();
     await settle(10_000);
     expect(reads()).toBe(1);
+  });
+
+  it('settings-picker.ac1, ac4: shows every optional row with an unchecked checkbox, its reason and what a row also asks for', async () => {
+    await show({});
+    for (const { reason } of [WORKFLOWS, ISSUES_WRITE, WORKFLOW_RUN]) expect(screen.getByText(new RegExp(reason))).toBeInTheDocument();
+    for (const checkbox of screen.getAllByRole('checkbox')) expect(checkbox).not.toBeChecked();
+    expect(screen.getAllByRole('checkbox')).toHaveLength(3);
+    expect(screen.getByText(/Also asks for Actions \(read-only\)\./)).toBeInTheDocument();
   });
 
   it('connects the chosen owner, then shows the link and polls', async () => {
@@ -81,6 +96,25 @@ describe('without an App', () => {
     const before = reads();
     await settle(2_000);
     expect(reads()).toBe(before + 1);
+  });
+
+  it('settings-picker.ac2: sends a body without optional when nothing is picked', async () => {
+    await show({});
+    fireEvent.click(screen.getByRole('button', { name: 'Connect GitHub' }));
+    await settle();
+    expect(requests.find(({ method }) => method === 'POST')).toEqual({
+      method: 'POST', path: '/api/github/app/connect', body: { kind: 'user', login: 'octo' },
+    });
+  });
+
+  it('settings-picker.ac3: sends optional with the picked row when its checkbox is checked', async () => {
+    await show({});
+    fireEvent.click(screen.getByText(new RegExp(ISSUES_WRITE.reason)));
+    fireEvent.click(screen.getByRole('button', { name: 'Connect GitHub' }));
+    await settle();
+    expect(requests.find(({ method }) => method === 'POST')).toEqual({
+      method: 'POST', path: '/api/github/app/connect', body: { kind: 'user', login: 'octo', optional: ['issues:write'] },
+    });
   });
 
   it('opens GitHub through the desktop app and not in a child window', async () => {
@@ -130,7 +164,7 @@ describe('with an App', () => {
     expect(invalidate).not.toHaveBeenCalled();
     view = { ...BASE, state: 'connected', slug: 'overdeck-octo', canConnect: false, check: COMPLETE };
     await settle(2_000);
-    expect(screen.getByText('Permissions and events are complete.')).toBeInTheDocument();
+    expect(screen.getByText('All required permissions and events are there.')).toBeInTheDocument();
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['github-identities'] });
     await settle(20_000);
     expect(reads()).toBe(4);
@@ -155,13 +189,64 @@ describe('with an App', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
     await settle();
     expect(requests.at(-1)).toMatchObject({ method: 'POST', path: '/api/github/app/check' });
-    expect(screen.getByText('Permissions and events are complete.')).toBeInTheDocument();
+    expect(screen.getByText('All required permissions and events are there.')).toBeInTheDocument();
   });
 
   it('does not call an App complete when the check failed', async () => {
     await show({ state: 'connected', slug: 'overdeck-octo', check: { ...COMPLETE, error: 'Overdeck could not reach GitHub.' } });
     expect(screen.getByText('Overdeck could not reach GitHub.')).toBeInTheDocument();
-    expect(screen.queryByText('Permissions and events are complete.')).not.toBeInTheDocument();
+    expect(screen.queryByText('All required permissions and events are there.')).not.toBeInTheDocument();
+  });
+
+  it('settings-optional.ac1: lists the optional rows the registration lacks with a link to the permissions page', async () => {
+    const optionalRow = { ...WORKFLOWS, current: null };
+    await show({
+      state: 'connected', slug: 'overdeck-octo', canConnect: false,
+      check: { ...COMPLETE, optionalMissing: [optionalRow] },
+    });
+    expect(screen.getByText('All required permissions and events are there.')).toBeInTheDocument();
+    const optional = within(screen.getByTestId('github-app-optional'));
+    expect(optional.getByText('Optional, not granted')).toBeInTheDocument();
+    expect(optional.getByText(new RegExp(optionalRow.reason))).toBeInTheDocument();
+    expect(optional.getByRole('link', { name: "App's permissions" })).toHaveAttribute('href', COMPLETE.permissionsUrl);
+  });
+
+  it('review-fix: shows an optional row an installation has not accepted, named by account and linked to its reviewUrl', async () => {
+    const optionalRow = { ...ISSUES_WRITE, current: 'read' };
+    const reviewUrl = 'https://github.com/organizations/acme/settings/installations/2';
+    await show({
+      state: 'connected', slug: 'overdeck-octo', canConnect: false,
+      check: {
+        ...COMPLETE,
+        installations: [{ id: '2', account: 'acme', missing: [], optionalMissing: [optionalRow], reviewUrl }],
+      },
+    });
+    expect(screen.getByText('All required permissions and events are there.')).toBeInTheDocument();
+    const optional = within(screen.getByTestId('github-app-optional'));
+    expect(optional.getByText('Optional, not granted')).toBeInTheDocument();
+    expect(optional.getByText(new RegExp(optionalRow.reason))).toBeInTheDocument();
+    expect(optional.getByRole('link', { name: 'Accept on acme' })).toHaveAttribute('href', reviewUrl);
+  });
+
+  it('settings-optional.ac2: renders with no optional group when the check has no optionalMissing field', async () => {
+    await show({ state: 'connected', slug: 'overdeck-octo', canConnect: false, check: COMPLETE });
+    expect(screen.getByText('All required permissions and events are there.')).toBeInTheDocument();
+    expect(screen.queryByTestId('github-app-optional')).not.toBeInTheDocument();
+  });
+
+  it('settings-optional.ac4: renders checks read and checks write in one list with no duplicate-key warning', async () => {
+    const warn = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const checksRead = { kind: 'permission' as const, name: 'checks', label: 'Checks', access: 'read' as const, tier: 'required' as const, reason: 'Read reason.', current: null };
+    const checksWrite = { kind: 'permission' as const, name: 'checks', label: 'Checks', access: 'write' as const, tier: 'required' as const, reason: 'Write reason.', current: null };
+    await show({
+      state: 'connected', slug: 'overdeck-octo', canConnect: false,
+      check: { ...COMPLETE, missing: [checksRead, checksWrite] },
+    });
+    const missing = within(screen.getByTestId('github-app-missing'));
+    expect(missing.getByText(new RegExp(checksRead.reason))).toBeInTheDocument();
+    expect(missing.getByText(new RegExp(checksWrite.reason))).toBeInTheDocument();
+    for (const call of warn.mock.calls) expect(String(call[0])).not.toMatch(/same key/);
+    warn.mockRestore();
   });
 });
 

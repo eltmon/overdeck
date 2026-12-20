@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   accessSatisfies,
   eventsFor,
+  extraPermissionOf,
   GITHUB_APP_EVENTS,
   GITHUB_APP_PERMISSIONS,
+  GITHUB_EVENT_DOCS_URL,
+  GITHUB_PERMISSION_DOCS_URL,
   permissionsFor,
 } from '../../../src/lib/github-app-requirements.js';
 
@@ -15,10 +18,12 @@ describe('the GitHub App requirements list', () => {
       ['metadata', 'read', 'required'],
       ['pull_requests', 'write', 'required'],
       ['contents', 'write', 'required'],
-      ['checks', 'write', 'required'],
+      ['checks', 'read', 'required'],
       ['statuses', 'write', 'required'],
-      ['issues', 'write', 'required'],
-      ['actions', 'read', 'required'],
+      ['issues', 'read', 'required'],
+      ['checks', 'write', 'optional'],
+      ['issues', 'write', 'optional'],
+      ['actions', 'read', 'optional'],
       ['workflows', 'write', 'optional'],
       ['deployments', 'read', 'optional'],
     ]);
@@ -28,21 +33,22 @@ describe('the GitHub App requirements list', () => {
     expect(GITHUB_APP_EVENTS.map(({ name, permission, tier }) => [name, permission, tier])).toEqual([
       ['pull_request', 'pull_requests', 'required'],
       ['pull_request_review', 'pull_requests', 'required'],
-      ['pull_request_review_comment', 'pull_requests', 'required'],
-      ['pull_request_review_thread', 'pull_requests', 'required'],
+      ['pull_request_review_comment', 'pull_requests', 'optional'],
+      ['pull_request_review_thread', 'pull_requests', 'optional'],
       ['check_run', 'checks', 'required'],
       ['check_suite', 'checks', 'required'],
       ['status', 'statuses', 'required'],
-      ['workflow_run', 'actions', 'required'],
-      ['push', 'contents', 'required'],
-      ['issues', 'issues', 'required'],
-      ['issue_comment', 'issues', 'required'],
+      ['workflow_run', 'actions', 'optional'],
+      ['push', 'contents', 'optional'],
+      ['issues', 'issues', 'optional'],
+      ['issue_comment', 'issues', 'optional'],
       ['deployment_status', 'deployments', 'optional'],
     ]);
   });
 
-  it('names each row once', () => {
-    expect(new Set(names(GITHUB_APP_PERMISSIONS)).size).toBe(GITHUB_APP_PERMISSIONS.length);
+  it('names each permission row once by name and access, and each event row once by name', () => {
+    const permissionIds = GITHUB_APP_PERMISSIONS.map(({ name, access }) => `${name}:${access}`);
+    expect(new Set(permissionIds).size).toBe(GITHUB_APP_PERMISSIONS.length);
     expect(new Set(names(GITHUB_APP_EVENTS)).size).toBe(GITHUB_APP_EVENTS.length);
   });
 
@@ -105,5 +111,27 @@ describe('rows by feature', () => {
     expect(names(eventsFor('state-store'))).toEqual([
       'pull_request', 'pull_request_review', 'check_run', 'check_suite', 'status', 'workflow_run', 'push', 'issues',
     ]);
+  });
+
+  it('gives delegation only the issues write row', () => {
+    expect(permissionsFor('delegation').map(({ name, access }) => [name, access])).toEqual([['issues', 'write']]);
+  });
+});
+
+describe('extraPermissionOf', () => {
+  it('names the optional permission an event brings, only for workflow_run and deployment_status', () => {
+    for (const event of GITHUB_APP_EVENTS) {
+      const extra = extraPermissionOf(event);
+      if (event.name === 'workflow_run') expect(extra).toMatchObject({ name: 'actions', access: 'read' });
+      else if (event.name === 'deployment_status') expect(extra).toMatchObject({ name: 'deployments', access: 'read' });
+      else expect(extra, event.name).toBeNull();
+    }
+  });
+});
+
+describe('docs urls', () => {
+  it('points at GitHub\'s own pages', () => {
+    expect(GITHUB_EVENT_DOCS_URL).toBe('https://docs.github.com/en/webhooks/webhook-events-and-payloads');
+    expect(GITHUB_PERMISSION_DOCS_URL).toBe('https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps');
   });
 });

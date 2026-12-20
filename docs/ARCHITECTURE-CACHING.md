@@ -129,9 +129,9 @@ repeated resets never postpone a poll that is already due. A cadence reset never
 never deletes cache rows, so the stored ETags keep the next conditional request free. Under
 rate-limit pressure the re-armed delay is the rate-limit-adjusted interval, not 30 s.
 
-> **GitHub App setup:** the webhook reset fires only if the GitHub App subscribes to **Issues**
-> events. **Connect GitHub** asks for them, and the scheduled check raises a Needs-you item when
-> they are missing. See [GitHub App](../configuration/github-app.mdx).
+> **GitHub App setup:** the webhook reset fires only if the GitHub App subscribes to the
+> **Issues** event, which is optional (PAN-6917): **Connect GitHub**'s picker offers it, but a
+> missing one never raises a Needs-you item. See [GitHub App](../configuration/github-app.mdx).
 > Without the subscription the poller still works, but an issue edited on GitHub can take up
 > to 300 s to appear while the poller is backed off.
 

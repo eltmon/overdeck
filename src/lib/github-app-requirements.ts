@@ -1,9 +1,14 @@
 /**
- * The one list of permissions and webhook events the user's GitHub App needs (PAN-6896, D-1).
+ * The one list of permissions and webhook events the user's GitHub App needs (PAN-6896, PAN-6917).
  *
  * The App manifest, the App check, `pan doctor`, Settings, the delegation check, the merge check,
- * the GitHub state store and the docs test all read it. A required row is in the manifest and is
- * checked. An optional row is only documented, because only some users need it (D-2).
+ * the GitHub state store and the docs test all read it. A required row has no other path in the
+ * code: without it something stops working, the manifest asks for it, and a missing one raises the
+ * Needs you item. An optional row is one Overdeck falls back for, or that only one extra feature
+ * needs: it is off unless the user picks it, and a missing one never raises an item (PAN-6917 D-1).
+ *
+ * `checks` and `issues` each have a required read row and an optional write row (PAN-6917 D-1):
+ * a permission's row id is its name plus its access level, not its name alone.
  *
  * Pure data and pure functions: it imports nothing. Each `reason` is one plain sentence that
  * `configuration/github-app.mdx` repeats word for word.
@@ -52,7 +57,7 @@ export const GITHUB_APP_PERMISSIONS: readonly PermissionRequirement[] = [
     access: 'read',
     tier: 'required',
     features: ['agents'],
-    reason: 'GitHub requires it for every App, and Overdeck uses it to check what access a commenter has.',
+    reason: 'Overdeck reads basic facts about a repository, such as what access a commenter has.',
   },
   {
     name: 'pull_requests',
@@ -73,10 +78,10 @@ export const GITHUB_APP_PERMISSIONS: readonly PermissionRequirement[] = [
   {
     name: 'checks',
     label: 'Checks',
-    access: 'write',
+    access: 'read',
     tier: 'required',
     features: ['verification', 'state-store'],
-    reason: 'Overdeck posts its verification result as a check and reads your CI results.',
+    reason: 'Overdeck reads your CI results before it merges.',
   },
   {
     name: 'statuses',
@@ -84,23 +89,43 @@ export const GITHUB_APP_PERMISSIONS: readonly PermissionRequirement[] = [
     access: 'write',
     tier: 'required',
     features: ['verification', 'state-store'],
-    reason: 'Overdeck posts commit statuses and reads the ones other tools post.',
+    reason: 'Overdeck reads the commit statuses of your CI tools and posts its own, which branch protection can require.',
+  },
+  {
+    name: 'issues',
+    label: 'Issues',
+    access: 'read',
+    tier: 'required',
+    features: ['issues'],
+    reason: 'Overdeck reads your issues, their labels and whether they are closed.',
+  },
+  {
+    name: 'checks',
+    label: 'Checks',
+    access: 'write',
+    tier: 'optional',
+    features: ['verification'],
+    reason: 'Overdeck also shows its verification result on the pull request; without it you see the result only in Overdeck.',
   },
   {
     name: 'issues',
     label: 'Issues',
     access: 'write',
-    tier: 'required',
+    tier: 'optional',
     features: ['issues', 'delegation'],
-    reason: 'Overdeck reads your issues, comments on them and files follow-up issues.',
+    reason: 'Overdeck can file follow-up issues and answer an issue you delegate from GitHub; any process that can read the App\'s token can then also change issues and their labels as the App\'s bot.',
   },
+  // This row was seen working only on a public repository: on a private one the state reader gets
+  // no CI state for the App and does not try `gh`, and today nothing is served from that reader
+  // anyway. If `github_reader.mode: serve` becomes the default (PAN-6698 phase 5), judge this row
+  // again (D-12).
   {
     name: 'actions',
     label: 'Actions',
     access: 'read',
-    tier: 'required',
+    tier: 'optional',
     features: ['state-store'],
-    reason: 'GitHub sends workflow run events only to an App that can read Actions.',
+    reason: 'Overdeck can read the workflow runs of a private repository as the App; without it your gh login reads them.',
   },
   {
     name: 'workflows',
@@ -127,7 +152,7 @@ export const GITHUB_APP_EVENTS: readonly EventRequirement[] = [
     permission: 'pull_requests',
     tier: 'required',
     features: ['reviews', 'state-store'],
-    reason: 'Overdeck sees at once when a pull request opens, changes, merges or closes.',
+    reason: 'Overdeck reviews a pull request you open by hand and finishes the issue when you merge on GitHub.',
   },
   {
     name: 'pull_request_review',
@@ -135,23 +160,23 @@ export const GITHUB_APP_EVENTS: readonly EventRequirement[] = [
     permission: 'pull_requests',
     tier: 'required',
     features: ['reviews', 'state-store'],
-    reason: 'Overdeck sees at once when someone approves a pull request or asks for changes.',
+    reason: 'Overdeck sees a review at once and sends the findings of CodeRabbit to the agent.',
   },
   {
     name: 'pull_request_review_comment',
     label: 'Pull request review comment',
     permission: 'pull_requests',
-    tier: 'required',
+    tier: 'optional',
     features: ['reviews'],
-    reason: 'Comments on a line of code reach the agent that works on the pull request.',
+    reason: 'The pull request tab shows a comment on a line of code at once instead of up to a minute later.',
   },
   {
     name: 'pull_request_review_thread',
     label: 'Pull request review thread',
     permission: 'pull_requests',
-    tier: 'required',
+    tier: 'optional',
     features: ['reviews'],
-    reason: 'Overdeck sees when a review conversation is resolved or opened again.',
+    reason: 'The pull request tab shows at once that a review conversation was resolved, instead of up to a minute later.',
   },
   {
     name: 'check_run',
@@ -159,7 +184,7 @@ export const GITHUB_APP_EVENTS: readonly EventRequirement[] = [
     permission: 'checks',
     tier: 'required',
     features: ['verification', 'state-store'],
-    reason: 'Overdeck sees the result of each CI check when it finishes.',
+    reason: 'Overdeck sends a failed CI check to the agent that works on the pull request.',
   },
   {
     name: 'check_suite',
@@ -167,7 +192,7 @@ export const GITHUB_APP_EVENTS: readonly EventRequirement[] = [
     permission: 'checks',
     tier: 'required',
     features: ['verification', 'state-store'],
-    reason: 'Overdeck sees when all the checks of a commit have finished.',
+    reason: 'Overdeck sees when the checks of a commit have finished, and when a workflow fails before any check starts.',
   },
   {
     name: 'status',
@@ -175,39 +200,41 @@ export const GITHUB_APP_EVENTS: readonly EventRequirement[] = [
     permission: 'statuses',
     tier: 'required',
     features: ['state-store'],
-    reason: 'Overdeck sees results from CI tools that post commit statuses.',
+    reason: 'Overdeck sends a failure from a CI tool that posts commit statuses to the agent.',
   },
+  // GitHub subscribed an App with no Actions permission to this event and sent it, on 2026-12-19,
+  // although GitHub's own docs name Actions as the permission `workflow_run` needs (D-4, D-12).
   {
     name: 'workflow_run',
     label: 'Workflow run',
     permission: 'actions',
-    tier: 'required',
+    tier: 'optional',
     features: ['state-store'],
-    reason: 'Overdeck sees when a GitHub Actions workflow starts and finishes.',
+    reason: 'Overdeck knows at once which workflow a CI run belongs to; without it Overdeck asks GitHub within a minute.',
   },
   {
     name: 'push',
     label: 'Push',
     permission: 'contents',
-    tier: 'required',
+    tier: 'optional',
     features: ['state-store'],
-    reason: 'Overdeck sees new commits on your branches without asking GitHub again and again.',
+    reason: 'Overdeck sees a new commit on the default branch at once; without it Overdeck sees it when its first check starts.',
   },
   {
     name: 'issues',
     label: 'Issues',
     permission: 'issues',
-    tier: 'required',
+    tier: 'optional',
     features: ['issues', 'delegation', 'state-store'],
-    reason: 'New and changed issues appear at once, and you can delegate an issue from GitHub.',
+    reason: 'New and changed issues appear at once instead of within about five minutes, and you can delegate an issue from GitHub.',
   },
   {
     name: 'issue_comment',
     label: 'Issue comment',
     permission: 'issues',
-    tier: 'required',
+    tier: 'optional',
     features: ['delegation', 'reviews'],
-    reason: 'You can delegate work in a comment, and comments on a pull request reach its agent.',
+    reason: 'You can delegate work in a comment, and the pull request tab shows a new comment at once.',
   },
   {
     name: 'deployment_status',
@@ -218,6 +245,17 @@ export const GITHUB_APP_EVENTS: readonly EventRequirement[] = [
     reason: 'A running pan rollout learns at once when a deployment succeeds or fails.',
   },
 ];
+
+/** GitHub's page naming the permission behind each webhook event's `permission` column. */
+export const GITHUB_EVENT_DOCS_URL = 'https://docs.github.com/en/webhooks/webhook-events-and-payloads';
+/** GitHub's page naming the access level each REST endpoint needs. */
+export const GITHUB_PERMISSION_DOCS_URL = 'https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps';
+
+/** The optional permission an event brings along, because GitHub documents it and no required row covers it (D-4). */
+export function extraPermissionOf(event: EventRequirement): PermissionRequirement | null {
+  const rows = GITHUB_APP_PERMISSIONS.filter(({ name }) => name === event.permission);
+  return rows.some(({ tier }) => tier === 'required') ? null : rows[0] ?? null;
+}
 
 const ACCESS_RANK: ReadonlyMap<string, number> = new Map([['read', 1], ['write', 2], ['admin', 3]]);
 

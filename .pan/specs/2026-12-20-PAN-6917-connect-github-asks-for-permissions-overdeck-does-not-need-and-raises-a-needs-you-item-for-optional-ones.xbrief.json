@@ -1,0 +1,930 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-20T04:55:00.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6917: Connect GitHub asks for permissions Overdeck does not need, and raises a Needs you item for optional ones",
+    "updated": "2026-12-20T04:58:34.291Z"
+  },
+  "plan": {
+    "id": "pan-6917",
+    "title": "Connect GitHub asks for permissions Overdeck does not need, and raises a Needs you item for optional ones",
+    "status": "running",
+    "uid": "7a7b5fb6-9ad1-4c55-9be8-e394bff43622",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-20T04:55:00.000Z",
+    "updated": "2026-12-20T04:58:34.291Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6917",
+        "label": "PAN-6917",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "github-app",
+      "permissions",
+      "needs-you",
+      "settings",
+      "cli"
+    ],
+    "metadata": {
+      "sizeJustification": "One list drives the manifest, the check, the CLI, the doctor, Settings and the docs page, and tests compare them, so tiers cannot ship apart from the surfaces that show them. Most files are the tests of small edits; production changes touch eleven source files.",
+      "canonicalFilename": "2026-12-20-PAN-6917-connect-github-asks-for-permissions-overdeck-does-not-need-and-raises-a-needs-you-item-for-optional-ones.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Connect GitHub asks every user for one list of permissions. The audit shows that checks write, issues write, actions read and six events have a fallback or serve one opt-in feature, yet their absence raises a Needs you item. Two reasons in the list are false.",
+      "Proposal": "Split the list into required and optional rows by a stated rule with code references. The manifest asks for required rows. Settings and pan github connect offer the optional rows, off by default. The check reports missing optional rows in a separate field that Settings, pan github status and pan doctor show as information, so only a required row raises the item.",
+      "NonGoals": "- Tokens with fewer permissions for agents' git credentials\n- Any change to the files, permissions or events of an existing App\n- Any change to the advisory follow-up Needs you item\n- Any change to what the webhook handlers do\n- Storing the user's picks\n- Any text that says leaving out Issues write protects the operator's labels\n- A browser test that presses Connect GitHub on the primary dashboard\n- Creating a real GitHub App or calling github.com in a test, review or UAT"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The operator's App lacks no required row, so it gets no Needs you item.",
+        "rationale": "The PRD audit names the fallback or the single opt-in feature for each of its five missing rows."
+      },
+      {
+        "summary": "Split checks and issues into a required read row and an optional write row.",
+        "rationale": "Reads are used before every merge and by the pipeline list; the writes have a fallback."
+      },
+      {
+        "summary": "Issues write is optional and its reason says who can use it to change labels.",
+        "rationale": "The issue allows either; delegation and follow-up issues need it, and any process that reads the App's token gets a second route to labels, next to the operator's gh login."
+      },
+      {
+        "summary": "Picking workflow_run in the manifest also asks for Actions read.",
+        "rationale": "GitHub documents that permission, and no test may create an App to find out whether the manifest works without it. The user sees this before choosing."
+      },
+      {
+        "summary": "statuses stays required at write level.",
+        "rationale": "A refused status is only logged and can block a merge when branch protection requires the context."
+      },
+      {
+        "summary": "The CLI offers optional rows with --with, and with an unchecked checkbox list on a terminal.",
+        "rationale": "It offers each row one by one and never waits for input without a terminal."
+      },
+      {
+        "summary": "pull_request_review stays required although only the CodeRabbit relay depends on it.",
+        "rationale": "The relay is part of the review pipeline, has no switch and no other path, so findings would be lost without a word."
+      },
+      {
+        "summary": "The advisory follow-up Needs you item stays as it is.",
+        "rationale": "It carries unsettled review findings, not a missing permission of the App."
+      }
+    ],
+    "items": [
+      {
+        "id": "split-list",
+        "title": "Give every permission and event the tier and reason of the audit",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-20T04:55:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6917",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/github-app-requirements.ts",
+            "configuration/github-app.mdx",
+            "tests/unit/lib/github-app-requirements.test.ts",
+            "tests/unit/lib/github-app-manifest.test.ts",
+            "tests/unit/lib/github-app-check.test.ts",
+            "src/dashboard/server/__tests__/github-app-routes.test.ts",
+            "src/dashboard/server/__tests__/github-app-flow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/github-app-requirements.test.ts tests/unit/lib/github-app-manifest.test.ts tests/unit/lib/github-app-check.test.ts tests/unit/docs/github-app-docs.test.ts tests/unit/cli/github.test.ts src/cli/commands/__tests__/doctor-github-delegation.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/github-app-routes.test.ts src/dashboard/server/__tests__/github-app-flow.test.ts"
+          ],
+          "expected_outputs": [
+            "all eight named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "optional-missing",
+            "manifest-optional",
+            "docs"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In src/lib/github-app-requirements.ts split checks and issues into a required read row and an optional write row, make actions and the events pull_request_review_comment, pull_request_review_thread, workflow_run, push, issues and issue_comment optional, use the PRD's reasons word for word, and add GITHUB_EVENT_DOCS_URL, GITHUB_PERMISSION_DOCS_URL and extraPermissionOf. The module still imports nothing. Change the two tables of configuration/github-app.mdx in the same commit, and the tests that state today's list."
+        },
+        "items": [
+          {
+            "id": "split-list.ac1",
+            "title": "The literal table in github-app-requirements.test.ts contains the 11 permission rows and 12 event rows of PRD WI-1 with their access and tier, in order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "split-list.ac2",
+            "title": "buildManifest with no picks returns default_permissions metadata read, pull_requests write, contents write, checks read, statuses write, issues read, and default_events pull_request, pull_request_review, check_run, check_suite, status",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "split-list.ac3",
+            "title": "extraPermissionOf returns the actions row for workflow_run and the deployments row for deployment_status, and returns null for every other event",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "split-list.ac4",
+            "title": "permissionsFor('delegation') returns only issues write, and doctor-github-delegation.test.ts passes with no edit to that file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "split-list.ac5",
+            "title": "configuration/github-app.mdx contains exactly the rows of the list, as github-app-docs.test.ts compares them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "optional-missing",
+        "title": "Report missing optional rows in their own field of the check",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-20T04:55:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6917",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/github-app.ts",
+            "packages/contracts/src/__tests__/github-app.test.ts",
+            "src/lib/github-app-check.ts",
+            "tests/unit/lib/github-app-check.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/github-app-check.test.ts packages/contracts/src/__tests__/github-app.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "no-item-tests",
+            "status-optional",
+            "doctor-optional",
+            "settings-optional",
+            "settings-picker",
+            "cli-picker"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Add optionalMissing (optional field) to GitHubAppCheck and GitHubAppInstallationCheck, alsoAsks (optional field) to GitHubAppRequirement, and gitHubAppRowId, in packages/contracts/src/github-app.ts. Fill them in src/lib/github-app-check.ts as the PRD's snippet shows. missing keeps required rows only and gitHubAppMissingCount does not change. Rebuild packages/contracts."
+        },
+        "items": [
+          {
+            "id": "optional-missing.ac1",
+            "title": "Given the operator's literal grants from the PRD audit, checkGitHubApp returns missing [] on both levels, gitHubAppMissingCount returns 0, and optionalMissing contains exactly the eight row ids of PRD WI-2 step 4",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "optional-missing.ac2",
+            "title": "Given an App with no checks permission, missing contains checks read and optionalMissing contains checks write",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "optional-missing.ac3",
+            "title": "Given a registration with issues write and an installation with issues read, that installation's optionalMissing contains issues write, its missing is empty, and gitHubAppMissingCount returns 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "optional-missing.ac4",
+            "title": "gitHubAppRequirements returns alsoAsks 'Actions (read-only)' for workflow_run and returns no alsoAsks for issue_comment",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "no-item-tests",
+        "title": "Prove that only a missing required row raises the Needs you item",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T04:55:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6917",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/__tests__/githubAppDecisions.test.ts",
+            "src/dashboard/server/services/__tests__/github-app-check-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/lib/__tests__/githubAppDecisions.test.ts",
+            "npx vitest run src/dashboard/server/services/__tests__/github-app-check-service.test.ts"
+          ],
+          "expected_outputs": [
+            "githubAppDecisions.test.ts passes",
+            "github-app-check-service.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Add tests for githubAppDecisions and for the check service. Tests only: no production file changes. Use fake timers for the recheck interval."
+        },
+        "items": [
+          {
+            "id": "no-item-tests.ac1",
+            "title": "Given a check with one missing required row, githubAppDecisions returns exactly one item",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-item-tests.ac2",
+            "title": "Given a check with optionalMissing rows on the registration and on an installation and no missing row, githubAppDecisions returns []",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-item-tests.ac3",
+            "title": "Given a pass whose only missing rows are optional, the check service records missingSince null and runs the next pass after 6 hours, not after 5 minutes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "status-optional",
+        "title": "Show missing optional rows in pan github status",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T04:55:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6917",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/github.ts",
+            "tests/unit/cli/github.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/github.test.ts"
+          ],
+          "expected_outputs": [
+            "github.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. In printCheck of src/cli/commands/github.ts, change the complete text and print the optional rows after the required part, ending with one line that names the permissions page."
+        },
+        "items": [
+          {
+            "id": "status-optional.ac1",
+            "title": "Given no missing required row, pan github status prints 'All required permissions and events are there.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "status-optional.ac2",
+            "title": "Given optional rows that are not granted, it prints 'Optional, not granted (Overdeck works without them):' and one line with label, access and reason for each, and ends with 'To add one: <permissionsUrl>'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "status-optional.ac3",
+            "title": "Given an installation that has not accepted an optional row, it prints 'Optional, not accepted by <account>:' with the row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "status-optional.ac4",
+            "title": "pan github status --json prints check.optionalMissing, and the command exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "doctor-optional",
+        "title": "Show missing optional rows in the GitHub App row of pan doctor",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T04:55:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6917",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/doctor-github-app.ts",
+            "tests/unit/cli/doctor-github-app.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/doctor-github-app.test.ts"
+          ],
+          "expected_outputs": [
+            "doctor-github-app.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. In checkRow of src/cli/commands/doctor-github-app.ts, keep status ok when only optional rows are missing and name them in the message. Required rows keep today's warning."
+        },
+        "items": [
+          {
+            "id": "doctor-optional.ac1",
+            "title": "Given only optional rows missing, checkGitHubAppRows returns status ok with no fix and a message that contains 'Optional, not granted: ' and each row's label with its access or the word event",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doctor-optional.ac2",
+            "title": "Given nothing missing, the message is '<slug>, <n> installations, all required permissions and events'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doctor-optional.ac3",
+            "title": "Given a missing required row, the row returns status warn, names it and links to the page, as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "settings-optional",
+        "title": "Show missing optional rows for a connected App in Settings",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T04:55:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6917",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/sections/GitHubAppMissing.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/GitHubConnectCard.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/__tests__/GitHubConnectCard.test.tsx",
+            "src/dashboard/frontend/src/components/__tests__/GitHubAppCard.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/Settings/sections/__tests__/GitHubConnectCard.test.tsx src/components/__tests__/GitHubAppCard.test.tsx"
+          ],
+          "expected_outputs": [
+            "GitHubConnectCard.test.tsx and GitHubAppCard.test.tsx pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Export GitHubAppOptionalRows from GitHubAppMissing.tsx and render it in ConnectedArea below the required rows. Use gitHubAppRowId for React keys in every row list. GitHubAppCard does not render it."
+        },
+        "items": [
+          {
+            "id": "settings-optional.ac1",
+            "title": "Given a connected App that lacks only optional rows, the card shows 'All required permissions and events are there.' and a group 'Optional, not granted' with each label and reason and one link to the App's permissions page",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-optional.ac2",
+            "title": "Given a check without the optionalMissing field, the card renders and shows no optional group",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-optional.ac3",
+            "title": "Given a check with both kinds missing, the Needs you card shows the required rows and does not show the optional ones",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-optional.ac4",
+            "title": "Given checks read and checks write in one list, the list renders both rows and React logs no duplicate key warning",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "manifest-optional",
+        "title": "Build the manifest from the required rows and the picked ones",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T04:55:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6917",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/github-app-manifest.ts",
+            "tests/unit/lib/github-app-manifest.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/github-app-manifest.test.ts"
+          ],
+          "expected_outputs": [
+            "github-app-manifest.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Add unknownOptionalRows and manifestGrants to src/lib/github-app-manifest.ts and an optional field optional: readonly string[] to the input of buildManifest. A picked write replaces the required read. A picked event brings the permission from extraPermissionOf at read level and never lowers a level."
+        },
+        "items": [
+          {
+            "id": "manifest-optional.ac1",
+            "title": "Given the pick issues:write, the manifest contains issues: write and no other change from the required rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "manifest-optional.ac2",
+            "title": "Given the pick workflow_run, default_events contains workflow_run and default_permissions contains actions: read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "manifest-optional.ac3",
+            "title": "Given the pick issue_comment, default_events contains issue_comment and default_permissions stays equal to the required permissions",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "manifest-optional.ac4",
+            "title": "unknownOptionalRows returns issues:read, pull_request and nonsense when given them with issues:write",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "connect-optional",
+        "title": "Accept picked optional rows in the connect route",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T04:55:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6917",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/github-app-connect.ts",
+            "src/dashboard/server/routes/github-app.ts",
+            "src/dashboard/server/services/__tests__/github-app-connect.test.ts",
+            "src/dashboard/server/__tests__/github-app-routes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/github-app-connect.test.ts src/dashboard/server/__tests__/github-app-routes.test.ts src/dashboard/server/__tests__/github-app-flow.test.ts"
+          ],
+          "expected_outputs": [
+            "the three named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. GitHubAppConnectService.begin takes the picked ids, refuses unknown ones with 400 before the relay channel opens, and keys the pending slot by owner and picks. The route reads optional from the body through readConnectRequest. Its guards do not change."
+        },
+        "items": [
+          {
+            "id": "connect-optional.ac1",
+            "title": "Given optional ['issues:write'], the start page's manifest contains issues: write",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-optional.ac2",
+            "title": "Given a required id, an unknown id, or an optional value that is not an array of strings, POST /api/github/app/connect returns 400 and createRelayChannel is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-optional.ac3",
+            "title": "Given the same owner and the same ids in another order, begin returns the same startUrl; given other ids, begin returns another startUrl and the first state is refused",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-optional.ac4",
+            "title": "Given a body without optional, the manifest contains only the required rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "settings-picker",
+        "title": "Offer the optional rows as checkboxes in the Connect form",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T04:55:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6917",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/sections/GitHubConnectCard.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/githubAppApi.ts",
+            "src/dashboard/frontend/src/components/Settings/sections/__tests__/GitHubConnectCard.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/Settings/sections/__tests__/GitHubConnectCard.test.tsx"
+          ],
+          "expected_outputs": [
+            "GitHubConnectCard.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. In ConnectForm of GitHubConnectCard.tsx add the group 'Optional, off unless you pick them' with one unchecked checkbox for each optional row, its reason, and 'Also asks for <alsoAsks>.' where set. startGitHubConnect sends optional only when something is picked."
+        },
+        "items": [
+          {
+            "id": "settings-picker.ac1",
+            "title": "Given the Connect form, it shows every optional row with its reason and an unchecked checkbox, and shows every required row with no checkbox",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-picker.ac2",
+            "title": "Given no checkbox is checked, Connect GitHub sends a body without optional",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-picker.ac3",
+            "title": "Given the Issues write checkbox is checked, Connect GitHub sends optional ['issues:write']",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-picker.ac4",
+            "title": "Given a row with alsoAsks, the form shows 'Also asks for Actions (read-only).'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-picker",
+        "title": "Offer the optional rows in pan github connect",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T04:55:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6917",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/github.ts",
+            "tests/unit/cli/github.test.ts",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "cli/core-commands.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/github.test.ts tests/unit/cli/install-github.test.ts",
+            "bash scripts/lint-slash-commands.sh --from-source"
+          ],
+          "expected_outputs": [
+            "github.test.ts and install-github.test.ts pass",
+            "lint-slash-commands.sh exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. Add --with <rows> and the dependency chooseOptional (inquirer checkbox on a terminal, null without one) to src/cli/commands/github.ts. --with wins and asks nothing. Regenerate packages/contracts/src/composer-commands.generated.ts with node scripts/generate-slash-commands.mjs --from-source, and describe --with in cli/core-commands.mdx."
+        },
+        "items": [
+          {
+            "id": "cli-picker.ac1",
+            "title": "Given --with issues:write,issue_comment, the command sends optional ['issues:write','issue_comment'] and does not call chooseOptional",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-picker.ac2",
+            "title": "Given no --with and no terminal, the command prints each optional row with its id and reason and 'Ask for one with: pan github connect --with <id>', and sends a body without optional",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-picker.ac3",
+            "title": "Given no --with and a terminal, the command sends the ids chooseOptional returns, and sends a body without optional when it returns []",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-picker.ac4",
+            "title": "Given the server answers 400, the command prints its error and exits 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-picker.ac5",
+            "title": "composer-commands.generated.ts contains --with for github connect, and lint-slash-commands.sh --from-source exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Describe required and optional rows, the sources and the App's token",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T04:55:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6917",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/github-app.mdx",
+            "tests/unit/docs/github-app-docs.test.ts",
+            "docs/GITHUB-STATE.md",
+            "docs/ARCHITECTURE-CACHING.md",
+            "configuration/issue-trackers.mdx",
+            "changelog.d/pan-6917.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/docs/github-app-docs.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "github-app-docs.test.ts passes",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11. Update the prose of configuration/github-app.mdx, extend its test, correct docs/GITHUB-STATE.md (line 89) and docs/ARCHITECTURE-CACHING.md (line 132), name the three rows delegation needs in configuration/issue-trackers.mdx (Delegate from GitHub Issues), and add changelog.d/pan-6917.md."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "configuration/github-app.mdx contains GITHUB_EVENT_DOCS_URL, GITHUB_PERMISSION_DOCS_URL and the heading 'Who can use the App's token', and github-app-docs.test.ts fails when one is removed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "That page shows how to pick optional rows in Settings and with --with, and says that only a missing required row raises a Needs you item",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "docs/GITHUB-STATE.md and docs/ARCHITECTURE-CACHING.md contain workflow_run, push and issues as optional events, and neither page contains the claim that a missing one raises a Needs you item",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "configuration/issue-trackers.mdx shows issues:write, issues and issue_comment as the rows to pick for delegation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac5",
+            "title": "changelog.d/pan-6917.md contains one '#### Improved' heading and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "split-list",
+        "to": "optional-missing",
+        "type": "blocks"
+      },
+      {
+        "from": "split-list",
+        "to": "manifest-optional",
+        "type": "blocks"
+      },
+      {
+        "from": "optional-missing",
+        "to": "no-item-tests",
+        "type": "blocks"
+      },
+      {
+        "from": "optional-missing",
+        "to": "status-optional",
+        "type": "blocks"
+      },
+      {
+        "from": "optional-missing",
+        "to": "doctor-optional",
+        "type": "blocks"
+      },
+      {
+        "from": "optional-missing",
+        "to": "settings-optional",
+        "type": "blocks"
+      },
+      {
+        "from": "manifest-optional",
+        "to": "connect-optional",
+        "type": "blocks"
+      },
+      {
+        "from": "connect-optional",
+        "to": "settings-picker",
+        "type": "blocks"
+      },
+      {
+        "from": "settings-optional",
+        "to": "settings-picker",
+        "type": "blocks"
+      },
+      {
+        "from": "connect-optional",
+        "to": "cli-picker",
+        "type": "blocks"
+      },
+      {
+        "from": "status-optional",
+        "to": "cli-picker",
+        "type": "blocks"
+      },
+      {
+        "from": "split-list",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "split-list",
+        "to": "connect-optional",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

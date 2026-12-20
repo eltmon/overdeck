@@ -8,9 +8,12 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { GITHUB_APP_RELAY_NOTICE, gitHubAppMissingCount, type GitHubAppOwnerChoice, type GitHubAppRequirement, type GitHubAppView } from '@overdeck/contracts';
+import {
+  GITHUB_APP_RELAY_NOTICE, gitHubAppMissingCount, gitHubAppRowId,
+  type GitHubAppOwnerChoice, type GitHubAppRequirement, type GitHubAppView,
+} from '@overdeck/contracts';
 
-import { CheckGitHubAppButton, ExternalLink, GitHubAppMissingRows } from './GitHubAppMissing';
+import { CheckGitHubAppButton, ExternalLink, GitHubAppMissingRows, GitHubAppOptionalRows } from './GitHubAppMissing';
 import { GITHUB_APP_QUERY_KEY, loadGitHubApp, startGitHubConnect } from './githubAppApi';
 
 const PRIMARY_BUTTON =
@@ -33,7 +36,7 @@ function RequirementList({ title, rows }: { title: string; rows: readonly GitHub
       <h4 className="text-xs font-medium text-foreground mb-1">{title}</h4>
       <ul className="space-y-0.5 text-xs">
         {rows.map((row) => (
-          <li key={row.name}>
+          <li key={gitHubAppRowId(row)}>
             <span className="text-foreground">{row.label}</span>
             <span className="text-muted-foreground">
               {row.access === null ? ': ' : row.access === 'write' ? ' (read and write): ' : ' (read-only): '}
@@ -46,15 +49,60 @@ function RequirementList({ title, rows }: { title: string; rows: readonly GitHub
   );
 }
 
+function OptionalRequirementList({ rows, picked, onToggle }: {
+  rows: readonly GitHubAppRequirement[];
+  picked: ReadonlySet<string>;
+  onToggle: (id: string) => void;
+}) {
+  if (rows.length === 0) return null;
+  return (
+    <div>
+      <h4 className="text-xs font-medium text-foreground mb-1">Optional, off unless you pick them</h4>
+      <ul className="space-y-0.5 text-xs">
+        {rows.map((row) => {
+          const id = gitHubAppRowId(row);
+          return (
+            <li key={id}>
+              <label className="flex items-start gap-2">
+                <input
+                  type="checkbox"
+                  className="mt-0.5"
+                  checked={picked.has(id)}
+                  onChange={() => onToggle(id)}
+                />
+                <span>
+                  <span className="text-foreground">{row.label}</span>
+                  <span className="text-muted-foreground">
+                    {row.access === null ? ': ' : row.access === 'write' ? ' (read and write): ' : ' (read-only): '}
+                    {row.reason}
+                    {row.alsoAsks && ` Also asks for ${row.alsoAsks}.`}
+                  </span>
+                </span>
+              </label>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 function ConnectForm({ view }: { view: GitHubAppView }) {
   const queryClient = useQueryClient();
   const [ownerIndex, setOwnerIndex] = useState(0);
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const owner = view.owners[ownerIndex] ?? view.owners[0] ?? { kind: 'user', login: null };
   const connect = useMutation({
-    mutationFn: startGitHubConnect,
+    mutationFn: (vars: { owner: GitHubAppOwnerChoice; optional: readonly string[] }) => startGitHubConnect(vars.owner, vars.optional),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: GITHUB_APP_QUERY_KEY }),
   });
   const required = view.requirements.filter(({ tier }) => tier === 'required');
+  const optional = view.requirements.filter(({ tier }) => tier === 'optional');
+  const toggle = (id: string) => setPicked((previous) => {
+    const next = new Set(previous);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
   return (
     <>
       <p className="text-xs text-muted-foreground">
@@ -63,6 +111,7 @@ function ConnectForm({ view }: { view: GitHubAppView }) {
       </p>
       <RequirementList title="Permissions it asks for" rows={required.filter(({ kind }) => kind === 'permission')} />
       <RequirementList title="Events it listens to" rows={required.filter(({ kind }) => kind === 'event')} />
+      <OptionalRequirementList rows={optional} picked={picked} onToggle={toggle} />
       <p className="text-xs text-muted-foreground">{GITHUB_APP_RELAY_NOTICE}</p>
       <div className="flex flex-wrap items-center gap-3">
         <label className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -77,7 +126,12 @@ function ConnectForm({ view }: { view: GitHubAppView }) {
             ))}
           </select>
         </label>
-        <button type="button" className={PRIMARY_BUTTON} disabled={connect.isPending} onClick={() => connect.mutate(owner)}>
+        <button
+          type="button"
+          className={PRIMARY_BUTTON}
+          disabled={connect.isPending}
+          onClick={() => connect.mutate({ owner, optional: [...picked] })}
+        >
           Connect GitHub
         </button>
       </div>
@@ -133,8 +187,9 @@ function ConnectedArea({ view }: { view: GitHubAppView }) {
       {check?.error && <p className="text-xs text-destructive">{check.error}</p>}
       {check && missing > 0 && <GitHubAppMissingRows check={check} />}
       {check && missing === 0 && check.error === null && (
-        <p className="text-xs text-foreground">Permissions and events are complete.</p>
+        <p className="text-xs text-foreground">All required permissions and events are there.</p>
       )}
+      {check && <GitHubAppOptionalRows check={check} />}
       <CheckGitHubAppButton />
     </>
   );

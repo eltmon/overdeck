@@ -41,3 +41,22 @@ it('names each missing row with its reason and links to both pages', () => {
   ]);
   expect(screen.getByRole('button', { name: 'Check again' })).toBeEnabled();
 });
+
+it('settings-optional.ac3: shows the required rows and not an optional one, even when both are missing', () => {
+  const githubApp = {
+    state: 'connected',
+    check: {
+      checkedAt: '2026-12-20T00:00:00.000Z', slug: 'overdeck-octo', permissionsUrl, error: null,
+      missing: [{ kind: 'permission', name: 'issues', label: 'Issues', access: 'read', tier: 'required', reason: 'Overdeck reads your issues.', current: null }],
+      optionalMissing: [{ kind: 'permission', name: 'checks', label: 'Checks', access: 'write', tier: 'optional', reason: 'Overdeck also shows a check.', current: null }],
+      installations: [],
+    },
+  } as unknown as GitHubAppView;
+  const decision: Decision = {
+    id: 'github-app', source: 'agent', label: 'GitHub App needs an update', kinds: ['githubAppIncomplete'], since: '', blocking: false, githubApp,
+  };
+  render(<QueryClientProvider client={new QueryClient()}><GitHubAppCard decision={decision} /></QueryClientProvider>);
+  expect(screen.getByText('Issues')).toBeInTheDocument();
+  expect(screen.queryByTestId('github-app-optional')).not.toBeInTheDocument();
+  expect(screen.queryByText(/Overdeck also shows a check/)).not.toBeInTheDocument();
+});

@@ -11,10 +11,11 @@ The App is optional. Without one, Overdeck uses your `gh` login for everything a
 
 Do this on the machine that runs Overdeck.
 
-1. Open **Settings → GitHub** and read what the App asks for. From a terminal, run `pan github connect` instead.
-2. Choose the owner, then select **Connect GitHub** and **Open GitHub**.
-3. On GitHub, change the App's name if you like, then create the App.
-4. Select **Install it on your repositories** and choose the repositories.
+1. Open **Settings → GitHub** and read the required rows. From a terminal, run `pan github connect` instead.
+2. Pick any optional rows you want, with a checkbox and its reason for each. From a terminal, pass `--with <rows>` (for example `pan github connect --with issues:write,issue_comment`), or answer the checkbox list a terminal shows.
+3. Choose the owner, then select **Connect GitHub** and **Open GitHub**.
+4. On GitHub, change the App's name if you like, then create the App.
+5. Select **Install it on your repositories** and choose the repositories.
 
 Overdeck finds the installation by itself within a few seconds. You type no id and copy no key, and the dashboard does not need a restart. The table below the card in **Settings → GitHub** shows which projects the App covers.
 
@@ -34,44 +35,54 @@ GitHub events reach your machine through [smee.io](https://smee.io), a public re
 
 ## What the App asks for
 
-**Connect GitHub** asks for the required rows. The optional ones are for some users only: add them yourself on the App's **Permissions & events** page.
+A **required** row has no other path in the code: without it something stops working, so **Connect GitHub** always asks for it, and a missing one raises a Needs you item. An **optional** row is one Overdeck falls back for, or that only one extra feature needs: it is off unless you pick it in the picker, and a missing one never raises an item. Add an optional row you did not pick at connect time yourself, later, on the App's **Permissions & events** page.
 
 ### Permissions
 
 | Permission | API name | Access | Need | Why |
 |---|---|---|---|---|
-| Metadata | `metadata` | read | required | GitHub requires it for every App, and Overdeck uses it to check what access a commenter has. |
+| Metadata | `metadata` | read | required | Overdeck reads basic facts about a repository, such as what access a commenter has. |
 | Pull requests | `pull_requests` | write | required | Overdeck reads pull requests, posts its reviews on them and merges them. |
 | Contents | `contents` | write | required | Agents push their branches, and Overdeck merges approved pull requests. |
-| Checks | `checks` | write | required | Overdeck posts its verification result as a check and reads your CI results. |
-| Commit statuses | `statuses` | write | required | Overdeck posts commit statuses and reads the ones other tools post. |
-| Issues | `issues` | write | required | Overdeck reads your issues, comments on them and files follow-up issues. |
-| Actions | `actions` | read | required | GitHub sends workflow run events only to an App that can read Actions. |
+| Checks | `checks` | read | required | Overdeck reads your CI results before it merges. |
+| Commit statuses | `statuses` | write | required | Overdeck reads the commit statuses of your CI tools and posts its own, which branch protection can require. |
+| Issues | `issues` | read | required | Overdeck reads your issues, their labels and whether they are closed. |
+| Checks | `checks` | write | optional | Overdeck also shows its verification result on the pull request; without it you see the result only in Overdeck. |
+| Issues | `issues` | write | optional | Overdeck can file follow-up issues and answer an issue you delegate from GitHub; any process that can read the App's token can then also change issues and their labels as the App's bot. |
+| Actions | `actions` | read | optional | Overdeck can read the workflow runs of a private repository as the App; without it your gh login reads them. |
 | Workflows | `workflows` | write | optional | Agents can push commits that change files in .github/workflows. |
 | Deployments | `deployments` | read | optional | Overdeck can follow your deployments when you use pan rollout. |
 
 ### Events
 
+The Permission column is the access [GitHub's webhook docs](https://docs.github.com/en/webhooks/webhook-events-and-payloads) name for that event; what each endpoint needs is in [GitHub's permissions docs](https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps). One exception: GitHub sent `workflow_run` to an App with no Actions permission at all, on 2026-12-19, although its own docs name Actions for that event. Picking `workflow_run` in Overdeck still also asks for Actions, read-only, because GitHub documents it that way.
+
 | Event | API name | Permission | Need | Why |
 |---|---|---|---|---|
-| Pull request | `pull_request` | `pull_requests` | required | Overdeck sees at once when a pull request opens, changes, merges or closes. |
-| Pull request review | `pull_request_review` | `pull_requests` | required | Overdeck sees at once when someone approves a pull request or asks for changes. |
-| Pull request review comment | `pull_request_review_comment` | `pull_requests` | required | Comments on a line of code reach the agent that works on the pull request. |
-| Pull request review thread | `pull_request_review_thread` | `pull_requests` | required | Overdeck sees when a review conversation is resolved or opened again. |
-| Check run | `check_run` | `checks` | required | Overdeck sees the result of each CI check when it finishes. |
-| Check suite | `check_suite` | `checks` | required | Overdeck sees when all the checks of a commit have finished. |
-| Status | `status` | `statuses` | required | Overdeck sees results from CI tools that post commit statuses. |
-| Workflow run | `workflow_run` | `actions` | required | Overdeck sees when a GitHub Actions workflow starts and finishes. |
-| Push | `push` | `contents` | required | Overdeck sees new commits on your branches without asking GitHub again and again. |
-| Issues | `issues` | `issues` | required | New and changed issues appear at once, and you can delegate an issue from GitHub. |
-| Issue comment | `issue_comment` | `issues` | required | You can delegate work in a comment, and comments on a pull request reach its agent. |
+| Pull request | `pull_request` | `pull_requests` | required | Overdeck reviews a pull request you open by hand and finishes the issue when you merge on GitHub. |
+| Pull request review | `pull_request_review` | `pull_requests` | required | Overdeck sees a review at once and sends the findings of CodeRabbit to the agent. |
+| Pull request review comment | `pull_request_review_comment` | `pull_requests` | optional | The pull request tab shows a comment on a line of code at once instead of up to a minute later. |
+| Pull request review thread | `pull_request_review_thread` | `pull_requests` | optional | The pull request tab shows at once that a review conversation was resolved, instead of up to a minute later. |
+| Check run | `check_run` | `checks` | required | Overdeck sends a failed CI check to the agent that works on the pull request. |
+| Check suite | `check_suite` | `checks` | required | Overdeck sees when the checks of a commit have finished, and when a workflow fails before any check starts. |
+| Status | `status` | `statuses` | required | Overdeck sends a failure from a CI tool that posts commit statuses to the agent. |
+| Workflow run | `workflow_run` | `actions` | optional | Overdeck knows at once which workflow a CI run belongs to; without it Overdeck asks GitHub within a minute. |
+| Push | `push` | `contents` | optional | Overdeck sees a new commit on the default branch at once; without it Overdeck sees it when its first check starts. |
+| Issues | `issues` | `issues` | optional | New and changed issues appear at once instead of within about five minutes, and you can delegate an issue from GitHub. |
+| Issue comment | `issue_comment` | `issues` | optional | You can delegate work in a comment, and the pull request tab shows a new comment at once. |
 | Deployment status | `deployment_status` | `deployments` | optional | A running pan rollout learns at once when a deployment succeeds or fails. |
+
+## Who can use the App's token
+
+The App's installation token always carries every permission the installation has, not only the ones a given action needs: Overdeck asks GitHub for a token with no `permissions` field. Every process the user runs can read it: agents without isolation, conversations and the Flywheel can read `~/.overdeck/credentials/<owner>-<repo>` and the App's private key in `~/.overdeck/github-app/`. An isolated Claude Code agent cannot; both paths are in that policy's deny list.
+
+An agent can already change a pull request's grant labels (`released`, `auto-merge`, `hold-for-uat`, `vetoed`) without the App: the `gh` shim refuses those labels, but `gh` run by its absolute path, or a direct `curl` call with the operator's own `gh auth token`, does not. Picking `issues:write` adds a second route to the same labels, as the App's bot, because GitHub's docs list the `labels` endpoints under both Issues write and Pull requests write; nobody has tested here what Pull requests write alone allows. That is why the row stays optional for least privilege, not for label protection — leaving it out is not shown to protect the labels of a pull request.
 
 ## When something is missing
 
 Overdeck compares your App with the required rows two minutes after the dashboard starts, so also after each update, and then every six hours. While something is missing it looks every five minutes. **Check again** in **Settings → GitHub** does it at once.
 
-If a row is missing, one **Needs you** item names it, says what it is for and links to the page that fixes it. The item goes away when the row is there. There are two cases:
+Only a missing **required** row raises a **Needs you** item. A missing optional row is never an item: **Settings → GitHub**, `pan github status` and `pan doctor` show it as information only, under "Optional, not granted". If a required row is missing, one **Needs you** item names it, says what it is for and links to the page that fixes it. The item goes away when the row is there. There are two cases:
 
 - **The App lacks it.** Open the App's permissions page from the link, add the row and save.
 - **An installation has not accepted it.** GitHub asks the owner of each account to accept a changed permission. Open the installation from the link and accept it.
@@ -85,7 +96,7 @@ Overdeck cannot change these for you: GitHub lets only a person do it, on its ow
 Use this when you already have an App, or when you do not want to use the guided setup. Overdeck never changes the files of an App you set up yourself. It only adds `installation-id` if that file is missing.
 
 1. On GitHub, open **Settings → Developer settings → GitHub Apps → New GitHub App**. For an organization, start from the organization's settings.
-2. Add the permissions and events from the tables above.
+2. Add the required permissions and events from the tables above; they are enough. Add an optional row too if you want its feature.
 3. Set the webhook URL to an address that forwards to `POST /api/webhooks/github` on your dashboard, such as a channel from [smee.io](https://smee.io/new), and set a webhook secret.
 4. Create the App, generate a private key and install the App on your repositories.
 5. Put these files in `~/.overdeck/github-app/`, each with mode `0600`:
