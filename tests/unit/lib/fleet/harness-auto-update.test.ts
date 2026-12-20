@@ -1,3 +1,4 @@
+import { feedFamilyOf } from '@overdeck/contracts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DEFAULT_CONFIG } from '../../../../src/lib/config-yaml/defaults.js';
@@ -7,6 +8,7 @@ import {
   isHarnessAutoUpdateEnabled,
   LAUNCH_UPDATE_TIMEOUT_MS,
   launchUpdateNote,
+  type LaunchUpdateSubject,
   runLaunchUpdate,
 } from '../../../../src/lib/fleet/harness-auto-update.js';
 import { _resetUpdateQueueForTests, runExclusiveUpdate } from '../../../../src/lib/fleet/harness-update-runner.js';
@@ -162,7 +164,125 @@ describe('runLaunchUpdate (PAN-5108 D3, D9, D11)', () => {
   });
 });
 
+describe('runLaunchUpdate feed row (PAN-6891 D8)', () => {
+  const CODEX = ['/home/u/.local/bin/codex', 'update'];
+  const START = Date.UTC(2026, 11, 19, 12, 0, 0);
+  let version: string;
+  let emit: ReturnType<typeof vi.fn<(entry: { id?: string; level: string; audience: string; message: string }) => Promise<unknown>>>;
+
+  const subject = (): LaunchUpdateSubject => ({
+    binary: 'codex',
+    label: 'Codex CLI',
+    binaryPath: CODEX[0]!,
+    model: 'gpt-6.3-astra',
+    minimum: '0.177.1',
+    installed: '0.157.1',
+    current: () => version,
+  });
+  const satisfied = async (): Promise<boolean> => version === '0.179.0';
+  const launch = (run: () => Promise<{ code: number; output: string }>, extra: { subject?: LaunchUpdateSubject } = { subject: subject() }) =>
+    runLaunchUpdate(CODEX, '/home/u/.local/bin', satisfied, { run, now: () => START, emit, ...extra });
+
+  beforeEach(() => {
+    _resetLaunchUpdateStateForTests();
+    _resetUpdateQueueForTests();
+    version = '0.157.1';
+    emit = vi.fn(async () => true);
+  });
+
+  it('writes a start row and replaces it with the result under the same id', async () => {
+    const outcome = await launch(async () => {
+      expect(emit).toHaveBeenCalledTimes(1);
+      version = '0.179.0';
+      return { code: 0, output: 'ok' };
+    });
+
+    expect(outcome).toEqual({ kind: 'ran', code: 0, output: 'ok' });
+    const [start, result] = emit.mock.calls.map(([entry]) => entry);
+    expect(emit).toHaveBeenCalledTimes(2);
+    expect(start).toEqual({
+      id: 'harness-update:launch:codex:2026-12-19T12:00:00.000Z',
+      source: 'dashboard',
+      level: 'info',
+      audience: 'feed',
+      message: '[harness-auto-update] Codex CLI: updating 0.157.1 at /home/u/.local/bin/codex. A launch of gpt-6.3-astra needs 0.177.1 and waits for this update.',
+    });
+    expect(result).toEqual({
+      ...start,
+      message: '[harness-auto-update] Codex CLI: updated 0.157.1 -> 0.179.0. The launch continues; running sessions keep 0.157.1 until they restart.',
+    });
+    expect(feedFamilyOf(start!.id!)).toBe('harness-update');
+  });
+
+  it('does not wait for the start row before the command, but does before the result row', async () => {
+    let landStart!: () => void;
+    emit.mockImplementationOnce(() => new Promise<void>((resolve) => { landStart = resolve; }));
+    let commandStarted!: () => void;
+    const started = new Promise<void>((resolve) => { commandStarted = resolve; });
+
+    const launched = launch(async () => {
+      version = '0.179.0';
+      commandStarted();
+      return { code: 0, output: '' };
+    });
+    await started;
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(emit).toHaveBeenCalledTimes(1);
+
+    landStart();
+    await launched;
+    expect(emit).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['the output of a failed command', { code: 1, output: '  curl: (6) Could not resolve host.\n' }, 'curl: (6) Could not resolve host'],
+    ['the exit code of a silent failure', { code: 7, output: ' ' }, 'exited with code 7'],
+    ['the version left by a command that exited 0', { code: 0, output: 'ok' }, 'the update finished, but /home/u/.local/bin/codex still reports 0.157.1'],
+  ])('warns with %s', async (_label, commandResult, reason) => {
+    await launch(async () => commandResult);
+
+    const result = emit.mock.calls[1]![0];
+    expect(result.level).toBe('warn');
+    expect(result.id).toBe(emit.mock.calls[0]![0].id);
+    expect(result.message).toBe(`[harness-auto-update] Codex CLI: update failed: ${reason}. The launch was refused.`);
+  });
+
+  it('keeps the launch going when a row cannot be written', async () => {
+    emit.mockRejectedValue(new Error('dashboard down'));
+    await expect(launch(async () => {
+      version = '0.179.0';
+      return { code: 0, output: '' };
+    })).resolves.toMatchObject({ kind: 'ran', code: 0 });
+  });
+
+  it('writes nothing for an already-current binary, a joined run or a launch with no subject', async () => {
+    const run = vi.fn(async () => ({ code: 0, output: '' }));
+    version = '0.179.0';
+    expect(await launch(run)).toEqual({ kind: 'already-current' });
+
+    version = '0.157.1';
+    let finish!: (r: { code: number; output: string }) => void;
+    const gate = new Promise<{ code: number; output: string }>((resolve) => { finish = resolve; });
+    void runExclusiveUpdate(CODEX.join(' '), () => gate);
+    const joined = launch(run);
+    finish({ code: 0, output: 'joined' });
+    expect(await joined).toEqual({ kind: 'ran', code: 0, output: 'joined' });
+    expect(run).not.toHaveBeenCalled();
+
+    await launch(run, {});
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(emit).not.toHaveBeenCalled();
+  });
+});
+
 describe('launchUpdateNote (PAN-5108 WI-7)', () => {
+  it('names the given CLI in each outcome sentence (PAN-6891)', () => {
+    const note = (outcome: Parameters<typeof launchUpdateNote>[0]) => launchUpdateNote(outcome, undefined, 'Codex CLI');
+    expect(note({ kind: 'already-current' })).toContain('no Codex CLI update to run');
+    expect(note({ kind: 'ran', code: 0, output: '' })).toContain('Overdeck updated Codex CLI automatically');
+    expect(note({ kind: 'ran', code: 1, output: 'E404' })).toBe('Overdeck tried to update Codex CLI automatically and it failed: E404.');
+  });
+
   it('names a check that found no update to run', () => {
     expect(launchUpdateNote({ kind: 'already-current' })).toBe(
       'Overdeck found no Claude Code update to run, but the launch binary still reports an older version.',

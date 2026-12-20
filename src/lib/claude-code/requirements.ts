@@ -252,7 +252,9 @@ export async function assertClaudeCodeSupportsModel(
       current = (await readVersion(binaryPath, { refresh: true })) ?? current;
       return compareSemver(current, required) >= 0;
     };
-    const outcome = await (deps.launchUpdate ?? runLaunchUpdate)(plan.argv, dirname(binaryPath), satisfied);
+    const outcome = await (deps.launchUpdate ?? runLaunchUpdate)(plan.argv, dirname(binaryPath), satisfied, {
+      subject: { binary: 'claude', label: 'Claude Code', binaryPath, model, minimum: required, installed, current: () => current },
+    });
     // Decide by this launch's own minimum: the queue may have joined a run another path or launch started (D8).
     if (outcome.kind !== 'cooldown' && (await satisfied())) {
       console.log(`[claude-code] ${binaryPath} now satisfies ${model}; running sessions keep their current Claude Code`);
