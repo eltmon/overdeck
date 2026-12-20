@@ -4,17 +4,17 @@
     "created": "2026-12-20T19:42:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6935: CodeRabbit follow-up for PAN-6923 (PR #6931): 4 unsettled finding(s)",
-    "updated": "2026-12-20T19:41:07.504Z"
+    "updated": "2026-12-20T19:41:35.372Z"
   },
   "plan": {
     "id": "pan-6935",
     "title": "CodeRabbit follow-up for PAN-6923 (PR #6931): 4 unsettled finding(s)",
-    "status": "proposed",
+    "status": "running",
     "uid": "86f675e8-0cc1-4ca8-9302-0bafb18ebf99",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-20T19:42:00Z",
-    "updated": "2026-12-20T19:41:07.504Z",
+    "updated": "2026-12-20T19:41:35.372Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6935",
@@ -441,5 +441,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
