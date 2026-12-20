@@ -374,7 +374,7 @@ export function harnessPathExport(resolvedBinary: string): string {
 }
 
 export interface HarnessLaunchOptions extends ExecutableResolutionOptions {
-  /** Model the launch will run; claude-code launches check its minimum Claude Code version (PAN-4359). */
+  /** Model the launch will run; Claude Code (PAN-4359) and Codex (PAN-6891) launches check its minimum CLI version. */
   model?: string;
 }
 
@@ -383,10 +383,15 @@ export async function prepareHarnessLaunch(
   options?: HarnessLaunchOptions,
 ): Promise<{ binaryPath: string; pathExport: string }> {
   const { model, ...resolution } = options ?? {};
-  const binaryPath = await requireHarnessBinary(harness, resolution);
-  if (getHarnessBehavior(harness).capabilities.launchPreflight === 'claude-code-model-minimum') {
+  let binaryPath = await requireHarnessBinary(harness, resolution);
+  const { launchPreflight } = getHarnessBehavior(harness).capabilities;
+  if (launchPreflight === 'claude-code-model-minimum') {
     const { assertClaudeCodeSupportsModel } = await import('./claude-code/requirements.js');
     await assertClaudeCodeSupportsModel(binaryPath, model);
+  }
+  if (launchPreflight === 'codex-model-minimum') {
+    const { ensureCodexSupportsModel } = await import('./codex/launch-floor.js');
+    binaryPath = await ensureCodexSupportsModel(binaryPath, model, () => listHarnessInstalls(harness, resolution));
   }
   return { binaryPath, pathExport: harnessPathExport(binaryPath) };
 }

@@ -8,6 +8,11 @@ vi.mock('../claude-code/requirements.js', () => ({
   assertClaudeCodeSupportsModel: requirementsMock.assertClaudeCodeSupportsModel,
 }));
 
+const codexGateMock = vi.hoisted(() => ({
+  ensureCodexSupportsModel: vi.fn(async (firstPath: string, _model: string | undefined, _listInstalls: () => Promise<string[]>) => firstPath),
+}));
+vi.mock('../codex/launch-floor.js', () => ({ ensureCodexSupportsModel: codexGateMock.ensureCodexSupportsModel }));
+
 import {
   configuredHarnessBinaryPath,
   harnessBinaryName,
@@ -445,6 +450,34 @@ describe('prepareHarnessLaunch', () => {
 
       expect(requirementsMock.assertClaudeCodeSupportsModel).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('Codex version gate (PAN-6891)', () => {
+  const launch = () => prepareHarnessLaunch('codex', {
+    model: 'gpt-6.3-astra',
+    pathValue: '/opt/old/bin:/opt/new/bin',
+    home: '/home/test',
+    resolveRealPath: async (path) => path,
+    accessExecutable: executableAccess(['/opt/old/bin/codex', '/opt/new/bin/codex']),
+    runCommand: vi.fn(async () => ''),
+    allowLoginShell: false,
+  });
+
+  it('launches the install the gate chose', async () => {
+    codexGateMock.ensureCodexSupportsModel.mockImplementationOnce(async (_first, _model, listInstalls) => (await listInstalls())[1]!);
+
+    await expect(launch()).resolves.toEqual({
+      binaryPath: '/opt/new/bin/codex',
+      pathExport: "export PATH='/opt/new/bin':\"$PATH\"",
+    });
+    expect(codexGateMock.ensureCodexSupportsModel).toHaveBeenCalledWith('/opt/old/bin/codex', 'gpt-6.3-astra', expect.any(Function));
+  });
+
+  it('rejects with the error of the gate', async () => {
+    const refusal = new Error('too old');
+    codexGateMock.ensureCodexSupportsModel.mockRejectedValueOnce(refusal);
+    await expect(launch()).rejects.toBe(refusal);
   });
 });
 
