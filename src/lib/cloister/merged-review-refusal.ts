@@ -14,8 +14,7 @@
  * a PR that mentions the id only in its title is not matched.
  */
 import { readRepoMergeRequests } from '../overdeck/gitlab-mr-listing.js';
-import { pipelineBranchFor } from '../overdeck/pr-outside-pipeline.js';
-import { readOpenRepoPullRequests } from '../overdeck/pr-listing.js';
+import { invalidateOpenRepoPullRequests, readOpenRepoPullRequests } from '../overdeck/pr-listing.js';
 import { listProjectPullRequests, type ProjectPrListingDeps, type ProjectPrRow } from '../overdeck/project-pr-listing.js';
 import { resolveProjectFromIssueSync } from '../projects.js';
 import { shouldSkipDispatchAsMerged } from './merge-verification.js';
@@ -46,12 +45,33 @@ function branchCarriesIssue(branch: string, issueId: string): boolean {
   return new RegExp(`(?<![a-z0-9])${issueId}(?![a-z0-9])`, 'i').test(branch);
 }
 
-function otherBranchMessage(issueId: string, pr: ProjectPrRow['pr'], prBranch: string): string {
-  const branch = pipelineBranchFor(issueId);
-  return `${issueId} is already merged, and its open PR #${pr.number} (${pr.url}) is on ${prBranch}. Overdeck reviews a follow-up only on ${branch}. `
-    + `To get it reviewed: (1) in the issue's workspace, workspaces/feature-${issueId.toLowerCase()} (run \`pan workspace create ${issueId}\` if it is gone), `
-    + `run \`git fetch origin && git merge origin/${prBranch}\`, then \`git push origin ${branch}\`; `
-    + `(2) open a PR from ${branch} and close PR #${pr.number}; (3) run \`pan review request ${issueId}\`.`;
+/** The issue's pipeline branch in the PR's own repo: a polyrepo member may use another prefix. */
+function issueBranchIn(row: ProjectPrRow, issueId: string): string {
+  return `${row.repo.branchPrefix}${issueId.toLowerCase()}`;
+}
+
+/** A branch name is the PR author's text, so only a plain one goes into a command someone will run. */
+const PLAIN_BRANCH = /^\w[\w./-]*$/;
+
+function otherBranchMessage(issueId: string, row: ProjectPrRow, prBranch: string, projectPath: string): string {
+  const branch = issueBranchIn(row, issueId);
+  const pr = row.repo.forge === 'gitlab' ? `MR !${row.pr.number}` : `PR #${row.pr.number}`;
+  const workspace = `workspaces/feature-${issueId.toLowerCase()}`;
+  // A polyrepo workspace root is a wrapper with no remote; the branch lives in the member repo's directory.
+  const checkout = row.repo.repoPath === projectPath ? workspace : `${workspace}/${row.repo.repoKey}`;
+  const merge = PLAIN_BRANCH.test(prBranch)
+    ? `run \`git fetch origin && git merge origin/${prBranch}\``
+    : `merge the commits of ${pr}`;
+  return `${issueId} is already merged, and its open ${pr} (${row.pr.url}) is on ${prBranch}. Overdeck reviews a follow-up only on ${branch}. `
+    + `To get it reviewed: (1) in the issue's workspace, ${checkout} (run \`pan workspace create ${issueId}\` if it is gone), `
+    + `${merge}, then \`git push origin ${branch}\`; `
+    + `(2) open a new one from ${branch} and close ${pr}; (3) run \`pan review request ${issueId}\`.`;
+}
+
+/** Past the cache: a follow-up opened a moment ago must not read as "no follow-up". */
+function readOpenFresh(repoPath: string): ReturnType<typeof readOpenRepoPullRequests> {
+  invalidateOpenRepoPullRequests(repoPath);
+  return readOpenRepoPullRequests(repoPath);
 }
 
 /** The refusal for a merged issue, or null when its own branch carries an open follow-up PR to review. */
@@ -74,7 +94,7 @@ export async function refuseMergedReview(
   try {
     if (project) {
       rows = await (deps.listOpen ?? ((path, listing) => listProjectPullRequests(path, 'open', listing)))(project.projectPath, {
-        readOpenPullRequests: orThrow(deps.readOpenPullRequests ?? readOpenRepoPullRequests),
+        readOpenPullRequests: orThrow(deps.readOpenPullRequests ?? readOpenFresh),
         readMergeRequests: orThrow(deps.readMergeRequests ?? ((path) => readRepoMergeRequests(path))),
       });
     }
@@ -83,12 +103,12 @@ export async function refuseMergedReview(
   }
 
   const followUp = rows
-    .filter((row) => row.branch && row.branch.toLowerCase() !== pipelineBranchFor(id) && branchCarriesIssue(row.branch, id))
+    .filter((row) => row.branch && row.branch.toLowerCase() !== issueBranchIn(row, id).toLowerCase() && branchCarriesIssue(row.branch, id))
     .sort((a, b) => b.pr.number - a.pr.number)[0];
   return {
     kind: 'already-merged',
-    message: followUp?.branch
-      ? otherBranchMessage(id, followUp.pr, followUp.branch)
+    message: project && followUp?.branch
+      ? otherBranchMessage(id, followUp, followUp.branch, project.projectPath)
       : `${id} is already merged. Reopen the issue first.`,
   };
 }

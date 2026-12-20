@@ -83,7 +83,8 @@ the branch name contains the issue ID, the refusal names the open pull request
 and its branch, and gives the steps:
 
 1. In the issue's workspace, `workspaces/feature-<id>`, merge the other branch
-   and push `feature/<id>`. If the workspace is gone, run
+   and push `feature/<id>`. In a polyrepo project, do this in the member
+   repository's folder inside the workspace. If the workspace is gone, run
    `pan workspace create <id>` first.
 2. Open a pull request from `feature/<id>` and close the other one.
 3. Run `pan review request <id>` again.

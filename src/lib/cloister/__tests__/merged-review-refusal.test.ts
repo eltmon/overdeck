@@ -71,6 +71,25 @@ describe('refuseMergedReview (PAN-5868)', () => {
     expect(await refuseMergedReview('PAN-5698', deps([row(branch, 5820)]))).toEqual(REOPEN);
   });
 
+  it('points a polyrepo GitLab follow-up at the member repo, its branch prefix and its MR', async () => {
+    const member = { ...row('fix/min-1201-followup', 44), repo: { repoKey: 'api', repoPath: '/myn/api', forge: 'gitlab' as const, branchPrefix: 'work/' } };
+    const refusal = await refuseMergedReview('MIN-1201', deps([member, { ...member, branch: 'work/min-1201' }], {
+      resolveProject: () => ({ projectPath: '/myn' }),
+    }));
+
+    const message = (refusal as { message: string }).message;
+    for (const part of ['MR !44', 'workspaces/feature-min-1201/api', 'git push origin work/min-1201`', 'close MR !44']) expect(message).toContain(part);
+    expect(message).not.toContain('feature/min-1201');
+  });
+
+  it('never puts an unusual branch name into a command', async () => {
+    const refusal = await refuseMergedReview('PAN-5698', deps([row('feature/pan-5698-$(id)', 5820)]));
+
+    const message = (refusal as { message: string }).message;
+    expect(message).toContain('#5820');
+    expect(message).not.toContain('git merge origin/');
+  });
+
   it('names the newest PR when several are open', async () => {
     const refusal = await refuseMergedReview('PAN-5698', deps([row('feature/pan-5698-a', 5820), row('feature/pan-5698-b', 5830)]));
     expect(refusal).toEqual({ kind: 'already-merged', message: expect.stringContaining('#5830') });

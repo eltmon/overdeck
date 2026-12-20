@@ -217,7 +217,10 @@ describe('requestReviewGuarded — merged issue with a follow-up PR (PAN-5851)',
   it('refuses a follow-up PR on another branch, naming the PR and its branch (PAN-5868)', async () => {
     routeMocks.shouldSkipDispatchAsMerged.mockResolvedValue({ skip: true, reason: 'GitHub PR #5817 is merged' });
     routeMocks.listProjectPullRequests.mockResolvedValue([
-      { branch: 'feature/pan-5805-followup', pr: { number: 5820, url: 'https://github.com/eltmon/overdeck/pull/5820' } },
+      {
+        repo: { repoKey: 'overdeck', repoPath: '/repo', forge: 'github', branchPrefix: 'feature/' },
+        branch: 'feature/pan-5805-followup', pr: { number: 5820, url: 'https://github.com/eltmon/overdeck/pull/5820' },
+      },
     ]);
 
     const outcome = await requestReviewGuarded('PAN-5805', { source: 'pan-review-request', derived: mergedState });
