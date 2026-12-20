@@ -296,6 +296,40 @@ describe('listReadyIssuesForProject — the per-MR facts cache', () => {
   });
 });
 
+describe('listReadyIssuesForProject — freshFactsFor (PAN-6908)', () => {
+  it('reads the MR again although the cache holds approved facts, and sees a revoked approval', async () => {
+    let approved = true;
+    const facts = vi.fn(async (issueId: string) => mrFacts(issueId, { approved }));
+    const deps = gitlabMono([mr('feature/min-1', 1)], facts);
+    expect(await listReadyIssuesForProject('/repos/gl', deps)).toHaveLength(1);
+
+    approved = false;
+    expect(await listReadyIssuesForProject('/repos/gl', deps)).toHaveLength(1);
+    expect(await listReadyIssuesForProject('/repos/gl', { ...deps, freshFactsFor: new Set(['MIN-1']) })).toEqual([]);
+    expect(facts).toHaveBeenCalledTimes(2);
+  });
+
+  it("reads every member MR of the named issue and no other issue's", async () => {
+    const facts = vi.fn(async (issueId: string) => mrFacts(issueId));
+    const ready = await listReadyIssuesForProject('/repos/myn', {
+      ...poly({
+        '/repos/myn/frontend': [mr('feature/min-1', 1), mr('feature/min-2', 2)],
+        '/repos/myn/api': [mr('feature/min-1', 3), mr('feature/min-2', 4)],
+      }, {}, facts),
+      freshFactsFor: new Set(['MIN-1']),
+    });
+
+    expect(ready.map((issue) => issue.issueId)).toEqual(['MIN-1']);
+    expect(facts.mock.calls.map(([issueId]) => issueId)).toEqual(['MIN-1', 'MIN-1']);
+  });
+
+  it('throws, never answers "not ready", when the read fails', async () => {
+    const deps = gitlabMono([mr('feature/min-1', 1)], async (issueId) => mrFacts(issueId, { error: 'approvals read failed' }));
+    await expect(listReadyIssuesForProject('/repos/gl', { ...deps, freshFactsFor: new Set(['MIN-1']) }))
+      .rejects.toBeInstanceOf(ReadySetUnavailableError);
+  });
+});
+
 describe('listReadyIssuesForProject — polyrepo', () => {
   it('is ready only when every member repo PR/MR for the issue is ready', async () => {
     const ready = await listReadyIssuesForProject('/repos/myn', poly(
