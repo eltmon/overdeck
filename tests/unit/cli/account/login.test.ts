@@ -47,10 +47,10 @@ function form(fields: Record<string, string>): string {
  * Real filesystem I/O (ensureEnvironmentIdentity, readAccount) resolves on its own regardless
  * of vi.useFakeTimers() — sinon's fake timers never touch Node's real I/O completion — but
  * observing that from the test needs a real wait between checks since a *faked* setTimeout
- * never fires by itself. This uses the real setTimeout captured above before any faking, so
- * the fake timers installed in beforeEach (and the fake Date pollForToken's wait accounting
- * shares with the service, per the D-5 clock rule) are never disturbed. eventually() pauses
- * on real time and, with advanceFakeTimers: false, never moves the fake clock; the test's own
+ * never fires by itself. eventually() pauses on real time through node:timers/promises, which
+ * vi.useFakeTimers() does not replace, so the fake timers installed in beforeEach (and the fake
+ * Date pollForToken's wait accounting shares with the service, per the D-5 clock rule) are never
+ * disturbed; with advanceFakeTimers: false it also never moves the fake clock. The test's own
  * timeout is the only bound (PAN-6939).
  */
 async function flushRealIo(predicate: () => boolean): Promise<void> {
