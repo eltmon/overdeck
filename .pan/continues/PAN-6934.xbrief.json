@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6934",
   "created": "2026-12-20T19:30:53.904Z",
-  "updated": "2026-12-20T19:35:39.640Z",
+  "updated": "2026-12-20T19:35:43.514Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -44,6 +44,11 @@
     "rewind-budget-test.ac2": {
       "status": "completed",
       "doneAt": "2026-12-20T19:35:39.639Z"
+    },
+    "turn-budget-test": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6934",
+      "claimedAt": "2026-12-20T19:35:43.513Z"
     }
   }
 }
