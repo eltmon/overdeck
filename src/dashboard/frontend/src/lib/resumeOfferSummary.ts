@@ -18,6 +18,8 @@ export interface ResumeOfferSummary {
   lostAt: string | null;
   /** Conversations plus agents still offered. */
   offered: number;
+  /** Open conversations a shutdown stopped between turns (PAN-6884). */
+  idle: number;
   /** The run in progress, or null when none is running. */
   running: ResumeOfferRunProgress | null;
 }
@@ -28,17 +30,19 @@ export function resumeOfferSummary(raw: unknown): ResumeOfferSummary | null {
   if (!Array.isArray(snapshot.conversations)) return null;
   const agents = Array.isArray(snapshot.agents) ? snapshot.agents : [];
   const offered = snapshot.conversations.length + agents.length;
+  const idle = Array.isArray(snapshot.idle) ? snapshot.idle.length : 0;
   const run = snapshot.run ?? null;
   const isRunning = run?.state === 'running';
-  if (offered === 0 && !isRunning) return null;
+  if (offered === 0 && idle === 0 && !isRunning) return null;
   return {
     cause: snapshot.cause ?? 'backend-restart',
     lostAt: snapshot.lostAt ?? null,
     offered,
+    idle,
     running: isRunning && run
       ? {
           finished: Array.isArray(run.results) ? run.results.length : 0,
-          total: (run.conversations?.length ?? 0) + (run.agents?.length ?? 0),
+          total: (run.conversations?.length ?? 0) + (run.agents?.length ?? 0) + (run.idle?.length ?? 0),
           waitingForPressure: run.waitingForPressure === true,
         }
       : null,

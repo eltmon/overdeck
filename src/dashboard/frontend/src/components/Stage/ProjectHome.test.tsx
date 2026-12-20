@@ -44,7 +44,7 @@ function agents(count = 0): AgentsWorking {
 
 let fetchMock: ReturnType<typeof vi.fn>
 
-function installFetch() {
+function installFetch(costsSummary: unknown = { week: { totalCost: 12 }, today: { totalCost: 3 } }) {
   fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input)
     if (url === '/api/registered-projects') {
@@ -55,7 +55,7 @@ function installFetch() {
     }
     if (url.endsWith('/release-status')) return Response.json({ available: false, runs: [] })
     if (url.endsWith('/changes?since=7d')) return Response.json({ projectKey: 'overdeck', branch: 'main', commits: [] })
-    if (url.startsWith('/api/costs/summary')) return Response.json({ week: { totalCost: 12 }, today: { totalCost: 3 } })
+    if (url.startsWith('/api/costs/summary')) return Response.json(costsSummary)
     return new Response('not found', { status: 404 })
   })
   vi.stubGlobal('fetch', fetchMock)
@@ -394,5 +394,30 @@ describe('ProjectHome', () => {
     )
 
     expect(screen.getAllByTestId('pipeline-row').find((el) => el.getAttribute('data-issue-id') === 'PAN-1')).toHaveAttribute('data-needs-you', 'false')
+  })
+
+  it("shows the project's spend (PAN-6894)", async () => {
+    render(<ProjectHome projectName="Overdeck" projectKey="overdeck" api={api({ deckKey: 'overdeck' })} />)
+
+    const fact = await waitFor(() => {
+      const el = screen.getByRole('button', { name: /^Spend this week/ })
+      expect(el).toHaveTextContent('$12.00')
+      return el
+    })
+    expect(fact).toHaveTextContent('$3.00 today')
+  })
+
+  it('shows $0.00 for a project with no cost events (PAN-6894)', async () => {
+    installFetch({ week: { totalCost: 0 }, today: { totalCost: 0 } })
+    render(<ProjectHome projectName="Overdeck" projectKey="overdeck" api={api({ deckKey: 'overdeck' })} />)
+
+    const fact = await waitFor(() => {
+      const el = screen.getByRole('button', { name: /^Spend this week/ })
+      expect(el).toHaveTextContent('$0.00')
+      return el
+    })
+    expect(fact).toHaveTextContent('$0.00 today')
+    expect(fact.textContent).not.toMatch(/unavailable/i)
+    expect(fact.textContent).not.toContain('—')
   })
 })

@@ -371,7 +371,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
 
   // ── costs.ts ──────────────────────────────────────────────────────────────
   { surface: 'GET /api/costs/display-currency',           kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'currency/display.loadDisplayCurrency + exchange-rates cache (PAN-6010)' },
-  { surface: 'GET /api/costs/summary',                    kind: 'http', disposition: 'READ',        door: 'CostResolver.summary' },
+  { surface: 'GET /api/costs/summary',                    kind: 'http', disposition: 'READ',        door: 'usage-ledger rows via cost-summary.buildCostSummary (PAN-6894)' },
   { surface: 'GET /api/costs/by-issue',                   kind: 'http', disposition: 'READ',        door: 'CostResolver.byIssue' },
   { surface: 'GET /api/costs/compute',                    kind: 'http', disposition: 'READ',        door: 'costs/compute-cost.readComputeCostSnapshot (compute-events.jsonl + Fly price table) (PAN-5841)' },
   { surface: 'POST /api/costs/rebuild',                   kind: 'http', disposition: 'WRITE',       door: 'CostWriter.rebuild' },

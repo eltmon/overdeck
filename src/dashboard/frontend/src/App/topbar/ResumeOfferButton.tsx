@@ -30,18 +30,21 @@ export function ResumeOfferButton() {
   let title: string;
 
   if (!running) {
-    const { offered } = summary;
+    const { idle } = summary;
+    // Interrupted work is the count; idle conversations alone are counted when nothing else is offered.
+    const idleOnly = summary.offered === 0;
+    const offered = idleOnly ? idle : summary.offered;
     const clock = formatClock(summary.lostAt);
     const at = clock ? ` at ${clock}` : '';
-    const sessions = offered === 1 ? 'session' : 'sessions';
+    const sessions = `${idleOnly ? 'idle ' : ''}${offered === 1 ? 'session' : 'sessions'}`;
     text = (
       <>
         <span className="max-sm:hidden">Resume </span>
         <span className="tabular-nums">{offered}</span>
       </>
     );
-    label = `Resume ${offered} stopped ${offered === 1 ? 'session' : 'sessions'}…`;
-    title = `${cause}${at}: ${offered} ${sessions} stopped. Open the resume dialog.`;
+    label = `Resume ${offered} stopped ${sessions}…`;
+    title = `${cause}${at}: ${offered} ${sessions} stopped${idle > 0 && !idleOnly ? `, and ${idle} idle` : ''}. Open the resume dialog.`;
   } else if (running.total > 0) {
     const { finished, total, waitingForPressure } = running;
     text = (

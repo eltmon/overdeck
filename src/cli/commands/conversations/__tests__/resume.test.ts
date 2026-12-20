@@ -28,6 +28,12 @@ describe('pan conversations resume (PAN-5091)', () => {
     expect(h.err).toEqual([]);
   });
 
+  it('--no-message asks the route to leave out the resume message (PAN-6884)', async () => {
+    const h = harness(json({ name: 'conv-a', reattached: false }));
+    expect(await resumeConversation('conv-a', { message: false }, h.deps)).toBe(0);
+    expect(h.call).toHaveBeenCalledWith('/api/conversations/conv-a/resume', { method: 'POST', body: { sendResumeContract: false } });
+  });
+
   it('encodes @<machine>/<name> as one segment for the linked-conversation proxy', async () => {
     const h = harness(json({ name: 'conv-a', reattached: false }));
     expect(await resumeConversation('@desk/conv-a', {}, h.deps)).toBe(0);
