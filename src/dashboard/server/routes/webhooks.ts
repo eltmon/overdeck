@@ -8,6 +8,11 @@
  *
  *   Handlers run detached after the 200 response; a failed dispatch logs
  *   `[webhook] Dispatch failed`.
+ *
+ *   Accepted deliveries are logged as one count a minute
+ *   (services/webhook-event-counter.ts, PAN-6889). Refused, stale and duplicate
+ *   deliveries are not counted; their lines, and the line for a failed
+ *   dispatch, are still logged at once.
  */
 
 import { Effect, Option } from 'effect';
@@ -35,6 +40,7 @@ import {
   type WebhookPayload,
 } from '../../../lib/webhook-handlers.js';
 import { getSharedIssueService } from '../services/issue-service-singleton.js';
+import { countWebhookEvent } from '../services/webhook-event-counter.js';
 
 const WEBHOOK_SECRET_PATH = join(homedir(), '.overdeck', 'github-app', 'webhook-secret');
 
@@ -264,7 +270,7 @@ export function runWebhookHandler(
       },
     );
 
-    console.log(`[webhook] Received ${eventType} event from ${repoFullName}`);
+    countWebhookEvent(eventType, repoFullName);
     return jsonResponse({ received: true, event: eventType });
   }));
 }

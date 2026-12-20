@@ -4,17 +4,17 @@
     "created": "2026-12-20T01:50:16Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6889: Dashboard log: one line per GitHub webhook event drowns out everything else during CI",
-    "updated": "2026-12-20T01:56:31.958Z"
+    "updated": "2026-12-20T01:57:24.564Z"
   },
   "plan": {
     "id": "pan-6889",
     "title": "Dashboard log: one line per GitHub webhook event drowns out everything else during CI",
-    "status": "proposed",
+    "status": "running",
     "uid": "e1ce8324-aba5-45bc-9ca1-5fe92cd43edb",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-20T01:50:16Z",
-    "updated": "2026-12-20T01:56:31.958Z",
+    "updated": "2026-12-20T01:57:24.564Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6889",
@@ -200,5 +200,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
