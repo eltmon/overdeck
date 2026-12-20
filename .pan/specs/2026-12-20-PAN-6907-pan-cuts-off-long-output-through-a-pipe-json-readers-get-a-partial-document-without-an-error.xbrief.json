@@ -4,17 +4,17 @@
     "created": "2026-12-20T03:29:04Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6907: pan cuts off long output through a pipe",
-    "updated": "2026-12-20T03:29:06.184Z"
+    "updated": "2026-12-20T03:29:36.194Z"
   },
   "plan": {
     "id": "pan-6907",
     "title": "pan cuts off long output through a pipe: --json readers get a partial document without an error",
-    "status": "proposed",
+    "status": "running",
     "uid": "6cec8b77-328b-4429-9c39-36e414c91ad6",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-20T03:29:04Z",
-    "updated": "2026-12-20T03:29:06.184Z",
+    "updated": "2026-12-20T03:29:36.194Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6907",
@@ -731,5 +731,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
