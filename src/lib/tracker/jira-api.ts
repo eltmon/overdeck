@@ -32,6 +32,14 @@ export type JiraRestApiOptions = JiraCredentials & {
 
 export type JiraRequestError = TrackerError | TrackerAuthError | IssueNotFoundError;
 
+/**
+ * Whether Jira answered HTTP 400. Jira Cloud uses it for an invalid request and also for an edit the
+ * account may not make: `PUT …/comment/{id}` documents 400, not 403, for a missing edit permission.
+ */
+export function isJiraBadRequest(error: unknown): boolean {
+  return error instanceof TrackerError && error.tracker === 'jira' && /: 400$/.test(error.message);
+}
+
 export const JIRA_REQUEST_TIMEOUT_MS = 30_000;
 const MAX_RATE_LIMIT_RETRIES = 3;
 const DEFAULT_RETRY_AFTER_SECONDS = 5;

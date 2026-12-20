@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PendingQuestion } from '../../../../lib/agent-enrichment.js';
 import { TrackerError } from '../../../../lib/errors.js';
 import { IssueNotFoundError, TrackerAuthError } from '../../../../lib/tracker/interface.js';
-import type { JiraCommentDetail } from '../../../../lib/tracker/jira.js';
+import { JiraTracker, type JiraCommentDetail } from '../../../../lib/tracker/jira.js';
 import { JiraDelegationStore, jiraDelegationKey, type JiraDelegationRecord } from '../jira-delegations.js';
 import { startJiraMirror, TICK_MS, type JiraMirror, type JiraMirrorTracker } from '../jira-mirror-service.js';
 
@@ -250,6 +250,80 @@ describe('startJiraMirror (PAN-6508)', () => {
     await mirror.reconcileNow();
     expect(jira.statusComments().map((comment) => comment.authorId)).toEqual([OWN, 'acc-new-person']);
     expect(await store.get(KEY)).toMatchObject({ statusCommentId: jira.statusComments()[1]!.id, statusDirty: false });
+  });
+
+  describe('against the real Jira client, with the answers Jira Cloud documents', () => {
+    /** One Cloud issue's comments over HTTP. An edit of someone else's comment answers `refusal`. */
+    function cloud(refusal: { status: number }) {
+      const comments: Array<{ id: string; author: { accountId: string }; body: unknown }> = [];
+      const calls: string[] = [];
+      const me = { accountId: 'old-account' };
+      const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const { pathname } = new URL(String(input));
+        calls.push(`${init?.method} ${pathname.replace('/rest/api/3', '')}`);
+        if (pathname.endsWith('/myself')) return Response.json({ accountId: me.accountId, displayName: 'Me' });
+        const body = init?.body ? (JSON.parse(String(init.body)) as { body: unknown }).body : undefined;
+        if (init?.method === 'POST') {
+          const comment = { id: String(100 + comments.length), author: { accountId: me.accountId }, body };
+          comments.push(comment);
+          return Response.json(comment);
+        }
+        if (init?.method === 'PUT') {
+          const comment = comments.find((candidate) => pathname.endsWith(`/comment/${candidate.id}`));
+          if (comment?.author.accountId !== me.accountId) return new Response('', { status: refusal.status });
+          comment.body = body;
+          return Response.json(comment);
+        }
+        return Response.json({ comments });
+      }) as typeof fetch;
+      trackers.web = new JiraTracker({ credentials: { token: ['t', '1'].join('-'), email: 'a@b.c', site: SITE }, projectKey: 'ACME', fetchImpl });
+      return { comments, calls, me };
+    }
+
+    it('a 400 for an edit the new account may not make leads to one new comment', async () => {
+      const { comments, me } = cloud({ status: 400 });
+      await mirror.reconcileNow();
+      expect(comments).toHaveLength(1);
+      me.accountId = 'new-account';
+      derived = state('changes-requested');
+      for (let tick = 0; tick < 4; tick += 1) await mirror.reconcileNow();
+      expect(comments.map((comment) => comment.author.accountId)).toEqual(['old-account', 'new-account']);
+      expect(await store.get(KEY)).toMatchObject({ statusCommentId: comments[1]!.id, statusDirty: false, lastState: 'changes-requested' });
+    });
+
+    it('keeps the comment and tries the edit again after a 500', async () => {
+      const { comments, calls, me } = cloud({ status: 500 });
+      await mirror.reconcileNow();
+      me.accountId = 'new-account';
+      derived = state('changes-requested');
+      calls.length = 0;
+      await mirror.reconcileNow();
+      await mirror.reconcileNow();
+      expect(calls).toEqual([`PUT /issue/ACME-12/comment/${comments[0]!.id}`, `PUT /issue/ACME-12/comment/${comments[0]!.id}`]);
+      expect(comments).toHaveLength(1);
+      expect((await store.get(KEY))?.statusCommentId).toBe(comments[0]!.id);
+    });
+  });
+
+  it('picks a run up again after its site was disconnected and reconnected', async () => {
+    const disconnected = new TrackerAuthError({ tracker: 'jira', message: 'disconnected' });
+    let failure: Error | null = disconnected;
+    mirror.stop();
+    mirror = startJiraMirror({
+      store,
+      trackerFor: async () => { if (failure) throw failure; return jira; },
+      issueLink: () => 'https://box/issues/x',
+      derivedState: () => derived,
+      runningAgent: async () => null,
+      pendingQuestions: async () => [],
+      log,
+    });
+    await mirror.reconcileNow();
+    expect(jira.requests).toEqual([]);
+    expect(log).not.toHaveBeenCalled();
+    failure = null;
+    await mirror.reconcileNow();
+    expect(jira.statusComments()).toHaveLength(1);
   });
 
   it('keeps the status comment id while the credentials themselves are refused', async () => {
