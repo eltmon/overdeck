@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6394",
   "created": "2026-12-20T02:10:05.995Z",
-  "updated": "2026-12-20T03:01:28.869Z",
+  "updated": "2026-12-20T03:01:35.202Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -144,6 +144,11 @@
     "result-file-lifecycle.ac3": {
       "status": "completed",
       "doneAt": "2026-12-20T03:01:28.868Z"
+    },
+    "sequence-route-payload": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6394",
+      "claimedAt": "2026-12-20T03:01:35.202Z"
     }
   }
 }
