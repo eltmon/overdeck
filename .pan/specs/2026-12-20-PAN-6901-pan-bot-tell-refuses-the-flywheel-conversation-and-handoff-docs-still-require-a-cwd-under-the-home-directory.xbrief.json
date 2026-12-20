@@ -1,0 +1,292 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-20T03:13:16Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6901: pan bot tell refuses the Flywheel conversation, and handoff docs still require a --cwd under the home directory",
+    "updated": "2026-12-20T03:13:22.920Z"
+  },
+  "plan": {
+    "id": "pan-6901",
+    "title": "pan bot tell refuses the Flywheel conversation, and handoff docs still require a --cwd under the home directory",
+    "status": "proposed",
+    "uid": "77cbbc26-1027-4bc1-8cad-70ea0eeb5939",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-20T03:13:16Z",
+    "updated": "2026-12-20T03:13:22.920Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6901",
+        "label": "PAN-6901",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "bot-tasks",
+      "flywheel",
+      "cli",
+      "docs"
+    ],
+    "narratives": {
+      "Problem": "pan bot tell in the Flywheel conversation fails with 404 unknown-sender: the CLI removes the conv- prefix and the dashboard looks up 'flywheel', but the row is stored as conv-flywheel. Separately, four statements in three files still say a handoff --cwd must be under the home directory, although a directory inside a registered project is accepted since #6892.",
+      "Proposal": "Send the session id unchanged from the CLI, resolve it in the dashboard with getConversationByAgentId, and record the stored name as the sender. Name registered projects in the four --cwd statements.",
+      "NonGoals": "- No change to the agent-token sender path (send_bot_task).\n- No change to other code that removes a conv- prefix, such as the lane commands and routes.\n- No change to getConversationByAgentId() or to which directories cwdRefusal() accepts.\n- No change to the lanes_root home directory rule.\n- No edit to the historical note in docs/fly-provider.md.\n- No pan sync from the workspace."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Fix both the CLI and the dashboard",
+        "rationale": "The issue names only the dashboard lookup, but the CLI removes the prefix first, and getConversationByAgentId('flywheel') finds no row because it never adds a prefix."
+      },
+      {
+        "summary": "Add a dep beside getConversationByName instead of replacing it",
+        "rationale": "The agent-token path needs the exact lookup, and that dep's type carries no name."
+      },
+      {
+        "summary": "An archived conversation's conv-<name> answers unknown-sender",
+        "rationale": "getConversationByTmuxSession skips archived rows. An archived conversation's session is stopped, so nothing normally sends from it."
+      },
+      {
+        "summary": "Leave the other conv- prefix strippers alone",
+        "rationale": "The issue covers only bot task senders; widening it would mix unrelated behavior into a small fix."
+      }
+    ],
+    "items": [
+      {
+        "id": "sender-lookup",
+        "title": "Resolve a bot task's from with getConversationByAgentId",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T03:13:16Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6901",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/bot-tasks.ts",
+            "src/dashboard/server/routes/__tests__/bot-tasks.test.ts",
+            "src/dashboard/server/routes/__tests__/bot-task-file.test.ts",
+            "tests/integration/mcp-relay/bot-tasks-loopback.test.ts",
+            "tests/unit/cli/bot-tell.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/bot-tasks.test.ts src/dashboard/server/routes/__tests__/bot-task-file.test.ts tests/integration/mcp-relay/bot-tasks-loopback.test.ts tests/unit/cli/bot-tell.test.ts",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "all four bot task test files pass",
+            "typecheck completes without errors",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Add a getConversationByAgentId dep to BotTaskServiceDeps and defaultBotTaskService(), and use it in resolveSender()'s root-credential branch in place of getConversationByName. The sender id and label are the row's stored name, not the from text. Keep getConversationByName for the agent-token path, and keep the order conversation, then agent, then 404. Add the dep to all four createBotTaskService() test fixtures; typecheck does not cover test files. Test with real createConversation() rows and the real resolver."
+        },
+        "items": [
+          {
+            "id": "sender-lookup.ac1",
+            "title": "Given a real row conv-flywheel, when a root credential sends with from 'conv-flywheel', then the task's sender id and label are 'conv-flywheel'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sender-lookup.ac2",
+            "title": "Given a real row video-chat with session conv-video-chat, when a root credential sends with from 'conv-video-chat' or 'video-chat', then the task's sender id is 'video-chat'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sender-lookup.ac3",
+            "title": "When the bot reports those two tasks, then sendConversationMessage receives the names 'conv-flywheel' and 'video-chat'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sender-lookup.ac4",
+            "title": "When from is 'agent-pan-1' the sender kind is agent, and when from is 'nobody' the service returns 404 unknown-sender",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-raw-sender",
+        "title": "Send the session id unchanged from pan bot tell",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T03:13:16Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6901",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/bot-tell.ts",
+            "tests/unit/cli/bot-tell.test.ts",
+            "cli/bot.mdx",
+            "changelog.d/pan-6901.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/bot-tell.test.ts",
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "bot-tell.test.ts passes",
+            "lint:docs reports no errors",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Remove the conv- prefix handling and the now redundant raw field from senderOf() in bot-tell.ts, and correct the module header. Change the env default expectations in bot-tell.test.ts to the raw values, and run the contract test through the real service with real conv-flywheel and video-chat rows. Describe the lookup in cli/bot.mdx and add changelog.d/pan-6901.md, with the text given in the PRD. Never run pan bot tell against the live dashboard."
+        },
+        "items": [
+          {
+            "id": "cli-raw-sender.ac1",
+            "title": "Given OVERDECK_AGENT_ID=conv-flywheel and a real conv-flywheel row, when runBotTell runs through the real service, then it exits 0 and prints 'Its report will arrive as a message to conv-flywheel.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-raw-sender.ac2",
+            "title": "Given OVERDECK_AGENT_ID=conv-video-chat and a real video-chat row, when runBotTell runs through the real service, then it exits 0 and prints 'Its report will arrive as a message to video-chat.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-raw-sender.ac3",
+            "title": "When an env-derived sender names nothing, the command exits 1 and prints the variable and its value, as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-raw-sender.ac4",
+            "title": "cli/bot.mdx shows that --from accepts a conversation's name or conv-<name>, and no longer says the CLI reads conv-<name> as <name>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-raw-sender.ac5",
+            "title": "changelog.d/pan-6901.md contains one Fixed entry that links #6901, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "handoff-cwd-docs",
+        "title": "Name registered projects in the handoff --cwd rule",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T03:13:16Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6901",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/conversations.mdx",
+            "sync-sources/skills/pan-handoff/SKILL.md",
+            "sync-sources/rules/handoff-isolate-cwd.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/agent-text-cli-verbs.test.ts",
+            "npm run lint:docs",
+            "grep -n 'inside a registered project' features/conversations.mdx sync-sources/skills/pan-handoff/SKILL.md sync-sources/rules/handoff-isolate-cwd.md"
+          ],
+          "expected_outputs": [
+            "agent-text-cli-verbs.test.ts passes",
+            "lint:docs reports no errors",
+            "grep prints four lines: one in conversations.mdx, two in SKILL.md, one in handoff-isolate-cwd.md"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Change the four statements of the handoff --cwd rule to 'under your home directory or inside a registered project', with the exact wording in the PRD: the --cwd row in features/conversations.mdx, two places in the pan-handoff SKILL.md, and one sentence in the handoff-isolate-cwd.md rule. Change no other text, and do not run pan sync from the workspace."
+        },
+        "items": [
+          {
+            "id": "handoff-cwd-docs.ac1",
+            "title": "The --cwd row in features/conversations.mdx shows 'under your home directory or inside a registered project' and preserves its git working tree and primary checkout text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "handoff-cwd-docs.ac2",
+            "title": "Both --cwd statements in sync-sources/skills/pan-handoff/SKILL.md contain 'inside a registered project', and 'home-containment check' no longer appears when the file is searched",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "handoff-cwd-docs.ac3",
+            "title": "The --cwd sentence in sync-sources/rules/handoff-isolate-cwd.md contains 'inside a registered project' and shows /tmp as an example of a path outside both",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "sender-lookup",
+        "to": "cli-raw-sender",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "Two small leftovers from one review, in one issue. The CLI and dashboard halves of the sender fix must ship together, or every conversation sender is refused. Production code changes in two files; the other nine are four test files, four docs or agent-text files and one changelog entry, most with one or two changed lines.",
+      "canonicalFilename": "2026-12-20-PAN-6901-pan-bot-tell-refuses-the-flywheel-conversation-and-handoff-docs-still-require-a-cwd-under-the-home-directory.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
