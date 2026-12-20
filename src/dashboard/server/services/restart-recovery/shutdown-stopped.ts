@@ -9,9 +9,8 @@
  */
 import type { BackendRestartStoppedCounts } from '@overdeck/contracts';
 
-import { displayRootOf } from '../../../../lib/overdeck/conversation-idle-settle.js';
 import { listConversationTriage } from '../../../../lib/overdeck/conversation-triage-store.js';
-import { listConversations } from '../../../../lib/overdeck/conversations.js';
+import { getConversationById, getConversationByName, isAgentConversationName, type LegacyConversation } from '../../../../lib/overdeck/conversations.js';
 import { isInterruptedByShutdown, type ShutdownStoppedSession } from '../../../../lib/shutdown/drain-record.js';
 
 export interface StoppedByShutdown {
@@ -48,20 +47,36 @@ export function sortStoppedSessions(
   };
 }
 
+/** The row `row` is listed under in the conversation list (the rule of `displayParentIdOf`), or null. */
+function listedParent(row: LegacyConversation): LegacyConversation | null {
+  for (const id of [row.criticOfConversationId, row.parentConversationId]) {
+    if (id === null || id === row.id) continue;
+    const parent = getConversationById(id);
+    if (parent && !parent.archivedAt && parent.origin !== 'vault' && !isAgentConversationName(parent.name)) return parent;
+  }
+  return null;
+}
+
+function displayRootName(name: string): string {
+  let current = getConversationByName(name);
+  if (!current) return name;
+  const seen = new Set([current.id]);
+  for (let parent = listedParent(current); parent; parent = listedParent(current)) {
+    if (seen.has(parent.id)) return name;
+    seen.add(parent.id);
+    current = parent;
+  }
+  return current.name;
+}
+
 /**
  * The names whose conversation is settled. A settle is written on the thread's
  * display root only, so a child counts as settled with its root, as the
- * conversation list shows it.
+ * conversation list shows it. Every read of the offer calls this, so it looks
+ * up the offered rows and their parents, never the whole list.
  */
 export function settledConversationNames(names: readonly string[]): ReadonlySet<string> {
-  if (names.length === 0) return new Set();
-  const rows = listConversations();
-  const byId = new Map(rows.map((row) => [row.id, row]));
-  const byName = new Map(rows.map((row) => [row.name, row]));
-  const rootOf = new Map(names.map((name) => {
-    const row = byName.get(name);
-    return [name, row ? displayRootOf(row, byId).name : name];
-  }));
+  const rootOf = new Map(names.map((name) => [name, displayRootName(name)]));
   const triage = listConversationTriage([...new Set(rootOf.values())]);
   return new Set(names.filter((name) => Boolean(triage.get(rootOf.get(name)!)?.settledAt)));
 }

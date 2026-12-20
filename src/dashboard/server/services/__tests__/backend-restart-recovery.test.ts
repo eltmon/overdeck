@@ -771,7 +771,10 @@ describe('the idle conversations a safe shutdown stopped (PAN-6884)', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(w.resumed).toEqual(['busy', 'idle']);
     expect(w.silent).toEqual(['idle']);
-    expect((await getBackendRestartRecoverySnapshot()).run?.idle?.map((c) => c.name)).toEqual(['idle']);
+    const snapshot = await getBackendRestartRecoverySnapshot();
+    expect(snapshot.run?.idle?.map((c) => c.name)).toEqual(['idle']);
+    // The offer is empty now; the counts stay for the finished dialog.
+    expect(snapshot).toMatchObject({ lostAt: null, idle: [], stopped: { total: 3, interrupted: 1, idle: 1, settled: 1 } });
   });
 
   it('an idle name sent as a conversation is not resumed, so it never gets the message', async () => {

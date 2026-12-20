@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { settleConversation } from '../../../../../lib/overdeck/conversation-triage-store.js';
-import { createConversation } from '../../../../../lib/overdeck/conversations.js';
+import { archiveConversation, createConversation } from '../../../../../lib/overdeck/conversations.js';
 import { closeOverdeckDatabase } from '../../../../../lib/overdeck/infra.js';
 import { settledConversationNames } from '../shutdown-stopped.js';
 
@@ -35,5 +35,15 @@ describe('settledConversationNames', () => {
     create('open');
     settleConversation('done');
     expect([...settledConversationNames(['done', 'child', 'open', 'missing'])].sort()).toEqual(['child', 'done']);
+  });
+
+  it('reads a grandchild through its root, and a child of an archived root on its own', () => {
+    create('root');
+    create('mid', 'root');
+    create('leaf', 'mid');
+    settleConversation('root');
+    expect([...settledConversationNames(['leaf'])]).toEqual(['leaf']);
+    archiveConversation('root');
+    expect([...settledConversationNames(['leaf'])]).toEqual([]);
   });
 });

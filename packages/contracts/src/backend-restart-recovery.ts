@@ -105,7 +105,7 @@ export interface BackendRestartRecoverySnapshot {
   // all never includes them: a selection must name them, and they resume
   // without the resume message. Nothing in the three lists means no Needs-you row.
   readonly idle?: readonly BackendRestartConversation[]
-  // What the shutdown stopped; null for another cause or when nothing is offered.
+  // What the shutdown stopped; null for another cause, or with no offer and no run.
   readonly stopped?: BackendRestartStoppedCounts | null
   // The latest Resume all run, or null when none ran since the loss.
   readonly run: BackendRestartResumeRun | null
