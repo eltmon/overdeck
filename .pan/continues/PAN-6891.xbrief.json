@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6891",
   "created": "2026-12-20T02:07:32.429Z",
-  "updated": "2026-12-20T02:11:36.430Z",
+  "updated": "2026-12-20T02:11:38.177Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -49,6 +49,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6891",
       "claimedAt": "2026-12-20T02:11:36.429Z"
+    },
+    "refusal-text": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6891",
+      "claimedAt": "2026-12-20T02:11:38.177Z"
     }
   }
 }
