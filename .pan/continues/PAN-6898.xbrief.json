@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6898",
   "created": "2026-12-20T02:39:29.885Z",
-  "updated": "2026-12-20T03:17:12.115Z",
+  "updated": "2026-12-20T03:17:12.641Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -252,6 +252,11 @@
     "inventory-test.ac2": {
       "status": "completed",
       "doneAt": "2026-12-20T03:17:12.115Z"
+    },
+    "browser-spec": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6898",
+      "claimedAt": "2026-12-20T03:17:12.641Z"
     }
   }
 }
