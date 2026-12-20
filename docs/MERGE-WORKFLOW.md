@@ -282,6 +282,8 @@ close are in [AGENT-ISOLATION.md](AGENT-ISOLATION.md#what-the-gh-shim-refuses-an
    `Review not started (dashboard unreachable): run pan review request <id>`
    and `pan done` still exits 0 — the PR and the tracker are already updated,
    so re-running `pan done` is never the fix.
+   The rebase runs in a private tree (PAN-6855), and the workspace then moves to
+   the result; on a conflict the workspace stays as it was.
    When the rebase conflicts only in `.pan/` files, `pan done` resolves them
    itself: the feature commit's edit or deletion wins, except under
    `.pan/orders/`, `.pan/notes/`, `.pan/backlog/`, `.pan/flywheel/`,
@@ -391,12 +393,14 @@ close are in [AGENT-ISOLATION.md](AGENT-ISOLATION.md#what-the-gh-shim-refuses-an
      issueId, { expectedHead })`
      ([`src/lib/cloister/merge-rebase.ts`](../src/lib/cloister/merge-rebase.ts))
      with the reviewed PR head (a manual merge) or the approved head (an
-     automatic one). The server rebases exactly that commit in its own detached
-     worktree, moves the workspace to the result, and pushes only the result by
-     SHA with a lease on that head, so a commit the work agent makes meanwhile
-     is never pushed. Without `expectedHead` (the approve route's pre-review
-     rebase) the branch is rebased in place and the workspace HEAD is pushed
-     with `--force-with-lease`.
+     automatic one). The server rebases exactly that commit in a private tree
+     under `<OVERDECK_HOME>/host-git/private` that no isolated agent can write
+     (PAN-6855, [docs/AGENT-ISOLATION.md](AGENT-ISOLATION.md)), moves the
+     workspace to the result, and pushes only the result by SHA with a lease on
+     that head, so a commit the work agent makes meanwhile is never pushed.
+     Without `expectedHead` (the approve route's pre-review rebase) the
+     workspace HEAD is rebased the same way and pushed with
+     `--force-with-lease`.
    - Escalates real conflicts to the work agent for resolution — the server
      never invents a conflict resolution. A manual merge still hands a failed
      server rebase to the work agent, and then merges what the agent pushes;
@@ -643,8 +647,8 @@ close are in [AGENT-ISOLATION.md](AGENT-ISOLATION.md#what-the-gh-shim-refuses-an
    pending/failed checks, non-draft open PR → squash-merge through the forge
    adapter directly. Work-agent liveness does not affect this path.
 2. **Server-side rebase:** branch needs its target branch → `rebaseFeatureBranch()`
-   of the reviewed (manual) or approved (automatic) head in a server-owned
-   worktree, pushed by SHA with a lease on that head. A manual merge reaches
+   of the reviewed (manual) or approved (automatic) head in a private
+   tree, pushed by SHA with a lease on that head. A manual merge reaches
    this step only when the workspace is at the reviewed PR head (PAN-5776).
 3. **Agent conflict resolution:** deterministic rebase reports conflicts →
    engage the work agent, wait for the resolved branch to be pushed, and

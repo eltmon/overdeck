@@ -23,6 +23,7 @@ import { readCwdState } from './cwd-state.js';
 import { decodeWipParts, VaultAuthenticationError, type SessionRecord, type WipSnapshotRef } from './format.js';
 import type { VaultSubkeys } from './identity.js';
 import type { VaultStore } from './store/types.js';
+import { registeredCommonDir } from '../git/host-git-dir.js';
 import { buildWipCommit, latestWipEntry, runWipGit, WipGitError, type CapturedWip } from './wip-capture.js';
 
 export type { CapturedWip } from './wip-capture.js';
@@ -148,10 +149,18 @@ async function unbundle(root: string, dir: string, options: Omit<ApplyWipOptions
   return ref;
 }
 
+/**
+ * The repository's own git dir, where `git worktree` must run: the environment of a recorded worktree
+ * names a shared git dir Overdeck made (PAN-6860), which hides the main checkout.
+ */
+async function repositoryDir(cwd: string): Promise<string> {
+  return registeredCommonDir((await git(cwd, ['rev-parse', '--path-format=absolute', '--git-common-dir'], 'cannot read the checkout')).trim());
+}
+
 /** Path of another worktree that has `branch` checked out, or null. */
 async function branchCheckedOutElsewhere(workCwd: string, branch: string): Promise<string | null> {
   const here = await realpath((await git(workCwd, ['rev-parse', '--show-toplevel'], 'cannot read the checkout')).trim());
-  const listing = await git(workCwd, ['worktree', 'list', '--porcelain'], 'cannot list worktrees');
+  const listing = await git(await repositoryDir(workCwd), ['worktree', 'list', '--porcelain'], 'cannot list worktrees');
   let path: string | null = null;
   for (const line of listing.split('\n')) {
     if (line.startsWith('worktree ')) path = line.slice('worktree '.length);
@@ -252,7 +261,7 @@ export async function applyWipSnapshotInWorktree(options: ApplyWipInWorktreeOpti
   let ref: string | null = null;
   try {
     ref = await unbundle(root, dir, options);
-    await git(root, ['worktree', 'add', '--quiet', '--detach', worktreeDir, options.wip.base], `cannot create a worktree at ${worktreeDir}`);
+    await git(await repositoryDir(root), ['-c', 'core.hooksPath=/dev/null', 'worktree', 'add', '--quiet', '--detach', worktreeDir, options.wip.base], `cannot create a worktree at ${worktreeDir}`);
     return await checkoutAndApply(worktreeDir, dir, options.wip, ref);
   } catch (error) {
     return failure(error);

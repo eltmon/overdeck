@@ -2,6 +2,7 @@
  * Merge Agent - Automatic merge conflict resolution using Claude Code
  */
 
+import { moveWorkspace, readHead, withPrivateWorktree, type PrivateWorktree, type WorkspaceRepository } from '../git/private-worktree.js';
 import { writeFile } from 'fs/promises';
 import { dirname, basename } from 'path';
 import { fileURLToPath } from 'url';
@@ -684,7 +685,7 @@ async function getConflictFiles(projectPath: string, signal?: AbortSignal, gitEn
 async function resolveMainPreferredSyncConflicts(
   projectPath: string,
   conflictFiles: string[],
-  targetBranch: string, signal?: AbortSignal,
+  target: string, signal?: AbortSignal,
   gitEnv?: NodeJS.ProcessEnv,
 ): Promise<{ success: boolean; reason?: string }> {
   if (conflictFiles.length === 0 || !conflictFiles.every(isSyncMainMainPreferredPath)) {
@@ -696,7 +697,7 @@ async function resolveMainPreferredSyncConflicts(
   try {
     for (const path of SYNC_MAIN_MAIN_PREFERRED_PATHS) {
       await run(`git rm -r --quiet --ignore-unmatch -- ${path}`);
-      await run(`git checkout origin/${targetBranch} -- ${path}`).catch((error) => {
+      await run(`git checkout ${target} -- ${path}`).catch((error) => {
         if (isSyncGitTermination(error)) throw error;
         // The path may not exist on the target branch. The preceding git rm
         // records that branch's deletion for this pipeline-owned path.
@@ -776,29 +777,23 @@ function announceMerge(
 // defaultWorkspaceForIssue) removed. Rebase is now performed in-process via
 // rebaseFeatureBranch() in src/lib/cloister/merge-rebase.ts. See docs/MERGE-WORKFLOW.md.
 
-async function collectSyncMergeStats(projectPath: string, signal?: AbortSignal, gitEnv?: NodeJS.ProcessEnv): Promise<Pick<SyncMainResult, 'commitCount' | 'changedFiles'>> {
-  const run = (command: string) => runSyncGitCommand(command, {
-    cwd: projectPath, timeout: SYNC_GIT_STATUS_TIMEOUT_MS, signal, env: gitEnv,
-  });
-  let changedFiles: string[] = [];
-  let commitCount = 0;
-  try {
-    const { stdout } = await run('git diff --name-only ORIG_HEAD HEAD 2>/dev/null || git diff --name-only HEAD~1 HEAD');
-    changedFiles = stdout.trim().split('\n').filter(Boolean);
-  } catch (error) { if (isSyncGitTermination(error)) throw error; }
-  try {
-    const { stdout } = await run('git log ORIG_HEAD..HEAD --oneline 2>/dev/null || echo ""');
-    commitCount = stdout.trim().split('\n').filter(Boolean).length;
-  } catch (error) { if (isSyncGitTermination(error)) throw error; }
-  return { changedFiles, commitCount };
+/** What the sync brought in. The workspace has moved, so this is not cancelled, and a failure counts as nothing. */
+async function collectSyncMergeStats(projectPath: string, from: string, to: string, gitEnv?: NodeJS.ProcessEnv): Promise<Pick<SyncMainResult, 'commitCount' | 'changedFiles'>> {
+  const lines = (command: string): Promise<string[]> =>
+    runSyncGitCommand(command, { cwd: projectPath, timeout: SYNC_GIT_STATUS_TIMEOUT_MS, env: gitEnv })
+      .then(({ stdout }) => stdout.trim().split('\n').filter(Boolean), () => []);
+  return {
+    changedFiles: await lines(`git diff --name-only ${from} ${to}`),
+    commitCount: (await lines(`git log ${from}..${to} --oneline`)).length,
+  };
 }
 
 /**
  * Sync the latest main branch into a workspace's feature branch.
  *
- * This performs a `git merge origin/main` in the workspace. If the merge is clean
- * it returns immediately. If conflicts arise, the conflict details are surfaced
- * for manual workspace resolution. The merge is never pushed — this is a local
+ * This merges origin/main in a private tree (PAN-6855, `private-worktree.ts`) and moves
+ * the workspace to the result. If conflicts arise, the workspace stays as it was and the
+ * conflict details are surfaced for manual workspace resolution. The merge is never pushed — this is a local
  * workspace operation.
  *
  * Auto-commits any uncommitted changes before merging (with safety verification).
@@ -813,7 +808,6 @@ async function syncMainIntoRepo(
 ): Promise<Omit<SyncMainRepoResult, 'repoKey' | 'skipped'>> {
   const run = (command: string, timeout = SYNC_GIT_STATUS_TIMEOUT_MS) =>
     runSyncGitCommand(command, { cwd: repoDir, timeout, signal, env: gitEnv });
-  let mergeStarted = false;
 
   try {
     console.log(`[sync-main] Checking for uncommitted changes...`);
@@ -860,65 +854,99 @@ async function syncMainIntoRepo(
       console.error(`[sync-main] ${message}`); logActivity('sync_main_blocked', message, issueId);
       return { success: false, reason: message };
     }
-    console.log(`[sync-main] Fetching origin/${targetBranch}...`);
-    try {
-      await run(`git fetch origin ${targetBranch}`, SYNC_GIT_FETCH_TIMEOUT_MS);
-    } catch (error) {
-      if (isSyncGitTermination(error)) throw error;
-      return { success: false, reason: `Failed to fetch origin/${targetBranch}: ${(error as Error).message}` };
-    }
-
-    let mergeOutput = '';
-    let hasConflicts = false;
-    try {
-      mergeStarted = true;
-      const result = await run(`git merge origin/${targetBranch}`, SYNC_GIT_MERGE_TIMEOUT_MS);
-      mergeStarted = false;
-      mergeOutput = (result.stdout || '') + (result.stderr || '');
-    } catch (error: any) {
-      if (isSyncGitTermination(error)) throw error;
-      mergeOutput = (error.stdout || '') + (error.stderr || '');
-      hasConflicts = true;
-    }
-
-    if (mergeOutput.includes('Already up to date') || mergeOutput.includes('Already up-to-date')) {
-      console.log(`[sync-main] Already up to date`);
-      logActivity('sync_main_noop', `${issueId} already up to date with ${targetBranch}`, issueId);
-      return { success: true, alreadyUpToDate: true };
-    }
-
-    if (!hasConflicts) {
-      console.log(`[sync-main] Clean merge completed`);
-      logActivity('sync_main_success', `Clean merge of ${targetBranch} into ${issueId}`, issueId);
-      return { success: true, ...await collectSyncMergeStats(repoDir, signal, gitEnv) };
-    }
-
-    const conflictFiles = await getConflictFiles(repoDir, signal, gitEnv);
-    const mainPreferredResolution = await resolveMainPreferredSyncConflicts(repoDir, conflictFiles, targetBranch, signal, gitEnv);
-    if (mainPreferredResolution.success) {
-      mergeStarted = false;
-      console.log(`[sync-main] Auto-resolved ${conflictFiles.length} pipeline-owned conflict(s) with origin/${targetBranch}`);
-      logActivity('sync_main_auto_resolved_conflicts', `Auto-resolved ${conflictFiles.length} pipeline-owned conflict(s) in ${issueId} with origin/${targetBranch}`, issueId);
-      return { success: true, ...await collectSyncMergeStats(repoDir, signal, gitEnv) };
-    }
-
-    console.log(`[sync-main] ${conflictFiles.length} conflict(s); aborting merge for manual resolution`);
-    logActivity('sync_main_conflicts', `${conflictFiles.length} conflict(s) in ${issueId}: ${conflictFiles.join(', ')}`, issueId);
-    await ensureSyncGitQuiescent(repoDir, true, undefined, gitEnv);
-    mergeStarted = false;
-    return {
-      success: false,
-      conflictFiles,
-      reason: `Sync-main produced ${conflictFiles.length} conflict(s) in ${issueId}: ${conflictFiles.join(', ')}. Resolve manually in the workspace, then re-run sync-main.`,
-    };
+    const workspace = { dir: repoDir, env: gitEnv };
+    const head = await readHead(workspace);
+    return await withPrivateWorktree(workspace, head, (tree) => mergeTargetIntoRepo(workspace, head, tree, issueId, targetBranch, signal));
   } catch (error) {
     if (!isSyncGitTermination(error)) throw error;
-    await ensureSyncGitQuiescent(repoDir, mergeStarted, undefined, gitEnv);
+    await ensureSyncGitQuiescent(repoDir, false, undefined, gitEnv);
     return {
       success: false,
       reason: error instanceof SyncGitCommandTimeoutError ? error.message : 'Sync-main cancelled after reaching its preparation deadline',
     };
   }
+}
+
+/** PAN-6855: the merge of `pan sync-main`, with its automatic conflict resolution, in the private tree `tree`. */
+async function mergeTargetIntoRepo(
+  workspace: WorkspaceRepository,
+  head: string,
+  tree: PrivateWorktree,
+  issueId: string,
+  targetBranch: string,
+  signal: AbortSignal | undefined,
+): Promise<Omit<SyncMainRepoResult, 'repoKey' | 'skipped'>> {
+  const run = (command: string, timeout = SYNC_GIT_STATUS_TIMEOUT_MS) =>
+    runSyncGitCommand(command, { cwd: tree.dir, timeout, signal, env: tree.env });
+
+  console.log(`[sync-main] Fetching origin/${targetBranch}...`);
+  try {
+    await run(`git fetch origin ${targetBranch}`, SYNC_GIT_FETCH_TIMEOUT_MS);
+  } catch (error) {
+    if (isSyncGitTermination(error)) throw error;
+    return { success: false, reason: `Failed to fetch origin/${targetBranch}: ${(error as Error).message}` };
+  }
+  const target = (await run('git rev-parse --verify FETCH_HEAD')).stdout.trim();
+  if ((await run(`git rev-list --count ${head}..${target}`)).stdout.trim() === '0') {
+    console.log(`[sync-main] Already up to date`);
+    logActivity('sync_main_noop', `${issueId} already up to date with ${targetBranch}`, issueId);
+    return { success: true, alreadyUpToDate: true };
+  }
+
+  const finish = async (): Promise<Omit<SyncMainRepoResult, 'repoKey' | 'skipped'>> => {
+    const merged = (await run('git rev-parse --verify HEAD')).stdout.trim();
+    // Cancelled: do not start the move. Once started it is short, and killing it would leave half the files moved.
+    if (signal?.aborted) throw new SyncGitCommandAbortError('moving the workspace');
+    try {
+      await moveWorkspace(workspace, head, merged);
+    } catch (error) {
+      const message = `Merged ${targetBranch}, but could not move the workspace to the result: ${(error as Error).message}`;
+      logActivity('sync_main_blocked', message, issueId);
+      return { success: false, reason: message };
+    }
+    return { success: true, ...await collectSyncMergeStats(workspace.dir, head, merged, workspace.env) };
+  };
+
+  await run('git reset --quiet --hard', SYNC_GIT_MERGE_TIMEOUT_MS);
+  let failure: string | null = null;
+  try {
+    await run(`git merge -m "Merge remote-tracking branch 'origin/${targetBranch}' into ${issueId}" ${target}`, SYNC_GIT_MERGE_TIMEOUT_MS);
+  } catch (error) {
+    if (isSyncGitTermination(error)) throw error;
+    failure = (error as { stderr?: string }).stderr?.trim() || (error as Error).message;
+  }
+  if (failure === null) {
+    const result = await finish();
+    if (result.success) {
+      console.log(`[sync-main] Clean merge completed`);
+      logActivity('sync_main_success', `Clean merge of ${targetBranch} into ${issueId}`, issueId);
+    }
+    return result;
+  }
+
+  const conflictFiles = await getConflictFiles(tree.dir, signal, tree.env);
+  if (conflictFiles.length === 0) {
+    const message = `Merging origin/${targetBranch} failed: ${failure}`;
+    logActivity('sync_main_blocked', message, issueId);
+    return { success: false, reason: message };
+  }
+  const mainPreferredResolution = await resolveMainPreferredSyncConflicts(tree.dir, conflictFiles, target, signal, tree.env);
+  if (mainPreferredResolution.success) {
+    const result = await finish();
+    if (result.success) {
+      console.log(`[sync-main] Auto-resolved ${conflictFiles.length} pipeline-owned conflict(s) with origin/${targetBranch}`);
+      logActivity('sync_main_auto_resolved_conflicts', `Auto-resolved ${conflictFiles.length} pipeline-owned conflict(s) in ${issueId} with origin/${targetBranch}`, issueId);
+    }
+    return result;
+  }
+
+  console.log(`[sync-main] ${conflictFiles.length} conflict(s); left the workspace as it was for manual resolution`);
+  logActivity('sync_main_conflicts', `${conflictFiles.length} conflict(s) in ${issueId}: ${conflictFiles.join(', ')}`, issueId);
+  return {
+    success: false,
+    conflictFiles,
+    reason: `Sync-main produced ${conflictFiles.length} conflict(s) in ${issueId}: ${conflictFiles.join(', ')}. Resolve manually in the workspace, then re-run sync-main.`,
+  };
 }
 
 export async function syncMainIntoWorkspace(

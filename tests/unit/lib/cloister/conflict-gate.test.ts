@@ -10,6 +10,9 @@ import {
   type ExecRunner,
   type ResolveConflictGateDeps,
 } from '../../../../src/lib/cloister/conflict-gate.js';
+vi.mock('../../../../src/lib/git/private-worktree.js', async () => (await import('../../../helpers/fake-private-worktree.js')).fakePrivateWorktree());
+
+import { PRIVATE_TREE } from '../../../helpers/fake-private-worktree.js';
 import { emptyPrFacts, type PrFacts } from '../../../../src/lib/cloister/pr-facts.js';
 
 function makeRunner(results: Array<{ stdout?: string; stderr?: string } | Error>): ExecRunner {
@@ -68,12 +71,12 @@ describe('checkBranchMergeability', () => {
     expect(exec).toHaveBeenNthCalledWith(
       1,
       'git fetch origin main',
-      expect.objectContaining({ cwd: '/workspace', timeout: 30_000 }),
+      expect.objectContaining({ cwd: PRIVATE_TREE, timeout: 30_000 }),
     );
     expect(exec).toHaveBeenNthCalledWith(
       2,
-      'git merge-tree --write-tree --name-only HEAD origin/main',
-      expect.objectContaining({ cwd: '/workspace', timeout: 30_000 }),
+      'git merge-tree --write-tree --name-only HEAD FETCH_HEAD',
+      expect.objectContaining({ cwd: PRIVATE_TREE, timeout: 30_000 }),
     );
   });
 
@@ -113,7 +116,7 @@ describe('checkBranchMergeability', () => {
     const commands = vi.mocked(exec).mock.calls.map(([command]) => command);
     expect(commands).toEqual([
       'git fetch origin main',
-      'git merge-tree --write-tree --name-only HEAD origin/main',
+      'git merge-tree --write-tree --name-only HEAD FETCH_HEAD',
     ]);
     expect(commands.join('\n')).not.toContain('git merge ');
   });

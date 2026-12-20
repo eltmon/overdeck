@@ -2,6 +2,7 @@ import { exec, type ExecOptions } from 'node:child_process';
 import { promisify } from 'node:util';
 import { emitActivityEntry } from '../activity-logger.js';
 import { messageAgent } from '../agents/messaging.js';
+import { mergeTreeEnv, readHead, withPrivateWorktree } from '../git/private-worktree.js';
 import { workspacePathGitEnv } from '../git/trusted-git-env.js';
 import { spawnRun } from '../agents/spawn.js';
 import { readWorkspacePlanSync } from '../xbrief/io.js';
@@ -91,8 +92,10 @@ export interface BranchConflictProbeResult {
  * Non-destructively checks whether HEAD can merge with origin/<targetBranch>,
  * returning the conflicting paths (if any). Uses git merge-tree only — never
  * git merge — so HEAD, the index, and the working tree are left untouched.
- * PAN-6850: git runs with the workspace's trusted environment, because merge-tree
- * can run a fetch command a submodule's config names; `unknown` when there is none.
+ * PAN-6855: git runs in a private tree (`private-worktree.ts`), because merge-tree
+ * can run a fetch command a submodule's config in the workspace names. HEAD and
+ * FETCH_HEAD are that tree's own. `unknown` when the workspace has no trusted git
+ * environment.
  */
 export async function probeBranchConflictPaths(
   issueId: string,
@@ -108,14 +111,21 @@ export async function probeBranchConflictPaths(
     console.warn(`[conflict-gate] ${issueId}: ${error instanceof Error ? error.message : String(error)}`);
     return { mergeability: 'unknown', paths: [] };
   }
-  const options: ExecOptions = {
-    cwd: workspacePath,
-    encoding: 'utf-8',
-    timeout: GIT_TIMEOUT_MS,
-    maxBuffer: GIT_MAX_BUFFER,
-    ...(env ? { env } : {}),
-  };
+  try {
+    const workspace = { dir: workspacePath, env };
+    return await withPrivateWorktree(workspace, await readHead(workspace), (tree) => probeMerge(run, targetBranch, {
+      cwd: tree.dir,
+      encoding: 'utf-8',
+      timeout: GIT_TIMEOUT_MS,
+      maxBuffer: GIT_MAX_BUFFER,
+      env: mergeTreeEnv(tree),
+    }));
+  } catch {
+    return { mergeability: 'unknown', paths: [] };
+  }
+}
 
+async function probeMerge(run: ExecRunner, targetBranch: string, options: ExecOptions): Promise<BranchConflictProbeResult> {
   try {
     await run(`git fetch origin ${shellQuote(targetBranch)}`, options);
   } catch {
@@ -123,10 +133,7 @@ export async function probeBranchConflictPaths(
   }
 
   try {
-    const result = await run(
-      `git merge-tree --write-tree --name-only HEAD ${shellQuote(`origin/${targetBranch}`)}`,
-      options,
-    );
+    const result = await run('git merge-tree --write-tree --name-only HEAD FETCH_HEAD', options);
     if (outputHasConflictMarker(result.stdout, result.stderr)) {
       return { mergeability: 'conflicts', paths: parseMergeTreeNameOnly(toText(result.stdout)) };
     }

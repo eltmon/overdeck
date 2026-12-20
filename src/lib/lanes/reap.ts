@@ -21,6 +21,7 @@ import { promisify } from 'node:util';
 
 import { workerDir } from '../agents/worker/ids.js';
 import { NESTED_LIST_MAX_BUFFER, nestedRepositoryPaths, trackedDirectoryRepositories } from '../git/nested-repositories.js';
+import { worktreeRemovalEnv } from '../git/host-git-dir.js';
 import { trustedGitEnv } from '../git/trusted-git-env.js';
 import { pidsWithCwdUnder } from '../process-cwd.js';
 import { archiveConversationByName, type ConversationArchiveDependencies } from '../overdeck/conversation-archive.js';
@@ -155,10 +156,10 @@ export async function reapLane(name: string, options: LaneReapOptions, deps: Lan
       if (await pathExists(join(cwd, '.git'))) throw new LaneReapError(400, `play directory ${cwd} contains .git; remove it by hand`);
       await rm(cwd, { recursive: true });
     } else {
-      const gitEnv = await trustedGitEnv(cwd, config.projectPath).catch((error: unknown) => {
+      const laneEnv = await trustedGitEnv(cwd, config.projectPath).catch((error: unknown) => {
         throw new LaneReapError(409, `refused to run git in lane directory ${cwd}: ${message(error)}`);
       });
-      const laneGit = (args: readonly string[]): Promise<string> => git([...args], cwd, gitEnv);
+      const laneGit = (args: readonly string[]): Promise<string> => git([...args], cwd, laneEnv);
 
       const inner = await trackedDirectoryRepositories(cwd, laneGit);
       if (inner.length > 0) {
@@ -198,7 +199,7 @@ export async function reapLane(name: string, options: LaneReapOptions, deps: Lan
 
       // 7. Remove the worktree, never with --force, then prune.
       try {
-        await git(['worktree', 'remove', cwd], config.projectPath);
+        await git(['worktree', 'remove', cwd], config.projectPath, worktreeRemovalEnv(laneEnv));
       } catch (error) {
         throw new LaneReapError(409, `git worktree remove ${cwd} failed: ${message(error)}`);
       }

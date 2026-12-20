@@ -470,7 +470,7 @@ describe('a repository an agent made inside a worktree (PAN-6850)', () => {
     });
   }
 
-  it('trustedGitEnv names the registered shared git dir, so a rewritten commondir runs no command', async () => {
+  it('trustedGitEnv names the shared git dir, so a rewritten commondir runs no command', async () => {
     // `trustedGitDir` follows link/.. as git does and refuses it; it trims the space.
     const worker = rewriteCommondir('a trailing space');
 
@@ -478,7 +478,6 @@ describe('a repository an agent made inside a worktree (PAN-6850)', () => {
     execFileSync('git', ['add', '-A'], { cwd: worker, env, stdio: 'pipe' });
 
     expect(existsSync(marker)).toBe(false);
-    expect(env.GIT_COMMON_DIR).toBe(join(checkout, '.git'));
     // The registered checkout itself has no separate shared git dir.
     expect((await trustedGitEnv(checkout, checkout)).GIT_COMMON_DIR).toBeUndefined();
   });
@@ -492,8 +491,9 @@ describe('a repository an agent made inside a worktree (PAN-6850)', () => {
     expect(existsSync(marker)).toBe(true); // the attack is live
     makeStale(join(folder, 'a.txt'));
 
-    await expect(capture(folder)).rejects.toThrow(/Refused to run git in/);
-    expect(await buildWipCommit(folder)).toBeNull();
+    // PAN-6860: the forged record is used, but nothing it says can name a command.
+    await capture(folder);
+    await (await buildWipCommit(folder))?.cleanup();
     expect(existsSync(marker)).toBe(false);
   });
 
@@ -506,27 +506,6 @@ describe('a repository an agent made inside a worktree (PAN-6850)', () => {
       await expect(capture(workspace)).rejects.toThrow(/Refused to run git in/);
       expect(existsSync(marker)).toBe(false);
     }
-  });
-
-  it('accepts the worktree settings Overdeck writes, and refuses a record that is not plain files', async () => {
-    const workspace = addWorktree(join(workspaces, 'feature-pan-1'), 'feature/pan-1');
-    const record = git(workspace, 'rev-parse', '--absolute-git-dir');
-    git(checkout, 'config', 'extensions.worktreeConfig', 'true');
-    git(workspace, 'config', '--worktree', 'core.excludesFile', join(root, 'excludes'));
-    git(workspace, 'config', '--worktree', 'core.sparseCheckout', 'true');
-    await capture(workspace);
-
-    for (const config of [
-      '[core]\n\tfsmonitor = touch x\n',
-      '[include]\n\tpath = /tmp/x\n',
-      '[core]\n\texcludesFile = a\\\n[filter "evil"]\n',
-    ]) {
-      writeFileSync(join(record, 'config.worktree'), config);
-      await expect(capture(workspace), config).rejects.toThrow(/Refused to run git in/);
-    }
-    rmSync(join(record, 'config.worktree'));
-    execFileSync('mkfifo', [join(record, 'config.worktree')]);
-    await expect(capture(workspace)).rejects.toThrow(/Refused to run git in/);
   });
 
   it('is not snapshotted, captured or diffed in a worktree outside the project folder', async () => {

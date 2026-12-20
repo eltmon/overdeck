@@ -26,6 +26,7 @@ import { existsSync } from 'fs';
 import { join } from 'path';
 import { promisify } from 'util';
 import { withDeftInstallLifted } from '../deft/lift.js';
+import { moveWorkspace, withPrivateWorktree } from '../git/private-worktree.js';
 import { workspaceGitEnvFor } from '../git/trusted-git-env.js';
 import { resolveProjectFromIssueSync } from '../projects.js';
 import type { MergeGateResult } from './merge-gate.js';
@@ -65,10 +66,16 @@ export interface TrainIo {
   log: (line: string) => void;
   /** PAN-4820: run a git operation with a hidden Deft install lifted; `withDeftInstallLifted` by default. */
   withDeftInstallLifted: <T>(worktree: string, targetRef: string, fn: (gitEnv?: NodeJS.ProcessEnv) => Promise<T>, env?: NodeJS.ProcessEnv) => Promise<T>;
+  /** PAN-6855: the private tree a rebase runs in; `withPrivateWorktree` by default. */
+  withPrivateWorktree: typeof withPrivateWorktree;
+  /** Moves the workspace to the result, only from the commit it was at; `moveWorkspace` by default. */
+  moveWorkspace: typeof moveWorkspace;
 }
 
 const defaultIo: TrainIo = {
   withDeftInstallLifted,
+  withPrivateWorktree,
+  moveWorkspace,
   git: async (cwd, args, env) => (await execFileAsync('git', args, { cwd, encoding: 'utf-8', ...(env ? { env } : {}) })).stdout,
   gitEnvFor: (issueId, workspacePath) => workspaceGitEnvFor(issueId)(workspacePath),
   workspacePathFor: (issueId) => {
@@ -152,8 +159,7 @@ export function buildRealReconcileDeps(overrides: Partial<TrainIo> = {}): Reconc
       const ws = io.workspacePathFor(issueId);
       if (!ws) throw new Error(`no workspace for ${issueId}`);
       const env = await io.gitEnvFor(issueId, ws);
-      const gitWith = (gitEnv: NodeJS.ProcessEnv | undefined, ...args: string[]) => io.git(ws, args, gitEnv ?? env).then((out) => out.trim());
-      const git = (...args: string[]) => gitWith(env, ...args);
+      const git = (...args: string[]) => io.git(ws, args, env).then((out) => out.trim());
       const branch = `feature/${issueId.toLowerCase()}`;
 
       const current = await git('branch', '--show-current');
@@ -161,45 +167,48 @@ export function buildRealReconcileDeps(overrides: Partial<TrainIo> = {}): Reconc
       if (await git('status', '--porcelain', '--untracked-files=no')) {
         throw new Error('workspace has uncommitted changes');
       }
-      await git('fetch', 'origin', 'main', branch);
+      await git('fetch', 'origin', branch);
       const head = await git('rev-parse', 'HEAD');
       const prHead = await git('rev-parse', `refs/remotes/origin/${branch}`);
       if (head !== prHead) {
         throw new Error(`workspace HEAD ${head.slice(0, 12)} is not the PR head ${prHead.slice(0, 12)}`);
       }
-      if (await git('rev-list', '--count', 'HEAD..origin/main') === '0') return { status: 'up-to-date' };
-      const main = await git('rev-parse', 'origin/main');
-      const forkPoint = await git('merge-base', 'HEAD', 'origin/main');
-      const patchBefore = await io.patchId(ws, forkPoint, prHead, env);
-
-      // PAN-4820: a Deft issue's hidden install is lifted for the rebase and
-      // push (skip-worktree files abort a rebase; Deft's pre-push hook would
-      // refuse the push). Without an install this runs the body alone.
-      const newHead = await io.withDeftInstallLifted(ws, 'origin/main', async (liftedEnv) => {
-        const lifted = (...args: string[]) => gitWith(liftedEnv, ...args);
+      // PAN-6855: the rebase runs in a private tree, onto the commit fetched there, so nothing in the
+      // workspace or its refs decides what is rebased or what the approval is carried over.
+      return io.withPrivateWorktree({ dir: ws, env }, head, async (tree) => {
+        const inTree = (...args: string[]) => io.git(tree.dir, args, tree.env).then((out) => out.trim());
+        const main = await tree.fetch('main');
+        if (await inTree('rev-list', '--count', `${head}..${main}`) === '0') return { status: 'up-to-date' };
+        const forkPoint = await inTree('merge-base', head, main);
+        const patchBefore = await io.patchId(tree.dir, forkPoint, prHead, tree.env);
+        await tree.checkout();
         try {
-          await lifted('rebase', 'origin/main');
+          await inTree('rebase', main);
         } catch {
-          await lifted('rebase', '--abort').catch(() => {});
-          return null;
+          return { status: 'conflict' };
         }
-        const rebasedHead = await lifted('rev-parse', 'HEAD');
-        try {
-          await lifted('push', `--force-with-lease=refs/heads/${branch}:${prHead}`, 'origin', `${rebasedHead}:refs/heads/${branch}`);
-        } catch (err) {
-          // Put the workspace back on the PR head it had, so the agent's next
-          // push is not a surprise rebase.
-          await lifted('reset', '--hard', prHead).catch(() => {});
-          const message = err instanceof Error ? err.message : String(err);
-          throw new Error(`push of the rebased ${branch} failed: ${message}`);
-        }
-        return rebasedHead;
-      }, env);
-      if (newHead === null) return { status: 'conflict' };
-      const patchAfter = await io.patchId(ws, main, newHead, env);
-      return patchBefore && patchBefore === patchAfter
-        ? { status: 'clean', carry: { from: prHead, to: newHead, patchId: patchAfter } }
-        : { status: 'clean' };
+        const newHead = await inTree('rev-parse', 'HEAD');
+
+        // PAN-4820: a Deft issue's hidden install is lifted while the workspace moves
+        // (skip-worktree files abort it). Without an install this runs the body alone.
+        await io.withDeftInstallLifted(ws, 'origin/main', async (liftedEnv) => {
+          const workspace = { dir: ws, env: liftedEnv ?? env };
+          await io.moveWorkspace(workspace, head, newHead);
+          try {
+            await inTree('push', `--force-with-lease=refs/heads/${branch}:${prHead}`, 'origin', `${newHead}:refs/heads/${branch}`);
+          } catch (err) {
+            // Put the workspace back on the PR head it had, so the agent's next
+            // push is not a surprise rebase.
+            await io.moveWorkspace(workspace, newHead, prHead).catch(() => {});
+            const message = err instanceof Error ? err.message : String(err);
+            throw new Error(`push of the rebased ${branch} failed: ${message}`);
+          }
+        }, env);
+        const patchAfter = await io.patchId(tree.dir, main, newHead, tree.env);
+        return patchBefore && patchBefore === patchAfter
+          ? { status: 'clean', carry: { from: prHead, to: newHead, patchId: patchAfter } }
+          : { status: 'clean' };
+      });
     },
 
     carryApproval: async (issueId, carry: ApprovalCarry) => {

@@ -102,7 +102,7 @@ describe('rebaseFeatureBranch with an approved head (#4066 review)', () => {
     const hook = join(work, '.git', 'hooks', 'post-rewrite');
     writeFileSync(hook, [
       '#!/bin/sh',
-      'unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX',
+      'unset GIT_DIR GIT_COMMON_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX',
       `cd '${work}' || exit 0`,
       'echo agent > agent.txt',
       'git add agent.txt',
@@ -165,7 +165,7 @@ describe('rebaseFeatureBranch with an approved head (#4066 review)', () => {
     const hook = join(work, '.git', 'hooks', 'post-rewrite');
     writeFileSync(hook, [
       '#!/bin/sh',
-      'unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX',
+      'unset GIT_DIR GIT_COMMON_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX',
       `cd '${other}' && git push -q origin ${BRANCH}`,
       'exit 0',
       '',

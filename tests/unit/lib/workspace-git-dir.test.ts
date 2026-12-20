@@ -492,7 +492,7 @@ describe('promisor remote of a nested repository at a registered submodule path 
     expect(git(member, 'rev-parse', 'HEAD')).toBe(head);
   });
 
-  // A partial clone keeps its on-demand fetches, so there git must be kept from the submodule another way.
+  // A partial clone keeps its on-demand fetches; the merge runs in a private tree (PAN-6855).
   describe('when the registered checkout is a partial clone', () => {
     const rebase = () => rebaseAndPushRepos(workspace, { workspaceType: 'polyrepo', repos: [repos.value[0]!] } as never);
 
@@ -555,25 +555,5 @@ describe('on-demand fetches in a registered checkout that is a partial clone (PA
 
     expect(result.success, result.reason).toBe(true);
     expect(git(member, 'show', 'HEAD:value.txt')).toBe('newer upstream');
-  });
-
-  it('turns them off while the git dir holds a submodule repository, even when no commit changes one', async () => {
-    registerPartialClone();
-    expect((await registeredWorktreeGitEnv('PAN-1', member)).GIT_NO_LAZY_FETCH).toBeUndefined();
-
-    mkdirSync(join(git(member, 'rev-parse', '--absolute-git-dir'), 'modules'));
-
-    expect((await registeredWorktreeGitEnv('PAN-1', member)).GIT_NO_LAZY_FETCH).toBe('1');
-  });
-
-  it('turns them off while the workspace holds a nested repository', async () => {
-    registerPartialClone();
-    const partial = join(root, 'partial');
-    git(partial, 'update-index', '--add', '--cacheinfo', `160000,${git(partial, 'rev-parse', 'HEAD')},sub`);
-    git(root, 'init', '-q', '-b', 'main', join(member, 'sub'));
-    git(join(member, 'sub'), 'commit', '-q', '--allow-empty', '-m', 'one');
-    git(member, 'add', 'sub');
-
-    expect((await registeredWorktreeGitEnv('PAN-1', member)).GIT_NO_LAZY_FETCH).toBe('1');
   });
 });
