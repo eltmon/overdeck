@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6924",
   "created": "2026-12-20T17:25:26.390Z",
-  "updated": "2026-12-20T17:42:10.329Z",
+  "updated": "2026-12-20T17:47:24.464Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -110,9 +110,30 @@
       "doneAt": "2026-12-20T17:42:06.944Z"
     },
     "jira-oauth-routes": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6924",
-      "claimedAt": "2026-12-20T17:42:10.329Z"
+      "claimedAt": "2026-12-20T17:42:10.329Z",
+      "doneAt": "2026-12-20T17:47:24.464Z"
+    },
+    "jira-oauth-routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:47:24.464Z"
+    },
+    "jira-oauth-routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:47:24.464Z"
+    },
+    "jira-oauth-routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:47:24.464Z"
+    },
+    "jira-oauth-routes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:47:24.464Z"
+    },
+    "jira-oauth-routes.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:47:24.464Z"
     }
   }
 }
