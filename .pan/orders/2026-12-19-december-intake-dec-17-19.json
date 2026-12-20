@@ -1263,8 +1263,20 @@
       "planAtPickup": true,
       "addedAt": "2026-12-20T01:51:35.474Z",
       "addedBy": "conv-20261220-2666"
+    },
+    {
+      "issue": "PAN-6397",
+      "lane": "A",
+      "order": 133,
+      "prereqs": [
+        "PAN-6887"
+      ],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-20T01:52:05.307Z",
+      "addedBy": "conv-20261220-2666"
     }
   ],
   "createdAt": "2026-12-19T00:17:20.937Z",
-  "updatedAt": "2026-12-20T01:51:35.475Z"
+  "updatedAt": "2026-12-20T01:52:05.308Z"
 }
