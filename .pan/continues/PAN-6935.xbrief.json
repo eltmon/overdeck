@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6935",
+  "created": "2026-12-20T19:41:52.712Z",
+  "updated": "2026-12-20T19:41:52.712Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "check-deadline": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6935",
+      "claimedAt": "2026-12-20T19:41:52.711Z"
+    }
+  }
+}
