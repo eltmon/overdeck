@@ -3,11 +3,12 @@
  * account DO namespace and a stub Atlassian token endpoint.
  */
 import { DatabaseSync } from 'node:sqlite';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Deps, Env } from '../../../../services/connect/src/env.ts';
 import { HDR_ACCOUNT_DO, HDR_PROVIDER, INSTALL_PATHS, INTERNAL } from '../../../../services/connect/src/env.ts';
 import { sha256Hex } from '../../../../services/connect/src/inbox.ts';
 import { IntegrationInstallHost } from '../../../../services/connect/src/integrations/install.ts';
+import { JIRA_TOKEN_URL } from '../../../../services/connect/src/integrations/jira-api.ts';
 import { JiraInstallHost } from '../../../../services/connect/src/integrations/jira-install.ts';
 import { installHostFor } from '../../../../services/connect/src/integrations/slack-install.ts';
 import { decryptToken, parseTokenKeys } from '../../../../services/connect/src/integrations/token-crypto.ts';
@@ -64,14 +65,24 @@ function setup() {
       },
     }),
   } as unknown as DurableObjectNamespace;
+  /** Each refresh token sent to Atlassian, and the next answers; an empty queue throws. */
+  const refreshes: string[] = [];
+  const atlassian: Array<() => Response | Promise<Response>> = [];
+  const fetchStub = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    if (String(input) !== JIRA_TOKEN_URL) throw new Error('unexpected request');
+    refreshes.push((JSON.parse(String(init?.body)) as { refresh_token: string }).refresh_token);
+    const next = atlassian.shift();
+    if (next === undefined) throw new Error('unexpected refresh');
+    return next();
+  };
   const env: Record<string, unknown> = { DIRECTORY, ...SECRETS };
   const deps: Deps = {
     now: () => clock.now,
-    fetch: async () => { throw new Error('unexpected request'); },
+    fetch: fetchStub as typeof fetch,
     randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
   };
   const open = () => new JiraInstallHost(ctx, env as unknown as Env, deps);
-  return { db, ctx, env, deps, clock, accountCalls, accountAnswers, open, h: open() };
+  return { db, ctx, env, deps, clock, accountCalls, accountAnswers, refreshes, atlassian, open, h: open() };
 }
 
 type Setup = ReturnType<typeof setup>;
@@ -212,6 +223,167 @@ describe('JiraInstallHost install and uninstall (PAN-6924 WI-3)', () => {
     for (const path of [INSTALL_PATHS.event, INSTALL_PATHS.allowlist, INSTALL_PATHS.revoked, INSTALL_PATHS.expired]) {
       expect(await post(t, path, { add: [], remove: [] }, ACCOUNT_A), path).toEqual({ status: 404, body: { error: 'not_found' } });
     }
+  });
+});
+
+const pair = (n: number) => () => Response.json({ access_token: `access-token-${n}`, refresh_token: `refresh-token-${n}`, expires_in: 3600 });
+const refusedGrant = () => Response.json({ error: 'invalid_grant' }, { status: 403 });
+const token = (t: Setup, forceRefresh = false, environmentId = ENV_1) => post(t, INSTALL_PATHS.token, { environmentId, forceRefresh }, ACCOUNT_A);
+/** Queues an Atlassian answer that waits until the test sends it. */
+function held(t: Setup): (res: () => Response) => void {
+  let send: (res: Response) => void = () => {};
+  t.atlassian.push(() => new Promise<Response>((resolve) => { send = resolve; }));
+  return (res) => send(res());
+}
+
+describe('JiraInstallHost tokens (PAN-6924 WI-3, D-4)', () => {
+  it('hands out a token that is not near its expiry without a refresh', async () => {
+    const t = await installed();
+    expect(await token(t)).toEqual({ status: 200, body: { accessToken: 'access-token-1', expiresAt: NOW + 3_600_000, appUserId: PERSON } });
+    t.clock.now = NOW + 3_600_000 - 300_001;
+    expect((await token(t)).body['accessToken']).toBe('access-token-1');
+    expect(t.refreshes).toEqual([]);
+  });
+
+  it('ten callers rotate once', async () => {
+    const t = await installed();
+    t.clock.now = NOW + 3_600_000 - 300_000;
+    const send = held(t);
+    const callers = Array.from({ length: 10 }, (_, i) => token(t, i % 2 === 0));
+    await eventually(() => expect(t.refreshes).toHaveLength(1));
+    send(pair(2));
+    for (const answer of await Promise.all(callers)) {
+      expect(answer).toEqual({ status: 200, body: { accessToken: 'access-token-2', expiresAt: t.clock.now + 3_600_000, appUserId: PERSON } });
+    }
+    expect(t.refreshes).toEqual(['refresh-token-1']);
+    expect(await plain(row(t)?.refresh_ct, 'refresh')).toBe('refresh-token-2');
+    expect(meta(t)).toEqual({ cloud_id: CLOUD_ID, revision: 2 });
+  });
+
+  it('after a restart, refreshes from the stored ciphertext with the rotated token', async () => {
+    const t = await installed();
+    t.atlassian.push(pair(2), pair(3));
+    expect((await token(t, true)).status).toBe(200);
+    t.h = t.open();
+    expect((await token(t, true)).body['accessToken']).toBe('access-token-3');
+    expect(t.refreshes).toEqual(['refresh-token-1', 'refresh-token-2']);
+  });
+
+  it('re-encrypts under a new first key, and still refreshes what the old key wrote', async () => {
+    const t = await installed();
+    t.env['INTEGRATION_TOKEN_KEYS'] = `k2:${Buffer.alloc(32, 2).toString('base64')},${KEYS}`;
+    expect((await token(t)).body['accessToken']).toBe('access-token-1');
+    expect(row(t)?.access_ct).toMatch(/^k2\./);
+    t.atlassian.push(pair(2));
+    expect((await token(t, true)).status).toBe(200);
+    expect(row(t)?.refresh_ct).toMatch(/^k2\./);
+  });
+
+  it('a late refresh cannot restore a removed grant', async () => {
+    const t = await installed();
+    const send = held(t);
+    const pending = token(t, true);
+    await eventually(() => expect(t.refreshes).toHaveLength(1));
+    expect((await post(t, INSTALL_PATHS.uninstall, { environmentId: ENV_1, revoke: true }, ACCOUNT_A)).body).toEqual({ ok: true, removed: true });
+    send(pair(2));
+    expect(await pending).toEqual({ status: 404, body: { error: 'unknown_install' } });
+    expect(row(t)).toBeUndefined();
+  });
+
+  it('a late answer cannot change a replacement, and its caller gets the replacement token', async () => {
+    for (const late of [refusedGrant, pair(9), () => Response.json({ access_token: 'only-access' })]) {
+      const t = await installed();
+      const send = held(t);
+      const pending = token(t, true);
+      await eventually(() => expect(t.refreshes).toHaveLength(1));
+      expect((await post(t, INSTALL_PATHS.install, grant({ accessToken: 'access-token-2', refreshToken: 'refresh-token-2' }))).status).toBe(200);
+      const calls = t.accountCalls.length;
+      send(late);
+      expect((await pending).body['accessToken']).toBe('access-token-2');
+      expect(row(t)?.status).toBe('active');
+      expect(await plain(row(t)?.refresh_ct, 'refresh')).toBe('refresh-token-2');
+      expect(t.accountCalls).toHaveLength(calls);
+    }
+  });
+
+  it('a dead or incomplete pair clears both tokens, tells the account and asks for a reconnect', async () => {
+    for (const answer of [refusedGrant, () => Response.json({ access_token: 'only-access', expires_in: 3600 }), () => new Response('not json')]) {
+      const t = await installed();
+      t.atlassian.push(answer);
+      expect(await token(t, true)).toEqual({ status: 409, body: { error: 'reconnect_required' } });
+      expect(row(t)).toMatchObject({ status: 'reconnect', access_ct: null, refresh_ct: null, access_expires_at: null });
+      expect(t.accountCalls.at(-1)?.path).toBe(INTERNAL.integrationNotify);
+      expect((await post(t, INSTALL_PATHS.status, {}, ACCOUNT_A)).body).toMatchObject({ status: 'reconnect', jira: { site: SITE, cloudId: CLOUD_ID } });
+      expect((await token(t)).status).toBe(409);
+      expect(t.refreshes).toHaveLength(1);
+    }
+  });
+
+  it('transient failures preserve ciphertext', async () => {
+    const down = () => new Response('', { status: 503 });
+    const cases: Array<[string, Array<() => Response>, number]> = [
+      ['5xx twice', [down, down], 2],
+      ['network error twice', [() => { throw new Error('offline'); }, () => { throw new Error('offline'); }], 2],
+      ['429', [() => new Response('{}', { status: 429 })], 1],
+      ['client fault', [() => Response.json({ error: 'invalid_client' }, { status: 401 })], 1],
+    ];
+    for (const [name, answers, sent] of cases) {
+      const t = await installed();
+      const before = row(t);
+      t.atlassian.push(...answers);
+      expect(await token(t, true), name).toEqual({ status: 502, body: { error: 'upstream_unavailable' } });
+      expect(row(t), name).toEqual(before);
+      expect(t.refreshes, name).toEqual(Array.from({ length: sent }, () => 'refresh-token-1'));
+    }
+  });
+
+  it('a lost answer is retried at once with the same refresh token', async () => {
+    const t = await installed();
+    t.atlassian.push(() => new Response('', { status: 502 }), pair(2));
+    expect((await token(t, true)).body['accessToken']).toBe('access-token-2');
+    expect(t.refreshes).toEqual(['refresh-token-1', 'refresh-token-1']);
+  });
+
+  it('two silent attempts end after eight seconds, inside the machine\'s ten', async () => {
+    const t = await installed();
+    vi.useFakeTimers();
+    try {
+      const silent = (_url: unknown, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+        t.refreshes.push('sent');
+        init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+      });
+      t.deps.fetch = silent as typeof fetch;
+      let answer: { status: number } | null = null;
+      void token(t, true).then((value) => { answer = value; });
+      await eventually(() => expect(t.refreshes).toHaveLength(1), { intervalMs: 0 });
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(t.refreshes).toHaveLength(2);
+      await vi.advanceTimersByTimeAsync(3_999);
+      expect(answer).toBeNull();
+      await vi.advanceTimersByTimeAsync(1);
+      await eventually(() => expect(answer).toMatchObject({ status: 502 }), { intervalMs: 0 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a different target receives nothing', async () => {
+    const t = await installed();
+    expect(await token(t, true, ENV_2)).toEqual({ status: 403, body: { error: 'not_target_machine' } });
+    expect(await post(t, INSTALL_PATHS.token, { environmentId: ENV_1, forceRefresh: true }, ACCOUNT_B)).toEqual({ status: 404, body: { error: 'unknown_install' } });
+    expect(t.refreshes).toEqual([]);
+  });
+
+  it('a token request waits for a replacement that is being published', async () => {
+    const t = await installed();
+    let publish: (res: Response) => void = () => {};
+    t.accountAnswers.push(() => new Promise<Response>((resolve) => { publish = resolve; }));
+    const installing = post(t, INSTALL_PATHS.install, grant({ accessToken: 'access-token-2', refreshToken: 'refresh-token-2' }));
+    await eventually(() => expect(t.accountCalls).toHaveLength(2));
+    const asking = token(t);
+    publish(new Response('{}', { status: 500 }));
+    expect((await installing).status).toBe(502);
+    expect((await asking).body['accessToken']).toBe('access-token-1');
   });
 });
 
