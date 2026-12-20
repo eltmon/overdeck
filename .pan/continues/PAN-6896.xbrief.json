@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6896",
   "created": "2026-12-20T02:33:09.068Z",
-  "updated": "2026-12-20T03:11:14.392Z",
+  "updated": "2026-12-20T03:15:59.902Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -344,9 +344,26 @@
       "doneAt": "2026-12-20T03:11:13.705Z"
     },
     "cli-github": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6896",
-      "claimedAt": "2026-12-20T03:11:14.391Z"
+      "claimedAt": "2026-12-20T03:11:14.391Z",
+      "doneAt": "2026-12-20T03:15:59.901Z"
+    },
+    "cli-github.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:15:59.901Z"
+    },
+    "cli-github.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:15:59.901Z"
+    },
+    "cli-github.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:15:59.901Z"
+    },
+    "cli-github.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:15:59.901Z"
     }
   }
 }
