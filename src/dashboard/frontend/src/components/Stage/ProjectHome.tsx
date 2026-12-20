@@ -9,26 +9,29 @@ import { ProjectOverview, type IssueCostBreakdown } from '../CommandDeck/Project
 import { bucketFeaturePhase, groupPipelineEntries, type BucketedFeature } from '../CommandDeck/pipeline-helpers'
 import type { ProjectFeature } from '../CommandDeck/ProjectTree/ProjectNode'
 import { useDashboardStore } from '../../lib/store'
+import { openActivityFeed } from '../../lib/activityFeedRoute'
+import { workLink } from '../../lib/work/workRoute'
 import { useAgentsWorking } from '../../lib/selectors/agentsWorking'
-import { useNeedsYouItems, type NeedsYouItem } from '../../lib/selectors/needsYou'
+import { useNeedsYouByProject, type NeedsYouItem } from '../../lib/selectors/needsYou'
 import { MergeTrain } from '../merge-train/train/MergeTrain'
 import { navigateToIssue } from '../AgentPillPopoverRow'
 import type { DerivedIssueState } from '../../types'
 import { useProjectRename } from './HomePane/useProjectRename'
 import { HomeHeader } from './HomePane/HomeHeader'
 import { HomeMetaLine } from './HomePane/HomeMetaLine'
-import { HomeActions } from './HomePane/HomeActions'
+import { HomePrimaryActions, HomeTools } from './HomePane/HomeActions'
 import { HomeFacts } from './HomePane/HomeFacts'
 import { HomeNeedsYou } from './HomePane/HomeNeedsYou'
 import { RecentChanges } from './HomePane/RecentChanges'
 import { BrowserHomeCard } from './HomePane/BrowserHomeCard'
+import { ExploreSection } from './HomePane/ExploreSection'
 import { KnowledgeHomeCard } from './HomePane/KnowledgeHomeCard'
 import { ArchitectureHomeCard } from '../arch-map/ArchitectureHomeCard'
 import { archMapPaneSpec } from '../arch-map/archMapPaneSpec'
 import { openWikiPane } from '../wiki/openWikiPane'
 import { TimelapseHomeCard } from './HomePane/TimelapseHomeCard'
 import { openTimelapsePane } from '../timelapse/openTimelapsePane'
-import { StartIssueDialog } from './HomePane/StartIssueDialog'
+import { openStartIssueDialog } from './HomePane/startIssueDialogStore'
 import { useProjectChanges, useProjectSpend } from './HomePane/useHomeData'
 import type { StageApi } from './types'
 import home from './HomePane/home.module.css'
@@ -71,6 +74,13 @@ type RegisteredProjectRow = RegisteredProject & {
   gitlabRepo?: string | null
 }
 
+/** GitLab repositories open on gitlab.com, the host `src/lib/anywhere/project-origin.ts` assumes. */
+function repoLink(project: RegisteredProjectRow | undefined): { label: string; href: string } | undefined {
+  if (project?.githubRepo) return { label: project.githubRepo, href: `https://github.com/${project.githubRepo}` }
+  if (project?.gitlabRepo) return { label: project.gitlabRepo, href: `https://gitlab.com/${project.gitlabRepo}` }
+  return undefined
+}
+
 function navigate(path: string, tab: string) {
   window.history.pushState({ tab }, '', path)
   window.dispatchEvent(new PopStateEvent('popstate'))
@@ -87,10 +97,10 @@ function singlePrefix(features: readonly ProjectFeature[] | undefined): string |
 
 /**
  * ProjectHome — the permanent HOME tab of a project deck, rebuilt in
- * PAN-5294 (mockup screen 2). One layout with three states (G-D1): the
- * no-project deck shows only the title and the action row; a registered
- * project adds the metadata line, facts, Needs you and Recent changes; with
- * loaded issues the Pipeline panel and merge train render too.
+ * PAN-5294 and given its header band in PAN-6898. One layout with three
+ * states (G-D1): the no-project deck shows only the title and the actions; a
+ * registered project adds the metadata line, facts, Needs you and Recent
+ * changes; with loaded issues the Pipeline panel and merge train render too.
  */
 export function ProjectHome({
   projectName,
@@ -109,7 +119,6 @@ export function ProjectHome({
 }: ProjectHomeProps) {
   const [launchBusy, setLaunchBusy] = useState(false)
   const [launchError, setLaunchError] = useState<string | null>(null)
-  const [startIssueOpen, setStartIssueOpen] = useState(false)
   const needsYouRef = useRef<HTMLElement>(null)
   const inReviewRef = useRef<HTMLDivElement>(null)
 
@@ -121,8 +130,8 @@ export function ProjectHome({
 
   // Called unconditionally (hooks cannot be conditional); ignored without a key.
   const agentsWorking = useAgentsWorking({ projectKey })
-  const needsYouAll = useNeedsYouItems({ projectKey })
-  const needsYou = projectKey ? needsYouAll : []
+  const needsYouSplit = useNeedsYouByProject(projectKey)
+  const needsYou = needsYouSplit.here
   const needsYouIssueIds = useMemo(
     () => new Set(needsYou.flatMap((item) => (item.issueId ? [item.issueId.toUpperCase()] : []))),
     [needsYou],
@@ -159,122 +168,135 @@ export function ProjectHome({
   const title = registered?.name ?? projectName
   const showPipeline = Boolean(projectKey && features && features.length > 0 && onSelectFeature)
 
+  // With no items here there is no panel to scroll to; the others wait in the Activity feed (D-5).
+  const openNeedsYou = () => {
+    if (needsYou.length > 0) needsYouRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    else openActivityFeed()
+  }
+  // Without a Pipeline panel there is no lane to scroll to (D-7).
+  const openInReview = () => {
+    if (showPipeline) inReviewRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    else navigate(workLink('board', { project: projectKey }), 'kanban')
+  }
+
   return (
     <div className={home.scroll} data-testid="project-home">
-      <div className={home.inner}>
+      <div className={home.page}>
         <HomeHeader
           title={title}
-          subtitle={projectKey ? registered?.githubRepo ?? registered?.gitlabRepo ?? undefined : undefined}
+          path={registered?.path}
           rename={projectKey ? rename : undefined}
           projectKey={projectKey}
-          meta={projectKey ? (
-            <HomeMetaLine projectKey={projectKey} path={registered?.path} branch={changes.data?.branch ?? branch} />
-          ) : undefined}
-        />
-
-        <HomeActions
-          projectKey={projectKey}
-          newConversationProjectKey={deckProjectKey}
-          projectPath={registered?.path}
-          hasIssuePrefix={Boolean(registered?.linearTeam)}
-          busy={launchBusy}
+          actions={(
+            <HomePrimaryActions
+              newConversationProjectKey={deckProjectKey}
+              busy={launchBusy}
+              onNewConversation={quickCreate}
+              onStartIssue={projectKey ? () => openStartIssueDialog({ projectKey }) : undefined}
+            />
+          )}
           errorText={launchError ?? undefined}
-          onNewConversation={quickCreate}
-          onFiles={() => api.openDock?.({ tab: 'files' })}
-          onChanges={() => api.openDock?.({ tab: 'changes' })}
-          onTerminal={api.toggleTerminal}
-          onBrowser={() => api.openPane({ paneType: 'browser', label: 'Browser', browserOwner: { kind: 'floating' } })}
-          onStartIssue={() => setStartIssueOpen(true)}
+          meta={projectKey ? (
+            <HomeMetaLine
+              projectKey={projectKey}
+              repo={repoLink(registered)}
+              path={registered?.path}
+              branch={changes.data?.branch ?? branch}
+            />
+          ) : undefined}
+          facts={projectKey ? (
+            <HomeFacts
+              agents={agentsWorking}
+              needsYou={needsYouSplit}
+              inReview={{
+                count: reviewEntries.length,
+                prNumbers: reviewEntries.flatMap((entry) => (entry.derived?.pr ? [entry.derived.pr.number] : [])),
+              }}
+              changes={changes}
+              spend={spend.data ?? null}
+              spendUnavailable={!prefix}
+              spendError={spend.isError}
+              onAgents={() => navigate('/agents', 'agents')}
+              onNeedsYou={openNeedsYou}
+              onInReview={openInReview}
+              onLanded={() => api.openDock?.({ tab: 'changes' })}
+              onSpend={() => navigateToUsage(projectSpendUsageQuery(prefix))}
+            />
+          ) : undefined}
+          tools={(
+            <HomeTools
+              projectKey={projectKey}
+              title={title}
+              projectPath={registered?.path}
+              onFiles={() => api.openDock?.({ tab: 'files' })}
+              onChanges={() => api.openDock?.({ tab: 'changes' })}
+              onTerminal={api.toggleTerminal}
+              onBrowser={() => api.openPane({ paneType: 'browser', label: 'Browser', browserOwner: { kind: 'floating' } })}
+            />
+          )}
         />
 
-        {projectKey && (
-          <HomeFacts
-            agents={agentsWorking}
-            needsYou={needsYou}
-            inReview={{
-              count: reviewEntries.length,
-              prNumbers: reviewEntries.flatMap((entry) => (entry.derived?.pr ? [entry.derived.pr.number] : [])),
-            }}
-            changes={changes}
-            spend={spend.data ?? null}
-            spendUnavailable={!prefix}
-            spendError={spend.isError}
-            onAgents={() => navigate('/agents', 'agents')}
-            onNeedsYou={() => needsYouRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-            onInReview={() => inReviewRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-            onLanded={() => api.openDock?.({ tab: 'changes' })}
-            onSpend={() => navigateToUsage(projectSpendUsageQuery(prefix))}
-          />
-        )}
+        <div className={`${home.col} ${home.body}`}>
+          {projectKey && needsYou.length > 0 && <HomeNeedsYou ref={needsYouRef} items={needsYou} onOpen={onOpenNeedsYou} />}
 
-        {projectKey && needsYou.length > 0 && <HomeNeedsYou ref={needsYouRef} items={needsYou} onOpen={onOpenNeedsYou} />}
+          {showPipeline && (
+            <ProjectOverview
+              projectName={projectName}
+              projectKey={projectKey}
+              features={features!}
+              issueCosts={issueCosts ?? {}}
+              issueCostDetails={issueCostDetails}
+              onSelectFeature={(feature) => (onOpenPipelineIssue ?? openIssueDrawer)(feature.issueId)}
+              needsYouIssueIds={needsYouIssueIds}
+              inReviewRef={inReviewRef}
+            />
+          )}
 
-        {showPipeline && (
-          <ProjectOverview
-            projectName={projectName}
-            projectKey={projectKey}
-            features={features!}
-            issueCosts={issueCosts ?? {}}
-            issueCostDetails={issueCostDetails}
-            onSelectFeature={(feature) => (onOpenPipelineIssue ?? openIssueDrawer)(feature.issueId)}
-            needsYouIssueIds={needsYouIssueIds}
-            inReviewRef={inReviewRef}
-          />
-        )}
+          {projectKey && !showPipeline && (
+            // G-D1: with no issues loaded the Pipeline panel is hidden, but a
+            // running merge train still shows (it renders nothing without one).
+            <MergeTrain placement="project" projectKey={projectKey} active onNavigateIssue={navigateToIssue} />
+          )}
 
-        {projectKey && !showPipeline && (
-          // G-D1: with no issues loaded the Pipeline panel is hidden, but a
-          // running merge train still shows (it renders nothing without one).
-          <MergeTrain placement="project" projectKey={projectKey} active onNavigateIssue={navigateToIssue} />
-        )}
+          {projectKey && (
+            <RecentChanges
+              changes={changes}
+              conversations={conversations}
+              features={features ?? []}
+              onOpenConversation={(name, conversationTitle) => api.openOrFocusAgentPane(name, conversationTitle)}
+              onSelectFeature={(feature) => onSelectFeature?.(feature)}
+              onAllChanges={() => api.openDock?.({ tab: 'changes' })}
+            />
+          )}
 
-        {projectKey && (
-          <RecentChanges
-            changes={changes}
-            conversations={conversations}
-            features={features ?? []}
-            onOpenConversation={(name, conversationTitle) => api.openOrFocusAgentPane(name, conversationTitle)}
-            onSelectFeature={(feature) => onSelectFeature?.(feature)}
-            onAllChanges={() => api.openDock?.({ tab: 'changes' })}
-          />
-        )}
-
-        {projectKey && (
-          <BrowserHomeCard
-            projectKey={projectKey}
-            features={features ?? []}
-            onOpenBrowser={(url) => api.openPane({
-              paneType: 'browser',
-              label: 'Browser',
-              browserOwner: { kind: 'floating' },
-              ...(url ? { browserInitialUrl: url } : {}),
-            })}
-          />
-        )}
-
-        {projectKey && (
-          <ArchitectureHomeCard
-            projectKey={projectKey}
-            onOpenMap={(mapName) => api.openPane(archMapPaneSpec({ projectKey, mapName }))}
-          />
-        )}
-
-        {projectKey && (
-          <KnowledgeHomeCard
-            projectKey={projectKey}
-            onBrowse={(wiki) => (onOpenWiki ? onOpenWiki(wiki) : openWikiPane(api.deckKey, wiki))}
-          />
-        )}
-
-        {projectKey && (
-          <TimelapseHomeCard
-            onOpen={() => openTimelapsePane(api.deckKey, { kind: 'project', projectKey }, `project:${projectKey}`, 'Timelapse')}
-          />
-        )}
-
-        {startIssueOpen && registered?.linearTeam && (
-          <StartIssueDialog prefix={registered.linearTeam} features={features ?? []} onClose={() => setStartIssueOpen(false)} />
-        )}
+          {projectKey && (
+            <div className={home.pair}>
+              <BrowserHomeCard
+                projectKey={projectKey}
+                features={features ?? []}
+                onOpenBrowser={(url) => api.openPane({
+                  paneType: 'browser',
+                  label: 'Browser',
+                  browserOwner: { kind: 'floating' },
+                  ...(url ? { browserInitialUrl: url } : {}),
+                })}
+              />
+              <ExploreSection>
+                <KnowledgeHomeCard
+                  projectKey={projectKey}
+                  onBrowse={(wiki) => (onOpenWiki ? onOpenWiki(wiki) : openWikiPane(api.deckKey, wiki))}
+                />
+                <ArchitectureHomeCard
+                  projectKey={projectKey}
+                  onOpenMap={(mapName) => api.openPane(archMapPaneSpec({ projectKey, mapName }))}
+                />
+                <TimelapseHomeCard
+                  onOpen={() => openTimelapsePane(api.deckKey, { kind: 'project', projectKey }, `project:${projectKey}`, 'Timelapse')}
+                />
+              </ExploreSection>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   )

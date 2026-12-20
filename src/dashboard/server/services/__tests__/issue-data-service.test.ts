@@ -551,6 +551,74 @@ describe('IssueDataService.backfillIssue (PAN-3659)', () => {
 
 // PAN-5224 WI-13: an older refreshDerivedStates run must never clobber a
 // later-started run's result for the same issue.
+describe('IssueDataService.addCreatedIssue (PAN-6887)', () => {
+  const url = 'https://linear.app/acme/issue/MIN-900/new-thing';
+
+  function makeService() {
+    const svc = new IssueDataService({ getBackoffMs: () => 0 } as any);
+    vi.spyOn(svc as any, 'schedulePlanningRefreshForIssues').mockImplementation(() => {});
+    vi.spyOn(svc as any, 'scheduleDerivedStateRefreshForIssues').mockImplementation(() => {});
+    return svc;
+  }
+
+  function created() {
+    return {
+      id: 'uuid-900', ref: 'MIN-900', title: 'New thing', description: 'body', state: 'open', labels: [], url,
+      tracker: 'linear', createdAt: '2026-12-20T00:00:00.000Z', updatedAt: '2026-12-20T00:00:00.000Z',
+    } as any;
+  }
+
+  const rowsOf = (svc: IssueDataService) => svc.getIssues().filter((issue: any) => issue.identifier === 'MIN-900');
+
+  it('pushes a list with the new identifier, title and url, without reading the tracker', () => {
+    mockResolveMissingIssue.mockReset();
+    const svc = makeService();
+    const onChange = vi.fn();
+    svc.onIssuesChanged(onChange);
+
+    svc.addCreatedIssue(created(), 'min-900');
+
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange.mock.calls[0]![0]).toContainEqual(expect.objectContaining({ identifier: 'MIN-900', title: 'New thing', url }));
+    expect(mockResolveMissingIssue).not.toHaveBeenCalled();
+  });
+
+  it('lists a new GitHub issue without labels, which takes its state from the GitHub mapping', () => {
+    const svc = makeService();
+    const onChange = vi.fn();
+    svc.onIssuesChanged(onChange);
+    const githubUrl = 'https://github.com/eltmon/dfai/issues/12';
+
+    svc.addCreatedIssue({ ...created(), id: '12', ref: '#12', tracker: 'github', url: githubUrl }, 'DFAI-12');
+
+    const row = expect.objectContaining({ identifier: 'DFAI-12', title: 'New thing', url: githubUrl, sourceRepo: 'eltmon/dfai' });
+    expect(onChange.mock.calls[0]![0]).toContainEqual(row);
+    expect(svc.getIssues()).toContainEqual(row);
+  });
+
+  it('keeps the row when a later poll does not return the issue', () => {
+    const svc = makeService();
+    svc.addCreatedIssue(created(), 'MIN-900');
+
+    (svc as any).trackers.linear.lastFetchedIssues = [{ identifier: 'MIN-1', title: 'other', status: 'Todo', updatedAt: '2026-12-20T01:00:00.000Z' }];
+    (svc as any).pushUpdated();
+
+    expect(rowsOf(svc)).toHaveLength(1);
+  });
+
+  it('lists the issue once when a poll returns it, and when it was already fetched', () => {
+    const polled = [{ identifier: 'MIN-900', title: 'from the poll', status: 'Todo', updatedAt: '2026-12-20T01:00:00.000Z' }];
+    const svc = makeService();
+    svc.addCreatedIssue(created(), 'MIN-900');
+    (svc as any).trackers.linear.lastFetchedIssues = polled;
+    (svc as any).pushUpdated();
+    expect(rowsOf(svc)).toEqual([expect.objectContaining({ title: 'from the poll' })]);
+
+    svc.addCreatedIssue(created(), 'MIN-900');
+    expect(rowsOf(svc)).toEqual([expect.objectContaining({ title: 'from the poll' })]);
+  });
+});
+
 describe('IssueDataService.refreshDerivedStates last-start-wins (PAN-5224)', () => {
   function makeService() {
     return new IssueDataService({ getBackoffMs: () => 0 } as any);

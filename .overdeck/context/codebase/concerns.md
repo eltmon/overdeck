@@ -757,7 +757,9 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
 - **Docker's bridge pool caps live workspace stacks** (PAN-4663) — the host fits
   ~31 bridge networks (`DEFAULT_DOCKER_BRIDGE_POOL_LIMIT`, `docker-bridge-pool.ts`);
   past that, every stack create/rebuild fails "all predefined address pools have been
-  fully subnetted". A compose service with neither `networks:` nor `network_mode:`
+  fully subnetted". The daemon can refuse below that count (at 30 on the dev host,
+  PAN-6748): it skips pool subnets that overlap host routes, so trust its refusal over
+  the count. Idle-stopped stacks keep their network (traefik stays attached). A compose service with neither `networks:` nor `network_mode:`
   makes Compose add an extra `<project>_default` network, so `init-perms` in
   `infra/.devcontainer-template/` sets `network_mode: none`. The renderer reads the
   template from the primary checkout (`devcontainer-renderer.ts`), so a branch's
@@ -1199,5 +1201,9 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   `src/lib/activity-logger.ts`). In a CLI process (`pan admin specialists done`, the verification
   worker) `emitActivityEntry` drops the entry silently. Code that may run there emits with
   `emitActivityEntryOncePortable` (HTTP append-once fallback) or journals for a patrol to announce.
+- **A CSS-module class beats a Tailwind colour utility on the same element** (found planning PAN-6898) —
+  both have one-class specificity and the module stylesheet comes later, so `color: inherit` in a module
+  class silently greys `text-destructive`. Vitest applies no module CSS, so `toHaveClass('text-destructive')`
+  passes with the bug; prove a colour with a computed-style check in Playwright.
 
 <!-- last-verified: 2026-11-04 -->

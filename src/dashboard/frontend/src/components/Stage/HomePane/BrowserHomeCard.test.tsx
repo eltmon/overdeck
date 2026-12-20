@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { ProjectFeature } from '../../CommandDeck/ProjectTree/ProjectNode'
@@ -69,7 +69,7 @@ const devServer = (over: Record<string, unknown> = {}) => ({
   ...over,
 })
 
-const renderCard = (openBrowserBeside = vi.fn()) => {
+const renderCard = (openBrowserBeside = vi.fn(), onOpenBrowser = vi.fn()) => {
   const deck: StageDeckContextValue = {
     deckKey: 'overdeck',
     openOrFocusEditorPane: vi.fn(),
@@ -81,7 +81,7 @@ const renderCard = (openBrowserBeside = vi.fn()) => {
     ...render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <StageDeckProvider value={deck}>
-          <BrowserHomeCard projectKey="overdeck" features={[feature('PAN-1')]} onOpenBrowser={vi.fn()} />
+          <BrowserHomeCard projectKey="overdeck" features={[feature('PAN-1')]} onOpenBrowser={onOpenBrowser} />
         </StageDeckProvider>
       </QueryClientProvider>,
     ),
@@ -112,6 +112,28 @@ describe('BrowserHomeCard', () => {
       url: 'http://localhost:5173/',
       executionHost: { kind: 'local' },
     })
+  })
+
+  it('lists the dev servers first and then the recent pages, and a page opens its URL (PAN-6898)', async () => {
+    const onOpenBrowser = vi.fn()
+    renderCard(vi.fn(), onOpenBrowser)
+    await screen.findByRole('button', { name: /PAN-1 web/ })
+    await screen.findByText('Page 1')
+    const region = screen.getByRole('region', { name: 'Browser' })
+    const rows = within(region).getAllByRole('button').filter((button) => button.title)
+    expect(rows.map((row) => row.title)).toEqual([
+      'http://localhost:5173/', 'https://page-1.test/', 'https://page-2.test/', 'https://page-3.test/',
+    ])
+    expect(new Set(rows.map((row) => row.parentElement))).toHaveProperty('size', 1)
+    fireEvent.click(rows[1]!)
+    expect(onOpenBrowser).toHaveBeenCalledWith('https://page-1.test/')
+  })
+
+  it('says what will appear here with no dev servers and no pages', async () => {
+    mocks.loadBrowserDevServers.mockResolvedValue([])
+    mocks.listBrowserHistory.mockResolvedValue({ entries: [], nextCursor: null })
+    renderCard()
+    expect(await screen.findByText('Dev servers and pages you visit appear here.')).toBeInTheDocument()
   })
 
   it('says a stopped row opens an error page and names a linked row by machine (PAN-6047)', async () => {

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Bot, MessageSquare } from 'lucide-react'
 import { toast } from 'sonner'
 import type { ProjectChanges, ProjectCommit } from '@overdeck/contracts'
@@ -5,6 +6,8 @@ import type { Conversation } from '../../CommandDeck/ConversationList'
 import type { ProjectFeature } from '../../CommandDeck/ProjectTree/ProjectNode'
 import { navigateToIssue } from '../../AgentPillPopoverRow'
 import { cn } from '../../../lib/utils'
+import { isBookkeepingCommit } from './bookkeepingCommits'
+import styles from './recentChanges.module.css'
 
 const TODAY_MIN = 10
 const TODAY_CAP = 50
@@ -23,12 +26,33 @@ function localMidnight(now: Date): number {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
 }
 
-/** PAN-5294 G-D11 — today's commits when there are at least 10 (capped at 50), else the newest 10. */
-export function pickRecentCommits(commits: readonly ProjectCommit[], now: Date): { rows: ProjectCommit[]; today: boolean } {
+export interface RecentPick {
+  /** Work commits only. */
+  rows: ProjectCommit[]
+  /** `rows` plus the bookkeeping commits of the same window, in log order. */
+  all: ProjectCommit[]
+  hidden: number
+  today: boolean
+}
+
+/**
+ * PAN-5294 G-D11 — today's commits when there are at least 10 (capped at 50),
+ * else the newest 10. Only work commits count towards those limits (PAN-6898).
+ */
+export function pickRecentCommits(commits: readonly ProjectCommit[], now: Date): RecentPick {
   const midnight = localMidnight(now)
-  const today = commits.filter((c) => new Date(c.authoredAt).getTime() >= midnight)
-  if (today.length >= TODAY_MIN) return { rows: today.slice(0, TODAY_CAP), today: true }
-  return { rows: commits.slice(0, FALLBACK_COUNT), today: false }
+  const isToday = (c: ProjectCommit) => new Date(c.authoredAt).getTime() >= midnight
+  const work = commits.filter((c) => !isBookkeepingCommit(c))
+  const todayWork = work.filter(isToday)
+  const today = todayWork.length >= TODAY_MIN
+  const source = today ? todayWork : work
+  const rows = source.slice(0, today ? TODAY_CAP : FALLBACK_COUNT)
+  // The window ends at the last row when older work was cut off, else at midnight or the end of the read (D-3).
+  const cut = source.length > rows.length
+  const inWindow = cut ? commits.slice(0, commits.indexOf(rows.at(-1)!) + 1) : today ? commits.filter(isToday) : [...commits]
+  const listed = new Set(rows)
+  const all = inWindow.filter((c) => listed.has(c) || isBookkeepingCommit(c))
+  return { rows, all, hidden: all.length - rows.length, today }
 }
 
 function commitTime(iso: string, now: Date): string {
@@ -80,11 +104,15 @@ function copySha(commit: ProjectCommit) {
  * PAN-5294 G-D11 — Recent changes on main: who changed what, from the
  * commit trailers the changes API attributes. A conversation row opens that
  * conversation, an agent row opens its issue; unattributed rows are inert.
+ * Bookkeeping commits are hidden behind a toggle (PAN-6898).
  */
 export function RecentChanges(props: RecentChangesProps) {
   const { changes, onAllChanges } = props
+  const [showBookkeeping, setShowBookkeeping] = useState(false)
   const now = new Date()
   const picked = changes.data ? pickRecentCommits(changes.data.commits, now) : null
+  const listed = picked ? (showBookkeeping ? picked.all : picked.rows) : []
+  const hidden = changes.isError ? 0 : picked?.hidden ?? 0
 
   let body
   if (changes.isError) {
@@ -92,10 +120,15 @@ export function RecentChanges(props: RecentChangesProps) {
     body = <p className="px-3.5 py-3 text-[13px] text-muted-foreground">Recent changes are unavailable: {message}</p>
   } else if (!changes.data || !picked) {
     body = <p className="px-3.5 py-3 text-[13px] text-muted-foreground">Loading recent changes…</p>
-  } else if (picked.rows.length === 0) {
-    body = <p className="px-3.5 py-3 text-[13px] text-muted-foreground">No commits on {changes.data.branch} in the last 7 days.</p>
+  } else if (listed.length === 0) {
+    body = (
+      <p className="px-3.5 py-3 text-[13px] text-muted-foreground">
+        {hidden > 0 ? 'Only bookkeeping commits' : 'No commits'} on {changes.data.branch} in the last 7 days.
+      </p>
+    )
   } else {
-    body = picked.rows.map((commit) => {
+    body = listed.map((commit) => {
+      const bookkeeping = isBookkeepingCommit(commit)
       const who = whoFor(commit, props)
       const Icon = who.icon === 'conversation' ? MessageSquare : who.icon === 'agent' ? Bot : null
       return (
@@ -103,6 +136,7 @@ export function RecentChanges(props: RecentChangesProps) {
           key={commit.sha}
           data-testid="recent-change-row"
           data-by={commit.by.kind}
+          data-bookkeeping={bookkeeping || undefined}
           role={who.open ? 'button' : undefined}
           tabIndex={who.open ? 0 : undefined}
           title={who.hint}
@@ -114,10 +148,10 @@ export function RecentChanges(props: RecentChangesProps) {
             }
           } : undefined}
           className={cn(
-            'grid items-center gap-3 border-b border-border px-3.5 py-[7px] last:border-b-0',
+            styles.row,
+            'border-b border-border px-3.5 py-[7px] last:border-b-0',
             who.open && 'cursor-pointer hover:bg-accent',
           )}
-          style={{ gridTemplateColumns: '80px minmax(0,1fr) 210px 60px' }}
         >
           <button
             type="button"
@@ -131,8 +165,8 @@ export function RecentChanges(props: RecentChangesProps) {
           >
             {commit.shortSha}
           </button>
-          <span className="truncate text-[13px] text-foreground" title={commit.subject}>{commit.subject}</span>
-          <span className={cn('flex min-w-0 items-center gap-1.5 text-[12px]', Icon ? 'text-body-foreground' : 'text-muted-foreground')}>
+          <span className={cn('truncate text-[13px]', bookkeeping ? 'text-muted-foreground' : 'text-foreground')} title={commit.subject}>{commit.subject}</span>
+          <span className={cn(styles.author, 'min-w-0 items-center gap-1.5 text-[12px]', Icon ? 'text-body-foreground' : 'text-muted-foreground')}>
             {Icon && <Icon aria-hidden size={13} className="shrink-0 text-muted-foreground" />}
             <span className="truncate">{who.label}</span>
           </span>
@@ -148,7 +182,7 @@ export function RecentChanges(props: RecentChangesProps) {
         <h3 className="text-[14px] font-semibold text-foreground">Recent changes on main</h3>
         {picked && picked.rows.length > 0 && (
           <span className="text-[12px] text-muted-foreground">
-            {picked.today ? 'who changed what, today' : 'the last 10 commits'}
+            {picked.today ? 'today' : picked.rows.length === FALLBACK_COUNT ? 'the last 10 commits' : 'the last 7 days'}
           </span>
         )}
         {onAllChanges && (
@@ -161,7 +195,26 @@ export function RecentChanges(props: RecentChangesProps) {
           </button>
         )}
       </div>
-      <div className="overflow-hidden rounded-[10px] border border-border bg-card">{body}</div>
+      <div className="overflow-hidden rounded-[10px] border border-border bg-card">
+        {body}
+        {hidden > 0 && (
+          <div
+            data-testid="bookkeeping-footer"
+            className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3.5 py-2 text-[12px] text-muted-foreground"
+          >
+            {showBookkeeping
+              ? 'Showing bookkeeping commits too.'
+              : `${hidden} bookkeeping ${hidden === 1 ? 'commit' : 'commits'} hidden (backlog sequence, order books, Flywheel notes).`}
+            <button
+              type="button"
+              onClick={() => setShowBookkeeping(!showBookkeeping)}
+              className="rounded-md px-2 py-1 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground"
+            >
+              {`${showBookkeeping ? 'Hide' : 'Show'} ${hidden === 1 ? 'it' : 'them'}`}
+            </button>
+          </div>
+        )}
+      </div>
     </section>
   )
 }

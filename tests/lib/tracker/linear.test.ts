@@ -299,7 +299,7 @@ describe('LinearTracker', () => {
 
       await expect(
         tracker.createIssue({ title: 'No Team Issue' })
-      ).rejects.toThrow('Team is required');
+      ).rejects.toMatchObject({ operation: 'createIssue:lookupTeam', message: expect.stringContaining('Team is required') });
     });
 
     it('should throw error when team not found', async () => {
@@ -313,7 +313,7 @@ describe('LinearTracker', () => {
 
       await expect(
         tracker.createIssue({ title: 'Issue', team: 'INVALID' })
-      ).rejects.toThrow('Team not found: INVALID');
+      ).rejects.toMatchObject({ operation: 'createIssue:lookupTeam', message: 'Team not found: INVALID' });
     });
   });
 

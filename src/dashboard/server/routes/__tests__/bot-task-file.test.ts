@@ -77,6 +77,7 @@ async function service(): Promise<BotTaskService> {
     emitActivity: () => {},
     getAgentState: () => null,
     getConversationByName: (name) => (name === 'video-chat' ? { cwd: workspace, tmuxSession: 'conv-video-chat', issueId: null } : null),
+    getConversationByAgentId: (agentId) => (agentId === 'video-chat' || agentId === 'conv-video-chat' ? { name: 'video-chat' } : null),
     resolveFile: resolveSendFile,
     machineLabel: async () => 'Desk Mac',
     pendingInputKinds: async () => [],

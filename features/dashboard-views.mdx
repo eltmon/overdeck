@@ -32,7 +32,7 @@ once [Experimental features](#experimental-features) is turned on.
 | --- | --- | --- |
 | Home | `/` | The landing page: one sheet ordered by what needs you, and the composer. |
 | Work | `/work/board` | Board, List, Loop, Analytics (experimental) and Feedback (when a project turns it on) for every project, with one project filter and search. |
-| Project home | `/command-deck/<project>` | A selected project's conversations, issues and workspaces. |
+| Project home | `/command-deck/<project>` | A selected project's conversations, issues and workspaces. Its Home tab starts with a [header band](/features/mission-control#project-home): actions, facts (including how many Needs-you items wait outside the project) and tools. Below it are the pipeline, recent changes with a bookkeeping toggle, Browser and Explore. |
 | Flywheel | `/flywheel` | The [Flywheel](/features/flywheel) loop: its lane board, Needs-you items, switches and conversation. |
 | Order books | `/orders` | [Order books](/configuration/order-books): curated campaigns the Flywheel works through. |
 | Backlog | `/backlog` | The [backlog sequencer](/features/flywheel): the ranked open backlog, its dependency graph and pickup forecast. |
@@ -148,6 +148,28 @@ Otherwise, a line at the bottom of Home offers **Re-check** and, when needed, **
 It names a missing tmux or Docker and tells you if your default model needs a different coding
 agent. Click **Set up** beside a missing tool to reopen the card. Other views show a banner
 with commands when a required tool is missing.
+
+## Start or create an issue
+
+One dialog finds an issue, starts or plans it, and creates new ones. Open it in any of three ways:
+
+- **Start an issue…** on a project's Home.
+- The **+** in the **Issues** section of the left column.
+- **New issue…** in the command palette. Here you can also change the project.
+
+Type part of a title or an issue ID. The list shows the project's open issues with one state each: `planned`, `not planned`, `in progress` or `in review`. Use the arrow keys and Enter, or the mouse.
+
+- An issue that an agent works on, or that is in review, opens at once.
+- A planned issue goes into the field. Press Enter again, or **Start**, to start its agent.
+- An issue without a plan goes into the field. Press Enter again, or **Plan…**, to open the plan dialog.
+
+An exact ID works even when the issue is not in the list.
+
+**Create an issue.** The last row creates an issue in the project's own tracker: GitHub, Linear, Jira or Rally. Text you typed becomes the title. **Create** returns to the list with the new issue, and **Create and plan** opens its plan dialog. If the tracker does not confirm in time, the dialog keeps your text and links to the tracker. Check there first, because the issue may exist; **Create again** sends a second request.
+
+GitLab issues can't be created from Overdeck. Create the issue in GitLab, then start it here.
+
+**Connect a project to GitHub Issues.** A project with an issue prefix but no tracker shows no issues. When its git origin is on GitHub, the dialog offers **Use GitHub Issues in owner/repo**. The button saves the repository in the project's settings and loads its issues. If the issues are in Linear, add them there instead.
 
 ## Work
 
@@ -720,8 +742,8 @@ Knowledge (`/knowledge`) embeds the selected project's OKF knowledge bundle in a
 With no bundle configured it shows "No knowledge bundle configured" and the command `/okf init`.
 Edits go through `/okf author`; anything typed in the viewer itself is discarded. From the CLI, use
 `pan knowledge` or `pan knowledge open`. See [Knowledge](/configuration/knowledge).
-The same bundle can be read without the viewer install from the **Knowledge** card on Project home,
-which opens it in a wiki tab. It can also be read with `pan knowledge open --native` or, without
+The same bundle can be read without the viewer install from the **Explore** section on Project home:
+**Browse** on its row opens it in a wiki tab. It can also be read with `pan knowledge open --native` or, without
 Overdeck, with `npx @overdeck/okf <path>`.
 
 Below the viewer, in every state of the page, the **Feature registry** section lists feature

@@ -20,6 +20,14 @@ function commit(i: number, authoredAt: string, by: ProjectCommit['by'] = { kind:
   return { sha: `${i}`.padStart(40, 'a'), shortSha: `sha${i}`, subject: `commit ${i}`, authoredAt, by }
 }
 
+function bookkeeping(i: number, authoredAt: string): ProjectCommit {
+  return { ...commit(i, authoredAt), subject: 'chore(workspace): backlog sequence' }
+}
+
+function shownShas(): string[] {
+  return screen.getAllByTestId('recent-change-row').map((row) => row.querySelector('button')!.textContent!)
+}
+
 function changes(commits: ProjectCommit[]): RecentChangesProps['changes'] {
   const data: ProjectChanges = { projectKey: 'wfx', branch: 'main', commits }
   return { data, isLoading: false, isError: false }
@@ -54,7 +62,7 @@ describe('RecentChanges (PAN-5294 G-D11)', () => {
     renderChanges({ changes: changes([...today, ...older]) })
 
     expect(screen.getAllByTestId('recent-change-row')).toHaveLength(12)
-    expect(screen.getByText('who changed what, today')).toBeInTheDocument()
+    expect(screen.getByText('today')).toBeInTheDocument()
     expect(screen.getAllByTestId('recent-change-row')[0]).toHaveTextContent('12:00')
   })
 
@@ -136,6 +144,51 @@ describe('RecentChanges (PAN-5294 G-D11)', () => {
 
     renderChanges({ changes: { isLoading: false, isError: true, error: new Error('HTTP 500') } })
     expect(screen.getByText('Recent changes are unavailable: HTTP 500')).toBeInTheDocument()
+  })
+
+  it('says the last 7 days when fewer than 10 commits are listed', () => {
+    renderChanges({ changes: changes([commit(1, at(1)), commit(2, at(50))]) })
+    expect(screen.getByText('the last 7 days')).toBeInTheDocument()
+    expect(screen.queryByTestId('bookkeeping-footer')).not.toBeInTheDocument()
+  })
+
+  it('hides bookkeeping commits behind a toggle and lists them in log order (PAN-6898)', () => {
+    // Bookkeeping every third commit: 12 work and 5 bookkeeping commits today.
+    const today = Array.from({ length: 17 }, (_, i) => (i % 3 === 2 ? bookkeeping(i, at(i * 0.5)) : commit(i, at(i * 0.5))))
+    renderChanges({ changes: changes([...today, bookkeeping(90, at(30)), commit(91, at(31))]) })
+
+    expect(screen.getAllByTestId('recent-change-row')).toHaveLength(12)
+    expect(screen.getByTestId('bookkeeping-footer')).toHaveTextContent(
+      '5 bookkeeping commits hidden (backlog sequence, order books, Flywheel notes).',
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show them' }))
+    expect(shownShas()).toEqual(today.map((c) => c.shortSha))
+    expect(screen.getByTestId('bookkeeping-footer')).toHaveTextContent('Showing bookkeeping commits too.')
+    expect(screen.getAllByTestId('recent-change-row').filter((row) => row.hasAttribute('data-bookkeeping'))).toHaveLength(5)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hide them' }))
+    expect(screen.getAllByTestId('recent-change-row')).toHaveLength(12)
+  })
+
+  it('counts only the bookkeeping commits inside the listed window', () => {
+    const work = Array.from({ length: 15 }, (_, i) => commit(i, at(30 + i * 2)))
+    const log = [...work.slice(0, 4), bookkeeping(50, at(37)), ...work.slice(4, 10), bookkeeping(51, at(49)), bookkeeping(52, at(49)), ...work.slice(10)]
+    renderChanges({ changes: changes(log) })
+
+    expect(shownShas()).toEqual(work.slice(0, 10).map((c) => c.shortSha))
+    expect(screen.getByTestId('bookkeeping-footer')).toHaveTextContent('1 bookkeeping commit hidden')
+    fireEvent.click(screen.getByRole('button', { name: 'Show it' }))
+    expect(shownShas()).toEqual(log.slice(0, 11).map((c) => c.shortSha))
+    expect(screen.getByRole('button', { name: 'Hide it' })).toBeInTheDocument()
+  })
+
+  it('says so when the window holds only bookkeeping commits', () => {
+    renderChanges({ changes: changes([bookkeeping(1, at(1)), bookkeeping(2, at(30))]) })
+    expect(screen.getByText('Only bookkeeping commits on main in the last 7 days.')).toBeInTheDocument()
+    expect(screen.queryByTestId('recent-change-row')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Show them' }))
+    expect(shownShas()).toEqual(['sha1', 'sha2'])
   })
 
   it('opens the changes dock from All changes', () => {

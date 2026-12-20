@@ -82,6 +82,7 @@ describe('GET /api/registered-projects', () => {
           name: 'Queryable Project',
           path: '/queryable',
           linearTeam: 'QUE',
+          issuePrefixes: ['QUE'],
           membershipQueryable: true,
           githubRepo: 'owner/queryable',
           gitlabRepo: null,
@@ -94,6 +95,7 @@ describe('GET /api/registered-projects', () => {
           name: 'Unqueryable Project',
           path: '/unqueryable',
           linearTeam: null,
+          issuePrefixes: ['UNQUERYABLE'],
           membershipQueryable: false,
           githubRepo: null,
           gitlabRepo: null,
@@ -106,6 +108,7 @@ describe('GET /api/registered-projects', () => {
           name: 'Linear With Repo',
           path: '/lwr',
           linearTeam: 'LWR',
+          issuePrefixes: ['LWR'],
           membershipQueryable: true,
           githubRepo: 'owner/lwr',
           gitlabRepo: null,
@@ -118,6 +121,7 @@ describe('GET /api/registered-projects', () => {
           name: 'GitLab Owned',
           path: '/glo',
           linearTeam: null,
+          issuePrefixes: ['GITLABOWNED'],
           membershipQueryable: false,
           githubRepo: null,
           gitlabRepo: 'eltmon/glo',
@@ -127,5 +131,15 @@ describe('GET /api/registered-projects', () => {
         },
       ],
     });
+  });
+
+  it('lists every prefix once in upper case, else the one derived from the key (PAN-6887)', async () => {
+    projectsMocks.listProjectsSync.mockReturnValueOnce([
+      { key: 'overdeck', config: { name: 'Overdeck', path: '/o', issue_prefix: 'PAN', issue_prefixes: ['pan', 'OPS', ' '] } },
+      { key: 'my-app', config: { name: 'My App', path: '/m' } },
+    ] as never);
+
+    const { body } = await requestRegisteredProjects();
+    expect((body as Array<{ issuePrefixes: string[] }>).map((project) => project.issuePrefixes)).toEqual([['PAN', 'OPS'], ['MYAPP']]);
   });
 });

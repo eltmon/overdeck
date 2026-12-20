@@ -2,7 +2,7 @@ import { afterEach, describe, it, expect, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { ProjectCommit } from '@overdeck/contracts'
 import type { AgentsWorking } from '../../../lib/selectors/agentsWorking'
-import type { NeedsYouItem } from '../../../lib/selectors/needsYou'
+import type { NeedsYouItem, ProjectNeedsYou } from '../../../lib/selectors/needsYou'
 import { HomeFacts, landedSummary, type HomeFactsProps } from './HomeFacts'
 
 function agents(byRole: Partial<AgentsWorking['byRole']> = {}): AgentsWorking {
@@ -18,6 +18,14 @@ function needsYouItem(ask: string): NeedsYouItem {
   return { key: 'issue:WFX-1', kind: 'issue', title: 'WFX-1', ask, open: vi.fn() }
 }
 
+function needs(asks: string[], outside = 0): ProjectNeedsYou {
+  return { here: asks.map(needsYouItem), outside }
+}
+
+function landed(commits: ProjectCommit[]): HomeFactsProps['changes'] {
+  return { data: { projectKey: 'wfx', branch: 'main', commits }, isLoading: false, isError: false }
+}
+
 function renderFacts(props: Partial<HomeFactsProps> = {}) {
   const handlers = {
     onAgents: vi.fn(),
@@ -28,10 +36,10 @@ function renderFacts(props: Partial<HomeFactsProps> = {}) {
   }
   render(
     <HomeFacts
-      agents={agents()}
-      needsYou={[]}
+      agents={agents({ building: 1 })}
+      needsYou={needs([])}
       inReview={{ count: 0, prNumbers: [] }}
-      changes={{ data: { projectKey: 'wfx', branch: 'main', commits: [] }, isLoading: false, isError: false }}
+      changes={landed([])}
       spend={{ week: 0, today: 0 }}
       spendUnavailable={false}
       spendError={false}
@@ -55,12 +63,14 @@ afterEach(() => {
   cleanup()
 })
 
-describe('HomeFacts (PAN-5294 G-D10)', () => {
+describe('HomeFacts (PAN-5294 G-D10, PAN-6898)', () => {
   it('renders the five fact labels', () => {
     renderFacts()
     const group = screen.getByRole('group', { name: 'Project facts' })
     for (const label of ['Agents working', 'Needs you', 'In review', 'Landed this week', 'Spend this week']) {
-      expect(within(group).getByText(label)).toBeInTheDocument()
+      const button = within(group).getByRole('button', { name: new RegExp(`^${label}: `) })
+      expect(button).toHaveAttribute('data-fact', label)
+      expect(button).toHaveAttribute('title', button.getAttribute('aria-label')!)
     }
   })
 
@@ -79,27 +89,37 @@ describe('HomeFacts (PAN-5294 G-D10)', () => {
     expect(fact('Agents working').sub).toHaveTextContent('2 conversations')
     cleanup()
 
-    renderFacts()
+    renderFacts({ agents: agents(), inReview: { count: 1, prNumbers: [] } })
     expect(fact('Agents working').value).toHaveTextContent('0')
     expect(fact('Agents working').sub).toHaveTextContent('none right now')
   })
 
-  it('shows the first needs-you ask, or nothing waiting', () => {
-    renderFacts({ needsYou: [needsYouItem('Approve the plan'), needsYouItem('Answer the question')] })
-    expect(fact('Needs you').value).toHaveTextContent('2')
-    expect(fact('Needs you').sub).toHaveTextContent('Approve the plan')
-    cleanup()
-
-    renderFacts()
-    expect(fact('Needs you').sub).toHaveTextContent('nothing waiting')
+  it.each([
+    { asks: [], outside: 0, value: '0', caption: 'nothing waiting', name: 'Needs you: 0 need you. nothing waiting' },
+    { asks: [], outside: 3, value: '0', caption: '3 outside this project', name: 'Needs you: 0 need you. 3 outside this project' },
+    { asks: ['Approve the plan'], outside: 0, value: '1', caption: 'Approve the plan', name: 'Needs you: 1 needs you. Approve the plan' },
+    {
+      asks: ['Approve the plan', 'Answer it'],
+      outside: 3,
+      value: '2',
+      caption: 'and 3 outside this project',
+      name: 'Needs you: 2 need you. Approve the plan, and 3 outside this project',
+    },
+  ])('says what needs you here and outside: $name', ({ asks, outside, value, caption, name }) => {
+    renderFacts({ needsYou: needs(asks, outside) })
+    const el = screen.getByRole('button', { name })
+    expect(el).toHaveAttribute('title', name)
+    expect(fact('Needs you').value.textContent).toBe(value)
+    expect(fact('Needs you').sub.textContent).toBe(caption)
+    expect(fact('Needs you').value).toHaveClass(asks.length > 0 ? 'text-state-needs-you' : 'text-muted-foreground')
   })
 
   it('names the PRs in review', () => {
     renderFacts({ inReview: { count: 1, prNumbers: [5127] } })
-    expect(fact('In review').sub).toHaveTextContent('PR #5127')
+    expect(fact('In review').sub).toHaveTextContent(/^#5127$/)
     cleanup()
     renderFacts({ inReview: { count: 2, prNumbers: [1, 2] } })
-    expect(fact('In review').sub).toHaveTextContent('PR #1, #2')
+    expect(fact('In review').sub).toHaveTextContent(/^#1, #2$/)
     cleanup()
     renderFacts({ inReview: { count: 3, prNumbers: [1, 2, 3] } })
     expect(fact('In review').sub).toHaveTextContent('3 PRs')
@@ -109,22 +129,27 @@ describe('HomeFacts (PAN-5294 G-D10)', () => {
     expect(fact('In review').sub).toHaveTextContent('—')
   })
 
-  it('counts landed commits, caps at 500+ and counts those via PRs', () => {
-    const commits = Array.from({ length: 500 }, (_, i) => commit(i < 3 ? `feat: thing (#${i + 1})` : `chore: direct ${i}`, i))
-    renderFacts({ changes: { data: { projectKey: 'wfx', branch: 'main', commits }, isLoading: false, isError: false } })
-    expect(fact('Landed this week').value).toHaveTextContent('500+')
-    expect(fact('Landed this week').sub).toHaveTextContent('3 via PRs')
+  it('leaves bookkeeping commits out of Landed and counts those via PRs', () => {
+    renderFacts({ changes: landed([
+      commit('feat: thing (#1)', 1), commit('chore(workspace): backlog sequence', 2), commit('fix: direct', 3), commit('chore(orders): add PAN-1 to x', 4),
+    ]) })
+    expect(fact('Landed this week').value.textContent).toBe('2')
+    expect(fact('Landed this week').sub).toHaveTextContent('this week · 1 via PRs')
     cleanup()
 
-    renderFacts({
-      changes: { data: { projectKey: 'wfx', branch: 'main', commits: [commit('a', 1), commit('b', 2)] }, isLoading: false, isError: false },
-    })
-    expect(fact('Landed this week').value).toHaveTextContent('2')
-    expect(fact('Landed this week').sub).toHaveTextContent('commits go to main')
-    cleanup()
+    renderFacts({ changes: landed([commit('a', 1), commit('b', 2)]) })
+    expect(fact('Landed this week').sub.textContent).toBe('this week')
+  })
 
+  it('shows the filtered count as a lower bound at the 500-commit cap', () => {
+    const commits = Array.from({ length: 500 }, (_, i) => commit(i < 200 ? 'chore(workspace): backlog sequence' : `fix: direct ${i}`, i))
+    renderFacts({ changes: landed(commits) })
+    expect(fact('Landed this week').value.textContent).toBe('300+')
+  })
+
+  it('says when Landed is loading or unavailable', () => {
     renderFacts({ changes: { isLoading: false, isError: true } })
-    expect(fact('Landed this week').value).toHaveTextContent('—')
+    expect(fact('Landed this week').value).toHaveTextContent('–')
     expect(fact('Landed this week').sub).toHaveTextContent('unavailable')
     cleanup()
 
@@ -136,25 +161,26 @@ describe('HomeFacts (PAN-5294 G-D10)', () => {
     renderFacts({ spend: { week: 412, today: 43 } })
     expect(fact('Spend this week').value).toHaveTextContent('$412.00')
     expect(fact('Spend this week').value).toHaveClass('text-signal-cost-foreground')
-    expect(fact('Spend this week').sub).toHaveTextContent('$43.00 today')
+    expect(fact('Spend this week').sub).toHaveTextContent('this week · $43.00 today')
+    expect(fact('Spend this week').el).toHaveAccessibleName('Spend this week: $412.00 spent. this week · $43.00 today')
     cleanup()
 
     renderFacts({ spend: null, spendUnavailable: true })
-    expect(fact('Spend this week').value).toHaveTextContent('—')
+    expect(fact('Spend this week').value).toHaveTextContent('–')
     expect(fact('Spend this week').value).not.toHaveClass('text-signal-cost-foreground')
     expect(fact('Spend this week').sub).toHaveTextContent('needs an issue prefix')
   })
 
-  it('shows — and unavailable when spend fails, even over stale data (PAN-5370)', () => {
+  it('shows – and could not be read when spend fails, even over stale data (PAN-5370)', () => {
     renderFacts({ spend: null, spendError: true })
-    expect(fact('Spend this week').value).toHaveTextContent('—')
+    expect(fact('Spend this week').value).toHaveTextContent('–')
     expect(fact('Spend this week').value).not.toHaveClass('text-signal-cost-foreground')
-    expect(fact('Spend this week').sub).toHaveTextContent('unavailable')
+    expect(fact('Spend this week').sub).toHaveTextContent('could not be read')
     cleanup()
 
     renderFacts({ spend: { week: 412, today: 43 }, spendError: true })
-    expect(fact('Spend this week').value).toHaveTextContent('—')
-    expect(fact('Spend this week').sub).toHaveTextContent('unavailable')
+    expect(fact('Spend this week').value).toHaveTextContent('–')
+    expect(fact('Spend this week').sub).toHaveTextContent('could not be read')
     cleanup()
 
     renderFacts({ spend: null, spendUnavailable: true, spendError: true })
@@ -183,6 +209,60 @@ describe('HomeFacts (PAN-5294 G-D10)', () => {
     expect(h.onNeedsYou).toHaveBeenCalledTimes(1)
     expect(h.onInReview).toHaveBeenCalledTimes(1)
     expect(h.onLanded).toHaveBeenCalledTimes(1)
+    expect(h.onSpend).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('HomeFacts quiet state (PAN-6898)', () => {
+  const quiet: Partial<HomeFactsProps> = { agents: agents() }
+  const sentence = () => screen.getByRole('group', { name: 'Project facts' }).textContent
+
+  it('says all quiet in one sentence whose parts call the same handlers', () => {
+    const h = renderFacts({ ...quiet, changes: landed([commit('chore(workspace): backlog sequence', 1)]) })
+    expect(sentence()).toBe(
+      'All quiet: no agents working, nothing needs you here, nothing in review, nothing landed this week, $0.00 spent.',
+    )
+    for (const [part, handler] of [
+      ['no agents working', h.onAgents],
+      ['nothing needs you here', h.onNeedsYou],
+      ['nothing in review', h.onInReview],
+      ['nothing landed this week', h.onLanded],
+      ['$0.00 spent', h.onSpend],
+    ] as const) {
+      fireEvent.click(screen.getByRole('button', { name: part }))
+      expect(handler).toHaveBeenCalledTimes(1)
+    }
+  })
+
+  it('counts the items outside this project', () => {
+    renderFacts({ ...quiet, needsYou: needs([], 3) })
+    expect(screen.getByRole('button', { name: 'nothing needs you here (3 outside this project)' })).toBeInTheDocument()
+  })
+
+  it.each<[string, Partial<HomeFactsProps>]>([
+    ['an agent works', { agents: agents({ conversation: 1 }) }],
+    ['something needs you here', { needsYou: needs(['Approve the plan']) }],
+    ['something is in review', { inReview: { count: 1, prNumbers: [] } }],
+    ['a work commit landed', { changes: landed([commit('fix: thing', 1)]) }],
+    ['Landed is loading', { changes: { isLoading: true, isError: false } }],
+    ['Landed failed', { changes: { isLoading: false, isError: true } }],
+    ['Landed failed over stale data', { changes: { ...landed([]), isError: true } }],
+    ['Landed is at the cap', { changes: landed(Array.from({ length: 500 }, (_, i) => commit('chore(workspace): backlog sequence', i))) }],
+  ])('shows the five figures when %s', (_, props) => {
+    renderFacts({ ...quiet, ...props })
+    expect(sentence()).not.toContain('All quiet')
+    expect(screen.getAllByRole('button')).toHaveLength(5)
+    expect(fact('Landed this week').value).toBeInTheDocument()
+  })
+
+  it.each<[string, Partial<HomeFactsProps>, string]>([
+    ['loading', { spend: null }, 'nothing landed this week, spend is loading.'],
+    ['failed', { spend: null, spendError: true }, 'nothing landed this week, spend could not be read.'],
+    ['without a prefix', { spend: null, spendUnavailable: true }, 'nothing landed this week, spend unknown until the project has an issue prefix.'],
+  ])('keeps the sentence with spend %s', (_, props, ending) => {
+    const h = renderFacts({ ...quiet, ...props })
+    expect(sentence()).toContain(ending)
+    fireEvent.click(screen.getByRole('button', { name: /^spend/ }))
     expect(h.onSpend).toHaveBeenCalledTimes(1)
   })
 })

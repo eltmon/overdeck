@@ -414,7 +414,7 @@ fallback route or main-world script was added.
 | CP-P PDFs | Pass. `tab-pdf.slow.test.ts` kept the PDF URL, produced a non-blank streamed frame and created no download. Chromium's inline viewer ships; `/api/browser/tabs/:tabId/document` was not needed. |
 | CP-D file drop | Pass. `tab-drop.slow.test.ts` delivered a file's name and size through `Input.dispatchDragEvent`; the file-input fallback was not needed. |
 | CP-M media mute | Pass. `tab-audio.slow.test.ts` muted media from the isolated world, restored pre-muted elements correctly and reapplied mute after reload. |
-| CP-H Project Home sources | Pass. `BrowserHomeCard` uses each feature's `resourceDetails.hasWorkspace` flag and queries the first five running workspaces. With none, it shows “Dev servers appear when a workspace is running.” |
+| CP-H Project Home sources | Pass. `BrowserHomeCard` uses each feature's `resourceDetails.hasWorkspace` flag and queries the first five running workspaces. With no dev servers and no recent pages, it shows “Dev servers and pages you visit appear here.” |
 
 ## Stream protocol
 

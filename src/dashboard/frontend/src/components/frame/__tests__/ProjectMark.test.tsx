@@ -43,4 +43,17 @@ describe('ProjectMark (PAN-5335 WI-9/D-8)', () => {
     const mark = screen.getByText('–');
     expect(mark.style.backgroundColor).toBe('');
   });
+
+  it.each([
+    [undefined, 'h-7 w-7 rounded-md text-[11px]'],
+    ['md', 'h-7 w-7 rounded-md text-[11px]'],
+    ['sm', 'h-[18px] w-[18px] rounded-[5px] text-[9.5px]'],
+    ['fill', 'h-full w-full rounded-[10px] text-[1em]'],
+  ] as const)('sizes the mark for %s (PAN-6898)', (size, classes) => {
+    render(<ProjectMark name="krux" size={size} />);
+    expect(screen.getByText('KR')).toHaveClass(
+      `flex shrink-0 items-center justify-center font-mono font-semibold text-white ${classes}`,
+      { exact: true },
+    );
+  });
 });

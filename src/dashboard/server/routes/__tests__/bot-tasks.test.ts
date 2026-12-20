@@ -105,6 +105,7 @@ async function service(overrides: Partial<BotTaskServiceDeps> = {}) {
     emitActivity: (entry) => { activity.push(entry); },
     getAgentState: (id) => (id === 'agent-pan-1' ? { workspace, issueId: 'PAN-1' } : null),
     getConversationByName: (name) => (name === 'video-chat' ? { cwd: workspace, tmuxSession: 'conv-video-chat', issueId: null } : null),
+    getConversationByAgentId: (agentId) => (agentId === 'video-chat' || agentId === 'conv-video-chat' ? { name: 'video-chat' } : null),
     resolveFile: resolveSendFile,
     machineLabel: async () => 'Desk Mac',
     pendingInputKinds: async () => pendingInput,
@@ -572,5 +573,62 @@ describe('the bot side: inbox, claim, report (PAN-6363 FR-3..FR-5)', () => {
       const text = JSON.stringify(entry);
       for (const secret of ['SECRET-TASK-TEXT', 'REPORT-SECRET-TEXT', 'LINKSECRET', FILE_NAME, token]) expect(text).not.toContain(secret);
     }
+  });
+});
+
+describe('resolveSender finds a root credential\'s `from` by conversation row, never by the raw text (PAN-6901)', () => {
+  async function realService() {
+    const { createConversation, getConversationByAgentId, getConversationByName } = await import('../../../../lib/overdeck/conversations.js');
+    const svc = await service({ getConversationByAgentId, getConversationByName });
+    return { svc, createConversation };
+  }
+
+  it('resolves a conv-flywheel row by its exact stored name (ac1)', async () => {
+    const { svc, createConversation } = await realService();
+    createConversation({ name: 'conv-flywheel', tmuxSession: 'conv-flywheel', cwd: workspace });
+
+    const sent = await svc.send(rootCredential, { bot: 'chatgpt', text: 'hi', from: 'conv-flywheel' });
+    expect(sent.status).toBe(201);
+    expect(bodyOf(sent).task.sender).toMatchObject({ kind: 'conversation', id: 'conv-flywheel', label: 'conv-flywheel' });
+  });
+
+  it('resolves a video-chat row by its tmux session and by its bare name alike (ac2)', async () => {
+    const { svc, createConversation } = await realService();
+    createConversation({ name: 'video-chat', tmuxSession: 'conv-video-chat', cwd: workspace });
+
+    const byTmux = await svc.send(rootCredential, { bot: 'chatgpt', text: 'hi', from: 'conv-video-chat' });
+    expect(bodyOf(byTmux).task.sender).toMatchObject({ kind: 'conversation', id: 'video-chat', label: 'video-chat' });
+
+    const byName = await svc.send(rootCredential, { bot: 'chatgpt', text: 'hi', from: 'video-chat' });
+    expect(bodyOf(byName).task.sender).toMatchObject({ kind: 'conversation', id: 'video-chat', label: 'video-chat' });
+  });
+
+  it('delivers each report to the row\'s stored name, not the from text (ac3)', async () => {
+    const { svc, createConversation } = await realService();
+    createConversation({ name: 'conv-flywheel', tmuxSession: 'conv-flywheel', cwd: workspace });
+    createConversation({ name: 'video-chat', tmuxSession: 'conv-video-chat', cwd: workspace });
+
+    const flywheelTask = bodyOf(await svc.send(rootCredential, { bot: 'chatgpt', text: 'hi', from: 'conv-flywheel' })).task;
+    const videoTask = bodyOf(await svc.send(rootCredential, { bot: 'chatgpt', text: 'hi', from: 'video-chat' })).task;
+
+    await svc.claim(botTokenB, flywheelTask.id);
+    await svc.report(botTokenB, flywheelTask.id, { status: 'done', text: 'ok' });
+    await svc.claim(botTokenB, videoTask.id);
+    await svc.report(botTokenB, videoTask.id, { status: 'done', text: 'ok' });
+
+    const deliveredTo = sendConversationMessage.mock.calls.map(([name]) => name);
+    expect(deliveredTo).toContain('conv-flywheel');
+    expect(deliveredTo).toContain('video-chat');
+  });
+
+  it('routes an agent id to the agent, and answers 404 unknown-sender for no such row (ac4)', async () => {
+    const { svc } = await realService();
+
+    const asAgent = await svc.send(rootCredential, { bot: 'chatgpt', text: 'hi', from: 'agent-pan-1' });
+    expect(bodyOf(asAgent).task.sender).toMatchObject({ kind: 'agent', id: 'agent-pan-1' });
+
+    const unknown = await svc.send(rootCredential, { bot: 'chatgpt', text: 'hi', from: 'nobody' });
+    expect(unknown.status).toBe(404);
+    expect(bodyOf(unknown)).toMatchObject({ code: 'unknown-sender' });
   });
 });

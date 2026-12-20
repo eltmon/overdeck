@@ -61,7 +61,8 @@ import { issueIdFromTrackerIssue } from '../../../lib/tracker/issue-id.js';
 import { authorizeWorkspace, type Principal, type TeamAccessDeps } from '../team-access.js';
 import { liveTeamAccessDeps } from '../team-access-live.js';
 import { readSourceEntries } from './factory-signals-sources.js';
-import { createTrackerIssue, feedbackTrackerType, findIssueByMarker, resolveFeedbackTracker } from './factory-signals-tracker.js';
+import { findIssueByMarker } from './factory-signals-tracker.js';
+import { createTrackerIssue, projectTrackerType, resolveProjectTracker } from './project-tracker.js';
 
 // ─── Contract ───────────────────────────────────────────────────────────────
 
@@ -95,8 +96,8 @@ export interface SignalsDeps {
   access(): TeamAccessDeps;
   readState: typeof readFeedbackState; writeState: typeof writeFeedbackState; appendAudit: typeof appendFeedbackAudit;
   readSource: typeof readSourceEntries;
-  resolveTracker: typeof resolveFeedbackTracker; createIssue: typeof createTrackerIssue; findByMarker: typeof findIssueByMarker;
-  trackerType: typeof feedbackTrackerType;
+  resolveTracker: typeof resolveProjectTracker; createIssue: typeof createTrackerIssue; findByMarker: typeof findIssueByMarker;
+  trackerType: typeof projectTrackerType;
   now(): string; newId(): string; log(line: string): void;
 }
 
@@ -117,10 +118,10 @@ const liveDeps: SignalsDeps = {
   writeState: writeFeedbackState,
   appendAudit: appendFeedbackAudit,
   readSource: readSourceEntries,
-  resolveTracker: resolveFeedbackTracker,
+  resolveTracker: resolveProjectTracker,
   createIssue: createTrackerIssue,
   findByMarker: findIssueByMarker,
-  trackerType: feedbackTrackerType,
+  trackerType: projectTrackerType,
   now: () => new Date().toISOString(),
   newId: randomUUID,
   // Server log line: IDs, counts and reason codes only (NFR-4).

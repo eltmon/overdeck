@@ -11,6 +11,10 @@
  * registers no shortcut and uses no deck navigation: its caller creates the
  * conversation.
  *
+ * PAN-6898: Home renders the `primary` variant, one filled split button whose
+ * right half names the model. Its menu is portaled to document.body, because
+ * Home's size container can become the containing block of a fixed child.
+ *
  * PAN-5343 H-D13: in the All projects deck it creates in the last real
  * project, and the second line starts with that project's name.
  *
@@ -21,6 +25,7 @@
  */
 
 import { useCallback, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ChevronDown, Plus } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useShortcut, type ShortcutDef } from '../../lib/shortcuts/registry';
@@ -34,6 +39,7 @@ import { useCreateConversation } from './deck/useCreateConversation';
 import { newConversationProjectKey } from '../../lib/lastProject';
 import { useNewConversationDefaults } from './deck/newConversationDefaults';
 import { newConversationSummary, newConversationTitle } from './newConversationSummary';
+import styles from './newConversationButton.module.css';
 
 export interface NewConversationButtonProps {
   selectedProject: string | null;
@@ -69,11 +75,13 @@ interface NewConversationControlProps {
   allProjects?: boolean;
   collapsed?: boolean;
   busy?: boolean;
+  /** `primary` is Home's filled button; `column` is the sidebar's two-line one. */
+  variant?: 'column' | 'primary';
   quickCreate: () => void;
 }
 
 /** Project Home also runs in a standalone pane. Only the sidebar needs deck navigation and owns N. */
-export function NewConversationControl({ projectKey, allProjects, collapsed, busy, quickCreate }: NewConversationControlProps) {
+export function NewConversationControl({ projectKey, allProjects, collapsed, busy, variant = 'column', quickCreate }: NewConversationControlProps) {
   const [open, setOpen] = useState(false);
   const caretRef = useRef<HTMLButtonElement>(null);
   const anchorRef = useRef<HTMLDivElement>(null);
@@ -99,6 +107,85 @@ export function NewConversationControl({ projectKey, allProjects, collapsed, bus
       >
         <Plus aria-hidden className="h-4 w-4" />
       </button>
+    );
+  }
+
+  const primary = variant === 'primary';
+  const menu = (
+    <>
+      <MenuOverlay onClick={() => setOpen(false)} />
+      <PopoverSurface
+        aria-label="New conversation options"
+        data-testid="new-conversation-menu"
+        onClose={() => setOpen(false)}
+        returnFocusRef={caretRef}
+        anchorRef={anchorRef}
+        anchorSide={primary ? 'bottom-end' : undefined}
+        className="fixed z-[1000] w-[280px]"
+      >
+        <p className="eyebrow px-2 pt-1 pb-1">Defaults for N</p>
+        <div className="flex flex-wrap items-center gap-1.5 px-2 pb-2">
+          <NewConversationPickers
+            model={defaults.model}
+            onModelChange={defaults.setModel}
+            harness={defaults.harness}
+            onHarnessChange={defaults.setHarness}
+            effort={defaults.effort}
+            onEffortChange={defaults.setEffort}
+            onRetrospectiveStarted={() => setOpen(false)}
+          />
+        </div>
+        <MenuSeparator />
+        <button
+          type="button"
+          role="menuitem"
+          data-testid="new-conversation-with-options"
+          onClick={() => {
+            setOpen(false);
+            openNewConversationDialog({ projectKey });
+          }}
+          className="list-row flex w-full items-center rounded-md px-2 py-1.5 text-left text-sm font-medium text-body-foreground"
+        >
+          New conversation with options…
+        </button>
+      </PopoverSurface>
+    </>
+  );
+
+  if (primary) {
+    return (
+      <div ref={anchorRef} className={styles.split}>
+        <button
+          type="button"
+          data-testid="new-conversation-button"
+          onClick={quickCreate}
+          disabled={busy}
+          title={title}
+          aria-label="New conversation"
+          className={styles.main}
+        >
+          <Plus aria-hidden size={15} />
+          New conversation
+          <span className={styles.key} aria-hidden>N</span>
+        </button>
+        <button
+          ref={caretRef}
+          type="button"
+          data-testid="new-conversation-caret"
+          aria-label="New conversation options"
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          title={`Defaults for new conversations: ${[summary.fullLabel, summary.harnessLabel, summary.effortLabel].filter(Boolean).join(' · ')}`}
+          onClick={() => setOpen((v) => !v)}
+          className={styles.options}
+        >
+          <span data-testid="new-conversation-summary" className={styles.model}>
+            {[projectKey ? null : NO_PROJECT_LABEL, summary.shortName].filter(Boolean).join(' · ')}
+          </span>
+          <ChevronDown aria-hidden size={14} />
+        </button>
+        {open && createPortal(menu, document.body)}
+      </div>
     );
   }
 
@@ -137,45 +224,7 @@ export function NewConversationControl({ projectKey, allProjects, collapsed, bus
       >
         <ChevronDown aria-hidden className="h-3.5 w-3.5" />
       </button>
-      {open && (
-        <>
-          <MenuOverlay onClick={() => setOpen(false)} />
-          <PopoverSurface
-            aria-label="New conversation options"
-            data-testid="new-conversation-menu"
-            onClose={() => setOpen(false)}
-            returnFocusRef={caretRef}
-            anchorRef={anchorRef}
-            className="fixed z-[1000] w-[280px]"
-          >
-            <p className="eyebrow px-2 pt-1 pb-1">Defaults for N</p>
-            <div className="flex flex-wrap items-center gap-1.5 px-2 pb-2">
-              <NewConversationPickers
-                model={defaults.model}
-                onModelChange={defaults.setModel}
-                harness={defaults.harness}
-                onHarnessChange={defaults.setHarness}
-                effort={defaults.effort}
-                onEffortChange={defaults.setEffort}
-                onRetrospectiveStarted={() => setOpen(false)}
-              />
-            </div>
-            <MenuSeparator />
-            <button
-              type="button"
-              role="menuitem"
-              data-testid="new-conversation-with-options"
-              onClick={() => {
-                setOpen(false);
-                openNewConversationDialog({ projectKey });
-              }}
-              className="list-row flex w-full items-center rounded-md px-2 py-1.5 text-left text-sm font-medium text-body-foreground"
-            >
-              New conversation with options…
-            </button>
-          </PopoverSurface>
-        </>
-      )}
+      {open && menu}
     </div>
   );
 }

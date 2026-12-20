@@ -73,6 +73,7 @@ vi.mock('../../../../lib/selectors/agentsWorking', () => ({
 vi.mock('../../../../lib/selectors/needsYou', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../lib/selectors/needsYou')>()),
   useNeedsYouItems: () => [],
+  useNeedsYouByProject: () => ({ here: [], outside: 3 }),
 }))
 vi.mock('../../../PanOpenInPicker', () => ({
   EDITOR_LABELS: {},
@@ -325,6 +326,15 @@ describe('PaneWindowDeckBody: the real Home (PAN-6404)', () => {
     ]))
     expect(location.pathname).toBe('/popout/pane')
     expect(screen.queryByText('Defaults for N')).not.toBeInTheDocument()
+  })
+
+  it('the Needs you fact with no items here opens the Activity feed in the dashboard', async () => {
+    const { post } = mount()
+    fireEvent.click(await screen.findByRole('button', { name: /^Needs you/ }))
+    expect(posted(post).filter((m) => m.kind === 'open-path')).toEqual([
+      { kind: 'open-path', deckKey: DECK, paneId: 'p1', path: '/activity?view=feed' },
+    ])
+    expect(location.pathname).toBe('/popout/pane')
   })
 
   it('the real Home renders with no navigation provider and its Files, Changes, Terminal and Browser actions post stage-api messages', async () => {

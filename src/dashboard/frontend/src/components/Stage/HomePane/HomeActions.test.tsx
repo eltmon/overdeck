@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { HomeActions, type HomeActionsProps } from './HomeActions'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { HomePrimaryActions, HomeTools, type HomePrimaryActionsProps, type HomeToolsProps } from './HomeActions'
+import { useProjectTeamDialog } from '../../project/team/projectTeamDialog'
 
 const editorState = vi.hoisted(() => ({
   editors: [] as string[],
@@ -21,26 +22,39 @@ vi.mock('../../workspace/openMainWorkspace', () => ({
 vi.mock('../../newConversation/newConversationDialogStore', () => ({
   openNewConversationDialog: dialog.openNewConversationDialog,
 }))
+vi.mock('../../CommandDeck/ProjectSettingsDisclosure', () => ({
+  ProjectSettingsSection: ({ projectKey }: { projectKey: string }) => (
+    <div data-testid="project-settings-section" data-project={projectKey} />
+  ),
+}))
 
-function handlers() {
-  return {
-    onNewConversation: vi.fn(),
-    onFiles: vi.fn(),
-    onChanges: vi.fn(),
-    onTerminal: vi.fn(),
-    onBrowser: vi.fn(),
-    onStartIssue: vi.fn(),
-  }
-}
-
-function renderActions(props: Partial<HomeActionsProps> = {}) {
-  const h = handlers()
-  render(<HomeActions projectKey="overdeck" projectPath="/home/someone/overdeck" hasIssuePrefix busy={false} {...h} {...props} />)
+function renderPrimary(props: Partial<HomePrimaryActionsProps> = {}) {
+  const h = { onNewConversation: vi.fn(), onStartIssue: vi.fn() }
+  render(<HomePrimaryActions newConversationProjectKey="overdeck" busy={false} {...h} {...props} />)
   return h
 }
 
+function renderTools(props: Partial<HomeToolsProps> = {}) {
+  const h = { onFiles: vi.fn(), onChanges: vi.fn(), onTerminal: vi.fn(), onBrowser: vi.fn() }
+  render(<HomeTools projectKey="overdeck" title="Overdeck" projectPath="/home/someone/overdeck" {...h} {...props} />)
+  return h
+}
+
+function useCursor() {
+  editorState.editors = ['cursor']
+  editorState.preferred = 'cursor'
+}
+
+function tool(name: string) {
+  return within(screen.getByRole('toolbar', { name: 'Project tools' })).getByRole('button', { name })
+}
+
+function toolNames() {
+  return within(screen.getByRole('toolbar', { name: 'Project tools' })).getAllByRole('button').map((b) => b.getAttribute('aria-label'))
+}
+
 function openMore() {
-  fireEvent.click(screen.getByRole('button', { name: /^More/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'More' }))
 }
 
 beforeEach(() => {
@@ -52,47 +66,28 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  useProjectTeamDialog.getState().hide()
   vi.unstubAllGlobals()
   vi.clearAllMocks()
   window.history.replaceState(null, '', '/')
 })
 
-describe('HomeActions (PAN-5294 G-D4)', () => {
+describe('HomePrimaryActions (PAN-6898)', () => {
   it('calls each action handler exactly once', () => {
-    const h = renderActions()
-
+    const h = renderPrimary()
     fireEvent.click(screen.getByRole('button', { name: 'New conversation' }))
-    fireEvent.click(screen.getByRole('button', { name: /^Files/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Changes on main' }))
-    fireEvent.click(screen.getByRole('button', { name: /^Terminal/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Browser' }))
     fireEvent.click(screen.getByRole('button', { name: 'Start an issue…' }))
-
     expect(h.onNewConversation).toHaveBeenCalledTimes(1)
-    expect(h.onFiles).toHaveBeenCalledTimes(1)
-    expect(h.onChanges).toHaveBeenCalledTimes(1)
-    expect(h.onTerminal).toHaveBeenCalledTimes(1)
     expect(h.onStartIssue).toHaveBeenCalledTimes(1)
-    expect(h.onBrowser).toHaveBeenCalledTimes(1)
   })
 
   it('shows the N keycap on New conversation', () => {
-    renderActions()
+    renderPrimary()
     expect(screen.getByRole('button', { name: 'New conversation' })).toHaveTextContent('N')
   })
 
-  it('uses the tightened spacing that keeps the row on one line at 1920 px (PAN-5370)', () => {
-    renderActions()
-    const toolbar = screen.getByRole('toolbar', { name: 'Project actions' })
-    expect(toolbar).toHaveClass('flex-wrap')
-    expect(toolbar).toHaveClass('gap-1.5')
-    const terminal = screen.getByRole('button', { name: /^Terminal/ })
-    expect(terminal.className).toContain('px-2.5')
-    expect(terminal.className).not.toContain('px-3')
-  })
-
   it('shows the sidebar defaults and opens the same pickers without starting a conversation', async () => {
-    const h = renderActions()
+    const h = renderPrimary()
     expect(screen.getByTestId('new-conversation-summary')).not.toBeEmptyDOMElement()
     fireEvent.click(screen.getByRole('button', { name: 'New conversation options' }))
     expect(screen.getByText('Defaults for N')).toBeInTheDocument()
@@ -103,66 +98,104 @@ describe('HomeActions (PAN-5294 G-D4)', () => {
     expect(screen.queryByText('Defaults for N')).not.toBeInTheDocument()
   })
 
-  it('preselects the deck project key in the New conversation dialog when given one', async () => {
-    renderActions({ newConversationProjectKey: 'Workflow fixture' })
-
+  it('preselects the deck project key in the New conversation dialog', async () => {
+    renderPrimary({ newConversationProjectKey: 'Workflow fixture' })
     fireEvent.click(screen.getByRole('button', { name: 'New conversation options' }))
     fireEvent.click(await screen.findByRole('menuitem', { name: 'New conversation with options…' }))
     expect(dialog.openNewConversationDialog).toHaveBeenCalledWith({ projectKey: 'Workflow fixture' })
   })
 
-  it('disables quick creation while a conversation is being created and shows the error inline', () => {
-    renderActions({ busy: true, errorText: 'harness unavailable' })
-
+  it('disables quick creation while a conversation is being created', () => {
+    renderPrimary({ busy: true })
     expect(screen.getByRole('button', { name: 'New conversation' })).toBeDisabled()
-    expect(screen.getByRole('alert')).toHaveTextContent('harness unavailable')
   })
 
-  it('shows No project first on the New conversation second line with no project key (PAN-6825)', () => {
-    renderActions({ projectKey: undefined })
+  it('names No project on the New conversation button with no project key (PAN-6825)', () => {
+    renderPrimary({ newConversationProjectKey: undefined })
     expect(screen.getByTestId('new-conversation-summary')).toHaveTextContent(/^No project/)
   })
 
-  it('hides the project-only actions without a project key', () => {
-    renderActions({ projectKey: undefined })
+  it('hides Start an issue… without a handler', () => {
+    renderPrimary({ onStartIssue: undefined })
+    expect(screen.queryByRole('button', { name: 'Start an issue…' })).not.toBeInTheDocument()
+  })
+})
 
-    expect(screen.queryByRole('button', { name: /^Files/ })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Changes on main' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /^Terminal/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Browser' })).toBeInTheDocument()
-    openMore()
-    expect(screen.queryByRole('menuitem', { name: 'Main checkout' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('menuitem', { name: 'New workspace' })).not.toBeInTheDocument()
+describe('HomeTools (PAN-6898)', () => {
+  it('renders every tool in order', () => {
+    useCursor()
+    renderTools()
+    expect(toolNames()).toEqual([
+      'Files', 'Changes on main', 'Terminal', 'Browser', 'Open in Cursor',
+      'Main checkout', 'New workspace', 'More', 'Team', 'Settings',
+    ])
   })
 
-  it('hides Start an issue… when the project has no issue prefix', () => {
-    renderActions({ hasIssuePrefix: false })
-    expect(screen.queryByRole('button', { name: 'Start an issue…' })).not.toBeInTheDocument()
+  it('calls each tool handler exactly once', () => {
+    useCursor()
+    const onNewWorkspace = vi.fn()
+    const h = renderTools({ onNewWorkspace })
+    for (const name of ['Files', 'Changes on main', 'Terminal', 'Browser', 'Open in Cursor', 'Main checkout', 'New workspace']) {
+      fireEvent.click(tool(name))
+    }
+    for (const handler of Object.values(h)) expect(handler).toHaveBeenCalledTimes(1)
+    expect(editorState.openFolderInEditor.mock.calls).toEqual([['/home/someone/overdeck', 'cursor']])
+    expect(mainCheckout.open.mock.calls).toEqual([['overdeck']])
+    expect(onNewWorkspace.mock.calls).toEqual([['overdeck']])
+  })
+
+  it('names the Files shortcut in its tooltip', () => {
+    renderTools()
+    expect(tool('Files')).toHaveAttribute('title', expect.stringMatching(/^Files \(.*E\)$/))
+  })
+
+  it('More lists every tool the row can hide, the always-visible ones first', () => {
+    useCursor()
+    const h = renderTools()
+    openMore()
+    const items = within(screen.getByRole('menu', { name: 'More actions' })).getAllByRole('menuitem')
+    expect(items.map((item) => item.textContent)).toEqual(['Main checkout', 'New workspace', 'Browser', 'Open in Cursor'])
+    expect(items[0]).toHaveFocus()
+
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Browser' }))
+    expect(h.onBrowser).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    openMore()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Open in Cursor' }))
+    expect(editorState.openFolderInEditor).toHaveBeenCalledWith('/home/someone/overdeck', 'cursor')
   })
 
   it('opens the main checkout from More ▾', () => {
-    renderActions()
+    renderTools()
     openMore()
     fireEvent.click(screen.getByRole('menuitem', { name: 'Main checkout' }))
     expect(mainCheckout.open).toHaveBeenCalledWith('overdeck')
   })
 
-  it('opens the project in the preferred editor when one is available', () => {
-    renderActions({ projectPath: undefined })
-    expect(screen.queryByRole('button', { name: /^Open in/ })).not.toBeInTheDocument()
-    cleanup()
-
-    editorState.editors = ['cursor']
-    editorState.preferred = 'cursor'
-    renderActions()
-    fireEvent.click(screen.getByRole('button', { name: 'Open in Cursor' }))
-    expect(editorState.openFolderInEditor).toHaveBeenCalledWith('/home/someone/overdeck', 'cursor')
+  it('disables Main checkout while it opens', () => {
+    mainCheckout.opening = true
+    renderTools()
+    expect(tool('Main checkout')).toBeDisabled()
   })
 
-  // Moved from ProjectOverview.test.tsx (PAN-3330 FR-6c): New workspace now lives under More ▾.
-  it('New workspace opens the dialog with that project preselected', () => {
+  it('shows Open in <editor> only with a checkout path and a preferred editor', () => {
+    renderTools()
+    expect(screen.queryByRole('button', { name: /^Open in/ })).not.toBeInTheDocument()
+    cleanup()
+    useCursor()
+    renderTools({ projectPath: undefined })
+    expect(screen.queryByRole('button', { name: /^Open in/ })).not.toBeInTheDocument()
+  })
+
+  it('shows only Terminal and Browser without a project key', () => {
+    renderTools({ projectKey: undefined, projectPath: undefined })
+    expect(toolNames()).toEqual(['Terminal', 'Browser'])
+  })
+
+  // Moved from ProjectOverview.test.tsx (PAN-3330 FR-6c).
+  it('New workspace in More ▾ opens the dialog with that project preselected', () => {
     const onNewWorkspace = vi.fn()
-    renderActions({ onNewWorkspace })
+    renderTools({ onNewWorkspace })
     openMore()
     fireEvent.click(screen.getByRole('menuitem', { name: 'New workspace' }))
     expect(onNewWorkspace).toHaveBeenCalledWith('overdeck')
@@ -170,16 +203,25 @@ describe('HomeActions (PAN-5294 G-D4)', () => {
 
   it('New workspace falls back to the routed creation page when given no handler', () => {
     window.history.replaceState(null, '', '/command-deck/overdeck')
-    renderActions()
-    openMore()
-    fireEvent.click(screen.getByRole('menuitem', { name: 'New workspace' }))
+    renderTools()
+    fireEvent.click(tool('New workspace'))
     expect(window.location.pathname).toBe('/workspaces/new')
     expect(window.location.search).toBe('?project=overdeck')
   })
 
-  it('renders no New workspace item for a project with no key', () => {
-    renderActions({ projectKey: undefined })
-    openMore()
-    expect(screen.queryByRole('menuitem', { name: 'New workspace' })).not.toBeInTheDocument()
+  it('Team opens the project team dialog', () => {
+    renderTools()
+    fireEvent.click(tool('Team'))
+    expect(useProjectTeamDialog.getState()).toMatchObject({ target: { projectKey: 'overdeck', projectName: 'Overdeck', issueId: null } })
+  })
+
+  it('Settings opens the project settings modal and Escape closes it', () => {
+    renderTools()
+    expect(screen.queryByRole('dialog', { name: 'Project settings' })).not.toBeInTheDocument()
+    fireEvent.click(tool('Settings'))
+    const modal = screen.getByRole('dialog', { name: 'Project settings' })
+    expect(within(modal).getByTestId('project-settings-section')).toHaveAttribute('data-project', 'overdeck')
+    fireEvent.keyDown(modal, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'Project settings' })).not.toBeInTheDocument()
   })
 })
