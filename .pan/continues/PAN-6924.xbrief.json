@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6924",
   "created": "2026-12-20T17:25:26.390Z",
-  "updated": "2026-12-20T17:48:39.074Z",
+  "updated": "2026-12-20T17:49:26.261Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -142,9 +142,10 @@
       "doneAt": "2026-12-20T17:48:36.503Z"
     },
     "jira-request-contract": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6924",
-      "claimedAt": "2026-12-20T17:48:30.337Z"
+      "claimedAt": "2026-12-20T17:48:30.337Z",
+      "doneAt": "2026-12-20T17:49:26.261Z"
     },
     "jira-bindings-store": {
       "status": "in_progress",
@@ -171,6 +172,22 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6924",
       "claimedAt": "2026-12-20T17:48:39.074Z"
+    },
+    "jira-request-contract.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:49:26.261Z"
+    },
+    "jira-request-contract.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:49:26.261Z"
+    },
+    "jira-request-contract.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:49:26.261Z"
+    },
+    "jira-request-contract.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:49:26.261Z"
     }
   }
 }
