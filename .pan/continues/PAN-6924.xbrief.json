@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6924",
   "created": "2026-12-20T17:25:26.390Z",
-  "updated": "2026-12-20T17:58:26.893Z",
+  "updated": "2026-12-20T17:59:39.871Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -258,9 +258,10 @@
       "doneAt": "2026-12-20T17:58:26.892Z"
     },
     "install-route-providers": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6924",
-      "claimedAt": "2026-12-20T17:57:57.746Z"
+      "claimedAt": "2026-12-20T17:57:57.746Z",
+      "doneAt": "2026-12-20T17:59:39.871Z"
     },
     "jira-credential-selector.ac1": {
       "status": "completed",
@@ -297,6 +298,26 @@
     "primary-oauth-transport.ac4": {
       "status": "completed",
       "doneAt": "2026-12-20T17:58:26.892Z"
+    },
+    "install-route-providers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:59:39.871Z"
+    },
+    "install-route-providers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:59:39.871Z"
+    },
+    "install-route-providers.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:59:39.871Z"
+    },
+    "install-route-providers.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:59:39.871Z"
+    },
+    "install-route-providers.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:59:39.871Z"
     }
   }
 }
