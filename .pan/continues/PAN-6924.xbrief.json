@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6924",
   "created": "2026-12-20T17:25:26.390Z",
-  "updated": "2026-12-20T17:57:57.746Z",
+  "updated": "2026-12-20T17:58:22.426Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -246,9 +246,10 @@
       "doneAt": "2026-12-20T17:54:25.034Z"
     },
     "jira-credential-selector": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6924",
-      "claimedAt": "2026-12-20T17:54:25.740Z"
+      "claimedAt": "2026-12-20T17:54:25.740Z",
+      "doneAt": "2026-12-20T17:58:22.425Z"
     },
     "primary-oauth-transport": {
       "status": "in_progress",
@@ -259,6 +260,26 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6924",
       "claimedAt": "2026-12-20T17:57:57.746Z"
+    },
+    "jira-credential-selector.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:58:22.425Z"
+    },
+    "jira-credential-selector.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:58:22.425Z"
+    },
+    "jira-credential-selector.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:58:22.425Z"
+    },
+    "jira-credential-selector.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:58:22.425Z"
+    },
+    "jira-credential-selector.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:58:22.425Z"
     }
   }
 }
