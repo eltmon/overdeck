@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6924",
   "created": "2026-12-20T17:25:26.390Z",
-  "updated": "2026-12-20T18:05:46.494Z",
+  "updated": "2026-12-20T18:05:47.342Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -410,6 +410,11 @@
     "cli-request-route.ac5": {
       "status": "completed",
       "doneAt": "2026-12-20T18:05:46.493Z"
+    },
+    "doctor-jira-oauth": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6924",
+      "claimedAt": "2026-12-20T18:05:47.341Z"
     }
   }
 }
