@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6898",
+  "created": "2026-12-20T02:39:29.885Z",
+  "updated": "2026-12-20T02:39:29.885Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "bookkeeping-rule": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6898",
+      "claimedAt": "2026-12-20T02:39:29.885Z"
+    }
+  }
+}
