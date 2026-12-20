@@ -4,17 +4,17 @@
     "created": "2026-12-20T17:18:59Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6924: Jira tracker: support OAuth sign-in, since Atlassian API tokens now expire",
-    "updated": "2026-12-20T17:24:39.350Z"
+    "updated": "2026-12-20T17:25:05.906Z"
   },
   "plan": {
     "id": "pan-6924",
     "title": "Jira tracker: support OAuth sign-in, since Atlassian API tokens now expire",
-    "status": "proposed",
+    "status": "running",
     "uid": "b0361aab-c071-44f9-b1ae-8db880ff5345",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-20T17:18:59Z",
-    "updated": "2026-12-20T17:24:39.350Z",
+    "updated": "2026-12-20T17:25:05.906Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6924",
@@ -2114,5 +2114,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
