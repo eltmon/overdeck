@@ -10,6 +10,7 @@
  * `readProjectIssueTracker` says what the dialog can do with the project's
  * tracker. It only reads: a prefix-only project gets an offer to use GitHub
  * Issues, never a silent switch, because its issues can be in Linear.
+ * `connectProjectToGithub` writes that choice after a person made it.
  *
  * Issue text is private: logs carry the project key and the outcome only.
  */
@@ -17,15 +18,16 @@ import type { CreateProjectIssueResponse, ProjectIssueTrackerView } from '@overd
 
 import { extractPrefix } from '../../../lib/issue-id.js';
 import { isPrefixOnlyProject, projectIssuePrefixes } from '../../../lib/project-tracker-type.js';
-import { githubRepoFromRemoteUrl, readOriginUrl } from '../../../lib/projects/infer-tracker.js';
+import { connectPrefixOnlyProjectToGithub, githubRepoFromRemoteUrl, readOriginUrl } from '../../../lib/projects/infer-tracker.js';
 import { getProjectSync, type ProjectConfig } from '../../../lib/projects.js';
 import { issueIdFromTrackerIssue } from '../../../lib/tracker/issue-id.js';
 import type { Issue } from '../../../lib/tracker/interface.js';
 import { JiraTracker } from '../../../lib/tracker/jira.js';
 import { resolveGitHubIssue } from '../../../lib/tracker-utils.js';
 import { getSharedIssueService } from './issue-service-singleton.js';
+import { getProjectPipelineMembership } from './pipeline-membership.js';
 import { createTrackerIssue, projectTrackerType, resolveProjectTracker, type ProjectTrackerResolution } from './project-tracker.js';
-import { getRallyConfig } from './tracker-config.js';
+import { getRallyConfig, initTrackerConfigCache } from './tracker-config.js';
 
 type UsableTracker = Extract<ProjectTrackerResolution, { ok: true }>;
 type UnusableTrackerReason = Extract<ProjectTrackerResolution, { ok: false }>['reason'];
@@ -128,4 +130,34 @@ export async function readProjectIssueTracker(projectKey: string): Promise<Proje
   }
   if (resolved.reason === 'unsupported-tracker') return { status: 'unsupported', tracker: 'gitlab' };
   return { status: 'unavailable', tracker: projectTrackerType(projectKey, project), reason: resolved.reason };
+}
+
+export type ConnectProjectResult =
+  | { kind: 'connected'; view: ProjectIssueTrackerView }
+  | { kind: 'unknown-project' }
+  | { kind: 'not-offered' }
+  | { kind: 'origin-changed' };
+
+/**
+ * Save the GitHub repository a person accepted for a prefix-only project and
+ * start loading its issues. The repository always comes from the origin remote;
+ * `seenRepo` only proves which one the person saw.
+ */
+export async function connectProjectToGithub(projectKey: string, seenRepo: string): Promise<ConnectProjectResult> {
+  const project = getProjectSync(projectKey);
+  if (!project) return { kind: 'unknown-project' };
+  const githubRepo = await githubOffer(projectKey, project);
+  if (!githubRepo) return { kind: 'not-offered' };
+  if (githubRepo !== seenRepo) return { kind: 'origin-changed' };
+  if (!await connectPrefixOnlyProjectToGithub(projectKey, githubRepo)) return { kind: 'not-offered' };
+
+  // The poller reads its repositories from this cache, so refresh it before the poll.
+  await initTrackerConfigCache();
+  getProjectPipelineMembership.invalidate(project.path);
+  // A full read of every repository: the answer does not wait for it.
+  void getSharedIssueService().invalidateTracker('github').catch((error: unknown) => {
+    console.warn(`[project-issues] GitHub poll after connecting ${projectKey} failed:`, error instanceof Error ? error.message : String(error));
+  });
+  const view = await readProjectIssueTracker(projectKey);
+  return view ? { kind: 'connected', view } : { kind: 'unknown-project' };
 }

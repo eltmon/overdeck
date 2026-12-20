@@ -480,7 +480,8 @@ const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
   'POST /api/projects/:projectKey/feedback/proposals/:proposalId/split': 'refused',
   'POST /api/projects/:projectKey/feedback/proposals/:proposalId/dismiss': 'refused',
   'POST /api/projects/:projectKey/feedback/proposals/:proposalId/approve': 'refused',
-  // PAN-6887: creating a tracker issue needs approve; no agent does it, including a linked machine's.
+  // PAN-6887: creating a tracker issue or connecting a tracker needs approve; no agent does it, including a linked machine's.
+  'POST /api/projects/:projectKey/issue-tracker': 'refused',
   'POST /api/projects/:projectKey/issues': 'refused',
 };
 

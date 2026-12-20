@@ -52,6 +52,8 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/projects/:projectKey/delivery-metrics/review-activity', scope: 'approve' },
   // PAN-6887: which tracker new issues of a project go to (names and a link only).
   { method: 'GET', path: '/api/projects/:projectKey/issue-tracker', scope: 'read:state' },
+  // PAN-6887: only a person moves a project to GitHub Issues; it writes projects.yaml.
+  { method: 'POST', path: '/api/projects/:projectKey/issue-tracker', scope: 'approve' },
   // PAN-6887: only a person creates a tracker issue from the dashboard; agent tokens never carry `approve`.
   { method: 'POST', path: '/api/projects/:projectKey/issues', scope: 'approve' },
   // PAN-6669 D7: timelapse data carries daily spend.

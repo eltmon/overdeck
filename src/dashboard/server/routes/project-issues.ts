@@ -15,6 +15,12 @@
  * `GET /api/projects/:projectKey/issue-tracker` (scope `read:state`) answers a
  * `ProjectIssueTrackerView`, or 404 `unknown-project`. It never writes.
  *
+ * `POST /api/projects/:projectKey/issue-tracker` with JSON `{ githubRepo }`
+ * (scope `approve`) accepts the GitHub offer of that view, saves `github_repo`
+ * and answers the new view. The server reads the repository from the origin
+ * again: 409 `origin-changed` when it is not the one the person saw, and 409
+ * `not-offered` when the project no longer qualifies.
+ *
  * Each handler runs the dashboard guard itself, because the remote request gate
  * lets loopback peers through without a credential (the PAN-6515 pattern).
  */
@@ -23,7 +29,7 @@ import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/u
 import { PROJECT_ISSUE_DESCRIPTION_MAX_CHARS, PROJECT_ISSUE_TITLE_MAX_CHARS } from '@overdeck/contracts';
 
 import { jsonResponse } from '../http-helpers.js';
-import { createProjectIssue, readProjectIssueTracker } from '../services/project-issues.js';
+import { connectProjectToGithub, createProjectIssue, readProjectIssueTracker } from '../services/project-issues.js';
 import { rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
 
@@ -105,4 +111,27 @@ const readIssueTrackerRoute = HttpRouter.add(
   ),
 );
 
-export const projectIssuesRouteLayer = Layer.mergeAll(createProjectIssueRoute, readIssueTrackerRoute);
+async function handleConnectIssueTracker(projectKey: string, body: unknown): Promise<HttpServerResponse.HttpServerResponse> {
+  const githubRepo = body !== null && typeof body === 'object' ? (body as Record<string, unknown>)['githubRepo'] : undefined;
+  if (typeof githubRepo !== 'string') return jsonResponse({ error: 'invalid-body' }, { status: 400 });
+  const result = await connectProjectToGithub(projectKey, githubRepo);
+  if (result.kind === 'connected') return jsonResponse(result.view);
+  return jsonResponse({ error: result.kind }, { status: result.kind === 'unknown-project' ? 404 : 409 });
+}
+
+const connectIssueTrackerRoute = HttpRouter.add(
+  'POST',
+  '/api/projects/:projectKey/issue-tracker',
+  httpHandler(
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const params = yield* HttpRouter.params;
+      const authError = rejectUnsafeDashboardMutationRequest(request);
+      if (authError) return authError;
+      const body = yield* readJsonBody(request);
+      return yield* Effect.promise(() => handleConnectIssueTracker(params['projectKey'] ?? '', body));
+    }),
+  ),
+);
+
+export const projectIssuesRouteLayer = Layer.mergeAll(createProjectIssueRoute, readIssueTrackerRoute, connectIssueTrackerRoute);

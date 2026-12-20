@@ -14,7 +14,7 @@
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 
-import { tryResolveProjectTrackerType } from '../project-tracker-type.js';
+import { isPrefixOnlyProject, tryResolveProjectTrackerType } from '../project-tracker-type.js';
 import {
   listProjectsAsync,
   updateProjectsConfigAsync,
@@ -75,6 +75,16 @@ async function writeGithubRepo(key: string, githubRepo: string): Promise<boolean
     if (!project || tryResolveProjectTrackerType(project) !== null) {
       return { config, result: false, changed: false };
     }
+    config.projects[key] = { ...project, github_repo: githubRepo };
+    return { config, result: true, changed: true };
+  });
+}
+
+/** PAN-6887: a person chose GitHub Issues for a prefix-only project. False when the entry changed. */
+export async function connectPrefixOnlyProjectToGithub(key: string, githubRepo: string): Promise<boolean> {
+  return updateProjectsConfigAsync((config) => {
+    const project = config.projects[key];
+    if (!project || !isPrefixOnlyProject(project)) return { config, result: false, changed: false };
     config.projects[key] = { ...project, github_repo: githubRepo };
     return { config, result: true, changed: true };
   });
