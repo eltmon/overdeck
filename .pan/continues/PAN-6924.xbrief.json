@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6924",
   "created": "2026-12-20T17:25:26.390Z",
-  "updated": "2026-12-20T18:09:15.857Z",
+  "updated": "2026-12-20T18:09:20.575Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -482,9 +482,26 @@
       "doneAt": "2026-12-20T18:09:15.069Z"
     },
     "jira-health-banner": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6924",
-      "claimedAt": "2026-12-20T18:09:15.857Z"
+      "claimedAt": "2026-12-20T18:09:15.857Z",
+      "doneAt": "2026-12-20T18:09:20.575Z"
+    },
+    "jira-health-banner.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:09:20.575Z"
+    },
+    "jira-health-banner.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:09:20.575Z"
+    },
+    "jira-health-banner.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:09:20.575Z"
+    },
+    "jira-health-banner.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:09:20.575Z"
     }
   }
 }
