@@ -10,7 +10,9 @@
  * Jira account wrote, so a crash between a write and its record update never posts it twice
  * (D-13). Only the status comment is edited after it is posted; the edit notifies nobody (D-12).
  *
- * Failures: an edit that finds no comment forgets the comment id, so the next pass creates one;
+ * Failures: an edit that finds no comment forgets the comment id, so the next pass creates one; so
+ * does an edit refused while the credentials work, because a new Jira identity cannot edit the
+ * comment its predecessor wrote (PAN-6924 D-14);
  * a Jira or auth error keeps the record for the next tick; anything else refuses the record for
  * the rest of this process. Logs name the issue and the step only.
  */
@@ -129,6 +131,15 @@ export function startJiraMirror(deps: JiraMirrorDeps): JiraMirror {
       return found.id;
     }
 
+    async function credentialsWork(): Promise<boolean> {
+      try {
+        await Effect.runPromise(jira.currentUser());
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
     try {
       const id = run.state === 'started' ? run.issueId : null;
       let derived = id ? derivedState(id) : null;
@@ -174,6 +185,10 @@ export function startJiraMirror(deps: JiraMirrorDeps): JiraMirror {
       await save({ statusCommentId, statusHash, statusDirty: false, lastState, state: finished ? 'finished' : run.state });
     } catch (error) {
       if (op === 'edit' && error instanceof IssueNotFoundError) {
+        await save({ statusCommentId: null, statusHash: null, statusDirty: true });
+        return;
+      }
+      if (op === 'edit' && error instanceof TrackerAuthError && await credentialsWork()) {
         await save({ statusCommentId: null, statusHash: null, statusDirty: true });
         return;
       }

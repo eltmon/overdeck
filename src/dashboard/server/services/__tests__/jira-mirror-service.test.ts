@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { PendingQuestion } from '../../../../lib/agent-enrichment.js';
 import { TrackerError } from '../../../../lib/errors.js';
-import { IssueNotFoundError } from '../../../../lib/tracker/interface.js';
+import { IssueNotFoundError, TrackerAuthError } from '../../../../lib/tracker/interface.js';
 import type { JiraCommentDetail } from '../../../../lib/tracker/jira.js';
 import { JiraDelegationStore, jiraDelegationKey, type JiraDelegationRecord } from '../jira-delegations.js';
 import { startJiraMirror, TICK_MS, type JiraMirror, type JiraMirrorTracker } from '../jira-mirror-service.js';
@@ -34,6 +34,10 @@ class FakeJira implements JiraMirrorTracker {
   readonly comments: StoredComment[] = [];
   readonly requests: string[] = [];
   failEdit: Error | null = null;
+  failAdd: TrackerAuthError | null = null;
+  failUser: TrackerAuthError | null = null;
+  /** The account the tracker acts as. */
+  own = OWN;
   private ids = 100;
 
   constructor(site = SITE) {
@@ -42,12 +46,14 @@ class FakeJira implements JiraMirrorTracker {
 
   currentUser() {
     this.requests.push('GET myself');
-    return Effect.succeed({ id: OWN, name: 'Overdeck Bot' });
+    if (this.failUser) return Effect.fail(this.failUser);
+    return Effect.succeed({ id: this.own, name: 'Overdeck Bot' });
   }
 
   addComment(issueId: string, body: string) {
     this.requests.push(`POST ${issueId}`);
-    const comment = { id: String((this.ids += 1)), authorId: OWN, body };
+    if (this.failAdd) return Effect.fail(this.failAdd);
+    const comment = { id: String((this.ids += 1)), authorId: this.own, body };
     this.comments.push(comment);
     return Effect.succeed(this.detail(comment));
   }
@@ -226,6 +232,49 @@ describe('startJiraMirror (PAN-6508)', () => {
     await mirror.reconcileNow();
     expect(jira.statusComments()).toHaveLength(1);
     expect(jira.statusComments()[0]!.body).toContain('making the changes review asked for');
+  });
+
+  const refused = () => new TrackerAuthError({ tracker: 'jira', message: 'HTTP 403' });
+
+  it('after the Jira identity changed, creates one status comment in place of the one it cannot edit', async () => {
+    await mirror.reconcileNow();
+    jira.own = 'acc-new-person';
+    jira.failEdit = refused();
+    derived = state('changes-requested');
+    await mirror.reconcileNow();
+    expect(await store.get(KEY)).toMatchObject({ statusCommentId: null, statusHash: null, statusDirty: true });
+    expect(jira.statusComments()).toHaveLength(1);
+
+    jira.failEdit = null;
+    await mirror.reconcileNow();
+    await mirror.reconcileNow();
+    expect(jira.statusComments().map((comment) => comment.authorId)).toEqual([OWN, 'acc-new-person']);
+    expect(await store.get(KEY)).toMatchObject({ statusCommentId: jira.statusComments()[1]!.id, statusDirty: false });
+  });
+
+  it('keeps the status comment id while the credentials themselves are refused', async () => {
+    await mirror.reconcileNow();
+    const before = (await store.get(KEY))?.statusCommentId;
+    jira.failEdit = refused();
+    jira.failUser = refused();
+    derived = state('changes-requested');
+    await mirror.reconcileNow();
+    await mirror.reconcileNow();
+    expect(before).toEqual(expect.any(String));
+    expect((await store.get(KEY))?.statusCommentId).toBe(before);
+    expect(jira.statusComments()).toHaveLength(1);
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it('a refused new comment is tried again without ever posting two', async () => {
+    jira.failAdd = refused();
+    await mirror.reconcileNow();
+    await mirror.reconcileNow();
+    expect(jira.statusComments()).toHaveLength(0);
+    jira.failAdd = null;
+    await mirror.reconcileNow();
+    await mirror.reconcileNow();
+    expect(jira.statusComments()).toHaveLength(1);
   });
 
   it('keeps the record for the next tick when Jira fails, and posts an answerable question once', async () => {
