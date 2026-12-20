@@ -7,6 +7,7 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { _resetInternalTokenCacheForTests, INTERNAL_TOKEN_HEADER } from '../../../../lib/internal-token.js';
+import type { OrderIssueSources } from '../../../../lib/orders/issue-sources.js';
 import type { OrderIssueLookup, OrderIssueState } from '../../../../lib/orders/types.js';
 import { setStatus } from '../../../../lib/orders/writer.js';
 import type { ProjectConfig } from '../../../../lib/projects.js';
@@ -803,5 +804,67 @@ describe('/api/orders routes', () => {
     await expect(requestOrdersRoute(layer, '/api/orders/2026-07-18-default-start/start', mutation('POST')))
       .resolves.toEqual({ status: 200, body: { ok: true, runId: 'RUN-DEFAULT', warnings: [] } });
     expect(mockStartFlywheelRun).toHaveBeenCalledWith({ cwd: defaultPanHome, orders: '2026-07-18-default-start', projectPath: defaultPanHome });
+  });
+
+  describe('PAN-6923: the tracker problem behind an unresolved issue', () => {
+    function fakeSources(overrides: Partial<OrderIssueSources>): OrderIssueSources {
+      return {
+        bookProject: { key: 'gotu', name: 'Gotu' },
+        bookTracker: () => null,
+        ownerOf: () => ({ key: 'gotu', name: 'Gotu' }),
+        trackerOf: () => ({ status: 'connected', tracker: 'linear', project: { key: 'gotu', name: 'Gotu' } }),
+        lookupFailure: () => null,
+        ...overrides,
+      };
+    }
+
+    it('FR-3: the list route and the single-book route give one book the same validation', async () => {
+      const root = gitFixture();
+      const gotu = { name: 'Gotu', path: root } as ProjectConfig;
+      mockGetProjectSync.mockImplementation((key: string) => (key === 'gotu' ? gotu : null));
+      mockGetProjectPanPaths.mockReturnValue(panPaths(root));
+
+      const sources = fakeSources({
+        trackerOf: () => ({ status: 'no-credentials', tracker: 'linear', project: { key: 'gotu', name: 'Gotu' } }),
+      });
+      const layer = makeOrdersRouteLayer({ issueLookup: () => new Map(), issueSources: () => sources });
+      const bookId = '2026-07-18-fr3';
+      await requestOrdersRoute(layer, '/api/orders?project=gotu', mutation('POST', { id: bookId, name: 'FR3' }));
+      await requestOrdersRoute(layer, `/api/orders/${bookId}/items?project=gotu`, mutation('POST', {
+        items: [{ issue: 'GOTU-1', lane: 'A' }],
+      }));
+
+      const list = await requestOrdersRoute(layer, '/api/orders?project=gotu');
+      const single = await requestOrdersRoute(layer, `/api/orders/${bookId}?project=gotu`);
+      const listBook = (list.body['books'] as Array<Record<string, unknown>>).find((candidate) => candidate['id'] === bookId);
+
+      expect(listBook?.['validation']).toEqual(single.body['validation']);
+      expect(listBook?.['validation']).toMatchObject({
+        blocks: [expect.objectContaining({ code: 'tracker-not-connected' })],
+      });
+    });
+
+    it('POST /api/orders for a project with no usable tracker gives M-9 and empty-book, never pan up', async () => {
+      const root = gitFixture();
+      const gotu = { name: 'Gotu', path: root } as ProjectConfig;
+      mockGetProjectSync.mockImplementation((key: string) => (key === 'gotu' ? gotu : null));
+      mockGetProjectPanPaths.mockReturnValue(panPaths(root));
+
+      const sources = fakeSources({
+        bookTracker: () => ({ status: 'no-tracker', project: { key: 'gotu', name: 'Gotu' } }),
+      });
+      const layer = makeOrdersRouteLayer({ issueLookup: () => new Map(), issueSources: () => sources });
+
+      const result = await requestOrdersRoute(layer, '/api/orders?project=gotu', mutation('POST', {
+        id: '2026-07-18-m9',
+        name: 'M9',
+      }));
+
+      expect(result.status).toBe(200);
+      const validation = result.body['validation'] as { blocks: Array<{ code: string; message: string }> };
+      expect(validation.blocks.map((finding) => finding.code)).toEqual(['tracker-not-connected', 'empty-book']);
+      expect(validation.blocks[0]!.message).toContain('has no usable tracker');
+      expect(JSON.stringify(validation)).not.toContain('pan up');
+    });
   });
 });

@@ -1,0 +1,106 @@
+/**
+ * PAN-6923: build the `OrderIssueSources` the order routes pass into
+ * `validateBookForStart` and the issue-sources text functions, so a
+ * validation can name the tracker problem behind an unresolved issue
+ * instead of guessing from the issue store alone.
+ */
+
+import { extractPrefix } from '../../../lib/issue-id.js';
+import type { OrderIssueSources, OrderIssueTracker, OrderProjectRef } from '../../../lib/orders/issue-sources.js';
+import { getProjectSync, resolveProjectFromIssueSync, type ProjectConfig } from '../../../lib/projects.js';
+import { projectIssuePrefixes } from '../../../lib/project-tracker-type.js';
+import { resolveGitHubIssue as liveResolveGitHubIssue } from '../../../lib/tracker-utils.js';
+import { missingIssueFailureKind as liveMissingIssueFailureKind } from './issue-title-fallback.js';
+import { projectTrackerType as liveProjectTrackerType, resolveProjectTracker as liveResolveProjectTracker } from './project-tracker.js';
+
+export interface OrderIssueSourcesDeps {
+  resolveProjectFromIssueSync: typeof resolveProjectFromIssueSync;
+  getProjectSync: typeof getProjectSync;
+  resolveProjectTracker: typeof liveResolveProjectTracker;
+  resolveGitHubIssue: typeof liveResolveGitHubIssue;
+  missingIssueFailureKind: typeof liveMissingIssueFailureKind;
+  /** The tracker a project's new issues would go to — used only for the M-1 label on a `tracker-auth` failure. */
+  projectTrackerType: typeof liveProjectTrackerType;
+}
+
+const liveDeps: OrderIssueSourcesDeps = {
+  resolveProjectFromIssueSync,
+  getProjectSync,
+  resolveProjectTracker: liveResolveProjectTracker,
+  resolveGitHubIssue: liveResolveGitHubIssue,
+  missingIssueFailureKind: liveMissingIssueFailureKind,
+  projectTrackerType: liveProjectTrackerType,
+};
+
+function projectRef(key: string, config: ProjectConfig): OrderProjectRef {
+  return { key, name: config.name };
+}
+
+/**
+ * One `OrderIssueSources` for one request. Create a fresh one per request —
+ * its `trackerOf` memo (one tracker build per issue prefix, NFR-1) lives only
+ * as long as this object.
+ */
+export function createOrderIssueSources(
+  book: { key: string; config: ProjectConfig } | null,
+  deps: Partial<OrderIssueSourcesDeps> = {},
+): OrderIssueSources {
+  const d: OrderIssueSourcesDeps = { ...liveDeps, ...deps };
+  const trackerByPrefix = new Map<string, OrderIssueTracker>();
+
+  function configFor(owner: OrderProjectRef): ProjectConfig | null {
+    return book && owner.key === book.key ? book.config : d.getProjectSync(owner.key);
+  }
+
+  /** `resolveProjectTracker`'s reasons, folded into the shape order books talk about. */
+  function trackerForOwner(owner: OrderProjectRef): OrderIssueTracker {
+    const config = configFor(owner);
+    if (!config) return { status: 'unregistered', prefix: null };
+    const resolution = d.resolveProjectTracker(owner.key, config);
+    if (resolution.ok) return { status: 'connected', tracker: resolution.type, project: owner };
+    switch (resolution.reason) {
+      case 'unsupported-tracker':
+        return { status: 'unsupported', project: owner };
+      case 'tracker-auth': {
+        const type = d.projectTrackerType(owner.key, config);
+        return type ? { status: 'no-credentials', tracker: type, project: owner } : { status: 'no-tracker', project: owner };
+      }
+      case 'no-tracker':
+      case 'no-team':
+        return { status: 'no-tracker', project: owner };
+    }
+  }
+
+  function ownerOf(issueId: string): OrderProjectRef | null {
+    const prefix = extractPrefix(issueId);
+    if (book && prefix && projectIssuePrefixes(book.key, book.config).includes(prefix)) {
+      return projectRef(book.key, book.config);
+    }
+    const resolved = d.resolveProjectFromIssueSync(issueId);
+    return resolved ? { key: resolved.projectKey, name: resolved.projectName } : null;
+  }
+
+  function trackerOf(issueId: string): OrderIssueTracker {
+    const prefix = extractPrefix(issueId);
+    if (prefix === null) return { status: 'unregistered', prefix: null };
+    const memoized = trackerByPrefix.get(prefix);
+    if (memoized) return memoized;
+
+    const owner = ownerOf(issueId);
+    const result = owner
+      ? trackerForOwner(owner)
+      : d.resolveGitHubIssue(issueId).isGitHub
+        ? { status: 'connected' as const, tracker: 'github' as const, project: null }
+        : { status: 'unregistered' as const, prefix };
+    trackerByPrefix.set(prefix, result);
+    return result;
+  }
+
+  return {
+    bookProject: book ? projectRef(book.key, book.config) : null,
+    bookTracker: () => (book ? trackerForOwner(projectRef(book.key, book.config)) : null),
+    ownerOf,
+    trackerOf,
+    lookupFailure: (issueId) => d.missingIssueFailureKind(issueId),
+  };
+}

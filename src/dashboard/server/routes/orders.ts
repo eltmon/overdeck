@@ -8,11 +8,13 @@ import type {
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
+import type { OrderIssueSources } from '../../../lib/orders/issue-sources.js';
 import { previewBrief } from '../../../lib/orders/brief.js';
-import { backfillUnknownOrderIssues, backlogCandidates, computeBookProgress, getBookAsync, listBooks, liveOrderIssueLookup, normalizeOrderIssueId } from '../../../lib/orders/resolver.js';
+import { backfillUnknownOrderIssues, backlogCandidates, computeBookProgress, getBookAsync, listBooks, liveOrderIssueLookup, normalizeOrderIssueId, orderIssueStoreStatus } from '../../../lib/orders/resolver.js';
 import { deriveBookPhases, type OrderBookPhaseView } from '../../../lib/orders/phase.js';
 import type { OrderIssueLookup, OrderIssueState } from '../../../lib/orders/types.js';
 import { createOrderPrdLookup, hasOrderIssuePrd, validateBookForStart } from '../../../lib/orders/validate.js';
+import { createOrderIssueSources } from '../services/order-issue-sources.js';
 import {
   addItems,
   assertRestorable,
@@ -54,15 +56,20 @@ export interface OrdersRouteDeps {
   backfillIssues?: (books: readonly OrderBook[]) => Promise<void>;
   /** PAN-6057: near-limit lines for the providers the Flywheel routes to. */
   headroomWarnings?: () => Promise<string[]>;
+  /** PAN-6923: the tracker problem behind each of a book project's issues. */
+  issueSources?: (project: { key: string; config: ProjectConfig } | null) => OrderIssueSources;
 }
 
 interface OrdersReadSnapshot {
   stateRoot: string;
   project?: string;
+  projectConfig?: ProjectConfig;
   books: OrderBook[];
   issueState: ReadonlyMap<string, OrderIssueState>;
   issueLookup: OrderIssueLookup;
   hasPrd: (issueId: string) => boolean;
+  storeStarted: boolean;
+  issueSources?: OrderIssueSources;
 }
 
 interface JsonBodyResult {
@@ -104,6 +111,32 @@ function resolveOrdersStateRoot(deps: OrdersRouteDeps, projectKey?: string): Ord
     ...(key !== undefined ? { project: key } : {}),
     projectConfig: project,
   };
+}
+
+/** PAN-6923: true when the real store question is skipped (an injected lookup) or the shared service has started. */
+function storeStartedFor(deps: OrdersRouteDeps): boolean {
+  return deps.issueLookup ? true : orderIssueStoreStatus().started;
+}
+
+/** The `{ key, config }` `createOrderIssueSources` wants, from anything that carries `project` and `projectConfig`. */
+function bookRefFrom(resolved: { project?: string; projectConfig?: ProjectConfig }): { key: string; config: ProjectConfig } | null {
+  return resolved.project !== undefined && resolved.projectConfig
+    ? { key: resolved.project, config: resolved.projectConfig }
+    : null;
+}
+
+/**
+ * PAN-6923: a test that injects `issueLookup` without `issueSources` gets no
+ * tracker question (as `backfillFor` gives such a test no live backfill),
+ * because building one for real would reach the live projects.yaml.
+ */
+function issueSourcesFor(
+  deps: OrdersRouteDeps,
+  book: { key: string; config: ProjectConfig } | null,
+): OrderIssueSources | undefined {
+  if (deps.issueSources) return deps.issueSources(book);
+  if (deps.issueLookup) return undefined;
+  return createOrderIssueSources(book);
 }
 
 function errorResult(error: unknown): RouteResult {
@@ -217,7 +250,8 @@ async function nextBookId(stateRoot: string, name: string, now: Date): Promise<s
 }
 
 function buildOrdersReadSnapshot(deps: OrdersRouteDeps, projectKey?: string): OrdersReadSnapshot {
-  const { stateRoot, project } = resolveOrdersStateRoot(deps, projectKey);
+  const resolved = resolveOrdersStateRoot(deps, projectKey);
+  const { stateRoot, project, projectConfig } = resolved;
   const books = listBooks(stateRoot);
   const issueIds = [...new Set(books.flatMap((book) => book.items.flatMap((item) => [item.issue, ...item.prereqs])))];
   const issueState = (deps.issueLookup ?? liveOrderIssueLookup)(issueIds);
@@ -228,10 +262,13 @@ function buildOrdersReadSnapshot(deps: OrdersRouteDeps, projectKey?: string): Or
   return {
     stateRoot,
     project,
+    projectConfig,
     books,
     issueState,
     issueLookup,
     hasPrd: deps.hasPrd ?? createOrderPrdLookup(stateRoot),
+    storeStarted: storeStartedFor(deps),
+    issueSources: issueSourcesFor(deps, bookRefFrom(resolved)),
   };
 }
 
@@ -272,6 +309,8 @@ function enrichBook(
   const prerequisiteIds = [...new Set(book.items.flatMap((item) => item.prereqs.map((prereq) => prereq.toUpperCase())))];
   const prerequisiteState = snapshot?.issueState ?? issueLookup?.(prerequisiteIds) ?? new Map();
   const phaseMap = phases ?? bookPhases(snapshot?.books ?? listBooks(stateRoot), issueLookup);
+  const storeStarted = snapshot?.storeStarted ?? storeStartedFor(deps);
+  const issueSources = snapshot ? snapshot.issueSources : issueSourcesFor(deps, bookRefFrom(resolved));
   return {
     ...book,
     ...(resolved.project !== undefined ? { project: resolved.project } : {}),
@@ -281,6 +320,8 @@ function enrichBook(
       issueLookup,
       hasPrd,
       books: snapshot?.books,
+      storeStarted,
+      issueSources,
     }),
     itemReadiness: Object.fromEntries(book.items.map((item) => [item.issue, { hasPrd: hasPrd(item.issue) }])),
     prerequisiteTerminal: Object.fromEntries(prerequisiteIds.map((issue) => {
@@ -546,6 +587,8 @@ export async function postOrderStartPayload(
     const validation = validateBookForStart(resolved.stateRoot, book, {
       issueLookup: deps.issueLookup,
       hasPrd: deps.hasPrd,
+      storeStarted: storeStartedFor(deps),
+      issueSources: issueSourcesFor(deps, bookRefFrom(resolved)),
     });
     if (validation.blocks.length > 0) {
       return {
