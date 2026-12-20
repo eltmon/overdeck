@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { eventually } from '../../../helpers/eventually.js';
 import { joinCommand, type JoinDeps } from '../../../../src/cli/commands/sharing/join.js';
 import { LocalDashboardError } from '../../../../src/cli/commands/sharing/local-dashboard.js';
 import { readAccount, writeAccount } from '../../../../src/lib/account/store.js';
@@ -12,13 +13,9 @@ import { captureIo, runCli, type CapturedIo } from '../vault/helpers.js';
 const API_URL = 'http://localhost:4567';
 const TOKEN = `odd_${'a'.repeat(64)}`;
 
-const realSetTimeout = globalThis.setTimeout;
-
-/** Real file I/O (readAccount, writeAccount) completes on its own under fake timers; wait for it with the real clock. */
-async function flushRealIo(predicate: () => boolean, maxTicks = 400): Promise<void> {
-  for (let i = 0; i < maxTicks && !predicate(); i++) {
-    await new Promise((resolve) => realSetTimeout(resolve, 5));
-  }
+/** Real file I/O (readAccount, writeAccount) completes on its own under fake timers; wait for it on real time without moving the fake clock, with no turn count (PAN-6939). */
+async function flushRealIo(predicate: () => boolean): Promise<void> {
+  await eventually(() => expect(predicate()).toBe(true), { advanceFakeTimers: false, pauseMs: 5 });
 }
 
 function view(state: JoinState, extra: Partial<JoinView> = {}): JoinView {

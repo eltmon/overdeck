@@ -95,7 +95,7 @@
 1 src/lib/__tests__/tmux-dedup.test.ts
 2 src/lib/acp/__tests__/host-replay.test.ts
 1 src/lib/agent-isolation/__tests__/policy.test.ts
-2 src/lib/agents/__tests__/delivery.test.ts
+1 src/lib/agents/__tests__/delivery.test.ts
 1 src/lib/agents/__tests__/issue-pause.test.ts
 1 src/lib/agents/__tests__/recovery-pending-decision.test.ts
 1 src/lib/agents/__tests__/recovery-terminal-backend.test.ts
@@ -125,7 +125,7 @@
 2 src/lib/browser/desktop/__tests__/desktop-fakes.ts
 3 src/lib/browser/desktop/__tests__/desktop-tabs.test.ts
 1 src/lib/browser/network/__tests__/upstream-proxy.test.ts
-5 src/lib/channels/__tests__/overdeck-bridge.test.ts
+1 src/lib/channels/__tests__/overdeck-bridge.test.ts
 10 src/lib/channels/__tests__/pty-supervisor.test.ts
 2 src/lib/cloister/__tests__/closed-issue-reaper.test.ts
 2 src/lib/cloister/__tests__/deacon-lite-recover-stalled-reviews.test.ts
@@ -192,10 +192,8 @@
 5 tests/lib/memory/worker-pool.test.ts
 18 tests/playwright/conversation-supervisor-uat.test.ts
 2 tests/scripts/pan-hook-lib-guards.test.ts
-1 tests/unit/cli/account/login.test.ts
 1 tests/unit/cli/commands/swarm-wait.test.ts
 4 tests/unit/cli/mcp.test.ts
-1 tests/unit/cli/sharing/join.test.ts
 1 tests/unit/cli/start-prep-progress.test.ts
 1 tests/unit/cli/start-prep-wiring.test.ts
 4 tests/unit/cli/telemetry-exit.test.ts

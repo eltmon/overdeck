@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { eventually } from '../../../helpers/eventually.js';
 import type { Env } from '../../../../services/account/src/env.ts';
 import type { GitHubIdentity } from '../../../../services/account/src/github.ts';
 import { handle } from '../../../../services/account/src/routes.ts';
@@ -42,21 +43,18 @@ function form(fields: Record<string, string>): string {
   return new URLSearchParams(fields).toString();
 }
 
-const realSetTimeout = globalThis.setTimeout;
-
 /**
  * Real filesystem I/O (ensureEnvironmentIdentity, readAccount) resolves on its own regardless
  * of vi.useFakeTimers() — sinon's fake timers never touch Node's real I/O completion — but
  * observing that from the test needs a real wait between checks since a *faked* setTimeout
- * never fires by itself. This uses the real setTimeout captured above before any faking, so
- * the fake timers installed in beforeEach (and the fake Date pollForToken's wait accounting
- * shares with the service, per the D-5 clock rule) are never disturbed. A tick cap, not a
- * Date.now() deadline, because Date is one of the things vi.useFakeTimers() fakes.
+ * never fires by itself. eventually() pauses on real time through node:timers/promises, which
+ * vi.useFakeTimers() does not replace, so the fake timers installed in beforeEach (and the fake
+ * Date pollForToken's wait accounting shares with the service, per the D-5 clock rule) are never
+ * disturbed; with advanceFakeTimers: false it also never moves the fake clock. The test's own
+ * timeout is the only bound (PAN-6939).
  */
-async function flushRealIo(predicate: () => boolean, maxTicks = 400): Promise<void> {
-  for (let i = 0; i < maxTicks && !predicate(); i++) {
-    await new Promise((resolve) => realSetTimeout(resolve, 5));
-  }
+async function flushRealIo(predicate: () => boolean): Promise<void> {
+  await eventually(() => expect(predicate()).toBe(true), { advanceFakeTimers: false, pauseMs: 5 });
 }
 
 /** Mirrors tests/unit/services/account/device-flow.test.ts's approveInBrowser, driven through the in-process fetch bridge. */

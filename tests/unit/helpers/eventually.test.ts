@@ -33,6 +33,26 @@ describe('eventually', () => {
     expect(attempts).toBeGreaterThanOrEqual(4)
   })
 
+  it('leaves fake timers alone when advanceFakeTimers is false', async () => {
+    vi.useFakeTimers()
+    let fired = false
+    setTimeout(() => {
+      fired = true
+    }, 0)
+    let calls = 0
+    const result = await eventually(
+      () => {
+        calls += 1
+        if (calls < 3) throw new Error(`not yet (${calls})`)
+        return 'value'
+      },
+      { advanceFakeTimers: false },
+    )
+    expect(result).toBe('value')
+    expect(fired).toBe(false)
+    expect(vi.getTimerCount()).toBe(1)
+  })
+
   it('awaits an async assertion that rejects twice then resolves', async () => {
     let calls = 0
     const result = await eventually(async () => {

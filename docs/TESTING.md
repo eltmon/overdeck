@@ -236,7 +236,8 @@ Replace a real-time wait, in order of preference:
    throwing, with no deadline of its own; the test's own timeout is the only bound. It advances
    fake timers per attempt when they are installed, and stops once its own test ends (a wait
    left running past test end rethrows the last assertion error, for the next test or an
-   unhandled-rejection listener to observe).
+   unhandled-rejection listener to observe). Pass `advanceFakeTimers: false` to leave an
+   installed fake clock alone.
 4. **A `*.slow.test.ts` file**, when the result genuinely depends on wall-clock time (see
    "Wall-clock tests" below).
 
@@ -339,9 +340,35 @@ for an exact `vi.getTimerCount()` when an earlier test in the file can time out,
 abandoned work can leave another timer on the clock. To prove such a test, make a fixture await 10,000 `setImmediate`
 turns before the timer starts; a bounded loop then fails every time. Example:
 `src/lib/overdeck/__tests__/conversation-message-rewind-snapshot.test.ts`.
+`npm run lint:test-turn-count` now refuses that loop shape (see "Turn-count waits" below).
 
 Examples: `tests/unit/dashboard/server/services/vault-service.test.ts` and
 `tests/unit/lib/cloister/memory-pressure-patrol.test.ts` (PAN-5953).
+
+### Turn-count waits
+
+A **turn-count wait** is a loop that waits for a condition and gives up after a fixed number of
+turns (`setImmediate`, a short real `setTimeout`, or a fake-clock step). The count is not a time
+limit: real file, socket or subprocess work can need more turns than any count on a busy runner,
+so the wait ends early and the test fails or hangs. Two incidents: PAN-6934 (2,000 fake-clock
+steps, above) and PAN-6939 (`until()` in `anywhere-integrations.test.ts`, 200 `setImmediate`
+turns — the route's real `config.yaml` read outlasted the count on a loaded CI runner).
+
+The fix is `eventually()` (see "Real-time waits" above). Pass `advanceFakeTimers: false` when the
+test must keep an installed fake clock still while it waits for real I/O; `intervalMs: 0` is not
+the same, because `vi.advanceTimersByTime(0)` still fires timers that are due now.
+
+`npm run lint:test-turn-count` (`scripts/lint-test-turn-count.mjs`) refuses an unmarked
+turn-count wait in a root-suite test file, with the same file set as the wall-clock ratchet. A
+loop whose condition depends only on fake timers, mocks or in-memory streams — its turn budget
+cannot run out on a slow machine — can be marked `// turn-count-ok: <reason>` on its own first
+line or the line above. This is a hard check with no baseline: any unmarked hit fails the build.
+
+What it does not flag: a loop whose body awaits progress each time instead of a fixed yield (a
+stream read, a page fetch), a deadline loop (`Date.now() < deadline`; the wall-clock ratchet's
+job), and a fixed flush with no condition (`for (let i = 0; i < 10; i++) await Promise.resolve();`).
+A fixed flush before an assertion about real I/O has the same weakness as a turn-count wait, and
+the guard cannot see it, because it has no condition to check against a counter.
 
 ### Reproducing a CI runner stall
 

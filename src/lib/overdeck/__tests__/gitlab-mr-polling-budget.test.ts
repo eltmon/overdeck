@@ -111,6 +111,7 @@ async function pollFor(ms: number): Promise<Map<number, PrFacts>> {
 
 /** How long polling takes to show what `expected` looks for; gives up after ten minutes. */
 async function timeUntilSeen(expected: (seen: Map<number, PrFacts>) => boolean): Promise<number> {
+  // turn-count-ok: measures fake time; the GitLab client is a vi.mock and each step awaits poll() to completion
   for (let waited = TICK; waited <= 10 * MINUTE; waited += TICK) {
     await vi.advanceTimersByTimeAsync(TICK);
     if (expected(await poll())) return waited;

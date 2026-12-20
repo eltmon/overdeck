@@ -6,24 +6,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Effect, Layer, Stream } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
-// Captured before vi.useFakeTimers() fakes setImmediate, so tests can yield a
-// real event-loop turn for the real fs.readFile() in the internal-token
-// file-first auth check (PAN-4628) without disturbing Effect's own scheduler,
-// which also relies on setImmediate (see warm-idle-reap.test.ts for the same
-// pattern).
-const realSetImmediate = globalThis.setImmediate;
+import { eventually } from '../../../../../tests/helpers/eventually.js';
 
 /**
- * Yield real event-loop turns until `check()` is true, instead of guessing a
- * fixed tick count: the real fs.readFile() in the file-first auth check
- * (PAN-4628) needs a varying number of real turns to settle depending on
- * host load (CI and this project's heavily multi-agent dev sandbox both see
- * this vary). Bounded so a genuine bug still fails fast instead of hanging.
+ * Waits until `check()` holds. The real fs.readFile() in the file-first auth check (PAN-4628) needs
+ * a varying number of real turns on a loaded host, so there is no turn count: the test's own timeout
+ * is the only bound. The fake clock (and Effect's faked setImmediate scheduler) is left alone (PAN-6939).
  */
-async function waitForRealCondition(check: () => boolean, maxTurns = 5000): Promise<void> {
-  for (let i = 0; i < maxTurns && !check(); i++) {
-    await new Promise((resolve) => realSetImmediate(resolve));
-  }
+async function waitForRealCondition(check: () => boolean): Promise<void> {
+  await eventually(() => expect(check()).toBe(true), { advanceFakeTimers: false });
 }
 
 // PAN-3917 W6: the record plane is deleted by W3; these route trees still reach

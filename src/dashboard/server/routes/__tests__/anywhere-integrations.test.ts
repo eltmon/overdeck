@@ -14,8 +14,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DirectoryToMachineFrame, IntegrationInstallView, MachineToDirectoryFrame } from '@overdeck/contracts';
 
 import { sealTo } from '../../../../../services/connect/src/seal.ts';
-import type { MachineKeyPair } from '../../../../lib/anywhere/machine-key.js';
 import { eventually } from '../../../../../tests/helpers/eventually.js';
+import type { MachineKeyPair } from '../../../../lib/anywhere/machine-key.js';
 
 const THIS_ENV = '11111111-1111-4111-8111-111111111111';
 const OTHER_ENV = '22222222-2222-4222-8222-222222222222';
@@ -173,16 +173,9 @@ async function call(method: string, path: string, options: { body?: unknown; tok
   return { status: raw.status, headers: raw.headers, json: text ? JSON.parse(text) : null };
 }
 
-/**
- * Waits until `predicate` holds; the route reads files before it sends a frame. PAN-6935: was a
- * fixed 200-turn setImmediate loop, which a loaded CI runner could outlast with no real bug
- * present (the same failure mode PAN-6580 and PAN-6934 fixed elsewhere) — eventually() has no
- * wall-clock budget of its own, so only this test's own timeout bounds the wait.
- */
+/** Waits until `predicate` holds. The route reads files before it sends a frame, so no turn count is long enough (PAN-6939). */
 async function until(predicate: () => boolean): Promise<void> {
-  await eventually(() => {
-    if (!predicate()) throw new Error('condition never held');
-  });
+  await eventually(() => expect(predicate()).toBe(true));
 }
 
 let savedEnv: Record<string, string | undefined>;
@@ -642,8 +635,8 @@ describe('Jira sign-ins (PAN-6924 WI-4)', () => {
     expect(String(healthz.mock.calls[0]?.[0])).toMatch(/\/healthz$/);
     expect((await call('GET', '/api/anywhere/integrations')).json.jiraSignIn).toBe('unknown');
     answer(Response.json({ ok: true, jira: true }));
-    await new Promise((resolve) => setImmediate(resolve));
-    expect((await call('GET', '/api/anywhere/integrations')).json.jiraSignIn).toBe('available');
+    // The refresh still has to read the answer's body before it stores it.
+    await eventually(async () => expect((await call('GET', '/api/anywhere/integrations')).json.jiraSignIn).toBe('available'));
     expect(healthz).toHaveBeenCalledTimes(1);
   });
 
