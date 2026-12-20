@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6896",
   "created": "2026-12-20T02:33:09.068Z",
-  "updated": "2026-12-20T02:41:52.676Z",
+  "updated": "2026-12-20T02:42:26.410Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -50,9 +50,18 @@
       "doneAt": "2026-12-20T02:41:51.535Z"
     },
     "ledger-code-template": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6896",
-      "claimedAt": "2026-12-20T02:41:52.676Z"
+      "claimedAt": "2026-12-20T02:41:52.676Z",
+      "doneAt": "2026-12-20T02:42:26.410Z"
+    },
+    "ledger-code-template.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:42:26.410Z"
+    },
+    "ledger-code-template.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:42:26.410Z"
     }
   }
 }
