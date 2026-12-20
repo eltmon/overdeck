@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6907",
   "created": "2026-12-20T03:30:15.098Z",
-  "updated": "2026-12-20T04:10:46.933Z",
+  "updated": "2026-12-20T04:18:52.764Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -160,9 +160,30 @@
       "doneAt": "2026-12-20T04:10:42.134Z"
     },
     "built-cli-pipe-test": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6907",
-      "claimedAt": "2026-12-20T04:10:46.933Z"
+      "claimedAt": "2026-12-20T04:10:46.933Z",
+      "doneAt": "2026-12-20T04:18:52.764Z"
+    },
+    "built-cli-pipe-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:18:52.764Z"
+    },
+    "built-cli-pipe-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:18:52.764Z"
+    },
+    "built-cli-pipe-test.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:18:52.764Z"
+    },
+    "built-cli-pipe-test.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:18:52.764Z"
+    },
+    "built-cli-pipe-test.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:18:52.764Z"
     }
   }
 }
