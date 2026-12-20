@@ -8,6 +8,8 @@ import { noteHostToolSpawnFailed, resolveHostTool } from '../../../lib/host-tool
 import { listLinkedConversations } from '../../../lib/overdeck/linked-conversations.js';
 import { getRuntimeCensus } from '../../../lib/runtime-census.js';
 
+import { type EpicProgress, type EpicSourceRow, epicProgressByIssue } from './epic-progress.js';
+
 const execFileAsync = promisify(execFile);
 
 export interface TrackerIssueRecord {
@@ -45,6 +47,7 @@ export interface LinkedIssueConversation {
 
 export interface SharedResourceSignals {
   trackerIssues: Map<string, TrackerIssueRecord>;
+  epics: Map<string, EpicProgress>;
   tmuxSessions: string[];
   dockerContainers: string[];
   conversations: Conversation[];
@@ -52,19 +55,21 @@ export interface SharedResourceSignals {
   remoteAgentStates: ActiveRemoteAgentState[];
 }
 
-async function loadTrackerIssues(): Promise<Map<string, TrackerIssueRecord>> {
-  const map = new Map<string, TrackerIssueRecord>();
+async function loadTrackerSignals(): Promise<Pick<SharedResourceSignals, 'trackerIssues' | 'epics'>> {
+  const trackerIssues = new Map<string, TrackerIssueRecord>();
+  let epics = new Map<string, EpicProgress>();
   try {
     const { getSharedIssueService } = await import('./issue-service-singleton.js');
     const service = await getSharedIssueService();
-    const issues = service.getIssues() as TrackerIssueRecord[];
-    for (const issue of issues) {
-      if (issue.identifier) map.set(issue.identifier.toUpperCase(), issue);
+    for (const issue of service.getIssues() as TrackerIssueRecord[]) {
+      if (issue.identifier) trackerIssues.set(issue.identifier.toUpperCase(), issue);
     }
+    // Unfiltered: the default list drops backlog rows, and an open child missing here would count as closed.
+    epics = epicProgressByIssue(service.getIssues({ cycle: 'all', includeCompleted: true }) as EpicSourceRow[]);
   } catch {
     // A cold issue service contributes no tracker signals to this snapshot.
   }
-  return map;
+  return { trackerIssues, epics };
 }
 
 export async function loadDockerContainers(): Promise<string[]> {
@@ -112,8 +117,8 @@ async function loadActiveRemoteAgentStates(): Promise<ActiveRemoteAgentState[]> 
 }
 
 export async function captureSharedResourceSignals(): Promise<SharedResourceSignals> {
-  const [trackerIssues, runtimeCensus, dockerContainers, remoteAgentStates] = await Promise.all([
-    loadTrackerIssues(),
+  const [trackerSignals, runtimeCensus, dockerContainers, remoteAgentStates] = await Promise.all([
+    loadTrackerSignals(),
     getRuntimeCensus(),
     loadDockerContainers(),
     loadActiveRemoteAgentStates(),
@@ -125,5 +130,5 @@ export async function captureSharedResourceSignals(): Promise<SharedResourceSign
   } catch {
     // Conversation state is optional for resource discovery.
   }
-  return { trackerIssues, tmuxSessions, dockerContainers, conversations, linkedConversations: loadLinkedIssueConversations(), remoteAgentStates };
+  return { ...trackerSignals, tmuxSessions, dockerContainers, conversations, linkedConversations: loadLinkedIssueConversations(), remoteAgentStates };
 }

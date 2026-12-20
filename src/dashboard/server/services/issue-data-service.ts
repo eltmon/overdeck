@@ -1149,6 +1149,7 @@ export class IssueDataService {
             email: `${firstAssignee.login}@github`,
           } : undefined,
           labels: labelNames,
+          ...(issue.sub_issues_summary?.total > 0 ? { subIssues: { total: issue.sub_issues_summary.total, completed: issue.sub_issues_summary.completed } } : {}),
           url: issue.html_url,
           createdAt: issue.created_at,
           updatedAt: issue.updated_at,

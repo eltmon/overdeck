@@ -7,10 +7,10 @@ import { compareIssueIds } from '@overdeck/contracts';
 
 import type { TaskTotals } from './resource-discovery-signals.js';
 import { isWithinRecencyDate, isWithinRecencyMs } from './resource-discovery-signals.js';
+import type { EpicProgress } from './epic-progress.js';
 import {
   captureSharedResourceSignals,
   type SharedResourceSignals,
-  type TrackerIssueRecord,
 } from './resource-discovery-shared.js';
 
 import { getBackendPanes } from './backend-inventory.js';
@@ -108,6 +108,8 @@ export interface ResourceAllocatedIssue {
   childCount?: number;
   completedCount?: number;
   inProgressCount?: number;
+  /** PAN-6922: set on an issue labelled epic; childTotal 0 = no children known. */
+  epic?: EpicProgress;
   /** Derived issue state (FR-6); null when it could not be read. */
   state: IssueState | null;
   rawTrackerState?: string;
@@ -456,6 +458,7 @@ async function computeResourceAllocatedIssues(
       ?? { key: config.name ?? config.path, config });
   const {
     trackerIssues,
+    epics,
     tmuxSessions,
     dockerContainers,
     conversations,
@@ -812,6 +815,7 @@ async function computeResourceAllocatedIssues(
           childCount: trackerIssues.get(issue.issueId)?.totalChildCount,
           completedCount: trackerIssues.get(issue.issueId)?.completedChildCount,
           inProgressCount: trackerIssues.get(issue.issueId)?.inProgressChildCount,
+          epic: epics.get(issue.issueId),
           state: issue.state,
           rawTrackerState: issue.rawTrackerState,
           resourceSources: new Set([...issue.resourceSources].sort()),
