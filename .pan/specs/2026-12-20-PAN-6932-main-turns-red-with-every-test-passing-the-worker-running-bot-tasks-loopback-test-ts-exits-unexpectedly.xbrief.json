@@ -1,0 +1,558 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-20T19:00:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6932: Main turns red with every test passing: the worker running bot-tasks-loopback.test.ts exits unexpectedly",
+    "updated": "2026-12-20T19:09:53.886Z"
+  },
+  "plan": {
+    "id": "pan-6932",
+    "title": "Main turns red with every test passing: the worker running bot-tasks-loopback.test.ts exits unexpectedly",
+    "status": "proposed",
+    "uid": "6521af6c-ee95-4d2f-a071-5c5b4def16c7",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-20T19:00:00Z",
+    "updated": "2026-12-20T19:09:53.886Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6932",
+        "label": "PAN-6932",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/4925",
+        "label": "PAN-4925 (earlier worker-exit fix)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "ci",
+      "flaky-test",
+      "vitest",
+      "test-infra"
+    ],
+    "narratives": {
+      "Problem": "A Vitest worker died on main while every test passed, which turned main red and held merges and deploys. The reload health-timeout test reserves a port, releases it, then runs the real dashboard teardown on it. If another worker has been given that port, the teardown sends that worker SIGTERM and the reload test still passes. Planning reproduced this with a child process on the port. The link to run 50662574309 is inferred from timing, because Vitest discards the exit signal. Two more test files have the same defect.",
+      "Proposal": "Inject portOwnerProbe in the three exposed test files. Extend the signal guard to refuse signals to sibling workers, so a future case fails the test that caused it. Add a CI reporter that lists unfinished test files with each dead worker's exit code and signal. Document the rule and the diagnosis steps. Full detail: .pan/drafts/PAN-6932.md.",
+      "NonGoals": "- No change to pidsOnPort, stopDashboard, restartDashboard or any other file under src/ outside __tests__/\n- No change to .github/workflows/ci.yml\n- No quarantine, skip, extra retry, or change to pool, maxWorkers or timeouts\n- No guard for kill run through a shell or for ChildProcess.kill()\n- No guard or reporter in the frontend, desktop or mobile test projects\n- No change to tests that reserve ports but never run a port teardown\n- No exemption list in the signal guard\n- No test that sends a real signal to a live worker of its own run"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Fix the three exposed test files, not the production port teardown",
+        "rationale": "Production dashboard ports are fixed and belong to the dashboard; only tests run the teardown against ports they do not own."
+      },
+      {
+        "summary": "Treat the port collision as the cause, and state that the link to run 50662574309 is inferred",
+        "rationale": "The kill is reproduced on demand and the timing fits, but Vitest discards the exit signal. Every other candidate in the issue was stress-tested without a crash."
+      },
+      {
+        "summary": "Reverse the PAN-4925 non-goal and protect sibling workers in the signal guard",
+        "rationale": "This issue is the case PAN-4925 left out; refusal makes the offending test fail by name."
+      },
+      {
+        "summary": "Record the exit code and signal in the report, beyond the issue's file list",
+        "rationale": "The signal is the only evidence that separates a kill from a native crash next time."
+      },
+      {
+        "summary": "Define unfinished as a scheduled file that is pending, queued or absent at onTestRunEnd, with shards narrowed by Vitest's own sequencer",
+        "rationale": "Planning verified it for deaths before queueing and in setup, import and test body, sharded and unsharded. The raw onTestRunStart list holds every shard's files."
+      },
+      {
+        "summary": "Use no reusable workflow and no protected scenario",
+        "rationale": "origin/main has neither .pan/workflows.json nor .pan/scenarios.json, and planning already did the reproduction."
+      }
+    ],
+    "items": [
+      {
+        "id": "reload-test-probe",
+        "title": "Reload health-timeout tests stop signalling whoever holds a reserved port",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-20T19:00:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6932",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/__tests__/reload-health-timeout.integration.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/reload-health-timeout.integration.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "reload-health-timeout.integration.test.ts passes with 7 tests, including 'never signals another process that holds the reserved API port (PAN-6932)'"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1. In the platform-lifecycle mock, wrap the real restartDashboard so it always gets portOwnerProbe: async () => []. Add the regression test that puts a child process on the reserved API port and runs the reload. Undo the mock change once to see the new test fail, then restore it."
+        },
+        "items": [
+          {
+            "id": "reload-test-probe.ac1",
+            "title": "Given a child process listening on the reserved API port, when reloadCommand times out, then process.kill receives no non-zero signal and the child survives (exitCode and signalCode stay null)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reload-test-probe.ac2",
+            "title": "When the restartDashboard wrapper is removed from the mock, the new regression test fails",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reload-test-probe.ac3",
+            "title": "The six existing tests in the file keep their assertions, and the diff contains no skip, retry or timeout change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "lifecycle-test-probe",
+        "title": "platform-lifecycle.test.ts injects the port probe in every teardown call",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-20T19:00:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6932",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/unit/lib/platform-lifecycle.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/platform-lifecycle.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "platform-lifecycle.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. Add a noPortOwners probe below baseConfig and pass it as portOwnerProbe in the nine restartDashboard calls that have none. Correct the two comments that say the real lsof scan is safe. Keep ports 43990 and 43991."
+        },
+        "items": [
+          {
+            "id": "lifecycle-test-probe.ac1",
+            "title": "Every restartDashboard and stopDashboard call in the file passes portOwnerProbe, so no test spawns lsof, fuser or ss against ports 43990 and 43991",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lifecycle-test-probe.ac2",
+            "title": "The comment above baseConfig records that another worker can be given these ports and cites PAN-6932",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "squatter-test-probe",
+        "title": "The squatter tests inject the port probe",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-20T19:00:00Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "test",
+          "issueLabel": "pan-6932",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/unit/lib/platform-lifecycle-squatter.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/platform-lifecycle-squatter.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "platform-lifecycle-squatter.test.ts passes with 2 tests"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. Pass portOwnerProbe: async () => [] in both restartDashboard calls and correct the block comment that says lsof runs. Keep the real timers and the test's own squatter server."
+        },
+        "items": [
+          {
+            "id": "squatter-test-probe.ac1",
+            "title": "Both restartDashboard calls pass portOwnerProbe, so no test signals another process that was given the released port",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "squatter-test-probe.ac2",
+            "title": "The wrong-pid test still rejects with the dashboard-left-running recovery, and the matching-pid test still resolves with ownershipVerified true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sibling-signal-guard",
+        "title": "The signal guard refuses signals to sibling Vitest workers",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-20T19:00:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6932",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/setup/worker-signal-guard.ts",
+            "tests/meta/no-worker-signals.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/meta/no-worker-signals.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "no-worker-signals.test.ts passes, including the sibling cases"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4. Add readParentPid and isSiblingWorker to worker-signal-guard.ts, an optional isSibling check in createWorkerSignalGuard after the protectedPids check, and wire it in installWorkerSignalGuard with target.ppid. Reuse the recorded-refusal path. Meta tests use only a fake kill and made-up PIDs."
+        },
+        "items": [
+          {
+            "id": "sibling-signal-guard.ac1",
+            "title": "Given a PID whose parent is the main process, when guard.kill is called with a non-zero signal (positive or negative PID), then it throws a [test-guard] error that names another Vitest worker and the wrapped kill is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sibling-signal-guard.ac2",
+            "title": "When code under test swallows the sibling refusal, assertNoPendingRefusals throws, so the test fails",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sibling-signal-guard.ac3",
+            "title": "When the signal is 0, or the target is a child the worker spawned, guard.kill passes the call through to the wrapped kill",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sibling-signal-guard.ac4",
+            "title": "isSiblingWorker returns false when the main PID is 1 or the parent PID cannot be read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sibling-signal-guard.ac5",
+            "title": "No meta test sends a real signal to a live worker or to the main process",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "unfinished-files-reporter",
+        "title": "A CI reporter lists test files that never finished",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-20T19:00:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6932",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/reporters/unfinished-files-core.ts",
+            "tests/reporters/unfinished-files.ts",
+            "tests/reporters/timeout-headroom-core.ts",
+            "vitest.config.ts",
+            "tests/unit/reporters/unfinished-files.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/reporters/unfinished-files.test.ts tests/unit/reporters/timeout-headroom.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "unfinished-files.test.ts passes",
+            "timeout-headroom.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-5. Build a pure core and a reporter class with injectable write, log and env. In onTestRunStart, record the scheduled files, narrowed with Vitest's own sequencer when the run is sharded. At onTestRunEnd, report every module in state pending or queued plus every scheduled file with no module, unless the run was interrupted. Register the reporter in headroomReporters. It has no enable check of its own. Do not require reason to be failed."
+        },
+        "items": [
+          {
+            "id": "unfinished-files-reporter.ac1",
+            "title": "Given a scheduled file whose module is pending, queued or absent, when onTestRunEnd is called with reason passed or failed, then the reporter prints its relative path between [unfinished-files:begin] and [unfinished-files:end], writes it to the step summary, and emits one ::error annotation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "unfinished-files-reporter.ac2",
+            "title": "Given only passed, failed or skipped modules, or reason interrupted, then the reporter prints and writes nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "unfinished-files-reporter.ac3",
+            "title": "When the step-summary write throws, the reporter still prints the block to stdout and does not throw",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "unfinished-files-reporter.ac4",
+            "title": "vitest.config.ts applies the reporter when CI is true or OVERDECK_TEST_HEADROOM is 1, and not in plain local runs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "unfinished-files-reporter.ac5",
+            "title": "Given a sharded run, then the reporter never shows another shard's file, and when the sequencer throws it falls back to pending and queued modules only",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "worker-exit-signal",
+        "title": "The unfinished-files report shows how each worker died",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-20T19:00:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6932",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/reporters/unfinished-files-core.ts",
+            "tests/reporters/unfinished-files.ts",
+            "tests/unit/reporters/unfinished-files.test.ts",
+            "tests/integration/reporters/unfinished-files.test.ts",
+            "tests/fixtures/vitest-worker-crash/vitest.config.mjs",
+            "tests/fixtures/vitest-worker-crash/dies.fixture.ts",
+            "tests/fixtures/vitest-worker-crash/passes.fixture.ts",
+            "tests/fixtures/vitest-worker-crash/early.fixture.ts",
+            "tests/fixtures/vitest-worker-crash/die-before-queue.cjs"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/reporters/unfinished-files.test.ts tests/integration/reporters/unfinished-files.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "unfinished-files unit and integration test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-6. Subscribe to the child_process diagnostics channel in onInit and record the PID, exit code and signal of Vitest fork workers whose killed flag is false. Add them to the report. Add an integration test that runs a nested Vitest, rooted in the fixture directory, over one passing fixture, one that dies mid-test and one whose worker dies before its module is queued. If the channel behaves differently on CI, use the fallback in the PRD checkpoint."
+        },
+        "items": [
+          {
+            "id": "worker-exit-signal.ac1",
+            "title": "Given a nested Vitest run over three discovered fixtures, when one worker gets SIGTERM mid-test and one gets SIGKILL before its module is queued, then the run exits non-zero, and both the marked stdout block and the step-summary file contain both file names and both signals",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-exit-signal.ac2",
+            "title": "The marked block in that run contains neither passes.fixture.ts nor the workers Vitest stopped itself",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-exit-signal.ac3",
+            "title": "When no worker exit was recorded, the report prints 'Exit status: not recorded'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-exit-signal.ac4",
+            "title": "When more than one worker died, the report shows the files and the exits as separate lists and says the order is not matched",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "testing-docs",
+        "title": "Testing docs explain the port rule and how to read a dead-worker report",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-20T19:00:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6932",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/TESTING.md",
+            ".overdeck/context/codebase/conventions.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:last-verified"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "lint:last-verified exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-7. In docs/TESTING.md, section Signals and fixture PIDs, describe the sibling refusal and its limits, add the portOwnerProbe rule, and replace the comm -3 recipe with the unfinished-files block, keeping comm -3 as the fallback. Extend the setupFiles bullet in conventions.md."
+        },
+        "items": [
+          {
+            "id": "testing-docs.ac1",
+            "title": "docs/TESTING.md shows the rule that a test reaching stopDashboard or restartDashboard must inject portOwnerProbe, with PAN-6932 cited",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "testing-docs.ac2",
+            "title": "docs/TESTING.md shows a gh api command that prints the [unfinished-files:begin] block, and how to read SIGTERM or SIGKILL against SIGSEGV or SIGABRT",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "testing-docs.ac3",
+            "title": "The sentence 'It does not protect other workers' no longer exists, and the text covers the guard's limits on macOS, shell kill and ChildProcess.kill",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "testing-docs.ac4",
+            "title": "conventions.md records the sibling refusal and the reporter, and its last-verified line is unchanged when diffed against main",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "unfinished-files-reporter",
+        "to": "worker-exit-signal",
+        "type": "blocks"
+      },
+      {
+        "from": "worker-exit-signal",
+        "to": "testing-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "sibling-signal-guard",
+        "to": "testing-docs",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "16 small files, nearly all test infrastructure. The directory count is high because the guard, the reporter, their tests, a fixture, the config and the docs live in separate folders under tests/ and docs/. The parts share one cause and one docs section, and no production code changes.",
+      "canonicalFilename": "2026-12-20-PAN-6932-main-turns-red-with-every-test-passing-the-worker-running-bot-tasks-loopback-test-ts-exits-unexpectedly.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
