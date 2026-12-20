@@ -160,7 +160,7 @@ describe('pan github status', () => {
     ['none', 'pan github connect'],
     ['incomplete', 'private-key.pem is missing'],
     ['created', INSTALL_URL],
-    ['connected', 'Permissions and events are complete.'],
+    ['connected', 'All required permissions and events are there.'],
   ] as const)('explains state %s', async (state, text) => {
     const h = harness([], { readState: async () => state, readMissingFile: async () => 'private-key.pem' });
     expect(await runGitHubStatus({}, h.deps)).toBe(0);
@@ -174,5 +174,38 @@ describe('pan github status', () => {
     expect(Object.keys(json)).toEqual(['state', 'slug', 'installUrl', 'check']);
     expect(json).toMatchObject({ state: 'connected', check: { missing: [{ name: 'issues' }] } });
     for (const text of [STATE_VALUE, 'startUrl', 'BEGIN', 'secret']) expect(h.out()).not.toContain(text);
+  });
+
+  const optionalChecksWrite = { ...gitHubAppRequirements().find(({ name, tier }) => name === 'checks' && tier === 'optional')!, current: null };
+  const optionalPush = { ...gitHubAppRequirements().find(({ name, tier }) => name === 'push' && tier === 'optional')!, current: null };
+
+  it('status-optional.ac1, ac2: no required row missing, but optional rows are listed and end with one link', async () => {
+    const h = harness([], { check: async () => ({ ...COMPLETE, optionalMissing: [optionalChecksWrite, optionalPush] }) });
+    expect(await runGitHubStatus({}, h.deps)).toBe(0);
+    expect(h.out()).toContain('All required permissions and events are there.');
+    expect(h.out()).toContain('Optional, not granted (Overdeck works without them):');
+    expect(h.out()).toContain(optionalChecksWrite.reason);
+    expect(h.out()).toContain(optionalPush.reason);
+    expect(h.out()).toContain(`To add one: ${COMPLETE.permissionsUrl!}`);
+  });
+
+  it('status-optional.ac3: names an installation that has not accepted an optional row', async () => {
+    const h = harness([], {
+      check: async () => ({
+        ...COMPLETE,
+        installations: [{ id: '2', account: 'acme', missing: [], optionalMissing: [optionalChecksWrite], reviewUrl: 'https://github.com/settings/installations/2' }],
+      }),
+    });
+    expect(await runGitHubStatus({}, h.deps)).toBe(0);
+    expect(h.out()).toContain('Optional, not accepted by acme:');
+    expect(h.out()).toContain(optionalChecksWrite.reason);
+    expect(h.out()).toContain(`To add one: ${COMPLETE.permissionsUrl!}`);
+  });
+
+  it('status-optional.ac4: --json prints check.optionalMissing and exits 0', async () => {
+    const h = harness([], { check: async () => ({ ...COMPLETE, optionalMissing: [optionalChecksWrite] }) });
+    expect(await runGitHubStatus({ json: true }, h.deps)).toBe(0);
+    const json = JSON.parse(h.out()) as Record<string, unknown>;
+    expect(json).toMatchObject({ check: { optionalMissing: [{ name: 'checks', access: 'write' }] } });
   });
 });

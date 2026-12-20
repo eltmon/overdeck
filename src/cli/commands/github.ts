@@ -182,20 +182,34 @@ function printCheck(check: GitHubAppCheck, deps: GitHubCommandDeps): void {
     return;
   }
   if (gitHubAppMissingCount(check) === 0) {
-    deps.stdout('Permissions and events are complete.');
-    return;
+    deps.stdout('All required permissions and events are there.');
+  } else {
+    if (check.missing.length > 0) {
+      deps.stdout('The App lacks:');
+      for (const row of check.missing) deps.stdout(missingLine(row));
+      deps.stdout(`Change it at ${check.permissionsUrl}`);
+    }
+    for (const installation of check.installations) {
+      if (installation.missing.length === 0) continue;
+      deps.stdout(`${installation.account} has not accepted:`);
+      for (const row of installation.missing) deps.stdout(missingLine(row));
+      deps.stdout(`Accept it at ${installation.reviewUrl}`);
+    }
   }
-  if (check.missing.length > 0) {
-    deps.stdout('The App lacks:');
-    for (const row of check.missing) deps.stdout(missingLine(row));
-    deps.stdout(`Change it at ${check.permissionsUrl}`);
+  const optionalMissing = check.optionalMissing ?? [];
+  let anyOptional = optionalMissing.length > 0;
+  if (anyOptional) {
+    deps.stdout('Optional, not granted (Overdeck works without them):');
+    for (const row of optionalMissing) deps.stdout(missingLine(row));
   }
   for (const installation of check.installations) {
-    if (installation.missing.length === 0) continue;
-    deps.stdout(`${installation.account} has not accepted:`);
-    for (const row of installation.missing) deps.stdout(missingLine(row));
-    deps.stdout(`Accept it at ${installation.reviewUrl}`);
+    const rows = installation.optionalMissing ?? [];
+    if (rows.length === 0) continue;
+    anyOptional = true;
+    deps.stdout(`Optional, not accepted by ${installation.account}:`);
+    for (const row of rows) deps.stdout(missingLine(row));
   }
+  if (anyOptional) deps.stdout(`To add one: ${check.permissionsUrl}`);
 }
 
 /** Always exits 0 when it could read the setup; missing rows are a report, not a failure. */
