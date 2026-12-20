@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6926",
   "created": "2026-12-20T17:45:38.730Z",
-  "updated": "2026-12-20T17:46:46.852Z",
+  "updated": "2026-12-20T17:47:09.608Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "parent-row-pending-start.ac4": {
       "status": "completed",
       "doneAt": "2026-12-20T17:46:46.852Z"
+    },
+    "close-out-completed-at": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6926",
+      "claimedAt": "2026-12-20T17:47:09.607Z"
     }
   }
 }
