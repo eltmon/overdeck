@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-20T03:35:38.000Z · model: claude-opus-5-5 · open: 790_
+_Last sequenced: 2026-12-20T03:36:15.000Z · model: claude-opus-5-5 · open: 789_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -97,7 +97,6 @@ _Last sequenced: 2026-12-20T03:35:38.000Z · model: claude-opus-5-5 · open: 790
 | 40 | PAN-6571 | S | high | ok |  |  | Backlog sequencer takes process.cwd() as project root, so a dashboard run from a workspace commits sequence.md to its feature branch. |
 | 41 | PAN-6023 | S | high | ok |  |  | Fresh install: first Claude Code agent stalls on the first-run trust screen while the dashboard reports ready; prompt never lands. |
 | 41 | PAN-6091 | M | medium | ok |  |  | events.jsonl has 180,777 byte-identical duplicate rows (~$12.4k phantom); archive append is not idempotent across processes |
-| 41 | PAN-6891 | M | high | needs-refinement |  |  | Fixed on main by merged PR #6903: old CLIs are updated at launch. Verify, then close. Do not start. |
 | 42 | PAN-6025 | S | high | ok |  |  | Fresh install shows a red Linear 'API key not found' error because the built-in default sets trackers.primary to linear. |
 | 43 | PAN-4240 | S | critical | ok |  |  | Reaper rm -rf's workspaces of closed issues: unmerged polyrepo branches, and (Nov 4) untracked evidence after a merged MR. |
 | 44 | PAN-3565 | M | critical | ok |  |  | Failed review spawn wedges 'starting', and an all-lanes infra failure is synthesized as a real CHANGES REQUESTED verdict. |
@@ -1125,10 +1124,10 @@ New pipeline bug found while planning PAN-5468: the review.approved event has no
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-20T03:35:38.000Z",
+  "generatedAt": "2026-12-20T03:36:15.000Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 790,
+  "openCount": 789,
   "nodes": [
     {
       "issue": "PAN-6505",
@@ -2325,19 +2324,6 @@ New pipeline bug found while planning PAN-5468: the review.approved event has no
       "dependsOn": [],
       "why": "events.jsonl has 180,777 byte-identical duplicate rows (~$12.4k phantom); archive append is not idempotent across processes",
       "rationale": "PAN-6090 merged (#6100), so the dedup repair is unblocked; rank held at 41: make the archive append idempotent, then run the one-off repair.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6891",
-      "rank": 41,
-      "size": "M",
-      "importance": "high",
-      "score": 74,
-      "condition": "needs-refinement",
-      "dependsOn": [],
-      "why": "Fixed on main by merged PR #6903: old CLIs are updated at launch. Verify, then close. Do not start.",
-      "rationale": "Rank held: PR #6903 merged on 2026-12-20 and the issue is still open, so it needs a check and a close, not a pickup.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12359,13 +12345,6 @@ New pipeline bug found while planning PAN-5468: the review.approved event has no
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 0.95
-    },
-    {
-      "from": "PAN-6891",
-      "to": "PAN-6906",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.6
     },
     {
       "from": "PAN-6898",
