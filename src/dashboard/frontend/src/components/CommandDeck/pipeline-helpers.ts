@@ -4,7 +4,7 @@ import { PHASE_BY_DERIVED_STATE, type PipelineIssuePhase } from '../../lib/pipel
 import { compactModelName } from '../../lib/model-names';
 import type { ProjectFeature } from './ProjectTree/ProjectNode';
 
-export type PipelineBucketPhase = PipelineIssuePhase | 'needs-you' | 'stalled';
+export type PipelineBucketPhase = PipelineIssuePhase | 'needs-you' | 'stalled' | 'parent';
 
 export interface BucketedFeature {
   feature: ProjectFeature;
@@ -13,8 +13,8 @@ export interface BucketedFeature {
   phase: PipelineBucketPhase;
 }
 
-/** PAN-5294 G-D5 — the four Home pipeline lanes, in render order. */
-export type PipelineLaneKey = 'building' | 'review' | 'ready' | 'stalled';
+/** PAN-5294 G-D5 — the Home pipeline lanes, in render order. */
+export type PipelineLaneKey = 'building' | 'review' | 'ready' | 'stalled' | 'parents';
 
 export interface PipelineGroup {
   key: PipelineLaneKey;
@@ -355,7 +355,22 @@ const LANE_TITLES: Record<PipelineLaneKey, string> = {
   review: 'In review',
   ready: 'Ready to merge',
   stalled: 'Stalled',
+  parents: 'Parent tickets',
 };
+
+/** Pane states that mean the harness is alive (PAN-5013), plus the older agent words. */
+const LIVE_AGENT_STATUSES = new Set([...ACTIVE_AGENT_STATUSES, 'working', 'blocked', 'idle', 'done', 'unknown']);
+
+function hasLiveAgent(feature: ProjectFeature): boolean {
+  return LIVE_AGENT_STATUSES.has(feature.agentStatus ?? '')
+    || feature.resourceDetails?.remoteAgent != null
+    || (feature.sessions ?? []).some(session => isAgentSession(session) && isLivePresence(session.presence));
+}
+
+/** PAN-6922: an epic with no live agent of its own. Its children carry the work, so it is never building or stalled. */
+function isQuietParent(feature: ProjectFeature): boolean {
+  return feature.epic !== undefined && !hasLiveAgent(feature);
+}
 
 /**
  * PAN-5294 G-D5 — the lane an entry belongs to, or null when Home does not
@@ -363,27 +378,32 @@ const LANE_TITLES: Record<PipelineLaneKey, string> = {
  * a stalled entry appears in no other lane.
  */
 export function homeLaneFor(entry: BucketedFeature): PipelineLaneKey | null {
-  if (entry.phase === 'stalled' || isStalledFeature(entry.feature)) return 'stalled';
+  if (entry.phase === 'parent') return 'parents';
+  const stalled = entry.phase === 'stalled' || isStalledFeature(entry.feature);
+  const parent = isQuietParent(entry.feature);
+  if (stalled && !parent) return 'stalled';
   if (entry.derived?.state === 'ready') return 'ready';
-  if (entry.phase === 'plan' || entry.phase === 'work') return 'building';
+  if (entry.phase === 'plan' || entry.phase === 'work') return parent ? 'parents' : 'building';
   if (entry.phase === 'review') return 'review';
-  return null;
+  return parent && stalled && entry.phase !== 'ship' ? 'parents' : null;
 }
 
 /**
  * PAN-5294 G-D5 — Building, In review and Ready to merge always render (even
- * at 0); Stalled renders only when it has entries and comes last.
+ * at 0); Stalled and Parent tickets render only when they have entries, in
+ * that order, last.
  */
 export function groupPipelineEntries(entries: readonly BucketedFeature[]): PipelineGroup[] {
-  const byLane: Record<PipelineLaneKey, BucketedFeature[]> = { building: [], review: [], ready: [], stalled: [] };
+  const byLane: Record<PipelineLaneKey, BucketedFeature[]> = { building: [], review: [], ready: [], stalled: [], parents: [] };
   for (const entry of entries) {
     const lane = homeLaneFor(entry);
     if (!lane) continue;
-    byLane[lane].push(lane === 'stalled' ? { ...entry, phase: 'stalled' } : entry);
+    byLane[lane].push(lane === 'stalled' || lane === 'parents' ? { ...entry, phase: lane === 'stalled' ? 'stalled' : 'parent' } : entry);
   }
 
   const order: PipelineLaneKey[] = ['building', 'review', 'ready'];
   if (byLane.stalled.length > 0) order.push('stalled');
+  if (byLane.parents.length > 0) order.push('parents');
   return order.map(key => ({ key, title: LANE_TITLES[key], entries: sortByLastActivity(byLane[key]) }));
 }
 
