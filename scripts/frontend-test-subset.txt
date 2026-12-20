@@ -832,6 +832,7 @@ src/components/shared/ModelPicker/ModelPicker.render.test.tsx
 src/components/shared/ModelPicker/__tests__/harnessRows.test.ts
 src/components/shared/__tests__/Modal.test.tsx
 src/components/shared/__tests__/Money.test.tsx
+src/components/shared/__tests__/useCombobox.test.tsx
 src/components/sidebar/__tests__/AddProjectToMachineDialog.test.tsx
 src/components/sidebar/__tests__/MachinesNavItem.test.tsx
 src/components/sidebar/__tests__/projectOwners.test.ts
