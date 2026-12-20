@@ -1,0 +1,184 @@
+{
+  "version": 1,
+  "project": "overdeck",
+  "generatedAt": "2026-12-20T01:05:44.000Z",
+  "model": "claude-opus-5-5",
+  "pass": "incremental",
+  "openCount": 10,
+  "nodes": [
+    {
+      "issue": "PAN-570",
+      "rank": 287,
+      "size": "XS",
+      "importance": "medium",
+      "score": 50,
+      "condition": "needs-refinement",
+      "dependsOn": [
+        "PAN-2642"
+      ],
+      "why": "PLAN badge on plan-covered costs; PAN-6056 (#6107) shipped a PLAN badge in the Usage page, so verify and likely close.",
+      "rationale": "Rank unchanged; S3 (PAN-6056) merged with a PLAN badge in its breakdown tabs, so this issue may already be delivered and needs a check before anyone picks it up.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-1711",
+      "rank": 224,
+      "size": "S",
+      "importance": "high",
+      "score": 74,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Dashboard event-loop stalls under load force watchdog restarts; the root cause behind the PAN-3522 churn and the 0.5-1.5s API latencies.",
+      "rationale": "Re-ranked up (prior rank 267, score 55). Since the last pass this became the root cause behind a whole cluster of new incidents — PAN-3522's watchdog restart-churn, PAN-2905's steady-state latency, and the PAN-3524 verification storm all present as event-loop starvation. The manifest also now flags it ready. Fixing the stalls removes the trigger for several downstream failures rather than one symptom.",
+      "gate": "auto",
+      "planning": "interactive"
+    },
+    {
+      "issue": "PAN-1824",
+      "rank": 94,
+      "size": "S",
+      "importance": "high",
+      "score": 84,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Fix flaky main CI: fake timers + @slow exclusion for real-timer test family",
+      "rationale": "Re-ranked up (prior rank 83, score 78). Four issues filed since the last pass — PAN-3243, PAN-3492, PAN-3520 and PAN-2421 — all trace red or flaky main to real-timer tests under load. This is the shared fix for that family and it is now marked ready, so it should sit with the other CI-integrity work rather than behind it.",
+      "gate": "auto",
+      "planning": "skip"
+    },
+    {
+      "issue": "PAN-2337",
+      "rank": 97,
+      "size": "XS",
+      "importance": "critical",
+      "score": 90,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Reload/build atomicity: an in-place `npm run build` under a live dashboard breaks new PTY-supervisor spawns until restart",
+      "rationale": "Reload/build atomicity — an in-place npm run build under a live dashboard breaks new PTY-supervisor chunks.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-2421",
+      "rank": 94,
+      "size": "XS",
+      "importance": "high",
+      "score": 81,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Server route and CLI tests time out under CI load on unrelated PRs; 7 tests now quarantined. Root-cause the contention.",
+      "rationale": "Rank raised from 150 to 94, beside its sibling PAN-1824: on 2026-12-12 two more tests in this timeout class failed a CI shard on unrelated PR #6457 and were quarantined, so the flake family keeps growing and keeps costing merge time on in-pipeline PRs.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-2642",
+      "rank": 181,
+      "size": "XL",
+      "importance": "high",
+      "score": 77,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Cost strategy: waste detection over budget policing",
+      "rationale": "Epic — cost strategy: retire invented limits, land the progress-aware breaker, make dollars honest. Ranked by aggregate child impact; the breaker is the one real guard.",
+      "gate": "blocked",
+      "planning": "skip",
+      "isEpic": true
+    },
+    {
+      "issue": "PAN-2905",
+      "rank": 147,
+      "size": "S",
+      "importance": "high",
+      "score": 79,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Dashboard steady-state CPU ~50% keeps API responses at 0.5-1.5s",
+      "rationale": "Dashboard steady-state ~50% CPU keeps API responses at 0.5-1.5s — a residual burner profile and fix.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-2932",
+      "rank": 95,
+      "size": "S",
+      "importance": "high",
+      "score": 83,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-2337"
+      ],
+      "why": "intermittent dashboard boot wedge between Cloister start and ReadModel bootstrap leaves :3011 unbound (Bad Gateway) after pan reload",
+      "rationale": "Intermittent dashboard boot wedge between Cloister start and ReadModel bootstrap leaves :3011 unbound (502) after pan reload.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-2957",
+      "rank": 100,
+      "size": "XS",
+      "importance": "high",
+      "score": 83,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-2337"
+      ],
+      "why": "npm run build intermittently produces stale frontend bundles",
+      "rationale": "npm run build intermittently produces stale frontend bundles, deploying pre-edit code.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6133",
+      "rank": 8,
+      "size": "S",
+      "importance": "critical",
+      "score": 70,
+      "condition": "needs-refinement",
+      "dependsOn": [],
+      "why": "PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close.",
+      "rationale": "Rank held but condition set to needs-refinement and score lowered: PAN-6134 merged as #6191 on 2026-12-06 and implements this issue's first proposed fix (host-side upstream at workspace creation plus pre-launch repair), so the remaining work is to confirm a sandboxed agent can close items and then close this issue.",
+      "gate": "auto",
+      "planning": "auto"
+    }
+  ],
+  "edges": [
+    {
+      "from": "PAN-1711",
+      "to": "PAN-2905",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.7
+    },
+    {
+      "from": "PAN-1824",
+      "to": "PAN-2421",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.8
+    },
+    {
+      "from": "PAN-2337",
+      "to": "PAN-2932",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.7
+    },
+    {
+      "from": "PAN-2642",
+      "to": "PAN-570",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-2642",
+      "to": "PAN-570",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    }
+  ]
+}

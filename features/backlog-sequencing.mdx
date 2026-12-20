@@ -1,0 +1,47 @@
+---
+title: "Backlog sequencing: dependencies, zones and rank"
+sidebarTitle: "Backlog sequencing"
+description: "What a hard dependency and a conflict zone mean, how rank works, and how to state a dependency today."
+---
+
+The backlog sequencer ranks your open backlog and records two relationships between issues: a **hard dependency** (one issue must land before another starts) and a **conflict zone** (two issues touch the same code and should not be worked at once). Both live in `.pan/backlog/sequence.md`, written by `pan backlog write-sequence`; see [Flywheel](/features/flywheel#the-backlog-sequencer) for the page that runs a pass.
+
+<Note>
+The sequencer stores dependencies and zones today. The Flywheel does not yet hold work back because of either one — see "What this does not do yet" below.
+</Note>
+
+## Hard dependency
+
+A hard dependency says one issue blocks another: issue A must land before issue B can correctly be built or merged. It is directional — A is the blocker, B is the one waiting — and it is not the same as "B mentions A" or "B is related to A". Only state one when B genuinely cannot be built or merged correctly before A has landed.
+
+## Conflict zone
+
+A conflict zone says two issues touch the same area of code closely enough that working them at the same time would mean redoing work after the first one merges. A zone has no direction and implies no order — it just says "not both in flight together". The sequencer groups issues into zones by path, the same way an xBRIEF plan's `files_scope` does.
+
+## How to state a dependency today
+
+Write it in the issue body, in the tracker, using one of these phrases (`#N` is the blocking issue's number):
+
+```
+depends on #N
+blocked by #N
+requires #N
+```
+
+For example, `depends on #1234` on issue #1235 says #1234 must land before #1235 starts.
+
+The sequencer reads this on its next pass and records it as a dependency with high confidence. It may also infer a dependency from its own analysis of the two issue bodies; an inferred dependency is shown with a confidence value, and only a confident one is treated the same as one you stated explicitly.
+
+## How rank works
+
+Rank answers one question: what is the most valuable thing to do next, if nothing were holding it back? The sequencer assigns rank by impact — GitHub priority and issue age are inputs, not the whole answer. Every pass renumbers the whole backlog to 1, 2, 3, … with no ties and no gaps, so two issues never share a rank.
+
+**Re-rank all** re-reads every open issue and rebuilds dependencies and zones from scratch. An incremental pass only re-reads issues that changed since the last pass, so it can miss a zone or dependency between two issues neither of which changed recently. Run **Re-rank all** when you want the most accurate zones — for example, after a long stretch of incremental passes, or before relying on the graph to plan a batch of parallel work.
+
+## What this does not do yet
+
+- **The Flywheel does not hold work back for a conflict zone.** Two issues in the same zone can both start today; nothing in the pickup path checks zones. Enforcement, plus a plain-English reason when something is waiting, is tracked in [#6395](https://github.com/eltmon/overdeck/issues/6395).
+- **There is no UI yet to confirm, dismiss or add a dependency, or add/remove a zone, by hand.** The sequencer's own guesses are all you see today. That correction UI, plus a one-issue focus graph, is tracked in [#6396](https://github.com/eltmon/overdeck/issues/6396).
+- **There is no "turn an epic's children into an order book" action yet.** Tracked in [#6398](https://github.com/eltmon/overdeck/issues/6398).
+
+A hard dependency that is genuinely violated (B started before A landed) is not undone by any of this — rank and the dependency graph are advisory until #6395 lands.

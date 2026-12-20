@@ -19,9 +19,10 @@
  *     no approval and no pipeline (GitLab's list endpoint omits `approved` and
  *     `head_pipeline`), so each open, non-draft, conflict-free MR is judged by
  *     its own facts: `glab mr view` for the pipeline and mergeability, and the
- *     approvals endpoint for a named approver (`readGitLabMrFacts`), cached
- *     per MR head for a minute in the cache the derived state's MR read
- *     shares (`gitlab-mr-facts-cache.ts`, #5792).
+ *     approvals endpoint for a named approver (`readGitLabMrFacts`), from the
+ *     cache the derived state's MR read shares (`gitlab-mr-facts-cache.ts`,
+ *     #5792). PAN-6908: it reads an MR again when its row changed, and spreads
+ *     the reads, so after a restart the set is unavailable until each is read.
  *   - **Polyrepo**: every writable member repo, each with its own forge and
  *     branch prefix. An issue is ready when every open PR/MR for it, across
  *     the member repos, is ready. A GitHub member row is judged on its
@@ -42,6 +43,7 @@ import type { PrFacts } from '../cloister/pr-facts.js';
 import { checksPass, withMemberCi } from '../cloister/member-ci.js';
 import { createSettledTtlPromiseCache } from '../concurrency.js';
 import type { ForgeType } from '../forge.js';
+import { withDefaultGitHubCaller } from '../github-quota/caller-context.js';
 import { resolveConfiguredRepos } from '../project-repos.js';
 import { findProjectByPath, type ProjectConfig } from '../projects.js';
 import {
@@ -59,6 +61,7 @@ import {
   defaultGitLabMrFactsReader,
   readCachedGitLabMrFacts,
 } from './gitlab-mr-facts-cache.js';
+import { isPipelineMergeRequest } from './gitlab-mr-facts-schedule.js';
 
 export { issueIdFromBranch };
 
@@ -97,12 +100,18 @@ export interface ReadySetDeps {
   readonly readAllPullRequests?: (repoPath: string) => Promise<readonly GhPrRow[] | null>;
   /** A GitLab repo's open (every page) and recently merged MR rows, null when the read failed. */
   readonly readMergeRequests?: (repoPath: string) => Promise<readonly GlabMrRow[] | null>;
-  /** One GitLab MR's facts (view + approvals); cached per MR head here. */
+  /** One GitLab MR's facts (view + approvals), read through the shared facts cache. */
   readonly gitlabMrFacts?: (issueId: string, row: GlabMrRow) => Promise<PrFacts>;
   /** One GitHub member PR's facts, a standing review of the head folded in (PAN-5638); cached per PR head here. */
   readonly githubPrFacts?: (issueId: string, row: GhPrRow) => Promise<PrFacts>;
   readonly projectConfig?: (projectPath: string) => ProjectConfig | null | undefined;
   readonly forgeOf?: (projectPath: string) => ForgeType;
+  /**
+   * PAN-6908: judge only these issues (upper-case ids), and read each GitLab
+   * MR's facts now instead of from the shared cache. For a caller that merges
+   * on the answer. A GitHub monorepo's set ignores it.
+   */
+  readonly freshFactsFor?: ReadonlySet<string>;
   /** A polyrepo project's writable member repos. */
   readonly memberRepos?: (projectPath: string, config: ProjectConfig) => readonly ReadySetRepo[];
 }
@@ -198,7 +207,7 @@ export interface MemberPrRow {
 
 /**
  * PAN-5641: one open member PR or MR's facts, read the way the ready set reads
- * them and from the same per-head caches, so a caller that judges a polyrepo
+ * them and from the same caches, so a caller that judges a polyrepo
  * issue member by member (the merge-train board) agrees with the ready set and
  * costs no second forge read. GitHub: the PR's facts with a trusted standing
  * review of the head folded in. GitLab: the MR's view and approvals. Both are
@@ -239,6 +248,12 @@ async function githubRows(repo: ReadySetRepo, deps: ReadySetDeps, scope: 'open' 
   });
 }
 
+/** PAN-6908: one GitLab MR's facts past the shared cache, for a caller that merges on them. */
+async function readFreshGitLabMrFacts(issueId: string, row: GlabMrRow): Promise<PrFacts> {
+  const { readGitLabMrFacts } = await import('../cloister/pr-facts.js');
+  return withDefaultGitHubCaller('merge', () => readGitLabMrFacts(issueId, { ...row, source_branch: row.source_branch ?? '' }));
+}
+
 async function gitlabRows(repo: ReadySetRepo, deps: ReadySetDeps): Promise<IssueRow[]> {
   const rows = await (deps.readMergeRequests ?? readRepoMergeRequests)(repo.repoPath);
   if (rows === null) throw new ReadySetUnavailableError(repo.repoPath, 'the GitLab MR listing could not be read');
@@ -249,9 +264,11 @@ async function gitlabRows(repo: ReadySetRepo, deps: ReadySetDeps): Promise<Issue
     if (!issueId || typeof row.iid !== 'number' || (state !== 'opened' && state !== 'merged')) return [];
     const ready = async (): Promise<boolean> => {
       // The listing says enough to rule a row out, never to rule it in.
-      if (state !== 'opened' || row.draft === true || row.has_conflicts === true) return false;
-      // Shared with the derived state's MR read (#5792), keyed by MR head.
-      const facts = await readCachedGitLabMrFacts(repo.repoPath, issueId, row, readFacts);
+      if (state !== 'opened' || !isPipelineMergeRequest(row)) return false;
+      // Shared with the derived state's MR read (#5792).
+      const facts = deps.freshFactsFor
+        ? await (deps.gitlabMrFacts ?? readFreshGitLabMrFacts)(issueId, row)
+        : await readCachedGitLabMrFacts(repo.repoPath, issueId, row, readFacts);
       // An unread approval is never an approval (C3): the set is unknown.
       if (facts.error) throw new ReadySetUnavailableError(repo.repoPath, facts.error);
       return facts.open && !facts.draft && facts.approved
@@ -318,7 +335,7 @@ async function readyAcrossRepos(repos: readonly ReadySetRepo[], deps: ReadySetDe
   for (const repo of repos) {
     const rows = repo.forge === 'gitlab' ? await gitlabRows(repo, deps) : await githubRows(repo, deps, 'open');
     for (const row of rows) {
-      if (row.merged) continue;
+      if (row.merged || (deps.freshFactsFor && !deps.freshFactsFor.has(row.issueId))) continue;
       byIssue.set(row.issueId, [...(byIssue.get(row.issueId) ?? []), row]);
     }
   }

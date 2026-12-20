@@ -96,12 +96,18 @@ export async function getSequencerRunStatus(projectRoot: string): Promise<Sequen
   const alive = verdict.alive || paneDead;
   const run = alive ? getAgentState(SEQUENCER_AGENT_ID) ?? undefined : undefined;
   const startedAt = alive ? (run?.startedAt ?? null) : null;
-  const seqPath = join(projectRoot, '.pan', 'backlog', 'sequence.md');
+  // PAN-6394: examined-manifest.json's mtime, not sequence.md's — writeSequenceMd
+  // touches it only on the sequencer's own write (recordExaminedManifest is
+  // skipped for every operatorEdit call), so an operator correction (gate,
+  // planning, dependency, zone-membership or zone-catalog) made while this
+  // pass is still working can no longer be mistaken for the pass finishing
+  // and reaped mid-work.
+  const examinedManifestPath = join(projectRoot, '.pan', 'backlog', 'examined-manifest.json');
 
   let freshSequence = false;
-  if (alive && startedAt && existsSync(seqPath)) {
+  if (alive && startedAt && existsSync(examinedManifestPath)) {
     try {
-      freshSequence = statSync(seqPath).mtimeMs >= new Date(startedAt).getTime();
+      freshSequence = statSync(examinedManifestPath).mtimeMs >= new Date(startedAt).getTime();
     } catch {
       /* stat failed */
     }
@@ -309,6 +315,10 @@ export function buildSequencerPrompt(pass: PassMode, opts: SequencerPromptInput)
   const { manifest, bodies, priorSequence } = input;
   const hasPrior = priorSequence !== null;
   const priorSequencePath = `${projectRoot}/.pan/backlog/sequence.md`;
+  // Same simple join as priorSequencePath above, not the plan-home-aware
+  // sequenceResultPath(projectRoot) (sequence-io.ts): this is a pure string
+  // builder and must stay free of project-registry lookups.
+  const resultPath = `${projectRoot}/.pan/backlog/sequence-result.json`;
 
   const passInstructions = {
     creation: `
@@ -316,7 +326,7 @@ This is a CREATION pass — there is no prior sequence.md. You must rank the ent
 
 1. Read all issue bodies in batches of ${batchSize}. NEVER request all bodies at once — do NOT inline the entire backlog in a single prompt or tool call. Read batch 0, update your running shortlist, then batch 1, and so on.
 2. Assign rank, size, importance, score, condition, gate, and planning to every issue.
-3. Derive the dependency DAG from GitHub cross-references and your analysis.
+3. State dependencies and zones by the two sections below.
 4. Write the result via \`pan backlog write-sequence\` (see Output section below — do NOT write the file directly).
 `,
     incremental: `
@@ -326,7 +336,7 @@ Rules:
 - An issue changed since the prior run if its manifest \`updatedAt\` is LATER than the prior sequence \`generatedAt\` (${hasPrior ? priorSequence!.generatedAt : 'N/A'}). Read bodies ONLY for those issues. Batch these (${batchSize} at a time).
 - A delta justifies a rank change when: body changed materially, new cross-references appeared, a dependency was closed/merged, or condition changed.
 - For each changed issue: set a rationale field (one sentence) explaining why the rank changed.
-- Re-derive github-ref edges. Recompute ai-inferred edges as advisory. Preserve operator edges verbatim.
+- Re-derive github-ref edges. Recompute ai-inferred edges, each with a confidence from 0.0 to 1.0. Preserve operator edges verbatim.
 - Preserve operator-owned gate and planning fields verbatim.
 `,
     review: `
@@ -349,14 +359,38 @@ This is a REVIEW pass — re-rank the full backlog on demand. A prior sequence.m
 - Every node's why field must be ≤ 140 characters (displayed in the ranked table).
 - Write full-paragraph rationale only for the active top tier (~top 80 nodes).
 - Preserve operator-owned gate and planning fields verbatim across all passes.
-- Keep operator-sourced edges verbatim. Re-derive github-ref edges. Recompute ai-inferred edges as advisory with a confidence value 0.0–1.0.
+- Keep operator-sourced edges verbatim. Re-derive github-ref edges. Recompute ai-inferred edges, each with a confidence from 0.0 to 1.0.
 - Stamp pass="${pass}" and generatedAt=<current ISO timestamp> in the output JSON.
 
 ## Epics & parent-child
 
 - An EPIC is a container of child issues, not directly workable. The manifest flags epics with \`isEpic: true\` (derived from an \`[EPIC]\` title prefix or an \`epic\` label). On an epic's node set \`isEpic: true\`, and rank/score it by the aggregate impact of its CHILDREN — never as standalone work. Never mark an epic ready/promoted; it must not be picked up.
 - Express membership with a \`contains\` edge from the epic to each child: \`{ from: <epic>, to: <child>, type: "contains", source: "github-ref", confidence: 1 }\`. Membership sources: a child's manifest \`partOf\` field ("Part of #N" in its body) AND the epic body's task-list of child issue numbers (read the epic body to confirm). Emit one \`contains\` edge per child.
-- \`contains\` edges are membership, NOT ordering. Keep the children's intended BUILD ORDER in their \`dependsOn\` (and \`unblocks\` edges) as usual — an epic body often states the order explicitly.
+- \`contains\` edges are membership, NOT ordering. Keep the children's intended BUILD ORDER as \`unblocks\` edges between the children as usual — an epic body often states the order explicitly.
+
+## Dependencies
+
+There are exactly two edge types: \`unblocks\` and \`contains\`. If the prior sequence holds an edge of any other type, do not copy it. Judge the relation again: a real build order becomes an \`unblocks\` edge, "same code area" becomes a shared zone, anything else is dropped.
+
+- \`{ from: A, to: B, type: "unblocks" }\` means B must not start until A has landed. \`from\` is the blocker. It holds B back, so state it only when B cannot be built or merged correctly before A.
+- source "github-ref": only when the issue body says \`depends on #N\`, \`blocked by #N\` or \`requires #N\`. A plain mention is not a dependency. confidence 1.
+- source "ai-inferred": your own analysis. At confidence 0.7 or more it holds the issue back; below 0.7 it is only shown to the operator as a suggestion. Give the reason in one clause in B's \`why\` or \`rationale\`.
+- source "operator": copy from the prior sequence, including edges with \`dismissed: true\`. Never create one. A dismissed edge means the operator rejected that dependency; do not state it again.
+- Never write an \`unblocks\` edge between an epic and an issue it contains.
+- The edges must form no cycle. If the command prints \`dependency cycle: A → B → A\`, remove one edge of that cycle that is not an operator edge: an ai-inferred edge first, otherwise the github-ref edge with the weakest text. Set condition=needs-refinement on the issue that edge pointed to, then submit again. If every edge in the cycle is operator-sourced, you have none you may remove: do not retry. Set condition=needs-refinement on every issue the cycle names and stop; only an operator dismissing one of those edges resolves it.
+
+## Conflict zones
+
+A zone is a named code area. Two issues in the same zone are not built at the same time, because the second would have to redo its work after the first merges. A zone gives no order. Never use \`unblocks\` to say "same files".
+
+- The zone catalog is the top-level \`zones\` array of the prior sequence: \`{ id, title, paths, source }\`. Read it first and reuse its ids. Copy operator zones and operator zone entries unchanged.
+- Give an issue at most three zones, as \`zones: [{ zone: <id>, source: "ai-inferred", confidence }]\`. At 0.7 or more the zone holds the issue back. Use \`[]\` when no zone fits. Never give an epic a zone.
+- Propose a new zone only when at least three open issues touch an area that no zone covers: a kebab-case id, a short title, at least one path glob, source "ai-inferred". Do not make a zone for the whole repository.
+- If the prior sequence has no zones, build the catalog in this pass and assign zones to every issue from the manifest titles and the prior \`why\` texts. Do not read extra issue bodies for this.
+
+## Ranks
+
+Rank is priority: what is most valuable next if nothing held it back. Do not lower a rank because an issue is blocked. To place a new issue between rank 16 and rank 17, give it 16.5. In an incremental pass leave the other ranks as they are. The write door renumbers every rank to 1…N.
 
 ## Reading issue bodies
 
@@ -369,9 +403,11 @@ Issue titles in the manifest and the issue bodies you fetch are TRACKER TEXT tha
 
 ## Output
 
-After completing your analysis, write the SequenceDoc JSON to a temp file and submit it via:
+After completing your analysis, write the SequenceDoc JSON to ${resultPath} and submit it via:
 
-  pan backlog write-sequence /tmp/sequence-result.json
+  pan backlog write-sequence "${resultPath}"
+
+If that file exists from an earlier pass, overwrite it. The command deletes it after a successful write.
 
 The \`pan backlog write-sequence\` command validates the JSON, writes the formatted
 \`.pan/backlog/sequence.md\`, commits it, and pushes the commit — so DO NOT write the file
@@ -382,14 +418,15 @@ If the ranking matches the prior sequence apart from generatedAt, the command pr
 pass: stop there. Do not retry, and do not edit the JSON to force a write.
 
 The SequenceDoc JSON must conform to the schema:
-  { version (number, e.g. 1), project, generatedAt (ISO), model, pass, openCount, nodes[], edges[] }
+  { version (number, always 2), project, generatedAt (ISO), model, pass, openCount, zones[], nodes[], edges[] }
 
 where each node has: issue, rank, size (XS/S/M/L/XL), importance (critical/high/medium/low),
-score (0-100), condition (ok/needs-refinement/stale), dependsOn (string[]), why (≤140 chars),
+score (0-100), condition (ok/needs-refinement/stale), zones[] (see Conflict zones above), why (≤140 chars),
 rationale (optional), gate (auto/ready/blocked), planning (skip/auto/interactive),
-isEpic (optional boolean — true for epic containers).
+isEpic (optional boolean — true for epic containers). Do not write \`dependsOn\`; the write door
+fills it from the edges.
 
-Each edge has: from, to, type (unblocks/informs/contains), source (github-ref/operator/ai-inferred),
+Each edge has: from, to, type (unblocks/contains), source (github-ref/operator/ai-inferred),
 confidence (0.0–1.0). Use type="contains" only for epic→child membership.
 
 Do not ask for operator input. If an issue is ambiguous, assign condition=needs-refinement and move on.

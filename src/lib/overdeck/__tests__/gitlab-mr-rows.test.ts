@@ -5,7 +5,7 @@ import { withGitHubCaller } from '../../github-quota/caller-context.js';
 import { _resetGitLabGateForTests, gitLabCall, recordGitLabBudget, recordGitLabRefusal, waitForGitLab } from '../../gitlab-quota/gate.js';
 import { listOpenGitLabMergeRequests } from '../../gitlab-merge-requests.js';
 import { _resetGitLabMrListingCacheForTests, readRepoMergeRequests } from '../gitlab-mr-listing.js';
-import { type GlabMrRow, listOpenRepoMergeRequests } from '../gitlab-mr-rows.js';
+import { type GlabMrRow, lastOpenMergeRequest, listOpenRepoMergeRequests, listRecentMergedRepoMergeRequests } from '../gitlab-mr-rows.js';
 
 const REPO = '/rows/api';
 let open: GlabMrRow[];
@@ -65,6 +65,39 @@ describe('the shared open listing', () => {
   });
 });
 
+describe('the last open rows', () => {
+  it('gives an MR its row and the read time, and sends nothing', async () => {
+    open = [{ ...open[0], updated_at: '2026-12-19T01:40:03Z' }];
+    expect(lastOpenMergeRequest(REPO, 1)).toBeUndefined();
+    await listOpenRepoMergeRequests(REPO, api);
+    const readAt = Date.now();
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    expect(lastOpenMergeRequest(REPO, 1)).toEqual({ row: open[0], readAt });
+    expect(api).toHaveBeenCalledTimes(1);
+  });
+
+  it('forgets an MR that left the open listing', async () => {
+    await listOpenRepoMergeRequests(REPO, api);
+    open = [];
+    await vi.advanceTimersByTimeAsync(30_000);
+    await listOpenRepoMergeRequests(REPO, api);
+
+    expect(lastOpenMergeRequest(REPO, 1)).toBeUndefined();
+  });
+
+  it('keeps the rows of the last good listing when a later one fails', async () => {
+    await listOpenRepoMergeRequests(REPO, api);
+    const before = lastOpenMergeRequest(REPO, 1);
+    await vi.advanceTimersByTimeAsync(30_000);
+    api.mockRejectedValueOnce(new Error('GitLab API 502 Bad Gateway'));
+    await expect(listOpenRepoMergeRequests(REPO, api)).rejects.toThrow('502');
+
+    expect(before?.row).toEqual(open[0]);
+    expect(lastOpenMergeRequest(REPO, 1)).toEqual(before);
+  });
+});
+
 describe('the merged page', () => {
   it('is read once while no MR leaves the open listing', async () => {
     for (let tick = 0; tick < 5; tick += 1) {
@@ -85,5 +118,49 @@ describe('the merged page', () => {
     merged = [{ ...was, state: 'merged' }];
     await vi.advanceTimersByTimeAsync(30_000);
     expect(await readRepoMergeRequests(REPO, api)).toEqual(merged);
+  });
+
+  it('takes turns across repos that were first read together, and serves no page older than ten minutes', async () => {
+    const repos = Array.from({ length: 9 }, (_, i) => `/rows/repo-${i}`);
+    const reads: number[] = [];
+    const stamped = async (): Promise<readonly GlabMrRow[]> => {
+      reads.push(Date.now());
+      return [{ iid: 1, title: String(Date.now()) }];
+    };
+    const ages: number[] = [];
+    const ask = async (): Promise<void> => {
+      for (const repo of repos) {
+        const [row] = await listRecentMergedRepoMergeRequests(repo, stamped);
+        ages.push(Date.now() - Number(row!.title));
+      }
+    };
+    await ask();
+    expect(reads.splice(0)).toHaveLength(9);
+
+    for (let tick = 0; tick < 180; tick += 1) {
+      await vi.advanceTimersByTimeAsync(10_000);
+      await ask();
+    }
+
+    expect(Math.max(...reads.map((from) => reads.filter((at) => at >= from && at < from + 60_000).length))).toBe(2);
+    expect(Math.max(...ages)).toBeLessThan(10 * 60_000);
+    expect(reads.length).toBeGreaterThanOrEqual(9 * 5);
+  });
+
+  it('is read at once after a departure, also when another repo just used the turn', async () => {
+    const other = '/rows/other';
+    await readRepoMergeRequests(REPO, api);
+    await listRecentMergedRepoMergeRequests(other, api);
+    expect(queries('merged')).toBe(2);
+
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    await listRecentMergedRepoMergeRequests(other, api);
+    expect(queries('merged')).toBe(3);
+
+    merged = [{ ...open[0]!, state: 'merged' }];
+    open = [];
+    await listOpenRepoMergeRequests(REPO, api);
+    expect(await listRecentMergedRepoMergeRequests(REPO, api)).toEqual(merged);
+    expect(queries('merged')).toBe(4);
   });
 });

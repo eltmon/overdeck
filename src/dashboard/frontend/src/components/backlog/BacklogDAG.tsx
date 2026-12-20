@@ -62,6 +62,7 @@ interface SequenceEdge {
   from: string;
   to: string;
   type: string;
+  dismissed?: boolean;
 }
 
 export interface SequenceResponse {
@@ -190,14 +191,11 @@ function sequenceToFlow(
   }));
 
   const rawEdges: Edge[] = edges.map((e, i) => {
-    // 'unblocks' = hard dependency (solid); 'informs' = advisory (dashed, tinted);
-    // 'contains' = epic membership (separate presentation, not a blocking edge).
-    const isInforms = e.type === 'informs';
+    // 'unblocks' = hard dependency (solid); 'contains' = epic membership
+    // (separate presentation, not a blocking edge).
     const isContains = e.type === 'contains';
     const color = isContains
       ? 'color-mix(in srgb, var(--primary) 58%, transparent)'
-      : isInforms
-      ? 'color-mix(in srgb, var(--info) 60%, transparent)'
       : 'color-mix(in srgb, var(--muted-foreground) 55%, transparent)';
     return {
       id: `e-${i}-${e.from}-${e.to}`,
@@ -208,7 +206,7 @@ function sequenceToFlow(
       style: {
         stroke: color,
         strokeWidth: isContains ? 1.2 : 1.5,
-        strokeDasharray: isInforms ? '5 4' : isContains ? '2 5' : undefined,
+        strokeDasharray: isContains ? '2 5' : undefined,
       },
     };
   });
@@ -597,5 +595,7 @@ export function BacklogDAGViewer({ className }: { className?: string }) {
     );
   }
 
-  return <BacklogDAG data={data} className={className} />;
+  // PAN-6394 FR-31: a dismissed edge is not drawn here either, same as BacklogSequencerPage's dagData.
+  const filtered: SequenceResponse = { ...data, edges: data.edges.filter((e) => !e.dismissed) };
+  return <BacklogDAG data={filtered} className={className} />;
 }

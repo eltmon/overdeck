@@ -2447,20 +2447,22 @@ issue's PR only through the project's single GitHub repo; approval answers
 are kept per PR (PAN-5794), so an issue's member PRs do not evict each
 other's answer. A member row with no forge decision (no branch protection)
 that is green and mergeable is judged by the PR's own facts, through the
-ready set's per-head cache (`readMemberPrFacts`), and the gate is asked when
+ready set's own cache (`readMemberPrFacts`), and the gate is asked when
 a trusted marker or standing review approves the head (#6817). A member that
 declares `ci: none` counts as green with no checks (#6830). A GitLab MR's list row carries no `approved`
 and no `head_pipeline`, so it can never look approved and green (#5792). A
 GitLab MR is a refresh candidate instead when it is open, not a draft, free
 of conflicts, and its own facts (`glab mr view` plus approvals, from the
-per-head cache the ready set shares) show a named approver, passing checks
+cache the ready set shares) show a named approver, passing checks
 (a `ci: none` member passes with no pipeline) and mergeability. The facts
 are read only after the cheaper checks pass, and only when the gate's answer
 needs refreshing. A polyrepo member MR's answer is recorded from those facts,
 not asked of the one-PR gate, which reads only the first member with an open
 MR; derived `ready` needs the answer at every open writable member MR's head (#6818). The derived state reads an open
 GitLab MR's checks and mergeability from that same facts read
-(`readMrWithGlab`, sharing the per-head cache in `gitlab-mr-facts-cache.ts`),
+(`readMrWithGlab`, sharing the cache in `gitlab-mr-facts-cache.ts`, which reads
+an MR again when its row changes; see
+[When an open MR is read again](#when-an-open-mr-is-read-again-pan-6908)),
 so the issue no longer shows "Checks running" for a finished pipeline. A
 polyrepo issue takes the worst checks across its open member MRs and is
 mergeable only when every one is. Its `reviewState` stays the listing's,
@@ -2790,7 +2792,10 @@ guards live. A tick checks an issue only when it has an issue workspace, its
 tracker is not GitHub, it resolves to a project, and its journal has a
 `review.requested` entry and no `merge.completed`. The `review.requested`
 condition keeps a recreated workspace of a reopened issue from matching the old
-merge. For each candidate, one at a time, it asks `verifyMergedBeforeLifecycle`.
+merge. It also skips an issue while a writable GitLab member repo lists an open
+MR on the issue's branch (PAN-6908): such an issue is not merged, and the shared
+listing says so without a lookup per member. A listing that cannot be read does
+not skip it. For each candidate, one at a time, it asks `verifyMergedBeforeLifecycle`.
 On a merged verdict it runs `postMergeLifecycle`, which checks again, journals
 `merge.completed`, frees the agents and moves the tracker issue. An issue handed
 to the lifecycle is not checked again in that process. Nothing is stored, and
@@ -3492,6 +3497,80 @@ call Overdeck makes, direct or through `glab`, goes through `gitLabCall`
 The dashboard log has one `[gitlab-calls]` line for each minute with calls,
 naming the requests by caller and operation.
 
+### When an open MR is read again (PAN-6908)
+
+The boards, the ready set and the approval refresher need each open MR's
+**facts**: its detail (the pipeline) and its approvals, two requests. They read
+them through one cache, `src/lib/overdeck/gitlab-mr-facts-cache.ts`. It reads an
+MR again only when something can have changed. The shared open listing, at most
+30 seconds old, costs one request per repo and shows most changes on the MR's
+row:
+
+| Event | Does the row change? |
+| --- | --- |
+| New commit | Yes: `sha` and `updated_at` |
+| Approval given or revoked | Usually: `updated_at`. GitLab drops that change when the MR was already updated in the last minute |
+| Merge status, conflicts, resolved threads | Yes: `detailed_merge_status` and `has_conflicts` are computed for each listing. GitLab recomputes an `unchecked` status only when the detail is read |
+| Pipeline result | No |
+
+`readNeed` (`src/lib/overdeck/gitlab-mr-facts-schedule.ts`) turns that into
+these reads. A **pipeline MR** is one that can move towards a merge: not a draft
+and without a conflict.
+
+| Read | When | Requests |
+| --- | --- | --- |
+| Changed row | at the next ask after the head, `updated_at` or the draft flag changed | 2 |
+| Merge status became `unchecked` | at the next ask, each time the target branch moves | 1 (detail) |
+| Settle read | 90 seconds after `updated_at`, for an approval GitLab kept off the row | 1 (approvals) |
+| Running pipeline | every 60 seconds, pipeline MRs only; also for 10 minutes after an update while the head has no pipeline | 1 (detail) |
+| Red pipeline, or a merge status GitLab has not computed | every 5 minutes, pipeline MRs only | 1 (detail) |
+| Safety read | after 15 minutes without another full read | 2 |
+
+Facts 30 minutes old, or of another head, are never served. The merge status
+comes from the row when the row is newer than the detail.
+
+**Two budgets, one queue.** Facts reads send at most 20 requests in any 60
+seconds. At most 4 of those are for work that can wait: safety reads, red
+pipelines, and the first reads of drafts and conflicting MRs. Changed pipeline
+MRs go first. Both budgets are per process and nothing is stored, so after a
+restart the first reads are spread over a few minutes.
+
+**Not read yet is unknown, never "not approved".** A caller waits only for a
+read that has started. Otherwise the facts carry the error `GitLab MR !N is not
+read yet`: the ready set throws `ReadySetUnavailableError` and keeps the live
+batch, the derived state shows the row's values, the board shows the member as
+unknown, and the approval refresher skips the MR. A failed read is tried again
+after 15 seconds, then 30, then every 60. If a changed row asked for it, readers
+get the error until a read works or the row is back to what the kept facts were
+read for; if the row did not change, they keep the facts they had.
+
+**Nothing merges on these facts.** The merge door, the merge-set gate and
+verdict recording read the MR itself, and a batch promote reads its members'
+MRs on the click ("Promote member check" in [MERGE-TRAIN.md](MERGE-TRAIN.md)).
+
+Two other reads were spread or removed. The newest merged page of each repo is
+read when an MR leaves the open listing, and otherwise every 5 to 10 minutes,
+one repo every 30 seconds. So an MR that is opened and merged between two
+listings can take up to 10 minutes to show as merged on the boards. Pipeline
+membership reads every merged page once per process and then learns new merges
+from that shared page.
+
+Requests in a counted minute, for nine repos with 23 open MRs:
+
+| | Median | 90th percentile | Highest |
+| --- | --- | --- | --- |
+| Before, all requests | 60 | 68 | 78 |
+| Before, without facts reads | 19 | 31 | 44 |
+| After, all requests, nothing changing | 23 | 24 | 24 |
+| After, without facts reads | 20 | 20 | 20 |
+
+"Before" was measured on 2026-12-19 in the dashboard log (132 minutes). "After"
+is **simulated**: `gitlab-mr-polling-budget.test.ts` runs the real cache, gate
+and `[gitlab-calls]` counter against a fake GitLab for 30 minutes. It covers the
+polling described here, not merges, verdicts or agents' own `glab` calls. The
+first minute after a restart costs more (58 in the simulation: 20 for facts, 27
+for listings and 11 for membership's one full read), and the second 36.
+
 ## GitHub quota policy (PAN-4264)
 
 GitHub limits each identity to 5,000 points per hour per bucket (GraphQL and
@@ -3618,6 +3697,7 @@ failures, and the closed-issue reaper treats the issue as not closed.
 - `readRepoPullRequests` skips the `gh pr list` call entirely — no exec, no ledger line — for a repo with no git remote or a project with no resolvable tracker.
 - The PR-cache listing is split into an open read and a closed read (PAN-5042): the open read at 30 rows unless the last read returned 30 or more, then 100 (PAN-5261), the closed read at 100 rows — a single combined `gh pr list --state all --limit 100` with `statusCheckRollup` measured an HTTP 504 from GitHub's GraphQL gateway at ~11s on a busy repo. The open read (`readOpenRepoPullRequests`) asks every field; the closed read drops `statusCheckRollup`, `reviewRequests` and `mergeable` — fields only an open PR's status needs. **PAN-5224:** both reads' settled TTLs follow webhook health (see [EXTERNAL-EVENT-STREAM.md](EXTERNAL-EVENT-STREAM.md#webhooks-drive-pr-freshness-pan-5224)) — 5 minutes (open, with an OPEN row) / 15 minutes (idle, no OPEN row) while the Webhook relay health row is `running`, and 30 seconds / 5 minutes otherwise; a listing with an `UNKNOWN` mergeable row on an issue branch stays at 30 seconds. A failed read always retries at 30 seconds. A webhook invalidates a repo's cached and in-flight listings at once — a `pull_request` event invalidates both reads and the membership snapshot, a review/check/status event invalidates only the open read (PAN-5261). A PR number leaving the open set forces one extra closed re-read even inside the idle window, so a PR that just merged or closed is reflected promptly. `readRepoPullRequests` combines both by number, sequentially (closed after open, never in parallel).
 - **Pipeline membership (PAN-5224):** periodic convergence re-gathers a GitHub-tracked project at most every 30 minutes while the Webhook relay runs (5 minutes otherwise, and always for other trackers); any other membership-refresh reason (the review door, `merge.completed`, a `pull_request` open/close/reopen, a tracker state/label change, boot-warm, closed-out) still re-gathers at once. Each gather reuses GraphQL issue-state answers for up to 30 minutes in the dashboard; a tracker change to an issue drops its answer (PAN-5261).
+- **Merged pull request lookup in pipeline membership (PAN-5263):** GitHub is asked about merged PRs per branch name, 50 names per GraphQL call. A gather asks about `feature/<id>` and `strike/<id>` only for an open issue with evidence of work: a branch, an open PR, a spec, or a phase, `ready` or `epic` label. Every open issue is still listed. A branch name seen merged is remembered until the process ends and is not asked about again; "not merged" is never remembered. For `eltmon/overdeck` with 784 open issues this is 2 calls per gather instead of 32. One answer changes: an open issue whose PR merged, and that has no branch, spec or such label left, shows as backlog instead of `post_merge_limbo`, unless the process saw the merge earlier. GitLab projects are not affected: they read the merged list per repository.
 - `gh pr list`/`gh issue list` calls are priced by the GraphQL pages they actually walk (`priceGhListCall`), weighted by which `--json` fields GitHub joins in, instead of a flat 1 point.
 - A `gh` failure GitHub never saw (bad args, no git remote, `gh` missing) costs 0, not 1; only a failure whose stderr shows GitHub actually answered (an HTTP status or a `GraphQL:` error) still costs 1.
 

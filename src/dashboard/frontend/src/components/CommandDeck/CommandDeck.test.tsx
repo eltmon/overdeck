@@ -786,6 +786,21 @@ describe('CommandDeck — project-scoped deck (PAN-1561)', () => {
     expect(JSON.parse(String(post?.[1]?.body))).toMatchObject({ model: 'm2', harness: 'claude-code', projectKey: 'test-project' });
   });
 
+  it("sends Home's first message with the default harness, not as the harness (PAN-6899)", async () => {
+    renderCommandDeck({ selectedProject: 'test-project' });
+    await screen.findByTestId('stage');
+
+    await act(async () => {
+      await latestStageProps.renderHome({}).props.onNewConversation('overdeck', 'Fix the login');
+    });
+
+    const posts = vi.mocked(fetch).mock.calls.filter(([url, init]) => url === '/api/conversations' && init?.method === 'POST');
+    expect(posts).toHaveLength(1);
+    expect(JSON.parse(String(posts[0]![1]?.body))).toMatchObject({
+      projectKey: 'overdeck', message: 'Fix the login', harness: useNewConversationDefaults.getState().harness,
+    });
+  });
+
   it('renders no sticky context checkboxes and no column of its own (PAN-4486, PAN-5293)', async () => {
     renderCommandDeck({ selectedProject: 'test-project' });
     await screen.findByTestId('stage');

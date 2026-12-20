@@ -91,8 +91,13 @@ not an error: the row is not ready until the next tick reads the new head
 names the failed read.
 
 GitLab's list endpoint carries no `approved` and no `head_pipeline`, so a
-GitLab row is never ready from the listing alone. Each MR's facts are cached
-for a minute per MR head; a failed read is not kept. A GitLab or polyrepo read
+GitLab row is never ready from the listing alone. Each MR's facts come from a
+shared cache that reads an MR again when its row changes, a running pipeline
+every minute, and an unchanged MR after 15 minutes (PAN-6908; see "When an open
+MR is read again" in [PIPELINE-GATES.md](PIPELINE-GATES.md)). The reads are
+spread to stay under GitLab's limit, so after a restart the set can be
+unavailable for about three minutes, until every MR that could merge has been
+read once. A GitLab or polyrepo read
 that fails throws `ReadySetUnavailableError`, and an unread approval is never
 an approval. The reconciler then skips the tick instead of reading an empty
 ready set, which it would treat as authoritative and use to invalidate the live
@@ -103,7 +108,8 @@ cached for 30 seconds per repo path. The open side is the one listing every
 reader shares (`src/lib/overdeck/gitlab-mr-rows.ts`, PAN-5824): the ready set,
 the derived state, the merge gate's PR facts, pipeline membership and agent GC.
 The newest 100 merged MRs are read again only when an MR leaves the open
-listing, and otherwise every five minutes. It calls `glab api
+listing, and otherwise every 5 to 10 minutes, one repo every 30 seconds
+(PAN-6908). It calls `glab api
 projects/:fullpath/merge_requests`, never `projects/:id`: glab expands `:id`
 with an extra API request, and GitLab.com limits each user to a burst of 100
 requests a minute on the free plan, shared with every agent's `glab`. Over that
@@ -164,12 +170,12 @@ A polyrepo GitHub member row is judged on the listing alone when GitHub
 reported a review decision (`approved` or `changes-requested`) — most member
 repos leave branch protection off, so this read runs for the common
 undecided, open, green, mergeable row (PAN-5638). It is cached per
-`<repoPath>|<number>|<headSha>` for a minute, the same shape as the GitLab
-member cache, and a failed read throws `ReadySetUnavailableError` rather than
+`<repoPath>|<number>|<headSha>` for a minute (a GitLab member MR's facts are
+kept per MR instead, and read again when its row changes), and a failed read throws `ReadySetUnavailableError` rather than
 answering "not ready". That includes a failed identity read behind a
 bot-posted verdict marker: the facts carry an `error` and are not cached
 (PAN-6710). The merge-train board reads a polyrepo car's member PRs and MRs
-through these same per-head caches (`readMemberPrFacts`, PAN-5641); see
+through these same caches (`readMemberPrFacts`, PAN-5641); see
 "Cars" under [The board read model](#the-board-read-model).
 
 A polyrepo root is not a git repo, so its queue is ordered per member repo by
@@ -594,7 +600,7 @@ per issue through the project's `github_repo` or its GitLab members, so it
 cannot see a GitHub member PR of a Linear-tracked project, and no such car
 ever reached the board. Instead the car reads each of its open member PRs and
 MRs with `readMemberPrFacts` (`src/lib/overdeck/ready-set.ts`), through the
-ready set's own per-head caches, and judges them together:
+ready set's own caches, and judges them together:
 
 - The car is a candidate when any member's review is decided: approved,
   approved at head, or changes requested.
@@ -733,7 +739,10 @@ member before anything merges (PAN-5680):
   the gate's cached answer, which can be up to five minutes old.
 - A polyrepo member must also still be in the ready set
   (`listReadyIssuesForProject`), because the gate judges one MR per issue and
-  the ready set requires every member-repo PR and MR to be ready.
+  the ready set requires every member-repo PR and MR to be ready. For this
+  check the ready set judges only the batch's members and reads each of their
+  GitLab MRs on the click, not from the shared facts cache (`freshFactsFor`,
+  PAN-6908). GitHub members keep their one-minute cache.
 - The gate finds a polyrepo issue's PR through the project's `github_repo` or
   its GitLab members. So a member whose contributions are all in GitHub member
   repos (a Linear-tracked project has no `github_repo`) reads there as having

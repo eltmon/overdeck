@@ -4,7 +4,10 @@ import { join } from 'path';
 import { homedir } from 'os';
 import { ensureCompatibleNode } from './node-preflight.js';
 import { maybeForwardIsolatedVerbEarly, maybePrintVersionAndExit, preparseYoloFlag } from './cli-preflight.js';
+import { ignoreClosedReaders } from './stdio.js';
 
+// PAN-6907: `pan … | head` ends quietly; the command still runs to its end.
+ignoreClosedReaders();
 // Relaunch under a compatible Node (>=22) before anything else runs. If the
 // current runtime is already Node 22+ this is a no-op; otherwise it re-execs the
 // CLI under an installed Node 22+, or exits with a specific fix command.
@@ -50,6 +53,7 @@ import { COMMAND_GROUPS } from './command-groups.js';
 import { COMMAND_GROUP_HELP_STUBS } from './command-group-help-stubs.generated.js';
 import { exitCli } from './exit.js';
 import { runCli } from './cli-run.js';
+import { throwOnCommanderExit } from './commander-exit.js';
 
 preparseYoloFlag();
 
@@ -1072,6 +1076,10 @@ program
   .action(lazyAction(() => import('./commands/serve.js'), 'serveCommand'));
 
 await groups.finish();
+
+// PAN-6907: Commander exits throw instead of calling process.exit(), so runCli
+// can drain queued output first. All groups are registered by now.
+throwOnCommanderExit(program);
 
 // PAN-6443: telemetry loads only after the command finishes (see cli-run.ts).
 await runCli({ parse: () => program.parseAsync(process.argv, { from: 'node' }) });

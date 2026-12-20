@@ -6,6 +6,7 @@
  * conversation this command runs in; `self --restart` is refused before any
  * request, because restarting would kill the caller's own turn.
  */
+import { exitCli } from '../exit.js';
 
 export interface SkillsAddOptions {
   pack?: string[];
@@ -56,18 +57,18 @@ export function skillsAddSentence(outcome: SkillApplyOutcome, added: number, con
   }
 }
 
-function fail(message: string): never {
+async function fail(message: string): Promise<never> {
   console.error(message);
-  process.exit(1);
+  return exitCli(1);
 }
 
 export async function skillsAddCommand(conversation: string, options: SkillsAddOptions): Promise<void> {
   let name = conversation;
   if (conversation === 'self') {
-    if (options.restart) fail(SELF_RESTART_REFUSAL);
+    if (options.restart) return fail(SELF_RESTART_REFUSAL);
     const { resolveCurrentConversation } = await import('../../lib/conversations/current.js');
     const current = await resolveCurrentConversation();
-    if (!current) fail('Not inside a conversation; name one');
+    if (!current) return fail('Not inside a conversation; name one');
     name = current.name;
   }
 
@@ -88,10 +89,10 @@ export async function skillsAddCommand(conversation: string, options: SkillsAddO
       body: JSON.stringify(body),
     });
   } catch {
-    fail(`Could not reach the Overdeck dashboard at ${base}. Start it with pan up.`);
+    return fail(`Could not reach the Overdeck dashboard at ${base}. Start it with pan up.`);
   }
   const data = (await res.json().catch(() => null)) as (SkillApplyAnswer & { error?: string }) | null;
-  if (!res.ok || !data) fail(data?.error ?? `The dashboard answered ${res.status}`);
+  if (!res.ok || !data) return fail(data?.error ?? `The dashboard answered ${res.status}`);
 
   console.log(skillsAddSentence(data.outcome, data.added.length, name, flagsOf(options)));
   for (const warning of data.warnings) console.log(warning);

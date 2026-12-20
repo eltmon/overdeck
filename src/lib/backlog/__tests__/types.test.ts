@@ -138,7 +138,7 @@ describe('parseSequenceJson', () => {
   });
 
   it('accepts all valid edge type values', () => {
-    for (const type of ['unblocks', 'informs']) {
+    for (const type of ['unblocks', 'contains']) {
       const result = parseSequenceJson({ ...VALID_DOC, edges: [{ ...VALID_EDGE, type }] });
       expect(result.ok).toBe(true);
     }

@@ -17,6 +17,7 @@ interface SequenceEdge {
   from: string;
   to: string;
   type: string;
+  dismissed?: boolean;
 }
 
 interface SequenceResponse {
@@ -222,12 +223,14 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
   // For DAG view: top 10% by rank + neighbors + in-pipeline when too large
   const dagData = useMemo((): SequenceResponse => {
     if (!data) return { nodes: [], edges: [] };
+    // PAN-6394 FR-31: a dismissed edge is not drawn, here or in the neighbor walk below.
+    const edges = data.edges.filter((e) => !e.dismissed);
     const total = filteredNodes.length;
     if (total <= DAG_NODE_BUDGET) {
       const visible = new Set(filteredNodes.map((n) => n.issueId));
       return {
         nodes: filteredNodes,
-        edges: data.edges.filter((e) => visible.has(e.from) && visible.has(e.to)),
+        edges: edges.filter((e) => visible.has(e.from) && visible.has(e.to)),
       };
     }
     // Top 10% + in-pipeline + neighbors via dependsOn
@@ -236,12 +239,12 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
     filteredNodes.filter((n) => n.inPipeline).forEach((n) => topSet.add(n.issueId));
     // Add dependency neighbors
     const withNeighbors = new Set(topSet);
-    for (const edge of data.edges) {
+    for (const edge of edges) {
       if (topSet.has(edge.from)) withNeighbors.add(edge.to);
       if (topSet.has(edge.to)) withNeighbors.add(edge.from);
     }
     const dagNodes = filteredNodes.filter((n) => withNeighbors.has(n.issueId));
-    const dagEdges = data.edges.filter(
+    const dagEdges = edges.filter(
       (e) => withNeighbors.has(e.from) && withNeighbors.has(e.to),
     );
     return { nodes: dagNodes, edges: dagEdges };

@@ -1,0 +1,852 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-20T04:11:12Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6899: Project Home: New conversation expands a message box in the header",
+    "updated": "2026-12-20T04:15:01.199Z"
+  },
+  "plan": {
+    "id": "pan-6899",
+    "title": "Project Home: New conversation expands a message box in the header",
+    "status": "running",
+    "uid": "1efbf2f4-632a-41a8-aa9d-eeff2f423016",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-20T04:11:12Z",
+    "updated": "2026-12-20T04:15:01.199Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6899",
+        "label": "PAN-6899",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-6899.md",
+        "label": "PRD draft (.pan/drafts/pan-6899.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "project-home",
+      "frontend"
+    ],
+    "metadata": {
+      "sizeJustification": "One interaction on one screen: the button, the box, its list and the dialog hand-off only make sense together, and most items share ProjectHome.tsx, HomeMessageBox.tsx or StartIssueDialog.tsx, so sibling issues would conflict. About half of the files are the tests and doc pages that describe the changed button; each top-level doc file counts as its own subsystem.",
+      "canonicalFilename": "2026-12-20-PAN-6899-project-home-new-conversation-expands-a-message-box-in-the-header.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "New conversation on Project Home starts an empty conversation at once. You cannot write the first message there, and you must decide whether your text is a conversation or an existing issue before you type it.",
+      "Proposal": "The button opens a message box inside the header band. Enter sends the text as a conversation's first message. While one line is typed, a list also offers matching issues and a new issue. The box is built from the shared combobox hook, draft storage, issue search rules, options menu and Start an issue dialog. Details are in .pan/drafts/pan-6899.md.",
+      "NonGoals": "- The left column New conversation button and its N shortcut do not change\n- No attachments, @ files, skills, voice, terminal, Codex or scheduled sending in the box\n- The box never starts an agent itself; only the Start an issue dialog does\n- The draft is not carried into New conversation with options\n- No new server route, polling or change to the issue search rules\n- Direction B of the mockup is not built beyond its message box\n- HomeComposer and Launcher do not change\n- No theme branches, hex colours or new manual memoization"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Choosing an issue that is ready to start opens the Start an issue dialog with its ID filled in, instead of starting the agent on the first Enter as the mockup does.",
+        "rationale": "Acceptance criterion 3 asks for the dialog's behaviour, and PAN-6887 requires that one key press never spends money. The dialog also owns the guardrail, Codex sign-in and recovery handling."
+      },
+      {
+        "summary": "Choosing an issue without a plan opens the plan dialog at once, and an issue in progress or review opens at once.",
+        "rationale": "Neither spends money, both match the approved mockup, and the dialog ends in the same place."
+      },
+      {
+        "summary": "A new box component is built from shared parts; HomeComposer and Launcher are not mounted.",
+        "rationale": "HomeComposer creates and navigates by itself, which breaks a detached Home, and Launcher is a single-line field with fixed intents. The box reuses useCombobox, composerDraft, buildIssueOptions, StartIssueDialog and NewConversationControl."
+      },
+      {
+        "summary": "Home's New conversation button loses its N keycap.",
+        "rationale": "The issue keeps N as the left column's immediate create, while the button now opens the box, so the hint would be false."
+      },
+      {
+        "summary": "The draft is stored per project in localStorage and shown as Continue draft on the collapsed button.",
+        "rationale": "The mockup shows that label, loadDraft and saveDraft already exist, and component state would lose the text on a project switch."
+      },
+      {
+        "summary": "Escape collapses the box at once, also while the list shows; it does nothing while a conversation is being created.",
+        "rationale": "This matches the mockup, and a collapsed box could not show the error that criterion 5 requires."
+      },
+      {
+        "summary": "The list shows only for one line of 2 to 256 characters and holds at most five issues, with a count of the rest.",
+        "rationale": "Mockup values, plus the 256-character title limit. Longer or multi-line text is a message and needs the arrow keys."
+      },
+      {
+        "summary": "The creation error moves from the header into the box, and HomeHeader's errorText slot is removed.",
+        "rationale": "Criterion 5 asks for the error in the box, and creation from Home now happens only there."
+      },
+      {
+        "summary": "The draft is not carried into New conversation with options.",
+        "rationale": "The issue does not ask for it; the text stays in the box, so nothing is lost."
+      }
+    ],
+    "items": [
+      {
+        "id": "create-with-message",
+        "title": "Home's create prop carries a first message",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T04:11:12Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6899",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/index.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/CommandDeck.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/PaneWindowDeckBody.tsx",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/PaneWindowDeckBody.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/CommandDeck/CommandDeck.test.tsx src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/PaneWindowDeckBody.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "CommandDeck.test.tsx, PaneWindowDeckBody.test.tsx pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Change onNewConversation in ProjectHomeProps to (projectKey, message?) and adapt both mounts. In CommandDeck/index.tsx pass (projectKey, message) => createInDeck(projectKey, undefined, message), because create's second positional parameter is harnessOverride. In PaneWindowDeckBody.tsx pass (_projectKey, message) => createIn(target, { message })."
+        },
+        "items": [
+          {
+            "id": "create-with-message.ac1",
+            "title": "Given the dashboard's Home, when onNewConversation('overdeck', 'Fix the login') runs, then one POST /api/conversations sends message 'Fix the login' with the default harness, not the text as a harness",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "create-with-message.ac2",
+            "title": "Given a detached Home, when onNewConversation(DECK, 'Fix the login') runs, then the POST body contains that message and the window sends one created-conversation message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "create-with-message.ac3",
+            "title": "Given a detached Home, when onNewConversation(DECK) runs without a message, then the POST body contains no message field",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "multiline-combobox",
+        "title": "useCombobox supports a textarea",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T04:11:12Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6899",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/shared/useCombobox.ts",
+            "src/dashboard/frontend/src/components/shared/__tests__/useCombobox.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/shared/__tests__/useCombobox.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "useCombobox.test.tsx pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Add the multiline option to useCombobox and widen its key event type to input or textarea. With multiline, return early for Escape and Shift, and for every key while the list is closed or has no option, so the caller's own handlers receive them. Leave role and aria-expanded out of inputProps, and set aria-controls only while options show. Single-line callers keep their behaviour."
+        },
+        "items": [
+          {
+            "id": "multiline-combobox.ac1",
+            "title": "Given a multiline field with options showing, when Shift+Enter is pressed, then the default action is not prevented and the field accepts a new line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "multiline-combobox.ac2",
+            "title": "Given a multiline field with no option, when Enter or an arrow key is pressed, then the hook returns without preventing the key; given options showing, when Escape is pressed, then a key handler on the parent element receives it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "multiline-combobox.ac3",
+            "title": "Given a multiline field with options showing, when ArrowDown then Enter is pressed, then the hook resolves to the second option",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "multiline-combobox.ac4",
+            "title": "A multiline field renders with the textbox role and aria-activedescendant, and a single-line field still renders with the combobox role and closes its popup on Escape",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "options-button",
+        "title": "Model and effort button as a variant of NewConversationControl",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T04:11:12Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6899",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/frame/NewConversationButton.tsx",
+            "src/dashboard/frontend/src/components/frame/newConversationButton.module.css",
+            "src/dashboard/frontend/src/components/frame/__tests__/NewConversationButton.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/frame/__tests__/NewConversationButton.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "NewConversationButton.test.tsx pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Add variant 'options' to NewConversationControl: one bordered button that names the default model, a non-default harness and the effort, and opens the existing options menu portaled to the body with anchorSide bottom-start. Share the menu element with the other variants; do not copy it. The column and primary variants render as before."
+        },
+        "items": [
+          {
+            "id": "options-button.ac1",
+            "title": "Given default model Opus 5.5 and effort high, when the options variant renders, then its button shows 'Opus 5.5 · High'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "options-button.ac2",
+            "title": "Given the options menu opened from this button, when the effort is changed, then the button and the left column button's second line both show the new effort",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "options-button.ac3",
+            "title": "Given the open menu, when Escape is pressed, then the menu closes and the button receives focus",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dialog-prefill",
+        "title": "Start an issue opens already filled in and reports when it finished",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T04:11:12Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6899",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/HomePane/startIssueDialogStore.ts",
+            "src/dashboard/frontend/src/components/Stage/HomePane/StartIssueDialog.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/useCreateIssue.ts",
+            "src/dashboard/frontend/src/components/Stage/HomePane/startIssue.ts",
+            "src/dashboard/frontend/src/components/Stage/HomePane/StartIssueDialogHost.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/StartIssueDialog.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/StartIssueDialog.create.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Stage/HomePane/StartIssueDialogHost.test.tsx src/dashboard/frontend/src/components/Stage/HomePane/StartIssueDialog.test.tsx src/dashboard/frontend/src/components/Stage/HomePane/StartIssueDialog.create.test.tsx src/dashboard/frontend/src/components/Stage/HomePane/StartIssueDialog.connect.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "StartIssueDialogHost.test.tsx, StartIssueDialog.test.tsx, StartIssueDialog.create.test.tsx, StartIssueDialog.connect.test.tsx pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Add query, create and onFinished to StartIssueDialogOptions and reset them in close. The dialog seeds its search text, its create step and the create title from them. Call onFinished when an issue was opened, planned, started or created, never for recovery, needs-ack, codex-blocked, error or cancel. Move openPlanDialog to startIssue.ts as the exported openIssuePlanDialog."
+        },
+        "items": [
+          {
+            "id": "dialog-prefill.ac1",
+            "title": "Given openStartIssueDialog with a planned issue ID as query, when the dialog opens, then the field contains the ID and no POST /api/agents is sent until Enter is pressed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog-prefill.ac2",
+            "title": "Given openStartIssueDialog with create true and a text, when the dialog opens, then it shows the create step with the text as the title",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog-prefill.ac3",
+            "title": "When an issue is started, opened, planned or created from the dialog, then onFinished receives exactly one call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog-prefill.ac4",
+            "title": "When the dialog is cancelled, or a start returns guardrail warnings or an error, then onFinished receives no call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog-prefill.ac5",
+            "title": "Given a prefilled dialog that was closed, when Start an issue is opened again without options, then its field renders empty",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "box-state",
+        "title": "useHomeMessageBox holds open, draft, busy and error",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T04:11:12Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6899",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/HomePane/useHomeMessageBox.ts",
+            "src/dashboard/frontend/src/components/Stage/HomePane/useHomeMessageBox.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Stage/HomePane/useHomeMessageBox.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "useHomeMessageBox.test.ts pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-6",
+            "FR-7",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Create the hook exactly as written there: draft key project-home:<deckKey>, expand, collapse, finish and send. Keep the typed text out of it. Use no try/finally, useCallback or useMemo. Add its test to scripts/frontend-test-subset.txt in sorted position."
+        },
+        "items": [
+          {
+            "id": "box-state.ac1",
+            "title": "When send('  Fix it  ') resolves with a name, then onNewConversation receives the project key and 'Fix it', the stored draft is deleted and the box closes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "box-state.ac2",
+            "title": "When send resolves with { error }, then the hook returns that error, the box stays open and the stored draft survives",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "box-state.ac3",
+            "title": "Given a send that is still pending, when send or collapse is called again, then the hook refuses it and onNewConversation has one call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "box-state.ac4",
+            "title": "Given a send whose Home unmounts before the answer, when it resolves with a name, then the stored draft is deleted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "box-state.ac5",
+            "title": "Given two deck keys, when one draft is cleared, then the other survives",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "message-box",
+        "title": "New conversation opens the message box in the header band",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T04:11:12Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6899",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeMessageBox.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/homeMessageBox.module.css",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeMessageBox.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeHeader.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeHeader.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeActions.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeActions.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/homeInventory.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.tsx",
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/PaneWindowDeckBody.test.tsx",
+            "src/dashboard/frontend/src/components/frame/NewConversationButton.tsx",
+            "src/dashboard/frontend/src/components/frame/newConversationButton.module.css",
+            "src/dashboard/frontend/src/components/frame/__tests__/NewConversationButton.test.tsx",
+            "scripts/frontend-test-subset.txt",
+            "scripts/react-compiler-skip-baseline.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Stage/HomePane/HomeMessageBox.test.tsx src/dashboard/frontend/src/components/Stage/HomePane/HomeHeader.test.tsx src/dashboard/frontend/src/components/Stage/HomePane/HomeActions.test.tsx src/dashboard/frontend/src/components/Stage/HomePane/homeInventory.test.tsx src/dashboard/frontend/src/components/Stage/ProjectHome.test.tsx src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/PaneWindowDeckBody.test.tsx src/dashboard/frontend/src/components/frame/__tests__/NewConversationButton.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "HomeMessageBox, HomeHeader, HomeActions, homeInventory, ProjectHome, PaneWindowDeckBody and NewConversationButton tests pass",
+            "React Compiler baseline check exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "FR-10",
+            "NFR-1",
+            "NFR-4",
+            "NFR-5",
+            "NFR-6"
+          ],
+          "foundationFor": [
+            "suggestions",
+            "browser-spec"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Build HomeMessageBox (textarea, options button, Start an issue, send button, inline error) and mount it in a new composer slot of HomeHeader while the hook says open. The band's button expands it, reads Continue draft while a draft exists, and loses its N keycap. Remove HomeHeader's errorText and ProjectHome's launchBusy, launchError and quickCreate. Update the listed tests that expect one click to create; replace them, never delete or skip."
+        },
+        "items": [
+          {
+            "id": "message-box.ac1",
+            "title": "Given a collapsed band, when New conversation is clicked, then the box opens with focus in its field and onNewConversation has no call; Enter then sends one call with no message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "message-box.ac2",
+            "title": "Given typed text, when Enter is pressed, then onNewConversation receives the deck's project key and the text once; Shift+Enter, a composing Enter and key repeats send nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "message-box.ac3",
+            "title": "Given typed text, when Escape is pressed in any control of the box, then the box collapses, the button receives focus and shows 'Continue draft', and opening it again shows the same text; Escape inside the options menu closes only the menu",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "message-box.ac4",
+            "title": "Given a creation that returns an error, then the box shows it as an alert inside its border and the field still contains the text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "message-box.ac5",
+            "title": "Given a rendered Pipeline panel, when ten characters are typed in the box, then the panel renders no extra time, and pressing N outside a field still creates one empty conversation from the left column",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "suggestions",
+        "title": "The box suggests a conversation, matching issues and a new issue",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T04:11:12Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6899",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/HomePane/useProjectIssueOptions.ts",
+            "src/dashboard/frontend/src/components/Stage/HomePane/projectIssuesApi.ts",
+            "src/dashboard/frontend/src/components/Stage/HomePane/StartIssueSearch.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/StartIssueDialog.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeMessageBox.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/homeMessageBox.module.css",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeMessageBox.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.tsx",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/PaneWindowDeckBody.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Stage/HomePane/HomeMessageBox.test.tsx src/dashboard/frontend/src/components/Stage/HomePane/StartIssueDialog.test.tsx src/dashboard/frontend/src/components/Stage/HomePane/StartIssueDialog.create.test.tsx src/dashboard/frontend/src/components/Stage/ProjectHome.test.tsx src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/PaneWindowDeckBody.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "HomeMessageBox.test.tsx, StartIssueDialog.test.tsx, StartIssueDialog.create.test.tsx, ProjectHome.test.tsx, PaneWindowDeckBody.test.tsx pass",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-9",
+            "FR-10",
+            "NFR-1",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "browser-spec"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Move the dialog's option reads into useProjectIssueOptions and its create rule into canCreateIssue, and use both in the dialog and the box. Render the list under decisions D-4 and D-5. Choosing a row follows D-2 and D-3: open navigates, plan opens the plan dialog, start and create open the prefilled dialog with onFinished. The send button acts on the highlighted row and names it."
+        },
+        "items": [
+          {
+            "id": "suggestions.ac1",
+            "title": "Given an issue titled 'Slack bot: install', when 'slack' is typed, then the list shows 'Start a conversation: slack' highlighted, the issue, and 'Create \"slack\"'; with seven matches it shows five issues and '2 more. Keep typing to narrow the list.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "suggestions.ac2",
+            "title": "Given a planned issue highlighted, when Enter is pressed, then no POST /api/agents is sent and Start an issue opens with its ID in the field; cancelling it returns to the box with the text intact",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "suggestions.ac3",
+            "title": "Given an issue in progress or without a plan, when it is chosen, then its page or its plan dialog opens, the box collapses and the draft is deleted; from a detached Home the plan dialog request routes to the dashboard window",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "suggestions.ac4",
+            "title": "Given text with a line break, text of 257 characters, or the no-project deck, when it is typed, then no list renders and Enter sends the text as a message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "suggestions.ac5",
+            "title": "When the highlight moves, then the send button shows the matching action ('Plan PAN-1…', 'Start PAN-1…', 'Open PAN-1', 'Create issue…') and a click on it applies that action",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-message-box",
+        "title": "Document the message box",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T04:11:12Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6899",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/mission-control.mdx",
+            "features/conversations.mdx",
+            "features/dashboard-views.mdx",
+            "changelog.d/pan-6899.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. Update the Project home, Start an issue and left-column parts of docs/DASHBOARD-ARCHITECTURE.md, the Primary actions list in features/mission-control.mdx, the New conversation parts of features/conversations.mdx, the list of ways to open Start an issue in features/dashboard-views.mdx, and add changelog.d/pan-6899.md under New."
+        },
+        "items": [
+          {
+            "id": "docs-message-box.ac1",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains a Message box paragraph that names the draft key, the list rules and the dialog hand-off, and no longer contains errorText or a keycap on Home's button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-message-box.ac2",
+            "title": "features/mission-control.mdx contains what Enter, Shift+Enter, Escape, the list and Continue draft do, and that N still starts an empty conversation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-message-box.ac3",
+            "title": "features/conversations.mdx contains that on Project home the main part opens the message box instead of creating at once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-message-box.ac4",
+            "title": "npm run lint:docs exits 0 with changelog.d/pan-6899.md present",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-spec",
+        "title": "Prove the box in a real browser and save four screenshots",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T04:11:12Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6899",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6899-home-message-box.spec.ts",
+            "src/dashboard/frontend/tests/fixtures/project-home.ts",
+            "src/dashboard/frontend/src/components/Stage/HomePane/homeMessageBox.module.css",
+            "docs/screenshots/pan-6899/*.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && HOME_SCREENSHOT_DIR=\"$(git rev-parse --show-toplevel)/docs/screenshots/pan-6899\" npx playwright test tests/pan-6899-home-message-box.spec.ts tests/pan-6898-project-home-header.spec.ts",
+            "cd src/dashboard/frontend && node scripts/run-playwright-ci.mjs --dry-run",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "build exits 0",
+            "pan-6899-home-message-box.spec.ts and pan-6898-project-home-header.spec.ts pass, 4 PNG files saved",
+            "the dry run includes pan-6899-home-message-box.spec.ts",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-1",
+            "NFR-2",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. Extend the shared Home fixture with issuePrefixes and an optional issues seed, then write the spec on an isolated dashboard and its own browser context, keyboard only after the first case. Register its routes after openSeededHome's, and fall back for GET /api/conversations. Run npm run build first and look at every PNG before committing it."
+        },
+        "items": [
+          {
+            "id": "browser-spec.ac1",
+            "title": "Given the isolated dashboard, when the box is opened, 'Fix the login' typed and Enter pressed, then exactly one POST /api/conversations contains the project key and that message; with nothing typed the body contains no message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-spec.ac2",
+            "title": "Given a planned issue found by part of its title, when it is chosen with the arrow keys and Enter, then the Start an issue dialog opens with its ID and no POST /api/agents is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-spec.ac3",
+            "title": "Given a 500 answer, then the error shows inside the box with the text kept; Escape collapses the box and reopening shows the same text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-spec.ac4",
+            "title": "Given pane widths from 300 to 1300 px with the list open, then no element ends right of the band and Home does not scroll sideways; opening the box pushes the facts down",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-spec.ac5",
+            "title": "docs/screenshots/pan-6899 contains four PNG files, light and dark at 900 and 1700 px, and the PAN-6898 specs' seeded Home shows the same facts with the changed fixture",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "create-with-message",
+        "to": "box-state",
+        "type": "blocks"
+      },
+      {
+        "from": "box-state",
+        "to": "message-box",
+        "type": "blocks"
+      },
+      {
+        "from": "create-with-message",
+        "to": "message-box",
+        "type": "blocks"
+      },
+      {
+        "from": "options-button",
+        "to": "message-box",
+        "type": "blocks"
+      },
+      {
+        "from": "message-box",
+        "to": "suggestions",
+        "type": "blocks"
+      },
+      {
+        "from": "multiline-combobox",
+        "to": "suggestions",
+        "type": "blocks"
+      },
+      {
+        "from": "dialog-prefill",
+        "to": "suggestions",
+        "type": "blocks"
+      },
+      {
+        "from": "suggestions",
+        "to": "docs-message-box",
+        "type": "blocks"
+      },
+      {
+        "from": "suggestions",
+        "to": "browser-spec",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

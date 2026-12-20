@@ -99,22 +99,21 @@ describe('NewConversationButton (PAN-5293 F-D12)', () => {
   });
 
   it('shares a change from Home with the sidebar and creates only once on N', () => {
-    const homeCreate = vi.fn();
+    const homePress = vi.fn();
     render(
       <>
         <Harness selectedProject="proj" />
-        <NewConversationControl projectKey="proj" quickCreate={homeCreate} />
+        <NewConversationControl variant="primary" projectKey="proj" onPress={homePress} />
       </>,
     );
     fireEvent.click(screen.getAllByTestId('new-conversation-caret')[1]!);
     fireEvent.click(screen.getByTestId('effort-chip'));
-    for (const line of screen.getAllByTestId('new-conversation-summary')) {
-      expect(line).toHaveTextContent('Low');
-    }
+    expect(useNewConversationDefaults.getState().effort).toBe('low');
+    expect(screen.getAllByTestId('new-conversation-summary')[0]).toHaveTextContent('Low');
     fireEvent.keyDown(document.body, { key: 'Escape' });
     fireEvent.keyDown(document.body, { key: 'n' });
     expect(create).toHaveBeenCalledTimes(1);
-    expect(homeCreate).not.toHaveBeenCalled();
+    expect(homePress).not.toHaveBeenCalled();
   });
 
   it('N outside an input creates once; N in a textarea does nothing', () => {
@@ -206,9 +205,9 @@ describe('NewConversationControl primary variant (PAN-6898)', () => {
     useNewConversationDefaults.setState({ model: 'claude-opus-5-5', harness: 'claude-code', effort: 'high' });
   });
 
-  it('names the default model in the right half and quick-creates from the left', () => {
-    const quickCreate = vi.fn();
-    render(<NewConversationControl variant="primary" projectKey="proj" quickCreate={quickCreate} />);
+  it('names the default model in the right half and calls onPress from the left', () => {
+    const onPress = vi.fn();
+    render(<NewConversationControl variant="primary" projectKey="proj" onPress={onPress} />);
 
     const options = screen.getByRole('button', { name: 'New conversation options' });
     expect(options).toContainElement(screen.getByTestId('new-conversation-summary'));
@@ -216,18 +215,31 @@ describe('NewConversationControl primary variant (PAN-6898)', () => {
     expect(options).toHaveAttribute('title', expect.stringMatching(/^Defaults for new conversations: .*Opus 5\.5.* · High$/));
 
     fireEvent.click(screen.getByRole('button', { name: 'New conversation' }));
-    expect(quickCreate).toHaveBeenCalledTimes(1);
+    expect(onPress).toHaveBeenCalledTimes(1);
   });
 
   it('names No project before the model when it would create an unscoped conversation', () => {
-    render(<NewConversationControl variant="primary" quickCreate={vi.fn()} />);
+    render(<NewConversationControl variant="primary" onPress={vi.fn()} />);
 
     expect(screen.getByTestId('new-conversation-summary')).toHaveTextContent(/^No project · Opus 5.5$/);
     expect(screen.getByTestId('new-conversation-button')).toHaveAttribute('title', expect.stringContaining('in No project'));
   });
 
+  it('says what it opens, shows no N keycap, and takes the label and focus it is given (PAN-6899)', () => {
+    const view = render(<NewConversationControl variant="primary" projectKey="proj" onPress={vi.fn()} />);
+    const button = screen.getByRole('button', { name: 'New conversation' });
+    expect(button).toHaveTextContent(/^New conversation$/);
+    expect(button).toHaveAttribute('title', 'Write a first message, or start an empty conversation');
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    expect(button).not.toHaveFocus();
+    view.unmount();
+
+    render(<NewConversationControl variant="primary" projectKey="proj" label="Continue draft" autoFocus onPress={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Continue draft' })).toHaveFocus();
+  });
+
   it('portals its menu to the body; Escape closes it and returns focus to the caret', () => {
-    const { container } = render(<NewConversationControl variant="primary" projectKey="proj" quickCreate={vi.fn()} />);
+    const { container } = render(<NewConversationControl variant="primary" projectKey="proj" onPress={vi.fn()} />);
     const caret = screen.getByTestId('new-conversation-caret');
     fireEvent.click(caret);
 
@@ -244,5 +256,49 @@ describe('NewConversationControl primary variant (PAN-6898)', () => {
     const { container } = render(<Harness selectedProject="proj" />);
     fireEvent.click(screen.getByTestId('new-conversation-caret'));
     expect(container).toContainElement(screen.getByTestId('new-conversation-menu'));
+  });
+});
+
+describe('NewConversationControl options variant (PAN-6899)', () => {
+  beforeEach(() => {
+    useNewConversationDefaults.setState({ model: 'claude-opus-5-5', harness: 'claude-code', effort: 'high' });
+  });
+
+  it('names the model and effort it will use, and No project without one', () => {
+    const view = render(<NewConversationControl variant="options" projectKey="proj" />);
+    const button = screen.getByRole('button', { name: 'New conversation options, now Opus 5.5 · High' });
+    expect(button).toHaveTextContent(/^Opus 5.5 · High$/);
+    expect(button).toHaveAttribute('title', expect.stringMatching(/^Defaults for new conversations: .*Opus 5\.5.* · High$/));
+    expect(screen.queryByTestId('new-conversation-button')).not.toBeInTheDocument();
+    view.unmount();
+
+    render(<NewConversationControl variant="options" />);
+    expect(screen.getByTestId('new-conversation-caret')).toHaveTextContent(/^No project · Opus 5.5 · High$/);
+  });
+
+  it('shares a pick with the left column button', () => {
+    render(
+      <>
+        <Harness selectedProject="proj" />
+        <NewConversationControl variant="options" projectKey="proj" />
+      </>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /^New conversation options, now/ }));
+    fireEvent.click(screen.getByTestId('effort-chip'));
+    expect(useNewConversationDefaults.getState().effort).toBe('low');
+    expect(screen.getByRole('button', { name: /^New conversation options, now/ })).toHaveTextContent(/^Opus 5.5 · Low$/);
+    expect(screen.getByTestId('new-conversation-summary')).toHaveTextContent(/^Opus 5.5 · Low$/);
+  });
+
+  it('portals its menu to the body; Escape closes it and returns focus to the button', () => {
+    const { container } = render(<NewConversationControl variant="options" projectKey="proj" />);
+    const button = screen.getByTestId('new-conversation-caret');
+    fireEvent.click(button);
+    const menu = screen.getByTestId('new-conversation-menu');
+    expect(container).not.toContainElement(menu);
+
+    fireEvent.keyDown(menu, { key: 'Escape' });
+    expect(screen.queryByTestId('new-conversation-menu')).not.toBeInTheDocument();
+    expect(button).toHaveFocus();
   });
 });

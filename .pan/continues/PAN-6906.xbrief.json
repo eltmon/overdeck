@@ -1,0 +1,213 @@
+{
+  "version": "1",
+  "issueId": "PAN-6906",
+  "created": "2026-12-20T03:26:58.323Z",
+  "updated": "2026-12-20T04:31:52.070Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "update-output-module": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6906",
+      "claimedAt": "2026-12-20T03:26:58.323Z",
+      "doneAt": "2026-12-20T03:39:13.482Z"
+    },
+    "update-output-module.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:39:13.482Z"
+    },
+    "update-output-module.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:39:13.482Z"
+    },
+    "update-output-module.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:39:13.482Z"
+    },
+    "update-output-module.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:39:13.482Z"
+    },
+    "update-output-module.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:39:13.482Z"
+    },
+    "runner-clean-output": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6906",
+      "claimedAt": "2026-12-20T03:39:21.607Z",
+      "doneAt": "2026-12-20T03:43:13.175Z"
+    },
+    "runner-clean-output.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:43:13.175Z"
+    },
+    "runner-clean-output.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:43:13.175Z"
+    },
+    "launch-one-line": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6906",
+      "claimedAt": "2026-12-20T03:43:19.690Z",
+      "doneAt": "2026-12-20T03:48:04.543Z"
+    },
+    "launch-one-line.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:48:04.543Z"
+    },
+    "launch-one-line.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:48:04.543Z"
+    },
+    "launch-one-line.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:48:04.543Z"
+    },
+    "blocked-model-check": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6906",
+      "claimedAt": "2026-12-20T03:48:12.578Z",
+      "doneAt": "2026-12-20T03:57:23.523Z"
+    },
+    "blocked-model-check.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:57:23.523Z"
+    },
+    "blocked-model-check.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:57:23.523Z"
+    },
+    "blocked-model-check.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:57:23.523Z"
+    },
+    "blocked-model-check.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T03:57:23.523Z"
+    },
+    "service-causes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6906",
+      "claimedAt": "2026-12-20T03:57:29.612Z",
+      "doneAt": "2026-12-20T04:07:49.404Z"
+    },
+    "service-causes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:07:49.404Z"
+    },
+    "service-causes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:07:49.404Z"
+    },
+    "service-causes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:07:49.404Z"
+    },
+    "service-causes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:07:49.404Z"
+    },
+    "service-causes.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:07:49.404Z"
+    },
+    "service-hourly-retry": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6906",
+      "claimedAt": "2026-12-20T04:07:55.563Z",
+      "doneAt": "2026-12-20T04:12:46.639Z"
+    },
+    "service-hourly-retry.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:12:46.639Z"
+    },
+    "service-hourly-retry.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:12:46.639Z"
+    },
+    "service-hourly-retry.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:12:46.639Z"
+    },
+    "service-hourly-retry.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:12:46.639Z"
+    },
+    "service-hourly-retry.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:12:46.639Z"
+    },
+    "needs-you-card": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6906",
+      "claimedAt": "2026-12-20T04:12:54.940Z",
+      "doneAt": "2026-12-20T04:17:03.121Z"
+    },
+    "needs-you-card.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:17:03.121Z"
+    },
+    "needs-you-card.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:17:03.121Z"
+    },
+    "needs-you-card.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:17:03.121Z"
+    },
+    "settings-failed-updates": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6906",
+      "claimedAt": "2026-12-20T04:17:10.799Z",
+      "doneAt": "2026-12-20T04:19:36.531Z"
+    },
+    "settings-failed-updates.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:19:36.531Z"
+    },
+    "settings-failed-updates.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:19:36.531Z"
+    },
+    "card-browser-test": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6906",
+      "claimedAt": "2026-12-20T04:19:43.018Z",
+      "doneAt": "2026-12-20T04:25:29.781Z"
+    },
+    "card-browser-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:25:29.781Z"
+    },
+    "card-browser-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:25:29.781Z"
+    },
+    "card-browser-test.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:25:29.781Z"
+    },
+    "card-browser-test.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:25:29.781Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6906",
+      "claimedAt": "2026-12-20T04:25:33.195Z",
+      "doneAt": "2026-12-20T04:27:21.066Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:31:52.070Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:31:52.070Z"
+    }
+  }
+}

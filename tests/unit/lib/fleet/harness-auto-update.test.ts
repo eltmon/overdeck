@@ -16,6 +16,14 @@ import { _resetUpdateQueueForTests, runExclusiveUpdate } from '../../../../src/l
 const ARGV = ['/p/bin/npm', 'install', '-g', '--prefix', '/p', '@anthropic-ai/claude-code@latest'];
 const MINUTE = 60_000;
 
+// The real shape captured during planning (PAN-6906 "Problem, with evidence").
+const OPENCODE_403_OUTPUT = [
+  '\u250c  Upgrade',
+  '\x1b[91m\x1b[1mError: \x1b[0mUnexpected error',
+  '',
+  'StatusCode: non 2xx status code (403 GET https://api.github.com/repos/anomalyco/opencode/releases/latest)',
+].join('\n');
+
 function globalConfig(harnesses?: NormalizedConfig['harnesses']) {
   return async () => ({ config: { ...DEFAULT_CONFIG, ...(harnesses ? { harnesses } : {}) } as NormalizedConfig });
 }
@@ -247,6 +255,14 @@ describe('runLaunchUpdate feed row (PAN-6891 D8)', () => {
     expect(result.message).toBe(`[harness-auto-update] Codex CLI: update failed: ${reason}. The launch was refused.`);
   });
 
+  it('names the real OpenCode 403 output with the StatusCode line and no escape character in the feed row (PAN-6906)', async () => {
+    await launch(async () => ({ code: 1, output: OPENCODE_403_OUTPUT }));
+
+    const result = emit.mock.calls[1]![0];
+    expect(result.message).toContain('StatusCode: non 2xx status code (403 GET https://api.github.com/repos/anomalyco/opencode/releases/latest)');
+    expect(result.message).not.toMatch(/\x1b/);
+  });
+
   it('keeps the launch going when a row cannot be written', async () => {
     emit.mockRejectedValue(new Error('dashboard down'));
     await expect(launch(async () => {
@@ -295,12 +311,18 @@ describe('launchUpdateNote (PAN-5108 WI-7)', () => {
     );
   });
 
-  it('names a failed update with the last 300 characters of output', () => {
-    const output = `${'x'.repeat(500)} npm ERR! EACCES\n`;
+  it('names a failed update with the first 299 characters of the error line, ending with an ellipsis', () => {
+    const output = `npm ERR! EACCES ${'x'.repeat(500)}`;
     const note = launchUpdateNote({ kind: 'ran', code: 1, output });
-    expect(note.startsWith('Overdeck tried to update Claude Code automatically and it failed: ')).toBe(true);
-    expect(note.endsWith('npm ERR! EACCES.')).toBe(true);
-    expect(note.length).toBeLessThanOrEqual('Overdeck tried to update Claude Code automatically and it failed: '.length + 301);
+    expect(note.startsWith('Overdeck tried to update Claude Code automatically and it failed: npm ERR! EACCES')).toBe(true);
+    expect(note.endsWith('\u2026.')).toBe(true);
+    expect(note.length).toBe('Overdeck tried to update Claude Code automatically and it failed: '.length + 301);
+  });
+
+  it('names a failed OpenCode update with the StatusCode line and no terminal codes', () => {
+    const note = launchUpdateNote({ kind: 'ran', code: 1, output: OPENCODE_403_OUTPUT }, undefined, 'OpenCode');
+    expect(note).toContain('StatusCode: non 2xx status code (403 GET https://api.github.com/repos/anomalyco/opencode/releases/latest)');
+    expect(note).not.toMatch(/\x1b/);
   });
 
   it('falls back to the exit code when the failed update printed nothing', () => {

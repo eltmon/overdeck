@@ -95,6 +95,23 @@ describe('runHarnessUpdateCommand (PAN-5108 D10)', () => {
     expect(result.output).toHaveLength(2_000);
     expect(result.output.endsWith('END')).toBe(true);
   });
+
+  it('yields each stderr line once, even though error.message echoes it (PAN-6906)', async () => {
+    respondWith(Object.assign(new Error('Command failed: x\nboom failed'), { code: 1 }), '', 'boom failed');
+
+    const result = await runHarnessUpdateCommand(['x'], { timeoutMs: 1_000 });
+
+    expect(result.output.match(/boom failed/g)).toHaveLength(1);
+  });
+
+  it('cleans output before cutting to the tail, so a long banner cannot push the error line out (PAN-6906)', async () => {
+    const banner = '\u2588'.repeat(2_500);
+    respondWith(null, `Error: StatusCode 403\n${banner}`);
+
+    const result = await runHarnessUpdateCommand(['x'], { timeoutMs: 1_000 });
+
+    expect(result.output).toContain('Error: StatusCode 403');
+  });
 });
 
 describe('runExclusiveUpdate (PAN-5108 D8)', () => {

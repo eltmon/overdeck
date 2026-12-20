@@ -110,6 +110,7 @@
               "features/planning",
               "features/architecture-maps",
               "features/flywheel",
+              "features/backlog-sequencing",
               "features/conversations",
               "features/file-explorer",
               "features/timelapse",

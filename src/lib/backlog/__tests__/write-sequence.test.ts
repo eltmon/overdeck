@@ -4,7 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { writeSequenceMd, parseSequenceMd } from '../sequence-io.js';
+import { parseSequenceJson } from '../types.js';
 import type { SequenceDoc } from '../types.js';
+import { parseSequenceJson as parseSequenceJsonV1 } from './fixtures/parse-sequence-v1.js';
 
 const SAMPLE_DOC: SequenceDoc = {
   version: 1,
@@ -13,10 +15,11 @@ const SAMPLE_DOC: SequenceDoc = {
   model: 'claude-opus-4-8',
   pass: 'creation',
   openCount: 3,
+  zones: [],
   nodes: [
-    { issue: 'PAN-1', rank: 1, size: 'M', importance: 'high', score: 90, condition: 'ok', dependsOn: [], why: 'Foundation.', gate: 'auto', planning: 'auto' },
-    { issue: 'PAN-2', rank: 2, size: 'S', importance: 'medium', score: 70, condition: 'ok', dependsOn: ['PAN-1'], why: 'Depends on PAN-1.', gate: 'auto', planning: 'skip', rationale: 'Full paragraph for top-tier.' },
-    { issue: 'PAN-3', rank: 3, size: 'L', importance: 'low', score: 50, condition: 'needs-refinement', dependsOn: [], why: 'Long tail.', gate: 'blocked', planning: 'interactive' },
+    { issue: 'PAN-1', rank: 1, size: 'M', importance: 'high', score: 90, condition: 'ok', dependsOn: [], zones: [], why: 'Foundation.', gate: 'auto', planning: 'auto' },
+    { issue: 'PAN-2', rank: 2, size: 'S', importance: 'medium', score: 70, condition: 'ok', dependsOn: ['PAN-1'], zones: [], why: 'Depends on PAN-1.', gate: 'auto', planning: 'skip', rationale: 'Full paragraph for top-tier.' },
+    { issue: 'PAN-3', rank: 3, size: 'L', importance: 'low', score: 50, condition: 'needs-refinement', dependsOn: [], zones: [], why: 'Long tail.', gate: 'blocked', planning: 'interactive' },
   ],
   edges: [],
 };
@@ -52,13 +55,16 @@ describe('writeSequenceMd + parseSequenceMd round-trip', () => {
         { ...SAMPLE_DOC.nodes[0]!, issue: 'PAN-1', isEpic: true },
         { ...SAMPLE_DOC.nodes[1]!, issue: 'PAN-2' },
       ],
+      // PAN-1 must not contain PAN-2 here: the depends-on cell now comes from
+      // edges, not the (ignored on version 2) dependsOn field.
+      edges: [{ from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'github-ref', confidence: 1 }],
     };
     writeSequenceMd(tmpDir, doc);
     const md = readFileSync(join(tmpDir, '.pan/backlog/sequence.md'), 'utf-8');
 
-    expect(md).toContain('| rank | issue | size | importance | condition | epic | depends-on | why |');
-    expect(md).toContain('| 1 | PAN-1 | M | high | ok | ✓ |  | Foundation. |');
-    expect(md).toContain('| 2 | PAN-2 | S | medium | ok |  | PAN-1 | Depends on PAN-1. |');
+    expect(md).toContain('| rank | issue | size | importance | condition | epic | depends-on | zones | why |');
+    expect(md).toContain('| 1 | PAN-1 | M | high | ok | ✓ |  |  | Foundation. |');
+    expect(md).toContain('| 2 | PAN-2 | S | medium | ok |  | PAN-1 |  | Depends on PAN-1. |');
   });
 
   it('preserves isEpic nodes and contains edges through the machine block', () => {
@@ -66,7 +72,7 @@ describe('writeSequenceMd + parseSequenceMd round-trip', () => {
       ...SAMPLE_DOC,
       nodes: [
         { ...SAMPLE_DOC.nodes[0]!, issue: 'PAN-1', isEpic: true },
-        { ...SAMPLE_DOC.nodes[1]!, issue: 'PAN-2' },
+        { ...SAMPLE_DOC.nodes[1]!, issue: 'PAN-2', dependsOn: [] },
       ],
       edges: [{ from: 'PAN-1', to: 'PAN-2', type: 'contains', source: 'github-ref', confidence: 1 }],
     };
@@ -99,6 +105,7 @@ describe('writeSequenceMd + parseSequenceMd round-trip', () => {
         score: 50,
         condition: 'ok' as const,
         dependsOn: [],
+        zones: [],
         why: `Short why for PAN-${i + 1}.`,
         gate: 'auto' as const,
         planning: 'auto' as const,
@@ -132,8 +139,8 @@ describe('writeSequenceMd – merge-preservation (FR-13, FR-15, FR-16, FR-17)', 
     // Write initial doc with operator-set gates
     const initial = makeDoc({
       nodes: [
-        { issue: 'PAN-1', rank: 1, size: 'S', importance: 'high', score: 90, condition: 'ok', dependsOn: [], why: 'First.', gate: 'blocked', planning: 'auto' },
-        { issue: 'PAN-2', rank: 2, size: 'S', importance: 'medium', score: 70, condition: 'ok', dependsOn: [], why: 'Second.', gate: 'ready', planning: 'auto' },
+        { issue: 'PAN-1', rank: 1, size: 'S', importance: 'high', score: 90, condition: 'ok', dependsOn: [], zones: [], why: 'First.', gate: 'blocked', planning: 'auto' },
+        { issue: 'PAN-2', rank: 2, size: 'S', importance: 'medium', score: 70, condition: 'ok', dependsOn: [], zones: [], why: 'Second.', gate: 'ready', planning: 'auto' },
       ],
     });
     writeSequenceMd(tmpDir, initial);
@@ -141,8 +148,8 @@ describe('writeSequenceMd – merge-preservation (FR-13, FR-15, FR-16, FR-17)', 
     // Re-sequence: AI resets gates back to auto
     const resequenced = makeDoc({
       nodes: [
-        { issue: 'PAN-1', rank: 1, size: 'S', importance: 'high', score: 90, condition: 'ok', dependsOn: [], why: 'First.', gate: 'auto', planning: 'auto' },
-        { issue: 'PAN-2', rank: 2, size: 'S', importance: 'medium', score: 70, condition: 'ok', dependsOn: [], why: 'Second.', gate: 'auto', planning: 'auto' },
+        { issue: 'PAN-1', rank: 1, size: 'S', importance: 'high', score: 90, condition: 'ok', dependsOn: [], zones: [], why: 'First.', gate: 'auto', planning: 'auto' },
+        { issue: 'PAN-2', rank: 2, size: 'S', importance: 'medium', score: 70, condition: 'ok', dependsOn: [], zones: [], why: 'Second.', gate: 'auto', planning: 'auto' },
       ],
     });
     writeSequenceMd(tmpDir, resequenced);
@@ -159,14 +166,14 @@ describe('writeSequenceMd – merge-preservation (FR-13, FR-15, FR-16, FR-17)', 
   it('preserves operator-set planning policy across re-sequence', () => {
     const initial = makeDoc({
       nodes: [
-        { issue: 'PAN-1', rank: 1, size: 'S', importance: 'high', score: 90, condition: 'ok', dependsOn: [], why: 'First.', gate: 'auto', planning: 'interactive' },
+        { issue: 'PAN-1', rank: 1, size: 'S', importance: 'high', score: 90, condition: 'ok', dependsOn: [], zones: [], why: 'First.', gate: 'auto', planning: 'interactive' },
       ],
     });
     writeSequenceMd(tmpDir, initial);
 
     const resequenced = makeDoc({
       nodes: [
-        { issue: 'PAN-1', rank: 1, size: 'S', importance: 'high', score: 90, condition: 'ok', dependsOn: [], why: 'First.', gate: 'auto', planning: 'auto' },
+        { issue: 'PAN-1', rank: 1, size: 'S', importance: 'high', score: 90, condition: 'ok', dependsOn: [], zones: [], why: 'First.', gate: 'auto', planning: 'auto' },
       ],
     });
     writeSequenceMd(tmpDir, resequenced);
@@ -184,8 +191,8 @@ describe('writeSequenceMd – merge-preservation (FR-13, FR-15, FR-16, FR-17)', 
 
     const initial = makeDoc({
       nodes: [
-        { issue: 'PAN-1', rank: 1, size: 'S', importance: 'high', score: 90, condition: 'ok', dependsOn: [], why: 'Original why.', gate: 'auto', planning: 'auto', rationale: 'Original rationale.' },
-        { issue: 'PAN-2', rank: 2, size: 'S', importance: 'medium', score: 50, condition: 'ok', dependsOn: [], why: 'Not pinned.', gate: 'auto', planning: 'auto' },
+        { issue: 'PAN-1', rank: 1, size: 'S', importance: 'high', score: 90, condition: 'ok', dependsOn: [], zones: [], why: 'Original why.', gate: 'auto', planning: 'auto', rationale: 'Original rationale.' },
+        { issue: 'PAN-2', rank: 2, size: 'S', importance: 'medium', score: 50, condition: 'ok', dependsOn: [], zones: [], why: 'Not pinned.', gate: 'auto', planning: 'auto' },
       ],
     });
     writeSequenceMd(tmpDir, initial);
@@ -193,8 +200,8 @@ describe('writeSequenceMd – merge-preservation (FR-13, FR-15, FR-16, FR-17)', 
     // Re-sequence tries to change rank/why for PAN-1 (in-pipeline)
     const resequenced = makeDoc({
       nodes: [
-        { issue: 'PAN-2', rank: 1, size: 'S', importance: 'medium', score: 60, condition: 'ok', dependsOn: [], why: 'Moved up.', gate: 'auto', planning: 'auto' },
-        { issue: 'PAN-1', rank: 2, size: 'S', importance: 'high', score: 90, condition: 'ok', dependsOn: [], why: 'Changed why.', gate: 'auto', planning: 'auto', rationale: 'Changed rationale.' },
+        { issue: 'PAN-2', rank: 1, size: 'S', importance: 'medium', score: 60, condition: 'ok', dependsOn: [], zones: [], why: 'Moved up.', gate: 'auto', planning: 'auto' },
+        { issue: 'PAN-1', rank: 2, size: 'S', importance: 'high', score: 90, condition: 'ok', dependsOn: [], zones: [], why: 'Changed why.', gate: 'auto', planning: 'auto', rationale: 'Changed rationale.' },
       ],
     });
     writeSequenceMd(tmpDir, resequenced);
@@ -210,20 +217,26 @@ describe('writeSequenceMd – merge-preservation (FR-13, FR-15, FR-16, FR-17)', 
   });
 
   it('preserves operator edges and drops ai-inferred duplicates replaced by re-sequence', () => {
+    const nodes = [
+      { issue: 'PAN-1', rank: 1, size: 'S' as const, importance: 'high' as const, score: 90, condition: 'ok' as const, dependsOn: [], zones: [], why: 'First.', gate: 'auto' as const, planning: 'auto' as const },
+      { issue: 'PAN-2', rank: 2, size: 'S' as const, importance: 'high' as const, score: 90, condition: 'ok' as const, dependsOn: [], zones: [], why: 'Second.', gate: 'auto' as const, planning: 'auto' as const },
+      { issue: 'PAN-3', rank: 3, size: 'S' as const, importance: 'high' as const, score: 90, condition: 'ok' as const, dependsOn: [], zones: [], why: 'Third.', gate: 'auto' as const, planning: 'auto' as const },
+      { issue: 'PAN-4', rank: 4, size: 'S' as const, importance: 'high' as const, score: 90, condition: 'ok' as const, dependsOn: [], zones: [], why: 'Fourth.', gate: 'auto' as const, planning: 'auto' as const },
+    ];
     const initial = makeDoc({
-      nodes: [{ issue: 'PAN-1', rank: 1, size: 'S', importance: 'high', score: 90, condition: 'ok', dependsOn: [], why: 'First.', gate: 'auto', planning: 'auto' }],
+      nodes,
       edges: [
         { from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'operator', confidence: 1 },
-        { from: 'PAN-2', to: 'PAN-3', type: 'informs', source: 'ai-inferred', confidence: 0.7 },
+        { from: 'PAN-2', to: 'PAN-3', type: 'unblocks', source: 'ai-inferred', confidence: 0.7 },
       ],
     });
     writeSequenceMd(tmpDir, initial);
 
     // Re-sequence provides new ai-inferred edges but no operator edge
     const resequenced = makeDoc({
-      nodes: [{ issue: 'PAN-1', rank: 1, size: 'S', importance: 'high', score: 90, condition: 'ok', dependsOn: [], why: 'First.', gate: 'auto', planning: 'auto' }],
+      nodes,
       edges: [
-        { from: 'PAN-3', to: 'PAN-4', type: 'informs', source: 'ai-inferred', confidence: 0.5 },
+        { from: 'PAN-3', to: 'PAN-4', type: 'unblocks', source: 'ai-inferred', confidence: 0.5 },
       ],
     });
     writeSequenceMd(tmpDir, resequenced);
@@ -255,7 +268,7 @@ describe('writeSequenceMd – operatorEdit mode resets gate/planning (FR-15/FR-1
   });
 
   function makeNode(issue: string, gate: 'auto' | 'ready' | 'blocked', planning: 'auto' | 'skip' | 'interactive') {
-    return { issue, rank: 1, size: 'S' as const, importance: 'medium' as const, score: 50, condition: 'ok' as const, dependsOn: [], why: 'Why.', gate, planning };
+    return { issue, rank: 1, size: 'S' as const, importance: 'medium' as const, score: 50, condition: 'ok' as const, dependsOn: [], zones: [], why: 'Why.', gate, planning };
   }
 
   function makeDoc(gate: 'auto' | 'ready' | 'blocked', planning: 'auto' | 'skip' | 'interactive'): SequenceDoc {
@@ -341,7 +354,7 @@ describe('writeSequenceMd change detection (PAN-5357)', () => {
       edges: [
         { from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'github-ref', confidence: 0.4 },
         { from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'github-ref', confidence: 0.9 },
-        { from: 'PAN-2', to: 'PAN-3', type: 'informs', source: 'ai-inferred', confidence: 0.7 },
+        { from: 'PAN-2', to: 'PAN-3', type: 'unblocks', source: 'ai-inferred', confidence: 0.7 },
       ],
     };
     writeSequenceMd(tmpDir, doc);
@@ -416,5 +429,311 @@ describe('writeSequenceMd change detection (PAN-5357)', () => {
 
     expect(result).toEqual({ written: true });
     expect(existsSync(examinedPath())).toBe(false);
+  });
+});
+
+describe('writeSequenceMd – canonicalization (PAN-6394)', () => {
+  let tmpDir: string;
+
+  beforeEach(() => {
+    tmpDir = mkdtempSync(join(tmpdir(), 'sequence-canon-test-'));
+  });
+
+  afterEach(() => {
+    rmSync(tmpDir, { recursive: true, force: true });
+    vi.clearAllMocks();
+  });
+
+  it('an operator edit stores only a dismissed operator edge over a duplicate ai-inferred one, and the blocker is absent from dependsOn (canonicalize-sequence.ac2)', () => {
+    const doc: SequenceDoc = {
+      ...SAMPLE_DOC,
+      nodes: [
+        { ...SAMPLE_DOC.nodes[0]!, issue: 'PAN-1' },
+        { ...SAMPLE_DOC.nodes[1]!, issue: 'PAN-2', dependsOn: [] },
+      ],
+      edges: [
+        { from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'ai-inferred', confidence: 0.9 },
+        { from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'operator', confidence: 1, dismissed: true },
+      ],
+    };
+    writeSequenceMd(tmpDir, doc, { operatorEdit: true });
+    const result = parseSequenceMd(readFileSync(join(tmpDir, '.pan/backlog/sequence.md'), 'utf-8'));
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.doc.edges).toHaveLength(1);
+    expect(result.doc.edges[0]).toMatchObject({ source: 'operator', dismissed: true });
+    expect(result.doc.nodes.find((n) => n.issue === 'PAN-2')?.dependsOn).toEqual([]);
+  });
+
+  it('parsing and submitting a written document again returns written: false (canonicalize-sequence.ac5)', () => {
+    // Parse before the first write, same as the real pipeline (the CLI always
+    // parses the submission before calling writeSequenceMd): otherwise the raw
+    // literal's own key order (e.g. rationale after planning) would never match
+    // the parser's canonical key order, and the comparison below would see a
+    // spurious byte difference that has nothing to do with canonicalization.
+    const raw: SequenceDoc = {
+      ...SAMPLE_DOC,
+      nodes: [
+        { ...SAMPLE_DOC.nodes[0]!, issue: 'PAN-3', rank: 7 },
+        { ...SAMPLE_DOC.nodes[1]!, issue: 'PAN-2', rank: 3, dependsOn: [] },
+      ],
+      edges: [{ from: 'PAN-2', to: 'PAN-3', type: 'unblocks', source: 'github-ref', confidence: 1 }],
+    };
+    const firstParse = parseSequenceJson(raw);
+    expect(firstParse.ok).toBe(true);
+    if (!firstParse.ok) return;
+
+    writeSequenceMd(tmpDir, firstParse.doc);
+    const written = readFileSync(join(tmpDir, '.pan/backlog/sequence.md'), 'utf-8');
+    const parsed = parseSequenceMd(written);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    const result = writeSequenceMd(tmpDir, { ...parsed.doc, generatedAt: '2026-06-22T00:00:00Z' });
+    expect(result).toEqual({ written: false });
+  });
+
+  it('resubmitting a document with mixed AI and operator zones still returns written: false, after a sequencer write (canonicalize-sequence.ac5, review finding)', () => {
+    // ai-inferred listed before operator, in both the catalog and the node's
+    // zones: with no prior file, mergeOperatorState is skipped on the first
+    // write, so (pre-fix) the file stored this exact order. The resubmit has
+    // a prior file now, so mergeOperatorState runs and puts the operator
+    // entries first — a reordering that must not count as a real change.
+    const raw: SequenceDoc = {
+      ...SAMPLE_DOC,
+      zones: [
+        { id: 'zone-a', title: 'A', paths: ['src/a/**'], source: 'ai-inferred' },
+        { id: 'zone-b', title: 'B', paths: ['src/b/**'], source: 'operator' },
+      ],
+      nodes: [
+        {
+          ...SAMPLE_DOC.nodes[0]!,
+          issue: 'PAN-1',
+          zones: [
+            { zone: 'zone-a', source: 'ai-inferred', confidence: 0.8 },
+            { zone: 'zone-b', source: 'operator', confidence: 1 },
+          ],
+        },
+      ],
+      edges: [],
+    };
+    const firstParse = parseSequenceJson(raw);
+    expect(firstParse.ok).toBe(true);
+    if (!firstParse.ok) return;
+
+    writeSequenceMd(tmpDir, firstParse.doc);
+    const parsed = parseSequenceMd(readFileSync(join(tmpDir, '.pan/backlog/sequence.md'), 'utf-8'));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    const result = writeSequenceMd(tmpDir, { ...parsed.doc, generatedAt: '2026-06-22T00:00:00Z' });
+    expect(result).toEqual({ written: false });
+  });
+
+  it('resubmitting a document with mixed AI and operator zones still returns written: false, after an operator edit (canonicalize-sequence.ac5, review finding)', () => {
+    // POST /api/backlog/sequence/zone-membership appends a new operator entry
+    // after any existing ai-inferred entry for the issue (operator-edits.ts
+    // pushes, it does not re-sort) — simulated here directly. A later
+    // sequencer pass that resubmits the identical state must not see a
+    // change just because mergeOperatorState puts operator entries first.
+    const afterOperatorEdit: SequenceDoc = {
+      ...SAMPLE_DOC,
+      zones: [
+        { id: 'zone-a', title: 'A', paths: ['src/a/**'], source: 'ai-inferred' },
+        { id: 'zone-b', title: 'B', paths: ['src/b/**'], source: 'operator' },
+      ],
+      nodes: [
+        {
+          ...SAMPLE_DOC.nodes[0]!,
+          issue: 'PAN-1',
+          zones: [
+            { zone: 'zone-a', source: 'ai-inferred', confidence: 0.8 },
+            { zone: 'zone-b', source: 'operator', confidence: 1 },
+          ],
+        },
+      ],
+      edges: [],
+    };
+    writeSequenceMd(tmpDir, afterOperatorEdit, { operatorEdit: true });
+    const written = readFileSync(join(tmpDir, '.pan/backlog/sequence.md'), 'utf-8');
+    const parsed = parseSequenceMd(written);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    // The next sequencer pass re-submits the same state it just read (nothing
+    // changed), with a prior file now present — mergeOperatorState runs.
+    const result = writeSequenceMd(tmpDir, { ...parsed.doc, generatedAt: '2026-06-22T00:00:00Z' });
+    expect(result).toEqual({ written: false });
+  });
+
+  it('a zone title containing a code fence still round-trips, and a later sequencer write still preserves operator state (review finding)', () => {
+    const doc: SequenceDoc = {
+      ...SAMPLE_DOC,
+      zones: [{ id: 'dashboard-server', title: 'Uses a ```js code fence``` in its title', paths: ['src/dashboard/server/**'], source: 'operator' }],
+      nodes: [
+        { ...SAMPLE_DOC.nodes[0]!, issue: 'PAN-1', gate: 'blocked' },
+        { ...SAMPLE_DOC.nodes[1]!, issue: 'PAN-2', dependsOn: [] },
+      ],
+      edges: [{ from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'operator', confidence: 1, dismissed: true }],
+    };
+    writeSequenceMd(tmpDir, doc);
+    const written = readFileSync(join(tmpDir, '.pan/backlog/sequence.md'), 'utf-8');
+    const parsed = parseSequenceMd(written);
+
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.doc.zones[0]?.title).toBe('Uses a ```js code fence``` in its title');
+
+    // A later sequencer pass that drops the operator's gate/dismissed edge in
+    // its own submission must still have them carried forward from the file
+    // it just wrote — proof the file stayed readable, not "no readable prior
+    // file" silently discarding operator state.
+    const resequenced: SequenceDoc = {
+      ...SAMPLE_DOC,
+      generatedAt: '2026-06-23T00:00:00Z',
+      zones: [],
+      nodes: [
+        { ...SAMPLE_DOC.nodes[0]!, issue: 'PAN-1', gate: 'auto' },
+        { ...SAMPLE_DOC.nodes[1]!, issue: 'PAN-2', dependsOn: [] },
+      ],
+      edges: [],
+    };
+    writeSequenceMd(tmpDir, resequenced);
+    const after = parseSequenceMd(readFileSync(join(tmpDir, '.pan/backlog/sequence.md'), 'utf-8'));
+
+    expect(after.ok).toBe(true);
+    if (!after.ok) return;
+    expect(after.doc.nodes.find((n) => n.issue === 'PAN-1')?.gate).toBe('blocked');
+    expect(after.doc.edges).toContainEqual({ from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'operator', confidence: 1, dismissed: true });
+  });
+});
+
+describe('writeSequenceMd – operator-state preservation (PAN-6394)', () => {
+  let tmpDir: string;
+
+  beforeEach(() => {
+    tmpDir = mkdtempSync(join(tmpdir(), 'sequence-preserve-test-'));
+  });
+
+  afterEach(() => {
+    rmSync(tmpDir, { recursive: true, force: true });
+    vi.clearAllMocks();
+  });
+
+  it('with no readable prior file, a sequencer write stores the submitted operator entries (preserve-operator-state.ac4)', () => {
+    const doc: SequenceDoc = {
+      ...SAMPLE_DOC,
+      zones: [{ id: 'dashboard-server', title: 'Dashboard server', paths: ['src/dashboard/server/**'], source: 'operator' }],
+      nodes: [
+        { ...SAMPLE_DOC.nodes[0]!, issue: 'PAN-1', zones: [{ zone: 'dashboard-server', source: 'operator', confidence: 1 }] },
+      ],
+      edges: [{ from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'operator', confidence: 1, dismissed: true }],
+    };
+    expect(existsSync(join(tmpDir, '.pan/backlog/sequence.md'))).toBe(false);
+
+    writeSequenceMd(tmpDir, doc);
+    const result = parseSequenceMd(readFileSync(join(tmpDir, '.pan/backlog/sequence.md'), 'utf-8'));
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.doc.zones).toEqual(doc.zones);
+    expect(result.doc.nodes[0]?.zones).toEqual(doc.nodes[0]!.zones);
+    expect(result.doc.edges).toEqual(doc.edges);
+  });
+
+  it('a sequencer write with an enforced edge, an operator zone entry and a dismissed edge still reads with the frozen version 1 parser, and dependsOn holds exactly the enforced blockers (preserve-operator-state.ac5, D-7)', () => {
+    const doc: SequenceDoc = {
+      ...SAMPLE_DOC,
+      zones: [{ id: 'dashboard-server', title: 'Dashboard server', paths: ['src/dashboard/server/**'], source: 'operator' }],
+      nodes: [
+        { ...SAMPLE_DOC.nodes[0]!, issue: 'PAN-1', zones: [{ zone: 'dashboard-server', source: 'operator', confidence: 1 }] },
+        { ...SAMPLE_DOC.nodes[1]!, issue: 'PAN-2', dependsOn: [] },
+        { ...SAMPLE_DOC.nodes[2]!, issue: 'PAN-3', dependsOn: [] },
+      ],
+      edges: [
+        { from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'operator', confidence: 1 },
+        { from: 'PAN-2', to: 'PAN-3', type: 'unblocks', source: 'operator', confidence: 1, dismissed: true },
+      ],
+    };
+    writeSequenceMd(tmpDir, doc);
+    const written = readFileSync(join(tmpDir, '.pan/backlog/sequence.md'), 'utf-8');
+    const markerIdx = written.indexOf('<!-- machine-readable; do not hand-edit below this line -->');
+    const fenceMatch = written.slice(markerIdx).match(/```json\s*\n([\s\S]*?)```/);
+    expect(fenceMatch).not.toBeNull();
+    const rawJson = JSON.parse(fenceMatch![1]!);
+
+    expect(parseSequenceJsonV1(rawJson).ok).toBe(true);
+
+    const result = parseSequenceMd(written);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.doc.nodes.find((n) => n.issue === 'PAN-2')?.dependsOn).toEqual(['PAN-1']);
+    expect(result.doc.nodes.find((n) => n.issue === 'PAN-3')?.dependsOn).toEqual([]);
+  });
+});
+
+describe('writeSequenceMd – zones table column (PAN-6394)', () => {
+  let tmpDir: string;
+
+  beforeEach(() => {
+    tmpDir = mkdtempSync(join(tmpdir(), 'sequence-zones-column-test-'));
+  });
+
+  afterEach(() => {
+    rmSync(tmpDir, { recursive: true, force: true });
+    vi.clearAllMocks();
+  });
+
+  it('writes the header "| rank | issue | size | importance | condition | epic | depends-on | zones | why |" (zones-table-column.ac1)', () => {
+    writeSequenceMd(tmpDir, SAMPLE_DOC);
+    const md = readFileSync(join(tmpDir, '.pan/backlog/sequence.md'), 'utf-8');
+    expect(md).toContain('| rank | issue | size | importance | condition | epic | depends-on | zones | why |');
+  });
+
+  it('lists an operator entry as "a", an excluded entry as "not b", and an ai entry as "c (0.80)", sorted by id (zones-table-column.ac2)', () => {
+    const doc: SequenceDoc = {
+      ...SAMPLE_DOC,
+      zones: [
+        { id: 'a', title: 'A', paths: ['src/a/**'], source: 'operator' },
+        { id: 'b', title: 'B', paths: ['src/b/**'], source: 'operator' },
+        { id: 'c', title: 'C', paths: ['src/c/**'], source: 'ai-inferred' },
+      ],
+      nodes: [
+        {
+          ...SAMPLE_DOC.nodes[0]!,
+          issue: 'PAN-1',
+          zones: [
+            { zone: 'a', source: 'operator', confidence: 1 },
+            { zone: 'b', source: 'operator', confidence: 1, excluded: true },
+            { zone: 'c', source: 'ai-inferred', confidence: 0.8 },
+          ],
+        },
+      ],
+    };
+    writeSequenceMd(tmpDir, doc);
+    const md = readFileSync(join(tmpDir, '.pan/backlog/sequence.md'), 'utf-8');
+    expect(md).toContain('a, not b, c (0.80)');
+  });
+
+  it('shows the operator entry only when both an operator and an ai-inferred entry name one zone (zones-table-column.ac3)', () => {
+    const doc: SequenceDoc = {
+      ...SAMPLE_DOC,
+      zones: [{ id: 'dashboard-server', title: 'Dashboard server', paths: ['src/dashboard/server/**'], source: 'operator' }],
+      nodes: [
+        {
+          ...SAMPLE_DOC.nodes[0]!,
+          issue: 'PAN-1',
+          zones: [
+            { zone: 'dashboard-server', source: 'ai-inferred', confidence: 0.9 },
+            { zone: 'dashboard-server', source: 'operator', confidence: 1 },
+          ],
+        },
+      ],
+    };
+    writeSequenceMd(tmpDir, doc);
+    const md = readFileSync(join(tmpDir, '.pan/backlog/sequence.md'), 'utf-8');
+    expect(md).toContain('| dashboard-server | Foundation. |');
+    expect(md).not.toContain('0.90');
   });
 });

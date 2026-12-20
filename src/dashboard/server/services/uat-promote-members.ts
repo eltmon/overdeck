@@ -98,9 +98,14 @@ export async function readPromoteMemberStates(
   // The gate judges one MR per issue. A polyrepo issue has one per member
   // repo, so a polyrepo member must also still be in the ready set, which
   // requires every one of its member PRs and MRs to be ready (PAN-5641).
+  // PAN-6908: that is the only check of its second and later MRs, so it reads
+  // them now; the ready set's shared facts may be many minutes old.
   const polyrepo = projectConfig?.workspace?.type === 'polyrepo';
   const readyIds = polyrepo
-    ? withDeadline(listReadyIssuesForProject(root), PROMOTE_MEMBER_READ_DEADLINE_MS)
+    ? withDeadline(
+      listReadyIssuesForProject(root, { freshFactsFor: new Set(current.members.map((m) => m.issueId.toUpperCase())) }),
+      PROMOTE_MEMBER_READ_DEADLINE_MS,
+    )
       .then((ready) => new Set(ready.map((issue) => issue.issueId.toUpperCase())))
     : null;
   // Read once for every member below; a rejection is handled there.

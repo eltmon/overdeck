@@ -4,9 +4,11 @@
  * `pan --version` answers here and exits before program construction and group
  * registration. In an isolated agent, verb forwarding runs here too, so a
  * forwarded verb never pays for building the command tree. This module imports
- * only `node:fs`; `isolated-forward.js` loads only when forwarding can apply.
+ * only `node:fs` and `./exit.js` (no heavy imports of its own); `isolated-forward.js`
+ * loads only when forwarding can apply.
  */
 import { readFileSync } from 'node:fs';
+import { exitCli } from './exit.js';
 
 /**
  * Prints the package version and exits when argv is exactly `pan --version` or
@@ -62,15 +64,17 @@ type IsolatedForwardModule = Pick<typeof import('./isolated-forward.js'), 'maybe
 /**
  * PAN-5754 D-7: an isolated agent forwards verbs that need operator rights to the dashboard.
  * Returns without loading `isolated-forward.js` when no agent token file is set or argv[2]
- * is an option; exits with the forwarded verb's code when the dashboard ran it.
+ * is an option; exits through the exit door with the forwarded verb's code when the
+ * dashboard ran it, draining queued output first (PAN-6907). No finalizer is registered
+ * at this point, so `exitCli` only drains and exits.
  */
 export async function maybeForwardIsolatedVerbEarly(
   argv: readonly string[] = process.argv,
   env: NodeJS.ProcessEnv = process.env,
   load: () => Promise<IsolatedForwardModule> = () => import('./isolated-forward.js'),
-  exit: (code: number) => never = (code) => process.exit(code),
+  exit: (code: number) => Promise<never> | never = exitCli,
 ): Promise<void> {
   if ((env.OVERDECK_AGENT_TOKEN_FILE ?? '') === '' || argv.length < 3 || argv[2]!.startsWith('-')) return;
   const code = await (await load()).maybeForwardIsolatedVerb(argv.slice(2), { env });
-  if (code !== null) exit(code);
+  if (code !== null) await exit(code);
 }

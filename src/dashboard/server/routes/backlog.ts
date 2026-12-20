@@ -8,7 +8,10 @@ import { httpHandler } from './http-handler.js';
 import { jsonResponse } from '../http-helpers.js';
 import { rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 import { parseSequenceMd, writeSequenceMd } from '../../../lib/backlog/sequence-io.js';
-import type { SequenceDoc, SequenceNode } from '../../../lib/backlog/types.js';
+import { SequenceCycleError } from '../../../lib/backlog/sequence-canonical.js';
+import { applyDependencyEdit, applyZoneMembershipEdit, applyZoneCatalogEdit } from '../../../lib/backlog/operator-edits.js';
+import type { SequenceEditResult } from '../../../lib/backlog/operator-edits.js';
+import type { SequenceDoc, SequenceEdge, SequenceNode, SequenceZone } from '../../../lib/backlog/types.js';
 import {
   applyIssueVetoedLabel, removeIssueVetoedLabel,
   applyIssueReadyLabel, removeIssueReadyLabel,
@@ -89,19 +92,24 @@ async function readSequenceForEdit(seqPath: string): Promise<SequenceDoc> {
 
 /**
  * The ranked backlog. `issue` is spelled `issueId` here because that is what the
- * route's callers and the editor drawer read.
+ * route's callers and the editor drawer read. PAN-6394 FR-5: edges carry every
+ * stored field (source, confidence, dismissed) and the zone catalog comes along
+ * at the top level; node.dependsOn stays, now the parser-derived value (D-6).
+ * None of this copies or mutates `read.doc` itself — fresh objects only.
  */
 async function readBacklogSequence(projectRoot: string): Promise<{
   nodes: Array<SequenceNode & { issueId: string }>;
-  edges: Array<{ from: string; to: string; type: string }>;
+  edges: SequenceEdge[];
+  zones: SequenceZone[];
 }> {
   const read = await readSequenceCached(sequencePath(projectRoot));
-  if (read.kind !== 'ok') return { nodes: [], edges: [] };
+  if (read.kind !== 'ok') return { nodes: [], edges: [], zones: [] };
   return {
     nodes: [...read.doc.nodes]
       .sort((a, b) => a.rank - b.rank)
       .map((node) => ({ ...node, issueId: node.issue })),
-    edges: read.doc.edges.map((e) => ({ from: e.from, to: e.to, type: e.type })),
+    edges: read.doc.edges,
+    zones: read.doc.zones,
   };
 }
 
@@ -118,10 +126,12 @@ const getBacklogSequenceRoute = HttpRouter.add(
         // PAN-3917: sequence.md IS the sequence. The SQLite mirror it used to
         // be read through is gone, so an unparseable or absent file means an
         // empty sequence — never a stale cached ranking.
-        const { nodes: cachedNodes, edges } = await readBacklogSequence(projectRoot);
+        const { nodes: cachedNodes, edges, zones } = await readBacklogSequence(projectRoot);
 
         if (cachedNodes.length === 0) {
-          return jsonResponse({ nodes: [], edges: [], autoPickupBacklog: isFlywheelAutoPickupBacklog() });
+          // The catalog can be non-empty even with zero nodes; only an absent
+          // or invalid file gives readBacklogSequence an empty zones array.
+          return jsonResponse({ nodes: [], edges: [], zones, autoPickupBacklog: isFlywheelAutoPickupBacklog() });
         }
 
         // Enrich cached rows with live per-issue status (not stored in the cache).
@@ -171,6 +181,7 @@ const getBacklogSequenceRoute = HttpRouter.add(
             score: r.score,
             condition: r.condition,
             dependsOn: r.dependsOn,
+            zones: r.zones,
             isEpic: (r as { isEpic?: boolean }).isEpic ?? false,
             why: r.why,
             gate: r.gate,
@@ -183,7 +194,7 @@ const getBacklogSequenceRoute = HttpRouter.add(
           };
         });
 
-        return jsonResponse({ nodes, edges, autoPickupBacklog: isFlywheelAutoPickupBacklog() });
+        return jsonResponse({ nodes, edges, zones, autoPickupBacklog: isFlywheelAutoPickupBacklog() });
       },
       catch: (err) => new Error(String(err)),
     });
@@ -246,6 +257,79 @@ const postBacklogRegenerateRoute = HttpRouter.add(
   })),
 );
 
+// ─── Operator-edit queue (PAN-6394 FR-32) ──────────────────────────────────────
+
+/** Operator edits run one at a time: each reads the file the previous one wrote. */
+let sequenceEditTail: Promise<unknown> = Promise.resolve();
+function editSequence<T>(edit: (doc: SequenceDoc) => T): Promise<T> {
+  const run = sequenceEditTail.then(async () => {
+    const projectRoot = process.cwd();
+    const seqPath = sequencePath(projectRoot);
+    const doc = await readSequenceForEdit(seqPath);
+    const result = edit(doc);
+    if ((result as { ok?: boolean } | undefined)?.ok !== false) {
+      writeSequenceMd(projectRoot, doc, { operatorEdit: true });
+      sequenceCache.delete(seqPath);
+    }
+    return result;
+  });
+  sequenceEditTail = run.catch(() => undefined);
+  return run;
+}
+
+const SEQUENCE_EDIT_STATUS_BY_CODE: Record<Extract<SequenceEditResult, { ok: false }>['code'], number> = {
+  invalid: 400,
+  'not-found': 404,
+  conflict: 409,
+};
+
+/**
+ * gate and planning never touch edges, so a SequenceCycleError here can only
+ * come from a cycle already on disk (a hand edit, or an older build's
+ * write) — unrelated to this edit, but still surfaced as 409 with the same
+ * dismiss hint correctSequence gives its own callers, instead of falling
+ * through to httpHandler's generic 500. Returns null on success so the
+ * caller's own jsonResponse always wins.
+ */
+async function cycle409OrNull(edit: () => Promise<void>): Promise<ReturnType<typeof jsonResponse> | null> {
+  try {
+    await edit();
+    return null;
+  } catch (e) {
+    if (e instanceof SequenceCycleError) {
+      return jsonResponse({ error: `${e.message} Dismiss one of these dependencies first.` }, { status: 409 });
+    }
+    throw e;
+  }
+}
+
+/**
+ * Runs an operator edit through the queue and maps its outcome to a response:
+ * a SequenceEditResult failure code to its status, a thrown SequenceCycleError
+ * to 409 with a dismiss hint, a missing sequence.md to 404, success to 200
+ * with `extra` merged in. Any other thrown error still reaches httpHandler's
+ * 500 path.
+ */
+async function correctSequence(
+  edit: (doc: SequenceDoc) => SequenceEditResult,
+  extra: Record<string, unknown> = {},
+): Promise<ReturnType<typeof jsonResponse>> {
+  let result: SequenceEditResult;
+  try {
+    result = await editSequence(edit);
+  } catch (e) {
+    if (e instanceof SequenceCycleError) {
+      return jsonResponse({ error: `${e.message} Dismiss one of these dependencies first.` }, { status: 409 });
+    }
+    if (e instanceof Error && e.message === 'sequence.md not found') {
+      return jsonResponse({ error: e.message }, { status: 404 });
+    }
+    throw e;
+  }
+  if (result.ok) return jsonResponse({ status: 'ok', ...extra });
+  return jsonResponse({ error: result.error }, { status: SEQUENCE_EDIT_STATUS_BY_CODE[result.code] });
+}
+
 // ─── Route: POST /api/backlog/sequence/gate ───────────────────────────────────
 
 const postBacklogGateRoute = HttpRouter.add(
@@ -267,17 +351,16 @@ const postBacklogGateRoute = HttpRouter.add(
     const gate = normalizeGate(rawGate); // 'auto' | 'promote' | 'vetoed'
 
     return yield* Effect.promise(async () => {
-      const projectRoot = process.cwd();
-      const seqPath = sequencePath(projectRoot);
-      const doc = await readSequenceForEdit(seqPath);
-      const node = doc.nodes.find((n) => n.issue.toUpperCase() === issueId.toUpperCase());
-      if (!node) throw new Error(`issue ${issueId} not found in sequence`);
-
-      // sequence.md keeps the legacy NodeGate spelling (auto/ready/blocked) to avoid a
-      // schema migration; promote→ready, vetoed→blocked. The vocabulary is normalized on read.
-      node.gate = gate === 'vetoed' ? 'blocked' : gate === 'promote' ? 'ready' : 'auto';
-      writeSequenceMd(projectRoot, doc, { operatorEdit: true });
-      sequenceCache.delete(seqPath);
+      const cycleResponse = await cycle409OrNull(async () => {
+        await editSequence((doc) => {
+          const node = doc.nodes.find((n) => n.issue.toUpperCase() === issueId.toUpperCase());
+          if (!node) throw new Error(`issue ${issueId} not found in sequence`);
+          // sequence.md keeps the legacy NodeGate spelling (auto/ready/blocked) to avoid a
+          // schema migration; promote→ready, vetoed→blocked. The vocabulary is normalized on read.
+          node.gate = gate === 'vetoed' ? 'blocked' : gate === 'promote' ? 'ready' : 'auto';
+        });
+      });
+      if (cycleResponse) return cycleResponse;
 
       // Mirror the hard veto to the `vetoed` GitHub label so it's visible + queryable
       // and honored by the Flywheel's pickup; clear it when the gate is relaxed.
@@ -307,18 +390,83 @@ const postBacklogPlanningRoute = HttpRouter.add(
       return yield* Effect.fail(new Error('planning must be skip, auto, or interactive') as never);
 
     return yield* Effect.promise(async () => {
-      const projectRoot = process.cwd();
-      const seqPath = sequencePath(projectRoot);
-      const doc = await readSequenceForEdit(seqPath);
-      const node = doc.nodes.find((n) => n.issue.toUpperCase() === issueId.toUpperCase());
-      if (!node) throw new Error(`issue ${issueId} not found in sequence`);
-
-      node.planning = planning as 'skip' | 'auto' | 'interactive';
-      writeSequenceMd(projectRoot, doc, { operatorEdit: true });
-      sequenceCache.delete(seqPath);
+      const cycleResponse = await cycle409OrNull(async () => {
+        await editSequence((doc) => {
+          const node = doc.nodes.find((n) => n.issue.toUpperCase() === issueId.toUpperCase());
+          if (!node) throw new Error(`issue ${issueId} not found in sequence`);
+          node.planning = planning as 'skip' | 'auto' | 'interactive';
+        });
+      });
+      if (cycleResponse) return cycleResponse;
 
       return jsonResponse({ status: 'ok', issueId, planning });
     });
+  })),
+);
+
+// ─── Route: POST /api/backlog/sequence/dependency ──────────────────────────────
+// PAN-6394 FR-6/FR-30: no route-scopes.ts row (D-12) — unlisted means admin, so
+// an agent token cannot correct the sequence.
+
+const postBacklogDependencyRoute = HttpRouter.add(
+  'POST',
+  '/api/backlog/sequence/dependency',
+  httpHandler(Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const authError = rejectUnsafeDashboardMutationRequest(request);
+    if (authError) return authError;
+    const body = yield* readJsonBody;
+
+    return yield* Effect.promise(() =>
+      correctSequence((doc) => applyDependencyEdit(doc, body), {
+        from: String(body['from'] ?? '').trim().toUpperCase(),
+        to: String(body['to'] ?? '').trim().toUpperCase(),
+        action: body['action'],
+      }),
+    );
+  })),
+);
+
+// ─── Route: POST /api/backlog/sequence/zone-membership ────────────────────────
+// PAN-6394 FR-6: no route-scopes.ts row (D-12) — unlisted means admin.
+
+const postBacklogZoneMembershipRoute = HttpRouter.add(
+  'POST',
+  '/api/backlog/sequence/zone-membership',
+  httpHandler(Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const authError = rejectUnsafeDashboardMutationRequest(request);
+    if (authError) return authError;
+    const body = yield* readJsonBody;
+
+    return yield* Effect.promise(() =>
+      correctSequence((doc) => applyZoneMembershipEdit(doc, body), {
+        issueId: String(body['issueId'] ?? '').trim().toUpperCase(),
+        zone: String(body['zone'] ?? '').trim(),
+        action: body['action'],
+      }),
+    );
+  })),
+);
+
+// ─── Route: POST /api/backlog/sequence/zones ───────────────────────────────────
+// PAN-6394 FR-6: no route-scopes.ts row (D-12) — unlisted means admin.
+
+const postBacklogZonesRoute = HttpRouter.add(
+  'POST',
+  '/api/backlog/sequence/zones',
+  httpHandler(Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const authError = rejectUnsafeDashboardMutationRequest(request);
+    if (authError) return authError;
+    const body = yield* readJsonBody;
+
+    return yield* Effect.promise(() =>
+      correctSequence((doc) => applyZoneCatalogEdit(doc, body), {
+        id: String(body['id'] ?? '').trim(),
+        action: body['action'],
+      }),
+    );
   })),
 );
 
@@ -620,6 +768,9 @@ export const backlogRouteLayer = Layer.mergeAll(
   postBacklogRegenerateRoute,
   postBacklogGateRoute,
   postBacklogPlanningRoute,
+  postBacklogDependencyRoute,
+  postBacklogZoneMembershipRoute,
+  postBacklogZonesRoute,
   getBacklogForecastRoute,
   postBacklogLabelsRoute,
   getBacklogIssueStateRoute,

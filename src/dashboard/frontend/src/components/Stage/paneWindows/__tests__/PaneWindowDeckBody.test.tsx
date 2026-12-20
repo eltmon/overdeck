@@ -116,7 +116,7 @@ function installFetch() {
     if (url === '/api/conversations' && init?.method === 'POST') return createResponse()
     if (url === '/api/conversations') return Response.json([])
     if (url === '/api/registered-projects') {
-      return Response.json([{ key: DECK, name: 'Proj', path: '/home/someone/proj', linearTeam: null, githubRepo: null }])
+      return Response.json([{ key: DECK, name: 'Proj', path: '/home/someone/proj', linearTeam: null, githubRepo: null, issuePrefixes: ['PRJ'] }])
     }
     if (url === '/api/conversations/retrospective' && init?.method === 'POST') {
       return Response.json({ id: 43, name: 'conv-retro' })
@@ -231,7 +231,18 @@ describe('PaneWindowDeckBody: Home (PAN-6404)', () => {
     const postCall = fetchMock.mock.calls.find(([url, init]) => url === '/api/conversations' && (init as RequestInit | undefined)?.method === 'POST')
     const body = JSON.parse(String((postCall?.[1] as RequestInit).body)) as Record<string, unknown>
     expect(body.projectKey).toBe(DECK)
-    expect(body.message).toBeUndefined()
+    expect(body).not.toHaveProperty('message')
+  })
+
+  it('New conversation with a message sends it and posts one created-conversation (PAN-6899)', async () => {
+    const { post } = mount()
+    await act(async () => {
+      expect(await home().onNewConversation?.(DECK, 'Fix the login')).toEqual({ name: 'conv-new' })
+    })
+    const creates = fetchMock.mock.calls.filter(([url, init]) => url === '/api/conversations' && (init as RequestInit | undefined)?.method === 'POST')
+    expect(creates).toHaveLength(1)
+    expect(JSON.parse(String((creates[0]![1] as RequestInit).body))).toMatchObject({ projectKey: DECK, message: 'Fix the login' })
+    expect(posted(post).filter((m) => m.kind === 'created-conversation')).toHaveLength(1)
   })
 
   it('a failed create returns the error and posts nothing', async () => {
@@ -299,15 +310,41 @@ describe('PaneWindowDeckBody: the real Home (PAN-6404)', () => {
     mocks.realHome = true
   })
 
-  it('quick creation in a detached Home asks the dashboard to open exactly one conversation', async () => {
+  it('a message sent from a detached Home asks the dashboard to open exactly one conversation', async () => {
     const { post } = mount()
     fireEvent.click(await screen.findByRole('button', { name: 'New conversation' }))
+    const field = screen.getByRole('textbox', { name: /^Start a conversation/ })
+    fireEvent.change(field, { target: { value: 'Fix the login' } })
+    fireEvent.keyDown(field, { key: 'Enter' })
 
     await waitFor(() => expect(posted(post).filter((m) => m.kind === 'created-conversation')).toEqual([
       expect.objectContaining({ deckKey: DECK, paneId: 'p1', name: 'conv-new', viewMode: undefined }),
     ]))
+    const creates = fetchMock.mock.calls.filter(([url, init]) => url === '/api/conversations' && (init as RequestInit | undefined)?.method === 'POST')
+    expect(creates.map(([, init]) => JSON.parse(String((init as RequestInit).body)).message)).toEqual(['Fix the login'])
     expect(posted(post).some((m) => m.kind === 'stage-api')).toBe(false)
     expect(localStorage.getItem(`pan-panes:${DECK}`)).toBe(STORED)
+  })
+
+  it('an unplanned issue chosen in the message box of a detached Home opens its plan dialog in the dashboard (PAN-6899)', async () => {
+    useDashboardStore.setState({
+      issuesRaw: [{ id: 'PRJ-7', identifier: 'PRJ-7', title: 'Slack bot', status: 'Todo', priority: 0, labels: [], createdAt: '', updatedAt: '' }],
+    } as unknown as Parameters<typeof useDashboardStore.setState>[0])
+    try {
+      const { post } = mount()
+      fireEvent.click(await screen.findByRole('button', { name: 'New conversation' }))
+      const field = await screen.findByRole('textbox', { name: 'Start a conversation or an issue' })
+      fireEvent.change(field, { target: { value: 'slack' } })
+      fireEvent.keyDown(field, { key: 'ArrowDown' })
+      fireEvent.keyDown(field, { key: 'Enter' })
+
+      expect(posted(post).filter((m) => m.kind === 'plan-dialog')).toEqual([
+        expect.objectContaining({ deckKey: DECK, paneId: 'p1', issue: expect.objectContaining({ identifier: 'PRJ-7' }) }),
+      ])
+      expect(posted(post).some((m) => m.kind === 'created-conversation')).toBe(false)
+    } finally {
+      act(() => useDashboardStore.setState({ issuesRaw: [] }))
+    }
   })
 
   it('starting a retrospective in a detached Home opens it in the dashboard and keeps the window on Home', async () => {

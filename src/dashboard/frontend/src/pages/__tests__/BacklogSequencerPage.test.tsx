@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ComponentType, CSSProperties } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { BacklogSequencerPage } from '../BacklogSequencerPage';
@@ -7,6 +8,43 @@ import { useDashboardStore } from '../../lib/store';
 
 vi.mock('../../lib/wsTransport', () => ({
   dashboardMutationJsonHeaders: vi.fn(async () => ({ 'content-type': 'application/json', 'x-overdeck-csrf-token': 'test' })),
+}));
+
+// PAN-6394 FR-31: the DAG view mocks needed to render BacklogDAG without a
+// real dagre layout or react-flow canvas (same pattern as BacklogDAG.test.tsx).
+vi.mock('reactflow/dist/style.css', () => ({}));
+vi.mock('@dagrejs/dagre', () => ({
+  default: {
+    graphlib: {
+      Graph: class {
+        setGraph() {}
+        setDefaultEdgeLabel() {}
+        setNode() {}
+        setEdge() {}
+        node() { return { x: 100, y: 100 }; }
+      },
+    },
+    layout: () => {},
+  },
+}));
+vi.mock('reactflow', () => ({
+  default: ({ nodes, edges, nodeTypes }: { nodes: Array<{ id: string; type?: string; data: unknown }>; edges: Array<{ id: string; style?: CSSProperties }>; nodeTypes: Record<string, ComponentType<{ data: unknown }>> }) => (
+    <div data-testid="react-flow">
+      {nodes.map((n) => {
+        const NodeComponent = nodeTypes[n.type ?? ''];
+        return NodeComponent ? <NodeComponent key={n.id} data={n.data} /> : null;
+      })}
+      {edges.map((edge) => <div key={edge.id} data-testid={`edge-${edge.id}`} />)}
+    </div>
+  ),
+  Background: () => null,
+  BackgroundVariant: { Dots: 'dots' },
+  Controls: () => null,
+  Handle: () => null,
+  MarkerType: { ArrowClosed: 'arrowclosed' },
+  Position: { Top: 'top', Bottom: 'bottom' },
+  useNodesState: (nodes: unknown[]) => [nodes, vi.fn(), vi.fn()],
+  useEdgesState: (edges: unknown[]) => [edges, vi.fn(), vi.fn()],
 }));
 
 const node = {
@@ -307,5 +345,62 @@ describe('BacklogSequencerPage sortable headers', () => {
 
     fireEvent.click(screen.getByTestId('backlog-sort-score'));
     await waitFor(() => expect(issueOrder()).toEqual(['PAN-2', 'PAN-3', 'PAN-1']));
+  });
+});
+
+describe('BacklogSequencerPage DAG view ignores dismissed edges (PAN-6394 FR-31)', () => {
+  function dagNode(issueId: string, rank: number, over: Record<string, unknown> = {}) {
+    return { ...node, issueId, rank, state: undefined, ...over };
+  }
+
+  function stubSequence(nodes: unknown[], edges: unknown[]) {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/backlog/sequence') return Response.json({ nodes, edges });
+      if (url === '/api/backlog/sequencer-status') return Response.json({ running: false, total: 0, processed: 0, startedAt: null });
+      if (url === '/api/orders') return Response.json({ books: [] });
+      return Response.json({});
+    }));
+  }
+
+  it('renders only the live edge, not the dismissed one, when under the graph budget (frontend-edge-cleanup.ac1)', async () => {
+    stubSequence(
+      [dagNode('PAN-1', 1), dagNode('PAN-2', 2), dagNode('PAN-3', 3)],
+      [
+        { from: 'PAN-1', to: 'PAN-2', type: 'unblocks' },
+        { from: 'PAN-1', to: 'PAN-3', type: 'unblocks', dismissed: true },
+      ],
+    );
+    renderPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'DAG' }));
+    await screen.findByTestId('react-flow');
+
+    expect(screen.getByTestId('edge-e-0-PAN-1-PAN-2')).toBeInTheDocument();
+    expect(screen.queryByTestId('edge-e-1-PAN-1-PAN-3')).toBeNull();
+  });
+
+  it('does not add an issue linked to the top set only by a dismissed edge; it stays in the hidden count (frontend-edge-cleanup.ac2)', async () => {
+    // 153 nodes total, so total > DAG_NODE_BUDGET (150) and the neighbor walk
+    // runs. PAN-1 (rank 1) is in the top 20 by rank; PAN-200 is reached only
+    // by a dismissed edge and must stay hidden; PAN-300 is reached by a live
+    // edge and must be pulled into the collapsed graph as a neighbor.
+    const topNodes = Array.from({ length: 151 }, (_, i) => dagNode(`PAN-${i + 1}`, i + 1));
+    stubSequence(
+      [...topNodes, dagNode('PAN-200', 200), dagNode('PAN-300', 300)],
+      [
+        { from: 'PAN-1', to: 'PAN-200', type: 'unblocks', dismissed: true },
+        { from: 'PAN-1', to: 'PAN-300', type: 'unblocks' },
+      ],
+    );
+    renderPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'DAG' }));
+    await screen.findByTestId('react-flow');
+
+    expect(screen.getByText('PAN-300')).toBeInTheDocument();
+    expect(screen.queryByText('PAN-200')).toBeNull();
+    // 153 total - 21 shown (top 20 by rank + PAN-300, the one live neighbor) = 132 collapsed.
+    expect(screen.getByText(/collapsed/)).toHaveTextContent('Showing 21 of 153 issues (top 10% by rank + neighbors); 132 collapsed');
   });
 });

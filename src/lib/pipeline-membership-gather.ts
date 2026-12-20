@@ -258,6 +258,27 @@ export async function listIssueStatesCached(
   });
 }
 
+/**
+ * PAN-5263: heads (`owner/repo` -> branch names) a gather saw merged. A merge is
+ * final, so an entry never expires and is never asked about again. Only "merged"
+ * is kept: a head without a merged PR can get one later. The GitHub state store
+ * cannot supply this: it does not record a PR's head repository (forks), and it
+ * drops merged PRs after 7 days.
+ */
+const mergedHeadsSeen = new Map<string, Set<string>>();
+
+function mergedHeadsSeenIn(owner: string, repo: string): Set<string> {
+  const key = `${owner}/${repo}`.toLowerCase();
+  const seen = mergedHeadsSeen.get(key) ?? new Set<string>();
+  mergedHeadsSeen.set(key, seen);
+  return seen;
+}
+
+/** Tests only. */
+export function resetMergedHeadsSeenForTests(): void {
+  mergedHeadsSeen.clear();
+}
+
 export interface ProjectTrackerIssueRow {
   issueId: string;
   state: 'open' | 'closed';
@@ -813,26 +834,33 @@ async function gatherProjectLensSignalsMetered(
   // expensive merged-head oracle. This keeps historical refs/specs out of the
   // GraphQL/GitLab fan-out without changing membership semantics.
   const openCandidates = [...candidates].filter((id) => knownStateByIssue.get(id) === 'open');
-  const candidateHeads = [...new Set(openCandidates.flatMap((id) => [
+  const possibleHeads = (id: string): string[] => [...new Set([
     ...(headRefsByIssue.get(id) ?? []),
     `feature/${id.toLowerCase()}`,
     `strike/${id.toLowerCase()}`,
-  ]))];
+  ])];
 
   if (owner && repo) {
-    const mergedHeads = new Set(await withUnavailableReason(
+    // PAN-5263: GitHub is asked per head, and most open issues are backlog that
+    // was never started. Ask only about an issue with evidence of work: a branch
+    // or open PR (a workspace always has its branch), a spec, or a label the
+    // pipeline reads. A head already seen merged is not asked about again.
+    const mergedHeads = mergedHeadsSeenIn(owner, repo);
+    const isMerged = (id: string) => possibleHeads(id).some((head) => mergedHeads.has(head));
+    const hasWorkEvidence = (id: string) => {
+      const labels = labelsByIssue.get(id) ?? [];
+      return headRefsByIssue.has(id) || specIssues.has(id) || labels.includes('ready') || hasEpicLabel(labels)
+        || STALE_PIPELINE_LABELS.some((label) => labels.includes(label));
+    };
+    const headsToAsk = openCandidates.filter((id) => hasWorkEvidence(id) && !isMerged(id)).flatMap(possibleHeads);
+    const newlyMerged = await withUnavailableReason(
       'forge_unavailable',
-      () => deps.listMergedPullRequestHeads(owner, repo, candidateHeads),
-    ));
-    for (const id of openCandidates) {
-      const possibleHeads = [
-        ...(headRefsByIssue.get(id) ?? []),
-        `feature/${id.toLowerCase()}`,
-        `strike/${id.toLowerCase()}`,
-      ];
-      if (possibleHeads.some((head) => mergedHeads.has(head))) mergedPrIssues.add(id);
-    }
+      () => deps.listMergedPullRequestHeads(owner, repo, headsToAsk),
+    );
+    for (const head of newlyMerged) mergedHeads.add(head);
+    for (const id of openCandidates) if (isMerged(id)) mergedPrIssues.add(id);
   } else if (gitlabRepos.length > 0) {
+    const candidateHeads = openCandidates.flatMap(possibleHeads);
     // Query merged MRs from all GitLab repos with global concurrency limit (max 5 parallel queries).
     // One call per repo carrying every candidate head — passing [head] instead
     // cost one glab subprocess per (repo × head), which stalled the refresh and
@@ -847,12 +875,7 @@ async function gatherProjectLensSignalsMetered(
     );
     const mergedHeads = new Set(allMergedHeads.flat());
     for (const id of openCandidates) {
-      const possibleHeads = [
-        ...(headRefsByIssue.get(id) ?? []),
-        `feature/${id.toLowerCase()}`,
-        `strike/${id.toLowerCase()}`,
-      ];
-      if (possibleHeads.some((head) => mergedHeads.has(head))) mergedPrIssues.add(id);
+      if (possibleHeads(id).some((head) => mergedHeads.has(head))) mergedPrIssues.add(id);
     }
   }
 

@@ -5,11 +5,12 @@
  *   pan skills pack sageox commit --project <key>
  *
  * `skills.ts` registers these on its `sageox` command. Like `skills.ts`, this
- * module imports only Commander types and chalk statically; the SageOx logic
- * loads inside each handler.
+ * module imports only Commander types, chalk, and the lightweight exit door
+ * (`../exit.js`, PAN-6907) statically; the SageOx logic loads inside each handler.
  */
 import chalk from 'chalk';
 import type { Command } from 'commander';
+import { exitCli } from '../exit.js';
 
 interface SageoxLinkOptions { project: string; team?: string }
 
@@ -21,7 +22,7 @@ export async function skillsPackSageoxLinkCommand(options: SageoxLinkOptions): P
   } catch (error) {
     if (error instanceof SageoxLinkError) {
       console.error(chalk.red(error.message));
-      process.exit(1);
+      return exitCli(1);
     }
     throw error;
   }
@@ -49,7 +50,7 @@ export async function skillsPackSageoxCommitCommand(options: { project: string }
   } catch (error) {
     if (error instanceof SageoxCommitError) {
       console.error(chalk.red(error.message));
-      process.exit(1);
+      return exitCli(1);
     }
     throw error;
   }

@@ -322,7 +322,7 @@ off to a new conversation (⋯ → **Hand off to new conversation**) to use
 another model. An agent's
 model is fixed when the agent starts.
 
-A new conversation's effort is chosen with an effort picker next to the model picker, both on the Home composer and in the **New conversation** caret menu (in the left column and on Project home). The **New conversation with options…** dialog (below) has its own effort field, which defaults to the effort the conversation would get anyway and shows where that default comes from, for example `Default: high (default)` or `Default: medium (project)`.
+A new conversation's effort is chosen with an effort picker next to the model picker, both on the Home composer and in the **New conversation** caret menu (in the left column, on Project home and in its message box). The **New conversation with options…** dialog (below) has its own effort field, which defaults to the effort the conversation would get anyway and shows where that default comes from, for example `Default: high (default)` or `Default: medium (project)`.
 
 ### Cancelling a message that is still sending
 
@@ -543,8 +543,11 @@ for the outcomes and which packs need a restart.
   harness when it is not Claude Code, and the effort. With no project selected
   (or in the No project deck), that line starts with **No project** and the
   button's title includes it.
-  On Project home the button is one filled line, and its right half names the
-  model.
+  On Project home the main part opens a message box instead of creating at
+  once: type a first message and press Enter, or press Enter on the empty box
+  for an empty conversation. See
+  [Project home](/features/mission-control#project-home). The button is one
+  filled line, and its right half names the model.
 - **The caret beside it** (on Project home, the right half) opens a menu with the model and harness picker, the
   effort picker and the Retrospective button, which set the defaults for quick
   create, and **New conversation with options…**. The command palette has the

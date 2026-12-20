@@ -10,6 +10,9 @@
  * they are read again then, and otherwise every five minutes. An MR that is
  * merging is in neither listing (`locked`), so for two minutes after one
  * leaves, the merged page keeps the 30-second life.
+ * PAN-6908: every repo is first read together, so the five-minute reads take
+ * turns, one every 30 seconds. A repo waiting for its turn answers from its
+ * last page, which is never older than ten minutes.
  *
  * A failed read throws and is never cached: it must not look like "no MR".
  */
@@ -41,12 +44,15 @@ export interface GlabMrRow {
   title?: string;
   merged_at?: string | null;
   merge_commit_sha?: string | null;
+  /** GitLab skips this change when the MR was updated in the last minute (PAN-6908). */
+  updated_at?: string;
 }
 
 const MR_PAGE_SIZE = 100;
 const MAX_OPEN_MR_PAGES = 20;
 const LISTING_TTL_MS = 30_000;
 const MERGED_IDLE_TTL_MS = 5 * 60_000;
+const MERGED_IDLE_SPACING_MS = 30_000;
 const AFTER_DEPARTURE_MS = 2 * 60_000;
 
 /** One `glab api` read of the repo's MR listing endpoint; the query follows `?`. */
@@ -90,15 +96,28 @@ const openListings = createSettledTtlPromiseCache<string, readonly GlabMrRow[]>(
 const mergedListings = createSettledTtlPromiseCache<string, { readonly rows: readonly GlabMrRow[]; readonly ttlMs: number }>(
   LISTING_TTL_MS, () => Date.now(), (entry) => entry.ttlMs,
 );
-/** The open MR numbers last seen per repo, and when one last left that listing. */
-const lastOpen = new Map<string, { readonly iids: ReadonlySet<number>; readonly departedAt: number }>();
+interface OpenSnapshot {
+  readonly rows: ReadonlyMap<number, GlabMrRow>;
+  readonly readAt: number;
+  readonly departedAt: number;
+}
+/** The open MRs last seen per repo, when they were read, and when one last left that listing. */
+const lastOpen = new Map<string, OpenSnapshot>();
 
-function noteOpenRows(projectPath: string, rows: readonly GlabMrRow[]): void {
-  const iids = new Set(rows.flatMap((row) => (typeof row.iid === 'number' ? [row.iid] : [])));
+function noteOpenRows(projectPath: string, listed: readonly GlabMrRow[]): void {
+  const rows = new Map(listed.flatMap((row) => (typeof row.iid === 'number' ? [[row.iid, row] as const] : [])));
   const previous = lastOpen.get(projectPath);
-  const departed = previous !== undefined && [...previous.iids].some((iid) => !iids.has(iid));
+  const departed = previous !== undefined && [...previous.rows.keys()].some((iid) => !rows.has(iid));
   if (departed) mergedListings.invalidate(projectPath, { includeInFlight: true });
-  lastOpen.set(projectPath, { iids, departedAt: departed ? Date.now() : previous?.departedAt ?? 0 });
+  const readAt = Date.now();
+  lastOpen.set(projectPath, { rows, readAt, departedAt: departed ? readAt : previous?.departedAt ?? 0 });
+}
+
+/** The MR's row in the last open listing this process read, and when. Sends nothing. */
+export function lastOpenMergeRequest(projectPath: string, iid: number): { readonly row: GlabMrRow; readonly readAt: number } | undefined {
+  const snapshot = lastOpen.get(projectPath);
+  const row = snapshot?.rows.get(iid);
+  return snapshot && row ? { row, readAt: snapshot.readAt } : undefined;
 }
 
 /** The repo's open MRs, at most 30 seconds old. Throws when they could not be read. */
@@ -113,15 +132,40 @@ export function listOpenRepoMergeRequests(
   })));
 }
 
-/** The repo's newest 100 merged MRs. Throws when they could not be read. */
+/** The last merged page read per repo, and when any repo last used the idle turn (PAN-6908). */
+const lastMerged = new Map<string, { readonly rows: readonly GlabMrRow[]; readonly readAt: number }>();
+let lastIdleMergedReadAt = 0;
+
+/** An MR left the repo's open listing in the last two minutes, so it may be merging. */
+function departedRecently(projectPath: string): boolean {
+  return Date.now() - (lastOpen.get(projectPath)?.departedAt ?? 0) < AFTER_DEPARTURE_MS;
+}
+
+/** The kept merged page while this repo waits for its turn; undefined when it may read (and then takes the turn). */
+function mergedRowsUntilTurn(projectPath: string): readonly GlabMrRow[] | undefined {
+  const kept = lastMerged.get(projectPath);
+  const now = Date.now();
+  const age = kept ? now - kept.readAt : 0;
+  if (!kept || age < MERGED_IDLE_TTL_MS || age >= 2 * MERGED_IDLE_TTL_MS || departedRecently(projectPath)) return undefined;
+  if (now - lastIdleMergedReadAt < MERGED_IDLE_SPACING_MS) return kept.rows;
+  lastIdleMergedReadAt = now;
+  return undefined;
+}
+
+/**
+ * The repo's newest 100 merged MRs, at most ten minutes old. Throws when they
+ * could not be read.
+ */
 export async function listRecentMergedRepoMergeRequests(
   projectPath: string,
   api: GlabMrListingApi = defaultGlabMrListingApi,
 ): Promise<readonly GlabMrRow[]> {
+  const kept = mergedRowsUntilTurn(projectPath);
+  if (kept) return kept;
   const entry = await retryGitLabRefusals(() => mergedListings(projectPath, () => withoutGitLabWait(async () => {
     const rows = await api(projectPath, `state=merged&order_by=updated_at&per_page=${MR_PAGE_SIZE}`);
-    const recentDeparture = Date.now() - (lastOpen.get(projectPath)?.departedAt ?? 0) < AFTER_DEPARTURE_MS;
-    return { rows, ttlMs: recentDeparture ? LISTING_TTL_MS : MERGED_IDLE_TTL_MS };
+    lastMerged.set(projectPath, { rows, readAt: Date.now() });
+    return { rows, ttlMs: departedRecently(projectPath) ? LISTING_TTL_MS : MERGED_IDLE_TTL_MS };
   })));
   return entry.rows;
 }
@@ -131,4 +175,6 @@ export function _resetGitLabMrRowsForTests(): void {
   openListings.invalidate(undefined, { includeInFlight: true });
   mergedListings.invalidate(undefined, { includeInFlight: true });
   lastOpen.clear();
+  lastMerged.clear();
+  lastIdleMergedReadAt = 0;
 }

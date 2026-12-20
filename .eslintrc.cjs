@@ -249,6 +249,18 @@ module.exports = {
         'no-restricted-syntax': ['error', ...MONEY_FORMAT_SELECTORS],
       },
     },
+    // PAN-6907: process.exit() drops output still queued for a pipe.
+    {
+      files: ['src/cli/commands/**/*.ts'],
+      excludedFiles: ['**/*.test.ts', '**/__tests__/**'],
+      rules: {
+        'no-restricted-properties': ['error', {
+          object: 'process',
+          property: 'exit',
+          message: 'Use exitCli(code) from src/cli/exit.ts: process.exit() drops output still queued for a pipe (PAN-6907).',
+        }],
+      },
+    },
     ...(compilerAllowlist.length
       ? [{ files: compilerAllowlist, rules: Object.fromEntries(Object.keys(REACT_COMPILER_RULES).map((r) => [r, 'off'])) }]
       : []),
