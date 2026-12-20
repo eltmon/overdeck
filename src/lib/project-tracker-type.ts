@@ -26,3 +26,15 @@ export function projectIssuePrefixes(key: string, project: ProjectConfig): strin
     .flatMap((prefix) => (typeof prefix === 'string' && prefix.trim() ? [prefix.trim().toUpperCase()] : []));
   return configured.length > 0 ? [...new Set(configured)] : [key.toUpperCase().replace(/-/g, '')];
 }
+
+/**
+ * PAN-6887: whether only an issue prefix makes this project resolve to Linear.
+ * Such a project may keep its issues on GitHub, so a person can connect it. A
+ * multi-repo root is left out: one tracker cannot be read from several remotes.
+ */
+export function isPrefixOnlyProject(project: ProjectConfig): boolean {
+  return tryResolveProjectTrackerType(project) === 'linear'
+    && !project.tracker
+    && !project.gitlab_repo
+    && project.workspace?.type !== 'polyrepo';
+}

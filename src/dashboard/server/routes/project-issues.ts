@@ -12,7 +12,10 @@
  * `create-uncertain` when the issue may exist. The client must not repeat a 504
  * by itself.
  *
- * The handler runs the mutation guard itself, because the remote request gate
+ * `GET /api/projects/:projectKey/issue-tracker` (scope `read:state`) answers a
+ * `ProjectIssueTrackerView`, or 404 `unknown-project`. It never writes.
+ *
+ * Each handler runs the dashboard guard itself, because the remote request gate
  * lets loopback peers through without a credential (the PAN-6515 pattern).
  */
 import { Effect, Layer } from 'effect';
@@ -20,8 +23,8 @@ import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/u
 import { PROJECT_ISSUE_DESCRIPTION_MAX_CHARS, PROJECT_ISSUE_TITLE_MAX_CHARS } from '@overdeck/contracts';
 
 import { jsonResponse } from '../http-helpers.js';
-import { createProjectIssue } from '../services/project-issues.js';
-import { rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
+import { createProjectIssue, readProjectIssueTracker } from '../services/project-issues.js';
+import { rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
 
 type CreateInput = { title: string; description?: string };
@@ -87,4 +90,19 @@ const createProjectIssueRoute = HttpRouter.add(
   ),
 );
 
-export const projectIssuesRouteLayer = Layer.mergeAll(createProjectIssueRoute);
+const readIssueTrackerRoute = HttpRouter.add(
+  'GET',
+  '/api/projects/:projectKey/issue-tracker',
+  httpHandler(
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const params = yield* HttpRouter.params;
+      const authError = rejectUnauthorizedDashboardRequest(request);
+      if (authError) return authError;
+      const view = yield* Effect.promise(() => readProjectIssueTracker(params['projectKey'] ?? ''));
+      return view ? jsonResponse(view) : jsonResponse({ error: 'unknown-project' }, { status: 404 });
+    }),
+  ),
+);
+
+export const projectIssuesRouteLayer = Layer.mergeAll(createProjectIssueRoute, readIssueTrackerRoute);

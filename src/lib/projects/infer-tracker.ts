@@ -55,7 +55,8 @@ export interface InferProjectTrackerDeps {
   writeGithubRepo(key: string, githubRepo: string): Promise<boolean>;
 }
 
-async function readOriginUrl(path: string): Promise<string | null> {
+/** `git remote get-url origin` for a directory; null when it has no origin. */
+export async function readOriginUrl(path: string): Promise<string | null> {
   try {
     // `get-url` reads local config only, so no credential prompt can appear.
     const { stdout } = await execFileAsync('git', ['-C', path, 'remote', 'get-url', 'origin'], {
