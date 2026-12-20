@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6896",
   "created": "2026-12-20T02:33:09.068Z",
-  "updated": "2026-12-20T02:45:47.553Z",
+  "updated": "2026-12-20T02:45:48.790Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -102,6 +102,11 @@
     "credential-store.ac5": {
       "status": "completed",
       "doneAt": "2026-12-20T02:45:47.552Z"
+    },
+    "manifest-builder": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6896",
+      "claimedAt": "2026-12-20T02:45:48.790Z"
     }
   }
 }
