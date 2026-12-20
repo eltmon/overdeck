@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6394",
   "created": "2026-12-20T02:10:05.995Z",
-  "updated": "2026-12-20T03:20:34.313Z",
+  "updated": "2026-12-20T03:20:40.126Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -206,6 +206,11 @@
     "dependency-route.ac5": {
       "status": "completed",
       "doneAt": "2026-12-20T03:20:34.313Z"
+    },
+    "zone-membership-route": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6394",
+      "claimedAt": "2026-12-20T03:20:40.126Z"
     }
   }
 }
