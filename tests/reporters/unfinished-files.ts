@@ -8,25 +8,39 @@
  * and never sets a non-zero exit code.
  */
 
+import { subscribe as subscribeToChannel } from 'node:diagnostics_channel';
 import { appendFileSync } from 'node:fs';
 import { relative } from 'node:path';
 import type { Reporter, SerializedError, TestModule, TestRunEndReason, TestSpecification, Vitest } from 'vitest/node';
 
-import { renderUnfinished, unfinishedAnnotations } from './unfinished-files-core.js';
+import { renderUnfinished, unfinishedAnnotations, type WorkerExit } from './unfinished-files-core.js';
+
+/** The part of a forked worker's ChildProcess this reporter reads. */
+export interface ExitingChild {
+  readonly pid?: number | null;
+  readonly killed: boolean;
+  readonly spawnargs: readonly string[];
+  once(event: 'exit', listener: (code: number | null, signal: string | null) => void): void;
+}
+
+export type ChannelSubscribe = (channel: string, onMessage: (message: unknown) => void) => void;
 
 export interface UnfinishedFilesReporterDeps {
   write?: (markdown: string) => void;
   log?: (line: string) => void;
   env?: NodeJS.ProcessEnv;
+  subscribe?: ChannelSubscribe;
 }
 
 export default class UnfinishedFilesReporter implements Reporter {
   private readonly write: (markdown: string) => void;
   private readonly log: (line: string) => void;
   private readonly env: NodeJS.ProcessEnv;
+  private readonly subscribe: ChannelSubscribe;
 
   private vitest: Vitest | undefined;
   private scheduled: string[] = [];
+  private readonly exits: WorkerExit[] = [];
 
   constructor(deps: UnfinishedFilesReporterDeps = {}) {
     this.env = deps.env ?? process.env;
@@ -37,10 +51,27 @@ export default class UnfinishedFilesReporter implements Reporter {
         if (target) appendFileSync(target, `${markdown}\n`);
       });
     this.log = deps.log ?? ((line: string) => { process.stdout.write(`${line}\n`); });
+    this.subscribe = deps.subscribe ?? ((channel, onMessage) => subscribeToChannel(channel, onMessage));
   }
 
+  // Vitest's own `emitUnexpectedExit` drops the dead worker's exit code and
+  // signal, so this is the only way to recover them: Node publishes every
+  // spawned child on this diagnostics channel. Subscribe once, in onInit —
+  // like TimeoutHeadroomReporter, this runs once per process even across a
+  // watch-mode rerun.
   onInit(vitest: Vitest): void {
     this.vitest = vitest;
+    this.subscribe('child_process', (message) => {
+      const child = (message as { process?: ExitingChild }).process;
+      if (!child) return;
+      child.once('exit', (code, signal) => {
+        // Vitest stops a worker it is done with via fork.kill(), which sets
+        // `killed`; skip that and anything that is not a Vitest fork worker.
+        if (child.killed) return;
+        if (!child.spawnargs.some((arg) => arg.endsWith('/workers/forks.js'))) return;
+        this.exits.push({ pid: child.pid ?? null, code, signal });
+      });
+    });
   }
 
   // The specifications Vitest hands onTestRunStart are taken before
@@ -48,6 +79,7 @@ export default class UnfinishedFilesReporter implements Reporter {
   // keeps each shard from reporting the other shards' files as unfinished.
   async onTestRunStart(specifications: ReadonlyArray<TestSpecification>): Promise<void> {
     this.scheduled = [];
+    this.exits.length = 0;
     const vitest = this.vitest;
     const config = vitest?.config;
     if (!config) return;
@@ -87,7 +119,7 @@ export default class UnfinishedFilesReporter implements Reporter {
 
       const shard = vitest?.config.shard;
       const label = shard ? `shard ${shard.index}/${shard.count}` : 'full run';
-      const markdown = renderUnfinished({ label, files: unfinished });
+      const markdown = renderUnfinished({ label, files: unfinished, exits: this.exits });
 
       // A failed summary-file write must not skip the unconditional stdout
       // report — isolate it, as TimeoutHeadroomReporter does.
