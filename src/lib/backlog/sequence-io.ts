@@ -11,6 +11,11 @@ function sequencePath(projectRoot: string): string {
   return join(getProjectPanPaths(projectRoot).panDir, 'backlog', 'sequence.md');
 }
 
+/** PAN-6394 FR-10: where the sequencer writes its JSON before submitting it. */
+export function sequenceResultPath(projectRoot: string): string {
+  return join(getProjectPanPaths(projectRoot).panDir, 'backlog', 'sequence-result.json');
+}
+
 export type ParseSequenceMdResult = { ok: true; doc: SequenceDoc } | SequenceParseError;
 
 export function parseSequenceMd(markdown: string): ParseSequenceMdResult {
