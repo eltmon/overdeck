@@ -20,12 +20,12 @@ export async function loadGitHubApp(signal?: AbortSignal): Promise<GitHubAppView
   return readAnswer(await fetchWithTimeout('/api/github/app', { signal }));
 }
 
-/** Opens the setup; the answer is the link that takes the browser to GitHub. */
-export async function startGitHubConnect(owner: GitHubAppOwnerChoice): Promise<{ startUrl: string }> {
+/** Opens the setup; the answer is the link that takes the browser to GitHub. `optional` is sent only when something is picked. */
+export async function startGitHubConnect(owner: GitHubAppOwnerChoice, optional: readonly string[] = []): Promise<{ startUrl: string }> {
   return readAnswer(await fetch('/api/github/app/connect', {
     method: 'POST',
     headers: await dashboardMutationJsonHeaders(),
-    body: JSON.stringify(owner),
+    body: JSON.stringify(optional.length > 0 ? { ...owner, optional } : owner),
   }));
 }
 
