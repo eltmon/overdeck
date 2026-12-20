@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6924",
   "created": "2026-12-20T17:25:26.390Z",
-  "updated": "2026-12-20T17:59:39.871Z",
+  "updated": "2026-12-20T17:59:40.694Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -318,6 +318,11 @@
     "install-route-providers.ac5": {
       "status": "completed",
       "doneAt": "2026-12-20T17:59:39.871Z"
+    },
+    "jira-activate-route": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6924",
+      "claimedAt": "2026-12-20T17:59:40.694Z"
     }
   }
 }
