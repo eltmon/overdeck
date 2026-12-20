@@ -17,6 +17,7 @@ import { stat } from 'fs/promises';
 import { join } from 'path';
 import { mapGitHubStateToCanonical } from '../../../core/state-mapping.js';
 import { CacheService, DEFAULT_TTLS, parseIntegerHeader } from './cache-service.js';
+import { formatBackfilledIssue } from './issue-backfill-row.js';
 import { resolveMissingIssue } from './issue-title-fallback.js';
 import type { Issue as TrackerIssue } from '../../../lib/tracker/interface.js';
 import { getGitHubConfig, getLinearApiKey, getRallyConfig, validateRallyConfig } from './tracker-config.js';
@@ -817,7 +818,7 @@ export class IssueDataService {
       pending = (async () => {
         const issue = await resolveMissingIssue(key);
         if (!issue || this.hasIssueByIdentifier(key)) return;
-        this.backfilledIssues.set(key, this.formatBackfilledIssue(issue, key));
+        this.backfilledIssues.set(key, formatBackfilledIssue(issue, key));
         this.pushUpdated();
       })()
         .catch(() => { /* resolution failures are memoized downstream */ })
@@ -825,6 +826,14 @@ export class IssueDataService {
       this.backfillInFlight.set(key, pending);
     }
     return pending;
+  }
+
+  /** PAN-6887: show an issue Overdeck just created before any poll returns it. */
+  addCreatedIssue(issue: TrackerIssue, issueId: string): void {
+    const key = issueId.trim().toUpperCase();
+    if (!key || this.hasIssueByIdentifier(key)) return;
+    this.backfilledIssues.set(key, formatBackfilledIssue(issue, key));
+    this.pushUpdated();
   }
 
   private hasIssueByIdentifier(uppercaseIdentifier: string): boolean {
@@ -852,60 +861,6 @@ export class IssueDataService {
     for (const key of [...this.backfilledIssues.keys()]) {
       if (fetched.has(key.toLowerCase())) this.backfilledIssues.delete(key);
     }
-  }
-
-  /**
-   * Adapt a tracker-door Issue to the dashboard issue shape used by the
-   * windowed fetch formatters. Owner/repo/number come from the issue URL,
-   * not from config, so this stays hermetic under test.
-   */
-  private formatBackfilledIssue(issue: TrackerIssue, identifier: string): any {
-    const canonicalStatus = issue.tracker === 'github'
-      ? mapGitHubStateToCanonical(issue.state, issue.labels ?? [])
-      : issue.state === 'closed' ? 'done'
-      : issue.state === 'in_review' ? 'in_review'
-      : issue.state === 'in_progress' ? 'in_progress'
-      : 'todo';
-
-    const githubMatch = issue.tracker === 'github'
-      ? issue.url?.match(/github\.com\/([^/]+)\/([^/]+)\/issues\/(\d+)/)
-      : null;
-    const [, ghOwner, ghRepo, ghNumber] = githubMatch ?? [];
-    const sourceRepo = ghOwner && ghRepo ? `${ghOwner}/${ghRepo}` : undefined;
-    const labelNames = issue.labels ?? [];
-
-    return {
-      id: sourceRepo
-        ? `github-${ghOwner}-${ghRepo}-${ghNumber}`
-        : `backfill-${issue.tracker}-${identifier.toLowerCase()}`,
-      identifier,
-      title: issue.title,
-      description: issue.description ?? '',
-      author: issue.author ?? '',
-      status: displayStatusForCanonical(canonicalStatus),
-      canonicalStatus,
-      state: canonicalStatus,
-      priority: issue.priority ?? (
-        labelNames.some((l) => l.includes('priority') && l.includes('high')) ? 2 :
-        labelNames.some((l) => l.includes('priority') && l.includes('urgent')) ? 1 :
-        labelNames.some((l) => l.includes('priority') && l.includes('low')) ? 4 : 3
-      ),
-      assignee: issue.assignee
-        ? { name: issue.assignee, email: `${issue.assignee}@${issue.tracker}` }
-        : undefined,
-      labels: labelNames,
-      url: issue.url,
-      createdAt: issue.createdAt,
-      updatedAt: issue.updatedAt,
-      // The tracker-door Issue has no closedAt; for a closed issue its last
-      // update is the closest available approximation.
-      completedAt: issue.state === 'closed' ? issue.updatedAt : undefined,
-      project: sourceRepo
-        ? { id: `github-${ghOwner}-${ghRepo}`, name: sourceRepo, color: '#333', icon: 'github' }
-        : { id: `backfill-${issue.tracker}`, name: issue.tracker, color: '#333', icon: issue.tracker },
-      source: issue.tracker,
-      sourceRepo,
-    };
   }
 
   getCachedTrackerIssues(): any[] {

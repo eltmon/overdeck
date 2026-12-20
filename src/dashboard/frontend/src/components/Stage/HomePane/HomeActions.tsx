@@ -17,8 +17,6 @@ export interface HomeActionsProps {
   newConversationProjectKey?: string
   /** The registered checkout path, for Open in <editor>. */
   projectPath?: string
-  /** The project has an issue prefix, so Start an issue… can resolve ids. */
-  hasIssuePrefix: boolean
   /** A conversation is being created; quick creation is disabled. */
   busy: boolean
   /** The last conversation-creation error, shown inline. */
@@ -55,7 +53,6 @@ export function HomeActions({
   projectKey,
   newConversationProjectKey = projectKey,
   projectPath,
-  hasIssuePrefix,
   busy,
   errorText,
   onNewConversation,
@@ -118,7 +115,7 @@ export function HomeActions({
           </button>
         )}
 
-        {hasIssuePrefix && onStartIssue && (
+        {projectKey && onStartIssue && (
           <button type="button" className={ACT} onClick={onStartIssue}>
             <ListPlus size={14} aria-hidden />
             Start an issue…

@@ -290,7 +290,7 @@ export class LinearTracker implements IssueTracker {
     if (!team) {
       return Effect.fail(
         new LinearApiError({
-          operation: 'createIssue',
+          operation: 'createIssue:lookupTeam',
           message: 'Team is required to create an issue',
         }),
       );
@@ -303,7 +303,7 @@ export class LinearTracker implements IssueTracker {
         if (teams.nodes.length === 0) {
           return Effect.fail(
             new LinearApiError({
-              operation: 'createIssue',
+              operation: 'createIssue:lookupTeam',
               message: `Team not found: ${team}`,
             }),
           );

@@ -5233,7 +5233,8 @@ work.
 | `src/lib/cloister/factory-signals-model.ts` | Pure: `resolveFeedbackConfig` (D-1), `redactFeedbackExcerpt` (D-3), `manualExternalId` (D-4), `similarityTokens`/`jaccard` (D-5), `assignToProposals` (D-6), `deriveProposalTitle` (D-7), `fenceFor`/`markerLine`/`buildProposalIssueBody` (D-14), and the stored shapes. Imports nothing from `projects.ts` (`ProjectConfig.feedback` names its type through an inline `import()`). |
 | `src/lib/cloister/factory-signals-store.ts` | `<OVERDECK_HOME>/customer-feedback/<projectKey>/`: `state.json` (temp file + rename, mode `0o600`, directory `0o700`) and append-only `audit.jsonl`; `withFeedbackLock` chains promises per project key (D-16, D-17). |
 | `src/dashboard/server/services/factory-signals-sources.ts` | `readSourceEntries`: a `file` source (JSON Lines, 2 MiB, first 200 valid entries) or a `tracker` source (`listIssues({ labels: [label], limit: 200 })`, 30 s). Failures are reason codes (D-2). |
-| `src/dashboard/server/services/factory-signals-tracker.ts` | `resolveFeedbackTracker` and `feedbackTrackerType` from `resolveTrackerType(<prefix>-1)`, the prefix being `issue_prefix`, else the first `issue_prefixes` entry, else the derived key (D-11), `classifyTrackerError`, `createTrackerIssue`, `findIssueByMarker` (30 s; errors classified inside the Effect pipeline, D-24a). |
+| `src/dashboard/server/services/project-tracker.ts` | The one resolver of the tracker a project's new issues go to, shared with Start an issue (PAN-6887). `resolveProjectTracker` and `projectTrackerType` use `resolveTrackerType(<prefix>-1)`, the prefix being `issue_prefix`, else the first `issue_prefixes` entry, else the derived key (D-11); a project with only `gitlab_repo` counts as GitLab. Also `classifyTrackerError` and `createTrackerIssue` (30 s; errors classified inside the Effect pipeline, D-24a). |
+| `src/dashboard/server/services/factory-signals-tracker.ts` | `findIssueByMarker`: the marker scan after an uncertain create (30 s). |
 | `src/dashboard/server/services/factory-signals.ts` | The service: `readFeedbackView`, `previewSource`, `importFeedback`, `submitManualFeedback`, `purgeSource`, `splitProposal`, `dismissProposal`, `proposeIssue`. |
 | `src/dashboard/server/routes/factory-signals.ts` | The nine routes and the response table (`factorySignalsRouteLayer`). |
 | `src/dashboard/frontend/src/components/feedback/` | `feedbackApi.ts` (fetchers, POST helpers, `useFeedbackEnabledProjects`, `useFeedbackProject`), `FeedbackView.tsx`, `ProposalCard.tsx`, `AddFeedbackPanel.tsx`. |
@@ -5294,7 +5295,7 @@ dismisses an emptied one with `source-removed`; converted proposals keep their i
 Tests: `src/lib/cloister/__tests__/factory-signals-model.test.ts`,
 `src/lib/cloister/__tests__/factory-signals-store.test.ts`,
 `src/dashboard/server/services/__tests__/factory-signals-sources.test.ts`,
-`src/dashboard/server/services/__tests__/factory-signals-tracker.test.ts`,
+`src/dashboard/server/services/__tests__/factory-signals-tracker.test.ts`, `project-tracker.test.ts`,
 `src/dashboard/server/services/__tests__/factory-signals.test.ts` (with "signals applies the configured
 behavior" and "signals preserves state on refusal or retry"),
 `src/dashboard/server/__tests__/factory-signals-route.test.ts`, `link-fence.test.ts`,
@@ -5345,11 +5346,11 @@ The permanent `Home` tab of a project deck (`paneType: 'home'`), mounted by `Com
 
 | File (under `src/dashboard/frontend/src/components/`) | Role |
 | --- | --- |
-| `Stage/ProjectHome.tsx` | Assembles Home: registered-project lookup, the shared selectors, the data hooks, refs for fact scrolling, the Start an issue dialog. `ProjectHomeProps` is the mount contract. |
+| `Stage/ProjectHome.tsx` | Assembles Home: registered-project lookup, the shared selectors, the data hooks, refs for fact scrolling. `ProjectHomeProps` is the mount contract. |
 | `Stage/HomePane/HomeHeader.tsx` | Title (`display-lg`) with rename, repository subtitle, Settings modal (`ProjectSettingsSection`). |
 | `Stage/HomePane/HomeMetaLine.tsx` | Path · branch · release (popover with `ProjectReleasePanel`) · CI word · deploy chip · identity chip. |
 | `Stage/HomePane/HomeActions.tsx` | Home shares the sidebar’s `NewConversationControl` and its model, harness and effort defaults. Only the sidebar registers `N`. Home passes creation to the host so a detached window can open the conversation in the dashboard. |
-| `Stage/HomePane/StartIssueDialog.tsx`, `Stage/HomePane/startIssue.ts` | Plan or start an issue; `startIssue.ts` holds the `/api/agents` request sequence and returns a tagged result. |
+| `Stage/HomePane/StartIssueDialog.tsx` and its parts | Search, start, plan or create an issue; see "Start an issue (PAN-6887)" below. |
 | `Stage/HomePane/useHomeData.ts` | `useProjectChanges` and `useProjectSpend`. |
 | `Stage/HomePane/HomeFacts.tsx` | The five facts; exports `landedSummary` and `formatCost`. |
 | `Stage/HomePane/HomeNeedsYou.tsx` | The Needs you panel. |
@@ -5370,6 +5371,50 @@ The permanent `Home` tab of a project deck (`paneType: 'home'`), mounted by `Com
 - The project CI record, `selectProjectCi(key)` + `deriveProjectCi` — the CI word.
 
 **Lane rules** (`groupPipelineEntries`). Stalled claims first: an issue with `isStalledFeature` goes to Stalled and no other lane. Then Ready to merge takes `derived.state === 'ready'`, Building takes phase `plan` or `work`, and In review takes phase `review`. Todo, queued-for-pickup, merged and closed issues are not listed. Building, In review and Ready to merge always render with their count; Stalled renders only when non-empty. Rows sort by last activity, and the age cell is time since last activity because derived state has no state-entered time.
+
+### Start an issue (PAN-6887)
+
+One dialog searches a project's issues, starts or plans the chosen one, and creates new ones. `openStartIssueDialog({ projectKey?, chooseProject? })` opens it, and `StartIssueDialogHost` in `main.tsx` renders it, so it also works in a detached Home window. Three places open it: the Home button (every registered project), the `+` of the left column's Issues section, and **New issue…** in the palette, which passes the last real project and shows a Project select.
+
+| File (under `src/dashboard/frontend/src/components/`) | Role |
+| --- | --- |
+| `Stage/HomePane/startIssueDialogStore.ts` | Open state and `openStartIssueDialog`. |
+| `Stage/HomePane/StartIssueDialog.tsx` | The host, the project lookup, and the one `Modal` that both steps share. |
+| `Stage/HomePane/startIssueOptions.ts` | Pure rules: which issues the list shows, the state of each row, and whether choosing it opens, starts or plans the issue. |
+| `Stage/HomePane/StartIssueSearch.tsx` | The search step: the field, the list, the create row, or one line that says why there is none. |
+| `Stage/HomePane/useCreateIssue.ts`, `CreateIssueForm.tsx`, `projectIssuesApi.ts` | The create step: the draft and its one request, the form, and the mapping of answers. |
+| `Stage/HomePane/ConnectTrackerNotice.tsx` | The offer to use GitHub Issues. |
+| `Stage/HomePane/startIssue.ts` | The `/api/agents` request sequence; returns a tagged result. |
+| `shared/useCombobox.ts`, `lib/issueSearch.ts` | The combobox behaviour and the match rule shared with `IssuePickerField`. |
+
+An issue with an active agent opens at once and is never started again. A planned or unplanned issue goes into the field first; starting its agent needs a second Enter or the button. Key repeats and the second click of a double click do not count. Creating uses plain `fetch`, because the default React Query mutation options retry network errors.
+
+The server side is `routes/project-issues.ts` over `services/project-issues.ts`. Every handler runs the dashboard guard itself.
+
+| Route | Scope | Answer |
+| --- | --- | --- |
+| `GET /api/projects/:projectKey/issue-tracker` | `read:state` | `ProjectIssueTrackerView`: `ready`, `unsupported` (GitLab), `suggest-github` or `unavailable`. Reads only. |
+| `POST /api/projects/:projectKey/issue-tracker` | `approve` | `{ githubRepo }` saves `github_repo`, starts a GitHub poll and answers the new view. 409 `origin-changed` or `not-offered`. |
+| `POST /api/projects/:projectKey/issues` | `approve` | `{ title, description? }` creates one issue and answers `{ issueId, url }`. |
+
+Agent tokens never hold `approve`, so no agent can use the two POST routes. A create answers:
+
+| Case | Status | Body |
+| --- | --- | --- |
+| Created | 200 | `{ issueId, url }` |
+| Bad JSON, title (1 to 256 characters) or description (at most 65,536) | 400 | `invalid-body`, `invalid-title`, `invalid-description` |
+| Project not registered | 404 | `unknown-project` |
+| Tracker not usable | 409 | `unsupported-tracker`, `no-tracker`, `no-team`, `tracker-auth` |
+| The tracker refused, so nothing was created | 502 | `create-failed` with `message` |
+| No proof either way, for example a timeout after 30 s | 504 | `create-uncertain` with `message` |
+
+Neither the server nor the dialog repeats a create. After a 504, a lost connection or an answer the dialog cannot read, it keeps the text, says the issue may exist and links to the tracker. Only **Create again** sends another request.
+
+`IssueDataService.addCreatedIssue` puts the created issue in the list at once, because the Linear poll reads only the active cycle. The row stays until a poll returns the issue or the server restarts.
+
+`suggest-github` is offered only to a project that resolves to Linear through its issue prefix alone, is not a multi-repo root, has a github.com origin, and has no polled issue. Its issues can still be in Linear, so nothing is written without a click. The server reads the repository from the origin again and re-checks the entry under the `projects.yaml` lock.
+
+**Repositories the GitHub poller reads** (`services/tracker-config.ts`). Without `GITHUB_REPOS`, every `github_repo` in `projects.yaml`. With it, the `GITHUB_REPOS` entries, then each `projects.yaml` entry that has an explicit `issue_prefix`, is not `tracker: jira`, and whose prefix and `owner/repo` are not listed yet. An entry without `issue_prefix` stays out, because the poller reads every page and such an entry can point at a repository with thousands of open issues.
 
 ## UI commands (PAN-5349)
 
