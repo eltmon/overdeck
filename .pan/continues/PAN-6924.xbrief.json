@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6924",
   "created": "2026-12-20T17:25:26.390Z",
-  "updated": "2026-12-20T18:15:03.571Z",
+  "updated": "2026-12-20T18:15:04.303Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -538,6 +538,11 @@
     "jira-ui-browser-check.ac3": {
       "status": "completed",
       "doneAt": "2026-12-20T18:15:03.570Z"
+    },
+    "docs-jira-setup": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6924",
+      "claimedAt": "2026-12-20T18:15:04.303Z"
     }
   }
 }
