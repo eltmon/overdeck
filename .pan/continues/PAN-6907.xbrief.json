@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6907",
   "created": "2026-12-20T03:30:15.098Z",
-  "updated": "2026-12-20T04:10:42.134Z",
+  "updated": "2026-12-20T04:10:46.933Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -158,6 +158,11 @@
     "docs.ac3": {
       "status": "completed",
       "doneAt": "2026-12-20T04:10:42.134Z"
+    },
+    "built-cli-pipe-test": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6907",
+      "claimedAt": "2026-12-20T04:10:46.933Z"
     }
   }
 }
