@@ -256,6 +256,8 @@ describe('harness update failure (PAN-5108)', () => {
     binary: 'claude',
     label: 'Claude Code',
     error: 'npm ERR! code E404',
+    cause: 'other' as const,
+    blocksModel: null,
     command: 'npm install -g --prefix /p @anthropic-ai/claude-code@latest',
     failedAt: '2026-11-10T12:01:00.000Z',
   };

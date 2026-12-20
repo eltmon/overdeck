@@ -24,7 +24,7 @@ describe('GET /api/harness-auto-update (PAN-5108)', () => {
   it('returns 200 with the empty snapshot when the service has not started', async () => {
     const res = await getHarnessAutoUpdate();
     expect(res.status).toBe(200);
-    expect(res.json).toEqual({ enabled: null, running: false, lastRunAt: null, nextRunAt: null, failures: [] });
+    expect(res.json).toEqual({ enabled: null, running: false, lastRunAt: null, nextRunAt: null, failures: [], failedUpdates: [] });
   });
 
   it('is scoped read:state, so a paired phone with read:state is accepted', () => {

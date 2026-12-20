@@ -224,8 +224,12 @@ name the command to run yourself:
 Running agents and conversations keep the version they started with. New
 launches use the new version.
 
-A failed daily update shows in **Needs you** with the error and the command to
-run by hand. Overdeck tries it again at the next daily check.
+Every failed update is listed under **Settings → Coding Agents** with the
+error and the command to run by hand. A failure that looks temporary (a 403,
+429 or 5xx answer, a network error or a timeout) is tried again every hour.
+**Needs you** shows a failed update only when you can fix it (no write
+access, a full disk, an install the CLI cannot update) or when the CLI is too
+old for a model you configured.
 
 To turn automatic updates off, open **Settings**, go to **Coding Agents**, and
 switch off **Keep coding-agent CLIs up to date automatically**. Or set it in

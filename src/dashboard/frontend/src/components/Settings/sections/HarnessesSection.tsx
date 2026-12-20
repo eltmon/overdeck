@@ -1,5 +1,6 @@
 import { Toggle } from '../Shared/Toggle';
 import { type SettingsConfig } from '../types';
+import { HarnessUpdateFailures } from './HarnessUpdateFailures';
 
 interface HarnessesSectionProps {
   formData: SettingsConfig;
@@ -25,6 +26,7 @@ export function HarnessesSection({ formData, onSettingsChange }: HarnessesSectio
           onChange={(checked) => onSettingsChange({ ...formData, harnesses: { ...formData.harnesses, auto_update: checked } })}
         />
       </div>
+      <HarnessUpdateFailures />
     </section>
   );
 }

@@ -300,6 +300,8 @@ describe('MobileNeedsYou', () => {
         binary: 'claude',
         label: 'Claude Code',
         error: 'npm ERR! code E404',
+        cause: 'other',
+        blocksModel: null,
         command: 'npm install -g --prefix /p @anthropic-ai/claude-code@latest',
         failedAt: '2026-11-10T12:01:00.000Z',
       },
@@ -308,6 +310,28 @@ describe('MobileNeedsYou', () => {
     expect(screen.getByText('Update failed. Overdeck retries at the next daily check.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Open' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Answer' })).toBeNull();
+  });
+
+  it('PAN-6906: renders the hourly-retry sentence for a temporary cause', () => {
+    decisions = [{
+      id: 'harness-update:opencode',
+      source: 'agent',
+      label: 'OpenCode update failed',
+      kinds: ['harnessUpdateFailed'],
+      since: '2026-11-10T12:01:00.000Z',
+      blocking: false,
+      harnessUpdate: {
+        binary: 'opencode',
+        label: 'OpenCode',
+        error: 'StatusCode: non 2xx status code (403 GET https://api.github.com/repos/anomalyco/opencode/releases/latest)',
+        cause: 'temporary',
+        blocksModel: null,
+        command: 'opencode upgrade',
+        failedAt: '2026-11-10T12:01:00.000Z',
+      },
+    }] as Decision[];
+    render(<MobileNeedsYou subjectId={null} />);
+    expect(screen.getByText('Update failed. Overdeck retries within the hour.')).toBeInTheDocument();
   });
 
   it('PAN-6896: renders a GitHub App that lacks something as a read-only line, no Open or Answer', () => {

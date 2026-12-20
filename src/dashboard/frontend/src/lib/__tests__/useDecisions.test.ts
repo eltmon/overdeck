@@ -441,13 +441,22 @@ describe('diskAlertDecisions (PAN-5093)', () => {
 });
 
 function harnessSnapshot(failures: HarnessAutoUpdateSnapshot['failures']): HarnessAutoUpdateSnapshot {
-  return { enabled: true, running: false, lastRunAt: '2026-11-10T12:02:00.000Z', nextRunAt: '2026-11-11T12:02:00.000Z', failures };
+  return {
+    enabled: true,
+    running: false,
+    lastRunAt: '2026-11-10T12:02:00.000Z',
+    nextRunAt: '2026-11-11T12:02:00.000Z',
+    failures,
+    failedUpdates: failures,
+  };
 }
 
 const CLAUDE_FAILURE = {
   binary: 'claude',
   label: 'Claude Code',
   error: 'npm ERR! code E404',
+  cause: 'other' as const,
+  blocksModel: null,
   command: 'npm install -g --prefix /p @anthropic-ai/claude-code@latest',
   failedAt: '2026-11-10T12:01:00.000Z',
 };
