@@ -185,6 +185,12 @@ describe('PaneWindowDeckBody: Home (PAN-6404)', () => {
     expect(post).toHaveBeenCalledWith({ kind: 'select-feature', deckKey: DECK, paneId: 'p1', issueId: 'PAN-9' })
   })
 
+  it('opening a Pipeline issue posts issue-drawer', () => {
+    const { post } = mount()
+    act(() => home().onOpenPipelineIssue?.('PAN-9'))
+    expect(post).toHaveBeenCalledWith({ kind: 'issue-drawer', deckKey: DECK, paneId: 'p1', issueId: 'PAN-9' })
+  })
+
   it('opening a needs-you item posts needs-you with its key', () => {
     const { post } = mount()
     const open = vi.fn()
@@ -345,7 +351,7 @@ describe('PaneWindowDeckBody: the real Home pipeline (PAN-6404)', () => {
     mocks.realHome = true
   })
 
-  it('clicking a pipeline row posts one select-feature and no open-path', async () => {
+  it('clicking a pipeline row posts one issue-drawer and no select-feature or open-path', async () => {
     const { post } = mount(homePane(), (client) =>
       client.setQueryData(['command-deck-projects'], [
         {
@@ -373,9 +379,10 @@ describe('PaneWindowDeckBody: the real Home pipeline (PAN-6404)', () => {
     )
     fireEvent.click(await screen.findByText('Seeded feature'))
     const kinds = posted(post).map((m) => m.kind)
-    expect(kinds.filter((k) => k === 'select-feature')).toHaveLength(1)
+    expect(kinds.filter((k) => k === 'issue-drawer')).toHaveLength(1)
+    expect(kinds).not.toContain('select-feature')
     expect(kinds).not.toContain('open-path')
-    expect(post).toHaveBeenCalledWith({ kind: 'select-feature', deckKey: DECK, paneId: 'p1', issueId: 'PAN-7' })
+    expect(post).toHaveBeenCalledWith({ kind: 'issue-drawer', deckKey: DECK, paneId: 'p1', issueId: 'PAN-7' })
     expect(location.pathname).toBe('/popout/pane')
     expect(localStorage.getItem(`pan-panes:${DECK}`)).toBe(STORED)
   })

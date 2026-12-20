@@ -189,6 +189,10 @@ export function applyPaneWindowMessage(
       useDeckDialogs.getState().setPlanDialogIssue(message.issue)
       raise()
       return
+    case 'issue-drawer':
+      useDashboardStore.getState().openIssue(message.issueId)
+      raise()
+      return
     case 'xbrief':
       useDashboardStore.getState().openXbriefViewer(message.issueId)
       raise()

@@ -52,6 +52,7 @@ describe('pane-window messages (PAN-6387)', () => {
       ['stage-api', { kind: 'stage-api', ...addr, call: { method: 'openIssue', issueId: 'PAN-1', label: 'PAN-1' } }],
       ['created-conversation', { kind: 'created-conversation', ...addr, name: 'c1', routeKey: '7', label: 'Chat', viewMode: 'conversation' }],
       ['select-feature', { kind: 'select-feature', ...addr, issueId: 'PAN-1' }],
+      ['issue-drawer', { kind: 'issue-drawer', ...addr, issueId: 'PAN-1' }],
       ['open-path', { kind: 'open-path', ...addr, path: '/issues/PAN-1' }],
       ['plan-dialog', { kind: 'plan-dialog', ...addr, issue: { id: 'PAN-1' } as Issue }],
       ['xbrief', { kind: 'xbrief', ...addr, issueId: 'PAN-1' }],
