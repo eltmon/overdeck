@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6939",
   "created": "2026-12-20T20:44:49.124Z",
-  "updated": "2026-12-20T21:35:00.920Z",
+  "updated": "2026-12-20T21:35:05.196Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -166,6 +166,11 @@
     "turn-count-guard.ac5": {
       "status": "completed",
       "doneAt": "2026-12-20T21:35:00.919Z"
+    },
+    "docs-turn-count": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6939",
+      "claimedAt": "2026-12-20T21:35:05.195Z"
     }
   }
 }
