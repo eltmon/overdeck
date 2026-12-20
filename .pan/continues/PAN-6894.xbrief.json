@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6894",
+  "created": "2026-12-20T02:29:19.119Z",
+  "updated": "2026-12-20T02:29:19.120Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "ledger-midnight-split": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6894",
+      "claimedAt": "2026-12-20T02:29:19.119Z"
+    }
+  }
+}
