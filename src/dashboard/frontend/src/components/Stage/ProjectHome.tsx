@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useRef } from 'react'
 import type { WikiRef } from '@overdeck/contracts'
 import { useQuery } from '@tanstack/react-query'
 import type { CreateConversationResult } from '../frame/deck/useCreateConversation'
@@ -20,6 +20,8 @@ import { useProjectRename } from './HomePane/useProjectRename'
 import { HomeHeader } from './HomePane/HomeHeader'
 import { HomeMetaLine } from './HomePane/HomeMetaLine'
 import { HomePrimaryActions, HomeTools } from './HomePane/HomeActions'
+import { HomeMessageBox } from './HomePane/HomeMessageBox'
+import { useHomeMessageBox } from './HomePane/useHomeMessageBox'
 import { HomeFacts } from './HomePane/HomeFacts'
 import { HomeNeedsYou } from './HomePane/HomeNeedsYou'
 import { RecentChanges } from './HomePane/RecentChanges'
@@ -117,8 +119,6 @@ export function ProjectHome({
   onOpenWiki,
   api,
 }: ProjectHomeProps) {
-  const [launchBusy, setLaunchBusy] = useState(false)
-  const [launchError, setLaunchError] = useState<string | null>(null)
   const needsYouRef = useRef<HTMLElement>(null)
   const inReviewRef = useRef<HTMLDivElement>(null)
 
@@ -142,6 +142,7 @@ export function ProjectHome({
   const spend = useProjectSpend(projectKey ? prefix : null)
 
   const deckProjectKey = newConversationProjectKey(api.deckKey)
+  const box = useHomeMessageBox({ deckKey: api.deckKey, projectKey: deckProjectKey, onNewConversation })
 
   const derivedByIssueId = useDashboardStore((s) => s.derivedIssueStateByIssueId)
   const openIssueDrawer = useDashboardStore((s) => s.openIssue)
@@ -152,18 +153,6 @@ export function ProjectHome({
     })
     return groupPipelineEntries(entries).find((group) => group.key === 'review')?.entries ?? []
   }, [features, derivedByIssueId])
-
-  const quickCreate = async () => {
-    if (launchBusy || !onNewConversation) return
-    setLaunchError(null)
-    setLaunchBusy(true)
-    try {
-      const result = await onNewConversation(deckProjectKey)
-      if ('error' in result) setLaunchError(result.error)
-    } finally {
-      setLaunchBusy(false)
-    }
-  }
 
   const title = registered?.name ?? projectName
   const showPipeline = Boolean(projectKey && features && features.length > 0 && onSelectFeature)
@@ -190,12 +179,21 @@ export function ProjectHome({
           actions={(
             <HomePrimaryActions
               newConversationProjectKey={deckProjectKey}
-              busy={launchBusy}
-              onNewConversation={quickCreate}
+              box={box}
               onStartIssue={projectKey ? () => openStartIssueDialog({ projectKey }) : undefined}
             />
           )}
-          errorText={launchError ?? undefined}
+          composer={box.open ? (
+            <HomeMessageBox
+              draftKey={box.draftKey}
+              creationProjectKey={deckProjectKey}
+              projectKey={registered?.key}
+              busy={box.busy}
+              error={box.error}
+              onSend={box.send}
+              onCollapse={box.collapse}
+            />
+          ) : undefined}
           meta={projectKey ? (
             <HomeMetaLine
               projectKey={projectKey}

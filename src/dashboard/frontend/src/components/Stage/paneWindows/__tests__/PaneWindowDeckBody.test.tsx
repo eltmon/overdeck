@@ -310,13 +310,18 @@ describe('PaneWindowDeckBody: the real Home (PAN-6404)', () => {
     mocks.realHome = true
   })
 
-  it('quick creation in a detached Home asks the dashboard to open exactly one conversation', async () => {
+  it('a message sent from a detached Home asks the dashboard to open exactly one conversation', async () => {
     const { post } = mount()
     fireEvent.click(await screen.findByRole('button', { name: 'New conversation' }))
+    const field = screen.getByRole('textbox', { name: /^Start a conversation/ })
+    fireEvent.change(field, { target: { value: 'Fix the login' } })
+    fireEvent.keyDown(field, { key: 'Enter' })
 
     await waitFor(() => expect(posted(post).filter((m) => m.kind === 'created-conversation')).toEqual([
       expect.objectContaining({ deckKey: DECK, paneId: 'p1', name: 'conv-new', viewMode: undefined }),
     ]))
+    const creates = fetchMock.mock.calls.filter(([url, init]) => url === '/api/conversations' && (init as RequestInit | undefined)?.method === 'POST')
+    expect(creates.map(([, init]) => JSON.parse(String((init as RequestInit).body)).message)).toEqual(['Fix the login'])
     expect(posted(post).some((m) => m.kind === 'stage-api')).toBe(false)
     expect(localStorage.getItem(`pan-panes:${DECK}`)).toBe(STORED)
   })

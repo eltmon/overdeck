@@ -13,18 +13,34 @@ import styles from './home.module.css'
 export interface HomePrimaryActionsProps {
   /** The project New conversation creates in: the deck's, as the left column's button uses. */
   newConversationProjectKey?: string
-  /** A conversation is being created; quick creation is disabled. */
-  busy: boolean
-  onNewConversation: () => void
+  /** The message box New conversation opens (useHomeMessageBox). */
+  box: {
+    open: boolean
+    /** A conversation is being created; the box can't close. */
+    busy: boolean
+    hasDraft: boolean
+    returnFocus: boolean
+    expand: () => void
+    collapse: () => void
+  }
   /** Given only for a registered project; the dialog itself handles one with no tracker (PAN-6887). */
   onStartIssue?: () => void
 }
 
 /**
- * PAN-6898 — the band's two primary actions. It never registers the `N`
+ * PAN-6898 — the band's two primary actions. While the message box is open
+ * (PAN-6899) it holds both, and only Close stays here. It never registers the `N`
  * shortcut: the left column's NewConversationButton owns `deck.new-conversation`.
  */
-export function HomePrimaryActions({ newConversationProjectKey, busy, onNewConversation, onStartIssue }: HomePrimaryActionsProps) {
+export function HomePrimaryActions({ newConversationProjectKey, box, onStartIssue }: HomePrimaryActionsProps) {
+  if (box.open) {
+    return (
+      <button type="button" className={styles.startIssue} aria-label="Close the message box" disabled={box.busy} onClick={box.collapse}>
+        Close
+        <kbd aria-hidden className={styles.escKey}>Esc</kbd>
+      </button>
+    )
+  }
   return (
     <>
       {onStartIssue && (
@@ -36,8 +52,9 @@ export function HomePrimaryActions({ newConversationProjectKey, busy, onNewConve
       <NewConversationControl
         variant="primary"
         projectKey={newConversationProjectKey}
-        quickCreate={onNewConversation}
-        busy={busy}
+        label={box.hasDraft ? 'Continue draft' : 'New conversation'}
+        autoFocus={box.returnFocus}
+        onPress={box.expand}
       />
     </>
   )

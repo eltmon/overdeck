@@ -51,18 +51,6 @@
   background: color-mix(in srgb, black 14%, transparent);
 }
 
-.main:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.key {
-  border-radius: 6px;
-  padding: 0 6px;
-  font: 400 12px/18px var(--font-mono);
-  background: color-mix(in srgb, black 22%, transparent);
-}
-
 /* PAN-6899: the options variant, the model and effort button in Home's message box. */
 .tool {
   display: inline-flex;
@@ -93,7 +81,6 @@
 }
 
 @container project-home (max-width: 800px) {
-  .key,
   .model {
     display: none;
   }

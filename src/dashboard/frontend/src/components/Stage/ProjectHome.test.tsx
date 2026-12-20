@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'react'
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import { cleanup, render as rtlRender, screen, fireEvent, waitFor, act, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -14,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   openMainCheckout: vi.fn<(projectKey: string) => Promise<void>>(),
   useAgentsWorking: vi.fn(),
   useNeedsYouByProject: vi.fn(),
+  overviewRendered: vi.fn(),
 }))
 
 vi.mock('../workspace/openMainWorkspace', () => ({
@@ -32,6 +34,17 @@ vi.mock('../CommandDeck/ProjectSettingsDisclosure', () => ({
 vi.mock('../CommandDeck/ProjectDeployChip', () => ({ ProjectDeployChip: () => null }))
 // PAN-6388: the Knowledge card calls the WS transport; this file mocks fetch only.
 vi.mock('./HomePane/KnowledgeHomeCard', () => ({ KnowledgeHomeCard: () => null }))
+// The real Pipeline panel, with its renders counted (PAN-6899 NFR-4).
+vi.mock('../CommandDeck/ProjectOverview', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../CommandDeck/ProjectOverview')>()
+  return {
+    ...real,
+    ProjectOverview: (props: ComponentProps<typeof real.ProjectOverview>) => {
+      mocks.overviewRendered()
+      return <real.ProjectOverview {...props} />
+    },
+  }
+})
 vi.mock('../merge-train/train/MergeTrain', () => ({ MergeTrain: () => <div data-testid="merge-train" /> }))
 
 function agents(count = 0): AgentsWorking {
@@ -108,7 +121,14 @@ function feature(issueId: string, overrides: Partial<ProjectFeature> = {}): Proj
   }
 }
 
+/** Press New conversation and return the message box's field. */
+function openBox() {
+  fireEvent.click(screen.getByRole('button', { name: 'New conversation' }))
+  return screen.getByRole('textbox', { name: /^Start a conversation/ })
+}
+
 beforeEach(() => {
+  localStorage.clear()
   installFetch()
   mocks.useAgentsWorking.mockReturnValue(agents())
   mocks.useNeedsYouByProject.mockReturnValue({ here: [], outside: 0 })
@@ -122,13 +142,59 @@ afterEach(() => {
 })
 
 describe('ProjectHome', () => {
-  it("New conversation calls onNewConversation with the deck's project key", () => {
+  it("New conversation opens the box, and Enter starts an empty conversation in the deck's project (PAN-6899)", async () => {
     const onNewConversation = vi.fn().mockResolvedValue({ name: 'conv-new' })
     render(<ProjectHome projectName="Overdeck" projectKey="overdeck" onNewConversation={onNewConversation} api={api({ deckKey: 'overdeck' })} />)
 
-    fireEvent.click(screen.getByRole('button', { name: 'New conversation' }))
+    const field = openBox()
+    expect(field).toHaveFocus()
+    expect(onNewConversation).not.toHaveBeenCalled()
+    fireEvent.keyDown(field, { key: 'Enter' })
 
-    expect(onNewConversation).toHaveBeenCalledWith('overdeck')
+    expect(onNewConversation.mock.calls).toEqual([['overdeck', undefined]])
+    await waitFor(() => expect(screen.queryByTestId('home-message-box')).not.toBeInTheDocument())
+  })
+
+  it('sends the typed text once as the first message, then forgets it (PAN-6899)', async () => {
+    const onNewConversation = vi.fn().mockResolvedValue({ name: 'conv-new' })
+    render(<ProjectHome projectName="Overdeck" projectKey="overdeck" onNewConversation={onNewConversation} api={api({ deckKey: 'overdeck' })} />)
+
+    const field = openBox()
+    fireEvent.change(field, { target: { value: 'Fix the login' } })
+    fireEvent.keyDown(field, { key: 'Enter' })
+
+    expect(onNewConversation.mock.calls).toEqual([['overdeck', 'Fix the login']])
+    await waitFor(() => expect(screen.getByRole('button', { name: 'New conversation' })).toHaveAttribute('aria-expanded', 'false'))
+    expect(openBox()).toHaveValue('')
+  })
+
+  it('Escape collapses the box and keeps the text as a draft (PAN-6899)', () => {
+    render(<ProjectHome projectName="Overdeck" projectKey="overdeck" onNewConversation={vi.fn()} api={api({ deckKey: 'overdeck' })} />)
+
+    const field = openBox()
+    fireEvent.change(field, { target: { value: 'Fix the login' } })
+    fireEvent.keyDown(field, { key: 'Escape' })
+
+    const button = screen.getByRole('button', { name: 'Continue draft' })
+    expect(screen.queryByTestId('home-message-box')).not.toBeInTheDocument()
+    expect(button).toHaveFocus()
+    fireEvent.click(button)
+    expect(screen.getByRole('textbox', { name: /^Start a conversation/ })).toHaveValue('Fix the login')
+  })
+
+  it('typing in the box does not render the Pipeline panel again (PAN-6899)', async () => {
+    render(
+      <ProjectHome projectName="Overdeck" projectKey="overdeck" features={[feature('PAN-1')]} onSelectFeature={vi.fn()} onNewConversation={vi.fn()} api={api()} />,
+    )
+    expect(await screen.findByRole('link', { name: 'eltmon/overdeck' })).toBeInTheDocument()
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith('/api/costs/summary'))).toBe(true))
+    const field = openBox()
+    await act(async () => {})
+    const before = mocks.overviewRendered.mock.calls.length
+    expect(before).toBeGreaterThan(0)
+    for (let i = 1; i <= 10; i += 1) fireEvent.change(field, { target: { value: 'Fix the lo'.slice(0, i) } })
+    expect(field).toHaveValue('Fix the lo')
+    expect(mocks.overviewRendered).toHaveBeenCalledTimes(before)
   })
 
   it('creates an unscoped conversation from No project even after visiting a project', async () => {
@@ -136,10 +202,9 @@ describe('ProjectHome', () => {
     localStorage.setItem('overdeck.ui.lastProjectKey', 'overdeck')
     try {
       render(<ProjectHome projectName="No project" onNewConversation={onNewConversation} api={api({ deckKey: '__no-project__' })} />)
-      const button = screen.getByRole('button', { name: 'New conversation' })
-      fireEvent.click(button)
-      await waitFor(() => expect(button).toBeEnabled())
-      expect(onNewConversation).toHaveBeenCalledWith(undefined)
+      fireEvent.keyDown(openBox(), { key: 'Enter' })
+      await waitFor(() => expect(screen.queryByTestId('home-message-box')).not.toBeInTheDocument())
+      expect(onNewConversation).toHaveBeenCalledWith(undefined, undefined)
     } finally {
       localStorage.removeItem('overdeck.ui.lastProjectKey')
     }
@@ -183,16 +248,19 @@ describe('ProjectHome', () => {
     expect(toggleTerminal).toHaveBeenCalledTimes(1)
   })
 
-  it('renders conversation creation errors inline without opening a pane', async () => {
+  it('shows a creation error inside the box, keeps the text and opens no pane', async () => {
     const openOrFocusAgentPane = vi.fn()
     const onNewConversation = vi.fn().mockResolvedValue({ error: 'Unknown project: overdeck' })
     render(<ProjectHome projectName="overdeck" onNewConversation={onNewConversation} api={api({ openOrFocusAgentPane })} />)
 
-    fireEvent.click(screen.getByRole('button', { name: 'New conversation' }))
+    const field = openBox()
+    fireEvent.change(field, { target: { value: 'Fix the login' } })
+    fireEvent.keyDown(field, { key: 'Enter' })
 
-    const band = within(screen.getByRole('banner', { name: 'Project header' }))
-    expect(await band.findByRole('alert')).toHaveTextContent('Unknown project: overdeck')
-    expect(onNewConversation).toHaveBeenCalledWith('overdeck')
+    const box = within(screen.getByTestId('home-message-box'))
+    expect(await box.findByRole('alert')).toHaveTextContent('Unknown project: overdeck')
+    expect(field).toHaveValue('Fix the login')
+    expect(onNewConversation).toHaveBeenCalledWith('overdeck', 'Fix the login')
     expect(openOrFocusAgentPane).not.toHaveBeenCalled()
   })
 
@@ -201,13 +269,15 @@ describe('ProjectHome', () => {
     const onNewConversation = vi.fn().mockReturnValue(pending.promise)
     render(<ProjectHome projectName="overdeck" onNewConversation={onNewConversation} api={api()} />)
 
-    fireEvent.click(screen.getByRole('button', { name: 'New conversation' }))
+    const field = openBox()
+    fireEvent.keyDown(field, { key: 'Enter' })
     await waitFor(() => expect(onNewConversation).toHaveBeenCalledTimes(1))
 
-    const item = screen.getByRole('button', { name: 'New conversation' })
-    expect(item).toBeDisabled()
-    fireEvent.click(item)
+    expect(screen.getByRole('button', { name: 'New conversation' })).toBeDisabled()
+    fireEvent.keyDown(field, { key: 'Enter' })
+    fireEvent.keyDown(field, { key: 'Escape' })
     expect(onNewConversation).toHaveBeenCalledTimes(1)
+    expect(field).toBeInTheDocument()
 
     await act(async () => {
       pending.resolve({ error: 'Unknown project: overdeck' })
@@ -223,10 +293,11 @@ describe('ProjectHome', () => {
       .mockReturnValueOnce(retry.promise)
     render(<ProjectHome projectName="overdeck" onNewConversation={onNewConversation} api={api({ openOrFocusAgentPane })} />)
 
-    fireEvent.click(screen.getByRole('button', { name: 'New conversation' }))
+    const field = openBox()
+    fireEvent.keyDown(field, { key: 'Enter' })
     expect(await screen.findByRole('alert')).toHaveTextContent('Unknown project: overdeck')
 
-    fireEvent.click(screen.getByRole('button', { name: 'New conversation' }))
+    fireEvent.keyDown(field, { key: 'Enter' })
     await waitFor(() => expect(onNewConversation).toHaveBeenCalledTimes(2))
     expect(screen.queryByRole('alert')).toBeNull()
 

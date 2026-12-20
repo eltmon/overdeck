@@ -28,9 +28,10 @@ vi.mock('../../CommandDeck/ProjectSettingsDisclosure', () => ({
   ),
 }))
 
-function renderPrimary(props: Partial<HomePrimaryActionsProps> = {}) {
-  const h = { onNewConversation: vi.fn(), onStartIssue: vi.fn() }
-  render(<HomePrimaryActions newConversationProjectKey="overdeck" busy={false} {...h} {...props} />)
+function renderPrimary(props: Partial<HomePrimaryActionsProps> = {}, boxState: Partial<HomePrimaryActionsProps['box']> = {}) {
+  const h = { expand: vi.fn(), collapse: vi.fn(), onStartIssue: vi.fn() }
+  const box = { open: false, busy: false, hasDraft: false, returnFocus: false, expand: h.expand, collapse: h.collapse, ...boxState }
+  render(<HomePrimaryActions newConversationProjectKey="overdeck" box={box} onStartIssue={h.onStartIssue} {...props} />)
   return h
 }
 
@@ -77,13 +78,26 @@ describe('HomePrimaryActions (PAN-6898)', () => {
     const h = renderPrimary()
     fireEvent.click(screen.getByRole('button', { name: 'New conversation' }))
     fireEvent.click(screen.getByRole('button', { name: 'Start an issue…' }))
-    expect(h.onNewConversation).toHaveBeenCalledTimes(1)
+    expect(h.expand).toHaveBeenCalledTimes(1)
     expect(h.onStartIssue).toHaveBeenCalledTimes(1)
   })
 
-  it('shows the N keycap on New conversation', () => {
+  it('shows no N keycap, because N still starts an empty conversation (PAN-6899)', () => {
     renderPrimary()
-    expect(screen.getByRole('button', { name: 'New conversation' })).toHaveTextContent('N')
+    expect(screen.getByRole('button', { name: 'New conversation' })).toHaveTextContent(/^New conversation$/)
+  })
+
+  it('reads Continue draft while text waits (PAN-6899)', () => {
+    const h = renderPrimary({}, { hasDraft: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Continue draft' }))
+    expect(h.expand).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows only Close while the box is open (PAN-6899)', () => {
+    const h = renderPrimary({}, { open: true })
+    expect(screen.getAllByRole('button')).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Close the message box' }))
+    expect(h.collapse).toHaveBeenCalledTimes(1)
   })
 
   it('shows the sidebar defaults and opens the same pickers without starting a conversation', async () => {
@@ -92,7 +106,7 @@ describe('HomePrimaryActions (PAN-6898)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'New conversation options' }))
     expect(screen.getByText('Defaults for N')).toBeInTheDocument()
     expect(await screen.findByRole('button', { name: /retrospective/i })).toBeInTheDocument()
-    expect(h.onNewConversation).not.toHaveBeenCalled()
+    expect(h.expand).not.toHaveBeenCalled()
     fireEvent.click(await screen.findByRole('menuitem', { name: 'New conversation with options…' }))
     expect(dialog.openNewConversationDialog).toHaveBeenCalledWith({ projectKey: 'overdeck' })
     expect(screen.queryByText('Defaults for N')).not.toBeInTheDocument()
@@ -105,9 +119,9 @@ describe('HomePrimaryActions (PAN-6898)', () => {
     expect(dialog.openNewConversationDialog).toHaveBeenCalledWith({ projectKey: 'Workflow fixture' })
   })
 
-  it('disables quick creation while a conversation is being created', () => {
-    renderPrimary({ busy: true })
-    expect(screen.getByRole('button', { name: 'New conversation' })).toBeDisabled()
+  it('disables Close while a conversation is being created', () => {
+    renderPrimary({}, { open: true, busy: true })
+    expect(screen.getByRole('button', { name: 'Close the message box' })).toBeDisabled()
   })
 
   it('names No project on the New conversation button with no project key (PAN-6825)', () => {

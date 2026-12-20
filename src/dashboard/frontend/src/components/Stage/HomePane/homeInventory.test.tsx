@@ -154,7 +154,8 @@ const INVENTORY: ReadonlyArray<[key: string, check: (ctx: Ctx) => void | Promise
   }],
   ['new', async (ctx) => {
     click(ctx, 'New conversation')
-    await waitFor(() => expect(ctx.onNewConversation).toHaveBeenCalledWith('overdeck'))
+    fireEvent.keyDown(ctx.band.getByRole('textbox', { name: 'Start a conversation or an issue' }), { key: 'Enter' })
+    await waitFor(() => expect(ctx.onNewConversation).toHaveBeenCalledWith('overdeck', undefined))
   }],
   ['options', (ctx) => {
     click(ctx, 'New conversation options')
@@ -163,6 +164,7 @@ const INVENTORY: ReadonlyArray<[key: string, check: (ctx: Ctx) => void | Promise
   }],
   ['launch-error', async (ctx) => {
     click(ctx, 'New conversation')
+    fireEvent.keyDown(ctx.band.getByRole('textbox', { name: 'Start a conversation or an issue' }), { key: 'Enter' })
     expect(await ctx.band.findByRole('alert')).toHaveTextContent('The harness is not installed')
   }],
   ['start', (ctx) => {
