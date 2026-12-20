@@ -32,6 +32,12 @@ flywheel.auto_pickup_backlog=false
 
 With that setting, an issue outside the active book still needs the `released` label before the Flywheel picks it up on its own. The Flywheel can work through the book without opening the rest of the backlog. A manual `pan start <id>` works for any issue, in the book or not.
 
+## Which trackers work
+
+Order books work with GitHub Issues, Linear, Rally and Jira. GitLab issues do not — GitLab only hosts code, not issues ([Issue Tracker Integration](/configuration/issue-trackers)). The issue's project needs its tracker's credentials in **Settings → Tracker Keys**; a Jira project also needs `tracker: jira` set ([Jira Integration](/configuration/issue-trackers#jira-integration)).
+
+Overdeck looks up a book's issues that its regular tracker refresh does not return — a Linear issue outside the active cycle, or an older Jira issue — so a closed one can take up to 10 minutes to show as landed.
+
 ## The four phases
 
 The page shows each book in one phase. Overdeck derives the phase from the book's stored status every time it reads the book, and dispatch uses the same rule, so the page cannot disagree with what the Flywheel does.
@@ -52,7 +58,7 @@ A book is **finished** when every issue in it has landed or is parked. The Flywh
 Open **Order books** in the dashboard, or go directly to `/orders`.
 
 1. Click **+ New book**, enter a name, and click **Create book**.
-2. Add issues from the **Add issues** panel. With an empty search it lists the top of your backlog; type to search open issues by ID, title or label. **Add to** picks the lane. You can also drag a row from the panel onto a lane. Adding an issue only changes the list; work starts when the book is active.
+2. Add issues from the **Add issues** panel. With an empty search it lists the top of your backlog; type to search open issues by ID, title or label. **Add to** picks the lane. You can also drag a row from the panel onto a lane. Adding an issue only changes the list; work starts when the book is active. Adding always succeeds, even for an issue that no connected tracker knows, that is closed, or that belongs to another project — a warning names it instead.
 3. Put work that can overlap in the **Parallel lane**. Put work that would collide in the **One-at-a-time lane**.
 4. Drag rows to change their order, or use **Run one at a time** and **Run in parallel** on a row to move it between lanes.
 5. Fix everything the problems box lists, then click **Queue book**. The book becomes queued, and active once the books ahead of it finish, are archived, or are moved back to draft.
@@ -111,10 +117,11 @@ The problems box lists what must be fixed before a draft can be queued:
 - a prerequisite is missing;
 - prerequisites form a cycle;
 - a one-at-a-time issue has no draft PRD or canonical spec;
-- the book has no issues (`empty-book`); or
-- the shared issue store is unavailable or empty (`issue-store-unavailable`): run `pan up` once, then retry.
+- the book has no issues (`empty-book`);
+- no connected tracker knows one or more of the book's issues (`tracker-not-connected`): the box names the issues, the project and the tracker, and links to **Settings → Tracker Keys** when missing credentials are the cause; or
+- the dashboard is still starting its issue service (`issue-store-unavailable`): wait a few seconds, then retry.
 
-A closed issue in a queued or active book is not a problem: it has landed. A one-at-a-time issue marked **Write the plan when it starts** turns the missing-PRD result into a warning. Warnings stay visible but do not block queueing.
+A closed issue in a queued or active book is not a problem: it has landed. A one-at-a-time issue marked **Write the plan when it starts** turns the missing-PRD result into a warning. An issue that belongs to another registered project also warns instead of blocking: its work runs in that other project. Warnings stay visible but do not block queueing.
 
 ### More settings
 
