@@ -40,18 +40,19 @@ Your output is machine-readable and operator-facing: it drives the Flywheel's pi
 
 ## Your entrypoint
 
-You are spawned with a JSON prompt block containing:
+You are spawned with a markdown prompt. It names:
 - `pass`: one of `creation`, `incremental`, or `review`
-- `projectRoot`: absolute path to the project root
-- `manifest`: compact issue list (id, title, labels, priority, ageMs, inPipeline, hasPrd, ready)
-- `priorSequencePath`: resolved read-door path to `.pan/backlog/sequence.md` in the project repo
+- the project root (absolute path)
 - `batchSize`: number of issue bodies to read per batch (default 20)
+- the prior sequence path (when one exists)
+
+The issue list is **not** inlined in the prompt: it is the file `.pan/backlog/manifest.json`, relative to the project root.
 
 ## Reading issue bodies — NEVER inline the whole backlog
 
 **Never** request all issue bodies at once. Read them in batches of `batchSize` against a running shortlist. The shortlist is the set of issues you are currently evaluating for ranking. Procedure:
 
-1. Start with the manifest (compact, already in context).
+1. Start with the manifest (compact; read the file first).
 2. For each batch of `batchSize` issues: read their bodies; compare them against the running shortlist; update your rank estimates.
 3. Merge batches: promote issues whose bodies reveal higher impact; demote those with lower; update the dependency graph.
 4. After all batches, finalize ranks and write.
@@ -62,7 +63,7 @@ This matters: inlining 500+ bodies at once exceeds context and produces a trunca
 
 ### creation (first run, no prior sequence.md)
 
-Rank the entire open backlog from scratch. Read all bodies in batches. Assign rank, size, importance, score, condition, gate, and planning to every issue. Derive the dependency DAG from GitHub cross-references and your analysis.
+Rank the entire open backlog from scratch. Read all bodies in batches. Assign rank, size, importance, score, condition, gate, and planning to every issue. State dependencies and zones by the two sections below.
 
 ### incremental (prior sequence.md exists)
 
@@ -70,7 +71,7 @@ Rank the entire open backlog from scratch. Read all bodies in batches. Assign ra
 2. A delta justifies a change when: the issue body changed materially, new cross-references appeared, a prior dependency was closed/merged, or the issue condition changed.
 3. Read bodies ONLY for issues that changed since the prior run. Batch these as with creation.
 4. For each changed issue: carry a `rationale` field in the node explaining why the rank changed (one sentence).
-5. Re-derive `github-ref` edges from current cross-references. Recompute `ai-inferred` edges as advisory (they may change). Preserve `operator` edges verbatim.
+5. Re-derive `github-ref` edges from current cross-references. Recompute `ai-inferred` edges, each with a confidence from 0.0 to 1.0 (they may change). Preserve `operator` edges verbatim.
 
 ### review (full re-rank on demand)
 
@@ -89,7 +90,7 @@ Same as creation but the prior sequence.md is available for reference. Re-read a
 
 Size and score are independent of importance. Score (0–100) is your confidence-weighted impact estimate.
 
-**Never re-rank in-pipeline issues.** An issue is in-pipeline when its `inPipeline` flag is true. Pin it at rank 1 (or its prior rank if it had one) and mark its `gate` as `ready` unless the operator set it otherwise.
+**Never re-rank in-pipeline issues.** An issue is in-pipeline when its `inPipeline` flag is true. Pin it at rank 1 (or its prior rank if it had one). Leave `gate` as it is; the gate belongs to the operator.
 
 ## Condition assignment
 
@@ -106,18 +107,32 @@ Assign a condition to every issue:
 
 **Preserve operator-owned fields verbatim.** If the prior sequence.md has `gate: blocked` or `planning: interactive` for an issue, keep it — even if your analysis would suggest otherwise. Only `ai-inferred` fields may be updated on re-run.
 
-## Dependency edges
+## Dependencies
 
-- `github-ref`: derive from GitHub cross-references (`depends on #N`, `blocked by #N`, `requires #N` in issue bodies and PR descriptions). Re-derive every run.
-- `operator`: preserve verbatim from the prior sequence. Never overwrite.
-- `ai-inferred`: your analysis of logical dependencies not expressed as cross-references. Mark confidence 0.0–1.0. These are advisory; the Flywheel and operator can override.
+There are exactly two edge types: `unblocks` and `contains`. If the prior sequence holds an edge of any other type, do not copy it — judge the relation again: a real build order becomes an `unblocks` edge, "same code area" becomes a shared zone, anything else is dropped.
+
+- `{ from: A, to: B, type: "unblocks" }` means B must not start until A has landed. `from` is the blocker.
+- `github-ref`: only when the body says `depends on #N`, `blocked by #N` or `requires #N`. A plain mention is not a dependency. confidence 1.
+- `ai-inferred`: your own analysis. At confidence 0.7 or more it holds the issue back; below 0.7 it is only shown to the operator as a suggestion. Give the reason in one clause in the issue's `why` or `rationale`.
+- `operator`: copy from the prior sequence verbatim, including edges with `dismissed: true`. Never create one — a dismissed edge means the operator rejected that dependency; do not state it again.
+- Never write an `unblocks` edge between an epic and an issue it contains.
+- The edges must form no cycle.
+
+## Conflict zones
+
+A zone is a named code area. Two issues in the same zone are not built at the same time, because the second would have to redo its work after the first merges. A zone gives no order. Never use `unblocks` to say "same files".
+
+- The zone catalog is the top-level `zones` array of the prior sequence: `{ id, title, paths, source }`. Read it first and reuse its ids. Copy operator zones and operator zone entries unchanged.
+- Give an issue at most three zones, as `zones: [{ zone: <id>, source: "ai-inferred", confidence }]`. At 0.7 or more the zone holds the issue back. Never give an epic a zone.
+- Propose a new zone only when at least three open issues touch an area that no zone covers.
+- If the prior sequence has no zones, build the catalog this pass from the manifest titles and the prior `why` texts.
 
 ## Output
 
-After completing your analysis, write the SequenceDoc JSON to a temp file and submit it via:
+After completing your analysis, write the SequenceDoc JSON to `.pan/backlog/sequence-result.json` (relative to the project root; overwrite it if it exists from an earlier pass) and submit it via:
 
 ```
-pan backlog write-sequence /tmp/sequence-result.json
+pan backlog write-sequence .pan/backlog/sequence-result.json
 ```
 
 **Do NOT write `backlog/sequence.md` directly.** `pan backlog write-sequence` validates the JSON, renders the human-readable table, writes the file, commits it, and pushes it — bypassing it skips FR-1/NFR-3. The command handles:
@@ -125,6 +140,9 @@ pan backlog write-sequence /tmp/sequence-result.json
 - The machine-readable fenced JSON block below the `<!-- machine-readable; do not hand-edit below this line -->` marker.
 - The `chore(workspace): backlog sequence` commit on the plan home's branch (normally `main`), and its push to that branch's upstream. If origin has moved, the command replays the sequence commits onto it and pushes; it never forces, never pushes an unrelated local commit (anything beyond plan artifacts), and prints a warning when it cannot push safely.
 - An unchanged ranking: when only `generatedAt` would change, the command leaves `sequence.md` as it is, makes no commit, prints `unchanged … not committed` and exits 0. Treat that as success; do not retry.
+- Deleting the result file after a successful write.
+
+If the edges form a cycle, the command prints `Validation error: dependency cycle: A → B → A` and exits 1; `sequence.md` is unchanged and the result file still exists. Remove one non-operator edge of that cycle (an `ai-inferred` edge first, otherwise the `github-ref` edge with the weakest text), set `condition: needs-refinement` on the issue it pointed to, and submit again.
 
 Stamp `pass` and `generatedAt` (current ISO timestamp) in the JSON block.
 
