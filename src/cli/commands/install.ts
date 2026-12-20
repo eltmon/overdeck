@@ -40,6 +40,7 @@ import type { TerminalBackendName } from '../../lib/terminal-backends/types.js';
 import { renderHerdrReport } from '../herdr-report.js';
 import { setupOllamaForInstall } from './install-ollama.js';
 import { setupFileManagerIntegrationForInstall } from './install-file-manager.js';
+import { setupGitHubForInstall } from './install-github.js';
 import { codingAgentPrereq, evaluatePrereqGate, forgivenPrereqNames, type PrereqResult } from './install-prereqs.js';
 import { checkCodingAgents } from '../../lib/coding-agent-readiness.js';
 import { findExecutableOnPath, writePanCliShims } from '../../lib/pan-cli-shim.js';
@@ -77,6 +78,7 @@ export function registerInstallCommand(program: Command): void {
     .option('--skip-ollama', 'Skip Ollama local-model detection and optional gemma4:12b pull')
     .option('--file-manager-integration', 'Add "Open in Overdeck" to the file manager\'s right-click menu without asking')
     .option('--skip-file-manager-integration', 'Neither ask about nor add the file-manager integration')
+    .option('--skip-github', 'Do not offer to connect GitHub')
     .action(installCommand);
 }
 
@@ -91,6 +93,7 @@ interface InstallOptions {
   skipOllama?: boolean;
   fileManagerIntegration?: boolean;
   skipFileManagerIntegration?: boolean;
+  skipGithub?: boolean;
 }
 
 // Effect.runSync(detectPlatform()) is now in src/lib/platform.ts
@@ -709,9 +712,11 @@ async function installCommand(options: InstallOptions): Promise<void> {
   // PAN-6196: Settings never shows an implicit default, so write agents.isolation.enabled when absent.
   await ensureAgentIsolationEnabledExplicit();
   await ensureBrowserEngineStep('install', spinner); // PAN-6336
-  // Last step: agent-isolation prerequisites on Linux (PAN-6073). It may ask for sudo, so it runs
+  // Agent-isolation prerequisites on Linux (PAN-6073). It may ask for sudo, so it runs
   // after everything else; a declined or interrupted sudo leaves the rest of the install done.
   await installIsolationPrerequisites('install', spinner);
+  // PAN-6896: optional, and it can wait for the user on GitHub, so it comes last. Never fails the install.
+  await setupGitHubForInstall({ skip: options.skipGithub, isTty: Boolean(process.stdin.isTTY), spinner });
 
   // Done!
   console.log('');
