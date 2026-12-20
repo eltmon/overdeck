@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6917",
   "created": "2026-12-20T04:58:49.400Z",
-  "updated": "2026-12-20T05:15:08.143Z",
+  "updated": "2026-12-20T05:15:16.572Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "optional-missing.ac4": {
       "status": "completed",
       "doneAt": "2026-12-20T05:15:08.143Z"
+    },
+    "manifest-optional": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6917",
+      "claimedAt": "2026-12-20T05:15:16.572Z"
     }
   }
 }
