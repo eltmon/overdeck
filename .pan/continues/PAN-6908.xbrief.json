@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6908",
   "created": "2026-12-20T03:47:44.945Z",
-  "updated": "2026-12-20T04:08:10.838Z",
+  "updated": "2026-12-20T04:08:14.558Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -174,9 +174,26 @@
       "doneAt": "2026-12-20T04:08:10.303Z"
     },
     "polling-budget-proof": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6908",
-      "claimedAt": "2026-12-20T04:08:10.838Z"
+      "claimedAt": "2026-12-20T04:08:10.838Z",
+      "doneAt": "2026-12-20T04:08:14.558Z"
+    },
+    "polling-budget-proof.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:08:14.558Z"
+    },
+    "polling-budget-proof.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:08:14.558Z"
+    },
+    "polling-budget-proof.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:08:14.558Z"
+    },
+    "polling-budget-proof.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T04:08:14.558Z"
     }
   }
 }
