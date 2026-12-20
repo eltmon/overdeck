@@ -7,6 +7,10 @@
  * ignores fake timers in AbortSignal.timeout), and HTTP 429 is retried after
  * `Retry-After` seconds, at most 3 times.
  *
+ * A site connected with Connect Jira (PAN-6924) has no token here: each request
+ * goes to the process's OAuth transport (`jira-request.ts`) as a relative v3
+ * path, always as Cloud. Both ways share the 429 loop and the 404 mapping.
+ *
  * The token, the email and the Authorization header never appear in an error
  * message or a log line: messages quote the method, the URL path and the HTTP
  * status only (NFR-3).
@@ -15,17 +19,16 @@
 import { Effect } from 'effect';
 import { TrackerError } from '../errors.js';
 import { IssueNotFoundError, TrackerAuthError } from './interface.js';
-import { isCloudJiraSite, jiraCredentialFix } from './jira-config.js';
+import { isCloudJiraSite, JIRA_RECONNECT_FIX, jiraCredentialFix, type JiraCredentials } from './jira-config.js';
+import { currentJiraOAuthTransport, JiraOAuthError, type JiraOAuthRequest } from './jira-request.js';
 
 export type JiraDeployment = 'cloud' | 'datacenter';
 
-export interface JiraRestApiOptions {
-  site: string;
-  token: string;
-  email?: string;
+export type JiraRestApiOptions = JiraCredentials & {
+  /** Ignored for an OAuth site, which is always Cloud. */
   deployment?: JiraDeployment;
   fetchImpl?: typeof fetch;
-}
+};
 
 export type JiraRequestError = TrackerError | TrackerAuthError | IssueNotFoundError;
 
@@ -112,19 +115,24 @@ export async function detectJiraDeployment(site: string, fetchImpl: typeof fetch
   }
 }
 
+/** One answer, from Jira itself or from the OAuth transport. */
+interface JiraAnswer {
+  readonly status: number;
+  readonly retryAfter: string | null;
+  text(): Promise<string>;
+}
+
 export class JiraRestApi {
   readonly site: string;
-  private readonly token: string;
-  private readonly email: string | undefined;
+  private readonly credentials: JiraCredentials;
   private readonly fetchImpl: typeof fetch;
   private deployment: JiraDeployment | undefined;
 
   constructor(options: JiraRestApiOptions) {
     this.site = normalizeJiraSite(options.site);
-    this.token = options.token;
-    this.email = options.email;
+    this.credentials = options;
     this.fetchImpl = options.fetchImpl ?? fetch;
-    this.deployment = options.deployment;
+    this.deployment = options.kind === 'oauth' ? 'cloud' : options.deployment;
   }
 
   /** The deployment type: configured, else detected once and remembered. */
@@ -152,42 +160,27 @@ export class JiraRestApi {
       new TrackerError({ tracker: 'jira', operation, message, cause });
 
     return Effect.gen(function* () {
-      const deployment = yield* self.resolveDeployment();
-      const authorization = yield* self.authorizationHeader(deployment);
-      const init: RequestInit = {
-        method: method.toUpperCase(),
-        headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: authorization },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      };
+      const send = yield* self.sender(method.toUpperCase(), path, body, fail);
 
-      let response: Response | undefined;
+      let response: JiraAnswer;
       for (let attempt = 0; ; attempt++) {
-        response = yield* Effect.tryPromise({
-          try: () => fetchWithTimeout(self.fetchImpl, `${self.site}${path}`, init),
-          catch: cause =>
-            cause instanceof Error && cause.message === 'timeout'
-              ? fail(`Jira ${operation} timed out after ${JIRA_REQUEST_TIMEOUT_MS / 1000} s`)
-              : fail(`Jira ${operation} failed: network error`, cause),
-        });
+        response = yield* send;
         if (response.status !== 429) break;
         if (attempt >= MAX_RATE_LIMIT_RETRIES) {
           return yield* Effect.fail(fail(`Jira ${operation} failed: rate limited (HTTP 429)`));
         }
-        const waitMs = retryAfterMs(response.headers.get('Retry-After'));
+        const waitMs = retryAfterMs(response.retryAfter);
         yield* Effect.promise(() => delay(waitMs));
       }
 
       if (response.status === 401 || response.status === 403) {
-        return yield* Effect.fail(new TrackerAuthError({
-          tracker: 'jira',
-          message: `Jira rejected the credentials (HTTP ${response.status}). ${jiraCredentialFix()}`,
-        }));
+        return yield* Effect.fail(new TrackerAuthError({ tracker: 'jira', message: self.refusalMessage(response.status) }));
       }
       if (response.status === 404) {
         const issueKey = /\/issue\/([^/]+)/.exec(routePath)?.[1];
         if (issueKey) return yield* Effect.fail(new IssueNotFoundError({ id: decodeURIComponent(issueKey), tracker: 'jira' }));
       }
-      if (!response.ok) {
+      if (response.status < 200 || response.status > 299) {
         return yield* Effect.fail(fail(`Jira ${operation} failed: ${response.status}`));
       }
       if (response.status === 204) return undefined as T;
@@ -205,14 +198,71 @@ export class JiraRestApi {
     });
   }
 
-  private authorizationHeader(deployment: JiraDeployment): Effect.Effect<string, TrackerAuthError> {
-    if (deployment === 'datacenter') return Effect.succeed(`Bearer ${this.token}`);
-    if (!this.email) {
+  /** One attempt of a request, prepared once: direct with a token, or through the OAuth transport. */
+  private sender(
+    method: string, path: string, body: unknown, fail: (message: string, cause?: unknown) => TrackerError,
+  ): Effect.Effect<Effect.Effect<JiraAnswer, JiraRequestError>, JiraRequestError> {
+    const operation = `${method} ${path.split('?')[0]}`;
+    const { credentials } = this;
+    if (credentials.kind === 'oauth') {
+      const request = { workspaceId: credentials.workspaceId, method, path, ...(body === undefined ? {} : { body }) } as JiraOAuthRequest;
+      return Effect.succeed(Effect.tryPromise({
+        try: async (): Promise<JiraAnswer> => {
+          const reply = await currentJiraOAuthTransport()(request);
+          return { status: reply.status, retryAfter: reply.retryAfter, text: async () => reply.body };
+        },
+        catch: cause => this.transportFailure(method, operation, cause, fail),
+      }));
+    }
+    return this.resolveDeployment().pipe(
+      Effect.flatMap(deployment => this.authorizationHeader(deployment, credentials.token, credentials.email)),
+      Effect.map((authorization) => {
+        const init: RequestInit = {
+          method,
+          headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: authorization },
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        };
+        return Effect.tryPromise({
+          try: async (): Promise<JiraAnswer> => {
+            const response = await fetchWithTimeout(this.fetchImpl, `${this.site}${path}`, init);
+            return { status: response.status, retryAfter: response.headers.get('Retry-After'), text: () => response.text() };
+          },
+          catch: cause =>
+            cause instanceof Error && cause.message === 'timeout'
+              ? fail(`Jira ${operation} timed out after ${JIRA_REQUEST_TIMEOUT_MS / 1000} s`)
+              : fail(`Jira ${operation} failed: network error`, cause),
+        });
+      }),
+    );
+  }
+
+  /** The transport's own errors are already free of tokens and provider text; `cause` keeps their code. */
+  private transportFailure(method: string, operation: string, cause: unknown, fail: (message: string, cause?: unknown) => TrackerError): JiraRequestError {
+    if (!(cause instanceof JiraOAuthError)) return fail(`Jira ${operation} failed: network error`);
+    if (cause.code === 'reconnect_required') return new TrackerAuthError({ tracker: 'jira', message: this.refusalMessage(401) });
+    if (cause.code === 'timeout') {
+      return method === 'GET'
+        ? fail(`Jira ${operation} timed out`, cause)
+        : fail(`Jira ${operation} timed out, so its outcome is unknown. It was not sent again; check the issue in Jira first`, cause);
+    }
+    return fail(`Jira ${operation} failed: ${cause.message}`, cause);
+  }
+
+  private refusalMessage(status: number): string {
+    if (this.credentials.kind !== 'oauth') return `Jira rejected the credentials (HTTP ${status}). ${jiraCredentialFix()}`;
+    return status === 401
+      ? `The Jira connection for ${this.site} no longer works. ${JIRA_RECONNECT_FIX}`
+      : `Your Jira account has no permission for this on ${this.site} (HTTP 403). Ask a Jira administrator for access to the site or project.`;
+  }
+
+  private authorizationHeader(deployment: JiraDeployment, token: string, email: string | undefined): Effect.Effect<string, TrackerAuthError> {
+    if (deployment === 'datacenter') return Effect.succeed(`Bearer ${token}`);
+    if (!email) {
       return Effect.fail(new TrackerAuthError({
         tracker: 'jira',
         message: `Jira Cloud needs an account email with the API token. ${jiraCredentialFix()}`,
       }));
     }
-    return Effect.succeed(`Basic ${Buffer.from(`${this.email}:${this.token}`).toString('base64')}`);
+    return Effect.succeed(`Basic ${Buffer.from(`${email}:${token}`).toString('base64')}`);
   }
 }

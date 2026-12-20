@@ -3,8 +3,9 @@
  *
  * `JiraProjectConfig` is the optional `jira:` block a `tracker: jira` project
  * carries in `projects.yaml`. The Jira project key is the project's
- * `issue_prefix`, so it has no field here. `JiraCredentials` is the resolved
- * token, email and site that the Jira client authenticates with.
+ * `issue_prefix`, so it has no field here. `JiraCredentials` is what the Jira
+ * client authenticates with: a token, or a Jira Cloud grant connected with
+ * Connect Jira (PAN-6924), which names the grant and never holds its token.
  */
 
 import type { CanonicalState } from '../../core/state-mapping.js';
@@ -20,12 +21,27 @@ export interface JiraProjectConfig {
   status_map?: Partial<Record<CanonicalState | 'in_planning', string>>;
 }
 
-/** Resolved Jira credentials for one site. Cloud requires `email`; Data Center ignores it. */
-export interface JiraCredentials {
+/** An API token for one site. Cloud requires `email`; Data Center ignores it. */
+export interface JiraTokenCredentials {
+  kind?: 'token';
   token: string;
   email?: string;
   site: string;
 }
+
+/** A connected Jira Cloud site (PAN-6924); requests go through the OAuth transport (`jira-request.ts`). */
+export interface JiraOAuthCredentials {
+  kind: 'oauth';
+  site: string;
+  cloudId: string;
+  workspaceId: string;
+}
+
+/** Resolved Jira credentials for one site. */
+export type JiraCredentials = JiraTokenCredentials | JiraOAuthCredentials;
+
+/** The fix to show when a connected site no longer accepts its sign-in. */
+export const JIRA_RECONNECT_FIX = 'Reconnect Jira under Settings → Tracker Keys.';
 
 /** The fix to show when Jira credentials are missing or rejected. */
 export function jiraCredentialFix(): string {

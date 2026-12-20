@@ -28,7 +28,7 @@ export { GitHubTracker } from './github.js';
 export { GitLabTracker } from './gitlab.js';
 export { JiraTracker } from './jira.js';
 export type { JiraTrackerOptions } from './jira.js';
-export type { JiraCredentials, JiraProjectConfig } from './jira-config.js';
+export type { JiraCredentials, JiraOAuthCredentials, JiraProjectConfig, JiraTokenCredentials } from './jira-config.js';
 export type { JiraTransition, JiraTransitionOutcome, JiraTransitionTarget } from './jira-status.js';
 
 // Factory functions

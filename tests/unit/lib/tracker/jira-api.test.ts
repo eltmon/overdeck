@@ -3,12 +3,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TrackerError } from '../../../../src/lib/errors.js';
 import { IssueNotFoundError, TrackerAuthError } from '../../../../src/lib/tracker/interface.js';
+import { JiraTracker } from '../../../../src/lib/tracker/jira.js';
 import {
   JiraRestApi,
   apiPath,
   detectJiraDeployment,
   normalizeJiraSite,
 } from '../../../../src/lib/tracker/jira-api.js';
+import {
+  JiraOAuthError,
+  type JiraOAuthErrorCode,
+  type JiraOAuthReply,
+  type JiraOAuthRequest,
+  setJiraOAuthTransport,
+} from '../../../../src/lib/tracker/jira-request.js';
 
 // Built at runtime so push protection never sees a token-shaped literal (NFR-3).
 const fakeToken = ['fake', 'jira', 'token'].join('-');
@@ -179,5 +187,97 @@ describe('detectJiraDeployment', () => {
   it('falls back to Data Center when the probe fails', async () => {
     const fetchImpl = vi.fn<typeof fetch>(async () => { throw new Error('offline'); });
     await expect(detectJiraDeployment('https://jira-offline.example.com', fetchImpl)).resolves.toBe('datacenter');
+  });
+});
+
+describe('a site connected with OAuth (PAN-6924)', () => {
+  const SITE = 'https://acme.atlassian.net';
+  const GRANT = 'ab'.repeat(32);
+  const oauth = { kind: 'oauth', site: SITE, cloudId: 'cloud-1', workspaceId: GRANT } as const;
+  const reply = (status: number, body: unknown = undefined, retryAfter: string | null = null): JiraOAuthReply =>
+    ({ status, retryAfter, body: body === undefined ? '' : JSON.stringify(body) });
+  const noFetch = vi.fn<typeof fetch>(async () => { throw new Error('a direct request was made'); });
+
+  /** Registers a transport that gives each answer in turn and records what it was asked. */
+  function transport(...answers: Array<JiraOAuthReply | Error>): JiraOAuthRequest[] {
+    const sent: JiraOAuthRequest[] = [];
+    setJiraOAuthTransport(async (request) => {
+      sent.push(request);
+      const next = answers.length > 1 ? answers.shift() : answers[0];
+      if (next === undefined || next instanceof Error) throw next ?? new Error('no answer');
+      return next;
+    });
+    return sent;
+  }
+
+  afterEach(() => {
+    setJiraOAuthTransport(null);
+    expect(noFetch).not.toHaveBeenCalled();
+  });
+
+  it('links use the site while API calls use a relative v3 path and no token', async () => {
+    const sent = transport(reply(200, { id: '1', key: 'PROJ-1', fields: { summary: 'Hi' } }));
+    const tracker = new JiraTracker({ credentials: oauth, projectKey: 'PROJ', project: { site: `${SITE}/`, deployment: 'datacenter' }, fetchImpl: noFetch });
+    const issue = await Effect.runPromise(tracker.getIssue('PROJ-1'));
+    expect(issue).toMatchObject({ title: 'Hi', url: `${SITE}/browse/PROJ-1` });
+    expect(sent).toEqual([{ workspaceId: GRANT, method: 'GET', path: expect.stringMatching(/^\/rest\/api\/3\/issue\/PROJ-1\?fields=/) }]);
+  });
+
+  it('retries a 429 after Retry-After, at most three times', async () => {
+    const sent = transport(reply(429, undefined, '2'), reply(200, { ok: true }));
+    const api = new JiraRestApi({ ...oauth, fetchImpl: noFetch });
+    const result = Effect.runPromise(api.api('GET', '/myself'));
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(sent).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(result).resolves.toEqual({ ok: true });
+
+    const limited = transport(reply(429, undefined, '1'));
+    const pending = failureOf(api.api('GET', '/myself'));
+    await vi.advanceTimersByTimeAsync(3000);
+    expect((await pending).message).toContain('rate limited');
+    expect(limited).toHaveLength(4);
+  });
+
+  it('timeout never repeats a comment, and says its outcome is unknown', async () => {
+    const sent = transport(new JiraOAuthError('timeout', 'no answer'));
+    const tracker = new JiraTracker({ credentials: oauth, projectKey: 'PROJ', fetchImpl: noFetch });
+    const error = await failureOf(tracker.addComment('PROJ-1', 'hello'));
+    expect(error).toBeInstanceOf(TrackerError);
+    expect(error.message).toContain('outcome is unknown');
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(sent).toHaveLength(1);
+    expect((await failureOf(tracker.getIssue('PROJ-1'))).message).not.toContain('unknown');
+  });
+
+  it('asks for access on a 403 and for a reconnect on a 401 or a dead grant', async () => {
+    const api = new JiraRestApi({ ...oauth, fetchImpl: noFetch });
+    transport(reply(403));
+    const forbidden = await failureOf(api.api('GET', '/myself'));
+    expect(forbidden).toBeInstanceOf(TrackerAuthError);
+    expect(forbidden.message).toContain('no permission');
+    expect(forbidden.message).not.toMatch(/reconnect|JIRA_API_TOKEN/i);
+    for (const answer of [reply(401), new JiraOAuthError('reconnect_required', 'x')]) {
+      transport(answer);
+      const dead = await failureOf(api.api('GET', '/myself'));
+      expect(dead).toBeInstanceOf(TrackerAuthError);
+      expect(dead.message).toContain('Reconnect Jira under Settings → Tracker Keys');
+    }
+  });
+
+  it('keeps the 404, 204 and failure mapping, and the code of a transport error', async () => {
+    const api = new JiraRestApi({ ...oauth, fetchImpl: noFetch });
+    transport(reply(404));
+    expect(await failureOf(api.api('GET', '/issue/PROJ-9'))).toBeInstanceOf(IssueNotFoundError);
+    transport(reply(204));
+    await expect(Effect.runPromise(api.api('PUT', '/issue/PROJ-1', { fields: {} }))).resolves.toBeUndefined();
+    transport(reply(500));
+    expect((await failureOf(api.api('GET', '/myself'))).message).toBe('Jira GET /rest/api/3/myself failed: 500');
+    for (const code of ['offline', 'dashboard_unavailable', 'not_allowed', 'binding_changed', 'bad_request', 'unavailable'] satisfies JiraOAuthErrorCode[]) {
+      transport(new JiraOAuthError(code, `the ${code} text`));
+      expect(await failureOf(api.api('GET', '/myself'))).toMatchObject({ _tag: 'TrackerError', message: expect.stringContaining(`the ${code} text`), cause: { code } });
+    }
+    transport(new Error('secret-host refused'));
+    expect(JSON.stringify(await failureOf(api.api('GET', '/myself')))).not.toContain('secret-host');
   });
 });
