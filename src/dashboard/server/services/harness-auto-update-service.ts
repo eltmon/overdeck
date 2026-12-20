@@ -32,8 +32,10 @@ const execFileAsync = promisify(execFile);
 
 /** The first pass runs this long after the service starts (D2). */
 export const HARNESS_AUTO_UPDATE_BOOT_DELAY_MS = 2 * 60_000;
-/** The next pass runs this long after a pass ends (D2). */
+/** The next daily pass runs this long after a daily pass ends (D2). */
 export const HARNESS_AUTO_UPDATE_INTERVAL_MS = 24 * 60 * 60_000;
+/** A temporary failure is retried this long after the pass that found it, never moving the daily check (PAN-6906 D-3). */
+export const HARNESS_AUTO_UPDATE_RETRY_MS = 60 * 60_000;
 /** `npm view <pkg> version` gets this long (D12). */
 export const NPM_VIEW_TIMEOUT_MS = 60_000;
 
@@ -93,8 +95,12 @@ interface ServiceState {
   lastRunAt: string | null;
   nextRunAt: string | null;
   failedUpdates: HarnessAutoUpdateFailure[];
+  /** When the next daily pass is due; 0 until the first daily pass ends (D-3). */
+  dailyDueAt: number;
   timer: ReturnType<typeof setTimeout> | null;
 }
+
+type PassKind = 'daily' | 'retry';
 
 let state: ServiceState | null = null;
 
@@ -106,11 +112,16 @@ function manualHint(display: string): string {
   return display ? ` Update it yourself: ${display}` : '';
 }
 
-/** Checks one CLI and returns its outcome. Writes exactly one log line. Never throws. */
+/**
+ * Checks one CLI and returns its outcome. Writes exactly one log line. Never
+ * throws. `emitDiagnostic` is false for a retry pass: the daily failure that
+ * put the CLI into retry already wrote the diagnostic entry (D-8).
+ */
 async function checkCli(
   s: ServiceState,
   cli: InstalledHarnessCli,
   failedUpdates: HarnessAutoUpdateFailure[],
+  emitDiagnostic: boolean,
 ): Promise<HarnessAutoUpdateOutcomeKind> {
   const { deps } = s;
   const { label, plan, version, binaryPath } = cli;
@@ -118,7 +129,7 @@ async function checkCli(
     const retry = summary.cause === 'temporary' ? 'Overdeck retries within the hour.' : 'Overdeck retries at the next daily check.';
     const message = `${LOG_PREFIX} ${label}: update failed: ${summary.line}. ${retry}`;
     deps.log(message);
-    deps.emit({ source: 'dashboard', level: 'warn', audience: 'diagnostic', message });
+    if (emitDiagnostic) deps.emit({ source: 'dashboard', level: 'warn', audience: 'diagnostic', message });
     const blocksModel = await deps.blockedModel(cli).catch(() => null);
     failedUpdates.push({
       binary: cli.binary,
@@ -188,18 +199,23 @@ async function checkCli(
   return fail({ line: `the update finished, but ${label} still reports ${after ?? 'no readable version'} (npm latest is ${latest})`, cause: 'other' });
 }
 
-function schedule(s: ServiceState, delayMs: number): void {
+function schedule(s: ServiceState, kind: PassKind, delayMs: number): void {
   if (s.timer !== null) clearTimeout(s.timer);
   s.nextRunAt = new Date(s.deps.now() + delayMs).toISOString();
   s.timer = setTimeout(() => {
     s.timer = null;
-    void runPass(s);
+    void runPass(s, kind);
   }, delayMs);
   s.timer.unref?.();
 }
 
-/** One pass over every installed CLI, one at a time (FR-8, FR-9). Never throws. */
-async function runPass(s: ServiceState): Promise<void> {
+/**
+ * One pass over every installed CLI, one at a time (FR-8, FR-9). A daily pass
+ * checks every CLI and replaces the whole failedUpdates list. A retry pass
+ * checks only the CLIs whose last failure was temporary, keeping every other
+ * recorded failure untouched (FR-6). Never throws.
+ */
+async function runPass(s: ServiceState, kind: PassKind): Promise<void> {
   if (s.running) return;
   s.running = true;
   try {
@@ -210,18 +226,37 @@ async function runPass(s: ServiceState): Promise<void> {
       s.deps.log(`${LOG_PREFIX} skipped: harnesses.auto_update is off`);
       return;
     }
-    const failedUpdates: HarnessAutoUpdateFailure[] = [];
     const clis = await s.deps.detectClis();
-    for (const cli of clis) {
-      await checkCli(s, cli, failedUpdates);
+    if (kind === 'daily') {
+      const failedUpdates: HarnessAutoUpdateFailure[] = [];
+      for (const cli of clis) {
+        await checkCli(s, cli, failedUpdates, true);
+      }
+      s.failedUpdates = failedUpdates;
+    } else {
+      const retryBinaries = new Set(s.failedUpdates.filter((f) => f.cause === 'temporary').map((f) => f.binary));
+      const kept = s.failedUpdates.filter((f) => !retryBinaries.has(f.binary));
+      const retried: HarnessAutoUpdateFailure[] = [];
+      for (const cli of clis) {
+        if (retryBinaries.has(cli.binary)) await checkCli(s, cli, retried, false);
+      }
+      s.failedUpdates = [...kept, ...retried];
     }
-    s.failedUpdates = failedUpdates;
   } catch (error) {
     s.deps.log(`${LOG_PREFIX} pass failed unexpectedly: ${errorMessage(error)}`);
   } finally {
     s.running = false;
     s.lastRunAt = new Date(s.deps.now()).toISOString();
-    if (state === s) schedule(s, HARNESS_AUTO_UPDATE_INTERVAL_MS);
+    if (kind === 'daily') s.dailyDueAt = s.deps.now() + HARNESS_AUTO_UPDATE_INTERVAL_MS;
+    if (state === s) {
+      const hasTemporary = s.failedUpdates.some((f) => f.cause === 'temporary');
+      const retryAt = s.deps.now() + HARNESS_AUTO_UPDATE_RETRY_MS;
+      if (hasTemporary && retryAt < s.dailyDueAt) {
+        schedule(s, 'retry', HARNESS_AUTO_UPDATE_RETRY_MS);
+      } else {
+        schedule(s, 'daily', Math.max(0, s.dailyDueAt - s.deps.now()));
+      }
+    }
   }
 }
 
@@ -235,9 +270,10 @@ export function startHarnessAutoUpdateService(deps: Partial<HarnessAutoUpdateSer
     lastRunAt: null,
     nextRunAt: null,
     failedUpdates: [],
+    dailyDueAt: 0,
     timer: null,
   };
-  schedule(state, HARNESS_AUTO_UPDATE_BOOT_DELAY_MS);
+  schedule(state, 'daily', HARNESS_AUTO_UPDATE_BOOT_DELAY_MS);
 }
 
 export function stopHarnessAutoUpdateService(): void {
@@ -259,8 +295,8 @@ export function getHarnessAutoUpdateSnapshot(): HarnessAutoUpdateSnapshot {
   };
 }
 
-/** Exported for tests: run one pass outside the schedule. No-op when not started. */
+/** Exported for tests: run one daily pass outside the schedule. No-op when not started. */
 export async function runHarnessAutoUpdatePassOnce(): Promise<void> {
   if (!state) return;
-  await runPass(state);
+  await runPass(state, 'daily');
 }

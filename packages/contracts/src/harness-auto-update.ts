@@ -32,7 +32,7 @@ export interface HarnessAutoUpdateSnapshot {
   readonly enabled: boolean | null // null before the first pass
   readonly running: boolean
   readonly lastRunAt: string | null // ISO, end of the last pass
-  readonly nextRunAt: string | null // ISO
+  readonly nextRunAt: string | null // ISO; the next pass of either kind, daily or hourly retry (PAN-6906)
   readonly failures: readonly HarnessAutoUpdateFailure[] // what Needs you shows
   readonly failedUpdates: readonly HarnessAutoUpdateFailure[] // every CLI whose last try failed
 }

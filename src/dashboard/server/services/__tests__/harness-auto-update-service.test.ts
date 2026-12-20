@@ -5,6 +5,7 @@ import {
   getHarnessAutoUpdateSnapshot,
   HARNESS_AUTO_UPDATE_BOOT_DELAY_MS,
   HARNESS_AUTO_UPDATE_INTERVAL_MS,
+  HARNESS_AUTO_UPDATE_RETRY_MS,
   runHarnessAutoUpdatePassOnce,
   startHarnessAutoUpdateService,
   stopHarnessAutoUpdateService,
@@ -378,6 +379,104 @@ describe('harness auto-update service (PAN-5108)', () => {
       const { failedUpdates } = getHarnessAutoUpdateSnapshot();
       expect(failedUpdates).toHaveLength(1);
       expect(failedUpdates[0]!.blocksModel).toBeNull();
+    });
+  });
+
+  describe('hourly retry of temporary failures (PAN-6906 FR-6)', () => {
+    it('retries a temporary failure at 60 minutes, not 59, and leaves an already-current CLI alone', async () => {
+      const opencode = opencodeCli();
+      const claude = npmCli('claude', 'Claude Code', '2.1.293', '@anthropic-ai/claude-code');
+      clis = [opencode, claude];
+      latest = { '@anthropic-ai/claude-code': '2.1.293' };
+      runUpdate.mockResolvedValueOnce({ code: 1, output: OPENCODE_403_OUTPUT });
+      startHarnessAutoUpdateService(makeDeps());
+
+      await runHarnessAutoUpdatePassOnce();
+      expect(runUpdate).toHaveBeenCalledTimes(1);
+      expect(getHarnessAutoUpdateSnapshot().failedUpdates).toMatchObject([{ binary: 'opencode', cause: 'temporary' }]);
+
+      await vi.advanceTimersByTimeAsync(HARNESS_AUTO_UPDATE_RETRY_MS - 1);
+      expect(runUpdate).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(runUpdate).toHaveBeenCalledTimes(2);
+      expect(runUpdate.mock.calls[1]![0]).toEqual(opencode.plan.argv);
+    });
+
+    it('empties failedUpdates when a retry succeeds, and the next pass runs 24 hours after the daily pass ended', async () => {
+      const opencode = opencodeCli();
+      clis = [opencode];
+      runUpdate.mockResolvedValueOnce({ code: 1, output: OPENCODE_403_OUTPUT });
+      startHarnessAutoUpdateService(makeDeps());
+
+      await runHarnessAutoUpdatePassOnce();
+      const dailyEndedAt = Date.now();
+
+      versionsAfter = { [opencode.binaryPath]: '0.179.0' };
+      await vi.advanceTimersByTimeAsync(HARNESS_AUTO_UPDATE_RETRY_MS);
+
+      expect(getHarnessAutoUpdateSnapshot().failedUpdates).toEqual([]);
+      expect(getHarnessAutoUpdateSnapshot().nextRunAt).toBe(new Date(dailyEndedAt + HARNESS_AUTO_UPDATE_INTERVAL_MS).toISOString());
+    });
+
+    it('does not retry an operator failure before the next daily pass, 24 hours later', async () => {
+      const opencode = opencodeCli();
+      clis = [opencode];
+      runUpdate.mockResolvedValueOnce({ code: 1, output: 'Error: EACCES: permission denied' });
+      startHarnessAutoUpdateService(makeDeps());
+
+      await runHarnessAutoUpdatePassOnce();
+      expect(runUpdate).toHaveBeenCalledTimes(1);
+      expect(getHarnessAutoUpdateSnapshot().failedUpdates).toMatchObject([{ cause: 'operator' }]);
+
+      await vi.advanceTimersByTimeAsync(HARNESS_AUTO_UPDATE_INTERVAL_MS - 1);
+      expect(runUpdate).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(runUpdate).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps another CLI's operator failure in failures through a retry pass", async () => {
+      const opencode = opencodeCli();
+      const kimi = nativeCli();
+      clis = [opencode, kimi];
+      runUpdate.mockResolvedValueOnce({ code: 1, output: OPENCODE_403_OUTPUT });
+      runUpdate.mockResolvedValueOnce({ code: 1, output: 'Error: EACCES: permission denied' });
+      startHarnessAutoUpdateService(makeDeps());
+
+      await runHarnessAutoUpdatePassOnce();
+      let snapshot = getHarnessAutoUpdateSnapshot();
+      expect(snapshot.failures).toHaveLength(1);
+      expect(snapshot.failures[0]!.binary).toBe('kimi');
+
+      runUpdate.mockResolvedValueOnce({ code: 0, output: '' });
+      versionsAfter = { [opencode.binaryPath]: '0.179.0' };
+      await vi.advanceTimersByTimeAsync(HARNESS_AUTO_UPDATE_RETRY_MS);
+
+      snapshot = getHarnessAutoUpdateSnapshot();
+      expect(snapshot.failures).toHaveLength(1);
+      expect(snapshot.failures[0]!.binary).toBe('kimi');
+      expect(snapshot.failedUpdates.find((f) => f.binary === 'kimi')).toBeDefined();
+      expect(snapshot.failedUpdates.find((f) => f.binary === 'opencode')).toBeUndefined();
+    });
+
+    it('writes ten log lines and no extra diagnostic entry over ten hours of failing retries', async () => {
+      const opencode = opencodeCli();
+      clis = [opencode];
+      runUpdate.mockResolvedValue({ code: 1, output: OPENCODE_403_OUTPUT });
+      startHarnessAutoUpdateService(makeDeps());
+
+      await runHarnessAutoUpdatePassOnce();
+      expect(emit).toHaveBeenCalledTimes(1);
+      log.mockClear();
+      emit.mockClear();
+
+      for (let i = 0; i < 10; i++) {
+        await vi.advanceTimersByTimeAsync(HARNESS_AUTO_UPDATE_RETRY_MS);
+      }
+
+      expect(log).toHaveBeenCalledTimes(10);
+      expect(emit).not.toHaveBeenCalled();
     });
   });
 
