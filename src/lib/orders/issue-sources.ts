@@ -1,0 +1,180 @@
+/**
+ * PAN-6923: pure text and types for naming *why* an order-book issue cannot
+ * be resolved — a missing tracker, missing credentials, an unsupported
+ * tracker (GitLab), an unregistered prefix, or an unparseable ID — instead of
+ * telling the operator to start a dashboard that is already running.
+ *
+ * Pure module: no import from the dashboard server. The server builds an
+ * `OrderIssueSources` (see `order-issue-sources.ts`) and passes it in, the
+ * way it already passes `issueLookup`.
+ */
+
+import type { TrackerType } from '../tracker/interface.js';
+import type { OrderBookFinding } from './types.js';
+
+export interface OrderProjectRef {
+  key: string;
+  name: string;
+}
+
+export type OrderIssueTracker =
+  | { status: 'connected'; tracker: TrackerType; project: OrderProjectRef | null }
+  | { status: 'no-credentials'; tracker: TrackerType; project: OrderProjectRef }
+  | { status: 'unsupported'; project: OrderProjectRef }
+  | { status: 'no-tracker'; project: OrderProjectRef }
+  | { status: 'unregistered'; prefix: string | null };
+
+export interface OrderIssueSources {
+  bookProject: OrderProjectRef | null;
+  /** The tracker of the book's own project; null when the project is unknown. */
+  bookTracker(): OrderIssueTracker | null;
+  /** The registered project that owns the issue's prefix. */
+  ownerOf(issueId: string): OrderProjectRef | null;
+  trackerOf(issueId: string): OrderIssueTracker;
+  lookupFailure(issueId: string): 'not-found' | 'unavailable' | null;
+}
+
+const TRACKER_LABEL: Record<TrackerType, string> = {
+  github: 'GitHub',
+  linear: 'Linear',
+  gitlab: 'GitLab',
+  rally: 'Rally',
+  jira: 'Jira',
+};
+
+/** `A`, `A and B`, `A, B and C`, or `A, B, C and <n> more` from four IDs up. */
+function formatIds(ids: readonly string[]): string {
+  if (ids.length <= 1) return ids[0] ?? '';
+  if (ids.length === 2) return `${ids[0]} and ${ids[1]}`;
+  if (ids.length === 3) return `${ids[0]}, ${ids[1]} and ${ids[2]}`;
+  return `${ids.slice(0, 3).join(', ')} and ${ids.length - 3} more`;
+}
+
+function noCredentialsFinding(ids: readonly string[], tracker: TrackerType, project: OrderProjectRef): OrderBookFinding {
+  return {
+    code: 'tracker-not-connected',
+    issue: ids[0]!,
+    issues: [...ids],
+    settingsSection: 'tracker-keys',
+    message: `No connected tracker knows ${formatIds(ids)}. Project ${project.name} reads its issues from ${TRACKER_LABEL[tracker]}, which is not connected. Add its credentials in Settings → Tracker Keys, or change the project's tracker if its issues live somewhere else.`,
+  };
+}
+
+function unsupportedFinding(ids: readonly string[], project: OrderProjectRef): OrderBookFinding {
+  return {
+    code: 'tracker-not-connected',
+    issue: ids[0]!,
+    issues: [...ids],
+    message: `No connected tracker knows ${formatIds(ids)}. Project ${project.name} reads its issues from GitLab, and Overdeck cannot read GitLab issues.`,
+  };
+}
+
+function noTrackerFinding(ids: readonly string[], project: OrderProjectRef): OrderBookFinding {
+  return {
+    code: 'tracker-not-connected',
+    issue: ids[0]!,
+    issues: [...ids],
+    message: `No connected tracker knows ${formatIds(ids)}. Project ${project.name} has no usable tracker. Set its tracker in ~/.overdeck/projects.yaml.`,
+  };
+}
+
+function unregisteredPrefixFinding(ids: readonly string[], prefix: string): OrderBookFinding {
+  return {
+    code: 'tracker-not-connected',
+    issue: ids[0]!,
+    issues: [...ids],
+    message: `No connected tracker knows ${formatIds(ids)}. No registered project has the issue prefix ${prefix}.`,
+  };
+}
+
+function unparseableFinding(ids: readonly string[]): OrderBookFinding {
+  return {
+    code: 'tracker-not-connected',
+    issue: ids[0]!,
+    issues: [...ids],
+    message: `No connected tracker knows ${formatIds(ids)}. An issue ID looks like PROJ-123.`,
+  };
+}
+
+type UnconnectedTracker = Exclude<OrderIssueTracker, { status: 'connected' }>;
+
+/** The group an unconnected tracker result falls into, and how to build its finding once every member ID is known. */
+function groupFor(tracker: UnconnectedTracker): [key: string, build: (ids: readonly string[]) => OrderBookFinding] {
+  switch (tracker.status) {
+    case 'no-credentials':
+      return [`cred:${tracker.project.key}`, (ids) => noCredentialsFinding(ids, tracker.tracker, tracker.project)];
+    case 'unsupported':
+      return [`gitlab:${tracker.project.key}`, (ids) => unsupportedFinding(ids, tracker.project)];
+    case 'no-tracker':
+      return [`none:${tracker.project.key}`, (ids) => noTrackerFinding(ids, tracker.project)];
+    case 'unregistered':
+      return tracker.prefix === null
+        ? ['unparseable', (ids) => unparseableFinding(ids)]
+        : [`prefix:${tracker.prefix}`, (ids) => unregisteredPrefixFinding(ids, tracker.prefix!)];
+  }
+}
+
+/** M-1 to M-5: one finding per owner or unknown prefix, in first-seen order. Connected issues give none. */
+export function trackerFindings(issueIds: readonly string[], sources: OrderIssueSources): OrderBookFinding[] {
+  const groups = new Map<string, { ids: string[]; build: (ids: readonly string[]) => OrderBookFinding }>();
+  for (const issueId of issueIds) {
+    const tracker = sources.trackerOf(issueId);
+    if (tracker.status === 'connected') continue;
+    const [key, build] = groupFor(tracker);
+    const existing = groups.get(key);
+    if (existing) existing.ids.push(issueId);
+    else groups.set(key, { ids: [issueId], build });
+  }
+  return [...groups.values()].map((group) => group.build(group.ids));
+}
+
+/** M-6 to M-8. */
+export function unresolvedIssueMessage(issueId: string, sources: OrderIssueSources | undefined): string {
+  const fallback = `${issueId} could not be resolved as an open issue`;
+  if (!sources) return fallback;
+  const tracker = sources.trackerOf(issueId);
+  if (tracker.status !== 'connected') return fallback;
+
+  const label = TRACKER_LABEL[tracker.tracker];
+  const failure = sources.lookupFailure(issueId);
+  if (failure === 'not-found') {
+    return tracker.project
+      ? `${label} did not return ${issueId}. Project ${tracker.project.name} reads its issues from ${label}. Check the ID and the ${label} credentials, or change the project's tracker if its issues live somewhere else.`
+      : `${label} did not return ${issueId}. Check the ID and the ${label} credentials.`;
+  }
+  if (failure === 'unavailable') {
+    return tracker.project
+      ? `Overdeck could not check ${issueId} in ${label}, where project ${tracker.project.name} keeps its issues. It tries again within 10 minutes.`
+      : `Overdeck could not check ${issueId} in ${label}. It tries again within 10 minutes.`;
+  }
+  return fallback;
+}
+
+/** M-9, or null when the book's tracker is connected or unknown. */
+export function emptyBookTrackerFinding(bookId: string, sources: OrderIssueSources): OrderBookFinding | null {
+  const tracker = sources.bookTracker();
+  if (!tracker) return null;
+  switch (tracker.status) {
+    case 'no-credentials':
+      return {
+        code: 'tracker-not-connected',
+        issue: bookId,
+        settingsSection: 'tracker-keys',
+        message: `Project ${tracker.project.name} reads its issues from ${TRACKER_LABEL[tracker.tracker]}, which is not connected. Add its credentials in Settings → Tracker Keys, or change the project's tracker if its issues live somewhere else.`,
+      };
+    case 'unsupported':
+      return {
+        code: 'tracker-not-connected',
+        issue: bookId,
+        message: `Project ${tracker.project.name} reads its issues from GitLab, and Overdeck cannot read GitLab issues.`,
+      };
+    case 'no-tracker':
+      return {
+        code: 'tracker-not-connected',
+        issue: bookId,
+        message: `Project ${tracker.project.name} has no usable tracker. Set its tracker in ~/.overdeck/projects.yaml.`,
+      };
+    default:
+      return null;
+  }
+}

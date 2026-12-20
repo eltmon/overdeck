@@ -1,0 +1,262 @@
+import { describe, expect, it } from 'vitest';
+import {
+  emptyBookTrackerFinding,
+  trackerFindings,
+  unresolvedIssueMessage,
+  type OrderIssueSources,
+  type OrderIssueTracker,
+  type OrderProjectRef,
+} from '../../../../src/lib/orders/issue-sources.js';
+
+const GOTU: OrderProjectRef = { key: 'gotu', name: 'Gotu' };
+
+function sourcesWith(trackerOf: (issueId: string) => OrderIssueTracker, overrides: Partial<OrderIssueSources> = {}): OrderIssueSources {
+  return {
+    bookProject: null,
+    bookTracker: () => null,
+    ownerOf: () => null,
+    trackerOf,
+    lookupFailure: () => null,
+    ...overrides,
+  };
+}
+
+describe('trackerFindings', () => {
+  it('M-1: one unresolved issue of a project missing credentials', () => {
+    const sources = sourcesWith(() => ({ status: 'no-credentials', tracker: 'linear', project: GOTU }));
+
+    const findings = trackerFindings(['GOTU-1'], sources);
+
+    expect(findings).toEqual([{
+      code: 'tracker-not-connected',
+      issue: 'GOTU-1',
+      issues: ['GOTU-1'],
+      settingsSection: 'tracker-keys',
+      message: "No connected tracker knows GOTU-1. Project Gotu reads its issues from Linear, which is not connected. Add its credentials in Settings → Tracker Keys, or change the project's tracker if its issues live somewhere else.",
+    }]);
+  });
+
+  it('M-1: two issues join with "and"', () => {
+    const sources = sourcesWith(() => ({ status: 'no-credentials', tracker: 'linear', project: GOTU }));
+
+    const [finding] = trackerFindings(['GOTU-1', 'GOTU-2'], sources);
+
+    expect(finding!.message).toContain('No connected tracker knows GOTU-1 and GOTU-2.');
+    expect(finding!.issues).toEqual(['GOTU-1', 'GOTU-2']);
+  });
+
+  it('M-1: three issues join with a serial "and"', () => {
+    const sources = sourcesWith(() => ({ status: 'no-credentials', tracker: 'linear', project: GOTU }));
+
+    const [finding] = trackerFindings(['GOTU-1', 'GOTU-2', 'GOTU-3'], sources);
+
+    expect(finding!.message).toContain('No connected tracker knows GOTU-1, GOTU-2 and GOTU-3.');
+  });
+
+  it('M-1: four or more issues give "and <n> more"', () => {
+    const sources = sourcesWith(() => ({ status: 'no-credentials', tracker: 'linear', project: GOTU }));
+
+    const [finding] = trackerFindings(['GOTU-1', 'GOTU-2', 'GOTU-3', 'GOTU-4', 'GOTU-5'], sources);
+
+    expect(finding!.message).toContain('No connected tracker knows GOTU-1, GOTU-2, GOTU-3 and 2 more.');
+  });
+
+  it('M-2: a GitLab project', () => {
+    const sources = sourcesWith(() => ({ status: 'unsupported', project: GOTU }));
+
+    const [finding] = trackerFindings(['GOTU-1'], sources);
+
+    expect(finding).toEqual({
+      code: 'tracker-not-connected',
+      issue: 'GOTU-1',
+      issues: ['GOTU-1'],
+      message: 'No connected tracker knows GOTU-1. Project Gotu reads its issues from GitLab, and Overdeck cannot read GitLab issues.',
+    });
+  });
+
+  it('M-3: a project with no usable tracker', () => {
+    const sources = sourcesWith(() => ({ status: 'no-tracker', project: GOTU }));
+
+    const [finding] = trackerFindings(['GOTU-1'], sources);
+
+    expect(finding).toEqual({
+      code: 'tracker-not-connected',
+      issue: 'GOTU-1',
+      issues: ['GOTU-1'],
+      message: 'No connected tracker knows GOTU-1. Project Gotu has no usable tracker. Set its tracker in ~/.overdeck/projects.yaml.',
+    });
+  });
+
+  it('M-4: an unknown prefix', () => {
+    const sources = sourcesWith(() => ({ status: 'unregistered', prefix: 'ZORP' }));
+
+    const [finding] = trackerFindings(['ZORP-1'], sources);
+
+    expect(finding).toEqual({
+      code: 'tracker-not-connected',
+      issue: 'ZORP-1',
+      issues: ['ZORP-1'],
+      message: 'No connected tracker knows ZORP-1. No registered project has the issue prefix ZORP.',
+    });
+  });
+
+  it('M-5: an unparseable ID', () => {
+    const sources = sourcesWith(() => ({ status: 'unregistered', prefix: null }));
+
+    const [finding] = trackerFindings(['not-an-id'], sources);
+
+    expect(finding).toEqual({
+      code: 'tracker-not-connected',
+      issue: 'not-an-id',
+      issues: ['not-an-id'],
+      message: 'No connected tracker knows not-an-id. An issue ID looks like PROJ-123.',
+    });
+  });
+
+  it('gives no finding for a connected issue', () => {
+    const sources = sourcesWith(() => ({ status: 'connected', tracker: 'github', project: null }));
+
+    expect(trackerFindings(['GOTU-1'], sources)).toEqual([]);
+  });
+
+  it('groups by owner in first-seen order and keeps a separate group per unknown prefix', () => {
+    const otherProject: OrderProjectRef = { key: 'myn', name: 'MYN' };
+    const sources = sourcesWith((issueId) => {
+      if (issueId.startsWith('GOTU')) return { status: 'no-credentials', tracker: 'linear', project: GOTU };
+      if (issueId.startsWith('MYN')) return { status: 'no-credentials', tracker: 'linear', project: otherProject };
+      return { status: 'unregistered', prefix: issueId.split('-')[0] ?? null };
+    });
+
+    const findings = trackerFindings(['GOTU-1', 'ZORP-1', 'MYN-1', 'GOTU-2', 'ZORP-2'], sources);
+
+    expect(findings.map((finding) => finding.issue)).toEqual(['GOTU-1', 'ZORP-1', 'MYN-1']);
+    expect(findings[0]!.issues).toEqual(['GOTU-1', 'GOTU-2']);
+    expect(findings[1]!.issues).toEqual(['ZORP-1', 'ZORP-2']);
+    expect(findings[2]!.issues).toEqual(['MYN-1']);
+  });
+});
+
+describe('unresolvedIssueMessage', () => {
+  it('M-8: today\'s text with no sources', () => {
+    expect(unresolvedIssueMessage('PAN-1', undefined)).toBe('PAN-1 could not be resolved as an open issue');
+  });
+
+  it('M-8: today\'s text when the tracker is connected and no lookup failed', () => {
+    const sources = sourcesWith(() => ({ status: 'connected', tracker: 'linear', project: GOTU }));
+
+    expect(unresolvedIssueMessage('GOTU-1', sources)).toBe('GOTU-1 could not be resolved as an open issue');
+  });
+
+  it('M-6: a connected tracker that did not return the issue, naming the project and the way out', () => {
+    const sources = sourcesWith(
+      () => ({ status: 'connected', tracker: 'linear', project: GOTU }),
+      { lookupFailure: () => 'not-found' },
+    );
+
+    expect(unresolvedIssueMessage('GOTU-1', sources)).toBe(
+      "Linear did not return GOTU-1. Project Gotu reads its issues from Linear. Check the ID and the Linear credentials, or change the project's tracker if its issues live somewhere else.",
+    );
+  });
+
+  it('M-6: leaves out the project for a GITHUB_REPOS entry with no registered project', () => {
+    const sources = sourcesWith(
+      () => ({ status: 'connected', tracker: 'github', project: null }),
+      { lookupFailure: () => 'not-found' },
+    );
+
+    expect(unresolvedIssueMessage('OWNER-REPO-1', sources)).toBe(
+      'GitHub did not return OWNER-REPO-1. Check the ID and the GitHub credentials.',
+    );
+  });
+
+  it('M-7: a connected tracker Overdeck could not check', () => {
+    const sources = sourcesWith(
+      () => ({ status: 'connected', tracker: 'jira', project: GOTU }),
+      { lookupFailure: () => 'unavailable' },
+    );
+
+    expect(unresolvedIssueMessage('GOTU-1', sources)).toBe(
+      'Overdeck could not check GOTU-1 in Jira, where project Gotu keeps its issues. It tries again within 10 minutes.',
+    );
+  });
+
+  it('M-7: leaves out the project for a GITHUB_REPOS entry with no registered project', () => {
+    const sources = sourcesWith(
+      () => ({ status: 'connected', tracker: 'github', project: null }),
+      { lookupFailure: () => 'unavailable' },
+    );
+
+    expect(unresolvedIssueMessage('OWNER-REPO-1', sources)).toBe(
+      'Overdeck could not check OWNER-REPO-1 in GitHub. It tries again within 10 minutes.',
+    );
+  });
+
+  it('the reporter\'s project on a machine with a Linear key: connected, lookup not-found, M-6', () => {
+    const reporter: OrderProjectRef = { key: 'reporter-project', name: 'Reporter Project' };
+    const sources = sourcesWith(
+      () => ({ status: 'connected', tracker: 'linear', project: reporter }),
+      { lookupFailure: () => 'not-found' },
+    );
+
+    const message = unresolvedIssueMessage('RPT-1', sources);
+
+    expect(message).toContain('Reporter Project');
+    expect(message).toContain('Linear');
+    expect(message).toContain("change the project's tracker if its issues live somewhere else");
+  });
+});
+
+describe('emptyBookTrackerFinding', () => {
+  it('M-9: missing credentials, without the "No connected tracker knows" sentence', () => {
+    const sources = sourcesWith(() => ({ status: 'connected', tracker: 'linear', project: GOTU }), {
+      bookTracker: () => ({ status: 'no-credentials', tracker: 'linear', project: GOTU }),
+    });
+
+    expect(emptyBookTrackerFinding('book-1', sources)).toEqual({
+      code: 'tracker-not-connected',
+      issue: 'book-1',
+      settingsSection: 'tracker-keys',
+      message: "Project Gotu reads its issues from Linear, which is not connected. Add its credentials in Settings → Tracker Keys, or change the project's tracker if its issues live somewhere else.",
+    });
+  });
+
+  it('M-9: GitLab', () => {
+    const sources = sourcesWith(() => ({ status: 'connected', tracker: 'linear', project: GOTU }), {
+      bookTracker: () => ({ status: 'unsupported', project: GOTU }),
+    });
+
+    expect(emptyBookTrackerFinding('book-1', sources)).toEqual({
+      code: 'tracker-not-connected',
+      issue: 'book-1',
+      message: 'Project Gotu reads its issues from GitLab, and Overdeck cannot read GitLab issues.',
+    });
+  });
+
+  it('M-9: no usable tracker', () => {
+    const sources = sourcesWith(() => ({ status: 'connected', tracker: 'linear', project: GOTU }), {
+      bookTracker: () => ({ status: 'no-tracker', project: GOTU }),
+    });
+
+    expect(emptyBookTrackerFinding('book-1', sources)).toEqual({
+      code: 'tracker-not-connected',
+      issue: 'book-1',
+      message: 'Project Gotu has no usable tracker. Set its tracker in ~/.overdeck/projects.yaml.',
+    });
+  });
+
+  it('returns null when the book tracker is connected', () => {
+    const sources = sourcesWith(() => ({ status: 'connected', tracker: 'linear', project: GOTU }), {
+      bookTracker: () => ({ status: 'connected', tracker: 'linear', project: GOTU }),
+    });
+
+    expect(emptyBookTrackerFinding('book-1', sources)).toBeNull();
+  });
+
+  it('returns null when the book project is unknown', () => {
+    const sources = sourcesWith(() => ({ status: 'connected', tracker: 'linear', project: GOTU }), {
+      bookTracker: () => null,
+    });
+
+    expect(emptyBookTrackerFinding('book-1', sources)).toBeNull();
+  });
+});

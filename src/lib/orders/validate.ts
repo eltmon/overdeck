@@ -1,6 +1,8 @@
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { OrderBook } from '@overdeck/contracts';
+import { emptyBookTrackerFinding, trackerFindings, unresolvedIssueMessage } from './issue-sources.js';
+import type { OrderIssueSources } from './issue-sources.js';
 import { listBooks, orderIssueStoreStatus } from './resolver.js';
 import { liveOrderIssueLookup } from './resolver.js';
 import type {
@@ -108,6 +110,8 @@ export function validateBookForStart(
   options: {
     issueLookup?: OrderIssueLookup;
     storeStatus?: () => { started: boolean; issueCount: number };
+    storeStarted?: boolean;
+    issueSources?: OrderIssueSources;
     hasPrd?: (issueId: string) => boolean;
     books?: readonly OrderBook[];
   } = {},
@@ -115,20 +119,24 @@ export function validateBookForStart(
   const blocks: OrderBookFinding[] = [];
   const warns: OrderBookFinding[] = [];
 
-  const storeStatus = options.issueLookup
-    ? null
-    : (options.storeStatus ?? orderIssueStoreStatus)();
-  const storeUnavailable = storeStatus !== null
-    && (!storeStatus.started || storeStatus.issueCount === 0);
+  const storeStarted = options.storeStarted
+    ?? (options.issueLookup ? true : (options.storeStatus ?? orderIssueStoreStatus)().started);
+  // PAN-6923 D-10: an archived book is validated with no tracker question.
+  const sources = book.status === 'complete' ? undefined : options.issueSources;
+  const storeUnavailable = !storeStarted;
   if (storeUnavailable) {
     blocks.push({
       code: 'issue-store-unavailable',
       issue: book.id,
-      message: 'Issue store is unavailable or empty — start the dashboard once (`pan up`) to populate the shared issue cache, then retry',
+      message: 'The dashboard is still starting its issue service. Wait a few seconds, then retry. If this stays, run pan restart.',
     });
   }
 
   if (book.items.length === 0) {
+    if (sources) {
+      const trackerFinding = emptyBookTrackerFinding(book.id, sources);
+      if (trackerFinding) blocks.push(trackerFinding);
+    }
     blocks.push({
       code: 'empty-book',
       issue: book.id,
@@ -143,6 +151,25 @@ export function validateBookForStart(
   }
   const issueState = storeUnavailable ? new Map() : issueLookup([...ids]);
 
+  const bookIssues = new Set(book.items.map((item) => item.issue.toUpperCase()));
+  let coveredByTracker = new Set<string>();
+  if (!storeUnavailable && sources) {
+    const unresolvedIds = new Set<string>();
+    for (const item of book.items) {
+      const issue = item.issue.toUpperCase();
+      if (!issueState.has(issue)) unresolvedIds.add(issue);
+    }
+    for (const item of book.items) {
+      for (const rawPrereq of item.prereqs) {
+        const prereq = rawPrereq.toUpperCase();
+        if (!bookIssues.has(prereq) && !issueState.has(prereq)) unresolvedIds.add(prereq);
+      }
+    }
+    const trackerBlocks = trackerFindings([...unresolvedIds], sources);
+    blocks.push(...trackerBlocks);
+    coveredByTracker = new Set(trackerBlocks.flatMap((finding) => finding.issues ?? [finding.issue]));
+  }
+
   if (!storeUnavailable) {
     for (const item of book.items) {
       const issue = item.issue.toUpperCase();
@@ -151,10 +178,11 @@ export function validateBookForStart(
       // still being assembled, so only a draft is blocked by a closed issue.
       if (state && !state.open && book.status !== 'draft') continue;
       if (!state?.open) {
+        if (coveredByTracker.has(issue)) continue;
         blocks.push({
           code: 'issue-not-open',
           issue,
-          message: state ? `${issue} is not open` : `${issue} could not be resolved as an open issue`,
+          message: state ? `${issue} is not open` : unresolvedIssueMessage(issue, sources),
         });
       }
     }
@@ -173,12 +201,11 @@ export function validateBookForStart(
     }
   }
 
-  const bookIssues = new Set(book.items.map((item) => item.issue.toUpperCase()));
   if (!storeUnavailable) {
     for (const item of book.items) {
       for (const rawPrereq of item.prereqs) {
         const prereq = rawPrereq.toUpperCase();
-        if (!bookIssues.has(prereq) && !issueState.has(prereq)) {
+        if (!bookIssues.has(prereq) && !issueState.has(prereq) && !coveredByTracker.has(prereq)) {
           blocks.push({
             code: 'unresolved-prerequisite',
             issue: item.issue,
