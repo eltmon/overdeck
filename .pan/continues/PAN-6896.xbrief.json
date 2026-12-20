@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6896",
   "created": "2026-12-20T02:33:09.068Z",
-  "updated": "2026-12-20T02:36:55.667Z",
+  "updated": "2026-12-20T02:41:51.535Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,9 +32,22 @@
       "doneAt": "2026-12-20T02:36:35.492Z"
     },
     "rewire-lists": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6896",
-      "claimedAt": "2026-12-20T02:36:55.667Z"
+      "claimedAt": "2026-12-20T02:36:55.667Z",
+      "doneAt": "2026-12-20T02:41:51.535Z"
+    },
+    "rewire-lists.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:41:51.535Z"
+    },
+    "rewire-lists.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:41:51.535Z"
+    },
+    "rewire-lists.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:41:51.535Z"
     }
   }
 }
