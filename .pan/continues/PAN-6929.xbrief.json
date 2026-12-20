@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6929",
+  "created": "2026-12-20T18:34:35.033Z",
+  "updated": "2026-12-20T18:34:35.033Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "bulk-tests-control-liveness": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6929",
+      "claimedAt": "2026-12-20T18:34:35.033Z"
+    }
+  }
+}
