@@ -1071,7 +1071,7 @@ pan handoff source-conv --author external --author-model claude-haiku-4-5 cheap 
 | `--model <model>` | Model for the new (forked) conversation. Defaults to the parent's model. |
 | `--effort <level>` | Reasoning effort for the new conversation (`low`, `medium`, `high`, `xhigh`, `max`). Defaults to the source conversation's effort, clamped to the new model. |
 | `--harness <harness>` | Accepted and ignored with a printed notice: the new conversation's harness follows its model's provider. |
-| `--cwd <path>` | An absolute path to an existing directory under your home directory and, except with `--fresh`, inside a git working tree. A project's primary checkout is refused: use a worktree, or pass `--allow-primary`. |
+| `--cwd <path>` | An absolute path to an existing directory under your home directory or inside a registered project and, except with `--fresh`, inside a git working tree. A project's primary checkout is refused: use a worktree, or pass `--allow-primary`. |
 | `--project <key-or-name>` | Registered project for the successor. Defaults to inheriting the source conversation's project, even when `--cwd` points outside that project's directory. |
 | `--allow-primary` | Operator only: allow `--cwd` to be a project's primary checkout. Refused for agent sessions. |
 | `--issue <id>` | Issue ID to associate with the new conversation. Without `--cwd`, the new conversation starts in the issue's workspace when one exists. |
