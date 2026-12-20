@@ -16,8 +16,9 @@
  *   budget yet answers with `error` ("is not read yet"), which is unknown and
  *   never "not approved".
  * - Facts of another head, or 30 minutes old, are never served.
- * - A failed read is tried again after 15 seconds. When a changed row asked
- *   for it, the error is the answer until then; otherwise the kept facts are.
+ * - A failed read is tried again after 15 seconds, then 30, then every 60.
+ *   When a changed row asked for it, the error is the answer until a read
+ *   works or the change is gone; otherwise the kept facts are.
  * - Nothing that merges may read here: the merge gate reads the MR itself.
  *
  * This module has no runtime import of the forge readers: it loads
@@ -28,7 +29,7 @@ import { gitLabMergeable } from '../cloister/gitlab-merge-status.js';
 import type { PrFacts } from '../cloister/pr-facts.js';
 import { withGitHubCaller } from '../github-quota/caller-context.js';
 import { withoutGitLabWait } from '../gitlab-quota/gate.js';
-import { costOf, type MrReadNeed, readNeed } from './gitlab-mr-facts-schedule.js';
+import { costOf, mergeStatusPending, type MrReadNeed, readNeed } from './gitlab-mr-facts-schedule.js';
 import { type GlabMrRow, lastOpenMergeRequest } from './gitlab-mr-rows.js';
 
 /** The listing-row fields a facts read needs. */
@@ -39,7 +40,9 @@ export const FACTS_REQUESTS_PER_MINUTE = 20;
 /** Part of the budget above: safety reads, red pipelines, first reads of MRs that cannot merge. */
 export const SLOW_REQUESTS_PER_MINUTE = 4;
 const WINDOW_MS = 60_000;
+/** The pause after a failed read. It doubles while the MR keeps failing, so one broken MR cannot use up the budget. */
 const FAILED_READ_RETRY_MS = 15_000;
+const MAX_FAILED_READ_RETRY_MS = 60_000;
 /** A queued MR that nobody asked for in this time is dropped. */
 const ASKED_WITHIN_MS = 5 * 60_000;
 const FORGET_AFTER_MS = 60 * 60_000;
@@ -53,26 +56,36 @@ export interface PartialMrRead {
 /** Reads one MR's facts from its listing row; only one part of them when `partial` is given. */
 export type GitLabMrFactsReader = (issueId: string, row: MrFactsRow, partial?: PartialMrRead) => Promise<PrFacts>;
 
-/** A full read costs two requests (the detail and the approvals), a partial one costs one. */
+/** The facts with the approvals GitLab has now. */
+async function withCurrentApprovals(row: MrFactsRow, facts: PrFacts): Promise<PrFacts> {
+  const { parseGitLabHost, parseGitLabProjectPath, readGitLabMrApprovals } = await import('../cloister/gitlab-mr-readers.js');
+  try {
+    const projectPath = parseGitLabProjectPath(row.web_url);
+    if (!projectPath || !row.iid) throw new Error('the MR has no project URL');
+    const approvals = await readGitLabMrApprovals(projectPath, row.iid, parseGitLabHost(row.web_url));
+    const approved = (approvals.approved_by?.length ?? 0) > 0;
+    return { ...facts, approved, reviewDecision: approved ? 'APPROVED' : 'REVIEW_REQUIRED' };
+  } catch (cause) {
+    return { ...facts, error: `GitLab MR approvals read failed for !${row.iid}: ${cause instanceof Error ? cause.message : String(cause)}` };
+  }
+}
+
+/**
+ * A full read costs two requests (the detail and the approvals), a partial one
+ * costs one. A detail read that meets a newer head than the row's reads the
+ * approvals too: the kept approval was for the old head.
+ */
 export const defaultGitLabMrFactsReader: GitLabMrFactsReader = async (issueId, row, partial) => {
   const { readGitLabMrFacts } = await import('../cloister/pr-facts.js');
   const mr = { ...row, source_branch: row.source_branch ?? '' };
   if (!partial) return readGitLabMrFacts(issueId, mr);
 
   const { parts, previous } = partial;
-  if (parts === 'view') {
-    return readGitLabMrFacts(issueId, mr, { readGitLabApprovals: async () => ({ approved_by: previous.approved ? [{}] : [] }) });
-  }
-  const { parseGitLabHost, parseGitLabProjectPath, readGitLabMrApprovals } = await import('../cloister/gitlab-mr-readers.js');
-  const projectPath = parseGitLabProjectPath(row.web_url);
-  if (!projectPath || !row.iid) return readGitLabMrFacts(issueId, mr);
-  try {
-    const approvals = await readGitLabMrApprovals(projectPath, row.iid, parseGitLabHost(row.web_url));
-    const approved = (approvals.approved_by?.length ?? 0) > 0;
-    return { ...previous, approved, reviewDecision: approved ? 'APPROVED' : 'REVIEW_REQUIRED' };
-  } catch (cause) {
-    return { ...previous, error: `GitLab MR approvals read failed for !${row.iid}: ${cause instanceof Error ? cause.message : String(cause)}` };
-  }
+  if (parts === 'approvals') return withCurrentApprovals(row, previous);
+  const facts = await readGitLabMrFacts(issueId, mr, {
+    readGitLabApprovals: async () => ({ approved_by: previous.approved ? [{}] : [] }),
+  });
+  return facts.error || facts.headSha === (row.sha ?? null) ? facts : withCurrentApprovals(row, facts);
 };
 
 interface Entry {
@@ -82,14 +95,14 @@ interface Entry {
   row: GlabMrRow;
   rowReadAt: number;
   facts?: PrFacts;
-  /** The row the facts were last read for. */
+  /** The row the facts were last read for, with the merge status computed since (`noteComputedStatus`). */
   readRow?: GlabMrRow;
   /** When the last good read of each part started. */
   viewAt: number;
   approvalsAt: number;
   askedAt: number;
   /** `changed`: the failed read was for a new or changed row, so the kept facts are no longer an answer. */
-  failed?: { readonly facts: PrFacts; readonly at: number; readonly changed: boolean };
+  failed?: { readonly facts: PrFacts; readonly retryAt: number; readonly pauseMs: number; readonly changed: boolean };
   reading?: Promise<void>;
 }
 
@@ -101,6 +114,8 @@ let spent: Array<{ readonly at: number; readonly cost: number; readonly slow: bo
 let timer: ReturnType<typeof setTimeout> | null = null;
 
 const isSlow = (need: MrReadNeed): boolean => need.rank === 4;
+/** The read is for a new or changed row. */
+const isChange = (need: MrReadNeed): boolean => need.rank === 0 || need.rank === 1 || need.rank === 3;
 
 /** The MR's identity with no verdict: what a caller gets when there are no facts to serve. */
 function unreadFacts(issueId: string, row: GlabMrRow, error: string): PrFacts {
@@ -128,8 +143,27 @@ function unreadFacts(issueId: string, row: GlabMrRow, error: string): PrFacts {
 }
 
 function needOf(entry: Entry, now: number): MrReadNeed | null {
-  if (entry.reading || (entry.failed && now - entry.failed.at < FAILED_READ_RETRY_MS)) return null;
+  if (entry.reading || (entry.failed && now < entry.failed.retryAt)) return null;
   return readNeed(entry, now);
+}
+
+/**
+ * GitLab computed a merge status that was pending when the facts were read.
+ * Without this, the next time it becomes `unchecked` (the target branch moved
+ * again) would look like no change, and nothing would make GitLab compute it.
+ */
+function noteComputedStatus(entry: Entry): void {
+  const { row, readRow } = entry;
+  if (!readRow || readRow.sha !== row.sha || !mergeStatusPending(readRow) || mergeStatusPending(row)) return;
+  const { detailed_merge_status, merge_status, has_conflicts } = row;
+  entry.readRow = { ...readRow, detailed_merge_status, merge_status, has_conflicts };
+}
+
+/** Forget a failed read for a change that is gone (the row is back to what the facts are for): nothing would retry it. */
+function dropSettledFailure(entry: Entry): void {
+  if (!entry.failed?.changed) return;
+  const need = readNeed(entry, Date.now());
+  if (!need || (!isChange(need) && !need.replaces)) entry.failed = undefined;
 }
 
 function fits(cost: number, slow: boolean, now: number): boolean {
@@ -173,8 +207,9 @@ function drain(): void {
  * One read. The queue may run inside another caller's merge scope, so the read
  * always names itself a background call and never waits out a rate limit.
  */
-async function start(entry: Entry, { parts, rank }: MrReadNeed, now: number): Promise<void> {
-  spent.push({ at: now, cost: costOf(parts), slow: rank === 4 });
+async function start(entry: Entry, need: MrReadNeed, now: number): Promise<void> {
+  const { parts } = need;
+  spent.push({ at: now, cost: costOf(parts), slow: isSlow(need) });
   const { issueId, row, read, facts: previous } = entry;
   let facts: PrFacts;
   try {
@@ -185,12 +220,14 @@ async function start(entry: Entry, { parts, rank }: MrReadNeed, now: number): Pr
   }
   entry.reading = undefined;
   if (facts.error) {
-    entry.failed = { facts, at: Date.now(), changed: rank === 0 || rank === 1 || rank === 3 };
+    const pauseMs = entry.failed ? Math.min(2 * entry.failed.pauseMs, MAX_FAILED_READ_RETRY_MS) : FAILED_READ_RETRY_MS;
+    entry.failed = { facts, retryAt: Date.now() + pauseMs, pauseMs, changed: isChange(need) };
     return;
   }
   entry.failed = undefined;
   entry.facts = facts;
   entry.readRow = row;
+  noteComputedStatus(entry);
   if (parts !== 'approvals') entry.viewAt = now;
   if (parts !== 'view') entry.approvalsAt = now;
 }
@@ -220,6 +257,8 @@ function askFor(repoPath: string, issueId: string, row: MrFactsRow, read: GitLab
   const entry: Entry = Object.assign(known ?? { viewAt: 0, approvalsAt: 0 }, {
     issueId, read, row: listed?.row ?? own, rowReadAt: listed?.readAt ?? 0, askedAt: Date.now(),
   });
+  noteComputedStatus(entry);
+  dropSettledFailure(entry);
   entries.set(key, entry);
   queued.add(key);
   drain();
@@ -234,7 +273,10 @@ export async function readCachedGitLabMrFacts(
   read: GitLabMrFactsReader = defaultGitLabMrFactsReader,
 ): Promise<PrFacts> {
   const entry = askFor(repoPath, issueId, row, read);
-  if (entry.reading && (!usableFacts(entry) || entry.readRow?.updated_at !== entry.row.updated_at)) await entry.reading;
+  if (entry.reading && (!usableFacts(entry) || entry.readRow?.updated_at !== entry.row.updated_at)) {
+    await entry.reading;
+    dropSettledFailure(entry);
+  }
   if (entry.failed?.changed) return entry.failed.facts;
   const facts = usableFacts(entry);
   if (facts) return withRowMergeStatus(entry, facts);

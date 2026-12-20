@@ -3520,7 +3520,7 @@ and without a conflict.
 | Read | When | Requests |
 | --- | --- | --- |
 | Changed row | at the next ask after the head, `updated_at` or the draft flag changed | 2 |
-| Merge status became `unchecked` | at the next ask | 1 (detail) |
+| Merge status became `unchecked` | at the next ask, each time the target branch moves | 1 (detail) |
 | Settle read | 90 seconds after `updated_at`, for an approval GitLab kept off the row | 1 (approvals) |
 | Running pipeline | every 60 seconds, pipeline MRs only; also for 10 minutes after an update while the head has no pipeline | 1 (detail) |
 | Red pipeline, or a merge status GitLab has not computed | every 5 minutes, pipeline MRs only | 1 (detail) |
@@ -3540,8 +3540,9 @@ read that has started. Otherwise the facts carry the error `GitLab MR !N is not
 read yet`: the ready set throws `ReadySetUnavailableError` and keeps the live
 batch, the derived state shows the row's values, the board shows the member as
 unknown, and the approval refresher skips the MR. A failed read is tried again
-after 15 seconds. If a changed row asked for it, readers get the error until
-then; if the row did not change, they keep the facts they had.
+after 15 seconds, then 30, then every 60. If a changed row asked for it, readers
+get the error until a read works or the row is back to what the kept facts were
+read for; if the row did not change, they keep the facts they had.
 
 **Nothing merges on these facts.** The merge door, the merge-set gate and
 verdict recording read the MR itself, and a batch promote reads its members'

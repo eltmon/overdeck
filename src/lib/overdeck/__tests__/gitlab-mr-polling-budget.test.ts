@@ -70,7 +70,10 @@ function answerRequest(slug: string, path: string): unknown {
     if (query?.startsWith('state=merged')) return [];
     const mr = mrOf(Number(endpoint!.split('/')[1]));
     if (endpoint!.endsWith('/approvals')) return { approved_by: mr.approved ? [{ user: { username: 'eltmon' } }] : [] };
-    return { ...rowOf(mr), head_pipeline: { status: mr.pipeline } };
+    const view = { ...rowOf(mr), head_pipeline: { status: mr.pipeline } };
+    // Only a detail read makes GitLab compute the status; the answer still has the old one.
+    if (mr.forgeStatus === 'unchecked') mr.forgeStatus = 'mergeable';
+    return view;
   });
 }
 
@@ -106,15 +109,19 @@ async function pollFor(ms: number): Promise<Map<number, PrFacts>> {
   return seen;
 }
 
-/** How long polling takes to show `expected` for the MR; gives up after ten minutes. */
-async function timeUntil(iid: number, expected: (facts: PrFacts) => boolean): Promise<number> {
+/** How long polling takes to show what `expected` looks for; gives up after ten minutes. */
+async function timeUntilSeen(expected: (seen: Map<number, PrFacts>) => boolean): Promise<number> {
   for (let waited = TICK; waited <= 10 * MINUTE; waited += TICK) {
     await vi.advanceTimersByTimeAsync(TICK);
-    const facts = (await poll()).get(iid);
-    if (facts && !facts.error && expected(facts)) return waited;
+    if (expected(await poll())) return waited;
   }
   return Number.POSITIVE_INFINITY;
 }
+
+const timeUntil = (iid: number, expected: (facts: PrFacts) => boolean) => timeUntilSeen((seen) => {
+  const facts = seen.get(iid);
+  return facts !== undefined && !facts.error && expected(facts);
+});
 
 const factsRequests = (from: number, to: number) =>
   requests.filter((one) => one.op.startsWith('GET merge_requests/:iid') && one.at >= from && one.at < to).length;
@@ -199,6 +206,18 @@ describe('polling 23 open MRs in nine repos', () => {
 
     mrOf(2).pipeline = 'success';
     expect(await timeUntil(2, (facts) => facts.checks === 'green')).toBeLessThanOrEqual(70_000);
+  });
+
+  it('shows every MR mergeable again about a minute after each move of the target branch', async () => {
+    await pollFor(5 * MINUTE);
+    const pipelineMrs = mrs.filter((mr) => mr.iid <= 15);
+    for (let move = 0; move < 3; move += 1) {
+      for (const mr of pipelineMrs) mr.forgeStatus = 'unchecked';
+      const lost = await timeUntilSeen((seen) => pipelineMrs.every((mr) => seen.get(mr.iid)?.mergeable === null));
+      const back = await timeUntilSeen((seen) => pipelineMrs.every((mr) => seen.get(mr.iid)?.mergeable === true));
+      expect(lost + back).toBeLessThanOrEqual(70_000);
+      await pollFor(2 * MINUTE);
+    }
   });
 
   it('the merge door reads the MR itself and refuses a revoked approval the cache has not seen', async () => {

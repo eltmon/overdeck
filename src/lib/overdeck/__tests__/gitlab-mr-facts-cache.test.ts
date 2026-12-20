@@ -100,6 +100,26 @@ describe('when an MR is read', () => {
     expect(read).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ['was mergeable', { detailed_merge_status: 'mergeable' }],
+    ['was already unchecked', { detailed_merge_status: 'unchecked' }],
+  ])('reads the detail at once each time the merge status becomes unchecked, when the first read %s', async (_name, first) => {
+    const listAndAsk = async (overrides: Partial<GlabMrRow>) => {
+      await vi.advanceTimersByTimeAsync(30_000);
+      await listOpenRepoMergeRequests(REPO, async () => [row(1, overrides)]);
+      await ask(row(1));
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    const unchecked = { detailed_merge_status: 'unchecked' };
+    await listAndAsk(first);
+    for (let move = 1; move <= 3; move += 1) {
+      await listAndAsk({});
+      await listAndAsk(unchecked);
+      expect(read).toHaveBeenCalledTimes(1 + move);
+      expect(read.mock.lastCall?.[2]).toMatchObject({ parts: 'view' });
+    }
+  });
+
   it('never serves facts 30 minutes old', async () => {
     await ask(row(1));
     await vi.advanceTimersByTimeAsync(30 * 60_000);
@@ -202,6 +222,41 @@ describe('a failed read', () => {
   });
 });
 
+describe('a failed read whose reason is gone', () => {
+  it('is no longer the answer when the merge status was computed without it', async () => {
+    const listed = async (overrides: Partial<GlabMrRow>) => {
+      await vi.advanceTimersByTimeAsync(30_000);
+      await listOpenRepoMergeRequests(REPO, async () => [row(1, overrides)]);
+    };
+    await listed({});
+    await ask(row(1));
+    answer = () => ({ error: 'GitLab MR view failed for !1: 502' });
+    await listed({ detailed_merge_status: 'unchecked' });
+    await ask(row(1));
+    await vi.advanceTimersByTimeAsync(0);
+    expect((await ask(row(1))).error).toContain('502');
+
+    await listed({});
+    const facts = await ask(row(1));
+    expect(facts.error).toBeUndefined();
+    expect(facts).toMatchObject({ approved: true, mergeable: true });
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it('waits longer between retries of an MR that keeps failing, up to a minute', async () => {
+    const started: number[] = [];
+    read.mockImplementation(async (_issueId, mr) => {
+      started.push(Date.now() / 1_000);
+      return factsOf(mr, { error: 'GitLab MR view failed for !1: 404' });
+    });
+    for (let tick = 0; tick < 48; tick += 1) {
+      await ask(row(1));
+      await vi.advanceTimersByTimeAsync(5_000);
+    }
+    expect(started.map((at) => at - started[0]!)).toEqual([0, 15, 45, 105, 165, 225]);
+  });
+});
+
 describe('the default reader', () => {
   const detail = (status: string): GitLabMrView => ({
     iid: 1, state: 'opened', sha: 'sha-1', detailed_merge_status: 'mergeable', head_pipeline: { status },
@@ -223,6 +278,16 @@ describe('the default reader', () => {
     expect(await defaultGitLabMrFactsReader('MIN-1', row(1), { parts: 'view', previous })).toMatchObject({ checks: 'green', approved });
     expect(viewGitLabMr).toHaveBeenCalledTimes(1);
     expect(readGitLabMrApprovals).not.toHaveBeenCalled();
+  });
+
+  it('a view read that meets a newer head reads its approvals too', async () => {
+    viewGitLabMr.mockResolvedValue({ ...detail('success'), sha: 'pushed' });
+    readGitLabMrApprovals.mockResolvedValue(approvedBy());
+    const previous = factsOf(row(1), { approved: true });
+    expect(await defaultGitLabMrFactsReader('MIN-1', row(1), { parts: 'view', previous }))
+      .toMatchObject({ headSha: 'pushed', approved: false, reviewDecision: 'REVIEW_REQUIRED' });
+    expect(viewGitLabMr).toHaveBeenCalledTimes(1);
+    expect(readGitLabMrApprovals).toHaveBeenCalledTimes(1);
   });
 
   it.each([
