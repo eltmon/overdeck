@@ -1,0 +1,222 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-20T18:34:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6929: CodeRabbit follow-up for PAN-6926 (PR #6927): 2 unsettled finding(s)",
+    "updated": "2026-12-20T18:33:55.239Z"
+  },
+  "plan": {
+    "id": "pan-6929",
+    "title": "CodeRabbit follow-up for PAN-6926 (PR #6927): 2 unsettled finding(s)",
+    "status": "proposed",
+    "uid": "27df161c-d89f-4c02-9537-5452ed39314f",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-20T18:34:00Z",
+    "updated": "2026-12-20T18:33:55.239Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6929",
+        "label": "PAN-6929",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/6927",
+        "label": "PR #6927",
+        "type": "pull_request"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "close-out",
+      "coderabbit-follow-up"
+    ],
+    "metadata": {
+      "docsJustification": "No documented surface changes: docs/DASHBOARD-ARCHITECTURE.md already says a close-out writes completedAt into the cached row, and that stays true. The change corrects which cached row the value is read from, and adds tests.",
+      "canonicalFilename": "2026-12-20-PAN-6929-coderabbit-follow-up-for-pan-6926-pr-6927-2-unsettled-finding-s.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "CodeRabbit left two findings on PR #6927 that nobody settled before the merge. The two bulk close-out tests run the real agent probe, so an unsure probe fails one and makes the other pass without testing anything. Close-out reads the cached row from a view that leaves out backlog and canceled rows, so for those rows the cache patch overwrites a stored completedAt and drops the labels.",
+      "Proposal": "Mock the agent probe and the pull request lookup in the bulk tests and assert that the workflow ran. Read the row from getIssues({ cycle: 'all' }) before both close-out patches.",
+      "NonGoals": "- The already-closed-out check (getCachedIssueForCloseOut) keeps the default view.\n- The unused cachedIssue lookup in the agentChecks block of bulkCloseOut stays.\n- issue-data-service.ts does not change: not patchIssue, not the default filter, not the status mapping.\n- The rule that an unsure probe counts as a live agent does not change.\n- No changelog entry and no docs change."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Fix F1 by mocking isAlive and fetchIssuePullRequest in the bulk tests, and keep the real isConfirmedDead.",
+        "rationale": "The bulk route reaches both the terminal backend and gh. Keeping isConfirmedDead real still runs the route's own rule for an unsure probe."
+      },
+      {
+        "summary": "Fix F2 by reading the row from getIssues({ cycle: 'all' }).",
+        "rationale": "It holds every row patchIssue can write plus backfilled rows, whose labels go into the event. getCachedTrackerIssues() omits backfilled rows. listing.ts already uses the full view for this reason."
+      },
+      {
+        "summary": "The F2 fix also keeps the row's labels.",
+        "rationale": "The same missed lookup cut the labels to ['closed-out'], in the patch and in the event. One replaced lookup corrects both."
+      },
+      {
+        "summary": "The already-closed-out check keeps the default view.",
+        "rationale": "It decides whether the workflow runs at all. Widening it changes behavior that neither finding asks for."
+      },
+      {
+        "summary": "No changelog entry and no docs change.",
+        "rationale": "The next poll already corrected the row, so users do not notice it, and the sentence in docs/DASHBOARD-ARCHITECTURE.md stays true."
+      },
+      {
+        "summary": "The work agent replies once on each of the two PR #6927 threads.",
+        "rationale": "Operator fact coderabbit-advisory-not-blocking: a finding gets a fix or a reply with the reason. It is a step before pan done, not a checklist item."
+      }
+    ],
+    "items": [
+      {
+        "id": "bulk-tests-control-liveness",
+        "title": "Control the agent probe in the bulk close-out tests",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T18:34:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6929",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/__tests__/issues-close-out.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/issues-close-out.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "issues-close-out.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1 (finding F1). Tests only. In issues-close-out.test.ts mock isAlive from lib/agents/liveness.js and fetchIssuePullRequest from lib/overdeck/pull-requests.js, spreading importOriginal in both. In the bulk beforeEach resolve isAlive to { alive: false, reason: 'no-session' } and the PR lookup to { issueId: 'PAN-1190', pr: null }. Add the assertions of WI-1 steps 4 and 5 to the two PAN-6926 bulk tests."
+        },
+        "items": [
+          {
+            "id": "bulk-tests-control-liveness.ac1",
+            "title": "Given the bulk beforeEach, isAlive returns { alive: false, reason: 'no-session' } and fetchIssuePullRequest returns { issueId: 'PAN-1190', pr: null } from mocks, so no bulk test reaches a terminal backend or gh",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bulk-tests-control-liveness.ac2",
+            "title": "Given a successful bulk close-out, the test asserts that closeOutMock was called once and that isAlive received exactly `agent-pan-1190` and `planning-pan-1190`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bulk-tests-control-liveness.ac3",
+            "title": "Given a bulk close-out whose workflow result has success false with error `blocked`, the test asserts that closeOutMock was called once and that the route returns results equal to [{ issueId: 'PAN-1190', success: false, error: 'blocked', skipped: false }]",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "close-out-reads-full-view",
+        "title": "Read the stored row from the full view before the close-out patch",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-20T18:34:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6929",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/issue-close-out.ts",
+            "src/dashboard/server/routes/__tests__/issues-close-out.test.ts",
+            "src/dashboard/server/services/__tests__/issue-data-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/issues-close-out.test.ts src/dashboard/server/services/__tests__/issue-data-service.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "issues-close-out.test.ts passes with one new single and one new bulk case",
+            "issue-data-service.test.ts passes with one new case",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2 (finding F2). In issue-close-out.ts add getCachedRowForCloseOutPatch, which searches getIssues({ cycle: 'all' }), and replace the inline lookup before patchIssue in closeOutIssue and in the success branch of bulkCloseOut. Leave getCachedIssueForCloseOut and the agentChecks block as they are (D-4). In the route tests, make the getIssues mock return the row only for { cycle: 'all' } and [] otherwise; a plain mockReturnValue would pass on the old code. Add the real-service test to issue-data-service.test.ts."
+        },
+        "items": [
+          {
+            "id": "close-out-reads-full-view.ac1",
+            "title": "Given a cached row that only getIssues({ cycle: 'all' }) returns, with completedAt `2026-12-01T00:00:00.000Z` and labels ['bug', 'in-review'], a single close-out calls patchIssue with that same completedAt and preserves the label `bug` as ['bug', 'closed-out']",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "close-out-reads-full-view.ac2",
+            "title": "Given the same row, a successful POST /api/issues/bulk-close-out calls patchIssue with the same completedAt and the labels ['bug', 'closed-out']",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "close-out-reads-full-view.ac3",
+            "title": "Given the same row, the issue.statusChanged event that each path emits has the labels ['bug', 'closed-out']",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "close-out-reads-full-view.ac4",
+            "title": "Given a real IssueDataService with a Linear row in status `Shipped`, getIssues() returns no row, getIssues({ cycle: 'all' }) returns it with its labels and completedAt, and patchIssue applies a patch to it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "close-out-reads-full-view.ac5",
+            "title": "Given a row without completedAt, both close-out paths still call patchIssue with completedAt as a string: the existing PAN-6926 tests assert this and stay unchanged by this item",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "bulk-tests-control-liveness",
+        "to": "close-out-reads-full-view",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
