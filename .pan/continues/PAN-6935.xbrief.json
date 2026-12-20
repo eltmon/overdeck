@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6935",
   "created": "2026-12-20T19:41:52.712Z",
-  "updated": "2026-12-20T19:47:19.974Z",
+  "updated": "2026-12-20T19:48:42.965Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,18 @@
       "doneAt": "2026-12-20T19:46:57.634Z"
     },
     "recovery-command": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6935",
-      "claimedAt": "2026-12-20T19:47:19.974Z"
+      "claimedAt": "2026-12-20T19:47:19.974Z",
+      "doneAt": "2026-12-20T19:48:42.965Z"
+    },
+    "recovery-command.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T19:48:42.965Z"
+    },
+    "recovery-command.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T19:48:42.965Z"
     }
   }
 }
