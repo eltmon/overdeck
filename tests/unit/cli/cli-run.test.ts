@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Command, CommanderError } from 'commander';
 import { exitCli, registerCliExitFinalizer } from '../../../src/cli/exit.js';
 import { classifyCliInvocation, runCli } from '../../../src/cli/cli-run.js';
+import { isCommanderExit, throwOnCommanderExit } from '../../../src/cli/commander-exit.js';
 import { notifyGitHubRefusal, type GitHubRefusalEvent } from '../../../src/lib/github-quota/refusal-listeners.js';
 import {
   getCliTelemetryFlushForProcess,
@@ -197,5 +199,59 @@ describe('runCli (PAN-6443)', () => {
     await runCli(deps);
 
     expect(process.exitCode).toBeUndefined();
+  });
+
+  it('PAN-6907: drains, then exits with Commander\'s code, and loads no telemetry', async () => {
+    const commanderError = new CommanderError(1, 'commander.unknownCommand', 'unknown command');
+    const { deps } = harness(argv('nope'), async () => {
+      throw commanderError;
+    });
+    const drain = vi.fn(async () => undefined);
+    const exit = vi.fn((_code: number): never => {
+      throw new Error('exited');
+    });
+
+    await expect(runCli({ ...deps, drain, exit })).rejects.toThrow('exited');
+
+    expect(drain).toHaveBeenCalledOnce();
+    expect(exit).toHaveBeenCalledWith(1);
+    expect(deps.loadTelemetry).not.toHaveBeenCalled();
+  });
+
+  it('PAN-6907: drains before it rethrows a command error', async () => {
+    const failure = new Error('boom');
+    const { deps } = harness(argv('status'), async () => {
+      throw failure;
+    });
+    const order: string[] = [];
+    const drain = vi.fn(async () => {
+      order.push('drain');
+    });
+    const exit = vi.fn((_code: number): never => {
+      throw new Error('should not exit');
+    });
+
+    await expect(runCli({ ...deps, drain, exit })).rejects.toBe(failure);
+
+    expect(order).toEqual(['drain']);
+    expect(exit).not.toHaveBeenCalled();
+  });
+
+  it('PAN-6907: throwOnCommanderExit covers a command added with addCommand', () => {
+    const parent = new Command();
+    const child = new Command('child');
+    parent.addCommand(child);
+    parent.configureOutput({ writeOut: () => undefined, writeErr: () => undefined });
+    child.configureOutput({ writeOut: () => undefined, writeErr: () => undefined });
+    throwOnCommanderExit(parent);
+
+    let caught: unknown;
+    try {
+      parent.parse(['child', '--help'], { from: 'user' });
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(isCommanderExit(caught)).toBe(true);
   });
 });
