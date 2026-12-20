@@ -386,7 +386,8 @@ export async function prepareHarnessLaunch(
   let binaryPath = await requireHarnessBinary(harness, resolution);
   const { launchPreflight } = getHarnessBehavior(harness).capabilities;
   if (launchPreflight === 'claude-code-model-minimum') {
-    const { assertClaudeCodeSupportsModel } = await import('./claude-code/requirements.js');
+    const { assertClaudeCodeSupportsModel, pickClaudeCodeInstall } = await import('./claude-code/requirements.js');
+    binaryPath = await pickClaudeCodeInstall(binaryPath, model, () => listHarnessInstalls(harness, resolution));
     await assertClaudeCodeSupportsModel(binaryPath, model);
   }
   if (launchPreflight === 'codex-model-minimum') {

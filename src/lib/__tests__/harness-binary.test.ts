@@ -3,9 +3,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const configMock = vi.hoisted(() => ({ loadConfigSync: vi.fn(() => ({ config: {} })) }));
 vi.mock('../config-yaml.js', () => ({ loadConfigSync: configMock.loadConfigSync }));
 
-const requirementsMock = vi.hoisted(() => ({ assertClaudeCodeSupportsModel: vi.fn(async () => undefined) }));
+const requirementsMock = vi.hoisted(() => ({
+  assertClaudeCodeSupportsModel: vi.fn(async () => undefined),
+  pickClaudeCodeInstall: vi.fn(async (firstPath: string, _model: string | undefined, _listInstalls: () => Promise<string[]>) => firstPath),
+}));
 vi.mock('../claude-code/requirements.js', () => ({
   assertClaudeCodeSupportsModel: requirementsMock.assertClaudeCodeSupportsModel,
+  pickClaudeCodeInstall: requirementsMock.pickClaudeCodeInstall,
 }));
 
 const codexGateMock = vi.hoisted(() => ({
@@ -427,6 +431,22 @@ describe('prepareHarnessLaunch', () => {
         '/home/test/.local/bin/claude',
         'claude-sonnet-5-5',
       );
+    });
+
+    it('checks and launches the install that was picked (PAN-6891)', async () => {
+      requirementsMock.pickClaudeCodeInstall.mockImplementationOnce(async (_first, _model, listInstalls) => (await listInstalls())[1]!);
+
+      await expect(prepareHarnessLaunch('claude-code', {
+        model: 'claude-sonnet-5-5',
+        pathValue: '/opt/old/bin:/opt/new/bin',
+        home: '/home/test',
+        resolveRealPath: async (path) => path,
+        accessExecutable: executableAccess(['/opt/old/bin/claude', '/opt/new/bin/claude']),
+        runCommand: vi.fn(async () => ''),
+        allowLoginShell: false,
+      })).resolves.toMatchObject({ binaryPath: '/opt/new/bin/claude' });
+
+      expect(requirementsMock.assertClaudeCodeSupportsModel).toHaveBeenCalledWith('/opt/new/bin/claude', 'claude-sonnet-5-5');
     });
 
     it('rejects the launch when the version check rejects', async () => {
