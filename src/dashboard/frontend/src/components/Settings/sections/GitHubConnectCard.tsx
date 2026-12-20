@@ -31,9 +31,9 @@ function RequirementList({ title, rows }: { title: string; rows: readonly GitHub
       <ul className="space-y-0.5 text-xs">
         {rows.map((row) => (
           <li key={row.name}>
-            <span className="text-foreground">{row.label}</span>{' '}
+            <span className="text-foreground">{row.label}</span>
             <span className="text-muted-foreground">
-              {row.access === null ? '' : row.access === 'write' ? '(read and write) ' : '(read-only) '}
+              {row.access === null ? ': ' : row.access === 'write' ? ' (read and write): ' : ' (read-only): '}
               {row.reason}
             </span>
           </li>
