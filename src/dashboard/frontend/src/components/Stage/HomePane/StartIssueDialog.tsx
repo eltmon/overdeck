@@ -11,7 +11,7 @@ import type { ProjectFeature } from '../../CommandDeck/ProjectTree/ProjectNode'
 import type { Issue } from '../../../types'
 import { Modal } from '../../shared/Modal'
 import form from '../../shared/ModalForm.module.css'
-import { startIssueAgent } from './startIssue'
+import { openIssuePlanDialog, startIssueAgent } from './startIssue'
 import { ConnectTrackerNotice } from './ConnectTrackerNotice'
 import { CreateIssueActions, CreateIssueForm, CreateIssueProblem } from './CreateIssueForm'
 import { fetchIssueTracker, issueTrackerQueryKey } from './projectIssuesApi'
@@ -27,6 +27,12 @@ export interface StartIssueDialogProps {
   projectField?: ReactNode
   features: readonly ProjectFeature[]
   onClose: () => void
+  /** The text in the field when the dialog opens. */
+  initialQuery?: string
+  /** Open on the create step, with `initialQuery` as the title. */
+  initialCreate?: boolean
+  /** Called once, when an issue was opened, planned, started or created; never on cancel. */
+  onFinished?: () => void
 }
 
 /** What the last start of `issueId` answered, shown while that issue is in the field. */
@@ -42,25 +48,23 @@ function submitLabel(target: IssueOption | undefined): string {
   return target.outcome === 'open' ? `Open ${target.issueId}` : `Start ${target.issueId}`
 }
 
-/** Open the deck PlanDialog for `issueId` exactly as useIssueSessionActions' handleOpenPlanDialog does. */
-function openPlanDialog(issueId: string) {
-  const issues = useDashboardStore.getState().issuesRaw as Issue[]
-  const found = issues.find((i) => i.identifier.toLowerCase() === issueId.toLowerCase())
-  const issue = found ?? ({
-    id: issueId, identifier: issueId, title: issueId, status: 'Todo',
-    priority: 0, labels: [], url: '', createdAt: '', updatedAt: '',
-  } as unknown as Issue)
-  useDeckDialogs.getState().setPlanDialogIssue(issue)
-}
-
 /** Renders the dialog while the store says it is open; mounted once in main.tsx (PAN-6887). */
 export function StartIssueDialogHost() {
-  const { open, projectKey, chooseProject, close } = useStartIssueDialogStore()
+  const { open, projectKey, chooseProject, query, create, onFinished, close } = useStartIssueDialogStore()
   if (!open) return null
-  return <StartIssueDialogForProject projectKey={projectKey} chooseProject={chooseProject} onClose={close} />
+  return (
+    <StartIssueDialogForProject
+      projectKey={projectKey}
+      chooseProject={chooseProject}
+      query={query}
+      create={create}
+      onFinished={onFinished}
+      onClose={close}
+    />
+  )
 }
 
-function StartIssueDialogForProject({ projectKey, chooseProject, onClose }: StartIssueDialogOptions & { onClose: () => void }) {
+function StartIssueDialogForProject({ projectKey, chooseProject, query, create, onFinished, onClose }: StartIssueDialogOptions & { onClose: () => void }) {
   const { data: registered = [], isFetched } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects })
   const { projects: deckProjects } = useDeckProjects()
   const [chosenKey, setChosenKey] = useState<string | null>(null)
@@ -77,6 +81,9 @@ function StartIssueDialogForProject({ projectKey, chooseProject, onClose }: Star
       project={project}
       features={deckProject?.features ?? []}
       onClose={onClose}
+      initialQuery={query}
+      initialCreate={create}
+      onFinished={onFinished}
       projectField={showSelect && (
         <label className={form.field}>
           <span className={form.label}>Project</span>
@@ -97,15 +104,18 @@ function StartIssueDialogForProject({ projectKey, chooseProject, onClose }: Star
  * agent or opens the plan dialog, so one key press never spends money. The last
  * row opens the create step, which makes an issue in the project's own tracker.
  */
-export function StartIssueDialog({ project, projectField, features, onClose }: StartIssueDialogProps) {
+export function StartIssueDialog({
+  project, projectField, features, onClose, initialQuery = '', initialCreate = false, onFinished,
+}: StartIssueDialogProps) {
   const queryClient = useQueryClient()
   const issues = useDashboardStore(selectIssues) as Issue[]
   const derivedById = useDashboardStore((s) => s.derivedIssueStateByIssueId)
   const agentsById = useDashboardStore((s) => s.agentsById)
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useState(initialQuery)
   const [pending, setPending] = useState(false)
   const [notice, setNotice] = useState<StartNotice | null>(null)
-  const [creating, setCreating] = useState(false)
+  const [creating, setCreating] = useState(initialCreate)
+  const [reported, setReported] = useState(false)
   const { data: tracker } = useQuery({
     queryKey: issueTrackerQueryKey(project?.key),
     queryFn: () => fetchIssueTracker(project!.key),
@@ -123,6 +133,13 @@ export function StartIssueDialog({ project, projectField, features, onClose }: S
   const target = parseProjectIssueId(query, prefixes) === null ? undefined : options[0]
   const shown = notice && notice.issueId === target?.issueId ? notice : null
 
+  // An issue created here can also be started here: that is still one finish.
+  const finish = () => {
+    if (reported) return
+    setReported(true)
+    onFinished?.()
+  }
+
   const changeQuery = (next: string) => {
     setQuery(next)
     setNotice(null)
@@ -137,6 +154,7 @@ export function StartIssueDialog({ project, projectField, features, onClose }: S
       case 'started':
         toast.success(`Started ${issueId}`)
         void refreshDashboardState(queryClient)
+        finish()
         onClose()
         return
       case 'needs-ack':
@@ -153,6 +171,7 @@ export function StartIssueDialog({ project, projectField, features, onClose }: S
 
   const open = (issueId: string) => {
     navigateToIssue(issueId)
+    finish()
     onClose()
   }
 
@@ -163,7 +182,8 @@ export function StartIssueDialog({ project, projectField, features, onClose }: S
     } else if (target.outcome === 'open') {
       open(target.issueId)
     } else {
-      openPlanDialog(target.issueId)
+      openIssuePlanDialog(target.issueId)
+      finish()
       onClose()
     }
   }
@@ -175,7 +195,10 @@ export function StartIssueDialog({ project, projectField, features, onClose }: S
     else if (by === 'key') submit()
   }
 
+  // The create step's first title, by the rule the create row uses.
+  const initialTitle = initialCreate && parseProjectIssueId(query, prefixes) === null ? query.trim() : ''
   const draft = useCreateIssue(project?.key, (created, plan) => {
+    finish()
     if (plan) {
       const now = new Date().toISOString()
       useDeckDialogs.getState().setPlanDialogIssue({
@@ -188,7 +211,7 @@ export function StartIssueDialog({ project, projectField, features, onClose }: S
     toast.success(`Created ${created.issueId}`)
     setCreating(false)
     changeQuery(created.issueId)
-  })
+  }, initialTitle)
   const projectName = project?.name ?? project?.key ?? ''
 
   const startProblem = shown?.warnings ? (

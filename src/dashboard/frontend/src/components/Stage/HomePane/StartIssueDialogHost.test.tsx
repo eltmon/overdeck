@@ -59,4 +59,26 @@ describe('StartIssueDialogHost', () => {
     expect(projectSelect()).toHaveValue('beta')
     expect(issueField()).toBeInTheDocument()
   })
+
+  it('opens with a search text filled in, and empty the next time (PAN-6899)', () => {
+    act(() => openStartIssueDialog({ projectKey: 'alpha', query: 'ALP-1' }))
+    expect(issueField()).toHaveValue('ALP-1')
+    act(() => useStartIssueDialogStore.getState().close())
+    act(() => openStartIssueDialog({ projectKey: 'alpha' }))
+    expect(issueField()).toHaveValue('')
+  })
+
+  it('opens the create step with the text as the title, and the search the next time (PAN-6899)', () => {
+    act(() => openStartIssueDialog({ projectKey: 'alpha', query: ' Fix the login ', create: true }))
+    expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue('Fix the login')
+    act(() => useStartIssueDialogStore.getState().close())
+    act(() => openStartIssueDialog({ projectKey: 'alpha' }))
+    expect(screen.queryByRole('textbox', { name: 'Title' })).not.toBeInTheDocument()
+    expect(issueField()).toHaveValue('')
+  })
+
+  it('leaves the title empty when the create text is an issue ID (PAN-6899)', () => {
+    act(() => openStartIssueDialog({ projectKey: 'alpha', query: 'ALP-9', create: true }))
+    expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue('')
+  })
 })
