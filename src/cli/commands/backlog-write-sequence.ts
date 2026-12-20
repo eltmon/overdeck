@@ -14,6 +14,7 @@ import chalk from 'chalk';
 import { exitCli } from '../exit.js';
 import { parseSequenceJson } from '../../lib/backlog/types.js';
 import { writeSequenceMd } from '../../lib/backlog/sequence-io.js';
+import { SequenceCycleError } from '../../lib/backlog/sequence-canonical.js';
 import { commitPlanArtifacts, pushPlanArtifacts } from '../../lib/overdeck/plan-artifact-commit.js';
 import { surfacePlanArtifactPush } from '../../lib/overdeck/plan-artifact-push-report.js';
 import { resolvePlanHome } from '../../lib/pan-dir/paths.js';
@@ -33,7 +34,16 @@ export async function backlogWriteSequenceCommand(file: string, opts: { projectR
     return exitCli(1);
   }
 
-  const { written } = writeSequenceMd(projectRoot, result.doc);
+  let written: boolean;
+  try {
+    ({ written } = writeSequenceMd(projectRoot, result.doc));
+  } catch (e) {
+    if (e instanceof SequenceCycleError) {
+      console.error(chalk.red(`Validation error: ${e.message}`));
+      return exitCli(1);
+    }
+    throw e;
+  }
   // Whoever writes a .pan/ artifact commits it; the sequence commit is pushed too (PAN-3923).
   // PAN-5357 D3: commit and push even when unchanged. An untouched file gives git
   // nothing to commit, and a write that failed to commit or push earlier still lands.

@@ -4,7 +4,7 @@
  * proof, not a mock assertion.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -128,5 +128,41 @@ describe('backlogWriteSequenceCommand', () => {
 
     expect(commitCount()).toBe(countAfterFirst + 1);
     expect(logSpy.mock.calls.flat().join('\n')).toContain('committed an earlier uncommitted sequence write');
+  });
+
+  it('refuses a dependency cycle: prints the validation error, exits 1, and leaves the prior file and commit untouched (cycle-refusal.ac1, cycle-refusal.ac2)', async () => {
+    const docFile = join(docsDir, 'doc.json');
+    writeDocFile(docFile, SAMPLE_DOC);
+    await backlogWriteSequenceCommand(docFile, { projectRoot: tmp });
+    const countAfterFirst = commitCount();
+    const priorBytes = readFileSync(join(tmp, '.pan/backlog/sequence.md'), 'utf-8');
+
+    const cyclic: SequenceDoc = {
+      ...SAMPLE_DOC,
+      generatedAt: '2026-06-20T00:00:00Z',
+      nodes: [
+        { ...SAMPLE_DOC.nodes[0]!, issue: 'PAN-1' },
+        { ...SAMPLE_DOC.nodes[0]!, issue: 'PAN-2' },
+      ],
+      edges: [
+        { from: 'PAN-2', to: 'PAN-1', type: 'unblocks', source: 'github-ref', confidence: 1 },
+        { from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'github-ref', confidence: 1 },
+      ],
+    };
+    writeDocFile(docFile, cyclic);
+
+    const exitSpy = vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
+      throw new Error(`process.exit:${code}`);
+    }) as never);
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    await expect(backlogWriteSequenceCommand(docFile, { projectRoot: tmp })).rejects.toThrow('process.exit:1');
+
+    expect(errorSpy.mock.calls.flat().join('\n')).toContain('Validation error: dependency cycle: PAN-1 \u2192 PAN-2 \u2192 PAN-1');
+    expect(readFileSync(join(tmp, '.pan/backlog/sequence.md'), 'utf-8')).toBe(priorBytes);
+    expect(commitCount()).toBe(countAfterFirst);
+
+    exitSpy.mockRestore();
+    errorSpy.mockRestore();
   });
 });

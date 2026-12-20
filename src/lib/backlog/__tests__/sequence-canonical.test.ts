@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { epicMembers, canonicalizeSequence, mergeOperatorState } from '../sequence-canonical.js';
+import { epicMembers, canonicalizeSequence, mergeOperatorState, findDependencyCycle, SequenceCycleError } from '../sequence-canonical.js';
 import type { SequenceDoc, SequenceEdge, SequenceNode } from '../types.js';
 
 function node(overrides: Partial<SequenceNode> & { issue: string }): SequenceNode {
@@ -335,5 +335,110 @@ describe('mergeOperatorState', () => {
       { zone: 'dashboard-server', source: 'operator', confidence: 1, excluded: true },
       { zone: 'dashboard-server', source: 'ai-inferred', confidence: 0.8 },
     ]);
+  });
+});
+
+describe('findDependencyCycle', () => {
+  it('returns null when there is no cycle', () => {
+    const edges: SequenceEdge[] = [{ from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'operator', confidence: 1 }];
+    expect(findDependencyCycle(edges)).toBeNull();
+  });
+
+  it('finds a two-node cycle, rotated to start at the lowest issue number', () => {
+    const edges: SequenceEdge[] = [
+      { from: 'PAN-2', to: 'PAN-1', type: 'unblocks', source: 'operator', confidence: 1 },
+      { from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'operator', confidence: 1 },
+    ];
+    expect(findDependencyCycle(edges)).toEqual(['PAN-1', 'PAN-2', 'PAN-1']);
+  });
+
+  it('a self edge returns [A, A]', () => {
+    const edges: SequenceEdge[] = [{ from: 'PAN-1', to: 'PAN-1', type: 'unblocks', source: 'operator', confidence: 1 }];
+    expect(findDependencyCycle(edges)).toEqual(['PAN-1', 'PAN-1']);
+  });
+
+  it('ignores a dismissed edge when looking for a cycle (cycle-refusal.ac4)', () => {
+    const edges: SequenceEdge[] = [
+      { from: 'PAN-2', to: 'PAN-1', type: 'unblocks', source: 'operator', confidence: 1, dismissed: true },
+      { from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'operator', confidence: 1 },
+    ];
+    expect(findDependencyCycle(edges)).toBeNull();
+  });
+
+  it('ignores an ai-inferred edge below the enforcement threshold (cycle-refusal.ac4)', () => {
+    const edges: SequenceEdge[] = [
+      { from: 'PAN-2', to: 'PAN-1', type: 'unblocks', source: 'ai-inferred', confidence: 0.6 },
+      { from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'operator', confidence: 1 },
+    ];
+    expect(findDependencyCycle(edges)).toBeNull();
+  });
+
+  it('ignores a contains edge', () => {
+    const edges: SequenceEdge[] = [
+      { from: 'PAN-1', to: 'PAN-2', type: 'contains', source: 'github-ref', confidence: 1 },
+      { from: 'PAN-2', to: 'PAN-1', type: 'contains', source: 'github-ref', confidence: 1 },
+    ];
+    expect(findDependencyCycle(edges)).toBeNull();
+  });
+});
+
+describe('SequenceCycleError', () => {
+  it('formats the message from the cycle', () => {
+    const e = new SequenceCycleError(['PAN-1', 'PAN-2', 'PAN-1']);
+    expect(e.message).toBe('dependency cycle: PAN-1 \u2192 PAN-2 \u2192 PAN-1');
+    expect(e.cycle).toEqual(['PAN-1', 'PAN-2', 'PAN-1']);
+  });
+});
+
+describe('canonicalizeSequence – refuses a dependency cycle (D-8)', () => {
+  it('throws SequenceCycleError when a prior operator edge plus a new ai-inferred edge close a loop (cycle-refusal.ac3)', () => {
+    const doc = baseDoc({
+      nodes: [node({ issue: 'PAN-1', rank: 1 }), node({ issue: 'PAN-2', rank: 2 })],
+      edges: [
+        { from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'operator', confidence: 1 },
+        { from: 'PAN-2', to: 'PAN-1', type: 'unblocks', source: 'github-ref', confidence: 1 },
+      ],
+    });
+    expect(() => canonicalizeSequence(doc)).toThrow(SequenceCycleError);
+  });
+
+  it('writes nothing to disk; the thrown error carries the rotated cycle', () => {
+    const doc = baseDoc({
+      nodes: [node({ issue: 'PAN-2', rank: 1 }), node({ issue: 'PAN-1', rank: 2 })],
+      edges: [
+        { from: 'PAN-2', to: 'PAN-1', type: 'unblocks', source: 'operator', confidence: 1 },
+        { from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'operator', confidence: 1 },
+      ],
+    });
+    try {
+      canonicalizeSequence(doc);
+      expect.unreachable('expected canonicalizeSequence to throw');
+    } catch (e) {
+      expect(e).toBeInstanceOf(SequenceCycleError);
+      expect((e as SequenceCycleError).cycle).toEqual(['PAN-1', 'PAN-2', 'PAN-1']);
+    }
+  });
+
+  it('does not throw when the loop is closed only by a dismissed edge (cycle-refusal.ac4)', () => {
+    const doc = baseDoc({
+      nodes: [node({ issue: 'PAN-1', rank: 1 }), node({ issue: 'PAN-2', rank: 2 })],
+      edges: [
+        { from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'operator', confidence: 1 },
+        { from: 'PAN-2', to: 'PAN-1', type: 'unblocks', source: 'operator', confidence: 1, dismissed: true },
+      ],
+    });
+    expect(() => canonicalizeSequence(doc)).not.toThrow();
+  });
+
+  it('does not throw when the loop is closed only by an ai-inferred edge at 0.6 (cycle-refusal.ac4)', () => {
+    const doc = baseDoc({
+      nodes: [node({ issue: 'PAN-1', rank: 1 }), node({ issue: 'PAN-2', rank: 2 })],
+      edges: [
+        { from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'operator', confidence: 1 },
+        { from: 'PAN-2', to: 'PAN-1', type: 'unblocks', source: 'ai-inferred', confidence: 0.6 },
+      ],
+    });
+    const result = canonicalizeSequence(doc);
+    expect(result.edges).toHaveLength(2);
   });
 });

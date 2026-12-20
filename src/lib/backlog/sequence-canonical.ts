@@ -1,5 +1,74 @@
-import { SEQUENCE_VERSION, compareIssueIds, withDependsOnMirror } from './types.js';
+import { SEQUENCE_VERSION, compareIssueIds, isEnforcedEdge, withDependsOnMirror } from './types.js';
 import type { SequenceDoc, SequenceEdge, SequenceZone } from './types.js';
+
+/** PAN-6394 D-8: thrown by canonicalizeSequence when the enforced edges contain a cycle. */
+export class SequenceCycleError extends Error {
+  readonly cycle: string[];
+  constructor(cycle: string[]) {
+    super(`dependency cycle: ${cycle.join(' \u2192 ')}`);
+    this.name = 'SequenceCycleError';
+    this.cycle = cycle;
+  }
+}
+
+function rotateToLowest(cycle: readonly string[]): string[] {
+  const loop = cycle.slice(0, -1);
+  let minIdx = 0;
+  for (let i = 1; i < loop.length; i++) {
+    if (compareIssueIds(loop[i]!, loop[minIdx]!) < 0) minIdx = i;
+  }
+  const rotated = [...loop.slice(minIdx), ...loop.slice(0, minIdx)];
+  return [...rotated, rotated[0]!];
+}
+
+/**
+ * PAN-6394 D-8: a cycle through the enforced `unblocks` edges, or null. Start
+ * nodes and each node's neighbours are visited in compareIssueIds order, so
+ * the result is deterministic. The returned cycle is rotated to start (and
+ * end) at its lowest issue number; a self edge returns [A, A].
+ */
+export function findDependencyCycle(edges: readonly SequenceEdge[]): string[] | null {
+  const adjacency = new Map<string, string[]>();
+  const ids = new Set<string>();
+  for (const e of edges) {
+    if (!isEnforcedEdge(e)) continue;
+    ids.add(e.from);
+    ids.add(e.to);
+    let list = adjacency.get(e.from);
+    if (!list) adjacency.set(e.from, (list = []));
+    list.push(e.to);
+  }
+  for (const list of adjacency.values()) list.sort(compareIssueIds);
+
+  const state = new Map<string, 'visiting' | 'done'>();
+  const path: string[] = [];
+
+  function visit(node: string): string[] | null {
+    state.set(node, 'visiting');
+    path.push(node);
+    for (const next of adjacency.get(node) ?? []) {
+      const nextState = state.get(next);
+      if (nextState === 'visiting') {
+        const idx = path.indexOf(next);
+        return [...path.slice(idx), next];
+      }
+      if (nextState !== 'done') {
+        const found = visit(next);
+        if (found) return found;
+      }
+    }
+    path.pop();
+    state.set(node, 'done');
+    return null;
+  }
+
+  for (const id of [...ids].sort(compareIssueIds)) {
+    if (state.get(id) === 'done') continue;
+    const found = visit(id);
+    if (found) return rotateToLowest(found);
+  }
+  return null;
+}
 
 /**
  * Epic -> every member reached over one or more `contains` edges, at any
@@ -93,8 +162,11 @@ export function mergeOperatorState(prior: SequenceDoc, doc: SequenceDoc): Sequen
  * (c) drop a non-operator duplicate of an operator edge; (d) drop a
  * non-operator unblocks edge with a dangling endpoint; (d2) FR-30, drop a
  * non-operator unblocks edge between an epic and its own member; (e) drop a
- * node zone entry naming a zone missing from the catalog; (f) renumber
- * ranks 1..N; (g) rewrite the dependsOn mirror and set version 2.
+ * node zone entry naming a zone missing from the catalog; then refuse a
+ * cycle in the enforced edges (D-8) — nothing has been written yet; (f)
+ * renumber ranks 1..N; (g) rewrite the dependsOn mirror and set version 2.
+ *
+ * @throws {SequenceCycleError} when the enforced edges contain a cycle.
  */
 export function canonicalizeSequence(doc: SequenceDoc): SequenceDoc {
   const nodeIds = new Set(doc.nodes.map((n) => n.issue));
@@ -124,6 +196,12 @@ export function canonicalizeSequence(doc: SequenceDoc): SequenceDoc {
   // (e) drop a node zone entry that names a zone missing from the catalog.
   const zoneIds = new Set(doc.zones.map((z) => z.id));
   const nodes = doc.nodes.map((n) => ({ ...n, zones: n.zones.filter((z) => zoneIds.has(z.zone)) }));
+
+  // D-8: refuse a cycle in the enforced edges. The merged document is what's
+  // checked, so a prior operator edge plus a new AI edge closing a loop is
+  // caught. Nothing has been written at this point.
+  const cycle = findDependencyCycle(edges);
+  if (cycle) throw new SequenceCycleError(cycle);
 
   // (f) renumber ranks: sort by rank, then score desc, then issue id, and
   // assign 1..N by position so ranks stay unique even if an issue is listed
