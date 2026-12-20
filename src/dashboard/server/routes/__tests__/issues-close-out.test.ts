@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Effect, Layer, Stream } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
-const { closeOutMock, resolveProjectFromIssueMock, resolveGitHubIssueMock, issueDataServiceMock } = vi.hoisted(() => ({
+const { closeOutMock, resolveProjectFromIssueMock, resolveGitHubIssueMock, issueDataServiceMock, isAliveMock, fetchIssuePullRequestMock } = vi.hoisted(() => ({
   closeOutMock: vi.fn(),
   resolveProjectFromIssueMock: vi.fn(),
   resolveGitHubIssueMock: vi.fn(),
@@ -12,6 +12,8 @@ const { closeOutMock, resolveProjectFromIssueMock, resolveGitHubIssueMock, issue
     patchIssue: vi.fn(),
     invalidateTracker: vi.fn(),
   },
+  isAliveMock: vi.fn(),
+  fetchIssuePullRequestMock: vi.fn(),
 }));
 
 vi.mock('../../../../lib/lifecycle/index.js', () => ({
@@ -37,6 +39,16 @@ vi.mock('../../../../lib/tracker-utils.js', async (importOriginal) => {
 
 vi.mock('../../services/issue-service-singleton.js', () => ({
   getSharedIssueService: () => issueDataServiceMock,
+}));
+
+vi.mock('../../../../lib/agents/liveness.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../lib/agents/liveness.js')>()),
+  isAlive: isAliveMock,
+}));
+
+vi.mock('../../../../lib/overdeck/pull-requests.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../lib/overdeck/pull-requests.js')>()),
+  fetchIssuePullRequest: fetchIssuePullRequestMock,
 }));
 
 import { issuesRouteLayer } from '../issues.js';
@@ -308,6 +320,26 @@ describe('POST /api/issues/:id/close-out', () => {
     }));
   });
 
+  it('PAN-6929: reads the stored row from the full view, so a backlog/canceled row keeps its completedAt and labels', async () => {
+    // The mock must depend on the option: a plain mockReturnValue would pass on the old code too.
+    const row = { identifier: 'PAN-1190', status: 'Shipped', labels: ['bug', 'in-review'], completedAt: '2026-12-01T00:00:00.000Z' };
+    issueDataServiceMock.getIssues.mockImplementation((options?: { cycle?: string }) => (options?.cycle === 'all' ? [row] : []));
+
+    const result = await postCloseOut('PAN-1190');
+
+    expect(result.status).toBe(200);
+    expect(issueDataServiceMock.patchIssue).toHaveBeenCalledWith('PAN-1190', expect.objectContaining({
+      completedAt: '2026-12-01T00:00:00.000Z',
+      labels: ['bug', 'closed-out'],
+    }));
+    expect(result.appendedEvents).toEqual([
+      expect.objectContaining({
+        type: 'issue.statusChanged',
+        payload: expect.objectContaining({ labels: ['bug', 'closed-out'] }),
+      }),
+    ]);
+  });
+
   it('PAN-6926: the close-out patch, merged over the child row, makes epicProgressByIssue count it closed', async () => {
     const { epicProgressByIssue } = await import('../../services/epic-progress.js');
 
@@ -361,6 +393,9 @@ describe('POST /api/issues/:id/close-out', () => {
 describe('POST /api/issues/bulk-close-out', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // PAN-6929: a probe that cannot answer counts as a live agent and skips the issue.
+    isAliveMock.mockResolvedValue({ alive: false, reason: 'no-session' });
+    fetchIssuePullRequestMock.mockResolvedValue({ issueId: 'PAN-1190', pr: null });
     process.env.OVERDECK_INTERNAL_TOKEN = 'test-token';
     process.env.OVERDECK_DASHBOARD_SESSION_TOKEN = 'test-browser-session-token';
     process.env.OVERDECK_DASHBOARD_CSRF_TOKEN = 'test-csrf-token';
@@ -434,6 +469,8 @@ describe('POST /api/issues/bulk-close-out', () => {
     expect(issueDataServiceMock.patchIssue).toHaveBeenCalledWith('PAN-1190', expect.objectContaining({
       completedAt: expect.any(String),
     }));
+    expect(isAliveMock.mock.calls.map(([agentId]) => agentId)).toEqual(['agent-pan-1190', 'planning-pan-1190']);
+    expect(closeOutMock).toHaveBeenCalledOnce();
   });
 
   it('PAN-6926: a failed bulk close-out result never patches the cache', async () => {
@@ -470,5 +507,51 @@ describe('POST /api/issues/bulk-close-out', () => {
 
     expect(result.status).toBe(200);
     expect(issueDataServiceMock.patchIssue).not.toHaveBeenCalled();
+    expect(isAliveMock.mock.calls.map(([agentId]) => agentId)).toEqual(['agent-pan-1190', 'planning-pan-1190']);
+    expect(closeOutMock).toHaveBeenCalledOnce();
+    expect(result.body.results).toEqual([{ issueId: 'PAN-1190', success: false, error: 'blocked', skipped: false }]);
+  });
+
+  it('PAN-6929: reads the stored row from the full view, so a backlog/canceled row keeps its completedAt and labels', async () => {
+    resolveProjectFromIssueMock.mockReturnValue({
+      projectName: 'overdeck',
+      projectPath: '/tmp/overdeck',
+    });
+    resolveGitHubIssueMock.mockReturnValue({
+      isGitHub: true,
+      owner: 'eltmon',
+      repo: 'overdeck',
+      number: 1190,
+    });
+    issueDataServiceMock.getIssueSource.mockReturnValue('github');
+    // The mock must depend on the option: a plain mockReturnValue would pass on the old code too.
+    const row = { identifier: 'PAN-1190', status: 'Shipped', labels: ['bug', 'in-review'], completedAt: '2026-12-01T00:00:00.000Z' };
+    issueDataServiceMock.getIssues.mockImplementation((options?: { cycle?: string }) => (options?.cycle === 'all' ? [row] : []));
+    issueDataServiceMock.invalidateTracker.mockResolvedValue(undefined);
+    closeOutMock.mockReturnValue(Effect.succeed({
+      workflow: 'close-out',
+      issueId: 'PAN-1190',
+      success: true,
+      steps: [
+        { step: 'close-out:verify-merged', success: true, details: ['Branch already cleaned up (squash-merged)'] },
+        { step: 'close-out:vbrief-completed', success: true },
+        { step: 'close-issue:github', success: true },
+      ],
+      duration: 12,
+    }));
+
+    const result = await postBulkCloseOut({ [INTERNAL_TOKEN_HEADER]: 'test-token' });
+
+    expect(result.status).toBe(200);
+    expect(issueDataServiceMock.patchIssue).toHaveBeenCalledWith('PAN-1190', expect.objectContaining({
+      completedAt: '2026-12-01T00:00:00.000Z',
+      labels: ['bug', 'closed-out'],
+    }));
+    expect(result.appendedEvents).toEqual([
+      expect.objectContaining({
+        type: 'issue.statusChanged',
+        payload: expect.objectContaining({ labels: ['bug', 'closed-out'] }),
+      }),
+    ]);
   });
 });

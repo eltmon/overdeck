@@ -95,6 +95,16 @@ function getCachedIssueForCloseOut(issueDataService: IssueDataService, issueId: 
   );
 }
 
+/**
+ * PAN-6929: the row `patchIssue` is about to write. The default view leaves out
+ * backlog and canceled rows, so reading it there lost their completedAt and labels.
+ */
+function getCachedRowForCloseOutPatch(issueDataService: IssueDataService, issueId: string): any | undefined {
+  return issueDataService.getIssues({ cycle: 'all' }).find(
+    (issue: any) => (issue.identifier || '').toUpperCase() === issueId.toUpperCase(),
+  );
+}
+
 function isCachedIssueClosedOut(issue: any | undefined): boolean {
   return Array.isArray(issue?.labels)
     && issue.labels.some((label: unknown) => String(label).toLowerCase() === 'closed-out');
@@ -168,10 +178,7 @@ export function closeOutIssue(id: string, opts: { acceptedRows?: DodRowId[]; acc
 
     let newLabels: string[] = ['closed-out'];
     try {
-      const cachedIssues = issueDataService.getIssues();
-      const cachedIssue = cachedIssues.find(
-        (i: any) => (i.identifier || '').toUpperCase() === id.toUpperCase()
-      );
+      const cachedIssue = getCachedRowForCloseOutPatch(issueDataService, id);
       const currentLabels: string[] = cachedIssue?.labels || [];
       newLabels = buildClosedOutCacheLabels(currentLabels);
       issueDataService.patchIssue(id, {
@@ -367,10 +374,7 @@ export function bulkCloseOut(body: Record<string, unknown>) {
       if (closeResult.success) {
         let newLabels: string[] = ['closed-out'];
         try {
-          const cachedIssues = issueDataService.getIssues();
-          const cachedIssue = cachedIssues.find(
-            (i: any) => (i.identifier || '').toUpperCase() === id.toUpperCase()
-          );
+          const cachedIssue = getCachedRowForCloseOutPatch(issueDataService, id);
           const currentLabels: string[] = cachedIssue?.labels || [];
           newLabels = buildClosedOutCacheLabels(currentLabels);
           issueDataService.patchIssue(id, {

@@ -1,0 +1,57 @@
+{
+  "version": "1",
+  "issueId": "PAN-6929",
+  "created": "2026-12-20T18:34:35.033Z",
+  "updated": "2026-12-20T18:48:24.850Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "bulk-tests-control-liveness": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6929",
+      "claimedAt": "2026-12-20T18:34:35.033Z",
+      "doneAt": "2026-12-20T18:40:34.107Z"
+    },
+    "bulk-tests-control-liveness.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:40:34.107Z"
+    },
+    "bulk-tests-control-liveness.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:40:34.107Z"
+    },
+    "bulk-tests-control-liveness.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:40:34.107Z"
+    },
+    "close-out-reads-full-view": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6929",
+      "claimedAt": "2026-12-20T18:40:40.515Z",
+      "doneAt": "2026-12-20T18:48:24.849Z"
+    },
+    "close-out-reads-full-view.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:48:24.849Z"
+    },
+    "close-out-reads-full-view.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:48:24.849Z"
+    },
+    "close-out-reads-full-view.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:48:24.849Z"
+    },
+    "close-out-reads-full-view.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:48:24.849Z"
+    },
+    "close-out-reads-full-view.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T18:48:24.849Z"
+    }
+  }
+}
