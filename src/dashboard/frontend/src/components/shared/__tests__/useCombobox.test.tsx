@@ -1,4 +1,4 @@
-/** PAN-6887: the shared combobox behaviour, as a popup and inline. */
+/** PAN-6887: the shared combobox behaviour, as a popup and inline; PAN-6899: in a textarea. */
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
@@ -109,5 +109,74 @@ describe('useCombobox inline', () => {
     fireEvent.mouseDown(screen.getByRole('option', { name: 'gamma' }));
     expect(onChoose.mock.calls).toEqual([['gamma']]);
     expect(selected().map(option => option.textContent)).toEqual(['alpha']);
+  });
+});
+
+describe('useCombobox multiline', () => {
+  function Area({ onChoose }: { onChoose: (option: string) => void }) {
+    const [text, setText] = useState('');
+    const options = ALL.filter(option => option.includes(text));
+    const { open, onTextChange, inputProps, listProps, optionProps } = useCombobox({
+      count: options.length, multiline: true, onChoose: index => onChoose(options[index]!),
+    });
+    return (
+      <>
+        <textarea {...inputProps} aria-label="Field" value={text} onChange={event => { setText(event.target.value); onTextChange(); }} />
+        {open && options.length > 0 && <ul {...listProps}>{options.map((option, index) => <li key={option} {...optionProps(index)}>{option}</li>)}</ul>}
+      </>
+    );
+  }
+
+  function setupArea() {
+    const onChoose = vi.fn();
+    const onOuterKey = vi.fn();
+    render(<div onKeyDown={event => onOuterKey(event.key)}><Area onChoose={onChoose} /></div>);
+    const field = screen.getByRole('textbox', { name: 'Field' });
+    fireEvent.focus(field);
+    return { onChoose, onOuterKey, field };
+  }
+
+  it('leaves Shift+Enter to the field while options show', () => {
+    const { field, onChoose } = setupArea();
+    expect(screen.getByRole('listbox')).toBeTruthy();
+    // fireEvent returns true when nothing prevented the default action, here the new line.
+    expect(fireEvent.keyDown(field, { key: 'Enter', shiftKey: true })).toBe(true);
+    expect(onChoose).not.toHaveBeenCalled();
+  });
+
+  it('leaves Enter and the arrows to the field while no option shows', () => {
+    const { field, onChoose } = setupArea();
+    fireEvent.change(field, { target: { value: 'zzz' } });
+    for (const key of ['Enter', 'ArrowDown', 'ArrowUp']) expect(fireEvent.keyDown(field, { key })).toBe(true);
+    expect(field.getAttribute('aria-controls')).toBeNull();
+    expect(field.getAttribute('aria-activedescendant')).toBeNull();
+
+    fireEvent.change(field, { target: { value: '' } });
+    fireEvent.blur(field);
+    expect(fireEvent.keyDown(field, { key: 'ArrowDown' })).toBe(true);
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(onChoose).not.toHaveBeenCalled();
+  });
+
+  it('moves the highlight with the arrows and chooses it with Enter', () => {
+    const { field, onChoose } = setupArea();
+    expect(fireEvent.keyDown(field, { key: 'ArrowDown' })).toBe(false);
+    expect(selected().map(option => option.textContent)).toEqual(['beta']);
+    expect(fireEvent.keyDown(field, { key: 'Enter' })).toBe(false);
+    expect(onChoose.mock.calls).toEqual([['beta']]);
+  });
+
+  it('passes Escape to the parent while options show', () => {
+    const { field, onOuterKey } = setupArea();
+    expect(fireEvent.keyDown(field, { key: 'Escape' })).toBe(true);
+    expect(onOuterKey.mock.calls).toEqual([['Escape']]);
+  });
+
+  it('keeps the textbox role and points at the highlighted option', () => {
+    const { field } = setupArea();
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(field.hasAttribute('aria-expanded')).toBe(false);
+    expect(field.getAttribute('aria-controls')).toBe(screen.getByRole('listbox').id);
+    expect(field.getAttribute('aria-activedescendant')).toBe(selected()[0]!.id);
   });
 });
