@@ -395,6 +395,14 @@ describe('Jira sites in the tracker banner (PAN-6924)', () => {
     expect(screen.getAllByRole('button', { name: 'Reconnect Jira' })).toHaveLength(1);
   });
 
+  it('sends a signed-out machine to the sign-in under Tracker Keys', async () => {
+    renderBanner(jira('signed_out'));
+    expect(await screen.findByText(/signed out of overdeck\.ai/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(sessionStorage.getItem('overdeck.settingsSection')).toBe('tracker-keys');
+    expect(onOpenSettings).toHaveBeenCalledTimes(1);
+  });
+
   it('still names a missing key of another tracker', async () => {
     others = [{ type: 'linear', name: 'Linear', hasKey: false, envVar: 'LINEAR_API_KEY', isPrimary: true }];
     renderBanner(jira('token'));

@@ -79,8 +79,11 @@ export interface IntegrationsResponse {
 
 export interface JiraBindingsView {
   readonly defaultSite: string | null;
-  /** `workspaceId` is null for a disconnected site. */
-  readonly sites: ReadonlyArray<{ readonly site: string; readonly state: 'selected' | 'disconnected'; readonly workspaceId: string | null }>;
+  /**
+   * `workspaceId` is null for a disconnected site. `refused` is true when Jira refused the last call
+   * with the sign-in, which the directory cannot know: its own view still says active.
+   */
+  readonly sites: ReadonlyArray<{ readonly site: string; readonly state: 'selected' | 'disconnected'; readonly workspaceId: string | null; readonly refused: boolean }>;
 }
 
 export interface JiraBindingsResponse {
@@ -209,7 +212,9 @@ function jiraBindingsView(): JiraBindingsView {
   const { defaultSite, sites } = jiraBindingsSnapshot();
   return {
     defaultSite,
-    sites: Object.entries(sites).map(([site, entry]) => ({ site, state: entry.state, workspaceId: entry.state === 'selected' ? entry.workspaceId : null })),
+    sites: Object.entries(sites).map(([site, entry]) => entry.state === 'selected'
+      ? { site, state: entry.state, workspaceId: entry.workspaceId, refused: currentJiraOAuthClient()?.lastOutcome(entry.workspaceId) === 'needs_reconnect' }
+      : { site, state: entry.state, workspaceId: null, refused: false }),
   };
 }
 

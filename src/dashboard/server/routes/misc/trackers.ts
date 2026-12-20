@@ -6,6 +6,7 @@ import { loadConfigSync as loadYamlConfig } from '../../../../lib/config-yaml.js
 import { listProjectsSync } from '../../../../lib/projects.js';
 import { canonicalJiraSite, jiraBindingsSnapshot } from '../../../../lib/tracker/jira-bindings.js';
 import { type JiraCredentials, type JiraProjectConfig, selectJiraCredentials } from '../../../../lib/tracker/jira-config.js';
+import { currentDirectoryClient } from '../../services/directory-client.js';
 import { currentIntegrationInstalls } from '../../services/integration-installs.js';
 import { currentJiraOAuthClient } from '../../services/jira-oauth.js';
 import type { IssueDataService } from '../../services/issue-data-service.js';
@@ -47,7 +48,7 @@ const postTrackersRefreshRoute = HttpRouter.add(
 /** PAN-6924: how one Jira site is reached, for the banner and Settings. */
 export interface JiraSiteStatus {
   readonly site: string;
-  readonly state: 'connected' | 'needs_reconnect' | 'no_permission' | 'unavailable' | 'disconnected' | 'token' | 'missing';
+  readonly state: 'connected' | 'needs_reconnect' | 'no_permission' | 'unavailable' | 'signed_out' | 'disconnected' | 'token' | 'missing';
   readonly message: string;
 }
 
@@ -56,13 +57,14 @@ const JIRA_SITE_MESSAGES: Readonly<Record<JiraSiteStatus['state'], string>> = {
   needs_reconnect: 'Jira no longer accepts this sign-in',
   no_permission: 'Your Jira account has no permission for the last request on this site',
   unavailable: 'The last Jira request did not get through; Overdeck will try again',
+  signed_out: 'This machine is signed out of overdeck.ai, which keeps the Jira sign-in',
   disconnected: 'Disconnected',
   token: 'Uses an API token',
   missing: 'Not connected, and no API token is set',
 };
 
 /** A site whose own credentials can work; a refused or failed last request does not make them missing. */
-const usableJiraState = (state: JiraSiteStatus['state']): boolean => state !== 'disconnected' && state !== 'missing' && state !== 'needs_reconnect';
+const usableJiraState = (state: JiraSiteStatus['state']): boolean => !['disconnected', 'missing', 'needs_reconnect', 'signed_out'].includes(state);
 
 /**
  * One row per Jira site of the registered projects, from what this process already knows: the
@@ -95,6 +97,8 @@ function jiraSiteRows(projects: ReadonlyArray<{ jira?: JiraProjectConfig }>, key
 function jiraStateOf(credentials: JiraCredentials | null): JiraSiteStatus['state'] {
   if (credentials === null) return 'missing';
   if (credentials.kind !== 'oauth') return 'token';
+  // No call can work until someone signs in, so this comes before what the last call showed.
+  if (currentDirectoryClient()?.status().signedIn === false) return 'signed_out';
   const { workspaceId } = credentials;
   const installs = currentIntegrationInstalls()?.peek() ?? null;
   const grant = installs?.find((install) => install.provider === 'jira' && install.workspaceId === workspaceId);

@@ -23,6 +23,7 @@ vi.mock('../../../../src/dashboard/server/services/tracker-config.js', () => ({
 }));
 
 import { trackersRouteLayer } from '../../../../src/dashboard/server/routes/misc/trackers.js';
+import { type DirectoryClient, setDirectoryClient } from '../../../../src/dashboard/server/services/directory-client.js';
 import { IntegrationInstalls, setIntegrationInstalls } from '../../../../src/dashboard/server/services/integration-installs.js';
 import { type JiraCallOutcome, type JiraOAuthClient, setJiraOAuthClient } from '../../../../src/dashboard/server/services/jira-oauth.js';
 import { clearJiraBindingsSnapshot, jiraBindingsPath, markDisconnected, selectBinding } from '../../../../src/lib/tracker/jira-bindings.js';
@@ -56,6 +57,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  setDirectoryClient(null);
   setIntegrationInstalls(null);
   setJiraOAuthClient(null);
   vi.unstubAllEnvs();
@@ -166,6 +168,13 @@ describe('GET /api/tracker-status per Jira site (PAN-6924)', () => {
   it('a grant the account lost or that stopped working needs a reconnect', async () => {
     cached([grant(GRANT_A, 'reconnect')]);
     expect((await jira(project(A), project(B))).sites).toEqual({ [A]: 'needs_reconnect', [B]: 'needs_reconnect' });
+  });
+
+  it('asks a signed-out machine to sign in, whatever the last call showed', async () => {
+    setDirectoryClient({ status: () => ({ signedIn: false }) } as unknown as DirectoryClient);
+    outcomes[GRANT_A] = 'unavailable';
+    mocks.loadYamlConfig.mockReturnValue({ config: { trackerKeys: { jira: fakeToken } } });
+    expect(await jira(project(A), project(DC, 'datacenter'))).toMatchObject({ hasKey: false, sites: { [A]: 'signed_out', [DC]: 'token' } });
   });
 
   it('shows token and missing sites as they are', async () => {

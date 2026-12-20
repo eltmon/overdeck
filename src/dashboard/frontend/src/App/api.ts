@@ -15,7 +15,7 @@ export interface TrackerStatusItem {
 /** Mirrors `JiraSiteStatus` in src/dashboard/server/routes/misc/trackers.ts. */
 export interface JiraSiteStatus {
   site: string;
-  state: 'connected' | 'needs_reconnect' | 'no_permission' | 'unavailable' | 'disconnected' | 'token' | 'missing';
+  state: 'connected' | 'needs_reconnect' | 'no_permission' | 'unavailable' | 'signed_out' | 'disconnected' | 'token' | 'missing';
   message: string;
 }
 

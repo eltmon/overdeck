@@ -27,7 +27,7 @@ let tab: { opener: unknown; location: { href: string }; close: ReturnType<typeof
 const mutations = () => calls.filter((call) => call.method !== 'GET');
 const bind = (site: string, workspaceId: string | null) => {
   const others = (server.jiraBindings as JiraBindingsView).sites.filter((entry) => entry.site !== site);
-  server = { ...server, jiraBindings: { defaultSite: site, sites: [...others, { site, state: workspaceId === null ? 'disconnected' : 'selected', workspaceId }] } };
+  server = { ...server, jiraBindings: { defaultSite: site, sites: [...others, { site, state: workspaceId === null ? 'disconnected' : 'selected', workspaceId, refused: false }] } };
 };
 /** What happened on Atlassian's page: these sign-ins now exist, newer than any before. */
 const approve = (...grants: IntegrationInstallRow[]) => {
@@ -222,6 +222,37 @@ describe('JiraConnection (PAN-6924 WI-6)', () => {
     await screen.findByText('acme.atlassian.net uses your API token again.');
     expect(mutations().at(-1)).toEqual({ method: 'POST', path: '/api/anywhere/integrations/jira/use-token', body: { site: A, expectedPreviousId: null } });
     expect(document.querySelector(`[data-jira-site="${A}"]`)).toBeNull();
+  });
+
+  it('agrees with the banner when Jira refuses a sign-in the directory still calls active', async () => {
+    server = { ...server, installs: [grant('ada')] };
+    bind(A, 'ada');
+    server = { ...server, jiraBindings: { defaultSite: A, sites: [{ site: A, state: 'selected', workspaceId: 'ada', refused: true }] } };
+    renderPanel();
+    const site = await row(A);
+    expect(site.getByText('Needs reconnect')).toBeInTheDocument();
+    for (const name of ['Reconnect', 'Use an API token instead', 'Disconnect']) expect(site.getByRole('button', { name })).toBeInTheDocument();
+  });
+
+  it('a signed-out machine can still put a site back on its token', async () => {
+    bind(A, 'ada');
+    server = { ...server, directory: { signedIn: false, state: 'off' }, installs: null, installsError: { code: 'offline', message: 'x' }, jiraSignIn: 'unknown' };
+    renderPanel({ hasToken: true });
+    const site = await row(A);
+    expect(site.getByText('Signed out')).toBeInTheDocument();
+    expect(site.getAllByRole('button').map((button) => button.textContent)).toEqual(['Use an API token instead']);
+    await userEvent.click(site.getByRole('button', { name: 'Use an API token instead' }));
+    await waitFor(() => expect(mutations().at(-1)?.body).toEqual({ site: A, expectedPreviousId: 'ada' }));
+  });
+
+  it('lists a dead sign-in no site uses, to remove and not to use', async () => {
+    server = { ...server, installs: [grant('ada', { status: 'reconnect' })] };
+    renderPanel();
+    const dead = within((await screen.findByText(/no longer works/)).closest('li') as HTMLElement);
+    expect(dead.getAllByRole('button').map((button) => button.textContent)).toEqual(['Remove']);
+    await userEvent.click(dead.getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(screen.queryByText(/no longer works/)).toBeNull());
+    expect(mutations()).toEqual([{ method: 'DELETE', path: '/api/anywhere/integrations/jira/ada', body: undefined }]);
   });
 
   it('signed out, says why an account is needed and offers the sign-in', async () => {

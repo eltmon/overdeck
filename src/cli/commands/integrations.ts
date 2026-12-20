@@ -9,6 +9,8 @@
  *
  * WI-11: `allow`, `disallow` and `uninstall` resolve the install from a fresh list (D-14) and the
  * user from the member list or the allowlist (D-15); `uninstall` needs `--yes` (D-13).
+ *
+ * `list` also shows Jira sign-ins (PAN-6924), which are managed under Settings → Tracker Keys.
  */
 import type { Command } from 'commander';
 
@@ -104,7 +106,15 @@ function targetText(install: InstallRow): string {
   return install.target.thisMachine ? 'events go to this machine' : `events go to ${install.target.label ?? 'another machine'}`;
 }
 
+/** One person's Jira sign-in: it has no events and no allowlist, and this command cannot change it. */
+function jiraLines(install: InstallRow): string[] {
+  const status = install.status === 'active' ? 'Active' : 'Needs reconnect';
+  const machine = install.target.thisMachine ? 'this machine' : (install.target.label ?? 'another machine');
+  return [`${install.workspaceName} · ${status} · Jira sign-in of ${install.installer.name} on ${machine}`, '  Manage it under Settings → Tracker Keys on that machine.'];
+}
+
 function installLines(install: InstallRow): string[] {
+  if (install.provider === 'jira') return jiraLines(install);
   const status = install.status === 'active' ? 'Active' : 'Needs reconnect (run pan integrations install on the machine that should receive events)';
   const allowed = install.allowlist.length === 0 ? 'nobody else' : install.allowlist.map((user) => `${user.name} (${user.id})`).join(', ');
   return [
@@ -154,7 +164,7 @@ export async function runIntegrationsList(options: { json?: boolean }, deps: Int
   const view = json as IntegrationsView;
   const lines: string[] = [];
   if (view.installs !== null) {
-    if (view.installs.length === 0) lines.push('No Linear installation. Run pan integrations install.');
+    if (!view.installs.some((install) => install.provider !== 'jira')) lines.push('No Linear installation. Run pan integrations install.');
     for (const install of view.installs) lines.push(...installLines(install), '');
   }
   lines.push(delegationLine(view), ...requestLines(view));

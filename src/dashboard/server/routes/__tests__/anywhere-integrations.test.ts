@@ -56,6 +56,7 @@ const { setDirectoryClient } = await import('../../services/directory-client.js'
 const { IntegrationInstalls, setIntegrationInstalls } = await import('../../services/integration-installs.js');
 const { IntegrationLedgerStore, setIntegrationLedger } = await import('../../services/integration-ledger.js');
 const { IntegrationTokens, setIntegrationTokens } = await import('../../services/integration-tokens.js');
+const { setJiraOAuthClient } = await import('../../services/jira-oauth.js');
 const { resetJiraSignInAvailabilityForTests } = await import('../../services/jira-sign-in-availability.js');
 const { anywhereIntegrationsRouteLayer } = await import('../anywhere-integrations.js');
 
@@ -216,6 +217,7 @@ beforeEach(async () => {
 afterEach(async () => {
   installs.stop();
   vi.unstubAllGlobals();
+  setJiraOAuthClient(null);
   setIntegrationInstalls(null);
   setIntegrationTokens(null);
   setIntegrationLedger(null);
@@ -476,7 +478,11 @@ describe('Jira sign-ins (PAN-6924 WI-4)', () => {
     expect(JSON.parse(file)).toEqual({ version: 1, defaultSite: SITE, sites: { [SITE]: selected(GRANT) } });
     expect(file + JSON.stringify(response.json)).not.toContain('odd_');
     expect(mocks.invalidateTracker).toHaveBeenCalledWith('jira');
-    expect((await call('GET', '/api/anywhere/integrations')).json.jiraBindings.sites).toEqual([{ site: SITE, state: 'selected', workspaceId: GRANT }]);
+    expect((await call('GET', '/api/anywhere/integrations')).json.jiraBindings.sites).toEqual([{ site: SITE, state: 'selected', workspaceId: GRANT, refused: false }]);
+
+    // Jira refused the last call, although the directory still calls the grant active.
+    setJiraOAuthClient({ lastOutcome: () => 'needs_reconnect', forget: () => undefined } as unknown as Parameters<typeof setJiraOAuthClient>[0]);
+    expect((await call('GET', '/api/anywhere/integrations')).json.jiraBindings.sites).toMatchObject([{ site: SITE, refused: true }]);
   });
 
   it('refuses a grant that is missing, inactive, from another machine or without a site', async () => {

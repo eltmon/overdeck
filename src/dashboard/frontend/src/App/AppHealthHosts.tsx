@@ -119,6 +119,7 @@ export function DegradedModeHost() {
 const JIRA_PROBLEMS: Partial<Record<JiraSiteStatus['state'], { text: (row: JiraSiteStatus) => string; action?: string }>> = {
   needs_reconnect: { text: () => 'Jira no longer accepts this sign-in.', action: 'Reconnect Jira' },
   disconnected: { text: () => 'This site is disconnected from Jira.', action: 'Reconnect Jira' },
+  signed_out: { text: () => 'This machine is signed out of overdeck.ai, which keeps the Jira sign-in.', action: 'Sign in' },
   missing: { text: () => 'This site has no Jira sign-in or API token.', action: 'Connect Jira' },
   no_permission: { text: () => 'Your Jira account has no permission here. Ask a Jira administrator for access.' },
   unavailable: { text: (row) => `${row.message}.` },

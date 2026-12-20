@@ -115,7 +115,7 @@ function JiraPanel({ data, cloudToken }: { data: IntegrationsResponse; cloudToke
   const available = data.jiraSignIn === 'available';
   const sites = data.jiraBindings?.sites ?? [];
   const selectedIds = new Set(sites.map((entry) => entry.workspaceId));
-  const unused = ownGrants(data).filter((grant) => grant.status === 'active' && !selectedIds.has(grant.workspaceId) && !choices.includes(grant));
+  const unused = ownGrants(data).filter((grant) => !selectedIds.has(grant.workspaceId) && !choices.includes(grant));
 
   const update = (patch: Partial<IntegrationsResponse>) => {
     queryClient.setQueryData<IntegrationsResponse>(INTEGRATIONS_QUERY_KEY, (old) => (old ? { ...old, ...patch } : old));
@@ -377,10 +377,12 @@ interface SiteRowProps {
 
 function SiteRow({ entry, data, busy, onReconnect, onDisconnect, onUseToken }: SiteRowProps) {
   const grant = ownGrants(data).find((candidate) => candidate.workspaceId === entry.workspaceId);
-  const unknown = entry.state === 'selected' && data.installs === null;
-  const connected = entry.state === 'selected' && grant?.status === 'active';
+  const { signedIn } = data.directory;
+  const signedOut = entry.state === 'selected' && !signedIn;
+  const unknown = entry.state === 'selected' && signedIn && data.installs === null;
+  const connected = entry.state === 'selected' && signedIn && grant?.status === 'active' && !entry.refused;
   const failed = !unknown && !connected;
-  const label = unknown ? 'Not checked' : connected ? 'Connected' : entry.state === 'disconnected' ? 'Disconnected' : 'Needs reconnect';
+  const label = signedOut ? 'Signed out' : unknown ? 'Not checked' : connected ? 'Connected' : entry.state === 'disconnected' ? 'Disconnected' : 'Needs reconnect';
   return (
     <li data-jira-site={entry.site} className="flex flex-wrap items-center justify-between gap-2 py-2">
       <div className="min-w-0">
@@ -398,7 +400,7 @@ function SiteRow({ entry, data, busy, onReconnect, onDisconnect, onUseToken }: S
         {unknown && <p className="mt-0.5 text-xs text-muted-foreground">{data.installsError?.message ?? 'overdeck.ai could not be reached.'}</p>}
       </div>
       <div className="flex flex-wrap gap-2">
-        {failed && data.directory.signedIn && (
+        {failed && signedIn && (
           <button type="button" className={BUTTON} disabled={busy} onClick={onReconnect}>
             Reconnect
           </button>
@@ -408,7 +410,7 @@ function SiteRow({ entry, data, busy, onReconnect, onDisconnect, onUseToken }: S
             Use an API token instead
           </button>
         )}
-        {entry.state === 'selected' && !unknown && (
+        {entry.state === 'selected' && signedIn && !unknown && (
           <button type="button" className={DESTRUCTIVE_BUTTON} disabled={busy} onClick={onDisconnect}>
             Disconnect
           </button>
@@ -435,11 +437,14 @@ function GrantList({ title, grants, busy, onUse, onRemove }: GrantListProps) {
           <li key={grant.workspaceId} className="flex flex-wrap items-center justify-between gap-2 py-1">
             <span className="min-w-0 break-words text-xs text-foreground">
               {grant.installer.name} on {hostOf(siteOf(grant))}
+              {grant.status !== 'active' && <span className="text-muted-foreground"> · no longer works</span>}
             </span>
             <span className="flex gap-2">
-              <button type="button" className={BUTTON} disabled={busy} onClick={() => onUse(grant)}>
-                Use this sign-in
-              </button>
+              {grant.status === 'active' && (
+                <button type="button" className={BUTTON} disabled={busy} onClick={() => onUse(grant)}>
+                  Use this sign-in
+                </button>
+              )}
               {onRemove && (
                 <button type="button" className={BUTTON} disabled={busy} onClick={() => onRemove(grant)}>
                   Remove

@@ -43,8 +43,8 @@ export interface IntegrationsResponse {
 
 export interface JiraBindingsView {
   readonly defaultSite: string | null;
-  /** `workspaceId` is null for a disconnected site. */
-  readonly sites: ReadonlyArray<{ readonly site: string; readonly state: 'selected' | 'disconnected'; readonly workspaceId: string | null }>;
+  /** `workspaceId` is null for a disconnected site. `refused`: Jira refused the last call with the sign-in. */
+  readonly sites: ReadonlyArray<{ readonly site: string; readonly state: 'selected' | 'disconnected'; readonly workspaceId: string | null; readonly refused: boolean }>;
 }
 
 export interface JiraBindingsResponse {
