@@ -31,7 +31,6 @@ vi.mock('../CommandDeck/ProjectSettingsDisclosure', () => ({
 vi.mock('../CommandDeck/ProjectDeployChip', () => ({ ProjectDeployChip: () => null }))
 // PAN-6388: the Knowledge card calls the WS transport; this file mocks fetch only.
 vi.mock('./HomePane/KnowledgeHomeCard', () => ({ KnowledgeHomeCard: () => null }))
-vi.mock('../CommandDeck/ProjectTree/ProjectIdentityChip', () => ({ ProjectIdentityChip: () => null }))
 vi.mock('../merge-train/train/MergeTrain', () => ({ MergeTrain: () => <div data-testid="merge-train" /> }))
 
 function agents(count = 0): AgentsWorking {
@@ -50,7 +49,7 @@ function installFetch() {
     if (url === '/api/registered-projects') {
       return Response.json([
         { key: 'overdeck', name: 'Overdeck', path: '/home/someone/overdeck', linearTeam: 'PAN', githubRepo: 'eltmon/overdeck' },
-        { key: 'myn', name: 'Mind Your Now', path: '/home/someone/myn', linearTeam: null, githubRepo: null },
+        { key: 'myn', name: 'Mind Your Now', path: '/home/someone/myn', linearTeam: null, githubRepo: null, gitlabRepo: 'myn/app' },
       ])
     }
     if (url.endsWith('/release-status')) return Response.json({ available: false, runs: [] })
@@ -294,7 +293,12 @@ describe('ProjectHome', () => {
     const fact = screen.getByRole('button', { name: /^Agents working/ })
     expect(fact.querySelector('[data-fact-value]')).toHaveTextContent('4')
     expect(await screen.findByRole('heading', { name: 'Overdeck' })).toBeInTheDocument()
-    expect(await screen.findByText('eltmon/overdeck')).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'eltmon/overdeck' })).toHaveAttribute('href', 'https://github.com/eltmon/overdeck')
+  })
+
+  it('links a GitLab repository to gitlab.com', async () => {
+    render(<ProjectHome projectName="myn" projectKey="myn" api={api({ deckKey: 'myn' })} />)
+    expect(await screen.findByRole('link', { name: 'myn/app' })).toHaveAttribute('href', 'https://gitlab.com/myn/app')
   })
 
   it('renders only the title and the core actions on the no-project deck', () => {

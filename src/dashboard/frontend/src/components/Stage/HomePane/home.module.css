@@ -69,12 +69,6 @@
   --display-lg-leading: 1.15;
 }
 
-.subtitle {
-  color: var(--faint-foreground, var(--muted-foreground));
-  font-size: 13px;
-  white-space: nowrap;
-}
-
 .renameInput {
   font: inherit;
   letter-spacing: inherit;
@@ -228,57 +222,63 @@
   display: none;
 }
 
-/* Metadata line: mono 11.5px muted, segments joined by a middle dot. Empty
-   segments (a chip that renders nothing) take no separator. */
+/* Metadata line. Only .toneBad and .toneLive set a colour: a module class and a
+   Tailwind utility have equal specificity, so `color: inherit` here once greyed
+   a failing CI run. */
 .metaLine {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  row-gap: 2px;
-  font-family: var(--font-mono-ui, var(--font-mono));
-  font-size: 11.5px;
+  gap: 2px 16px;
+  min-width: 0;
+  font-size: 12.5px;
   color: var(--muted-foreground);
 }
 
 .metaItem {
   display: inline-flex;
   align-items: center;
-  position: relative;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
 }
 
-.metaItem:empty {
-  display: none;
+.metaItem svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
 }
 
-.metaItem:not(:empty) ~ .metaItem:not(:empty)::before {
-  content: '·';
-  padding: 0 8px;
-  color: var(--muted-foreground);
+.metaMono {
+  font-family: var(--font-mono-ui, var(--font-mono));
+  font-size: 12px;
 }
 
 .metaButton {
-  font: inherit;
-  color: inherit;
-  background: transparent;
-  border: none;
-  padding: 0;
   cursor: pointer;
 }
 
-.metaButton:hover {
+.metaButton:hover,
+.metaButton[aria-expanded='true'] {
   text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
-.releasePopover {
-  position: absolute;
-  left: 0;
-  top: 100%;
-  z-index: 1000;
-  margin-top: 4px;
-  width: 520px;
-  max-width: calc(100vw - 32px);
-  padding: 8px;
-  font-family: var(--font-body, inherit);
+.toneBad {
+  color: var(--destructive-foreground);
+}
+
+.toneLive {
+  color: var(--state-live-foreground);
+}
+
+/* The deploy chip sets its phase colour inline; its dot follows it. */
+.metaDeploy::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
 }
 
 /* ProjectHome's scroller (PAN-5294 §5a). */
@@ -299,6 +299,10 @@
   .more {
     display: inline-flex;
   }
+
+  .metaItem[data-meta='path'] {
+    display: none;
+  }
 }
 
 @container project-home (max-width: 900px) {
@@ -316,6 +320,10 @@
 
   .identity {
     column-gap: 13px;
+  }
+
+  .metaLine {
+    gap: 2px 13px;
   }
 
   :global([data-theme='broadsheet']) .title {

@@ -71,6 +71,13 @@ type RegisteredProjectRow = RegisteredProject & {
   gitlabRepo?: string | null
 }
 
+/** GitLab repositories open on gitlab.com, the host `src/lib/anywhere/project-origin.ts` assumes. */
+function repoLink(project: RegisteredProjectRow | undefined): { label: string; href: string } | undefined {
+  if (project?.githubRepo) return { label: project.githubRepo, href: `https://github.com/${project.githubRepo}` }
+  if (project?.gitlabRepo) return { label: project.gitlabRepo, href: `https://gitlab.com/${project.gitlabRepo}` }
+  return undefined
+}
+
 function navigate(path: string, tab: string) {
   window.history.pushState({ tab }, '', path)
   window.dispatchEvent(new PopStateEvent('popstate'))
@@ -164,7 +171,6 @@ export function ProjectHome({
       <div className={home.page}>
         <HomeHeader
           title={title}
-          subtitle={projectKey ? registered?.githubRepo ?? registered?.gitlabRepo ?? undefined : undefined}
           path={registered?.path}
           rename={projectKey ? rename : undefined}
           projectKey={projectKey}
@@ -178,7 +184,12 @@ export function ProjectHome({
           )}
           errorText={launchError ?? undefined}
           meta={projectKey ? (
-            <HomeMetaLine projectKey={projectKey} path={registered?.path} branch={changes.data?.branch ?? branch} />
+            <HomeMetaLine
+              projectKey={projectKey}
+              repo={repoLink(registered)}
+              path={registered?.path}
+              branch={changes.data?.branch ?? branch}
+            />
           ) : undefined}
           facts={projectKey ? (
             <HomeFacts

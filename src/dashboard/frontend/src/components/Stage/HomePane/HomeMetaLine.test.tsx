@@ -4,12 +4,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ProjectCiSnapshot } from '@overdeck/contracts'
 import { useDashboardStore } from '../../../lib/store'
 import { HomeMetaLine, releaseWord } from './HomeMetaLine'
+import styles from './home.module.css'
 
 vi.mock('../../CommandDeck/ProjectDeployChip', () => ({
   ProjectDeployChip: () => <span data-testid="deploy-chip" />,
-}))
-vi.mock('../../CommandDeck/ProjectTree/ProjectIdentityChip', () => ({
-  ProjectIdentityChip: () => <span data-testid="identity-chip" />,
 }))
 
 const PROJECT_KEY = 'overdeck'
@@ -50,6 +48,7 @@ function releaseFixture(overrides: Record<string, unknown> = {}) {
 }
 
 let release: Record<string, unknown> | null = null
+let identity: Record<string, unknown> | null = null
 
 function render(ui: Parameters<typeof rtlRender>[0]) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -58,9 +57,13 @@ function render(ui: Parameters<typeof rtlRender>[0]) {
 
 beforeEach(() => {
   release = null
+  identity = null
   useDashboardStore.setState({ ciByProjectKey: {} })
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     if (url === '/api/projects/overdeck/release-status' && release) return Response.json(release)
+    if (url === '/api/github/identities' && identity) {
+      return Response.json({ ghLogin: null, appSlug: null, owners: [{ owner: 'eltmon', projects: [{ key: PROJECT_KEY, name: 'Overdeck', repo: 'eltmon/overdeck', ...identity }] }] })
+    }
     return new Response('not found', { status: 404 })
   }))
   vi.spyOn(window, 'open').mockImplementation(() => null)
@@ -72,7 +75,8 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('HomeMetaLine (PAN-5294 G-D3)', () => {
+// These class checks do not prove a colour: Vitest applies no module CSS. The Playwright spec does.
+describe('HomeMetaLine (PAN-6898)', () => {
   it('renders the path with the home directory as ~ and the branch', () => {
     render(<HomeMetaLine projectKey={PROJECT_KEY} path="/home/someone/Projects/overdeck" branch="main" />)
 
@@ -80,12 +84,13 @@ describe('HomeMetaLine (PAN-5294 G-D3)', () => {
     expect(line).toHaveTextContent('~/Projects/overdeck')
     expect(line).toHaveTextContent('main')
     expect(within(line).getByTestId('deploy-chip')).toBeInTheDocument()
-    expect(within(line).getByTestId('identity-chip')).toBeInTheDocument()
+    expect(line.querySelector('[data-meta="identity"]')).toBeNull()
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
   })
 
-  it('says CI unknown without a CI record', () => {
+  it('says No CI yet without a CI record', () => {
     render(<HomeMetaLine projectKey={PROJECT_KEY} branch="main" />)
-    expect(screen.getByText('CI unknown')).toBeInTheDocument()
+    expect(screen.getByText('No CI yet')).toHaveAttribute('title', 'No CI results have been recorded for this project')
     expect(screen.queryByRole('link', { name: /CI/ })).not.toBeInTheDocument()
   })
 
@@ -95,7 +100,8 @@ describe('HomeMetaLine (PAN-5294 G-D3)', () => {
     })
     const { rerender } = render(<HomeMetaLine projectKey={PROJECT_KEY} branch="main" />)
     const passing = screen.getByRole('link', { name: 'CI passing' })
-    expect(passing).toHaveClass('text-state-done')
+    expect(passing).not.toHaveClass(styles.toneBad!)
+    expect(passing).not.toHaveClass(styles.toneLive!)
     fireEvent.click(passing)
     expect(window.open).toHaveBeenCalledWith('https://x/1', '_blank', 'noopener,noreferrer')
 
@@ -103,7 +109,7 @@ describe('HomeMetaLine (PAN-5294 G-D3)', () => {
       ciByProjectKey: { [PROJECT_KEY]: ciRecord({ '1': { status: 'completed', conclusion: 'failure', htmlUrl: 'https://x/1' } }) },
     })
     rerender(<HomeMetaLine projectKey={PROJECT_KEY} branch="main" />)
-    expect(screen.getByRole('link', { name: 'CI failing' })).toHaveClass('text-destructive')
+    expect(screen.getByRole('link', { name: 'CI failing' })).toHaveClass(styles.toneBad!)
 
     useDashboardStore.setState({
       ciByProjectKey: {
@@ -115,17 +121,20 @@ describe('HomeMetaLine (PAN-5294 G-D3)', () => {
       },
     })
     rerender(<HomeMetaLine projectKey={PROJECT_KEY} branch="main" />)
-    expect(screen.getByRole('link', { name: 'CI running 1/3' })).toHaveClass('text-state-live')
+    expect(screen.getByRole('link', { name: 'CI running 1/3' })).toHaveClass(styles.toneLive!)
   })
 
   it('names the latest successful release and opens the release panel in a popover', async () => {
     release = releaseFixture()
     render(<HomeMetaLine projectKey={PROJECT_KEY} branch="main" />)
 
-    const segment = await screen.findByRole('button', { name: 'v1.2.0 released 2h ago' })
+    const segment = await screen.findByRole('button', { name: 'v1.2.0, 2h ago' })
     expect(screen.queryByTestId('project-release-panel')).not.toBeInTheDocument()
+    expect(segment).toHaveAttribute('title', 'v1.2.0 released 2h ago')
     fireEvent.click(segment)
-    expect(await screen.findByTestId('project-release-panel')).toBeInTheDocument()
+    const popover = screen.getByRole('dialog', { name: 'Release details' })
+    expect(popover.parentElement).toBe(document.body)
+    expect(await within(popover).findByTestId('project-release-panel')).toBeInTheDocument()
   })
 
   it('says release failed for a completed run that did not succeed', async () => {
@@ -134,19 +143,48 @@ describe('HomeMetaLine (PAN-5294 G-D3)', () => {
     })
     render(<HomeMetaLine projectKey={PROJECT_KEY} branch="main" />)
 
-    expect(await screen.findByRole('button', { name: 'v1.2.0 release failed' })).toHaveClass('text-destructive')
+    expect(await screen.findByRole('button', { name: 'v1.2.0 release failed' })).toHaveClass(styles.toneBad!)
   })
 
   it('reads a release status without a run list as no runs instead of crashing', () => {
-    expect(releaseWord({ available: true } as Parameters<typeof releaseWord>[0])).toEqual({ text: 'no release runs yet' })
-    expect(releaseWord({} as Parameters<typeof releaseWord>[0])).toEqual({ text: 'no releases' })
+    expect(releaseWord({ available: true } as Parameters<typeof releaseWord>[0])).toEqual({ text: 'No release runs yet' })
+    expect(releaseWord({} as Parameters<typeof releaseWord>[0])).toEqual({ text: 'No releases' })
   })
 
-  it('says no releases for a project with no publish pipeline', async () => {
+  it('says releasing in the live tone while a release runs', () => {
+    expect(releaseWord({ available: true, runs: [{ tag: 'v1.3.0', status: 'in_progress', conclusion: null, updatedAt: '' }] }))
+      .toEqual({ text: 'releasing v1.3.0…', tone: 'live' })
+  })
+
+  it('links the repository in a new tab', () => {
+    render(<HomeMetaLine projectKey={PROJECT_KEY} repo={{ label: 'eltmon/overdeck', href: 'https://github.com/eltmon/overdeck' }} branch="main" />)
+    const link = screen.getByRole('link', { name: 'eltmon/overdeck' })
+    expect(link).toHaveAttribute('href', 'https://github.com/eltmon/overdeck')
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+  })
+
+  it('names who acts on the repository, with the owner in the tooltip', async () => {
+    identity = { mode: 'app', actor: 'overdeck-agent[bot]', detail: 'Through the GitHub App.' }
+    render(<HomeMetaLine projectKey={PROJECT_KEY} branch="main" />)
+    const actor = await screen.findByText('overdeck-agent[bot]')
+    expect(actor).toHaveAttribute('title', 'Owner eltmon. Overdeck acts on this repository as overdeck-agent[bot]. Through the GitHub App.')
+    expect(actor).not.toHaveClass(styles.toneBad!)
+  })
+
+  it('says not signed in, in the bad tone, when nobody acts on the repository', async () => {
+    identity = { mode: 'none', actor: null, detail: 'Run gh auth login.' }
+    render(<HomeMetaLine projectKey={PROJECT_KEY} branch="main" />)
+    const actor = await screen.findByText('not signed in')
+    expect(actor).toHaveAttribute('title', 'Owner eltmon. Run gh auth login.')
+    expect(actor).toHaveClass(styles.toneBad!)
+  })
+
+  it('says No releases for a project with no publish pipeline', async () => {
     release = releaseFixture({ available: false, runs: [] })
     render(<HomeMetaLine projectKey={PROJECT_KEY} branch="main" />)
 
-    expect(await screen.findByText('no releases')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'no releases' })).not.toBeInTheDocument()
+    expect(await screen.findByText('No releases')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'No releases' })).not.toBeInTheDocument()
   })
 })

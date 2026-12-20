@@ -8,8 +8,6 @@ import styles from './home.module.css'
 export interface HomeHeaderProps {
   /** The registered project name, else the deck's project name. */
   title: string
-  /** The registered repository (e.g. `eltmon/overdeck`), shown faint beside the title. */
-  subtitle?: string
   /** The checkout path, for the title tooltip (the metadata line hides it on narrow panes). */
   path?: string
   /** Inline rename controls (PAN-3156); the pencil renders only when given. */
@@ -32,7 +30,7 @@ export interface HomeHeaderProps {
  * the metadata line, the facts and the tool row. It owns only the layout;
  * ProjectHome fills the slots.
  */
-export function HomeHeader({ title, subtitle, path, rename, projectKey, actions, meta, errorText, facts, tools }: HomeHeaderProps) {
+export function HomeHeader({ title, path, rename, projectKey, actions, meta, errorText, facts, tools }: HomeHeaderProps) {
   return (
     <header className={styles.band} aria-label="Project header">
       <div className={styles.col}>
@@ -72,7 +70,6 @@ export function HomeHeader({ title, subtitle, path, rename, projectKey, actions,
                   <Pencil size={14} />
                 </button>
               )}
-              {subtitle && <span className={styles.subtitle}>{subtitle}</span>}
             </div>
             {rename?.error && <p role="alert" className={styles.error}>{rename.error}</p>}
           </div>

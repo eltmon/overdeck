@@ -7,11 +7,10 @@ afterEach(() => {
 })
 
 describe('HomeHeader (PAN-5294 G-D2)', () => {
-  it('renders the title in display-lg with the repository subtitle and the meta slot', () => {
+  it('renders the title in display-lg with the meta slot', () => {
     render(
       <HomeHeader
         title="Overdeck"
-        subtitle="eltmon/overdeck"
         projectKey="overdeck"
         meta={<div data-testid="meta-slot" />}
       />,
@@ -20,7 +19,6 @@ describe('HomeHeader (PAN-5294 G-D2)', () => {
     const heading = screen.getByRole('heading', { name: 'Overdeck' })
     expect(heading).toHaveClass('display-lg')
     expect(heading).not.toHaveTextContent('#')
-    expect(screen.getByText('eltmon/overdeck')).toBeInTheDocument()
     expect(screen.getByTestId('meta-slot')).toBeInTheDocument()
   })
 

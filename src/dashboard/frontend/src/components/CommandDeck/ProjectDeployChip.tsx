@@ -35,7 +35,7 @@ function detail(deploy: ProjectDeploySnapshot): string {
   return lines.join('\n');
 }
 
-function DeployChip({ deploy }: { deploy: ProjectDeploySnapshot }) {
+function DeployChip({ deploy, className = styles.projectDeployChip }: { deploy: ProjectDeploySnapshot; className?: string }) {
   // Re-renders the elapsed clock only; the deploy itself arrives over /ws/rpc.
   const now = useNow(1_000);
   const text = detail(deploy);
@@ -45,7 +45,7 @@ function DeployChip({ deploy }: { deploy: ProjectDeploySnapshot }) {
       data-deploy-phase={deploy.phase}
       role="status"
       aria-label={text}
-      className={styles.projectDeployChip}
+      className={className}
       style={{ color: PHASE_COLOR[deploy.phase] }}
       title={text}
     >
@@ -54,8 +54,11 @@ function DeployChip({ deploy }: { deploy: ProjectDeploySnapshot }) {
   );
 }
 
-/** PAN-3751 — the owning project's in-flight deploy (`pan reload`), when there is one. */
-export function ProjectDeployChip({ projectKey }: { projectKey: string }) {
+/**
+ * PAN-3751 — the owning project's in-flight deploy (`pan reload`), when there is one.
+ * `className` replaces the project tree's chip style; the phase colour stays.
+ */
+export function ProjectDeployChip({ projectKey, className }: { projectKey: string; className?: string }) {
   const deploy = useDashboardStore(selectProjectDeploy(projectKey));
-  return deploy ? <DeployChip deploy={deploy} /> : null;
+  return deploy ? <DeployChip deploy={deploy} className={className} /> : null;
 }
