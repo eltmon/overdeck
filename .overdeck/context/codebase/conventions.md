@@ -122,6 +122,10 @@
   ratcheted by `npm run lint:test-wall-clock` (baseline `scripts/test-wall-clock-baseline.txt`);
   use `eventually()` from `tests/helpers/eventually.ts` or fake timers (`docs/TESTING.md`,
   PAN-6580). CI shards publish per-test timeout headroom in the job summary.
+- No turn-count waits in root-suite tests: a loop that waits for a condition at most N turns is
+  refused by `npm run lint:test-turn-count`; use `eventually()` (with `advanceFakeTimers: false`
+  to keep a fake clock still), or mark a fake-clock-only loop `// turn-count-ok: <reason>`
+  (`docs/TESTING.md`, PAN-6939).
 - Issue IDs are `LETTERS-NUMBER`: `parseIssueId` (`src/lib/issue-id.ts`) and dozens of path/session regexes assume a letters-only prefix, so project issue prefixes must be letters only; use `issue_pattern` for other ID shapes (PAN-4860). `parseIssueId` also accepts Rally ids (`US100`), but workspace, branch and spec-file lookups do not yet (#6605).
 - Spawn budgets: `tests/helpers/spawn-budget.ts` counts and denies host-tool spawns at the real
   `node:child_process` boundary. Install it in `vi.hoisted`, before the subject is imported, never
