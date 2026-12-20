@@ -1,6 +1,10 @@
 /** PAN-6924 WI-5 step 6: the Jira OAuth request allowlist. */
 import { Effect } from 'effect';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../../../../src/lib/tracker/jira-dashboard-transport.js', () => ({
+  requestJiraThroughDashboard: async () => ({ code: 'dashboard_unavailable', message: 'run pan up' }),
+}));
 
 import { JiraTracker } from '../../../../src/lib/tracker/jira.js';
 import {

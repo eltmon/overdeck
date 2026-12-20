@@ -9,7 +9,8 @@
  *
  * `parseJiraOAuthRequest` is the whole list of what may be sent. It accepts the calls `JiraTracker`
  * makes on Cloud, with the query parameters those calls use, and refuses everything else, so the
- * dashboard route built on it is not a general Jira proxy. There is no network code in this file.
+ * dashboard route built on it is not a general Jira proxy. There is no network code in this file; the
+ * default slot loads `jira-dashboard-transport.ts` when it is first used.
  */
 
 export interface JiraOAuthRequest {
@@ -39,9 +40,12 @@ export class JiraOAuthError extends Error {
 
 export type JiraOAuthTransport = (request: JiraOAuthRequest) => Promise<JiraOAuthReply>;
 
-/** The transport of a process that registered none. */
-const defaultTransport: JiraOAuthTransport = async () => {
-  throw new JiraOAuthError('dashboard_unavailable', 'This Jira site is connected through the Overdeck dashboard, which is not running. Start it with: pan up');
+/** The transport of a process that registered none: ask the primary dashboard to make the call. */
+const defaultTransport: JiraOAuthTransport = async (request) => {
+  const { requestJiraThroughDashboard } = await import('./jira-dashboard-transport.js');
+  const answer = await requestJiraThroughDashboard(request);
+  if ('code' in answer) throw new JiraOAuthError(answer.code, answer.message);
+  return answer;
 };
 
 let registered: JiraOAuthTransport | null = null;

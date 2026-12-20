@@ -585,6 +585,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'DELETE /api/anywhere/integrations/:provider/:workspaceId', kind: 'http', disposition: 'WRITE', door: 'requestIntegration integration-uninstall (PAN-6528): revokes tokens, deletes install, allowlist and held events' },
   { surface: 'POST /api/anywhere/integrations/jira/activate', kind: 'http', disposition: 'WRITE', door: 'tracker/jira-bindings.selectBinding (PAN-6924): which verified Jira grant a site uses, compare-and-set' },
   { surface: 'POST /api/anywhere/integrations/jira/use-token', kind: 'http', disposition: 'WRITE', door: 'tracker/jira-bindings.clearBinding (PAN-6924): puts a site back on its API token; the grant is untouched' },
+  { surface: 'POST /api/anywhere/integrations/jira/request', kind: 'http', disposition: 'WRITE', door: 'jira-oauth.JiraOAuthClient.call (PAN-6924): one allowlisted Jira call for a local process, internal token only' },
   { surface: 'POST /api/machines/exchange',                kind: 'http', disposition: 'WRITE',       door: 'access-tokens.createAccessToken (machine) + link-store.upsertLink (PAN-4645, pairing channel only)' },
   { surface: 'POST /api/phones/exchange',                  kind: 'http', disposition: 'WRITE',       door: 'access-tokens.createAccessToken (phone) (PAN-4835, pairing channel only)' },
   { surface: 'DELETE /api/phones/self',                    kind: 'http', disposition: 'WRITE',       door: 'access-tokens.revokeAccessToken (own phone token) (PAN-4835)' },

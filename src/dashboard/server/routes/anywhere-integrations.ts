@@ -25,6 +25,9 @@
  * a grant leaves a disconnected marker on the site that used it, written only once the directory has
  * let it go, so an old API token never takes over by itself. `POST …/jira/use-token` is how a person
  * asks for that: it forgets the site here and leaves the grant on overdeck.ai alone (D-13).
+ * `POST …/jira/request` lets the CLI and this machine's other Overdeck processes make one allowlisted
+ * Jira call through the primary, which holds the token (D-2). It takes the internal token only, never
+ * a browser session, an agent token or a linked machine, and it never answers with a token.
  *
  * Errors map through one table (D-5, PRD 6.3). Log lines carry the route and an error code only:
  * never a token, an install URL or a member name.
@@ -35,8 +38,10 @@ import { DELEGATION_PROVIDERS, type DirectoryMachineView, type IntegrationInstal
 
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import { readAccount } from '../../../lib/account/store.js';
+import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
 import { ensureEnvironmentIdentity } from '../../../lib/environment-identity.js';
 import { canonicalJiraSite, clearBinding, JiraBindingConflictError, jiraBindingsSnapshot, markDisconnected, selectBinding } from '../../../lib/tracker/jira-bindings.js';
+import { type JiraOAuthError, type JiraOAuthErrorCode, type JiraOAuthRequest, parseJiraOAuthRequest } from '../../../lib/tracker/jira-request.js';
 import { channelOfRequest } from '../channel-peer.js';
 import { jsonResponse } from '../http-helpers.js';
 import { currentDirectoryClient } from '../services/directory-client.js';
@@ -45,10 +50,10 @@ import { currentIntegrationLedger, type RecordedRequest } from '../services/inte
 import { INTEGRATION_OFFLINE_MESSAGE, IntegrationRequestError, requestIntegration } from '../services/integration-requests.js';
 import { currentIntegrationTokens, ProviderUnauthorizedError } from '../services/integration-tokens.js';
 import { getSharedIssueService } from '../services/issue-service-singleton.js';
-import { currentJiraOAuthClient } from '../services/jira-oauth.js';
+import { currentJiraOAuthClient, jiraOAuthErrorOf } from '../services/jira-oauth.js';
 import { jiraSignInAvailability, type JiraSignInAvailability } from '../services/jira-sign-in-availability.js';
 import { INTEGRATION_NAME_MAX_CHARS, INTEGRATION_USER_ID_RE, LinearApiError, listLinearMembers } from '../services/linear-agent-api.js';
-import { rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
+import { hasDashboardInternalToken, rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 
 export interface IntegrationInstallRow extends IntegrationInstallView {
   /** Where this install's events go. `label` is the directory's machine label, null when unknown. */
@@ -547,6 +552,45 @@ const useTokenRoute = HttpRouter.add(
   }),
 );
 
+const JIRA_ERROR_STATUS: Readonly<Record<JiraOAuthErrorCode, number>> = {
+  bad_request: 400, not_allowed: 403, reconnect_required: 409, binding_changed: 409,
+  offline: 503, dashboard_unavailable: 503, timeout: 504, unavailable: 502,
+};
+
+function jiraRequestError({ code, message }: Pick<JiraOAuthError, 'code' | 'message'>): HttpServerResponse.HttpServerResponse {
+  return json({ error: message, code }, JIRA_ERROR_STATUS[code]);
+}
+
+/** Calls this process's own client, never `currentJiraOAuthTransport`, which could lead back to this route. */
+async function jiraRequestAnswer(body: unknown): Promise<HttpServerResponse.HttpServerResponse> {
+  let request: JiraOAuthRequest;
+  try {
+    request = parseJiraOAuthRequest(body);
+  } catch (error) {
+    return jiraRequestError(jiraOAuthErrorOf(error));
+  }
+  const client = isPeerDashboardProcess() ? null : currentJiraOAuthClient();
+  if (client === null) return jiraRequestError({ code: 'offline', message: 'This dashboard does not hold the Jira sign-in. Sign in to overdeck.ai on the main dashboard and try again.' });
+  try {
+    return json(await client.call(request));
+  } catch (error) {
+    return jiraRequestError(jiraOAuthErrorOf(error));
+  }
+}
+
+const jiraRequestRoute = HttpRouter.add(
+  'POST',
+  '/api/anywhere/integrations/jira/request',
+  Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    if (channelOfRequest(request) !== null || !hasDashboardInternalToken(request)) {
+      return jiraRequestError({ code: 'not_allowed', message: 'Only this machine\'s own Overdeck commands can make Jira requests here. Use the Overdeck dashboard instead.' });
+    }
+    const body = parseJsonBody(yield* request.text.pipe(Effect.orElseSucceed(() => '')));
+    return yield* Effect.promise(() => jiraRequestAnswer(body));
+  }),
+);
+
 async function uninstallAnswer(provider: IntegrationProvider, workspaceId: string): Promise<HttpServerResponse.HttpServerResponse> {
   if (provider === 'jira') return removeJira(workspaceId);
   const answer = await requestIntegration(currentDirectoryClient(), { type: 'integration-uninstall', provider, workspaceId });
@@ -571,4 +615,4 @@ const uninstallRoute = HttpRouter.add(
   }),
 );
 
-export const anywhereIntegrationsRouteLayer = Layer.mergeAll(listRoute, installRoute, membersRoute, allowlistRoute, uninstallRoute, activateJiraRoute, useTokenRoute);
+export const anywhereIntegrationsRouteLayer = Layer.mergeAll(listRoute, installRoute, membersRoute, allowlistRoute, uninstallRoute, activateJiraRoute, useTokenRoute, jiraRequestRoute);
