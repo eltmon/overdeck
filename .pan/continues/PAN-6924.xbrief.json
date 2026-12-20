@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6924",
   "created": "2026-12-20T17:25:26.390Z",
-  "updated": "2026-12-20T17:48:31.562Z",
+  "updated": "2026-12-20T17:48:36.503Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -136,9 +136,10 @@
       "doneAt": "2026-12-20T17:47:24.464Z"
     },
     "jira-worker-integration-test": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6924",
-      "claimedAt": "2026-12-20T17:47:25.273Z"
+      "claimedAt": "2026-12-20T17:47:25.273Z",
+      "doneAt": "2026-12-20T17:48:36.503Z"
     },
     "jira-request-contract": {
       "status": "in_progress",
@@ -149,6 +150,22 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6924",
       "claimedAt": "2026-12-20T17:48:31.561Z"
+    },
+    "jira-worker-integration-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:48:36.503Z"
+    },
+    "jira-worker-integration-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:48:36.503Z"
+    },
+    "jira-worker-integration-test.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:48:36.503Z"
+    },
+    "jira-worker-integration-test.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T17:48:36.503Z"
     }
   }
 }
