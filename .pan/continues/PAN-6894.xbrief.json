@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6894",
   "created": "2026-12-20T02:29:19.119Z",
-  "updated": "2026-12-20T02:54:52.607Z",
+  "updated": "2026-12-20T02:56:24.280Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -112,6 +112,18 @@
     "home-spend-browser-check.ac3": {
       "status": "completed",
       "doneAt": "2026-12-20T02:54:52.607Z"
+    },
+    "cost-summary-service.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:56:24.280Z"
+    },
+    "cost-summary-service.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:56:24.280Z"
+    },
+    "cost-summary-service.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-20T02:56:24.280Z"
     }
   }
 }
