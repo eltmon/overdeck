@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6896",
   "created": "2026-12-20T02:33:09.068Z",
-  "updated": "2026-12-20T03:11:13.705Z",
+  "updated": "2026-12-20T03:11:14.392Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -342,6 +342,11 @@
     "needs-you-item.ac4": {
       "status": "completed",
       "doneAt": "2026-12-20T03:11:13.705Z"
+    },
+    "cli-github": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6896",
+      "claimedAt": "2026-12-20T03:11:14.391Z"
     }
   }
 }
