@@ -418,32 +418,36 @@ export async function snapshotWorkspaceHeads(
   // snapshot → consumers take their conservative unreadable/skip path.
   if (roots.some(root => root.degradedPolyrepo)) return undefined;
   // PAN-6944: a members workspace is composite too (`service@<sha> deploy@<sha>`),
-  // and every member must be readable: a partial anchor would compare equal to
-  // one that never saw the missing member move.
+  // and its key-to-head map must be complete and ordered: a missing or
+  // unreadable member throws, so no partial anchor can back an approval that
+  // never saw that member move.
   const composite = roots.some(root => layoutOfRoot(root) !== 'single');
   const members = roots.some(root => layoutOfRoot(root) === 'members');
+  const incomplete = (repoKey: string, why: string): Error =>
+    new Error(`Cannot snapshot the heads of ${issueId}: member ${repoKey} ${why}; every member worktree must be present and readable`);
   const heads: string[] = [];
   for (const root of roots) {
     // PAN-5932: a root with no `.git` entry is not a worktree (a metadata-only
     // dir); git there would read the enclosing repository's HEAD.
     if (!existsSync(join(root.dir, '.git'))) {
-      if (members) return undefined;
+      if (members) throw incomplete(root.repoKey, `has no worktree at ${root.dir}`);
       continue;
     }
     let env: NodeJS.ProcessEnv;
     try {
       env = await gitEnvFor(issueId, root);
-    } catch {
+    } catch (error) {
+      if (members) throw incomplete(root.repoKey, `is not a trusted worktree (${error instanceof Error ? error.message : String(error)})`);
       return undefined;
     }
     try {
       const { stdout } = await execAsync('git rev-parse HEAD', { cwd: root.dir, encoding: 'utf-8', timeout: 10_000, env });
       const sha = stdout.trim();
       if (sha) heads.push(composite ? `${root.repoKey}@${sha}` : sha);
-      else if (members) return undefined;
-    } catch {
-      // Unreadable root: omitted from a single or wrapper snapshot; a members snapshot has none.
-      if (members) return undefined;
+      else if (members) throw incomplete(root.repoKey, 'has no HEAD');
+    } catch (error) {
+      // Unreadable root: omitted from a single or wrapper snapshot; a members snapshot throws.
+      if (members) throw error instanceof Error && error.message.startsWith('Cannot snapshot') ? error : incomplete(root.repoKey, 'has an unreadable HEAD');
     }
   }
   return heads.length > 0 ? heads.join(' ') as HeadAnchor : undefined;

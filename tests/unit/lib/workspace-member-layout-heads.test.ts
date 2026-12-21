@@ -158,9 +158,9 @@ describe('snapshotWorkspaceHeads by layout', () => {
     expect(after.get('deploy')).toBe(moved);
   });
 
-  it('gives no snapshot when a member worktree is missing, never a partial home-only anchor', async () => {
+  it('refuses to snapshot when a member worktree is missing, never a partial home-only anchor', async () => {
     const { homeWs } = membersFixture({ withDeployWorktree: false });
-    expect(await snapshotWorkspaceHeads('SVC-42', homeWs, plainEnv)).toBeUndefined();
+    await expect(snapshotWorkspaceHeads('SVC-42', homeWs, plainEnv)).rejects.toThrow(/member deploy has no worktree/);
   });
 
   it('keeps the bare sha for a single workspace and the fe@/api@ composite for a wrapper', async () => {
