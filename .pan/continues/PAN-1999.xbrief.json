@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-1999",
   "created": "2026-12-21T12:49:16.945Z",
-  "updated": "2026-12-21T13:31:29.363Z",
+  "updated": "2026-12-21T13:31:30.739Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -146,6 +146,11 @@
     "auto-trigger-per-project.ac4": {
       "status": "completed",
       "doneAt": "2026-12-21T13:31:29.362Z"
+    },
+    "routes-project-and-progress": {
+      "status": "in_progress",
+      "claimedBy": "conv-20261221-74fc",
+      "claimedAt": "2026-12-21T13:31:30.738Z"
     }
   }
 }
