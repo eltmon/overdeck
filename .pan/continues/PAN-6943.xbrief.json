@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6943",
   "created": "2026-12-21T01:49:05.898Z",
-  "updated": "2026-12-21T02:04:46.043Z",
+  "updated": "2026-12-21T02:12:05.291Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -62,9 +62,30 @@
       "doneAt": "2026-12-21T02:04:40.208Z"
     },
     "route-cross-project-prd": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6943",
-      "claimedAt": "2026-12-21T02:04:46.043Z"
+      "claimedAt": "2026-12-21T02:04:46.043Z",
+      "doneAt": "2026-12-21T02:12:05.290Z"
+    },
+    "route-cross-project-prd.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T02:12:05.290Z"
+    },
+    "route-cross-project-prd.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T02:12:05.290Z"
+    },
+    "route-cross-project-prd.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T02:12:05.290Z"
+    },
+    "route-cross-project-prd.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T02:12:05.290Z"
+    },
+    "route-cross-project-prd.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T02:12:05.290Z"
     }
   }
 }
