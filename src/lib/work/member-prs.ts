@@ -115,8 +115,15 @@ export async function openMemberPullRequests(
   roots: readonly TrustedWorkspaceRepoRoot[],
   input: OpenMemberPullRequestsInput,
 ): Promise<MemberPullRequest[]> {
+  const stored = new Map((getMergeSet(issueId)?.repos ?? []).map((repo) => [repo.repoKey, repo]));
+  // A member whose PR already merged (a partial merge) has no diff left and needs no new PR.
+  const landed = (root: TrustedWorkspaceRepoRoot) => {
+    const row = stored.get(root.repoKey);
+    return row?.repoMerge === 'merged' && row.artifactUrl ? row : null;
+  };
   const unchanged: string[] = [];
   for (const root of roots) {
+    if (landed(root)) continue;
     if (!(await memberHasChanges(root))) unchanged.push(`${root.repoKey} (into ${root.targetBranch})`);
   }
   if (unchanged.length > 0) {
@@ -127,9 +134,13 @@ export async function openMemberPullRequests(
     );
   }
 
-  const stored = new Map((getMergeSet(issueId)?.repos ?? []).map((repo) => [repo.repoKey, repo]));
   const opened: MemberPullRequest[] = [];
   for (const root of roots) {
+    const merged = landed(root);
+    if (merged) {
+      opened.push({ repoKey: root.repoKey, url: merged.artifactUrl!, id: merged.artifactId, created: false });
+      continue;
+    }
     const repo = input.repos?.find((candidate) => candidate.repoKey === root.repoKey);
     if (!repo?.repository) throw new IncompleteMembershipError(issueId, `member ${root.repoKey} has no recorded repository`);
     const repository = repositoryPath(repo.repository);

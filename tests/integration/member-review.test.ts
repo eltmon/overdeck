@@ -85,7 +85,7 @@ const { attachIssueMember } = await import('../../src/lib/workspace-manager/memb
 const { createWorktree } = await import('../../src/lib/workspace-manager/worktree-ops.js');
 const { REGISTERED_MEMBERS_FLAG } = await import('../../src/lib/workspace-manager/issue-members.js');
 const { computeWorkspaceRepoRoots, resolveProjectReposForIssue } = await import('../../src/lib/project-repos.js');
-const { getMergeSet } = await import('../../src/lib/merge-set.js');
+const { getMergeSet, upsertMergeSet, withRepoState } = await import('../../src/lib/merge-set.js');
 const { openOrUpdatePullRequests } = await import('../../src/cli/commands/done.js');
 const { withoutClosingKeywords } = await import('../../src/lib/work/member-prs.js');
 
@@ -224,6 +224,24 @@ describe('done-member-prs: pan done opens one PR per member', () => {
     forge.prs.set('acme/deploy:feature/svc-42', { url: 'https://github.com/acme/deploy/pull/10', id: '10', target: 'main' });
     await expect(openOrUpdatePullRequests('SVC-42', homeWs(), memberRoots())).rejects.toThrow(/deploy links https:\/\/github.com\/acme\/deploy\/pull\/9, but the open PR/);
     expect(getMergeSet('SVC-42')!.repos.find((r) => r.repoKey === 'deploy')?.artifactUrl).toBe('https://github.com/acme/deploy/pull/9');
+  }, 60_000);
+
+  it('skips a member whose PR already merged when pan done runs again', async () => {
+    await commitIn(homeWs(), 'service.txt');
+    await commitIn(memberWs('deploy'), 'deploy.txt');
+    await openOrUpdatePullRequests('SVC-42', homeWs(), memberRoots());
+    const set = getMergeSet('SVC-42')!;
+    upsertMergeSet(withRepoState(set, 'service', { repoMerge: 'merged' }));
+    // The service change landed: its branch now equals its target, so it has no diff left.
+    await git(homeWs(), 'push', '-q', 'origin', 'HEAD:development');
+    await commitIn(memberWs('deploy'), 'deploy-fix.txt');
+
+    const opened = await openOrUpdatePullRequests('SVC-42', homeWs(), memberRoots());
+    expect(opened.map((pr) => [pr.repoKey, pr.url, pr.created])).toEqual([
+      ['service', 'https://github.com/acme/service/pull/1', false],
+      ['deploy', 'https://github.com/acme/deploy/pull/2', false],
+    ]);
+    expect(forge.created.map((c) => c.repository)).toEqual(['acme/service', 'acme/deploy']);
   }, 60_000);
 
   it('treats a git failure as an error, not as no changes', async () => {
