@@ -740,6 +740,38 @@ describe('homeWhoFor (PAN-5294 G-D7)', () => {
   });
 });
 
+describe('agent-pending lane rules (PAN-6397 FR-15)', () => {
+  const stalledLooking = () => makeBucket(makeFeature({
+    resourceDetails: { ...makeFeature().resourceDetails!, branchAheadOfMain: true },
+  }));
+
+  it('a feature with a branch ahead of main and no sessions is stalled only while agents are not pending', () => {
+    const entry = stalledLooking();
+    expect(homeLaneFor(entry)).toBe('stalled');
+    expect(homeLaneFor(entry, { agentsPending: true })).not.toBe('stalled');
+    expect(homeLaneFor(entry, { agentsPending: true })).toBe('building');
+  });
+
+  it('groupPipelineEntries puts nothing in the Stalled lane while agents are pending', () => {
+    const groups = groupPipelineEntries([stalledLooking()], { agentsPending: true });
+    expect(groups.find((g) => g.key === 'stalled')).toBeUndefined();
+    expect(groups.find((g) => g.key === 'building')?.entries).toHaveLength(1);
+  });
+
+  it('homeStageTag says loading in place of stalled while agents are pending', () => {
+    expect(homeStageTag(stalledLooking(), false).key).toBe('stalled');
+    expect(homeStageTag(stalledLooking(), false, { agentsPending: true })).toMatchObject({ key: 'loading', label: 'loading' });
+  });
+
+  it('homeWhoFor never says no agent while agents are pending', () => {
+    expect(homeWhoFor(stalledLooking())).toBe('no agent');
+    expect(homeWhoFor(stalledLooking(), { agentsPending: true })).toBe('reading agent state');
+    const parent = { feature: makeFeature({ epic: { childTotal: 0, childDone: 0 } }), derived: undefined, phase: 'parent' as const };
+    expect(homeWhoFor(parent)).toBe('no agent');
+    expect(homeWhoFor(parent, { agentsPending: true })).toBe('reading agent state');
+  });
+});
+
 describe('formatAge (PAN-5294 G-D7)', () => {
   const MINUTE = 60 * 1000;
   const HOUR = 60 * MINUTE;

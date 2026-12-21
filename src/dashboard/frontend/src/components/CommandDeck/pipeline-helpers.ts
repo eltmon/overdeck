@@ -389,13 +389,21 @@ function isQuietParent(feature: ProjectFeature): boolean {
 }
 
 /**
+ * PAN-6397 FR-15: `agentsPending` is true while Home's agent data (the
+ * session trees) has not answered. Then no row may read stalled or no agent,
+ * because a feature with no sessions yet only looks stalled.
+ */
+export interface LaneOptions { agentsPending?: boolean }
+
+/**
  * PAN-5294 G-D5 — the lane an entry belongs to, or null when Home does not
  * list it (todo, queued for pickup, merged, closed). Stalled claims first, so
- * a stalled entry appears in no other lane.
+ * a stalled entry appears in no other lane. While agents are pending, the
+ * Stalled lane claims nothing.
  */
-export function homeLaneFor(entry: BucketedFeature): PipelineLaneKey | null {
+export function homeLaneFor(entry: BucketedFeature, options: LaneOptions = {}): PipelineLaneKey | null {
   if (entry.phase === 'parent') return 'parents';
-  const stalled = entry.phase === 'stalled' || isStalledFeature(entry.feature);
+  const stalled = !options.agentsPending && (entry.phase === 'stalled' || isStalledFeature(entry.feature));
   const parent = isQuietParent(entry.feature);
   if (stalled && !parent) return 'stalled';
   if (entry.derived?.state === 'ready') return 'ready';
@@ -409,10 +417,10 @@ export function homeLaneFor(entry: BucketedFeature): PipelineLaneKey | null {
  * at 0); Stalled and Parent tickets render only when they have entries, in
  * that order, last.
  */
-export function groupPipelineEntries(entries: readonly BucketedFeature[]): PipelineGroup[] {
+export function groupPipelineEntries(entries: readonly BucketedFeature[], options: LaneOptions = {}): PipelineGroup[] {
   const byLane: Record<PipelineLaneKey, BucketedFeature[]> = { building: [], review: [], ready: [], stalled: [], parents: [] };
   for (const entry of entries) {
-    const lane = homeLaneFor(entry);
+    const lane = homeLaneFor(entry, options);
     if (!lane) continue;
     byLane[lane].push(lane === 'stalled' || lane === 'parents' ? { ...entry, phase: lane === 'stalled' ? 'stalled' : 'parent' } : entry);
   }
@@ -424,7 +432,7 @@ export function groupPipelineEntries(entries: readonly BucketedFeature[]): Pipel
 }
 
 export interface HomeStageTag {
-  key: 'needs-you' | 'blocked' | 'stalled' | 'planning' | 'building' | 'changes-requested' | 'in-review' | 'ready' | 'ready-to-close' | 'parent' | 'queued';
+  key: 'needs-you' | 'blocked' | 'stalled' | 'loading' | 'planning' | 'building' | 'changes-requested' | 'in-review' | 'ready' | 'ready-to-close' | 'parent' | 'queued';
   label: string;
   /** Badge formula classes: one colored signal per row (style guide). */
   className: string;
@@ -448,7 +456,7 @@ function isParentReadyToClose(feature: ProjectFeature): boolean {
  * PAN-5294 G-D6 — the Home row tag. `needsYou` comes from the same
  * needs-you list as the Needs-you fact, so the tag and the fact agree.
  */
-export function homeStageTag(entry: BucketedFeature, needsYou: boolean): HomeStageTag {
+export function homeStageTag(entry: BucketedFeature, needsYou: boolean, options: LaneOptions = {}): HomeStageTag {
   const { feature, derived, phase } = entry;
   if (needsYou) {
     return { key: 'needs-you', label: 'needs you', className: 'badge-bg-state-needs-you badge-border-state-needs-you text-state-needs-you' };
@@ -457,7 +465,11 @@ export function homeStageTag(entry: BucketedFeature, needsYou: boolean): HomeSta
     return { key: 'blocked', label: 'blocked', className: 'badge-bg-destructive badge-border-destructive text-destructive' };
   }
   const lane = homeLaneFor(entry);
-  if (lane === 'stalled') return { key: 'stalled', label: 'stalled', className: MUTED_TAG };
+  if (lane === 'stalled') {
+    return options.agentsPending
+      ? { key: 'loading', label: 'loading', className: MUTED_TAG }
+      : { key: 'stalled', label: 'stalled', className: MUTED_TAG };
+  }
   if (lane === 'parents') {
     return isParentReadyToClose(feature)
       ? { key: 'ready-to-close', label: 'ready to close', className: 'badge-bg-state-done badge-border-state-done text-state-done' }
@@ -482,18 +494,19 @@ const CHECKS_WORD: Partial<Record<string, string>> = { green: 'green', pending: 
  * PAN-5294 G-D7 — the Home row "who" cell: the pull request and its checks for
  * In review / Ready to merge rows, else the agent's model and item progress.
  */
-export function homeWhoFor(entry: BucketedFeature): string {
+export function homeWhoFor(entry: BucketedFeature, options: LaneOptions = {}): string {
   const { feature, derived } = entry;
+  const noAgent = options.agentsPending ? 'reading agent state' : 'no agent';
   const lane = homeLaneFor(entry);
   if ((lane === 'review' || lane === 'ready') && derived?.pr) {
     const word = CHECKS_WORD[derived.pr.checks ?? ''];
     return word ? `PR #${derived.pr.number} · checks ${word}` : `PR #${derived.pr.number}`;
   }
-  if (lane === 'parents') return parentProgress(feature) ?? 'no agent';
+  if (lane === 'parents') return parentProgress(feature) ?? noAgent;
 
   const sessions = (feature.sessions ?? []).filter(isAgentSession);
   const session = sessions.find(s => s.presence === 'active') ?? sessions[0];
-  if (!session) return 'no agent';
+  if (!session) return noAgent;
   const model = PLACEHOLDER_MODELS.has(session.model) ? sessionRoleLabel(session.type) : compactModelName(session.model);
   const totals = feature.taskTotals;
   if (totals && totals.total > 0) return `${model} · ${totals.closed} of ${totals.total} items`;
