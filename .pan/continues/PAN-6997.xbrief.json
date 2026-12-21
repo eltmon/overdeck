@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6997",
   "created": "2026-12-21T16:34:09.916Z",
-  "updated": "2026-12-21T16:50:30.668Z",
+  "updated": "2026-12-21T16:50:36.722Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,6 +82,11 @@
     "wait-reports-not-published.ac5": {
       "status": "completed",
       "doneAt": "2026-12-21T16:50:30.667Z"
+    },
+    "workflow-wires-secondary-and-notes": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6997",
+      "claimedAt": "2026-12-21T16:50:36.722Z"
     }
   }
 }
