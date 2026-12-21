@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6945",
   "created": "2026-12-21T02:45:28.905Z",
-  "updated": "2026-12-21T02:51:10.624Z",
+  "updated": "2026-12-21T02:51:16.826Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -22,6 +22,11 @@
     "shared-paths.ac2": {
       "status": "completed",
       "doneAt": "2026-12-21T02:51:10.623Z"
+    },
+    "commit-decision": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6945",
+      "claimedAt": "2026-12-21T02:51:16.825Z"
     }
   }
 }
