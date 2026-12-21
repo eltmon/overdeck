@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6984",
   "created": "2026-12-21T18:54:54.050Z",
-  "updated": "2026-12-21T19:28:45.004Z",
+  "updated": "2026-12-21T19:28:48.398Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -44,6 +44,11 @@
     "ticket-remote-branches.ac3": {
       "status": "completed",
       "doneAt": "2026-12-21T19:28:45.004Z"
+    },
+    "ticket-work-search": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6984",
+      "claimedAt": "2026-12-21T19:28:48.398Z"
     }
   }
 }
