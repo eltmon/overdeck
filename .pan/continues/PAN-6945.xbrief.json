@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6945",
   "created": "2026-12-21T02:45:28.905Z",
-  "updated": "2026-12-21T03:41:23.347Z",
+  "updated": "2026-12-21T03:48:36.357Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -96,9 +96,22 @@
       "doneAt": "2026-12-21T03:41:19.102Z"
     },
     "skill-overrides-gate": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6945",
-      "claimedAt": "2026-12-21T03:41:23.347Z"
+      "claimedAt": "2026-12-21T03:41:23.347Z",
+      "doneAt": "2026-12-21T03:48:36.356Z"
+    },
+    "skill-overrides-gate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:48:36.356Z"
+    },
+    "skill-overrides-gate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:48:36.356Z"
+    },
+    "skill-overrides-gate.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:48:36.356Z"
     }
   }
 }
