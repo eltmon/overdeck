@@ -1,0 +1,127 @@
+{
+  "version": "1",
+  "issueId": "PAN-6997",
+  "created": "2026-12-21T16:34:09.916Z",
+  "updated": "2026-12-21T17:12:23.455Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "publish-names-trusted-publisher-cause": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6997",
+      "claimedAt": "2026-12-21T16:34:09.916Z",
+      "doneAt": "2026-12-21T16:39:09.874Z"
+    },
+    "publish-names-trusted-publisher-cause.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T16:39:09.874Z"
+    },
+    "publish-names-trusted-publisher-cause.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T16:39:09.874Z"
+    },
+    "publish-names-trusted-publisher-cause.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T16:39:09.874Z"
+    },
+    "publish-names-trusted-publisher-cause.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T16:39:09.874Z"
+    },
+    "secondary-flag-tolerates-publish-failure": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6997",
+      "claimedAt": "2026-12-21T16:39:16.717Z",
+      "doneAt": "2026-12-21T16:43:35.848Z"
+    },
+    "secondary-flag-tolerates-publish-failure.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T16:43:35.848Z"
+    },
+    "secondary-flag-tolerates-publish-failure.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T16:43:35.848Z"
+    },
+    "secondary-flag-tolerates-publish-failure.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T16:43:35.848Z"
+    },
+    "secondary-flag-tolerates-publish-failure.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T16:43:35.848Z"
+    },
+    "secondary-flag-tolerates-publish-failure.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T16:43:35.848Z"
+    },
+    "wait-reports-not-published": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6997",
+      "claimedAt": "2026-12-21T16:43:47.211Z",
+      "doneAt": "2026-12-21T16:50:30.667Z"
+    },
+    "wait-reports-not-published.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T16:50:30.667Z"
+    },
+    "wait-reports-not-published.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T16:50:30.667Z"
+    },
+    "wait-reports-not-published.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T16:50:30.667Z"
+    },
+    "wait-reports-not-published.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T16:50:30.667Z"
+    },
+    "wait-reports-not-published.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T16:50:30.667Z"
+    },
+    "workflow-wires-secondary-and-notes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6997",
+      "claimedAt": "2026-12-21T16:50:36.722Z",
+      "doneAt": "2026-12-21T16:54:34.650Z"
+    },
+    "workflow-wires-secondary-and-notes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T16:54:34.650Z"
+    },
+    "workflow-wires-secondary-and-notes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T16:54:34.650Z"
+    },
+    "workflow-wires-secondary-and-notes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T16:54:34.650Z"
+    },
+    "workflow-wires-secondary-and-notes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T16:54:34.650Z"
+    },
+    "docs-secondary-package-recovery": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6997",
+      "claimedAt": "2026-12-21T16:54:40.949Z",
+      "doneAt": "2026-12-21T17:12:23.454Z"
+    },
+    "docs-secondary-package-recovery.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T17:12:23.454Z"
+    },
+    "docs-secondary-package-recovery.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T17:12:23.454Z"
+    },
+    "docs-secondary-package-recovery.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T17:12:23.454Z"
+    }
+  }
+}

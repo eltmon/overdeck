@@ -66,7 +66,19 @@ case "$1" in
     exit 0
     ;;
   publish)
-    mode="\${FAKE_NPM_PUBLISH:-ok}"
+    # PAN-6997: resolve the package name being published so a per-package
+    # FAKE_NPM_PUBLISH_<suffix> override can be read (dir mode cd's into the
+    # package first; tarball mode passes the tgz as "$2").
+    pkg_name=""
+    if [ -f ./package.json ]; then
+      pkg_name=$(node -e 'const p=JSON.parse(require("fs").readFileSync("package.json"));console.log(p.name)' 2>/dev/null || true)
+    elif [ -n "\${2:-}" ] && [[ "\${2}" == *.tgz ]]; then
+      pkg_name=$(tar -xOzf "$2" package/package.json | node -e 'const p=JSON.parse(require("fs").readFileSync(0));console.log(p.name)' 2>/dev/null || true)
+    fi
+    pkg_encoded="\${pkg_name//\\//%2f}"
+    env_suffix="\${pkg_name//[^a-zA-Z0-9]/_}"
+    mode_var="FAKE_NPM_PUBLISH_\${env_suffix}"
+    mode="\${!mode_var:-\${FAKE_NPM_PUBLISH:-ok}}"
     case "$mode" in
       ok)
         echo "+ \${FAKE_NPM_VERSION}"
@@ -80,6 +92,17 @@ case "$1" in
       fail)
         echo 'npm error code E403' >&2
         echo 'npm error 403 Forbidden - PUT https://registry.npmjs.org/@overdeck%2fcore - You do not have permission to publish' >&2
+        exit 1
+        ;;
+      eneedauth)
+        echo 'npm error code ENEEDAUTH' >&2
+        echo 'npm error need auth This command requires you to be logged in to https://registry.npmjs.org/' >&2
+        echo 'npm error need auth You need to authorize this machine using \`npm adduser\`' >&2
+        exit 1
+        ;;
+      e404)
+        echo 'npm error code E404' >&2
+        echo "npm error 404 Not Found - PUT https://registry.npmjs.org/\${pkg_encoded} - Not found" >&2
         exit 1
         ;;
     esac
@@ -229,6 +252,12 @@ function baseEnv(root: string): Record<string, string> {
     FAKE_NPM_VERSION: '0.90.0',
     NPM_VISIBILITY_POLL_INTERVAL_SECONDS: '0',
     NPM_VISIBILITY_POLL_ATTEMPTS: '3',
+    // PAN-6997 NFR-1: set explicitly so the real CI values (if any are
+    // present in the parent environment) never leak into a test, since
+    // runScript spreads process.env first.
+    GITHUB_STEP_SUMMARY: join(root, 'step-summary.md'),
+    GITHUB_OUTPUT: join(root, 'github-output.txt'),
+    GITHUB_RUN_ID: '424242',
   };
 }
 
@@ -569,6 +598,70 @@ describe('npm-publish-retry-safe.sh', () => {
     expect(notAPackage.status).toBe(2);
     expect(notAPackage.output).toContain('usage:');
   });
+
+  it('passes GITHUB_STEP_SUMMARY, GITHUB_OUTPUT and GITHUB_RUN_ID from baseEnv() inside the temp root', () => {
+    const root = makeRoot();
+    const env = baseEnv(root);
+
+    expect(env.GITHUB_STEP_SUMMARY).toBe(join(root, 'step-summary.md'));
+    expect(env.GITHUB_OUTPUT).toBe(join(root, 'github-output.txt'));
+    expect(env.GITHUB_RUN_ID).toBe('424242');
+  });
+
+  describe('Trusted Publisher cause (PAN-6997)', () => {
+    it('names the missing Trusted Publisher and still exits 1 for a primary ENEEDAUTH', () => {
+      const root = makeRoot();
+      installStubNpm(root);
+      const dir = buildPkgDir(root);
+      const stateDir = join(root, 'state');
+
+      const result = runScript(root, ['--mode', 'publish', '--state-dir', stateDir, '--tag', 'latest', dir], {
+        ...baseEnv(root),
+        FAKE_NPM_PUBLISH: 'eneedauth',
+      });
+
+      expect(result.status).toBe(1);
+      expect(result.output).toContain(
+        '::error::@overdeck/core@0.90.0 was not published: npm refused the publish with ENEEDAUTH.',
+      );
+      expect(result.output).toContain('https://www.npmjs.com/package/@overdeck/core/access');
+      expect(result.output).toContain('gh run rerun 424242 --failed');
+      expect(existsSync(join(stateDir, '@overdeck+core@0.90.0'))).toBe(false);
+    });
+
+    it('names the Trusted Publisher for E404 too', () => {
+      const root = makeRoot();
+      installStubNpm(root);
+      const dir = buildPkgDir(root);
+      const stateDir = join(root, 'state');
+
+      const result = runScript(root, ['--mode', 'publish', '--state-dir', stateDir, '--tag', 'latest', dir], {
+        ...baseEnv(root),
+        FAKE_NPM_PUBLISH: 'e404',
+      });
+
+      expect(result.status).toBe(1);
+      expect(result.output).toContain('with E404.');
+      expect(existsSync(join(stateDir, '@overdeck+core@0.90.0'))).toBe(false);
+    });
+
+    it('prints no Trusted Publisher text for a non-auth failure', () => {
+      const root = makeRoot();
+      installStubNpm(root);
+      const dir = buildPkgDir(root);
+      const stateDir = join(root, 'state');
+
+      const result = runScript(root, ['--mode', 'publish', '--state-dir', stateDir, '--tag', 'latest', dir], {
+        ...baseEnv(root),
+        FAKE_NPM_PUBLISH: 'fail',
+      });
+
+      expect(result.status).toBe(1);
+      expect(result.output).not.toContain('Trusted Publisher');
+      expect(existsSync(join(stateDir, '@overdeck+core@0.90.0'))).toBe(false);
+    });
+  });
+
   describe('--skip-unpublished (PAN-6403)', () => {
     it('warns and exits 0 without publishing while npm answers E404 for the package', () => {
       const root = makeRoot();
@@ -618,6 +711,120 @@ describe('npm-publish-retry-safe.sh', () => {
       const calls = readCallsLog(root);
       expect(calls[0]).toBe('view @overdeck/core name');
       expect(calls.filter((line) => line.startsWith('publish'))).toHaveLength(1);
+    });
+  });
+
+  describe('--secondary (PAN-6997)', () => {
+    function buildTimelapsePkgDir(root: string): string {
+      return buildNamedPkgDir(root, 'timelapse-pkg', '@overdeck/timelapse');
+    }
+
+    it('warns, records failed ENEEDAUTH and exits 0 when a secondary publish is refused', () => {
+      const root = makeRoot();
+      installStubNpm(root);
+      const dir = buildTimelapsePkgDir(root);
+      const stateDir = join(root, 'state');
+
+      const result = runScript(
+        root,
+        ['--mode', 'publish', '--state-dir', stateDir, '--tag', 'latest', '--secondary', '--skip-unpublished', dir],
+        { ...baseEnv(root), FAKE_NPM_PACKAGE: 'exists', FAKE_NPM_PUBLISH: 'eneedauth' },
+      );
+
+      expect(result.status).toBe(0);
+      expect(result.output).toContain(
+        '::warning::@overdeck/timelapse@0.90.0 was not published: npm refused the publish with ENEEDAUTH.',
+      );
+      expect(result.output).toContain('https://www.npmjs.com/package/@overdeck/timelapse/access');
+      expect(result.output).toContain('gh run rerun 424242 --job');
+      expect(readFileSync(join(stateDir, '@overdeck+timelapse@0.90.0'), 'utf-8')).toBe('failed ENEEDAUTH\n');
+    });
+
+    it('records unconfirmed for a non-auth secondary failure the registry cannot see', () => {
+      const root = makeRoot();
+      installStubNpm(root);
+      const dir = buildTimelapsePkgDir(root);
+      const stateDir = join(root, 'state');
+
+      const result = runScript(
+        root,
+        ['--mode', 'publish', '--state-dir', stateDir, '--tag', 'latest', '--secondary', dir],
+        { ...baseEnv(root), FAKE_NPM_PUBLISH: 'fail' },
+      );
+
+      expect(result.status).toBe(0);
+      expect(result.output).toContain(
+        '::warning::npm did not confirm the publish of @overdeck/timelapse@0.90.0: npm failed with E403',
+      );
+      expect(readFileSync(join(stateDir, '@overdeck+timelapse@0.90.0'), 'utf-8')).toBe('unconfirmed E403\n');
+    });
+
+    it('records listed when a non-auth secondary failure leaves the version visible', () => {
+      const root = makeRoot();
+      installStubNpm(root);
+      const dir = buildTimelapsePkgDir(root);
+      const stateDir = join(root, 'state');
+
+      const result = runScript(
+        root,
+        ['--mode', 'publish', '--state-dir', stateDir, '--tag', 'latest', '--secondary', dir],
+        { ...baseEnv(root), FAKE_NPM_PUBLISH: 'fail', FAKE_NPM_VISIBLE_FROM_VIEW: '2' },
+      );
+
+      expect(result.status).toBe(0);
+      expect(result.output).not.toContain('was not published');
+      expect(result.output).not.toContain('did not confirm');
+      expect(readFileSync(join(stateDir, '@overdeck+timelapse@0.90.0'), 'utf-8')).toBe(
+        'listed https://registry.npmjs.org/@overdeck/timelapse/-/timelapse-0.90.0.tgz\n',
+      );
+    });
+
+    it('goes on to the version check when npm view of the package fails and the version is already on npm', () => {
+      const root = makeRoot();
+      installStubNpm(root);
+      const dir = buildTimelapsePkgDir(root);
+      const stateDir = join(root, 'state');
+
+      const result = runScript(
+        root,
+        ['--mode', 'publish', '--state-dir', stateDir, '--tag', 'latest', '--secondary', '--skip-unpublished', dir],
+        { ...baseEnv(root), FAKE_NPM_PACKAGE: 'error', FAKE_NPM_VISIBLE_FROM_VIEW: '1' },
+      );
+
+      expect(result.status).toBe(0);
+      expect(readCallsLog(root).some((line) => line.startsWith('publish'))).toBe(false);
+      expect(result.output).toContain('is already visible on npm');
+      expect(readFileSync(join(stateDir, '@overdeck+timelapse@0.90.0'), 'utf-8')).toBe(
+        'listed https://registry.npmjs.org/@overdeck/timelapse/-/timelapse-0.90.0.tgz\n',
+      );
+    });
+
+    it('still exits 1 on the same npm view error without --secondary', () => {
+      const root = makeRoot();
+      installStubNpm(root);
+      const dir = buildTimelapsePkgDir(root);
+
+      const result = runScript(root, ['--tag', 'latest', '--skip-unpublished', dir], {
+        ...baseEnv(root),
+        FAKE_NPM_PACKAGE: 'error',
+        FAKE_NPM_VISIBLE_FROM_VIEW: '1',
+      });
+
+      expect(result.status).toBe(1);
+      expect(result.output).toContain('E500');
+      expect(readCallsLog(root).some((line) => line.startsWith('publish'))).toBe(false);
+    });
+
+    it('rejects --secondary combined with --mode wait', () => {
+      const root = makeRoot();
+      installStubNpm(root);
+      const dir = buildTimelapsePkgDir(root);
+      const stateDir = join(root, 'state');
+
+      const result = runScript(root, ['--mode', 'wait', '--state-dir', stateDir, '--secondary', dir], baseEnv(root));
+
+      expect(result.status).toBe(2);
+      expect(result.output).toContain('usage:');
     });
   });
 
@@ -887,6 +1094,145 @@ describe('npm-publish-retry-safe.sh', () => {
         '::error::@overdeck/core@0.90.0 is listed on npm, but its tarball did not download after 3 checks: https://registry.npmjs.org/@overdeck/core/-/core-0.90.0.tgz',
       );
       expect(result.output).not.toContain('automated review');
+    });
+
+    it('skips a failed record, reports it and waits for the others', () => {
+      const root = makeRoot();
+      installStubNpm(root);
+      const core = buildNamedPkgDir(root, 'core-pkg', '@overdeck/core');
+      const timelapse = buildNamedPkgDir(root, 'timelapse-pkg', '@overdeck/timelapse');
+      const stateDir = join(root, 'state');
+      writeRecord(stateDir, '@overdeck/core', '0.90.0', 'published\n');
+      writeRecord(stateDir, '@overdeck/timelapse', '0.90.0', 'failed ENEEDAUTH\n');
+
+      const result = runScript(root, ['--mode', 'wait', '--state-dir', stateDir, core, timelapse], {
+        ...baseEnv(root),
+        NPM_VISIBILITY_POLL_ATTEMPTS: '3',
+        FAKE_NPM_VISIBLE_FROM_VIEW: '1',
+      });
+
+      expect(result.status).toBe(0);
+      const calls = readCallsLog(root);
+      expect(calls.filter((line) => line.startsWith('view @overdeck/timelapse@0.90.0'))).toHaveLength(0);
+      expect(result.output).toContain(
+        '::warning::@overdeck/timelapse@0.90.0 was not published to npm in this release.',
+      );
+      const summary = readFileSync(join(root, 'step-summary.md'), 'utf-8');
+      expect(summary).toContain('### npm packages not published');
+      expect(summary).toContain('`@overdeck/timelapse@0.90.0`');
+      const output = readFileSync(join(root, 'github-output.txt'), 'utf-8');
+      expect(output).toContain('not_published_notes<<NOT_PUBLISHED_NOTES_EOF');
+      expect(output).toContain('## Not published to npm');
+      expect(output).toContain('npm refused the publish with ENEEDAUTH');
+      expect(output).not.toContain('## npm publish not confirmed');
+    });
+
+    it('reports an unconfirmed record separately and does not wait for it', () => {
+      const root = makeRoot();
+      installStubNpm(root);
+      const core = buildNamedPkgDir(root, 'core-pkg', '@overdeck/core');
+      const okf = buildNamedPkgDir(root, 'okf-pkg', '@overdeck/okf');
+      const stateDir = join(root, 'state');
+      writeRecord(stateDir, '@overdeck/core', '0.90.0', 'published\n');
+      writeRecord(stateDir, '@overdeck/okf', '0.90.0', 'unconfirmed E500\n');
+
+      const result = runScript(root, ['--mode', 'wait', '--state-dir', stateDir, core, okf], {
+        ...baseEnv(root),
+        NPM_VISIBILITY_POLL_ATTEMPTS: '3',
+        FAKE_NPM_VISIBLE_FROM_VIEW: '1',
+      });
+
+      expect(result.status).toBe(0);
+      const calls = readCallsLog(root);
+      expect(calls.filter((line) => line.startsWith('view @overdeck/okf@0.90.0'))).toHaveLength(0);
+      const output = readFileSync(join(root, 'github-output.txt'), 'utf-8');
+      expect(output).toContain('## npm publish not confirmed');
+      expect(output).toContain('cannot confirm it is on npm');
+      expect(output).not.toContain('## Not published to npm');
+    });
+
+    it('writes no summary or output when every package was published', () => {
+      const root = makeRoot();
+      installStubNpm(root);
+      const core = buildNamedPkgDir(root, 'core-pkg', '@overdeck/core');
+      const stateDir = join(root, 'state');
+      writeRecord(stateDir, '@overdeck/core', '0.90.0', 'published\n');
+
+      const result = runScript(root, ['--mode', 'wait', '--state-dir', stateDir, core], {
+        ...baseEnv(root),
+        NPM_VISIBILITY_POLL_ATTEMPTS: '3',
+        FAKE_NPM_VISIBLE_FROM_VIEW: '1',
+      });
+
+      expect(result.status).toBe(0);
+      expect(existsSync(join(root, 'step-summary.md'))).toBe(false);
+      expect(existsSync(join(root, 'github-output.txt'))).toBe(false);
+    });
+
+    it('lists an unpublished record with the bootstrap pointer', () => {
+      const root = makeRoot();
+      installStubNpm(root);
+      const desktop = buildNamedPkgDir(root, 'desktop-pkg', '@overdeck/desktop');
+      const stateDir = join(root, 'state');
+      writeRecord(stateDir, '@overdeck/desktop', '0.90.0', 'unpublished\n');
+
+      const result = runScript(root, ['--mode', 'wait', '--state-dir', stateDir, desktop], baseEnv(root));
+
+      expect(result.status).toBe(0);
+      const output = readFileSync(join(root, 'github-output.txt'), 'utf-8');
+      expect(output).toContain('its one-time bootstrap publish has not been done');
+      const summary = readFileSync(join(root, 'step-summary.md'), 'utf-8');
+      expect(summary).toContain('One-time setup per new package');
+    });
+
+    it('publishes five packages, tolerates ENEEDAUTH on timelapse, waits for the other four and exits 0', () => {
+      const root = makeRoot();
+      installStubNpm(root);
+      const stateDir = join(root, 'state');
+      const core = buildNamedPkgDir(root, 'core-pkg', '@overdeck/core');
+      const contracts = buildNamedPkgDir(root, 'contracts-pkg', '@overdeck/contracts');
+      const desktop = buildNamedPkgDir(root, 'desktop-pkg', '@overdeck/desktop');
+      const okf = buildNamedPkgDir(root, 'okf-pkg', '@overdeck/okf');
+      const timelapse = buildNamedPkgDir(root, 'timelapse-pkg', '@overdeck/timelapse');
+
+      const publishEnv = {
+        ...baseEnv(root),
+        FAKE_NPM_VISIBLE_FROM_VIEW: '2',
+        FAKE_NPM_PUBLISH: 'ok',
+        FAKE_NPM_PUBLISH__overdeck_timelapse: 'eneedauth',
+      };
+
+      for (const pkg of [core, contracts, desktop]) {
+        const published = runScript(
+          root,
+          ['--mode', 'publish', '--state-dir', stateDir, '--tag', 'latest', pkg],
+          publishEnv,
+        );
+        expect(published.status).toBe(0);
+      }
+      for (const pkg of [okf, timelapse]) {
+        const published = runScript(
+          root,
+          ['--mode', 'publish', '--state-dir', stateDir, '--tag', 'latest', '--secondary', '--skip-unpublished', pkg],
+          publishEnv,
+        );
+        expect(published.status).toBe(0);
+      }
+
+      const result = runScript(
+        root,
+        ['--mode', 'wait', '--state-dir', stateDir, core, contracts, desktop, okf, timelapse],
+        { ...baseEnv(root), NPM_VISIBILITY_POLL_ATTEMPTS: '3', FAKE_NPM_VISIBLE_FROM_VIEW: '2' },
+      );
+
+      expect(result.status).toBe(0);
+      const calls = readCallsLog(root);
+      for (const name of ['core', 'contracts', 'desktop', 'okf']) {
+        expect(calls.filter((line) => line.startsWith(`view @overdeck/${name}@0.90.0`)).length).toBeGreaterThan(0);
+      }
+      expect(calls.filter((line) => line.startsWith('view @overdeck/timelapse@0.90.0'))).toHaveLength(1);
+      const summary = readFileSync(join(root, 'step-summary.md'), 'utf-8');
+      expect(summary).toContain('@overdeck/timelapse@0.90.0');
     });
 
     it('rejects --mode wait with --tag, with --skip-unpublished, or with no package', () => {
