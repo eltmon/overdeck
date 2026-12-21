@@ -77,9 +77,9 @@ export interface CreateMemberPlan {
  * create refuses with nothing on disk. Any other failure of the book read only
  * adds a warning step and attaches the explicit request alone.
  *
- * With `OVERDECK_REGISTERED_MEMBERS` off the book's members are not attached;
- * a step says so. The explicit request is kept, so it still fails as before
- * through `assertRegisteredMembersEnabled` in the attach.
+ * With `OVERDECK_REGISTERED_MEMBERS` off no book is read at all, so ordinary
+ * workspace creation is exactly what it was. The explicit request is kept, so
+ * it still fails as before through `assertRegisteredMembersEnabled` in the attach.
  */
 export async function createMemberPlan(
   issueId: string,
@@ -87,6 +87,7 @@ export async function createMemberPlan(
   deps: BookMembersDeps = {},
 ): Promise<CreateMemberPlan> {
   const steps: string[] = [];
+  if (!registeredMembersEnabled()) return { members: [...new Set(explicit)], steps };
   let read: BookMembersRead;
   try {
     read = await readBookMembers(issueId, deps);
@@ -99,9 +100,5 @@ export async function createMemberPlan(
     steps.push(`Warning: the order books of ${read.unreadable.map((entry) => entry.owner).join(', ')} could not be read, so their member projects were not considered`);
   }
   const fromBook = read.members.filter((key) => !explicit.includes(key));
-  if (fromBook.length > 0 && !registeredMembersEnabled()) {
-    steps.push(`Order book ${read.holder} lists member projects ${fromBook.join(', ')}; they were not attached because ${REGISTERED_MEMBERS_FLAG} is off`);
-    return { members: [...new Set(explicit)], steps };
-  }
   return { members: [...new Set([...explicit, ...fromBook])], steps };
 }

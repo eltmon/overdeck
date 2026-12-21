@@ -135,15 +135,15 @@ describe('createWorkspace with an order book item that names member projects', (
     expect(mocks.attach.mock.calls[0]?.[1]).toEqual(['docs', 'deploy']);
   });
 
-  it('with the flag off, creates the workspace and reports the book members as not attached', { timeout: 60_000 }, async () => {
+  it('with the flag off, creates the workspace without reading any order book', { timeout: 60_000 }, async () => {
     vi.stubEnv(REGISTERED_MEMBERS_FLAG, '');
-    mocks.index.mockResolvedValue(indexOf(entry('library', 'book-1', ['deploy'])));
+    mocks.index.mockResolvedValue(indexOf(entry('library', 'book-1', ['deploy']), entry('service', 'book-2')));
 
     const result = await createWorkspace({ projectConfig: projectConfig(), featureName: 'svc-42' });
 
     expect(result.success).toBe(true);
     expect(mocks.attach).not.toHaveBeenCalled();
-    expect(result.steps.join('\n')).toContain(`Order book library/book-1 lists member projects deploy; they were not attached because ${REGISTERED_MEMBERS_FLAG} is off`);
+    expect(mocks.index).not.toHaveBeenCalled();
   });
 
   it('ac2: refuses with a duplicate-ownership error and creates nothing when two books hold the issue', { timeout: 60_000 }, async () => {
