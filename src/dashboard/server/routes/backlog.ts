@@ -1,13 +1,11 @@
 import { Data, Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
-import { open, readFile, readdir, rm, stat } from 'node:fs/promises';
-import { StringDecoder } from 'node:string_decoder';
-import { join } from 'node:path';
+import { readFile, readdir, rm, stat } from 'node:fs/promises';
 
 import { httpHandler } from './http-handler.js';
 import { jsonResponse } from '../http-helpers.js';
 import { rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
-import { parseSequenceMd, writeSequenceMd } from '../../../lib/backlog/sequence-io.js';
+import { manifestPathFor, parseSequenceMd, sequenceMdPath, writeSequenceMd } from '../../../lib/backlog/sequence-io.js';
 import { SequenceCycleError } from '../../../lib/backlog/sequence-canonical.js';
 import { applyDependencyEdit, applyZoneMembershipEdit, applyZoneCatalogEdit } from '../../../lib/backlog/operator-edits.js';
 import type { SequenceEditResult } from '../../../lib/backlog/operator-edits.js';
@@ -33,9 +31,11 @@ import { isFlywheelAutoPickupBacklog } from '../../../lib/overdeck/control-setti
 import { activeOrderBookIssues } from '../../../lib/cloister/flywheel.js';
 import { sequencerAgentIdFor } from '@overdeck/contracts';
 import { resolvePiSessionPath } from './jsonl-resolver.js';
+import { resolveBacklogProject } from './backlog-project.js';
+import { manifestTotal, sequencerProcessedIds } from './backlog-sequencer-progress.js';
+export { _resetSequencerStatusForTests } from './backlog-sequencer-progress.js';
 import {
   getSequencerRunStatus,
-  sequencerProjectKeyForRoot,
   spawnSequencerAgent,
 } from '../../../lib/backlog/sequencer-agent.js';
 import type { PassMode } from '../../../lib/backlog/types.js';
@@ -76,7 +76,7 @@ async function readBacklogSequence(projectRoot: string): Promise<{
   edges: SequenceEdge[];
   zones: SequenceZone[];
 }> {
-  const read = await readSequenceCached(sequencePath(projectRoot));
+  const read = await readSequenceCached(sequenceMdPath(projectRoot));
   if (read.kind !== 'ok') return { nodes: [], edges: [], zones: [] };
   return {
     nodes: [...read.doc.nodes]
@@ -93,9 +93,14 @@ const getBacklogSequenceRoute = HttpRouter.add(
   'GET',
   '/api/backlog/sequence',
   httpHandler(Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const projectParam = new URL(request.url, 'http://localhost').searchParams.get('project') || undefined;
     return yield* Effect.tryPromise({
       try: async () => {
-        const projectRoot = process.cwd();
+        // PAN-1999 FR-13: the project's own plan-home sequence; no key is the dashboard project.
+        const project = await resolveBacklogProject(projectParam);
+        if (!project.ok) return jsonResponse({ error: project.error }, { status: project.status });
+        const { key, root: projectRoot } = project;
 
         // PAN-3917: sequence.md IS the sequence. The SQLite mirror it used to
         // be read through is gone, so an unparseable or absent file means an
@@ -105,7 +110,7 @@ const getBacklogSequenceRoute = HttpRouter.add(
         if (cachedNodes.length === 0) {
           // The catalog can be non-empty even with zero nodes; only an absent
           // or invalid file gives readBacklogSequence an empty zones array.
-          return jsonResponse({ nodes: [], edges: [], zones, autoPickupBacklog: isFlywheelAutoPickupBacklog() });
+          return jsonResponse({ nodes: [], edges: [], zones, autoPickupBacklog: isFlywheelAutoPickupBacklog(), project: key });
         }
 
         // Enrich cached rows with live per-issue status (not stored in the cache).
@@ -173,7 +178,7 @@ const getBacklogSequenceRoute = HttpRouter.add(
           };
         });
 
-        return jsonResponse({ nodes, edges, zones, autoPickupBacklog: isFlywheelAutoPickupBacklog() });
+        return jsonResponse({ nodes, edges, zones, autoPickupBacklog: isFlywheelAutoPickupBacklog(), project: key });
       },
       catch: (err) => new Error(String(err)),
     });
@@ -531,9 +536,12 @@ const getBacklogForecastRoute = HttpRouter.add(
     const request = yield* HttpServerRequest.HttpServerRequest;
     const url = new URL(request.url, 'http://localhost');
     const n = Math.max(1, Math.min(20, Number.parseInt(url.searchParams.get('n') ?? '5', 10) || 5));
+    const projectParam = url.searchParams.get('project') || undefined;
     return yield* Effect.tryPromise({
       try: async () => {
-        const projectRoot = process.cwd();
+        const project = await resolveBacklogProject(projectParam);
+        if (!project.ok) return jsonResponse({ error: project.error }, { status: project.status });
+        const projectRoot = project.root;
         // PAN-6395 FR-40: the fresh pickup context, so waves and lanes respect dependencies and zones.
         const { read, lk } = await buildPickupContext(projectRoot);
         if (read.kind === 'absent') {
@@ -710,109 +718,41 @@ const postBacklogClearRoute = HttpRouter.add(
 // messages) so far — the input manifest (which lists all ids) is excluded. total = the
 // manifest the pass is ranking. Lets the UI show a live "ranking X of Y" indicator.
 //
-// PAN-6440: every open tab polls this route. The manifest's total is cached by
-// (mtimeMs, size), and the transcript is read incrementally: only the bytes appended
-// since the last poll are parsed.
-
-let manifestTotalCache: { path: string; mtimeMs: number; size: number; total: number } | null = null;
-
-/** The number of issues the manifest lists; 0 when it is missing or unreadable. */
-async function manifestTotal(manifestPath: string): Promise<number> {
-  let info;
-  try { info = await stat(manifestPath); } catch { manifestTotalCache = null; return 0; }
-  const hit = manifestTotalCache;
-  if (hit && hit.path === manifestPath && hit.mtimeMs === info.mtimeMs && hit.size === info.size) return hit.total;
-  let total = 0;
-  try {
-    const m = JSON.parse(await readFile(manifestPath, 'utf-8')) as unknown;
-    const arr = Array.isArray(m) ? m : ((m as { issues?: unknown[]; nodes?: unknown[] })?.issues ?? (m as { nodes?: unknown[] })?.nodes ?? []);
-    total = Array.isArray(arr) ? arr.length : 0;
-  } catch { return 0; /* manifest unreadable: not cached, so a retry reads it again */ }
-  manifestTotalCache = { path: manifestPath, mtimeMs: info.mtimeMs, size: info.size, total };
-  return total;
-}
-
-/** Add the issue ids an assistant transcript record mentions; skips empty and non-JSON lines. */
-function collectAssistantIssueIds(line: string, ids: Set<string>): void {
-  if (!line) return;
-  try {
-    const j = JSON.parse(line) as { message?: { role?: string; content?: unknown } };
-    if (j.message?.role !== 'assistant') return;
-    const c = typeof j.message.content === 'string' ? j.message.content : JSON.stringify(j.message.content);
-    for (const id of c.match(/[A-Z]{2,}-\d+/g) ?? []) ids.add(id);
-  } catch { /* skip non-JSON line */ }
-}
-
-interface SequencerTail { path: string; dev: number; ino: number; offset: number; remainder: string; decoder: StringDecoder; ids: Set<string> }
-let sequencerTail: SequencerTail | null = null;
-let sequencerRead: Promise<Set<string>> | null = null;
-const freshTail = (path: string, dev: number, ino: number): SequencerTail =>
-  ({ path, dev, ino, offset: 0, remainder: '', decoder: new StringDecoder('utf8'), ids: new Set() });
-
-async function sequencerProcessedIds(tx: string): Promise<Set<string>> {
-  const handle = await open(tx, 'r');
-  try {
-    const { size, dev, ino } = await handle.stat();
-    // A new path, a replaced file (dev/ino changed, as full-parse-stream.ts checks) or a
-    // truncation all start the count from scratch.
-    if (!sequencerTail || sequencerTail.path !== tx || sequencerTail.dev !== dev
-      || sequencerTail.ino !== ino || size < sequencerTail.offset) {
-      sequencerTail = freshTail(tx, dev, ino);
-    }
-    const tail = sequencerTail;
-    if (size > tail.offset) {
-      const buf = Buffer.alloc(size - tail.offset);
-      const { bytesRead } = await handle.read(buf, 0, buf.length, tail.offset);
-      tail.offset += bytesRead;
-      const lines = (tail.remainder + tail.decoder.write(buf.subarray(0, bytesRead))).split('\n');
-      tail.remainder = lines.pop() ?? '';
-      for (const line of lines) collectAssistantIssueIds(line, tail.ids);
-    }
-    // A complete final record with no trailing newline counts now and stays the remainder;
-    // counting it again once more bytes arrive is harmless because `ids` is a Set. A partial
-    // record does not parse, so it is skipped.
-    if (tail.remainder) collectAssistantIssueIds(tail.remainder, tail.ids);
-    return tail.ids;
-  } finally {
-    await handle.close();
-  }
-}
-
-/** Test seam: forget the incremental transcript and manifest state. */
-export function _resetSequencerStatusForTests(): void {
-  sequencerTail = null;
-  sequencerRead = null;
-  manifestTotalCache = null;
-}
+// PAN-6440: every open tab polls this route; backlog-sequencer-progress.ts caches the
+// manifest total and reads the transcript incrementally, per path (PAN-1999 D-12).
 
 const getSequencerStatusRoute = HttpRouter.add(
   'GET',
   '/api/backlog/sequencer-status',
   httpHandler(Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const projectParam = new URL(request.url, 'http://localhost').searchParams.get('project') || undefined;
     return yield* Effect.promise(async () => {
-      const projectRoot = process.cwd();
+      const project = await resolveBacklogProject(projectParam);
+      if (!project.ok) return jsonResponse({ error: project.error }, { status: project.status });
+      const { key, root } = project;
+      // PAN-1999: an unregistered dashboard directory has no project sequencer.
+      if (key === null) return jsonResponse({ running: false, total: 0, processed: 0, startedAt: null, project: null });
+      const agentId = sequencerAgentIdFor(key);
       // The one-shot sequencer session lingers after it finishes, so "alive" alone
       // would falsely read as running. A pass is done once it writes a fresh
       // sequence.md (mtime >= startedAt) or its runtime is idle.
-      const agentId = sequencerAgentIdFor(await sequencerProjectKeyForRoot(projectRoot));
-      const { running, startedAt } = await getSequencerRunStatus(projectRoot, agentId);
+      const { running, startedAt } = await getSequencerRunStatus(root, agentId);
 
-      const total = await manifestTotal(join(projectRoot, '.pan', 'backlog', 'manifest.json'));
+      const total = await manifestTotal(manifestPathFor(root));
 
       let processed = 0;
       if (running) {
         try {
           const tx = await resolvePiSessionPath(agentId);
           if (tx) {
-            // Overlapping polls share one read, set before any await, so no byte range is read twice.
-            sequencerRead ??= sequencerProcessedIds(tx).finally(() => { sequencerRead = null; });
-            const ids = await sequencerRead;
+            const ids = await sequencerProcessedIds(tx);
             processed = total > 0 ? Math.min(ids.size, total) : ids.size;
           }
         } catch { /* transcript not resolvable or unreadable — leave processed at 0 */ }
       }
 
-      return jsonResponse({ running, total, processed, startedAt });
+      return jsonResponse({ running, total, processed, startedAt, project: key });
     });
   })),
 );
