@@ -714,6 +714,120 @@ describe('npm-publish-retry-safe.sh', () => {
     });
   });
 
+  describe('--secondary (PAN-6997)', () => {
+    function buildTimelapsePkgDir(root: string): string {
+      return buildNamedPkgDir(root, 'timelapse-pkg', '@overdeck/timelapse');
+    }
+
+    it('warns, records failed ENEEDAUTH and exits 0 when a secondary publish is refused', () => {
+      const root = makeRoot();
+      installStubNpm(root);
+      const dir = buildTimelapsePkgDir(root);
+      const stateDir = join(root, 'state');
+
+      const result = runScript(
+        root,
+        ['--mode', 'publish', '--state-dir', stateDir, '--tag', 'latest', '--secondary', '--skip-unpublished', dir],
+        { ...baseEnv(root), FAKE_NPM_PACKAGE: 'exists', FAKE_NPM_PUBLISH: 'eneedauth' },
+      );
+
+      expect(result.status).toBe(0);
+      expect(result.output).toContain(
+        '::warning::@overdeck/timelapse@0.90.0 was not published: npm refused the publish with ENEEDAUTH.',
+      );
+      expect(result.output).toContain('https://www.npmjs.com/package/@overdeck/timelapse/access');
+      expect(result.output).toContain('gh run rerun 424242 --job');
+      expect(readFileSync(join(stateDir, '@overdeck+timelapse@0.90.0'), 'utf-8')).toBe('failed ENEEDAUTH\n');
+    });
+
+    it('records unconfirmed for a non-auth secondary failure the registry cannot see', () => {
+      const root = makeRoot();
+      installStubNpm(root);
+      const dir = buildTimelapsePkgDir(root);
+      const stateDir = join(root, 'state');
+
+      const result = runScript(
+        root,
+        ['--mode', 'publish', '--state-dir', stateDir, '--tag', 'latest', '--secondary', dir],
+        { ...baseEnv(root), FAKE_NPM_PUBLISH: 'fail' },
+      );
+
+      expect(result.status).toBe(0);
+      expect(result.output).toContain(
+        '::warning::npm did not confirm the publish of @overdeck/timelapse@0.90.0: npm failed with E403',
+      );
+      expect(readFileSync(join(stateDir, '@overdeck+timelapse@0.90.0'), 'utf-8')).toBe('unconfirmed E403\n');
+    });
+
+    it('records listed when a non-auth secondary failure leaves the version visible', () => {
+      const root = makeRoot();
+      installStubNpm(root);
+      const dir = buildTimelapsePkgDir(root);
+      const stateDir = join(root, 'state');
+
+      const result = runScript(
+        root,
+        ['--mode', 'publish', '--state-dir', stateDir, '--tag', 'latest', '--secondary', dir],
+        { ...baseEnv(root), FAKE_NPM_PUBLISH: 'fail', FAKE_NPM_VISIBLE_FROM_VIEW: '2' },
+      );
+
+      expect(result.status).toBe(0);
+      expect(result.output).not.toContain('was not published');
+      expect(result.output).not.toContain('did not confirm');
+      expect(readFileSync(join(stateDir, '@overdeck+timelapse@0.90.0'), 'utf-8')).toBe(
+        'listed https://registry.npmjs.org/@overdeck/timelapse/-/timelapse-0.90.0.tgz\n',
+      );
+    });
+
+    it('goes on to the version check when npm view of the package fails and the version is already on npm', () => {
+      const root = makeRoot();
+      installStubNpm(root);
+      const dir = buildTimelapsePkgDir(root);
+      const stateDir = join(root, 'state');
+
+      const result = runScript(
+        root,
+        ['--mode', 'publish', '--state-dir', stateDir, '--tag', 'latest', '--secondary', '--skip-unpublished', dir],
+        { ...baseEnv(root), FAKE_NPM_PACKAGE: 'error', FAKE_NPM_VISIBLE_FROM_VIEW: '1' },
+      );
+
+      expect(result.status).toBe(0);
+      expect(readCallsLog(root).some((line) => line.startsWith('publish'))).toBe(false);
+      expect(result.output).toContain('is already visible on npm');
+      expect(readFileSync(join(stateDir, '@overdeck+timelapse@0.90.0'), 'utf-8')).toBe(
+        'listed https://registry.npmjs.org/@overdeck/timelapse/-/timelapse-0.90.0.tgz\n',
+      );
+    });
+
+    it('still exits 1 on the same npm view error without --secondary', () => {
+      const root = makeRoot();
+      installStubNpm(root);
+      const dir = buildTimelapsePkgDir(root);
+
+      const result = runScript(root, ['--tag', 'latest', '--skip-unpublished', dir], {
+        ...baseEnv(root),
+        FAKE_NPM_PACKAGE: 'error',
+        FAKE_NPM_VISIBLE_FROM_VIEW: '1',
+      });
+
+      expect(result.status).toBe(1);
+      expect(result.output).toContain('E500');
+      expect(readCallsLog(root).some((line) => line.startsWith('publish'))).toBe(false);
+    });
+
+    it('rejects --secondary combined with --mode wait', () => {
+      const root = makeRoot();
+      installStubNpm(root);
+      const dir = buildTimelapsePkgDir(root);
+      const stateDir = join(root, 'state');
+
+      const result = runScript(root, ['--mode', 'wait', '--state-dir', stateDir, '--secondary', dir], baseEnv(root));
+
+      expect(result.status).toBe(2);
+      expect(result.output).toContain('usage:');
+    });
+  });
+
   describe('--mode publish (PAN-6593)', () => {
     it('publishes without polling and records published', () => {
       const root = makeRoot();
