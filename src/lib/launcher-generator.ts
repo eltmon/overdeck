@@ -11,6 +11,7 @@ import { colorFgBgForTheme, getUiThemeSync } from './ui-theme.js';
 import { getOverdeckHome, packageRoot } from './paths.js';
 import { buildConversationShimLines, buildGitGuardLines, guardFirstPathLines, type GitGuardMode } from './launcher-git-guard.js';
 import type { GuardedRoot } from './launcher-git-guard-members.js';
+import { applyMemberLaunch, claudeAddDirArgs, type MemberLaunchOption } from './agents/member-harness.js';
 import { resolveCommitTrailerOptOut } from './projects/commit-trailers.js';
 import type { LauncherIdentity } from './launcher-identity.js';
 import { buildCodexCommand, type CodexNativeEndpointOption } from './launcher-codex-command.js';
@@ -27,7 +28,7 @@ export type LauncherSpawnMode = 'conversation' | 'remote' | 'resume';
 
 export type LauncherHarness = 'claude-code' | 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok' | 'antigravity';
 
-export interface LauncherConfig extends CodexNativeEndpointOption {
+export interface LauncherConfig extends CodexNativeEndpointOption, MemberLaunchOption {
   role: Role;
   spawnMode?: LauncherSpawnMode;
   workingDir: string;
@@ -314,7 +315,7 @@ export const CONVERSATION_SESSION_ENDED_MARKER =
  * internally (keeps coupling low, tests simple).
  */
 export function generateLauncherScript(config: LauncherConfig): string {
-  const preparedContext = prepareClaudeContext(config);
+  const preparedContext = prepareClaudeContext(applyMemberLaunch(config)); // PAN-6944: member refusals and dirs, before any side effect
   config = preparedContext.config;
   const lines: string[] = [];
 
@@ -715,7 +716,7 @@ function buildNonConversationCommand(config: LauncherConfig, useExec: boolean): 
   // Append channels bridge args (no-op when channelsBridgeMcpConfig unset)
   cmd += buildChannelsArgs(config);
   cmd += overdeckMcpArgs(config.overdeckMcpConfig, cmd, { serverNames: config.overdeckMcpServerNames, strict: config.mcpStrict, forceAllow: config.overdeckMcpForceAllow });
-  cmd += isolationSettingsArg(config.isolation);
+  cmd += isolationSettingsArg(config.isolation) + claudeAddDirArgs(config.memberAddDirs);
 
   // Append session args
   if (config.resumeSessionId) {
