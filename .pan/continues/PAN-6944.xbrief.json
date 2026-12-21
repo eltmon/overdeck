@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6944",
   "created": "2026-12-21T03:02:35.236Z",
-  "updated": "2026-12-21T08:07:42.521Z",
+  "updated": "2026-12-21T08:10:00.186Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -902,6 +902,11 @@
     "orders-progress-spanning.ac3": {
       "status": "completed",
       "doneAt": "2026-12-21T08:07:42.520Z"
+    },
+    "release-reconcile": {
+      "status": "in_progress",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T08:10:00.186Z"
     }
   }
 }
