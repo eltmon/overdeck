@@ -391,6 +391,8 @@ const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
   'POST /api/conversations/:name/control-ack': OWN_CONVERSATION,
   'POST /api/specialists/:name/auto-complete': 'refused',
   'POST /api/issues/:id/complete-planning': 'refused',
+  // PAN-6944: attaching a member project; the handler also refuses an agent-fenced machine link.
+  'POST /api/issues/:id/members': 'refused',
   'POST /api/self/cli': 'refused',
   'POST /api/self/secret-requests': 'refused',
   'POST /api/self/machine-link-requests': 'refused',
