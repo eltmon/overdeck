@@ -32,6 +32,16 @@
  * checkouts are preserved and the entry stays `preparing`, so the same
  * command resumes only the unfinished entries. A dry run reads only local and
  * configured data and writes nothing.
+ *
+ * Detach. `detachIssueMember` corrects an accidental attachment
+ * (`pan workspace remove-repo <id> --project <key>`, operator only). Under the
+ * same attach lock it refuses the home, any caller but the operator, an active
+ * task claim, any member PR or landed member, and a member worktree with local
+ * changes, untracked files or commits since its base. Then it drops the key
+ * from the current order book item's `memberProjects`, marks a finished plan
+ * `draft`, removes only that worktree through its own clone (`git worktree
+ * remove`, never a recursive delete), deletes the unused local branch and drops
+ * the record entry. It works with the flag off: it is maintenance.
  */
 import { execFile } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
@@ -48,6 +58,7 @@ import {
   issueMembersPath,
   memberRepositoryIdentity,
   readIssueMembersSync,
+  removeIssueMemberEntry,
   requireMemberConfig,
   reserveIssueMembers,
   resolveIssueHome,
@@ -66,6 +77,7 @@ import { replacePlaceholders } from '../workspace-config.js';
 import { createWorkspacePlaceholders } from '../workspace/devcontainer-renderer.js';
 import { hasPackageJson, installCommandFor } from './dependency-install.js';
 import { writeWorkspaceEnvFile } from './workspace-env-file.js';
+import { deleteLocalBranch } from '../git/branch-delete.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -110,6 +122,15 @@ export class MemberAttachError extends Error {
   constructor(readonly key: string, reason: string) {
     super(`Cannot attach ${key}: ${reason}`);
     this.name = 'MemberAttachError';
+  }
+}
+
+/** A refusal or failure of a detach, naming the member key. A `MemberAttachError`, so callers map both alike. */
+export class MemberDetachError extends MemberAttachError {
+  constructor(key: string, reason: string) {
+    super(key, reason);
+    this.message = `Cannot remove ${key}: ${reason}`;
+    this.name = 'MemberDetachError';
   }
 }
 
@@ -441,4 +462,139 @@ async function markReady(issueId: string, entry: IssueMemberEntry): Promise<Issu
   const ready: IssueMemberEntry = { ...entry, state: 'ready' };
   await setIssueMemberEntry(issueId, ready);
   return ready;
+}
+
+/** Who asks for a detach. Only the operator may remove a member. */
+export type DetachCaller = 'operator' | 'conversation' | 'flywheel' | 'agent';
+
+/** One current order book item of the issue, as `activeOrderBookIndex` reports it. */
+export interface DetachBookEntry {
+  panDir: string;
+  book: { id: string };
+  item: { memberProjects?: readonly string[] | undefined };
+}
+
+/**
+ * The order books a detach corrects. The caller passes them (the route uses
+ * `activeOrderBookIndex` and `setItemRequirements`), because importing the
+ * order modules here closes an import cycle through `orders/resolver`.
+ */
+export interface DetachBooks {
+  entries(issueId: string): Promise<{ entries: readonly DetachBookEntry[]; unreadable: readonly { owner: string; reason: string }[] }>;
+  setMemberProjects(panDir: string, bookId: string, issueId: string, memberProjects: readonly string[]): Promise<unknown>;
+}
+
+export interface DetachOptions {
+  caller: DetachCaller;
+  books: DetachBooks;
+}
+
+export interface DetachResult {
+  issueId: string;
+  home: string;
+  removed: string;
+  steps: string[];
+}
+
+/**
+ * Remove the clean, unused member `key` from the issue (see the module
+ * header). Every refusal runs under the attach lock before anything changes.
+ * The steps run book, plan, worktree, branch, record, so a failure part way is
+ * finished by repeating the same command.
+ */
+export async function detachIssueMember(issueId: string, key: string, options: DetachOptions): Promise<DetachResult> {
+  if (options.caller !== 'operator') throw new MemberDetachError(key, 'only the operator can remove a member project');
+  if (!isSafeMemberKey(key)) throw new MemberDetachError(key, 'it is not a safe project key');
+  const home = resolveIssueHome(issueId);
+  if (key === home.key) throw new MemberDetachError(key, `it is the home of ${issueId}, and the home cannot be removed`);
+  await mkdir(issueMembersDir(), { recursive: true });
+  return withFileLock(attachLockPath(issueId), () => runDetach(issueId, home, key, options), {
+    label: 'issue member detach',
+    staleMs: 30 * 60_000,
+    timeoutMs: 30 * 60_000,
+    retryMs: 200,
+  });
+}
+
+/** Refuse once work used the set: an active claim, any member PR or a landed member. */
+function assertNoMemberWork(issueId: string, homeWs: string, key: string): void {
+  const items = readContinueState(homeWs, issueId)?.items ?? {};
+  const active = Object.entries(items).find(([, item]) => item.status === 'in_progress' || (item.claimedBy && item.status !== 'completed'));
+  if (active) throw new MemberDetachError(key, `task ${active[0]} of ${issueId} is claimed; pause the work and release the claim first`);
+  const repos = getMergeSet(issueId)?.repos ?? [];
+  const pr = repos.find((repo) => repo.artifactUrl || repo.artifactId);
+  if (pr) throw new MemberDetachError(key, `${pr.repoKey} already has PR ${pr.artifactUrl ?? pr.artifactId}`);
+  const landed = repos.find((repo) => repo.repoMerge === 'merged');
+  if (landed) throw new MemberDetachError(key, `member ${landed.repoKey} has already landed`);
+}
+
+/** Refuse a worktree with local changes, untracked files or commits since its recorded base. */
+async function assertUnusedWorktree(key: string, entry: IssueMemberEntry, path: string): Promise<void> {
+  const status = await git(path, ['status', '--porcelain', '--untracked-files=all']);
+  if (status) throw new MemberDetachError(key, `its worktree ${path} has local changes or untracked files; it was left untouched`);
+  if (!entry.baseSha) throw new MemberDetachError(key, 'its record has no base commit, so commits since creation cannot be counted');
+  const count = await git(path, ['rev-list', '--count', `${entry.baseSha}..HEAD`]);
+  if (count !== '0') throw new MemberDetachError(key, `its branch has ${count} commit(s) since it was created; it was left untouched`);
+}
+
+async function runDetach(
+  issueId: string,
+  home: { key: string; config: ProjectConfig },
+  key: string,
+  options: DetachOptions,
+): Promise<DetachResult> {
+  const record = readIssueMembersSync(issueId);
+  const entry = record?.members.find((member) => member.key === key);
+  if (!record || !entry) throw new MemberDetachError(key, `it is not a member project of ${issueId}`);
+  if (record.home === key) throw new MemberDetachError(key, `it is the home of ${issueId}, and the home cannot be removed`);
+  const config = requireMemberConfig(key, issueId);
+  const homeWs = homeWorkspacePath(home.config, issueId);
+  const branch = `feature/${issueId.toLowerCase()}`;
+  const path = memberWorktreePath(homeWs, key, issueId);
+  assertNoMemberWork(issueId, homeWs, key);
+  const present = existsSync(path);
+  if (present) {
+    if (!(await isMatchingWorktree(path, config.path, branch))) {
+      throw new MemberDetachError(key, `${path} is not a ${branch} worktree of ${config.path}; it was left untouched`);
+    }
+    await assertUnusedWorktree(key, entry, path);
+  }
+
+  const steps: string[] = [];
+  await dropBookMember(issueId, key, options, steps);
+  await invalidateFinishedPlan(homeWs, steps);
+  if (present) {
+    // Without --force git itself refuses a worktree that turned dirty since the check.
+    await git(config.path, ['worktree', 'remove', path]).catch((error: Error) => {
+      throw new MemberDetachError(key, `git worktree remove ${path} failed: ${error.message}`);
+    });
+    steps.push(`Removed worktree ${path} through ${config.path}`);
+    await deleteUnusedBranch(key, config.path, branch, entry.baseSha!, steps);
+  }
+  await removeIssueMemberEntry(issueId, key);
+  steps.push(`Dropped ${key} from the membership record of ${issueId}`);
+  return { issueId, home: home.key, removed: key, steps };
+}
+
+/** Delete the member's local feature branch when it still holds no commit beyond the base. */
+async function deleteUnusedBranch(key: string, checkout: string, branch: string, baseSha: string, steps: string[]): Promise<void> {
+  const count = await git(checkout, ['rev-list', '--count', `${baseSha}..refs/heads/${branch}`]).catch(() => null);
+  if (count !== '0') {
+    steps.push(`Kept branch ${branch} in ${checkout}: ${count === null ? 'it could not be read' : `it has ${count} commit(s)`}`);
+    return;
+  }
+  const outcome = await deleteLocalBranch(checkout, branch, { force: true });
+  steps.push(outcome === 'deleted' ? `Deleted unused branch ${branch} in ${checkout}` : `Kept branch ${branch} in ${checkout} (${outcome})`);
+}
+
+/** Drop `key` from the issue's item in every current order book that lists it. */
+async function dropBookMember(issueId: string, key: string, options: DetachOptions, steps: string[]): Promise<void> {
+  const { entries, unreadable } = await options.books.entries(issueId.toUpperCase());
+  for (const entry of entries) {
+    const members = entry.item.memberProjects ?? [];
+    if (!members.includes(key)) continue;
+    await options.books.setMemberProjects(entry.panDir, entry.book.id, issueId, members.filter((member) => member !== key));
+    steps.push(`Removed ${key} from the member projects of ${issueId} in order book ${entry.book.id}`);
+  }
+  for (const failure of unreadable) steps.push(`Could not read the order books of ${failure.owner}: ${failure.reason}`);
 }

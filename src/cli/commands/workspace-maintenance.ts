@@ -20,7 +20,7 @@ import {
   copyOverdeckSettingsToWorkspace,
 } from '../../lib/workspace-manager.js';
 import { resolveIssueHome } from '../../lib/workspace-manager/issue-members.js';
-import { MemberRequestError, printAttachReply, requestIssueMembers } from './workspace-members-call.js';
+import { MemberRequestError, printAttachReply, requestIssueMembers, requestMemberRemoval } from './workspace-members-call.js';
 
 interface UseConfigOptions {
   project?: string;
@@ -222,6 +222,23 @@ export async function attachRegisteredProject(workspaceId: string, key: string, 
     printAttachReply(reply);
   } catch (error) {
     spinner.fail(error instanceof MemberRequestError ? error.message : `Failed to attach ${key}: ${(error as Error).message}`);
+    return exitCli(1);
+  }
+}
+
+/**
+ * PAN-6944: remove an accidentally attached member project (operator only).
+ * The dashboard refuses the home, and a member with local changes, commits,
+ * a claimed task, a PR or a landed merge.
+ */
+export async function removeRepoCommand(workspaceId: string, options: { project: string }): Promise<void> {
+  const spinner = ora(`Removing member project ${options.project}...`).start();
+  try {
+    const reply = await requestMemberRemoval(workspaceId, options.project);
+    spinner.succeed(`Removed ${reply.removed} from ${reply.issueId}`);
+    for (const step of reply.steps) console.log(chalk.dim(`  ${step}`));
+  } catch (error) {
+    spinner.fail(error instanceof MemberRequestError ? error.message : `Failed to remove ${options.project}: ${(error as Error).message}`);
     return exitCli(1);
   }
 }

@@ -43,6 +43,7 @@ function fakeDeps(overrides: Partial<IssueMembersRouteDeps> = {}): IssueMembersR
     mergeSet: () => ({ repos: [{ repoKey: 'web', artifactUrl: 'https://github.com/acme/web/pull/7' }] }) as never,
     readHead: async (_issueId, key) => (key === 'web' ? 'head-web' : null),
     attach: vi.fn(async () => attachResult),
+    detach: vi.fn(async () => ({ issueId: 'WEB-1', home: 'web', removed: 'service', steps: [] })),
     callerIssue: (agentId) => (agentId === 'agent-web-1' ? 'WEB-1' : agentId === 'agent-web-2' ? 'WEB-2' : null),
     conversationProject: (name) => (name === 'web-chat' ? 'web' : name === 'deploy-chat' ? 'deploy' : null),
     bookMemberKeys: () => new Set(['service']),
@@ -105,7 +106,7 @@ describe('POST /api/issues/:id/members (PAN-6944)', () => {
     const deps = fakeDeps({ attach: vi.fn(async () => { throw new IncompleteMembershipError('WEB-1', 'member service is listed twice'); }) });
     expect((await call(deps, 'POST', '/api/issues/WEB-1/members', operator, { projects: ['service'] })).status).toBe(409);
     expect((await call(deps, 'POST', '/api/issues/WEB-1/members', operator, { projects: [] })).status).toBe(400);
-    expect((await call(deps, 'POST', '/api/issues/WEB-1/members', operator, { projects: ['service'], intent: 'remove' })).status).toBe(400);
+    expect((await call(deps, 'POST', '/api/issues/WEB-1/members', operator, { projects: ['service'], intent: 'detach' })).status).toBe(400);
     expect((await call(deps, 'POST', '/api/issues/WEB-1/members', operator, { projects: ['service'], dryRun: 'yes' })).status).toBe(400);
     expect((await call(deps, 'POST', '/api/issues/not-an-issue/members', operator, { projects: ['service'] })).status).toBe(400);
   });

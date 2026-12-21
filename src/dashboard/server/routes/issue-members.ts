@@ -12,10 +12,16 @@
  *
  * POST (`operate`) attaches registered projects through the one attach door,
  * `attachIssueMembers`. Body: `{ projects: string[], dryRun?: boolean,
- * intent?: 'attach' | 'create' }`. Both intents call the same door, which
- * needs the home workspace except in a dry run; removal is the operator-only
- * `pan workspace remove-repo --project`, so `intent: 'remove'` is 400.
- * The status is decided before the door runs, in this order:
+ * intent?: 'attach' | 'create' | 'remove' }`. Attach and create call the same
+ * door, which needs the home workspace except in a dry run.
+ *
+ * `intent: 'remove'` (`pan workspace remove-repo <id> --project <key>`) is
+ * operator only: after the caller policy every other caller gets 403, then a
+ * body that is not exactly one registered key (or that sets `dryRun`) is 400,
+ * and `detachIssueMember` decides the rest; its refusals are 409. It does not
+ * need the flag, because removing an accidental member is maintenance.
+ *
+ * The attach status is decided before the door runs, in this order:
  *   1. the caller policy (`membersMutationCaller`): 401 without a credential,
  *      403 for every agent token that is not an allowed caller;
  *   2. the body: an unsafe or unregistered key is 400;
@@ -60,7 +66,9 @@ import {
   type IssueMemberState,
   type ResolvedIssueMember,
 } from '../../../lib/workspace-manager/issue-members.js';
-import { attachIssueMembers, homeWorkspacePath, MemberAttachError } from '../../../lib/workspace-manager/member-attach.js';
+import { attachIssueMembers, detachIssueMember, homeWorkspacePath, MemberAttachError, type DetachBooks, type DetachResult } from '../../../lib/workspace-manager/member-attach.js';
+import { activeOrderBookIndex } from '../../../lib/cloister/flywheel.js';
+import { setItemRequirements } from '../../../lib/orders/writer.js';
 import { jsonResponse } from '../http-helpers.js';
 import { rejectUnsafeDashboardMutationRequest, resolveRequestCredential, type DashboardCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
@@ -105,6 +113,7 @@ export interface IssueMembersRouteDeps {
   mergeSet(issueId: string): MergeSet | null;
   readHead(issueId: string, key: string, dir: string): Promise<string | null>;
   attach: typeof attachIssueMembers;
+  detach(issueId: string, key: string, options: { caller: 'operator' }): Promise<DetachResult>;
   /** The issue of an agent, or of a conversation, a token speaks for. */
   callerIssue(agentId: string, agentKind: 'agent' | 'conversation'): string | null;
   conversationProject(name: string): string | null;
@@ -133,6 +142,15 @@ function runningBookMemberKeys(homeConfig: ProjectConfig, issueId: string): Read
   return keys;
 }
 
+/** The current order books every registered project owns, for a detach to correct. */
+const currentOrderBooks: DetachBooks = {
+  entries: async (issueId) => {
+    const index = await activeOrderBookIndex();
+    return { entries: index.byIssue.get(issueId) ?? [], unreadable: index.unreadable };
+  },
+  setMemberProjects: (panDir, bookId, issueId, memberProjects) => setItemRequirements(panDir, bookId, issueId, { memberProjects }),
+};
+
 const defaultDeps: IssueMembersRouteDeps = {
   credential: resolveRequestCredential,
   rejectMutation: (request) => rejectUnsafeDashboardMutationRequest(request),
@@ -142,6 +160,7 @@ const defaultDeps: IssueMembersRouteDeps = {
   mergeSet: getMergeSet,
   readHead: readMemberHead,
   attach: attachIssueMembers,
+  detach: (issueId, key, options) => detachIssueMember(issueId, key, { ...options, books: currentOrderBooks }),
   callerIssue: (agentId, agentKind) => (agentKind === 'agent'
     ? getAgentState(agentId)?.issueId || null
     : getConversationByName(agentId)?.issueId ?? null),
@@ -246,6 +265,7 @@ export async function postIssueMembers(
 ): Promise<HttpServerResponse.HttpServerResponse> {
   const caller = membersMutationCaller(credential, deps);
   if (caller.kind === 'refused') return jsonResponse({ error: caller.reason }, { status: caller.status });
+  if (body?.['intent'] === 'remove') return postRemoveMember(issueId, caller, body, deps);
 
   const keys = stringList(body?.['projects']);
   if (body === null || keys === null || keys.length === 0) {
@@ -253,7 +273,7 @@ export async function postIssueMembers(
   }
   const intent = body['intent'] ?? 'attach';
   if (intent !== 'attach' && intent !== 'create') {
-    return jsonResponse({ error: `intent must be attach or create; remove a member with pan workspace remove-repo --project (operator only)` }, { status: 400 });
+    return jsonResponse({ error: 'intent must be attach, create or remove' }, { status: 400 });
   }
   if (body['dryRun'] !== undefined && typeof body['dryRun'] !== 'boolean') {
     return jsonResponse({ error: 'dryRun must be a boolean' }, { status: 400 });
@@ -282,6 +302,30 @@ export async function postIssueMembers(
       authorize: (key) => callerMayUse(caller, key, home, issueId, deps),
     });
     return jsonResponse(result);
+  } catch (error) {
+    return refusalOf(error);
+  }
+}
+
+/** `intent: 'remove'`: operator only, exactly one registered key, no dry run (see the module header). */
+async function postRemoveMember(
+  issueId: string,
+  caller: MembersCaller,
+  body: Record<string, unknown>,
+  deps: IssueMembersRouteDeps,
+): Promise<HttpServerResponse.HttpServerResponse> {
+  if (caller.kind !== 'operator') return jsonResponse({ error: 'only the operator can remove a member project' }, { status: 403 });
+  const keys = stringList(body['projects']);
+  if (keys === null || keys.length !== 1) {
+    return jsonResponse({ error: 'remove takes projects: exactly one registered project key' }, { status: 400 });
+  }
+  if (body['dryRun'] !== undefined) return jsonResponse({ error: 'remove has no dry run' }, { status: 400 });
+  const key = keys[0]!;
+  if (!isSafeMemberKey(key) || deps.projectConfig(key) === null) {
+    return jsonResponse({ error: `${JSON.stringify(key)} is not a registered project key`, key }, { status: 400 });
+  }
+  try {
+    return jsonResponse(await deps.detach(issueId, key, { caller: 'operator' }));
   } catch (error) {
     return refusalOf(error);
   }
