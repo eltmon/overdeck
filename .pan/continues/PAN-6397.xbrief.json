@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6397",
   "created": "2026-12-21T04:36:00.404Z",
-  "updated": "2026-12-21T05:14:33.377Z",
+  "updated": "2026-12-21T05:15:01.690Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -58,9 +58,10 @@
       "doneAt": "2026-12-21T05:07:56.038Z"
     },
     "lane-agents-pending": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6397",
-      "claimedAt": "2026-12-21T05:14:17.734Z"
+      "claimedAt": "2026-12-21T05:14:17.734Z",
+      "doneAt": "2026-12-21T05:15:01.690Z"
     },
     "session-trees-loaded": {
       "status": "in_progress",
@@ -91,6 +92,18 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6397",
       "claimedAt": "2026-12-21T05:14:33.376Z"
+    },
+    "lane-agents-pending.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:15:01.690Z"
+    },
+    "lane-agents-pending.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:15:01.690Z"
+    },
+    "lane-agents-pending.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:15:01.690Z"
     }
   }
 }
