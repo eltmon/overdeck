@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6957",
   "created": "2026-12-21T04:39:01.283Z",
-  "updated": "2026-12-21T06:37:24.807Z",
+  "updated": "2026-12-21T06:55:12.056Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -146,9 +146,26 @@
       "doneAt": "2026-12-21T06:37:23.895Z"
     },
     "jira-owner-check": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6957",
-      "claimedAt": "2026-12-21T06:37:24.807Z"
+      "claimedAt": "2026-12-21T06:37:24.807Z",
+      "doneAt": "2026-12-21T06:55:12.055Z"
+    },
+    "jira-owner-check.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:55:12.055Z"
+    },
+    "jira-owner-check.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:55:12.055Z"
+    },
+    "jira-owner-check.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:55:12.055Z"
+    },
+    "jira-owner-check.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:55:12.055Z"
     }
   }
 }
