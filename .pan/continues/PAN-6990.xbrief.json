@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6990",
   "created": "2026-12-21T15:19:50.814Z",
-  "updated": "2026-12-21T15:36:01.167Z",
+  "updated": "2026-12-21T15:36:05.129Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -84,6 +84,11 @@
     "mark-variant.ac2": {
       "status": "completed",
       "doneAt": "2026-12-21T15:36:01.167Z"
+    },
+    "group-header": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6990",
+      "claimedAt": "2026-12-21T15:36:05.129Z"
     }
   }
 }
