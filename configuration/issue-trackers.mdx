@@ -480,9 +480,10 @@ Open **Settings → Tracker Keys**. When it shows **Connect Jira**, sign in with
 #### Connect Jira
 
 1. Sign in to overdeck.ai on this machine. A free account is enough; Settings offers **Sign in** when it is needed.
-2. Select **Connect Jira** in **Settings → Tracker Keys**. Choose your Jira site and approve access in Atlassian. Approve only a sign-in that you started yourself.
-3. Come back to Settings. The site shows **Connected** and the name you signed in with. If nothing changes, select **Check connection**.
-4. Run `pan doctor` to check the connection.
+2. Select **Connect Jira** in **Settings → Tracker Keys**. The browser first passes through overdeck.ai, which checks with GitHub that it belongs to the overdeck.ai account this machine is signed in to. Sign in to GitHub if it asks.
+3. Choose your Jira site and approve access in Atlassian. Finish in the same browser: a sign-in moved to another browser stops. A link opened by another overdeck.ai account shows "This sign-in link belongs to a different overdeck.ai account" and connects nothing.
+4. Come back to Settings. The site shows **Connected** and the name you signed in with. If nothing changes, select **Check connection**.
+5. Run `pan doctor` to check the connection.
 
 Every project on that site then uses the sign-in, and Overdeck reads and changes issues as you. Overdeck can do only what your Jira account can do; it asks for no admin access. If your organization blocks apps, an Atlassian administrator must approve Overdeck first.
 
