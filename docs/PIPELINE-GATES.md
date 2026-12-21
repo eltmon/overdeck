@@ -88,7 +88,7 @@ runs these steps in order. Each step that fails returns early with the named
    `deferred`; the merge door (`merge-verify`) still gets `failed`, because the
    auto-merge executor requeues a `deferred` merge every minute with no budget.
    deacon-lite's `recoverStalledReviews` re-requests a review-door deferral
-   (see [Deacon-lite](#deacon-lite-sixteen-routines)). The third consecutive
+   (see [Deacon-lite](#deacon-lite-seventeen-routines)). The third consecutive
    review-door deferral at the same PR head stops the retries. The count is
    keyed on the PR head on origin (`readPrHeadIdentity`, every member repo in
    a polyrepo), never on the workspace head: a deferred run can merge
@@ -2251,7 +2251,7 @@ checks these stages in order.
    The relay also holds findings if approval is unknown or the journal
    changes during the lookup. A blocked or failed verdict tries to release
    the findings as rework after sending the rejection. Otherwise
-   [deacon-lite](#deacon-lite-sixteen-routines) releases them after the run.
+   [deacon-lite](#deacon-lite-seventeen-routines) releases them after the run.
 3. **Rework.** Once GitHub confirms the commit is unapproved and no run
    is active, the agent fixes accepted findings and replies on the threads
    it rejects. It finishes before
@@ -4164,7 +4164,7 @@ Every surface reads that one rule:
 The journal dies with the workspace, so an issue whose workspace is gone has no
 open decision.
 
-## Deacon-lite: sixteen routines
+## Deacon-lite: seventeen routines
 
 `runDeaconLite()` runs on a 60s tick and holds the routines below. Most only
 observe and nudge; the recovery routines re-dispatch or resume, each behind
@@ -4504,6 +4504,26 @@ running is skipped and logged, never stacked.
       restarts, and a different set of misses posts again. A miss or a
       failure after the gate backs the issue off for 30 minutes, and a scan
       runs at most 3 close-outs.
+17. `watchStartableOrderItems` (`cloister/flywheel-startable-watch.ts`,
+    PAN-6956) runs right after `watchFlywheelLoop`. It catches a loop that
+    keeps ticking but leaves order-book items at "Starts next". It reads the
+    dashboard's `GET /api/flywheel/status` with the internal token, because
+    only the dashboard holds the issue facts behind `orderBook.startable`.
+    - **Unlaunched.** The run is `running`, and the item is in
+      `orderBook.startable`, has no row on the status's in-flight board (no
+      workspace, and not in the loop's own tick), and has no active handoff
+      conversation.
+    - **First miss.** An item unlaunched for more than 30 minutes gets one
+      message to `conv-flywheel` through `deliverAgentMessage`. The message
+      names every such item and asks the loop to start each one or write why
+      it does not. A failed delivery is logged and not retried.
+    - **Second miss.** If a newer tick marker arrives and the item is still
+      unlaunched, the routine raises a needs-you activity row
+      (`flywheel-startable:<id>`, one per item).
+    - **Clears.** An item that starts or leaves the list is forgotten, and
+      its open row is replaced by a diagnostic row with the same id. A run
+      that is not `running` clears every item. State lives only in the
+      deacon process's memory, and the routine never throws.
 
 While the Deacon is frozen (`deacon.globally_paused`), `runDeaconLite()`
 returns before any of the routines run — none of them fires at all

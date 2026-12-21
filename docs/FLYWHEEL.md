@@ -90,7 +90,17 @@ After a safe shutdown (`pan shutdown`) the watchdog never resumes the Flywheel: 
 
 After an unclean restart (a host reboot, an OOM kill or a crash of the dashboard, PAN-5803) the restart-recovery offer also lists `conv-flywheel` when its transcript was written in the 30 minutes before Overdeck went down. The watchdog may already have resumed it by then; the offer then drops it as already running.
 
-Each nudge and resume shows in the dashboard activity feed and in `~/.overdeck/logs/deacon.log`. Freezing the Deacon (`deacon.globally_paused`) stops the watchdog with the rest of the patrol. See "Deacon-lite: thirteen routines" in [PIPELINE-GATES.md](PIPELINE-GATES.md).
+Each nudge and resume shows in the dashboard activity feed and in `~/.overdeck/logs/deacon.log`. Freezing the Deacon (`deacon.globally_paused`) stops the watchdog with the rest of the patrol. See "Deacon-lite: seventeen routines" in [PIPELINE-GATES.md](PIPELINE-GATES.md).
+
+## Startable order-book items
+
+The watchdog only notices a loop whose ticks stop. A loop can keep ticking and still leave a book item at "Starts next" for hours, because starting it depends on the skill's Phase 2 (PAN-6956). Three parts close that gap:
+
+1. **The list.** `pan flywheel status --json` reports `orderBook.startable`: the upper-case ids of the active book's items that may start now, Lane A then Lane B, each in book order. `startableOrderItems` (`src/lib/orders/startable.ts`) computes it from the page's own guards (not landed, not parked, derived state not holding a pipeline slot, book phase `active`) and then `evaluateOrderDispatchEligibility`. So it names exactly the rows the order book page labels "Starts next", and a parity test runs the same fixtures through both. The same summary's `status` is the book's derived phase (`active`), and `landed` counts an item as the page does: closed in the tracker, or derived state `merged` or `closed`.
+2. **The rule.** The skill's Phase 2 starts every startable item each tick, up to the lane's free slots, or writes the reason it does not start one in the tick's `needs-you`.
+3. **The check.** The Deacon's `watchStartableOrderItems` (`src/lib/cloister/flywheel-startable-watch.ts`) messages the loop once about an item that stayed startable for over 30 minutes with no workspace, tick entry or active handoff. If the next tick still misses it, the Deacon raises a needs-you row `flywheel-startable:<id>`. See routine 17 in [PIPELINE-GATES.md](PIPELINE-GATES.md#deacon-lite-seventeen-routines).
+
+The facts behind the list live in the dashboard's shared issue service. The dashboard computes the summary in-process (`readActiveOrderBookView`, `src/lib/flywheel/order-book-summary.ts`) and loads derived states for the book's open items that have no workspace. The CLI takes `orderBook` from the dashboard's `GET /api/flywheel/status`. When the dashboard does not answer, the CLI reads the book locally and leaves `startable` out: an unknown list is absent, never guessed.
 
 ## `.pan/flywheel/` files
 
@@ -147,6 +157,6 @@ The exit codes are in [CLI: core commands](../cli/core-commands.mdx).
 - Changing the loop's phases or the `pan start` launch path.
 - Launching `roles/flywheel.md` as a role prompt. The skill is the prompt, and the role file is only the source of the text it quotes.
 
-Known limits: `listRepoPullRequests` reads at most 200 PRs, so a 90-day window on a busy repo undercounts merged PRs, the c1 denominator. The order book's landed count reads the issue cache. The dashboard keeps that cache loaded, but a bare CLI process may not have it, so `pan flywheel status` can report fewer landed items than the page — and, since it has no issue cache to backfill, its order-book line can still name a book as active that has in fact finished (PAN-5599). `pan orders list` and the dashboard apply the skip rule with the backfilled evidence.
+Known limits: `listRepoPullRequests` reads at most 200 PRs, so a 90-day window on a busy repo undercounts merged PRs, the c1 denominator. The order book's landed count reads the issue cache. `pan flywheel status` takes the dashboard's summary, which has that cache (PAN-6956). Only when the dashboard does not answer does the CLI read the book locally, and that fallback can report fewer landed items than the page, or name a finished book as active, with no `startable` list (PAN-5599).
 
 The elapsed time counts from the flywheel conversation's creation, not from the loop's first tick, so a conversation that sat paused and was resumed reads as one long run. A tick-only id — one the loop named but that has no `workspaces/feature-*` directory — is derived against the flywheel's own project, so an id belonging to another project derives as `backlog` with no branch or PR rather than being resolved elsewhere. The headline strip's "bugs fixed" counts only bugs *filed* inside the window that have since closed; one filed earlier and closed inside it is not counted.

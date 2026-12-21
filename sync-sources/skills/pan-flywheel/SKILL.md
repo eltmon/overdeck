@@ -186,7 +186,20 @@ needed, park the item and ask the operator.
 
 ## Phase 2 — Pick the next item
 
-Walk the backlog sequence (or the active order book's next lane item whose
+**Start the book's startable items first, every tick.** `pan flywheel status
+--json` lists `.orderBook.startable`: the active book's items that may start
+now, in book order, exactly the rows the order book page labels "Starts next".
+Every tick, before or alongside draining, launch each one (Phase 3: `pan start
+<id>`, or a supervised `pan handoff` for TENET-10 machinery) up to the lane's
+free slots. Never leave one unstarted without a reason: an item you do not
+start this tick needs its reason in the tick's `needs-you`, either
+`parked: <why>` or `needs-handoff: <id>`. An empty list means no book item may start. When
+`.orderBook.startable` is absent, the dashboard did not answer, so read the
+book with `pan orders show`. The Deacon tells you about an item that stays
+startable for 30 minutes with no workspace, agent or handoff. If the next tick
+still misses it, the Deacon raises a needs-you row for the operator.
+
+With no startable book item, walk the backlog sequence (or the active order book's next lane item whose
 prereqs are terminal) and pick the first issue that is not already in flight,
 not blocked, and not parked. "Parked" means the tracker issue carries the
 `parked` label or is listed in `.pan/parked.md` — skip it silently, it was
