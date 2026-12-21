@@ -5,8 +5,8 @@
  * its project configuration: the target-branch sync, the selection of the
  * local gates and the test mode, the gate placeholders, and the dependency
  * install. `runVerificationForIssueInProcess` (verification-runner.ts) calls
- * them; the per-member loop for issues that span registered projects lives
- * here too.
+ * them. The per-member loop for issues that span registered projects is to be
+ * added here (PAN-6944 item verify-per-member).
  */
 
 import { basename, dirname, join } from 'path';
