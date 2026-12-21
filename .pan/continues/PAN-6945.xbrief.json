@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6945",
   "created": "2026-12-21T02:45:28.905Z",
-  "updated": "2026-12-21T03:29:34.722Z",
+  "updated": "2026-12-21T03:29:49.129Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -66,6 +66,11 @@
     "orders-gate.ac3": {
       "status": "completed",
       "doneAt": "2026-12-21T03:29:34.719Z"
+    },
+    "backlog-gate": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6945",
+      "claimedAt": "2026-12-21T03:29:49.129Z"
     }
   }
 }
