@@ -1176,3 +1176,10 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - **mawk buffers its input in a pipe**, so `| awk '...'` in a Monitor stays silent. Use a bash `while read` loop for dedupe (`watch-events.sh`).
 - `gh api .../logs` refuses output with terminal escapes unless `--allow-escape-sequences` is passed.
 - A parent ticket whose children are all closed needs `--accept-review --accept-tests --accept-verification --accept-post-merge --accept-merged` to close; take the operator's OK first (PAN-6505).
+
+## 2026-12-21 — PAN-6944 priority and an xBRIEF viewer hold
+
+- **Operator direction (02:5x UTC):** PAN-6944 (issues that span registered projects) is the next priority in the December intake book (A161). Its planning (`pan plan PAN-6944 --auto --local`) runs in `workspaces/feature-pan-6944`; start work from that finalized xBRIEF without re-planning or repeating the PRD review. Its PRD touches merge-ops, the merge-set gate, auto-merge, deacon-lite and agent spawn, so it goes through a supervised `pan handoff` in that workspace (TENET-10). Report the actual start to `conv-20261221-5178` with `pan tell`.
+- **Hold:** keep the upcoming standalone xBRIEF viewer request out of pickup until the operator gives design feedback.
+- PAN-6943 merged as 3afe324 (PR #6946) but its issue stayed open; reconcile it through deploy and close-out, never by relaunching it.
+- `pan reload` refuses to run from a non-primary checkout; run it with `cd /home/eltmon/Projects/overdeck`.
