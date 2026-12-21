@@ -20,7 +20,7 @@
  * {@link MemberListingReaders}; this module must not import it.
  */
 import { getMergeSet, type MergeSetRepoMergeStatus } from '../merge-set.js';
-import { hasRegisteredMembers, resolveIssueMembers, type ResolvedIssueMember } from '../workspace-manager/issue-members.js';
+import { hasRegisteredMembers, memberSourceBranch, resolveIssueMembers, type ResolvedIssueMember } from '../workspace-manager/issue-members.js';
 import { type GlabMrRow, type LoadedPr, mrFromGlabRow } from './gitlab-mr-listing.js';
 import type { GhPrRow } from './pr-listing.js';
 
@@ -99,7 +99,7 @@ function chooseMrForBranch(rows: readonly GlabMrRow[], branch: string): LoadedPr
 
 /** One member's PR from its own forge listing, by the forge its record names; undefined when unknown. */
 async function readMemberPr(issueId: string, member: ResolvedIssueMember, readers: MemberListingReaders): Promise<LoadedPr | null | undefined> {
-  const branch = `feature/${issueId.toLowerCase()}`;
+  const branch = memberSourceBranch(issueId, member.entry);
   const kind = member.entry.repository.slice(0, member.entry.repository.indexOf(':'));
   try {
     if (kind === 'github') {

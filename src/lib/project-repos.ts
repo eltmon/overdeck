@@ -3,7 +3,7 @@ import { dirname, join, resolve, sep } from 'path';
 import { findProjectByPath, getProjectSync, resolveProjectFromIssueSync, type ProjectConfig, type ResolvedProject } from './projects.js';
 import type { ForgeType } from './forge.js';
 import type { RepoConfig } from './workspace-config.js';
-import { IncompleteMembershipError, isSafeMemberKey, resolveIssueMembers } from './workspace-manager/issue-members.js';
+import { IncompleteMembershipError, isSafeMemberKey, memberSourceBranch, resolveIssueMembers } from './workspace-manager/issue-members.js';
 
 /**
  * PAN-6944: how an issue workspace lays out its repositories. `single` is one
@@ -194,6 +194,8 @@ export function resolveProjectReposFromResolvedIssue(
       return {
         ...configured[0]!,
         repoKey: key,
+        // PAN-6983: an adopted member keeps its own branch; attach creates `feature/<issue>`.
+        sourceBranch: memberSourceBranch(issueId, entry),
         targetBranch: entry.targetBranch,
         mergeOrder,
         required: true,

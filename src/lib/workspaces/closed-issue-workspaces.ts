@@ -18,7 +18,7 @@ import { readActivePause } from '../github-quota/pause-gate.js';
 import { listProjectsSync } from '../projects.js';
 import { isBranchMerged } from '../close-out.js';
 import { resolveWorkspaceRepoRoots, rootLayout } from '../project-repos.js';
-import { hasRegisteredMembers, resolveIssueMembers } from '../workspace-manager/issue-members.js';
+import { defaultMemberBranch, hasRegisteredMembers, memberSourceBranch, readIssueMembersSync, resolveIssueMembers } from '../workspace-manager/issue-members.js';
 import { resolveIssueWorkspaceDirs } from './shapes.js';
 
 const execFileAsync = promisify(execFile);
@@ -34,6 +34,8 @@ export interface ClosedIssueWorkspaceRow {
   sizeBytes: number | null;
   /** PAN-6944: the member worktrees of a spanning issue, home excluded, in membership order. Their paths are in `paths`. */
   members?: IssueMemberRoot[];
+  /** PAN-6983: the home's source branch when the issue spans projects (an adopted home keeps its PR's branch). */
+  homeBranch?: string;
   /** PAN-6944: why the issue's membership could not be read; cleanup keeps the workspace. */
   membershipError?: string;
 }
@@ -43,6 +45,8 @@ export interface IssueMemberRoot {
   key: string;
   dir: string;
   projectPath: string;
+  /** PAN-6983: the member's source branch (`memberSourceBranch`). Absent on hand-built roots: `feature/<issue>`. */
+  branch?: string;
 }
 
 export interface ClosedIssueWorkspaceReport {
@@ -83,7 +87,7 @@ export function issueMemberRoots(issueId: string, homeWorkspacePath: string): Is
     .map((root) => {
       const projectPath = checkouts.get(root.repoKey);
       if (!projectPath) throw new Error(`member ${root.repoKey} has no registered checkout`);
-      return { key: root.repoKey, dir: root.dir, projectPath };
+      return { key: root.repoKey, dir: root.dir, projectPath, branch: root.sourceBranch };
     });
 }
 
@@ -173,8 +177,11 @@ export async function collectClosedIssueWorkspaces(
     // PAN-6944: a spanning issue's member worktrees sit in `.members` beside the home; count them under it.
     let members: IssueMemberRoot[] = [];
     let membershipError: string | undefined;
+    let homeBranch: string | undefined;
     try {
       members = resolved.memberRoots(issueId, join(c.workspacesDir, `feature-${c.issueLower}`));
+      const home = members.length > 0 ? readIssueMembersSync(issueId)?.members[0] : undefined;
+      if (home) homeBranch = memberSourceBranch(issueId, home);
     } catch (error) {
       membershipError = (error instanceof Error ? error.message : String(error)).split('\n')[0];
     }
@@ -189,6 +196,7 @@ export async function collectClosedIssueWorkspaces(
       paths,
       sizeBytes,
       ...(members.length > 0 ? { members } : {}),
+      ...(homeBranch ? { homeBranch } : {}),
       ...(membershipError ? { membershipError } : {}),
     };
     return row;
@@ -215,16 +223,17 @@ export interface ClosedIssueWorkspaceCleanupResult {
 }
 
 export interface ClosedIssueWorkspaceCleanupDeps extends ClosedIssueWorkspaceDeps {
-  isMerged: (issueId: string, projectPath: string) => Promise<'merged' | 'unmerged' | 'no-branch'>;
+  /** `branch` is the source branch to check (PAN-6983); absent, `feature/<issue>`. */
+  isMerged: (issueId: string, projectPath: string, branch?: string) => Promise<'merged' | 'unmerged' | 'no-branch'>;
   isDirty: (path: string) => Promise<boolean>;
   destroy: (issueId: string, projectPath: string) => Promise<void>;
 }
 
 /** Exported for its real-git test. */
 export const DEFAULT_CLEANUP_DEPS: Pick<ClosedIssueWorkspaceCleanupDeps, 'isMerged' | 'isDirty' | 'destroy'> = {
-  isMerged: async (issueId, projectPath) => {
+  isMerged: async (issueId, projectPath, branch) => {
     const result = await withGitHubCaller('close-out', () =>
-      isBranchMerged(`feature/${issueId.toLowerCase()}`, projectPath)
+      isBranchMerged(branch ?? defaultMemberBranch(issueId), projectPath)
     );
     return result.status;
   },
@@ -282,9 +291,12 @@ export async function cleanupClosedIssueWorkspaces(
     }
 
     // PAN-6944: every member's branch must have merged into its own checkout, home first.
-    const checkouts = [{ key: null as string | null, projectPath: row.projectPath }, ...(row.members ?? [])];
-    for (const { key, projectPath } of checkouts) {
-      const mergeState = await resolved.isMerged(row.issueId, projectPath);
+    const checkouts: Array<{ key: string | null; projectPath: string; branch?: string }> = [
+      { key: null, projectPath: row.projectPath, ...(row.homeBranch ? { branch: row.homeBranch } : {}) },
+      ...(row.members ?? []),
+    ];
+    for (const { key, projectPath, branch } of checkouts) {
+      const mergeState = await resolved.isMerged(row.issueId, projectPath, branch ?? defaultMemberBranch(row.issueId));
       if (mergeState !== 'merged') {
         const reason = mergeState === 'unmerged' ? 'branch not merged' : 'merge state unknown (no local or remote branch)';
         return { skipped: { issueId: row.issueId, reason: key ? `${reason} in member ${key}` : reason } };

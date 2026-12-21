@@ -69,6 +69,7 @@ import { getProjectSync, type ProjectConfig } from '../../../lib/projects.js';
 import {
   IncompleteMembershipError,
   isSafeMemberKey,
+  memberSourceBranch,
   resolveIssueHome,
   resolveIssueMembers,
   type IssueMemberState,
@@ -258,14 +259,13 @@ export async function issueMembersView(issueId: string, deps: IssueMembersRouteD
   const homeWs = homeWorkspacePath(home.config, issueId);
   const mergeSet = deps.mergeSet(issueId);
   const prs = new Map((mergeSet?.repos ?? []).map((repo) => [repo.repoKey, repo.artifactUrl ?? null] as const));
-  const branch = `feature/${issueId.toLowerCase()}`;
   const members = await Promise.all(resolved.map(async (member): Promise<IssueMemberView> => {
     const path = member.isHome ? homeWs : memberWorktreePath(homeWs, member.key, issueId);
     return {
       key: member.key,
       isHome: member.isHome,
       path,
-      branch,
+      branch: memberSourceBranch(issueId, member.entry),
       defaultBranch: member.entry.defaultBranch,
       targetBranch: member.entry.targetBranch,
       baseSha: member.entry.baseSha ?? null,

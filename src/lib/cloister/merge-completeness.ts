@@ -8,7 +8,7 @@ import {
   type MergeSet,
 } from '../merge-set.js';
 import { resolveProjectReposForIssue } from '../project-repos.js';
-import { hasRegisteredMembers, resolveIssueMembers, type ResolvedIssueMember } from '../workspace-manager/issue-members.js';
+import { hasRegisteredMembers, memberSourceBranch, resolveIssueMembers, type ResolvedIssueMember } from '../workspace-manager/issue-members.js';
 import { reviewedHeadsForMerge } from './reviewed-heads-record.js';
 
 const execAsync = promisify(exec);
@@ -179,7 +179,8 @@ type MemberRow = Pick<RepoToAssess, 'repoKey' | 'repoPath' | 'forge' | 'sourceBr
 
 /**
  * PAN-6944: one member counts as landed only when its own forge reports a
- * merged PR from `feature/<issue>` into the target the membership record holds,
+ * merged PR from its source branch (`memberSourceBranch`: `feature/<issue>` or
+ * an adopted PR's own branch) into the target the membership record holds,
  * in the recorded repository, not from a fork, and, when the server recorded a
  * reviewed head, holding that head (equal for a squash merge, else an
  * ancestor). The forge is the only evidence: a deleted source branch, a branch
@@ -196,7 +197,7 @@ async function proveMemberMerged(issueId: string, member: ResolvedIssueMember, r
   if (row.targetBranch !== target) {
     return result('unverifiable', `${member.key} merge set row targets ${row.targetBranch}, but the member targets ${target}`);
   }
-  const sourceBranch = `feature/${issueId.toLowerCase()}`;
+  const sourceBranch = memberSourceBranch(issueId, member.entry);
   const separator = member.entry.repository.indexOf(':');
   const kind = member.entry.repository.slice(0, separator);
   const repository = member.entry.repository.slice(separator + 1);
