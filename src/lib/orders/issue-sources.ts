@@ -190,7 +190,7 @@ export function emptyBookTrackerFinding(bookId: string, sources: OrderIssueSourc
  */
 export function orderWorkProjectOf(
   issueId: string,
-  sources: OrderIssueSources,
+  sources: Pick<OrderIssueSources, 'workProjectOf'>,
   homeRefs?: ReadonlyMap<string, OrderProjectRef>,
 ): OrderProjectRef | null {
   return homeRefs?.get(issueId.toUpperCase()) ?? sources.workProjectOf(issueId);
