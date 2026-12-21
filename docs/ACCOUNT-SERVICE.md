@@ -402,11 +402,11 @@ npm --prefix services/account run build:dry                       # wrangler dep
 
 Unit tests (`tests/unit/services/account/`) drive `handle()` directly with an injected clock and fetch (`Deps`), so expiry, throttles and rate-limit windows never wait. The D1 shim (`helpers/d1.ts`) implements only `prepare/bind/first/all/run/batch`; runtime code must not use other D1 methods. The integration test bundles the Worker with `wrangler deploy --dry-run`, loads it into Miniflare with a local D1, stubs GitHub through `outboundService`, and runs the PKCE and device flows end to end.
 
-Agents may run `wrangler dev --local`, `wrangler d1 migrations apply overdeck-account --local` and `wrangler deploy --dry-run`; nothing else. Deploying is operator-only.
+Agents run `wrangler dev --local`, the local migrations and `wrangler deploy --dry-run` freely. They also run the remote migrations and the deploy below for a rollout the operator approved; the operator does not deploy (operator decision, 2026-12-21, [PAN-6928](https://github.com/eltmon/overdeck/issues/6928)).
 
 ## Deploy
 
-Operator-only. No agent runs any of the commands below; the custom-domain route in `wrangler.jsonc` creates the `account.overdeck.ai` DNS record in the Cloudflare zone on first deploy (the apex stays on Vercel). Before starting, confirm the bundle builds with no credentials: `npm --prefix services/account run build:dry` exits 0.
+Run by the agent for an approved rollout, with `--message` naming the issue and the main sha. The custom-domain route in `wrangler.jsonc` creates the `account.overdeck.ai` DNS record in the Cloudflare zone on first deploy (the apex stays on Vercel). Before starting, confirm the bundle builds with no credentials: `npm --prefix services/account run build:dry` exits 0.
 
 1. Create a GitHub OAuth App (GitHub → Settings → Developer settings → OAuth Apps): homepage `https://account.overdeck.ai`, authorization callback URL `https://account.overdeck.ai/auth/github/callback`. Leave **Enable Device Flow** off: `pan account login` runs this service's own device flow, which uses GitHub's ordinary web callback. Note the client id and generate a client secret.
 2. `cd services/account && npx wrangler login` (opens the browser for the Cloudflare account that owns the `overdeck.ai` zone). On an account that has never had a Worker, open **Workers & Pages** in the Cloudflare dashboard once first: that creates the account's `workers.dev` subdomain, without which `wrangler deploy` fails with code 10063.

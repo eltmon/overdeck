@@ -101,6 +101,35 @@ describe('backlogWriteSequenceCommand', () => {
     expect(logSpy.mock.calls.flat().join('\n')).toContain('not committed');
   });
 
+  it('commits only sequence.md and the backlog .gitignore, never the scratch files (PAN-1999 FR-10)', async () => {
+    const backlog = join(tmp, '.pan', 'backlog');
+    mkdirSync(join(backlog, 'bodies'), { recursive: true });
+    writeFileSync(join(backlog, 'manifest.json'), '[]', 'utf-8');
+    writeFileSync(join(backlog, 'examined-manifest.json'), '[]', 'utf-8');
+    writeFileSync(join(backlog, 'bodies', 'PAN-1.md'), 'body', 'utf-8');
+    writeFileSync(join(backlog, '.gitignore'), 'manifest.json\nexamined-manifest.json\nsequence-result.json\nbodies/\n', 'utf-8');
+    const docFile = join(docsDir, 'doc.json');
+    writeDocFile(docFile, SAMPLE_DOC);
+
+    await backlogWriteSequenceCommand(docFile, { projectRoot: tmp });
+
+    const committed = git('show', '--name-only', '--format=', 'HEAD').trim().split('\n').sort();
+    expect(committed).toEqual(['.pan/backlog/.gitignore', '.pan/backlog/sequence.md']);
+  });
+
+  it('commits sequence.md alone when no .gitignore exists yet, leaving scratch files unstaged', async () => {
+    const backlog = join(tmp, '.pan', 'backlog');
+    mkdirSync(backlog, { recursive: true });
+    writeFileSync(join(backlog, 'manifest.json'), '[]', 'utf-8');
+    const docFile = join(docsDir, 'doc.json');
+    writeDocFile(docFile, SAMPLE_DOC);
+
+    await backlogWriteSequenceCommand(docFile, { projectRoot: tmp });
+
+    expect(git('show', '--name-only', '--format=', 'HEAD').trim()).toBe('.pan/backlog/sequence.md');
+    expect(git('status', '--porcelain')).toContain('.pan/backlog/manifest.json');
+  });
+
   it('changed ranking commits once', async () => {
     const docFile = join(docsDir, 'doc.json');
     writeDocFile(docFile, SAMPLE_DOC);

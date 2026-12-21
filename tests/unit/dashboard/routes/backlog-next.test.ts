@@ -67,6 +67,10 @@ vi.mock('../../../../src/lib/projects.js', async (importOriginal) => ({
   listProjectsSync: () => mocks.projects,
   resolveProjectPath: (config: { path: string }) => config.path,
   findProjectByPath: () => null,
+  // PAN-1999: issue-keyed routes resolve the issue's project; keep them on the cwd.
+  resolveProjectFromIssue: () => Effect.succeed(null),
+  resolveProjectFromIssueSync: () => null,
+  resolveProjectKeyForCwdAsync: async () => null,
 }));
 
 vi.mock('../../../../src/lib/paths.js', async (importOriginal) => ({
@@ -76,7 +80,8 @@ vi.mock('../../../../src/lib/paths.js', async (importOriginal) => ({
 
 // Side-effect-heavy route deps the GET sequence path never touches.
 vi.mock('../../../../src/lib/backlog/sequencer-agent.js', () => ({
-  SEQUENCER_AGENT_ID: 'sequencer-runner',
+  LEGACY_SEQUENCER_AGENT_ID: 'sequencer-runner',
+  sequencerProjectKeyForRoot: vi.fn(async () => 'overdeck'),
   getSequencerRunStatus: vi.fn(),
   spawnSequencerAgent: vi.fn(),
 }));

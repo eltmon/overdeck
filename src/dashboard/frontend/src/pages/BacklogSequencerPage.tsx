@@ -5,6 +5,7 @@ import { ListOrdered, GitFork, RefreshCw, Filter, Play, Trash2, TriangleAlert, F
 import { toast } from 'sonner';
 import { BacklogDAG, RationaleSidePanel, type SequenceNode } from '../components/backlog/BacklogDAG';
 import { BacklogForecast } from '../components/backlog/BacklogForecast';
+import { BacklogProjectPicker, readBacklogProjectParam } from '../components/backlog/BacklogProjectPicker';
 import { BacklogPickupCell } from '../components/backlog/BacklogPickupCell';
 import { pickupStageFor, pickupStatus, type PickupStatus, type PickupStatusKey } from '../components/backlog/pickupStatus';
 import { useDashboardStore } from '../lib/store';
@@ -32,8 +33,8 @@ interface SequenceResponse {
   autoPickupBacklog?: boolean;
   /** PAN-6981: open issues the sequence has not ranked yet. */
   unranked?: UnrankedIssue[];
-  /** PAN-6981: the registered project containing the dashboard's cwd, or null. */
-  projectKey?: string | null;
+  /** PAN-1999: the project this sequence belongs to; null when the dashboard directory is not registered. */
+  project?: string | null;
 }
 
 /**
@@ -129,10 +130,21 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
   const [promotedIssues, setPromotedIssues] = useState<Set<string>>(() => new Set());
   const [promotionError, setPromotionError] = useState<string | null>(null);
 
+  // PAN-1999 FR-17: one project at a time, kept in ?project=. No key is the dashboard project.
+  const [project, setProject] = useState<string | null>(() => readBacklogProjectParam());
+  const projectQuery = project ? `?project=${encodeURIComponent(project)}` : '';
+  const projectBody = project ? { project } : {};
+  // Browser back/forward while the page stays open changes ?project= without a remount.
+  useEffect(() => {
+    const onPopState = () => setProject(readBacklogProjectParam());
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
   const { data, isLoading, error, refetch } = useQuery<SequenceResponse, Error, SequenceResponse>({
-    queryKey: ['backlog-sequence'],
+    queryKey: ['backlog-sequence', project],
     queryFn: async () => {
-      const res = await fetch('/api/backlog/sequence');
+      const res = await fetch(`/api/backlog/sequence${projectQuery}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res.json() as Promise<SequenceResponse>;
     },
@@ -143,10 +155,11 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
     select: selectMergedSequence,
     refetchInterval: 60_000,
   });
+  // PAN-1999: the picked project's order books, so "+ Order book" adds to that project's book.
   const { data: orderBooks = [] } = useQuery<OrderBook[]>({
-    queryKey: ['order-books'],
+    queryKey: ['order-books', project],
     queryFn: async () => {
-      const response = await fetch('/api/orders');
+      const response = await fetch(`/api/orders${projectQuery}`);
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const payload = await response.json() as { books?: OrderBook[] };
       return payload.books ?? [];
@@ -172,9 +185,9 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
   // Live sequencer-pass progress (PAN-2005). Polls every 3s; the sequence query is
   // refetched when a pass finishes so the new ranking appears without a manual refresh.
   const { data: seqStatus } = useQuery<{ running: boolean; total: number; processed: number; startedAt: string | null }>({
-    queryKey: ['sequencer-status'],
+    queryKey: ['sequencer-status', project],
     queryFn: async () => {
-      const res = await fetch('/api/backlog/sequencer-status');
+      const res = await fetch(`/api/backlog/sequencer-status${projectQuery}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res.json();
     },
@@ -246,7 +259,9 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
   };
   for (const status of pickupById.values()) pickupCounts[status.key] += 1;
 
-  const [sort, setSort] = useStoredBacklogSort(data === undefined ? undefined : (data.projectKey ?? null));
+  // PAN-1999: keyed by the picked project (synchronous from ?project=), not data.project —
+  // it is known before the fetch resolves and matches what BacklogProjectPicker shows.
+  const [sort, setSort] = useStoredBacklogSort(project);
   const onHeaderSort = (key: BacklogSortKey) => setSort(nextSort(sort, key));
   const sortedListNodes = sortBacklogNodes(filteredNodes, sort);
   const [contextIssueId, setContextIssueId] = useState<string | null>(null);
@@ -295,7 +310,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
       const res = await fetch('/api/backlog/sequence/regenerate', {
         method: 'POST',
         headers: await dashboardMutationJsonHeaders(),
-        body: JSON.stringify({ pass }),
+        body: JSON.stringify({ pass, ...projectBody }),
       });
       if (!res.ok) {
         // Prefer the structured { error } message the backend returns (e.g. the
@@ -328,6 +343,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
       const res = await fetch('/api/backlog/sequence/clear', {
         method: 'POST',
         headers: await dashboardMutationJsonHeaders(),
+        body: JSON.stringify(projectBody),
       });
       if (!res.ok) {
         let message = `Request failed (HTTP ${res.status})`;
@@ -366,7 +382,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
     setPromotingIssueId(issueId);
     setPromotionError(null);
     try {
-      const response = await fetch(`/api/orders/${encodeURIComponent(promotionTarget.id)}/items`, {
+      const response = await fetch(`/api/orders/${encodeURIComponent(promotionTarget.id)}/items${projectQuery}`, {
         method: 'POST',
         credentials: 'include',
         headers: await dashboardMutationJsonHeaders(),
@@ -411,6 +427,11 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
             Ordered backlog: the sequencer's pickup order with dependency context and operator gates for pickup and planning.
           </p>
         </div>
+
+        <BacklogProjectPicker
+          value={project ?? data?.project ?? null}
+          onChange={(key) => { setProject(key); setSelectedNode(null); }}
+        />
 
         {/* View toggle */}
         <div className="flex rounded-md overflow-hidden border border-border bg-card">
@@ -934,6 +955,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
                 statusOf={(id) => pickupById.get(id.toUpperCase())}
                 counts={{ needsrelease: pickupCounts.needsrelease, needsplan: pickupCounts.needsplan }}
                 onShowStatus={(status) => { setPickupFilter(status); setView('list'); }}
+                project={project}
               />
             </div>
           )}
