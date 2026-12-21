@@ -52,6 +52,13 @@ describe('spanning closure', () => {
     expect(transition).toHaveBeenCalledTimes(1);
   });
 
+  it('never repeats a transition the tracker shows by its verifying-on-main label, as after a restart', async () => {
+    writeRecord(['service', 'deploy']);
+    const transition = vi.fn(async () => {});
+    expect(await runSpanningClosure('SVC-42', transition, async () => ({ open: true, labels: ['verifying-on-main'] }))).toBe(false);
+    expect(transition).not.toHaveBeenCalled();
+  });
+
   it('retries a failed transition after reading the tracker again', async () => {
     writeRecord(['service', 'deploy']);
     const read = vi.fn(async () => ({ open: true }));

@@ -176,7 +176,11 @@ vi.mock('../../src/lib/overdeck/derived-issue-state.js', async (importOriginal) 
   ...(await importOriginal<typeof import('../../src/lib/overdeck/derived-issue-state.js')>()),
   readIssueFromTracker: async (issueId: string) => {
     const open = tracker.open.get(issueId.toUpperCase());
-    return open === undefined ? null : { open, labels: [] };
+    // The labels `gh issue edit --add-label` put on the issue (its number in its own repo).
+    const number = issueId.split('-')[1];
+    const labels = tracker.gh.filter((args) => args[0] === 'issue' && args[1] === 'edit' && args[2] === number)
+      .flatMap((args) => (args.includes('--add-label') ? [args[args.indexOf('--add-label') + 1]!] : []));
+    return open === undefined ? null : { open, labels };
   },
 }));
 
@@ -653,6 +657,12 @@ describe('registered-project issue (PAN-6944)', () => {
     await triggerMerge('SVC-42');
     expect(forge.merges).toHaveLength(1);
     await postMergeLifecycle('SVC-42', registry.projects.service!.path);
+    expect(transitions()).toHaveLength(1);
+
+    // After a restart the in-process guard is gone; the tracker's verifying-on-main label still stops a second transition.
+    vi.resetModules();
+    const restarted = await import('../../src/lib/cloister/merge-agent.js');
+    await restarted.postMergeLifecycle('SVC-42', registry.projects.service!.path);
     expect(transitions()).toHaveLength(1);
   }, 180_000);
 });
