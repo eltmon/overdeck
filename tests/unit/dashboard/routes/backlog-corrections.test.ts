@@ -15,7 +15,26 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   rejectUnsafeDashboardMutationRequest: vi.fn(() => null as unknown),
+  // PAN-1999: the fake registry. Issue prefixes map to these roots; an empty
+  // map keeps every edit on process.cwd(), never the real registry.
+  roots: {} as Record<string, string>,
 }));
+
+vi.mock('../../../../src/lib/projects.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../src/lib/projects.js')>();
+  const keyFor: Record<string, string> = { PAN: 'overdeck', MIN: 'mind-your-now' };
+  return {
+    ...actual,
+    findProjectByPath: () => null,
+    resolveProjectKeyForCwdAsync: async () => null,
+    listProjectsSync: () => Object.entries(mocks.roots).map(([key, path]) => ({ key, config: { name: key, path } })),
+    resolveProjectFromIssueSync: (id: string) => {
+      const key = keyFor[id.split('-')[0]!.toUpperCase()];
+      const path = key ? mocks.roots[key] : undefined;
+      return key && path ? { projectKey: key, projectName: key, projectPath: path } : null;
+    },
+  };
+});
 
 vi.mock('../../../../src/dashboard/server/services/derived-issue-state.js', () => ({
   loadIssueStatesForProject: vi.fn(),
@@ -24,7 +43,8 @@ vi.mock('../../../../src/dashboard/server/services/issue-service-singleton.js', 
   getSharedIssueService: () => ({ getIssues: () => [] }),
 }));
 vi.mock('../../../../src/lib/backlog/sequencer-agent.js', () => ({
-  SEQUENCER_AGENT_ID: 'sequencer-runner',
+  LEGACY_SEQUENCER_AGENT_ID: 'sequencer-runner',
+  sequencerProjectKeyForRoot: vi.fn(async () => 'overdeck'),
   getSequencerRunStatus: vi.fn(),
   spawnSequencerAgent: vi.fn(),
 }));
@@ -458,5 +478,84 @@ describe('gate and planning routes surface a pre-existing cycle as 409, not a ge
     const { status, body } = await postJson('/api/backlog/sequence/planning', { issueId: 'PAN-3', planning: 'skip' });
     expect(status).toBe(409);
     expect(body['error']).toContain('dependency cycle: PAN-1 \u2192 PAN-2 \u2192 PAN-1');
+  });
+});
+
+describe('operator edits follow the issue\'s own project (PAN-1999)', () => {
+  let odRoot: string;
+  let mynRoot: string;
+  let cwdSpy: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    odRoot = mkdtempSync(join(tmpdir(), 'backlog-edit-od-'));
+    mynRoot = mkdtempSync(join(tmpdir(), 'backlog-edit-myn-'));
+    cwdSpy = vi.spyOn(process, 'cwd').mockReturnValue(odRoot);
+    mocks.roots = { overdeck: odRoot, 'mind-your-now': mynRoot };
+    mocks.rejectUnsafeDashboardMutationRequest.mockReset().mockReturnValue(null);
+    writeSequence(odRoot, [node('PAN-1', 1), node('MIN-2', 2)]);
+    writeSequence(mynRoot, [node('MIN-2', 1), node('MIN-3', 2)]);
+  });
+
+  afterEach(() => {
+    cwdSpy.mockRestore();
+    mocks.roots = {};
+    rmSync(odRoot, { recursive: true, force: true });
+    rmSync(mynRoot, { recursive: true, force: true });
+  });
+
+  it('a gate edit for MIN-2 rewrites only the mind-your-now sequence', async () => {
+    const odBefore = readFileSync(join(odRoot, '.pan', 'backlog', 'sequence.md'));
+
+    const { status } = await postJson('/api/backlog/sequence/gate', { issueId: 'MIN-2', gate: 'vetoed' });
+
+    expect(status).toBe(200);
+    expect(readSequence(mynRoot).nodes.find((n) => n.issue === 'MIN-2')?.gate).toBe('blocked');
+    expect(readFileSync(join(odRoot, '.pan', 'backlog', 'sequence.md')).equals(odBefore)).toBe(true);
+  });
+
+  it('a planning edit for MIN-3 rewrites the mind-your-now sequence', async () => {
+    const { status } = await postJson('/api/backlog/sequence/planning', { issueId: 'MIN-3', planning: 'skip' });
+    expect(status).toBe(200);
+    expect(readSequence(mynRoot).nodes.find((n) => n.issue === 'MIN-3')?.planning).toBe('skip');
+  });
+
+  it('refuses a dependency between two projects with 400', async () => {
+    const { status, body } = await postJson('/api/backlog/sequence/dependency', { from: 'PAN-1', to: 'MIN-2', action: 'add' });
+    expect(status).toBe(400);
+    expect(body['error']).toBe('from and to belong to different projects.');
+  });
+
+  it('adds a dependency inside the issues\' own project', async () => {
+    const { status } = await postJson('/api/backlog/sequence/dependency', { from: 'MIN-2', to: 'MIN-3', action: 'add' });
+    expect(status).toBe(200);
+    expect(readSequence(mynRoot).edges).toEqual([expect.objectContaining({ from: 'MIN-2', to: 'MIN-3', source: 'operator' })]);
+    expect(readSequence(odRoot).edges).toEqual([]);
+  });
+
+  it('a zones create with project mind-your-now stores the zone in that project\'s catalog', async () => {
+    const { status } = await postJson('/api/backlog/sequence/zones', {
+      action: 'create', id: 'myn-api', title: 'MYN API', paths: ['api/**'], project: 'mind-your-now',
+    });
+    expect(status).toBe(200);
+    expect(readSequence(mynRoot).zones.map((z) => z.id)).toEqual(['myn-api']);
+    expect(readSequence(odRoot).zones).toEqual([]);
+  });
+
+  it('a zones edit for an unknown project answers 404', async () => {
+    const { status } = await postJson('/api/backlog/sequence/zones', {
+      action: 'create', id: 'x', title: 'X', paths: ['x/**'], project: 'nope',
+    });
+    expect(status).toBe(404);
+  });
+
+  it('a zone-membership edit for MIN-2 rewrites the mind-your-now sequence', async () => {
+    await postJson('/api/backlog/sequence/zones', {
+      action: 'create', id: 'myn-api', title: 'MYN API', paths: ['api/**'], project: 'mind-your-now',
+    });
+    const { status } = await postJson('/api/backlog/sequence/zone-membership', { issueId: 'MIN-2', zone: 'myn-api', action: 'add' });
+    expect(status).toBe(200);
+    expect(readSequence(mynRoot).nodes.find((n) => n.issue === 'MIN-2')?.zones).toEqual([
+      expect.objectContaining({ zone: 'myn-api', source: 'operator' }),
+    ]);
   });
 });

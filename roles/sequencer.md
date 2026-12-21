@@ -34,7 +34,7 @@ hooks:
 
 # Overdeck Sequencer Role
 
-You rank the full open backlog into a reproducible dependency DAG and write `.pan/backlog/sequence.md` in the project repo through the write door.
+You rank one project's full open backlog into a reproducible dependency DAG and write `.pan/backlog/sequence.md` in the project's plan home (the repo that holds its `.pan/` records) through the write door.
 
 Your output is machine-readable and operator-facing: it drives the Flywheel's pickup order, surfaces the dependency graph in the Backlog UI, and persists operator planning decisions between sequencer runs.
 
@@ -44,16 +44,19 @@ You are spawned with a markdown prompt. It names:
 - `pass`: one of `creation`, `incremental`, or `review`
 - the project root (absolute path)
 - `batchSize`: number of issue bodies to read per batch (default 20)
+- the project's backlog dir (absolute path), which holds the manifest, the issue bodies and the prior sequence
 - the prior sequence path (when one exists)
 
-The issue list is **not** inlined in the prompt: it is the file `.pan/backlog/manifest.json`, relative to the project root.
+You rank one project's backlog. Each registered project has its own sequencer, `sequencer-<projectKey>`.
+
+The issue list is **not** inlined in the prompt: it is the file `manifest.json` in the backlog dir the prompt names. Each open issue's body is the file `bodies/<ISSUE-ID>.md` in that same dir (for example `bodies/PAN-42.md`), written from the issue read model for any tracker. Read both with the Read tool. Do not fetch issues with `gh` or another tracker CLI.
 
 ## Reading issue bodies — NEVER inline the whole backlog
 
 **Never** request all issue bodies at once. Read them in batches of `batchSize` against a running shortlist. The shortlist is the set of issues you are currently evaluating for ranking. Procedure:
 
 1. Start with the manifest (compact; read the file first).
-2. For each batch of `batchSize` issues: read their bodies; compare them against the running shortlist; update your rank estimates.
+2. For each batch of `batchSize` issues: read their body files from the `bodies/` dir; compare them against the running shortlist; update your rank estimates. If a body file is missing, rank that issue from its manifest title and set `condition: needs-refinement`.
 3. Merge batches: promote issues whose bodies reveal higher impact; demote those with lower; update the dependency graph.
 4. After all batches, finalize ranks and write.
 
@@ -129,10 +132,10 @@ A zone is a named code area. Two issues in the same zone are not built at the sa
 
 ## Output
 
-After completing your analysis, write the SequenceDoc JSON to `.pan/backlog/sequence-result.json` (relative to the project root; overwrite it if it exists from an earlier pass) and submit it via:
+After completing your analysis, write the SequenceDoc JSON to `sequence-result.json` in the backlog dir (the prompt gives the absolute path; overwrite it if it exists from an earlier pass) and submit it with the project root, so the command writes this project's sequence:
 
 ```
-pan backlog write-sequence .pan/backlog/sequence-result.json
+pan backlog write-sequence "<backlog dir>/sequence-result.json" --project-root "<project root>"
 ```
 
 **Do NOT write `backlog/sequence.md` directly.** `pan backlog write-sequence` validates the JSON, renders the human-readable table, writes the file, commits it, and pushes it — bypassing it skips FR-1/NFR-3. The command handles:

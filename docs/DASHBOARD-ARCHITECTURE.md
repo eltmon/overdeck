@@ -1300,11 +1300,30 @@ door that does not exist; a real record read door would be a separate change.
   are bounded to 2,000 entries and 24 hours. A retry whose receipt was lost to restart or
   expiry is refused with an unknown outcome, never injected as a new message. This is
   safe retry handling, not an exactly-once guarantee from the underlying harness.
-- `pan pause sequencer-runner` prevents both explicit and automatic sequencer starts.
-  The launcher checks the pause before preparation and immediately before spawning.
-  Resume permission requires `pan unpause sequencer-runner`.
+- Each registered project has its own sequencer, agent id `sequencer-<projectKey>` (for
+  example `sequencer-overdeck`, PAN-1999). `pan pause sequencer-<projectKey>` prevents both
+  explicit and automatic starts for that project only. The launcher checks the pause before
+  preparation and immediately before spawning. Resume permission requires
+  `pan unpause sequencer-<projectKey>`. The legacy global id `sequencer-runner` is still a
+  recognized singleton so a run left from before PAN-1999 stays addressable; nothing spawns it,
+  and a pause on it no longer applies.
+- The backlog routes take a project: `?project=<key>` on `GET /api/backlog/sequence`,
+  `/forecast` and `/sequencer-status`, body `project` on `POST /api/backlog/sequence/regenerate`,
+  `/clear` and `/zones`. An unknown key answers 404; no key is the dashboard project, at the
+  dashboard's directory. `GET /api/backlog/sequence` and `/sequencer-status` return `project`.
+  Gate, planning, dependency and zone-membership edits and `GET /api/backlog/issue-state`
+  resolve the issue's own project; a dependency across two projects answers 400. Regenerate
+  answers 409 `sequencer_already_running` while that project's pass runs, 422 `empty_backlog`
+  for a project with no open issues, and 400 when no project resolves. Route project
+  resolution lives in `routes/backlog-project.ts`; the status route's per-path progress caches
+  in `routes/backlog-sequencer-progress.ts`.
 - A sequencer pass does not close its pane when it finishes. `spawnSequencerAgent` clears a
-  finished run before it spawns, on the operator route and the auto-trigger alike.
+  finished run of the project's own sequencer before it spawns, on the operator route and the
+  auto-trigger alike, and refuses with "already running" before writing any file while that
+  run is still working. A finished legacy `sequencer-runner` run is cleared too, judged against
+  its own recorded workspace. A run still in status `starting` 10 minutes after it started,
+  with no work activity, is a failed start (`start-stalled`, PAN-6982): it is reaped and the
+  next pass retries.
   `getSequencerRunStatus` decides through `isAlive` in `src/lib/agents/liveness.ts`: a run is
   done when its pane has no live harness (`pane-dead`), it wrote a fresh `sequence.md`
   (`fresh-sequence`), or its Herdr pane is idle or done at its prompt after the prompt was
@@ -2626,8 +2645,8 @@ facts and archived lanes.
 
 **Other rules.**
 
-- Singleton runners (`flywheel-orchestrator`, `sequencer-runner`,
-  `SINGLETON_AGENT_IDS` in `@overdeck/contracts`) never render.
+- Singleton runners (`flywheel-orchestrator`, every `sequencer-<projectKey>` and the
+  legacy `sequencer-runner`; `isSingletonAgentId` in `@overdeck/contracts`) never render.
 - The conversation card's status dot is derived from the row: waiting when the
   session is alive with pending input, active when it is alive and working,
   idle otherwise.

@@ -23,7 +23,22 @@ const mocks = vi.hoisted(() => ({
   execFile: vi.fn(),
   isFlywheelAutoPickupBacklog: vi.fn(() => false),
   labels: {} as Record<string, string[]>,
+  // PAN-1999: the fake registry; empty unless a test registers projects.
+  registry: [] as Array<{ key: string; config: Record<string, unknown> }>,
+  dashboardKey: null as string | null,
 }));
+
+vi.mock('../../../../src/lib/projects.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../src/lib/projects.js')>();
+  return {
+    ...actual,
+    listProjectsSync: () => mocks.registry,
+    resolveProjectKeyForCwdAsync: async () => mocks.dashboardKey,
+    findProjectByPath: (path: string) =>
+      (mocks.registry.find((entry) => path.startsWith(String(entry.config['path'])))?.config ?? null),
+    resolveProjectFromIssueSync: () => null,
+  };
+});
 
 // Tripwire: the route must not derive per-issue FR-6 state. If the import and
 // the call ever come back, this mock intercepts it and the assertions fail.
@@ -48,7 +63,8 @@ vi.mock('../../../../src/lib/backlog/lookups.js', async (importOriginal) => {
 
 // Side-effect-heavy route deps the GET sequence path never touches.
 vi.mock('../../../../src/lib/backlog/sequencer-agent.js', () => ({
-  SEQUENCER_AGENT_ID: 'sequencer-runner',
+  LEGACY_SEQUENCER_AGENT_ID: 'sequencer-runner',
+  sequencerProjectKeyForRoot: vi.fn(async () => 'overdeck'),
   getSequencerRunStatus: vi.fn(),
   spawnSequencerAgent: vi.fn(),
 }));
@@ -90,6 +106,7 @@ vi.mock('../../../../src/lib/backlog/sequence-io.js', async (importOriginal) => 
 });
 
 import { backlogRouteLayer } from '../../../../src/dashboard/server/routes/backlog.js';
+import { _resetBacklogProjectForTests } from '../../../../src/dashboard/server/routes/backlog-project.js';
 
 function node(issue: string, rank: number): Record<string, unknown> {
   return {
@@ -384,5 +401,71 @@ describe('pickup verdicts on the sequence and forecast routes (PAN-6395)', () =>
     expect(status).toBe(200);
     const waves = (body as unknown as { waves: Array<Array<{ issue: string }>> }).waves;
     expect(waves.map((wave) => wave.map((entry) => entry.issue))).toEqual([['PAN-1'], ['PAN-2']]);
+  });
+});
+
+describe('a project per request (PAN-1999)', () => {
+  let dashboardRoot: string;
+  let mynRoot: string;
+  let cwdSpy: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    dashboardRoot = mkdtempSync(join(tmpdir(), 'backlog-od-'));
+    mynRoot = mkdtempSync(join(tmpdir(), 'backlog-myn-'));
+    cwdSpy = vi.spyOn(process, 'cwd').mockReturnValue(dashboardRoot);
+    mocks.registry = [
+      { key: 'overdeck', config: { name: 'Overdeck', path: dashboardRoot } },
+      {
+        key: 'mind-your-now',
+        config: { name: 'Mind Your Now', path: mynRoot, pan_records: { repo: 'infra' }, workspace: { repos: [{ name: 'infra', path: 'infra' }] } },
+      },
+    ];
+    mocks.dashboardKey = 'overdeck';
+    mocks.labels = {};
+    _resetBacklogProjectForTests();
+  });
+
+  afterEach(() => {
+    cwdSpy.mockRestore();
+    mocks.registry = [];
+    mocks.dashboardKey = null;
+    _resetBacklogProjectForTests();
+    rmSync(dashboardRoot, { recursive: true, force: true });
+    rmSync(mynRoot, { recursive: true, force: true });
+  });
+
+  it('reads the named project\'s plan-home sequence and names the project', async () => {
+    writeSequence(dashboardRoot, ['PAN-1']);
+    writeSequence(join(mynRoot, 'infra'), ['MIN-2', 'MIN-3']);
+
+    const { status, body } = await requestSequence('/api/backlog/sequence?project=mind-your-now');
+
+    expect(status).toBe(200);
+    expect(body.nodes.map((n) => n['issueId'])).toEqual(['MIN-2', 'MIN-3']);
+    expect((body as { project?: unknown }).project).toBe('mind-your-now');
+  });
+
+  it('answers 404 for an unknown project key', async () => {
+    const { status, body } = await requestSequence('/api/backlog/sequence?project=nope');
+    expect(status).toBe(404);
+    expect(JSON.stringify(body)).toContain('nope');
+  });
+
+  it('reads the dashboard project with no key', async () => {
+    writeSequence(dashboardRoot, ['PAN-1']);
+    writeSequence(join(mynRoot, 'infra'), ['MIN-2']);
+
+    const { status, body } = await requestSequence('/api/backlog/sequence');
+
+    expect(status).toBe(200);
+    expect(body.nodes.map((n) => n['issueId'])).toEqual(['PAN-1']);
+    expect((body as { project?: unknown }).project).toBe('overdeck');
+  });
+
+  it('builds the forecast from the named project', async () => {
+    writeSequence(join(mynRoot, 'infra'), ['MIN-2']);
+    const { status } = await requestSequence('/api/backlog/forecast?n=5&project=mind-your-now');
+    expect(status).toBe(200);
+    expect((await requestSequence('/api/backlog/forecast?project=nope')).status).toBe(404);
   });
 });

@@ -45,8 +45,12 @@ function wrapper({ children }: { children: ReactNode }) {
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }
 
-function renderBacklog(prefixes: readonly string[] | null, laneIssueIds: ReadonlySet<string> = new Set()) {
-  return renderHook(() => useProjectBacklog({ prefixes, laneIssueIds }), { wrapper });
+function renderBacklog(
+  prefixes: readonly string[] | null,
+  laneIssueIds: ReadonlySet<string> = new Set(),
+  projectKey: string | null = null,
+) {
+  return renderHook(() => useProjectBacklog({ projectKey, prefixes, laneIssueIds }), { wrapper });
 }
 
 describe('useProjectBacklog', () => {
@@ -116,5 +120,24 @@ describe('useProjectBacklog', () => {
     await waitFor(() => expect(result.current.state).toBe('ready'));
     expect(client.getQueryData(['order-books'])).toEqual(BOOKS);
     expect((client.getQueryData(['backlog-sequence']) as { nodes: SequenceNode[] }).nodes).toHaveLength(3);
+  });
+});
+
+describe('useProjectBacklog per project (PAN-1999)', () => {
+  it('fetches the named project\'s sequence', async () => {
+    stubFetch({ status: 200, body: { nodes: [node('MIN-7', 1)], edges: [] } });
+    const { result } = renderBacklog(['MIN'], new Set(), 'mind-your-now');
+    await waitFor(() => expect(result.current.state).toBe('ready'));
+    const urls = vi.mocked(fetch).mock.calls.map(([url]) => String(url));
+    expect(urls).toContain('/api/backlog/sequence?project=mind-your-now');
+  });
+
+  it('fetches the dashboard sequence with no project parameter when the key is null', async () => {
+    stubFetch({ status: 200, body: { nodes: NODES, edges: [] } });
+    const { result } = renderBacklog(['PAN'], new Set(), null);
+    await waitFor(() => expect(result.current.state).toBe('ready'));
+    const urls = vi.mocked(fetch).mock.calls.map(([url]) => String(url));
+    expect(urls).toContain('/api/backlog/sequence');
+    expect(urls.some((url) => url.includes('project='))).toBe(false);
   });
 });
