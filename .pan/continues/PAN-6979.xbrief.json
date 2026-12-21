@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6979",
+  "created": "2026-12-21T17:51:29.093Z",
+  "updated": "2026-12-21T17:51:29.093Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "w1-member-pr-review-mergeable": {
+      "status": "in_progress",
+      "claimedBy": "conv-20261221-5fed",
+      "claimedAt": "2026-12-21T17:51:29.092Z"
+    }
+  }
+}
