@@ -66,7 +66,7 @@ function stubServer(members: unknown[], extra: Record<string, unknown> = {}) {
 
 function renderWithQuery(ui: ReactElement) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+  return { client, ...render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>) };
 }
 
 afterEach(() => {
@@ -101,7 +101,7 @@ describe('MemberChanges', () => {
   });
 
   it('partial merge and tag wait', async () => {
-    stubServer([SERVICE, LIBRARY], {
+    stubServer([{ ...SERVICE, blockers: undefined }, LIBRARY], {
       landedCount: 1,
       requiredCount: 2,
       blockers: [{ kind: 'release-wait', message: 'Waiting for library tag v2.4.0' }],
@@ -109,7 +109,7 @@ describe('MemberChanges', () => {
     renderWithQuery(<MemberChanges issueId="PAN-1" />);
 
     expect(await screen.findByTestId('member-changes-landed')).toHaveTextContent('1 of 2 PRs merged');
-    expect(screen.getAllByText('Waiting for library tag v2.4.0').length).toBeGreaterThan(0);
+    expect(within(screen.getByTestId('member-changes-summary')).getByText('Waiting for library tag v2.4.0')).toBeInTheDocument();
     expect(within(screen.getByTestId('member-column-library')).getByText('Merged')).toBeInTheDocument();
     expect(within(screen.getByTestId('member-column-service')).getByText('Not merged')).toBeInTheDocument();
   });
@@ -150,12 +150,21 @@ describe('MemberChanges', () => {
 
 describe('IssueChangesBody member switch', () => {
   it('renders ChangedFilesView for an ordinary issue', async () => {
-    const api = stubServer([{ ...SERVICE, blockers: undefined }]);
-    renderWithQuery(<IssueChangesBody issueId="PAN-1" value="files" onSelect={vi.fn()} />);
+    stubServer([{ ...SERVICE, blockers: undefined }]);
+    const { client } = renderWithQuery(<IssueChangesBody issueId="PAN-1" value="files" onSelect={vi.fn()} />);
 
-    await waitFor(() => expect(api.urls).toContain('/api/issues/PAN-1/members'));
+    await waitFor(() => expect(client.getQueryState(['issue-members', 'PAN-1'])?.status).toBe('success'));
     expect(screen.getByTestId('mock-changed-files-view')).toBeInTheDocument();
     expect(screen.queryByTestId('member-changes')).toBeNull();
+  });
+
+  it('renders ChangedFilesView when the members route fails', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json({ error: 'nope' }, 500)));
+    const { client } = renderWithQuery(<IssueChangesBody issueId="PAN-1" value="files" onSelect={vi.fn()} />);
+
+    await waitFor(() => expect(client.getQueryState(['issue-members', 'PAN-1'])?.status).toBe('success'));
+    expect(client.getQueryData(['issue-members', 'PAN-1'])).toBeNull();
+    expect(screen.getByTestId('mock-changed-files-view')).toBeInTheDocument();
   });
 
   it('renders the member columns for a spanning issue', async () => {

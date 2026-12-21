@@ -254,7 +254,7 @@ export function MemberChanges({ issueId }: { issueId: string }): ReactElement {
 
   return (
     <div data-testid="member-changes" className="space-y-[10px]">
-      <div className="flex flex-wrap items-baseline gap-x-[12px] gap-y-[2px] text-[12px]">
+      <div data-testid="member-changes-summary" className="flex flex-wrap items-baseline gap-x-[12px] gap-y-[2px] text-[12px]">
         <span data-testid="member-changes-landed" className="text-foreground">{landed} of {required} PRs merged</span>
         {blockers.map((blocker) => (
           <span key={`${blocker.kind}:${blocker.message}`} className="text-muted-foreground">{blocker.message}</span>
