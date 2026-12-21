@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6944",
   "created": "2026-12-21T03:02:35.236Z",
-  "updated": "2026-12-21T03:22:31.058Z",
+  "updated": "2026-12-21T03:38:49.408Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -44,6 +44,11 @@
     "spawn-admission.ac2": {
       "status": "completed",
       "doneAt": "2026-12-21T03:22:31.057Z"
+    },
+    "members-layout": {
+      "status": "in_progress",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T03:38:49.408Z"
     }
   }
 }
