@@ -1,6 +1,10 @@
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { OrderBook } from '@overdeck/contracts';
+import { getProjectPanPaths } from '../pan-dir/paths.js';
+import { getProjectSync } from '../projects.js';
+import { hasRegisteredMembers, IncompleteMembershipError, readIssueMembersSync } from '../workspace-manager/issue-members.js';
+import { homeWorkspacePath } from '../workspace-manager/member-attach.js';
 import { emptyBookTrackerFinding, foreignProjectFindings, trackerFindings, unresolvedIssueMessage } from './issue-sources.js';
 import type { OrderIssueSources, OrderProjectRef } from './issue-sources.js';
 import { listBooks, orderIssueStoreStatus } from './resolver.js';
@@ -15,6 +19,12 @@ import type {
  * PAN-6943: the missing-PRD check (below) searches the book's own plan
  * directory, then the plan directory of the project that runs the issue's
  * work (`OrderIssueSources.workPlanDirOf`), when that is a different path.
+ *
+ * PAN-6944: a spanning issue (one with registered member projects) is pinned
+ * to its home project by the host membership record. Its PRD is searched only
+ * in that home: the issue's feature workspace draft, then the home's plan
+ * directory. The book's own directory and the work project are never
+ * searched for it. A home that cannot be resolved gives `home-unresolved`.
  */
 
 function hasNonEmptyFile(path: string): boolean {
@@ -57,8 +67,94 @@ export interface OrderPrdDir {
   project: OrderProjectRef | null;
 }
 
-/** PAN-6943: the book's plan directory, then the work project's when it is another path. */
-export function orderPrdDirs(stateRoot: string, issueId: string, sources?: OrderIssueSources): OrderPrdDir[] {
+/** PAN-6944: a spanning issue's pinned home key, or why its membership record could not be read. */
+export type OrderPinnedHome = { home: string; error?: undefined } | { home: null; error: string };
+
+/** PAN-6944: upper-case issue ID → pinned home. Only spanning issues have an entry. */
+export type OrderPinnedHomes = ReadonlyMap<string, OrderPinnedHome>;
+
+/**
+ * PAN-6944: the pinned home of every spanning issue in `issueIds`. An ordinary
+ * issue costs one stat and gets no entry. A corrupt record is caught per issue
+ * and kept as an error entry, so one bad record blocks its own issue
+ * (`home-unresolved`) without failing the whole read.
+ */
+export function orderPinnedHomes(issueIds: Iterable<string>): Map<string, OrderPinnedHome> {
+  const homes = new Map<string, OrderPinnedHome>();
+  for (const raw of issueIds) {
+    const issue = raw.toUpperCase();
+    if (homes.has(issue)) continue;
+    try {
+      if (!hasRegisteredMembers(issue)) continue;
+      const home = readIssueMembersSync(issue)?.home;
+      homes.set(issue, home ? { home } : { home: null, error: `the membership record of ${issue} names no home` });
+    } catch (error) {
+      if (!(error instanceof IncompleteMembershipError)) throw error;
+      homes.set(issue, { home: null, error: error.message });
+    }
+  }
+  return homes;
+}
+
+type ResolvedOrderHome =
+  | { ok: true; project: OrderProjectRef; planDir: string; workspacePanDir: string }
+  | { ok: false; key: string | null; reason: string };
+
+/** PAN-6944: the registered home's plan directory and the issue's feature workspace. Never throws. */
+function resolveOrderHome(issueId: string, pinned: OrderPinnedHome): ResolvedOrderHome {
+  if (pinned.home === null) return { ok: false, key: null, reason: pinned.error };
+  const key = pinned.home;
+  const config = getProjectSync(key);
+  if (!config) return { ok: false, key, reason: `home project ${key} is not registered` };
+  try {
+    return {
+      ok: true,
+      project: { key, name: config.name },
+      planDir: getProjectPanPaths(config.path).panDir,
+      // The workspace's own plan home, as `findDraftPrd` resolves it (`getIssueDraftPath`).
+      workspacePanDir: getProjectPanPaths(homeWorkspacePath(config, issueId)).panDir,
+    };
+  } catch (error) {
+    return { ok: false, key, reason: `the plan directory of home project ${key} could not be resolved (${(error as Error).message})` };
+  }
+}
+
+/** The issue's own draft in its feature workspace: exact names, never a directory listing. */
+function hasWorkspaceDraft(workspacePanDir: string, issueId: string): boolean {
+  const dir = join(workspacePanDir, 'drafts');
+  return hasNonEmptyFile(join(dir, `${issueId.toLowerCase()}.md`)) || hasNonEmptyFile(join(dir, `${issueId.toUpperCase()}.md`));
+}
+
+/** PAN-6944: the home of a pinned issue, as one `home-unresolved` finding when it does not resolve, else null. */
+export function orderHomeFinding(issueId: string, pinnedHomes?: OrderPinnedHomes): OrderBookFinding | null {
+  const pinned = pinnedHomes?.get(issueId.toUpperCase());
+  if (!pinned) return null;
+  const home = resolveOrderHome(issueId, pinned);
+  if (home.ok) return null;
+  return {
+    code: 'home-unresolved',
+    issue: issueId,
+    message: home.key
+      ? `${issueId} spans registered projects and is pinned to home project ${home.key}, but Overdeck cannot read that home: ${home.reason}. Register the project again or repair the issue's membership record.`
+      : `${issueId} spans registered projects, but Overdeck cannot read its home: ${home.reason}`,
+  };
+}
+
+/**
+ * PAN-6943: the book's plan directory, then the work project's when it is another path.
+ * PAN-6944: for a pinned issue, only its home's feature workspace drafts and plan directory;
+ * none when the home does not resolve.
+ */
+export function orderPrdDirs(stateRoot: string, issueId: string, sources?: OrderIssueSources, pinnedHomes?: OrderPinnedHomes): OrderPrdDir[] {
+  const pinned = pinnedHomes?.get(issueId.toUpperCase());
+  if (pinned) {
+    const home = resolveOrderHome(issueId, pinned);
+    if (!home.ok) return [];
+    return [
+      { dir: home.workspacePanDir, project: home.project },
+      { dir: home.planDir, project: home.project },
+    ];
+  }
   const dirs: OrderPrdDir[] = [{ dir: stateRoot, project: sources?.bookProject ?? null }];
   const workDir = sources?.workPlanDirOf(issueId) ?? null;
   if (workDir && resolve(workDir) !== resolve(stateRoot)) {
@@ -67,8 +163,16 @@ export function orderPrdDirs(stateRoot: string, issueId: string, sources?: Order
   return dirs;
 }
 
-/** Each directory in `orderPrdDirs(stateRoot, issueId, sources)` is listed lazily, on its first use. */
-export function createOrderPrdLookup(stateRoot: string, sources?: OrderIssueSources): (issueId: string) => boolean {
+/**
+ * Each directory in `orderPrdDirs(stateRoot, issueId, sources)` is listed lazily, on its first use.
+ * PAN-6944: a pinned issue checks its own workspace draft, then one index per distinct home
+ * plan directory per lookup; an unresolved home has no PRD.
+ */
+export function createOrderPrdLookup(
+  stateRoot: string,
+  sources?: OrderIssueSources,
+  pinnedHomes?: OrderPinnedHomes,
+): (issueId: string) => boolean {
   const byDir = new Map<string, (issueId: string) => boolean>();
   const lookupFor = (dir: string) => {
     let lookup = byDir.get(dir);
@@ -78,7 +182,27 @@ export function createOrderPrdLookup(stateRoot: string, sources?: OrderIssueSour
     }
     return lookup;
   };
-  return (issueId: string) => orderPrdDirs(stateRoot, issueId, sources).some(({ dir }) => lookupFor(dir)(issueId));
+  return (issueId: string) => {
+    const pinned = pinnedHomes?.get(issueId.toUpperCase());
+    if (pinned) {
+      const home = resolveOrderHome(issueId, pinned);
+      return home.ok && (hasWorkspaceDraft(home.workspacePanDir, issueId) || lookupFor(home.planDir)(issueId));
+    }
+    return orderPrdDirs(stateRoot, issueId, sources).some(({ dir }) => lookupFor(dir)(issueId));
+  };
+}
+
+/**
+ * PAN-6944: the registered home of each pinned issue whose home resolves, keyed by upper-case
+ * ID, in the shape `orderWorkProjectOf` takes. Dispatch uses it to route like the PRD lookup.
+ */
+export function orderHomeRefs(pinnedHomes: OrderPinnedHomes): Map<string, OrderProjectRef> {
+  const refs = new Map<string, OrderProjectRef>();
+  for (const [issue, pinned] of pinnedHomes) {
+    const home = resolveOrderHome(issue, pinned);
+    if (home.ok) refs.set(issue, home.project);
+  }
+  return refs;
 }
 
 /** M-14: names every directory the PRD check looked in. */
@@ -134,6 +258,8 @@ export function validateBookForStart(
     issueSources?: OrderIssueSources;
     hasPrd?: (issueId: string) => boolean;
     books?: readonly OrderBook[];
+    /** PAN-6944: read from the host membership records when omitted. */
+    pinnedHomes?: OrderPinnedHomes;
   } = {},
 ): OrderBookValidationResult {
   const blocks: OrderBookFinding[] = [];
@@ -190,9 +316,16 @@ export function validateBookForStart(
     coveredByTracker = new Set(trackerBlocks.flatMap((finding) => finding.issues ?? [finding.issue]));
   }
 
+  const pinnedHomes = options.pinnedHomes ?? orderPinnedHomes(book.items.map((item) => item.issue));
+
   // PAN-6923 D-5: foreign-project never blocks, and does not need the issue store.
+  // PAN-6944: an issue whose pinned home is unreadable gets `home-unresolved` instead.
   if (sources) {
-    warns.push(...foreignProjectFindings(book.items.map((item) => item.issue.toUpperCase()), sources));
+    const homeRefs = orderHomeRefs(pinnedHomes);
+    const runnable = book.items
+      .map((item) => item.issue.toUpperCase())
+      .filter((issue) => !pinnedHomes.has(issue) || homeRefs.has(issue));
+    warns.push(...foreignProjectFindings(runnable, sources, homeRefs));
   }
 
   if (!storeUnavailable) {
@@ -252,13 +385,19 @@ export function validateBookForStart(
 
   // PAN-6943 D-5: the PRD search reads projects.yaml, never a tracker, so an archived book uses the sources too.
   const prdSources = options.issueSources;
-  const hasPrd = options.hasPrd ?? createOrderPrdLookup(stateRoot, prdSources);
+  const hasPrd = options.hasPrd ?? createOrderPrdLookup(stateRoot, prdSources, pinnedHomes);
   for (const item of book.items) {
+    // PAN-6944: checked apart from `hasPrd`, which is a boolean and cannot say why a home is unreadable.
+    const homeFinding = orderHomeFinding(item.issue, pinnedHomes);
+    if (homeFinding) {
+      blocks.push(homeFinding);
+      continue;
+    }
     if (item.lane !== 'B' || hasPrd(item.issue)) continue;
     const finding: OrderBookFinding = {
       code: 'missing-prd',
       issue: item.issue,
-      message: missingPrdMessage(item.issue, orderPrdDirs(stateRoot, item.issue, prdSources)),
+      message: missingPrdMessage(item.issue, orderPrdDirs(stateRoot, item.issue, prdSources, pinnedHomes)),
     };
     if (item.planAtPickup) warns.push(finding);
     else blocks.push(finding);

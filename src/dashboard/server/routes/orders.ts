@@ -13,7 +13,7 @@ import { previewBrief } from '../../../lib/orders/brief.js';
 import { backlogCandidates, computeBookProgress, getBookAsync, listBooks, liveOrderIssueLookup, lookUpOrderIssues, normalizeOrderIssueId, orderIssueStoreStatus } from '../../../lib/orders/resolver.js';
 import { deriveBookPhases, type OrderBookPhaseView } from '../../../lib/orders/phase.js';
 import type { OrderIssueLookup, OrderIssueState } from '../../../lib/orders/types.js';
-import { createOrderPrdLookup, validateBookForStart } from '../../../lib/orders/validate.js';
+import { createOrderPrdLookup, orderPinnedHomes, type OrderPinnedHomes, validateBookForStart } from '../../../lib/orders/validate.js';
 import { createOrderIssueSources } from '../services/order-issue-sources.js';
 import {
   addItems,
@@ -72,6 +72,8 @@ interface OrdersReadSnapshot {
   hasPrd: (issueId: string) => boolean;
   storeStarted: boolean;
   issueSources?: OrderIssueSources;
+  /** PAN-6944: the pinned home of every spanning issue in `books`. */
+  pinnedHomes: OrderPinnedHomes;
 }
 
 interface JsonBodyResult {
@@ -257,6 +259,7 @@ function buildOrdersReadSnapshot(deps: OrdersRouteDeps, projectKey: string | und
   const books = listBooks(stateRoot);
   const issueIds = [...new Set(books.flatMap((book) => book.items.flatMap((item) => [item.issue, ...item.prereqs])))];
   const issueState = (deps.issueLookup ?? liveOrderIssueLookup)(issueIds);
+  const pinnedHomes = orderPinnedHomes(books.flatMap((book) => book.items.map((item) => item.issue)));
   const issueLookup: OrderIssueLookup = (requested) => new Map(requested.flatMap((issueId) => {
     const state = issueState.get(issueId.toUpperCase());
     return state ? [[issueId.toUpperCase(), state] as const] : [];
@@ -268,9 +271,10 @@ function buildOrdersReadSnapshot(deps: OrdersRouteDeps, projectKey: string | und
     books,
     issueState,
     issueLookup,
-    hasPrd: deps.hasPrd ?? createOrderPrdLookup(stateRoot, sources),
+    hasPrd: deps.hasPrd ?? createOrderPrdLookup(stateRoot, sources, pinnedHomes),
     storeStarted: storeStartedFor(deps),
     issueSources: sources,
+    pinnedHomes,
   };
 }
 
@@ -339,7 +343,8 @@ function enrichBook(
   // PAN-6923: reuse an already-built sources object (NFR-1) — only build one when neither a
   // snapshot nor an explicit `sources` was handed in.
   const issueSources = sources ?? snapshot?.issueSources ?? issueSourcesFor(deps, bookRefFrom(resolved));
-  const hasPrd = snapshot?.hasPrd ?? deps.hasPrd ?? createOrderPrdLookup(stateRoot, issueSources);
+  const pinnedHomes = snapshot?.pinnedHomes ?? orderPinnedHomes(book.items.map((item) => item.issue));
+  const hasPrd = snapshot?.hasPrd ?? deps.hasPrd ?? createOrderPrdLookup(stateRoot, issueSources, pinnedHomes);
   const issueLookup = snapshot?.issueLookup ?? deps.issueLookup;
   const prerequisiteIds = [...new Set(book.items.flatMap((item) => item.prereqs.map((prereq) => prereq.toUpperCase())))];
   const prerequisiteState = snapshot?.issueState ?? issueLookup?.(prerequisiteIds) ?? new Map();
@@ -356,6 +361,7 @@ function enrichBook(
       books: snapshot?.books,
       storeStarted,
       issueSources,
+      pinnedHomes,
     }),
     itemReadiness: Object.fromEntries(book.items.map((item) => [item.issue, { hasPrd: hasPrd(item.issue) }])),
     prerequisiteTerminal: Object.fromEntries(prerequisiteIds.map((issue) => {
