@@ -214,6 +214,19 @@ async function saveVoiceSettings(settings: VoiceSettings): Promise<VoiceSettings
   return res.json();
 }
 
+export type SettingsPageView = 'loading' | 'error' | 'ready';
+
+/**
+ * Which whole-page view Settings shows (PAN-7000). Once both forms have loaded, a failed
+ * background refetch keeps the page mounted: TanStack Query keeps `data` and sets `error`,
+ * and degraded mode never hides mounted content (PAN-4279).
+ */
+export function settingsPageView(s: { loading: boolean; hasFormData: boolean; hasVoiceFormData: boolean }): SettingsPageView {
+  if (s.loading) return 'loading';
+  if (!s.hasFormData || !s.hasVoiceFormData) return 'error';
+  return 'ready';
+}
+
 export function SettingsPage() {
   const queryClient = useQueryClient();
   const { prefs: uiPrefs, update: updateUIPrefs } = useUIPreferences();
@@ -446,7 +459,8 @@ export function SettingsPage() {
     )),
   ], [openRouterFavoriteModels]);
 
-  if (isLoading || voiceSettingsLoading) {
+  const view = settingsPageView({ loading: isLoading || voiceSettingsLoading, hasFormData: formData !== null, hasVoiceFormData: voiceFormData !== null });
+  if (view === 'loading') {
     return (
       <div className="flex items-center justify-center h-64">
         <Loader2 className="w-8 h-8 text-primary animate-spin" />
@@ -454,7 +468,7 @@ export function SettingsPage() {
     );
   }
 
-  if (error || voiceSettingsError || !formData || !voiceFormData) {
+  if (view === 'error' || !formData || !voiceFormData) {
     return (
       <div className="flex items-center justify-center h-64">
         <div className="text-destructive">
