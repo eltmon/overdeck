@@ -8,8 +8,9 @@ import {
   RELEASED_LABEL,
   VETOED_LABEL,
 } from '../backlog/pickup.js';
-import { evaluateOrderDispatchEligibility } from '../orders/eligibility.js';
+import { evaluateOrderDispatchEligibility, releasePrereqKey } from '../orders/eligibility.js';
 import { orderWorkProjectOf, type OrderProjectRef } from '../orders/issue-sources.js';
+import { bookStartRefusal } from '../orders/release-prereqs.js';
 import { orderHomeRefs, orderPinnedHomes } from '../orders/validate.js';
 import { isFlywheelAutoPickupBacklog } from '../overdeck/control-settings.js';
 import { getProjectPanPaths } from '../pan-dir/paths.js';
@@ -44,6 +45,8 @@ export interface AutonomousWorkDispatchInput {
   /** PAN-6944: `owner/bookId` of every current book holding the issue, when more than one does. */
   duplicateBooks?: readonly string[];
   foreignBook?: ForeignBookHold;
+  /** PAN-6944: why the start door (`bookStartRefusal`) refuses the issue: its book's prerequisites, release waits or pause. */
+  bookRefusal?: string;
 }
 
 type PlannedState = { status: string; itemCount: number } | null;
@@ -65,6 +68,8 @@ export interface AutonomousWorkDispatchDeps {
   getProject?: typeof getProjectSync;
   /** PAN-6944: upper-case IDs of issues that occupy a pipeline slot. */
   inFlightIssues?: () => ReadonlySet<string> | Promise<ReadonlySet<string>>;
+  /** PAN-6944: the start door for a book-held issue; defaults to `bookStartRefusal` over the same book snapshot. */
+  bookStartRefusal?: (issueId: string) => Promise<string | null>;
 }
 
 export type AutonomousWorkReleaseSource =
@@ -198,6 +203,8 @@ async function foreignBookWaiting(
     progress: entry.progress,
     issueId,
     inFlightIssues: inFlight,
+    // The start door already verified the release waits fresh; only lanes and the rest remain here.
+    releaseStates: new Map((entry.item.releasePrereqs ?? []).map((prereq) => [releasePrereqKey(prereq), { state: 'satisfied' as const }])),
   });
   return eligibility.eligible ? null : (eligibility.message ?? `book ${entry.book.id} holds ${issueId}`);
 }
@@ -314,14 +321,22 @@ export async function gatherAutonomousWorkDispatchInput(
   const now = (deps.now ?? Date.now)();
   // PAN-6944: which current books hold the issue, across every book owner. An
   // unreadable index adds nothing: the issue keeps its own project's book.
-  const holders = await cachedBookIndex(deps, now)
-    .then((index) => index.byIssue.get(normalizedIssueId) ?? [])
-    .catch(() => []);
+  const index = await cachedBookIndex(deps, now).catch(() => null);
+  const holders = index?.byIssue.get(normalizedIssueId) ?? [];
   if (holders.length > 1) {
     return {
       ...emptyInput(labels, true),
       duplicateBooks: holders.map((entry) => `${entry.owner}/${entry.book.id}`),
     };
+  }
+
+  // PAN-6944: the start door runs on this book snapshot before the released-label shortcut, so a label
+  // never passes a book wait. The launch (`spawnRun`'s admission) runs it again on a fresh read.
+  if (index && holders.length === 1) {
+    const door = deps.bookStartRefusal ?? ((id: string) => bookStartRefusal(id, { role: 'work' }, { index: async () => index }));
+    const bookRefusal = await door(normalizedIssueId)
+      .catch((error: unknown) => `its order-book eligibility cannot be read: ${error instanceof Error ? error.message : String(error)}`);
+    if (bookRefusal) return { ...emptyInput(labels, true), bookRefusal };
   }
 
   const holder = holders[0];
@@ -440,6 +455,14 @@ export function decideAutonomousWorkDispatch(
       allow: false,
       code: 'duplicate-book-ownership',
       reason: `Autonomous work dispatch was refused because more than one active order book holds the issue (${input.duplicateBooks.join(', ')}), so no single book can own its prerequisites and lane. Remove it from all but one book.`,
+    };
+  }
+
+  if (input.bookRefusal) {
+    return {
+      allow: false,
+      code: 'book-waiting',
+      reason: `Autonomous work dispatch was refused because the order book holding the issue does not release it: ${input.bookRefusal}`,
     };
   }
 
