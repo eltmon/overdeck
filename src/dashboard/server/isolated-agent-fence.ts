@@ -20,7 +20,8 @@
  *   pending-question text stripped in the route — plan usage, the machine list, its own browser and
  *   its self namespace). A read route added later is closed to an isolated token until it is listed
  *   there on purpose, so a new leak cannot open silently. This supersedes the per-route read denials
- *   (the feeds, the agent/worker listings), which a GET would now be refused by default anyway.
+ *   (the feeds, the agent/worker listings), which a GET would now be refused by default anyway;
+ * - on `/api/issues/<id>/members` (PAN-6944) except a read of its own issue's members.
  *
  * Allowed targets (`isolatedTargetAllowed`) are the caller itself, its parent (the agent or
  * conversation that started a worker, or the conversation that launched a lane), the agents and
