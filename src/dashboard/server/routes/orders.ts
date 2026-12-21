@@ -268,7 +268,7 @@ function buildOrdersReadSnapshot(deps: OrdersRouteDeps, projectKey: string | und
     books,
     issueState,
     issueLookup,
-    hasPrd: deps.hasPrd ?? createOrderPrdLookup(stateRoot),
+    hasPrd: deps.hasPrd ?? createOrderPrdLookup(stateRoot, sources),
     storeStarted: storeStartedFor(deps),
     issueSources: sources,
   };
@@ -336,16 +336,15 @@ function enrichBook(
 ) {
   const resolved = snapshot ?? resolveOrdersStateRoot(deps, projectKey);
   const stateRoot = resolved.stateRoot;
-  // PAN-6943 WI-3 wires `sources` into this lookup; kept behaviorally identical here pending that change.
-  const hasPrd = snapshot?.hasPrd ?? deps.hasPrd ?? createOrderPrdLookup(stateRoot);
+  // PAN-6923: reuse an already-built sources object (NFR-1) — only build one when neither a
+  // snapshot nor an explicit `sources` was handed in.
+  const issueSources = sources ?? snapshot?.issueSources ?? issueSourcesFor(deps, bookRefFrom(resolved));
+  const hasPrd = snapshot?.hasPrd ?? deps.hasPrd ?? createOrderPrdLookup(stateRoot, issueSources);
   const issueLookup = snapshot?.issueLookup ?? deps.issueLookup;
   const prerequisiteIds = [...new Set(book.items.flatMap((item) => item.prereqs.map((prereq) => prereq.toUpperCase())))];
   const prerequisiteState = snapshot?.issueState ?? issueLookup?.(prerequisiteIds) ?? new Map();
   const phaseMap = phases ?? bookPhases(snapshot?.books ?? listBooks(stateRoot), issueLookup);
   const storeStarted = snapshot?.storeStarted ?? storeStartedFor(deps);
-  // PAN-6923: reuse an already-built sources object (NFR-1) — only build one when neither a
-  // snapshot nor an explicit `sources` was handed in.
-  const issueSources = sources ?? snapshot?.issueSources ?? issueSourcesFor(deps, bookRefFrom(resolved));
   return {
     ...book,
     ...(resolved.project !== undefined ? { project: resolved.project } : {}),
