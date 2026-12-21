@@ -905,6 +905,45 @@ never participate in issue merges, set `readonly: true` on that entry under
 `workspace.repos` in `projects.yaml` — do not mark a writable code
 repository read-only to bypass a real stranded branch.
 
+## Issues that span registered projects (PAN-6944)
+
+An issue with attached member projects (see
+[WORKSPACES-AND-PROJECTS.md](WORKSPACES-AND-PROJECTS.md#issues-that-span-registered-projects-pan-6944))
+merges as a merge set, even when its home is a single-repository project.
+`requiresMergeSet` (`src/lib/merge-set.ts`) routes it; an unreadable
+membership record refuses the merge.
+
+- **One PR per member.** `pan done` opens or reuses one PR per member, each
+  into its own target, and records each link on the merge set the moment it
+  exists, so a crash between PRs resumes. A member with no diff refuses
+  `pan done`. A member whose PR already merged is reused, not refused. PR
+  bodies link the tracker URL and carry no closing keywords.
+- **Merge order and pinning.** The merge door merges members in record order
+  (home first), each pinned to its reviewed head and run with that member's
+  own quality gates in its own worktree. It stops at the first failure.
+- **Slots.** A spanning merge reserves the merge slot of every member project
+  in one transaction (`src/lib/overdeck/merge-slots.ts`). If any slot is busy
+  it queues once under the home and holds nothing. All slots are released
+  together, and a restart frees reservations with no live merge run.
+- **Partial merges.** After the first member lands the issue stays open, for
+  example "1 of 2 PRs merged". A retry merges only the outstanding PRs. A
+  failed second merge never rolls back the first.
+- **Closure.** Every closure path (the merge door, the out-of-band sweep and
+  `verifyBranchMergedImpl`) requires `verifyEveryMemberPr`: a merged PR for
+  every member, read from its own forge against its own target. A verified
+  ref, batch evidence, "no changes", a closed PR or a missing merge set never
+  counts. The tracker transition runs under a per-issue lock and only while
+  the tracker still reports the issue open, so a retry never repeats it.
+- **Automatic merges** need every member project's normal auto-merge policy
+  and `auto_merge_polyrepo: true` on each. Merge trains and UAT batch
+  promotion refuse spanning issues.
+- **Teardown.** Worktrees are removed only after the full merge proof and a
+  cleanliness check of every member (local changes, untracked files, an
+  operation in progress, commits outside the merged change). Members go
+  first, each through its own registered clone, and the home goes last. Any
+  failure keeps every remaining worktree. The membership record and PR links
+  survive teardown.
+
 ## After another feature merges
 
 With the merge train on, a merge rebases the project's approved sibling
