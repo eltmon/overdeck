@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6980",
   "created": "2026-12-21T14:33:00.216Z",
-  "updated": "2026-12-21T14:56:40.429Z",
+  "updated": "2026-12-21T15:06:56.599Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -58,9 +58,26 @@
       "doneAt": "2026-12-21T14:56:26.225Z"
     },
     "members-route-picker-always-on": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6980",
-      "claimedAt": "2026-12-21T14:56:40.429Z"
+      "claimedAt": "2026-12-21T14:56:40.429Z",
+      "doneAt": "2026-12-21T15:06:56.599Z"
+    },
+    "members-route-picker-always-on.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:06:56.599Z"
+    },
+    "members-route-picker-always-on.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:06:56.599Z"
+    },
+    "members-route-picker-always-on.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:06:56.599Z"
+    },
+    "members-route-picker-always-on.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:06:56.599Z"
     }
   }
 }
