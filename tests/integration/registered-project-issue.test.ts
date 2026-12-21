@@ -4,7 +4,8 @@
  * A book owned by `library` schedules LIB-7 then SVC-42. SVC-42 waits for the
  * library tag v2.4.0, starts once in its home `service` with member `deploy`,
  * bumps the dependency to exactly 2.4.0, opens one PR per member, verifies each
- * member in its own worktree, and closes once only after both PRs merged.
+ * member in its own worktree, and makes its one post-merge tracker transition
+ * (`verifying_on_main`) only after both PRs merged.
  *
  * Real: three bare remotes (served as `git@forge.test:acme/<repo>.git`, so each
  * origin names the repository its membership records) with registered clones,
@@ -253,7 +254,7 @@ vi.mock('../../src/dashboard/server/routes/workspaces.js', () => ({
   readJsonBody: vi.fn(),
   setPendingOperation: vi.fn(),
 }));
-// The single-repo door's eligibility and strike checks, which a merge-set merge never reaches.
+// The door's eligibility and strike checks, stubbed as in member-merge-door.test.ts.
 vi.mock('../../src/dashboard/server/routes/workspaces/merge-strike.js', () => ({
   activeStrikeMerge: vi.fn(() => false),
   advanceMergeQueue: vi.fn(async () => {}),
@@ -503,6 +504,7 @@ describe('registered-project issue (PAN-6944)', () => {
 
     const waiting = await attemptStart();
     expect(waiting).toContain('Waiting for library tag v2.4.0');
+    await expect(door.assertSpawnAdmitted('SVC-42', 'work')).rejects.toThrow('Waiting for library tag v2.4.0');
     expect(starts).toBe(0);
     expect(existsSync(homeWs())).toBe(false);
 
@@ -614,6 +616,7 @@ describe('registered-project issue (PAN-6944)', () => {
     const { postMergeLifecycle } = await import('../../src/lib/cloister/merge-agent.js');
     const { getDerivedIssueState } = await import('../../src/dashboard/server/services/derived-issue-state.js');
     const transitions = () => tracker.gh.filter((args) => args[0] === 'issue' && args.includes('--add-label') && args.includes('verifying-on-main'));
+    const closes = () => tracker.gh.filter((args) => args[0] === 'issue' && args[1] === 'close');
 
     forge.failMerge.add('acme/deploy');
     const partial = await triggerMerge('SVC-42');
@@ -628,6 +631,7 @@ describe('registered-project issue (PAN-6944)', () => {
     expect(await git(remoteDir('service'), 'merge-base', '--is-ancestor', serviceHead, 'development').then(() => true, () => false)).toBe(true);
     expect(await git(remoteDir('deploy'), 'rev-parse', 'main')).toBe(deployBase);
     expect(transitions()).toEqual([]);
+    expect(closes()).toEqual([]);
     const partialState = await getDerivedIssueState('SVC-42');
     expect(partialState).toMatchObject({ landedCount: 1, requiredCount: 2 });
     expect(partialState.state).not.toBe('merged');
