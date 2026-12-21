@@ -41,6 +41,7 @@ import { loadWorkspaceMetadata as loadWorkspaceMetadataFn } from '../../../../li
 import { getWorkAgentLifecycleState } from '../../../../lib/work-agent-lifecycle.js';
 import { ProviderHealthError, validateProviderHealth } from '../../../../lib/provider-health.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../../../../lib/projects.js';
+import { bookStartRefusal } from '../../../../lib/orders/release-prereqs.js';
 import { isGeneratedGitHookPath, isOverdeckWorkspaceRuntimePath, parsePorcelainStatusEntries } from '../../../../lib/state-plane.js';
 import { isOverdeckWorkspaceSyncPath } from '../../../../lib/workspace-sync-paths.js';
 import { assertWorkspaceStackHealthyForSpawn, stackSpawnRefusalDetail } from '../../../../lib/agents/spawn-prep.js';
@@ -354,9 +355,8 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
     const resolvedProject = resolveProjectFromIssueSync(String(issueId));
     const projectConfig = resolvedProject ? getProjectSync(resolvedProject.projectKey) : null;
     const projectPath = projectConfig?.path ?? getProjectPath(projectId, issuePrefix);
-    // PAN-3917 D12: the order-book dispatch gate is gone. There is no flywheel
-    // RUN to bind a book to — the flywheel skill decides what to start from the
-    // order books under .pan, so a spawn request is simply honoured.
+    // PAN-6944: the book that holds the issue must release it (prerequisites, release waits, pause); no override.
+    { const bookRefusal = yield* Effect.promise(() => bookStartRefusal(String(issueId))); if (bookRefusal) return jsonResponse({ error: bookRefusal, issueId }, { status: 409 }); }
 
     const workspacePath = join(projectPath, 'workspaces', `feature-${issueLower}`);
     // PAN-4171: `pan workspace create` also resumes an unfinished setup.
