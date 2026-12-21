@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6944",
   "created": "2026-12-21T03:02:35.236Z",
-  "updated": "2026-12-21T05:01:06.684Z",
+  "updated": "2026-12-21T05:18:14.632Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -370,6 +370,11 @@
     "work-prompt-members.ac3": {
       "status": "completed",
       "doneAt": "2026-12-21T05:01:06.682Z"
+    },
+    "release-evidence": {
+      "status": "in_progress",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T05:18:14.632Z"
     }
   }
 }
