@@ -4,17 +4,17 @@
     "created": "2026-12-21T18:51:41Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6985: Link a conversation to an issue after the fact (Link to ticket…)",
-    "updated": "2026-12-21T19:02:17.580Z"
+    "updated": "2026-12-21T19:11:47.019Z"
   },
   "plan": {
     "id": "pan-6985",
     "title": "Link a conversation to an issue after the fact (Link to ticket…)",
-    "status": "proposed",
+    "status": "running",
     "uid": "9f003817-6807-4e96-b0e9-26c742216762",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 4,
     "created": "2026-12-21T18:51:41Z",
-    "updated": "2026-12-21T19:02:17.580Z",
+    "updated": "2026-12-21T19:11:47.019Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6985",
@@ -605,5 +605,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
