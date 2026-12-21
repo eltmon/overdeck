@@ -6,6 +6,14 @@ import type { Issue } from '../../tracker/interface.js';
 
 import { collectOpenBacklog } from '../backlog-input.js';
 
+type ProjectConfig = import('../../projects.js').ProjectConfig;
+let findProject: (path: string) => ProjectConfig | null = () => null;
+
+vi.mock('../../projects.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../projects.js')>();
+  return { ...actual, findProjectByPath: (path: string) => findProject(path) };
+});
+
 const BASE_ISSUE: Issue = {
   id: '1',
   ref: 'PAN-1',
@@ -32,6 +40,7 @@ describe('collectOpenBacklog', () => {
 
   afterEach(() => {
     rmSync(tmpDir, { recursive: true, force: true });
+    findProject = () => null;
     vi.clearAllMocks();
   });
 
@@ -152,6 +161,30 @@ describe('collectOpenBacklog', () => {
     const result = await collectOpenBacklog(tmpDir, [makeIssue({ ref: 'PAN-1' })]);
     expect(result.priorSequence).not.toBeNull();
     expect(result.priorSequence?.nodes[0].issue).toBe('PAN-1');
+  });
+
+  it('reads the prior sequence from a polyrepo plan home (PAN-1999 D-11)', async () => {
+    findProject = () => ({
+      name: 'Mind Your Now',
+      path: tmpDir,
+      pan_records: { repo: 'infra' },
+      workspace: { repos: [{ name: 'infra', path: 'infra' }] },
+    } as ProjectConfig);
+    const doc = {
+      version: 1, project: 'mind-your-now', generatedAt: new Date().toISOString(),
+      model: 'claude-opus-4-8', pass: 'creation', openCount: 1,
+      nodes: [{
+        issue: 'MIN-2', rank: 1, size: 'S', importance: 'high', score: 80,
+        condition: 'ok', dependsOn: [], why: 'Prior why.', gate: 'auto', planning: 'auto',
+      }],
+      edges: [],
+    };
+    const seqDir = join(tmpDir, 'infra', '.pan', 'backlog');
+    mkdirSync(seqDir, { recursive: true });
+    const marker = '<!-- machine-readable; do not hand-edit below this line -->';
+    writeFileSync(join(seqDir, 'sequence.md'), `# Seq\n\n${marker}\n\n\`\`\`json\n${JSON.stringify(doc)}\n\`\`\`\n`);
+    const result = await collectOpenBacklog(tmpDir, [makeIssue({ ref: 'MIN-2' })]);
+    expect(result.priorSequence?.nodes[0].issue).toBe('MIN-2');
   });
 
   it('returns priorSequence=null when no sequence.md exists', async () => {
