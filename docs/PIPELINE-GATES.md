@@ -4192,8 +4192,36 @@ The host-hygiene timers (`startHygieneScheduler` in
 `singleFlight`: a tick that fires while that routine's previous pass is still
 running is skipped and logged, never stacked.
 
-1. `checkStuckWorkAgents` — one nudge per hour to an idle work agent with
-   unpushed commits.
+1. `checkStuckWorkAgents` (`src/lib/cloister/stuck-work-nudge.ts`) — one
+   nudge per hour to a running work agent that has gone quiet, on either of
+   two triggers:
+   - **Unpushed commits:** its work activity has been stale for 20 minutes and
+     its feature branch has commits not on its upstream. The message says to
+     continue, or to push and open a PR.
+   - **Remaining work (PAN-6963):** its plan, merged with the continue file,
+     still has an item to work on (one already claimed, which `pan task
+     claim` records as `in_progress`, else the first dispatchable item;
+     `src/lib/cloister/stuck-work-remaining.ts`), and the pipeline journal
+     shows no verification or review run in flight. An agent that follows
+     `roles/work.md` pushes each item before closing it, so an agent that
+     ends its turn between items has nothing unpushed and only this trigger
+     sees it. The message names the item (to finish, or to claim with its
+     `pan task claim` command) and tells the agent not to stop for a progress
+     report. When the agent stopped between items (no item claimed) and
+     Herdr reads its pane as `idle` or `done` (the turn ended; Herdr reports
+     this for Claude Code panes), 5 minutes of stale work activity is
+     enough. Mid-item, the agent may be waiting on a backgrounded gate run,
+     so the 20-minute rule applies; it applies too on tmux and for a harness
+     Herdr reads as `unknown`, where the Deacon process has no turn-end
+     signal. An agent left with only `blocked` items is not nudged:
+     `blocker-wake.ts` wakes it when the blocker clears.
+
+   When both triggers apply, the unpushed-commits message is sent. The
+   one-hour cooldown covers both. Neither trigger nudges an issue the
+   operator paused, or a pane Herdr reads as `blocked` (waiting on a
+   question or permission prompt): the runtime mirror that `isIdle` reads
+   for `waiting-on-human` is empty in the Deacon child process, so the pane
+   state is the signal there.
 
    `checkStuckWorkAgents` does **not** read the Jev turn-end assessment
    (PAN-4371) in this release. That assessment only labels the Needs-you row
