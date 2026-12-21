@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-1999",
   "created": "2026-12-21T12:49:16.945Z",
-  "updated": "2026-12-21T14:11:23.295Z",
+  "updated": "2026-12-21T14:11:25.492Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -234,6 +234,11 @@
     "backlog-page-project-picker.ac4": {
       "status": "completed",
       "doneAt": "2026-12-21T14:11:23.295Z"
+    },
+    "project-home-backlog-panel": {
+      "status": "in_progress",
+      "claimedBy": "conv-20261221-74fc",
+      "claimedAt": "2026-12-21T14:11:25.492Z"
     }
   }
 }
