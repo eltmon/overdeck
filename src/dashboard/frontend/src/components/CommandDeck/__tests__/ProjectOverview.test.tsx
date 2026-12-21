@@ -196,8 +196,8 @@ describe('ProjectOverview', () => {
     expect(screen.getByRole('region', { name: 'Building lane' })).toHaveTextContent('Building · 2');
     expect(screen.getByRole('region', { name: 'In review lane' })).toHaveTextContent('In review · 1');
     expect(screen.getByRole('region', { name: 'Ready to merge lane' })).toHaveTextContent('Ready to merge · 1');
-    expect(within(rowFor('PAN-3')).getByText('needs you')).toBeInTheDocument();
-    expect(rowFor('PAN-1')).not.toHaveTextContent('needs you');
+    expect(within(rowFor('PAN-3')).getByText('Needs you')).toBeInTheDocument();
+    expect(rowFor('PAN-1')).not.toHaveTextContent('Needs you');
 
     useDashboardStore.setState({
       derivedIssueStateByIssueId: {
@@ -212,7 +212,7 @@ describe('ProjectOverview', () => {
     );
 
     expect(screen.getByRole('region', { name: 'Pipeline' })).toHaveTextContent('3 issues');
-    expect(screen.getByRole('region', { name: 'Building lane' })).toHaveTextContent('Building · 0');
+    expect(screen.queryByRole('region', { name: 'Building lane' })).not.toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'In review lane' })).toHaveTextContent('In review · 2');
     expect(screen.getByRole('region', { name: 'Ready to merge lane' })).toHaveTextContent('Ready to merge · 1');
   });
@@ -286,15 +286,34 @@ describe('ProjectOverview', () => {
     expect(screen.getByRole('region', { name: 'Pipeline' })).toHaveTextContent('0 issues');
   });
 
-  it('renders the three lane bars at zero for a project with no listed issues', () => {
+  it('renders no lane bar and the empty line for a project with no listed issues', () => {
     render(
       <ProjectOverview projectName="overdeck" features={[]} issueCosts={{}} onSelectFeature={() => {}} />,
     );
 
     expect(screen.getByTestId('pipeline-section')).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Building lane' })).toHaveTextContent('Building · 0');
-    expect(screen.getByRole('region', { name: 'In review lane' })).toHaveTextContent('In review · 0');
-    expect(screen.getByRole('region', { name: 'Ready to merge lane' })).toHaveTextContent('Ready to merge · 0');
+    expect(document.querySelectorAll('[data-phase-group]')).toHaveLength(0);
+    expect(screen.getByTestId('pipeline-empty')).toHaveTextContent(
+      'No issues in flight. Start an issue and it shows here as it is built, reviewed and merged.',
+    );
+  });
+
+  it('renders only the non-empty lanes', () => {
+    render(
+      <ProjectOverview
+        projectName="overdeck"
+        features={[makeFeature({ issueId: 'PAN-1', agentStatus: 'running' }), makeFeature({ issueId: 'PAN-2', agentStatus: 'running' })]}
+        issueCosts={{}}
+        onSelectFeature={() => {}}
+      />,
+    );
+
+    const lanes = document.querySelectorAll('[data-phase-group]');
+    expect(lanes).toHaveLength(1);
+    expect(lanes[0]).toHaveAttribute('data-phase-group', 'building');
+    expect(lanes[0]).toHaveTextContent('Building · 2');
+    expect(screen.queryByRole('region', { name: 'In review lane' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Ready to merge lane' })).not.toBeInTheDocument();
   });
 
   it('attaches inReviewRef to the In review lane', () => {
@@ -302,7 +321,7 @@ describe('ProjectOverview', () => {
     render(
       <ProjectOverview
         projectName="overdeck"
-        features={[]}
+        features={[makeFeature({ issueId: 'PAN-1', stateLabel: 'In Review' })]}
         issueCosts={{}}
         onSelectFeature={() => {}}
         inReviewRef={inReviewRef}
@@ -354,8 +373,8 @@ describe('ProjectOverview', () => {
       expect(row1).toHaveAttribute('data-lane', 'building');
       expect(within(row1).getByText('PAN-1')).toBeInTheDocument();
       expect(within(row1).getByText('First issue with a long full title')).toBeInTheDocument();
-      expect(within(row1).getByText('building')).toBeInTheDocument();
-      expect(within(row1).getByText('sonnet-4-6 · 4 of 7 items')).toBeInTheDocument();
+      expect(within(row1).getByText('Building')).toBeInTheDocument();
+      expect(row1.querySelector('[data-cell="status"]')).toHaveTextContent('Building: sonnet-4-6 · 4 of 7 items');
       expect(within(row1).getByText('1 h')).toBeInTheDocument();
       expect(row1.getAttribute('title')).toContain('spent $1.25');
       expect(row1).not.toHaveTextContent('$1.25');
@@ -363,8 +382,8 @@ describe('ProjectOverview', () => {
 
       const row2 = rowFor('PAN-2');
       expect(row2).toHaveAttribute('data-lane', 'review');
-      expect(within(row2).getByText('in review')).toBeInTheDocument();
-      expect(within(row2).getByText('PR #5127 · checks green')).toBeInTheDocument();
+      expect(within(row2).getByText('In review')).toBeInTheDocument();
+      expect(row2.querySelector('[data-cell="status"]')).toHaveTextContent('In review: PR #5127 · checks green');
       expect(within(row2).getByText('—')).toBeInTheDocument();
       expect(row2.getAttribute('title')).not.toContain('spent');
     } finally {
@@ -415,7 +434,7 @@ describe('ProjectOverview', () => {
     expect(screen.queryByRole('region', { name: /needs you/i })).not.toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Ready to merge lane' })).toHaveTextContent('PAN-2');
     expect(rowFor('PAN-2')).toHaveAttribute('data-needs-you', 'true');
-    expect(within(rowFor('PAN-2')).getByText('needs you')).toBeInTheDocument();
+    expect(within(rowFor('PAN-2')).getByText('Needs you')).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'In review lane' })).toHaveTextContent('PAN-1');
     expect(rowFor('PAN-1')).toHaveAttribute('data-needs-you', 'false');
   });
@@ -448,7 +467,7 @@ describe('ProjectOverview', () => {
     expect(building).toHaveTextContent('PAN-1');
     expect(building).toHaveTextContent('PAN-2');
     expect(rowFor('PAN-2')).not.toHaveTextContent('needs you');
-    expect(within(rowFor('PAN-2')).getByText('planning')).toBeInTheDocument();
+    expect(within(rowFor('PAN-2')).getByText('Planning')).toBeInTheDocument();
     expect(rowFor('PAN-2').getAttribute('title')).toBe('plan approval pending');
   });
 
@@ -476,8 +495,8 @@ describe('ProjectOverview', () => {
 
     const row = rowFor('PAN-1');
     expect(row).toHaveAttribute('data-needs-you', 'false');
-    expect(row).not.toHaveTextContent('needs you');
-    expect(row).toHaveTextContent('planning');
+    expect(row).not.toHaveTextContent('Needs you');
+    expect(row).toHaveTextContent('Planning');
   });
 
   // PAN-5294 G-D6/G-D8: the blocked tag is the row's one signal; the stuck
@@ -506,9 +525,9 @@ describe('ProjectOverview', () => {
       />,
     );
 
-    expect(within(rowFor('PAN-1')).getByText('blocked')).toBeInTheDocument();
+    expect(within(rowFor('PAN-1')).getByText('Blocked')).toBeInTheDocument();
     expect(rowFor('PAN-1').getAttribute('title')).toBe('Checks failing on the pull request');
-    expect(within(rowFor('PAN-2')).getByText('blocked')).toBeInTheDocument();
+    expect(within(rowFor('PAN-2')).getByText('Blocked')).toBeInTheDocument();
     expect(rowFor('PAN-2').getAttribute('title')).toBe('Provider errors — the agent cannot make a call');
   });
 
@@ -533,8 +552,8 @@ describe('ProjectOverview', () => {
       />,
     );
 
-    expect(within(rowFor('PAN-1')).getByText('PR #1 · checks failing')).toBeInTheDocument();
-    expect(within(rowFor('PAN-1')).getByText('blocked')).toBeInTheDocument();
+    expect(rowFor('PAN-1').querySelector('[data-cell="status"]')).toHaveTextContent('Blocked: PR #1 · checks failing');
+    expect(within(rowFor('PAN-1')).getByText('Blocked')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Current CI health' })).not.toBeInTheDocument();
   });
 

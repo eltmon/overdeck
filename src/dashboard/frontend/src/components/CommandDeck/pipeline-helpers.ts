@@ -3,6 +3,7 @@ import type { CanonicalState, DerivedIssueState } from '../../types';
 import { PHASE_BY_DERIVED_STATE, type PipelineIssuePhase } from '../../lib/pipeline-state';
 import { compactModelName } from '../../lib/model-names';
 import type { ProjectFeature } from './ProjectTree/ProjectNode';
+import type { RowStatus, RowTone } from '../backlog/list/rowStatus';
 
 export type PipelineBucketPhase = PipelineIssuePhase | 'needs-you' | 'stalled' | 'parent';
 
@@ -514,6 +515,28 @@ export function homeWhoFor(entry: BucketedFeature, options: LaneOptions = {}): s
     return `${model} · ${feature.completedCount ?? 0} of ${feature.childCount} items`;
   }
   return model;
+}
+
+const LIVE_TAG_KEYS: ReadonlySet<HomeStageTag['key']> = new Set(['planning', 'building', 'in-review', 'changes-requested']);
+const DONE_TAG_KEYS: ReadonlySet<HomeStageTag['key']> = new Set(['ready', 'ready-to-close']);
+
+function toneForTag(key: HomeStageTag['key']): RowTone {
+  if (key === 'needs-you') return 'need';
+  if (key === 'blocked') return 'stuck';
+  if (LIVE_TAG_KEYS.has(key)) return 'live';
+  if (DONE_TAG_KEYS.has(key)) return 'done';
+  return 'wait';
+}
+
+/**
+ * PAN-6397 FR-3: a lane row's status in the shared table's words. The tag
+ * label becomes the headline (first letter upper-cased), the who cell the
+ * rest, and the tag key the tone.
+ */
+export function pipelineRowStatus(entry: BucketedFeature, needsYou: boolean, options: LaneOptions = {}): RowStatus {
+  const tag = homeStageTag(entry, needsYou, options);
+  const headline = tag.label.charAt(0).toUpperCase() + tag.label.slice(1);
+  return { tone: toneForTag(tag.key), headline, rest: `: ${homeWhoFor(entry, options)}` };
 }
 
 const MINUTE_MS = 60 * 1000;

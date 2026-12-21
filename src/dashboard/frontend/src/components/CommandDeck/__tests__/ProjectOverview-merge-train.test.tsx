@@ -24,7 +24,7 @@ import { ProjectOverview } from '../ProjectOverview';
 import type { ProjectFeature } from '../ProjectTree/ProjectNode';
 
 const feature = { issueId: 'PAN-7', title: 'Seven', projectName: 'overdeck', branch: 'feature/pan-7', status: 'open',
-  stateLabel: 'Todo', agentStatus: null, hasPlanning: false, hasPrd: false, hasState: false, isShadow: false, sessions: [] } as ProjectFeature;
+  stateLabel: 'Todo', agentStatus: 'running', hasPlanning: false, hasPrd: false, hasState: false, isShadow: false, sessions: [] } as ProjectFeature;
 
 function renderOverview(props: { projectKey?: string; onSelectFeature?: (f: ProjectFeature) => void }) {
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({ totalCost: 0 })));

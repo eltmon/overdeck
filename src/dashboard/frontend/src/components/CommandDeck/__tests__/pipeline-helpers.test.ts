@@ -11,6 +11,7 @@ import {
   isStalledFeature,
   lastActivityAt,
   pipelineChipFor,
+  pipelineRowStatus,
   sublineFor,
 } from '../pipeline-helpers';
 
@@ -769,6 +770,44 @@ describe('agent-pending lane rules (PAN-6397 FR-15)', () => {
     const parent = { feature: makeFeature({ epic: { childTotal: 0, childDone: 0 } }), derived: undefined, phase: 'parent' as const };
     expect(homeWhoFor(parent)).toBe('no agent');
     expect(homeWhoFor(parent, { agentsPending: true })).toBe('reading agent state');
+  });
+});
+
+describe('pipelineRowStatus (PAN-6397 FR-3)', () => {
+  it('a needs-you entry is tone need with headline Needs you', () => {
+    const status = pipelineRowStatus(makeBucket(makeFeature(), derivedState('working')), true);
+    expect(status.tone).toBe('need');
+    expect(status.headline).toBe('Needs you');
+  });
+
+  it('a blocked entry is tone stuck with headline Blocked', () => {
+    const status = pipelineRowStatus(makeBucket(makeFeature({ agentStatus: 'failed' }), derivedState('working')), false);
+    expect(status.tone).toBe('stuck');
+    expect(status.headline).toBe('Blocked');
+  });
+
+  it('a review entry with red checks says PR #n · checks failing', () => {
+    const entry = {
+      feature: makeFeature(),
+      derived: derivedState('in-review', { pr: { url: 'https://example.com/pr/7', number: 7, reviewState: 'pending', checks: 'red', mergeable: true } }),
+      phase: 'review' as const,
+    };
+    const status = pipelineRowStatus(entry, false);
+    expect(status.rest).toBe(': PR #7 · checks failing');
+    expect(status.headline).toBe('Blocked');
+  });
+
+  it('a building entry is live and a ready entry is done', () => {
+    const building = pipelineRowStatus(makeBucket(makeFeature({ agentStatus: 'running' }), derivedState('working')), false);
+    expect(building).toMatchObject({ tone: 'live', headline: 'Building' });
+    const ready = pipelineRowStatus({ feature: makeFeature(), derived: derivedState('ready'), phase: 'ship' }, false);
+    expect(ready).toMatchObject({ tone: 'done', headline: 'Ready' });
+  });
+
+  it('a stalled-looking entry reads Loading while agents are pending', () => {
+    const entry = makeBucket(makeFeature({ resourceDetails: { ...makeFeature().resourceDetails!, branchAheadOfMain: true } }));
+    expect(pipelineRowStatus(entry, false)).toMatchObject({ tone: 'wait', headline: 'Stalled', rest: ': no agent' });
+    expect(pipelineRowStatus(entry, false, { agentsPending: true })).toMatchObject({ tone: 'wait', headline: 'Loading', rest: ': reading agent state' });
   });
 });
 

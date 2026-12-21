@@ -9,6 +9,7 @@ import {
   groupPipelineEntries,
 } from './pipeline-helpers';
 import { PipelineSection } from './PipelineSection';
+import { PICKUP_ORDER } from '../backlog/list/backlogRows';
 import { workLink } from '../../lib/work/workRoute';
 import { useAcceptanceProject } from '../factory-results';
 import { useFeedbackEnabledProjects } from '../feedback/feedbackApi';
@@ -74,7 +75,6 @@ export function ProjectOverview({
   projectKey,
   features,
   issueCosts,
-  issueCostDetails,
   onSelectFeature,
   needsYouIssueIds,
   inReviewRef,
@@ -145,14 +145,22 @@ export function ProjectOverview({
         ) : null}
       </div>
 
-      <PipelineSection
-        entries={bucketedFeatures}
-        issueCosts={issueCosts}
-        issueCostDetails={issueCostDetails}
-        onSelectFeature={onSelectFeature}
-        needsYouIssueIds={needsYouIssueIds}
-        inReviewRef={inReviewRef}
-      />
+      <div className="overflow-hidden rounded-[10px] border border-border bg-card" data-testid="pipeline-section">
+        <PipelineSection
+          entries={bucketedFeatures}
+          issueCosts={issueCosts}
+          needsYouIssueIds={needsYouIssueIds}
+          inReviewRef={inReviewRef}
+          agentsPending={false}
+          filter=""
+          sort={PICKUP_ORDER}
+          nodeById={new Map()}
+          onOpenIssue={(id) => {
+            const f = features.find((x) => x.issueId.toUpperCase() === id.toUpperCase());
+            if (f) onSelectFeature(f);
+          }}
+        />
+      </div>
 
       {projectKey && (
         <MergeTrain
