@@ -75,6 +75,7 @@ import {
   getPendingConversationControlAckCount,
   handleConversationAbort,
   handleConversationCompact,
+  codexApprovalCaller,
   handleConversationCodexApproval,
   handleConversationControlAck,  handleConversationDeliveryMethod,
   handleConversationPiAskAnswer,
@@ -639,7 +640,8 @@ const postConversationCodexApprovalRoute = HttpRouter.add(
     const params = yield* HttpRouter.params;
     const rawId = params['id'] ?? '';
     const body = yield* readJsonBody;
-    return yield* Effect.promise(() => handleConversationCodexApproval(rawId, body));
+    const caller = codexApprovalCaller(resolveRequestCredential(request));
+    return yield* Effect.promise(() => handleConversationCodexApproval(rawId, body, caller));
   }),
 );
 //

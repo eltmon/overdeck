@@ -15,7 +15,12 @@ import { CodexAppServerManager } from '../app-server-manager.js';
 /** The cwd every replay runs with; recorded paths are scrubbed to `<CWD>`. */
 export const REPLAY_CWD = '/replay/cwd';
 
-export function createReplayAppServer(replay: ProtocolReplay): { child: ChildProcessWithoutNullStreams } {
+/**
+ * `answerHooksList`: answer the host's PAN-6975 `hooks/list` reads with no
+ * hooks, outside the replay. Fixtures recorded before the host asked for hooks
+ * do not hold those requests; a fixture that records them replays them.
+ */
+export function createReplayAppServer(replay: ProtocolReplay, options: { answerHooksList?: boolean } = {}): { child: ChildProcessWithoutNullStreams } {
   const stdin = new PassThrough();
   const stdout = new PassThrough();
   const stderr = new PassThrough();
@@ -30,11 +35,28 @@ export function createReplayAppServer(replay: ProtocolReplay): { child: ChildPro
       if (newline < 0) break;
       const line = buffered.slice(0, newline);
       buffered = buffered.slice(newline + 1);
-      if (line.trim() !== '') replay.acceptClientLine(line);
+      if (line.trim() === '') continue;
+      if (options.answerHooksList) {
+        const message = parseRequest(line);
+        if (message?.method === 'hooks/list') {
+          stdout.write(`${JSON.stringify({ id: message.id, result: { data: [] } })}\n`);
+          continue;
+        }
+      }
+      replay.acceptClientLine(line);
     }
   });
   const child = Object.assign(emitter, { stdin, stdout, stderr, kill: () => true }) as unknown as ChildProcessWithoutNullStreams;
   return { child };
+}
+
+function parseRequest(line: string): { id?: unknown; method?: unknown } | undefined {
+  try {
+    const parsed: unknown = JSON.parse(line);
+    return parsed !== null && typeof parsed === 'object' ? parsed as { id?: unknown; method?: unknown } : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export function codexFixturePath(fixtureName: string): string {
@@ -77,7 +99,8 @@ function captureLines(): { stdout: Writable; lines: string[] } {
 export async function startCodexReplay(fixture: string | ProtocolFixture, deps: { overdeckHome: string }): Promise<CodexReplay> {
   const loaded = typeof fixture === 'string' ? await loadProtocolFixture(codexFixturePath(fixture)) : fixture;
   const replay = createProtocolReplay(loaded);
-  const { child } = createReplayAppServer(replay);
+  const recordsHooksList = loaded.frames.some(frame => frame.message?.method === 'hooks/list');
+  const { child } = createReplayAppServer(replay, { answerHooksList: !recordsHooksList });
   const hostOptions = loaded.header.hostOptions ?? {};
   const manager = new CodexAppServerManager({
     cwd: REPLAY_CWD,

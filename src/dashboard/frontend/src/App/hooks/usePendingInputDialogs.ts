@@ -374,8 +374,13 @@ export function usePendingInputDialogs() {
       if (toolUseId) markAskUserQuestionAnswered(toolUseId);
       return { toolUseId };
     },
-    onSuccess: (_data, variables) => {
+    onSuccess: (data, variables) => {
       showDeliveredToast(`Approval sent to ${variables.label?.trim() || variables.id}`, variables);
+      // PAN-6975: Codex hook trust applied to the conversation, but ~/.codex/config.toml could not record it.
+      const operatorConfigError = (data as { operatorConfigError?: unknown } | null)?.operatorConfigError;
+      if (typeof operatorConfigError === 'string') {
+        toast.warning(`Trusted for this conversation only. ~/.codex/config.toml was not updated, so the question returns on its next launch: ${operatorConfigError}`);
+      }
     },
     onError: (error: Error, _variables, context) => {
       if (context?.toolUseId) unmarkAskUserQuestionAnswered(context.toolUseId);
