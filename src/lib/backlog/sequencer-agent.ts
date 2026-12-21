@@ -27,7 +27,8 @@ import {
   resolveProjectPath,
 } from '../projects.js';
 import { collectOpenBacklog, normalizeBacklogIssues } from './backlog-input.js';
-import { examinedManifestPathFor, manifestPathFor, sequenceMdPath } from './sequence-io.js';
+import { backlogDirFor, bodiesDirFor, examinedManifestPathFor, manifestPathFor, sequenceMdPath } from './sequence-io.js';
+import { ensureBacklogGitignore, writeIssueBodies } from './backlog-scratch.js';
 import type { PassMode } from './types.js';
 import type { BacklogManifestEntry, CollectOpenBacklogResult } from './backlog-input.js';
 
@@ -336,6 +337,11 @@ export async function spawnSequencerAgent(
   // A pass still running is refused before any scratch file is written (FR-6).
   const status = await clearFinishedSequencerRun(projectRoot, { agentId, stop: opts.stopFinishedRun });
   if (status.running) throw new Error(`Sequencer ${agentId} is already running.`);
+
+  // PAN-1999 WI-5: keep the scratch files out of git, and give the sequencer
+  // each open issue's body as a file it reads on any tracker (FR-8, FR-10).
+  await ensureBacklogGitignore(backlogDirFor(projectRoot));
+  await writeIssueBodies(bodiesDirFor(projectRoot), input.bodies.getBatch(0, input.bodies.count));
 
   const priorManifestText = await readFile(manifestPath, 'utf-8').catch(() => null);
   await mkdir(dirname(manifestPath), { recursive: true });

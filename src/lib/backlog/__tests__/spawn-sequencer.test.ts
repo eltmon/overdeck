@@ -529,6 +529,20 @@ describe('one sequencer per project (PAN-1999)', () => {
     expect(manifest.map((e) => e.id)).toEqual(['MIN-2']);
   });
 
+  it('writes a body file per manifest issue and the backlog .gitignore before spawning (WI-5)', async () => {
+    const { collectOpenBacklog } = await import('../backlog-input.js');
+    vi.mocked(collectOpenBacklog).mockResolvedValueOnce({
+      manifest: [{ id: 'PAN-1', title: 'One', labels: [], ageMs: 0, inPipeline: false, hasPrd: false, ready: false, updatedAt: '' }],
+      bodies: { count: 1, getBatch: (_i: number, size: number) => (size >= 1 ? [{ id: 'PAN-1', body: 'enveloped body' }] : []) },
+      priorSequence: null,
+    });
+
+    await spawnSequencerAgent('creation', { projectRoot: dir, issues: [] });
+
+    expect(await readFile(join(dir, '.pan', 'backlog', 'bodies', 'PAN-1.md'), 'utf-8')).toBe('enveloped body');
+    expect(await readFile(join(dir, '.pan', 'backlog', '.gitignore'), 'utf-8')).toContain('bodies/');
+  });
+
   it('resolves the project root from the registry when only a key is given', async () => {
     vi.mocked(getProjectSync).mockReturnValueOnce({ name: 'Mind Your Now', path: dir } as never);
     await spawnSequencerAgent('creation', { projectKey: 'mind-your-now', issues: [] });
