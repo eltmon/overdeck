@@ -15,7 +15,9 @@
  * records a launch stuck at `starting` as failed, and moves a dead non-work
  * agent's `running` row to `stopped`. `watchFlywheelLoop` (PAN-5667, in flywheel-watchdog.ts)
  * wakes a Flywheel loop whose tick timer died and resumes one a host reboot
- * stopped. Every routine's action lines go to deacon.log. `reapClosedIssueAgents`
+ * stopped. `watchStartableOrderItems` (PAN-6956, in flywheel-startable-watch.ts)
+ * tells a ticking loop about an order-book item it left startable for 30 minutes,
+ * then raises a needs-you row when it misses it again. Every routine's action lines go to deacon.log. `reapClosedIssueAgents`
  * (the closed-issue reaper) runs beside the patrol as a single-flight pass,
  * started by each tick and never awaited — a first pass after a deacon
  * restart revisits every closed issue and can take tens of minutes (PAN-6066).
@@ -62,6 +64,7 @@ import { resumeCrashedWorkAgents } from './crashed-work-resume.js';
 import { settleDeadAgentStates } from './dead-agent-settle.js';
 import { recoverNeverStartedWorkAgents } from './never-started-recovery.js';
 import { watchFlywheelLoop } from './flywheel-watchdog.js';
+import { watchStartableOrderItems } from './flywheel-startable-watch.js';
 import { runAutoCloseOutPass } from './auto-close-out-patrol.js';
 import { productionAutoCloseOutDeps } from './auto-close-out-deps.js';
 import { logDeaconEvent } from '../persistent-logger.js';
@@ -788,6 +791,7 @@ export async function runDeaconLite(): Promise<void> {
   const workspaces = () => tick.getWorkspaces();
   // PAN-5667: first, so slow routines below never delay the Flywheel's wake-up.
   await runRoutine('watchFlywheelLoop', watchFlywheelLoop);
+  await runRoutine('watchStartableOrderItems', watchStartableOrderItems);
   await runRoutine('checkStuckWorkAgents', () => checkStuckWorkAgents(Date.now(), tick));
   await runRoutine('checkApiErrorAgents', () => checkApiErrorAgents(tick));
   await runRoutine('reconcileAgentLiveness', () => reconcileAgentLiveness(tick));

@@ -223,6 +223,7 @@ src/components/orders/__tests__/BookList.test.tsx
 src/components/orders/__tests__/MoreSettings.test.tsx
 src/components/orders/__tests__/OrderBookIssueChip.test.tsx
 src/components/orders/__tests__/itemStatus.test.ts
+src/components/orders/__tests__/startable-parity.test.ts
 src/components/palette/__tests__/fileProvider.test.tsx
 src/components/StaleBuildChip.test.tsx
 src/components/SystemHealthPill.test.tsx
