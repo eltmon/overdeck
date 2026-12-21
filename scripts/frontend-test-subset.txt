@@ -910,6 +910,7 @@ src/components/workspace-rail-filter.test.tsx
 src/components/workspace/__tests__/WorkspaceView.test.tsx
 src/components/workspace/new/__tests__/smartField.test.ts
 src/components/workspace/new/__tests__/useWorkspaceCreateIntent.test.ts
+src/components/xbrief/XBriefFullscreen.test.tsx
 src/hooks/__tests__/useColorTheme.test.ts
 src/hooks/__tests__/useCostStream.test.tsx
 src/hooks/__tests__/useRollingSpend.test.tsx

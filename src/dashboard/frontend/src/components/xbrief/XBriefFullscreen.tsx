@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Code2, GitBranch, List, ScrollText, X } from 'lucide-react';
 import { useWorkspacePlanQuery } from '../CommandDeck/ZoneCOverviewTabs/queries';
 import { useDashboardStore } from '../../lib/store';
 import { XBriefViewer, type XBriefViewTab } from './XBriefViewer';
 import type { XBriefDocument, XBriefInspectionPolicy } from './types';
+
+const DocumentEditor = lazy(() => import('./document/DashboardDocument'));
 
 const VIEW_TABS: Array<{ id: XBriefViewTab; label: string; Icon: React.ElementType }> = [
   { id: 'list', label: 'List', Icon: List },
@@ -96,6 +98,7 @@ export function XBriefFullscreen() {
   const issueId = useDashboardStore((state) => state.xbriefViewerIssueId);
   const closeXbriefViewer = useDashboardStore((state) => state.closeXbriefViewer);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const [editing, setEditing] = useState(false);
   const [viewTab, setViewTab] = useState<XBriefViewTab>('list');
   const queryClient = useQueryClient();
   const queryKey = ['workspace-plan', issueId];
@@ -127,13 +130,20 @@ export function XBriefFullscreen() {
   useEffect(() => {
     if (!issueId) return;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') closeXbriefViewer();
+      if (event.key === 'Escape' && !editing) closeXbriefViewer();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [closeXbriefViewer, issueId]);
+  }, [closeXbriefViewer, issueId, editing]);
 
   if (!issueId) return null;
+  if (editing) {
+    return (
+      <Suspense fallback={<div role="status">Opening xBRIEF…</div>}>
+        <DocumentEditor key={issueId} issueId={issueId} onClose={() => setEditing(false)} />
+      </Suspense>
+    );
+  }
 
   return (
     <div className="fixed inset-0 z-[110] flex p-3 sm:p-5">
@@ -192,6 +202,15 @@ export function XBriefFullscreen() {
           </nav>
 
           <div className="col-start-2 row-start-1 flex justify-self-end lg:col-start-3">
+            {data && (
+              <button
+                type="button"
+                className="mr-2 rounded border border-border px-3 text-sm hover:bg-accent"
+                onClick={() => setEditing(true)}
+              >
+                Edit a copy
+              </button>
+            )}
             <button
               type="button"
               onClick={closeXbriefViewer}

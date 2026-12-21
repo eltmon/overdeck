@@ -82,6 +82,20 @@ afterEach(() => {
 });
 
 describe('XBriefFullscreen', () => {
+  it('opens an isolated copy of the saved file and returns without mutating the live plan', async () => {
+    const fetchFile = vi.fn(async () => Response.json({ source: JSON.stringify(doc) }));
+    vi.stubGlobal('fetch', fetchFile);
+    useDashboardStore.getState().openXbriefViewer('PAN-3231');
+    renderViewer();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit a copy' }));
+    const host = await screen.findByRole('dialog', { name: 'PAN-3231 xBRIEF editor' });
+    await waitFor(() => expect(host.shadowRoot?.textContent).toContain('Editing a copy'));
+    expect(fetchFile).toHaveBeenCalledWith('/api/workspaces/PAN-3231/plan?source=file', expect.anything());
+    fireEvent.click(host.shadowRoot!.querySelector('button[aria-label="Close document"]')!);
+    expect(screen.getByTestId('xbrief-viewer')).toHaveAttribute('data-plan-id', 'pan-3231');
+    expect(fetchFile).toHaveBeenCalledTimes(1);
+  });
+
   it('renders the shared List, DAG, and Raw viewer in a focused modal dialog', () => {
     useDashboardStore.getState().openXbriefViewer('PAN-3231');
 

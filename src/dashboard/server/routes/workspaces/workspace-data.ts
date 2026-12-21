@@ -793,6 +793,13 @@ const getWorkspacePlanRoute = HttpRouter.add(
       );
     }
 
+    // Edit a copy of the file, without runtime statuses or derived dashboard fields.
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    if (new URL(request.url, 'http://localhost').searchParams.get('source') === 'file') {
+      const source = yield* Effect.tryPromise(() => readFile(location.path, 'utf8'));
+      return jsonResponse({ source });
+    }
+
     const cp = criticalPath(actionableDoc(location.doc));
     return jsonResponse({ ...location.doc, criticalPath: cp, lifecycleDir: location.lifecycleDir });
   }))

@@ -38,6 +38,23 @@ pan plan done PAN-1148                  # complete planning and transition the i
 
 See [Planning](/features/planning) for what planning produces and when to skip it.
 
+## Open a local xBRIEF
+
+With Node.js 22 or later, open a saved plan without starting the dashboard.
+
+```bash
+npx @overdeck/xbrief view "./plan.xbrief.json"
+npx @overdeck/xbrief edit "./plan.xbrief.json"
+```
+
+Both commands print a private local URL. Add `--no-open` to skip launching the browser.
+Press Ctrl+C to stop the server. View mode rejects writes. In edit mode, choose **Review & save**
+to check the diff before saving. If the file changed on disk, use **Export copy** to keep your draft.
+
+The viewer accepts JSON plans from 0.5 through 0.8. Version 0.5 uses 0.6 compatibility checks.
+Opening another file in the browser switches to a separate copy. In the dashboard, open the
+full-screen plan and choose **Edit a copy** to export changes without altering the live plan.
+
 ## pan task
 
 Read and update xBRIEF item state for one issue: claim an item, mark it done, or change its
