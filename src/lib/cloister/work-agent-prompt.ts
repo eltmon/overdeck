@@ -18,6 +18,7 @@ import type { TrackersConfig } from '../config.js';
 import { resolveTrackerType } from '../tracker-utils.js';
 import { buildTrackerTextEnvelope, droppedCommentsNotice, partitionTrustedComments } from '../tracker/untrusted-text.js';
 import { buildMemberProjectsContext, buildTaskCheckoutsContext } from './work-agent-prompt-members.js';
+import { buildReleaseConsumeContext } from './work-agent-prompt-release.js';
 
 export interface WorkAgentPromptContext {
   issueId: string;
@@ -134,12 +135,14 @@ async function buildActiveSliceContext(workspacePath: string, issueId: string): 
       synthesisOutputs: undefined,
     });
     const checkouts = buildTaskCheckoutsContext(issueId, workspacePath, doc.plan);
+    const releases = buildReleaseConsumeContext(issueId, workspacePath, doc.plan);
     return [
       '## Active xBRIEF Slice (Canonical Task Graph)',
       '',
       slice.prompt,
       '',
       ...(checkouts ? [checkouts, ''] : []),
+      ...(releases ? [releases] : []),
       '_The merged xBRIEF is the canonical task authority._',
     ].join('\n');
   } catch {
