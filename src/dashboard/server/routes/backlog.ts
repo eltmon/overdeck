@@ -526,13 +526,13 @@ const getBacklogForecastRoute = HttpRouter.add(
         // keeping the dashboard view and the Flywheel's pick decision in lockstep (PAN-2006).
         const autoPickup = isFlywheelAutoPickupBacklog();
         const needsPlanning = selectNeedsPlanning(nodes, lk, { cap: n * 2 }).map(enrich);
-        const waves = computeWaves(nodes, lk, n, autoPickup).map((w) => w.map(enrich));
-        const lanesRaw = computeLanes(nodes, lk, n, autoPickup);
+        const waves = computeWaves(read.doc, lk, n, autoPickup).map((w) => w.map(enrich));
+        const lanesRaw = computeLanes(read.doc, lk, n, autoPickup);
         const lanes = {
           makespan: lanesRaw.makespan,
           blocks: lanesRaw.blocks.map((b: LaneBlock) => ({ ...enrich(b), lane: b.lane, start: b.start, end: b.end })),
         };
-        const cohort = computeCohort(nodes, lk, n, autoPickup);
+        const cohort = computeCohort(read.doc, lk, n, autoPickup);
         const stats = computeStats(nodes, lk, autoPickup);
         const groups = computeEpicGroups(nodes, read.doc.edges, lk);
         const epics = groups.epics.map((e) => ({

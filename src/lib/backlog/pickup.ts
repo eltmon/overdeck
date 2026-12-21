@@ -140,46 +140,81 @@ export function effortOf(size: string): number {
   return EFFORT_UNITS[size] ?? EFFORT_UNITS['M']!;
 }
 
-/** Sort key: promoted issues jump ahead of their rank (FR-7), then by rank. */
-function pickOrder(a: { gate: PickupGate; rank: number }, b: { gate: PickupGate; rank: number }): number {
-  const ap = a.gate === 'promote' ? 0 : 1;
-  const bp = b.gate === 'promote' ? 0 : 1;
-  if (ap !== bp) return ap - bp;
-  return a.rank - b.rank;
-}
-
 export interface ForecastNode {
   issue: string;
   rank: number;
   size: string;
   state: PipelineState;
+  /** PAN-6395: why this issue sits later than its rank alone would put it. */
+  waitReason?: WaitReason;
 }
 
-/** The auto-pickable queue, in pickup order (promoted first, then rank). */
+/** The auto-pickable queue, in pickup order (PAN-6395 M-6; with no edges: promoted first, then rank). */
 export function pickableQueue(
-  nodes: readonly SequenceNode[],
+  doc: PickupDoc,
   lk: ClassifyLookups,
   autoPickupBacklog = false,
   activeBookMembership: ReadonlySet<string> = new Set(),
 ): ForecastNode[] {
-  return nodes
-    .map((n) => ({ issue: n.issue, rank: n.rank, size: n.size, state: classifyIssue(n, lk) }))
-    .filter((n) => isAutoPickable(n.state, autoPickupBacklog, activeBookMembership.has(n.issue.toUpperCase())))
-    .sort((a, b) => pickOrder({ gate: a.state.gate, rank: a.rank }, { gate: b.state.gate, rank: b.rank }));
+  const ix = buildIndex(doc, lk);
+  return backlogQueue(ix, orderOf(ix), autoPickupBacklog, activeBookMembership);
 }
 
-/** Batch the pickup queue into waves of up to `n`. */
+function inFlightNodes(ix: PickupIndex): Set<string> {
+  return new Set([...ix.nodes.keys()].filter((id) => isInFlightForPickup(id, ix.lk)));
+}
+
+/**
+ * Batch the pickup queue into waves of up to `n` (PAN-6395 FR-13): a wave never
+ * holds an issue with an unplaced blocker, nor two zone-mates, and wave 1 never
+ * holds a zone an in-flight issue holds. In-flight issues are assumed to land
+ * before wave 2.
+ */
 export function computeWaves(
-  nodes: readonly SequenceNode[],
+  doc: PickupDoc,
   lk: ClassifyLookups,
   n: number,
   autoPickupBacklog = false,
   activeBookMembership: ReadonlySet<string> = new Set(),
 ): ForecastNode[][] {
-  const q = pickableQueue(nodes, lk, autoPickupBacklog, activeBookMembership);
+  const ix = buildIndex(doc, lk);
+  const order = orderOf(ix);
+  const queue = backlogQueue(ix, order, autoPickupBacklog, activeBookMembership);
+  const inFlight = inFlightNodes(ix);
+  const holders = holdersOf(ix, order);
   const size = Math.max(1, n);
+  const placed = new Set<string>();
+  const first = new Map<string, WaitReason>();
   const waves: ForecastNode[][] = [];
-  for (let i = 0; i < q.length; i += size) waves.push(q.slice(i, i + size));
+  for (let k = 1; ; k++) {
+    const wave: ForecastNode[] = [];
+    const waveZones = new Map<string, string>();
+    for (const item of queue) {
+      if (placed.has(item.issue)) continue;
+      const blockers = blockersOf(ix, item.issue).blockers
+        .filter((blocker) => !placed.has(blocker) && !(k > 1 && inFlight.has(blocker)));
+      if (blockers.length > 0) {
+        if (!first.has(item.issue)) first.set(item.issue, { kind: 'blocked-by', blockers });
+        continue;
+      }
+      const zones = zonesOf(ix, ix.nodes.get(item.issue)!);
+      const holderOf = (zone: string) => (k === 1 ? holders.get(zone) : undefined) ?? waveZones.get(zone);
+      const busy = zones.find(({ zone }) => holderOf(zone) !== undefined);
+      if (busy) {
+        if (!first.has(item.issue)) {
+          first.set(item.issue, { kind: 'zone-busy', zone: busy.zone, zoneTitle: zoneTitle(ix, busy.zone), holder: holderOf(busy.zone)! });
+        }
+        continue;
+      }
+      if (wave.length === size) continue;
+      const reason = first.get(item.issue);
+      wave.push(reason ? { ...item, waitReason: reason } : item);
+      for (const { zone } of zones) waveZones.set(zone, item.issue);
+    }
+    if (wave.length === 0) break;
+    for (const item of wave) placed.add(item.issue);
+    waves.push(wave);
+  }
   return waves;
 }
 
@@ -189,46 +224,79 @@ export interface LaneBlock extends ForecastNode {
   end: number;
 }
 
-/** Greedy list-schedule of the pickup queue across `n` lanes (block width = effort). */
+/**
+ * Greedy list-schedule of the pickup queue across `n` lanes (block width = effort).
+ * PAN-6395: a block starts at or after its blockers' and earlier zone-mates' ends;
+ * in-flight issues end at 0. An issue whose blocker is never placed is left out.
+ */
 export function computeLanes(
-  nodes: readonly SequenceNode[],
+  doc: PickupDoc,
   lk: ClassifyLookups,
   n: number,
   autoPickupBacklog = false,
   activeBookMembership: ReadonlySet<string> = new Set(),
 ): { blocks: LaneBlock[]; makespan: number } {
+  const ix = buildIndex(doc, lk);
+  const order = orderOf(ix);
+  const inFlight = inFlightNodes(ix);
   const lanes = Math.max(1, n);
   const free = new Array<number>(lanes).fill(0);
   const blocks: LaneBlock[] = [];
-  for (const item of pickableQueue(nodes, lk, autoPickupBacklog, activeBookMembership)) {
+  const endOf = new Map<string, number>();
+  const zoneEnds = new Map<string, { end: number; issue: string }>();
+  for (const [zone, issue] of holdersOf(ix, order)) zoneEnds.set(zone, { end: 0, issue });
+  for (const item of backlogQueue(ix, order, autoPickupBacklog, activeBookMembership)) {
+    const blockers = blockersOf(ix, item.issue).blockers;
+    if (blockers.some((blocker) => !endOf.has(blocker) && !inFlight.has(blocker))) continue;
+    const depEnd = Math.max(0, ...blockers.map((blocker) => endOf.get(blocker) ?? 0));
+    const zones = zonesOf(ix, ix.nodes.get(item.issue)!);
+    let zoneEnd = 0;
+    let zoneSetter: { zone: string; issue: string } | null = null;
+    for (const { zone } of zones) {
+      const entry = zoneEnds.get(zone);
+      if (entry && entry.end > zoneEnd) {
+        zoneEnd = entry.end;
+        zoneSetter = { zone, issue: entry.issue };
+      }
+    }
     let li = 0;
     for (let i = 1; i < lanes; i++) if (free[i]! < free[li]!) li = i;
-    const start = free[li]!;
+    const start = Math.max(free[li]!, depEnd, zoneEnd);
+    let waitReason: WaitReason | undefined;
+    if (start > free[li]!) {
+      waitReason = depEnd >= zoneEnd || !zoneSetter
+        ? { kind: 'blocked-by', blockers: blockers.filter((blocker) => (endOf.get(blocker) ?? 0) === depEnd) }
+        : { kind: 'zone-busy', zone: zoneSetter.zone, zoneTitle: zoneTitle(ix, zoneSetter.zone), holder: zoneSetter.issue };
+    }
     const end = start + effortOf(item.size);
     free[li] = end;
-    blocks.push({ ...item, lane: li, start, end });
+    endOf.set(item.issue, end);
+    for (const { zone } of zones) {
+      if ((zoneEnds.get(zone)?.end ?? -1) < end) zoneEnds.set(zone, { end, issue: item.issue });
+    }
+    blocks.push({ ...item, ...(waitReason ? { waitReason } : {}), lane: li, start, end });
   }
   return { blocks, makespan: Math.max(0, ...free) };
 }
 
 /**
- * Run cohort (FR-9): the work a Run commits to draining = everything in-flight now
- * ∪ the auto-pickable issues in the current + next wave (top `2 × n` by pickup order).
+ * Run cohort (FR-9): the work a Run commits to draining = every node in flight
+ * (for pickup) now ∪ the issues of the first two waves of `computeWaves`.
  * Returns the issue ids; the Run completes when all of them reach a terminal state.
  */
 export function computeCohort(
-  nodes: readonly SequenceNode[],
+  doc: PickupDoc,
   lk: ClassifyLookups,
   n: number,
   autoPickupBacklog = false,
   activeBookMembership: ReadonlySet<string> = new Set(),
 ): string[] {
   const ids = new Set<string>();
-  for (const node of nodes) {
-    if (classifyIssue(node, lk).inPipeline) ids.add(node.issue);
+  for (const node of doc.nodes) {
+    if (isInFlightForPickup(node.issue, lk)) ids.add(node.issue);
   }
-  for (const item of pickableQueue(nodes, lk, autoPickupBacklog, activeBookMembership).slice(0, Math.max(1, n) * 2)) {
-    ids.add(item.issue);
+  for (const wave of computeWaves(doc, lk, n, autoPickupBacklog, activeBookMembership).slice(0, 2)) {
+    for (const item of wave) ids.add(item.issue);
   }
   return [...ids];
 }
@@ -282,6 +350,8 @@ export function computeStats(
   };
   for (const node of nodes) {
     const s = classifyIssue(node, lk);
+    // PAN-6395 M-5a: pickable and needs-release judge in-flight as "work started", as the waves do.
+    const p = pickupState(node, lk);
     if (s.inPipeline) stats.inFlight++;
     if (s.ready) stats.ready++;
     if (s.planned) stats.planned++;
@@ -291,11 +361,11 @@ export function computeStats(
     if (s.vetoed) stats.vetoed++;
     if (s.blocksMain) stats.blocksMain++;
     const activeBookMember = activeBookMembership.has(node.issue.toUpperCase());
-    if (isAutoPickable(s, autoPickupBacklog, activeBookMember)) stats.pickable++;
+    if (isAutoPickable(p, autoPickupBacklog, activeBookMember)) stats.pickable++;
     // "needs planning" = wants to run (ready, not parked/vetoed/objected/in-flight) but no spec yet
     if (s.ready && !s.planned && !s.parked && !s.vetoed && !s.objection && !s.inPipeline) stats.needsPlanning++;
     // "needs release" = planned + ready but the operator hasn't released it yet (PAN-2059)
-    if (s.ready && s.planned && !s.released && !activeBookMember && !s.parked && !s.vetoed && !s.objection && !s.inPipeline) stats.needsRelease++;
+    if (p.ready && p.planned && !p.released && !activeBookMember && !p.parked && !p.vetoed && !p.objection && !p.inPipeline) stats.needsRelease++;
   }
   return stats;
 }
@@ -434,17 +504,19 @@ function zonesOf(ix: PickupIndex, node: SequenceNode): EffectiveZone[] {
     const add = (zone: string, source: ZoneSourceKind) => {
       if (catalog.has(zone) && !found.has(zone)) found.set(zone, source);
     };
+    // Nodes built before schema v2 (and loose book items) carry no zones array.
+    const entries = node.zones ?? [];
     const scope = ix.lk.planFilesScope?.(node.issue) ?? null;
     if (scope) {
       for (const zone of ix.doc.zones) if (scopesOverlap(zone.paths, scope.paths)) add(zone.id, 'plan');
     }
     if (!scope?.complete) {
-      for (const entry of node.zones) {
+      for (const entry of entries) {
         if (entry.source === 'ai-inferred' && entry.confidence >= ENFORCE_CONFIDENCE) add(entry.zone, 'ai-inferred');
       }
     }
-    for (const entry of node.zones) if (entry.source === 'operator' && !entry.excluded) add(entry.zone, 'operator');
-    for (const entry of node.zones) if (entry.source === 'operator' && entry.excluded) found.delete(entry.zone);
+    for (const entry of entries) if (entry.source === 'operator' && !entry.excluded) add(entry.zone, 'operator');
+    for (const entry of entries) if (entry.source === 'operator' && entry.excluded) found.delete(entry.zone);
     result = ix.doc.zones.filter((zone) => found.has(zone.id)).map((zone) => ({ zone: zone.id, source: found.get(zone.id)! }));
   }
   ix.zoneCache.set(node.issue, result);
@@ -462,7 +534,7 @@ export function suggestedZones(node: SequenceNode, doc: PickupDoc, lk: ClassifyL
   const effective = new Set(effectiveZones(node, doc, lk).map((entry) => entry.zone));
   const seen = new Set<string>();
   const result: Array<{ zone: string; confidence: number }> = [];
-  for (const entry of node.zones) {
+  for (const entry of node.zones ?? []) {
     if (entry.source !== 'ai-inferred' || entry.confidence >= ENFORCE_CONFIDENCE) continue;
     if (!catalog.has(entry.zone) || effective.has(entry.zone) || seen.has(entry.zone)) continue;
     seen.add(entry.zone);

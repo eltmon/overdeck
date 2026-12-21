@@ -5,6 +5,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  computeLanes,
+  computeWaves,
   describeWaitReason,
   effectiveZones,
   explainPickup,
@@ -302,5 +304,41 @@ describe('describeWaitReason (D-5)', () => {
     expect(describeWaitReason({ kind: 'zone-busy', zone: 'backlog', zoneTitle: 'Backlog pickup', holder: 'PAN-H' }))
       .toBe('Not startable yet: PAN-H is working in Backlog pickup. It starts when PAN-H lands.');
     expect(describeWaitReason({ kind: 'no-slot' })).toBe('Not startable yet: every agent slot is in use.');
+  });
+});
+
+describe('forecast follows pickup order and the constraints (FR-13)', () => {
+  const zones = [zone('z', ['src/z/**'])];
+  const inZ = { zones: [{ zone: 'z', source: 'operator' as const, confidence: 1 }] };
+
+  it('never puts an issue in the same wave as its unsatisfied blocker', () => {
+    const d = doc([node('B', 1), node('A', 2)], [edge('A', 'B')]);
+    const waves = computeWaves(d, lookups(), 5).map((wave) => wave.map((item) => item.issue));
+    expect(waves).toEqual([['A'], ['B']]);
+  });
+
+  it('puts two zone-mates in different waves and marks the later one zone-busy', () => {
+    const d = doc([node('X', 1, inZ), node('Y', 2, inZ)], [], zones);
+    const waves = computeWaves(d, lookups(), 5);
+    expect(waves.map((wave) => wave.map((item) => item.issue))).toEqual([['X'], ['Y']]);
+    expect(waves[1]![0]!.waitReason).toEqual({ kind: 'zone-busy', zone: 'z', zoneTitle: 'Zone z', holder: 'X' });
+  });
+
+  it('starts a lane block at or after its blocker ends, with a blocked-by reason', () => {
+    const d = doc([node('B', 1), node('A', 2)], [edge('A', 'B')]);
+    const { blocks } = computeLanes(d, lookups(), 3);
+    const a = blocks.find((block) => block.issue === 'A')!;
+    const b = blocks.find((block) => block.issue === 'B')!;
+    expect(b.start).toBeGreaterThanOrEqual(a.end);
+    expect(b.waitReason).toEqual({ kind: 'blocked-by', blockers: ['A'] });
+  });
+
+  it('starts a zone-mate lane block after the first one ends', () => {
+    const d = doc([node('X', 1, inZ), node('Y', 2, inZ)], [], zones);
+    const { blocks } = computeLanes(d, lookups(), 3);
+    const x = blocks.find((block) => block.issue === 'X')!;
+    const y = blocks.find((block) => block.issue === 'Y')!;
+    expect(y.start).toBeGreaterThanOrEqual(x.end);
+    expect(y.waitReason).toEqual({ kind: 'zone-busy', zone: 'z', zoneTitle: 'Zone z', holder: 'X' });
   });
 });
