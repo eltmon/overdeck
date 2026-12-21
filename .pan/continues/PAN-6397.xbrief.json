@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6397",
   "created": "2026-12-21T04:36:00.404Z",
-  "updated": "2026-12-21T05:37:24.837Z",
+  "updated": "2026-12-21T05:37:30.453Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -313,6 +313,18 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6397",
       "claimedAt": "2026-12-21T05:37:24.837Z"
+    },
+    "home-wiring.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:37:30.452Z"
+    },
+    "home-wiring.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:37:30.452Z"
+    },
+    "home-wiring.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:37:30.452Z"
     }
   }
 }
