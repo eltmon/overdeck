@@ -73,6 +73,7 @@ describe('activity labels (FR-5)', () => {
       'blocked.declared', 'blocked.woken',
       'handoff.requested', 'handoff.deferred', 'handoff.retried', 'handoff.started', 'handoff.abandoned', 'planning.finalized',
       'workspace.adopted', 'workspace.adoption-failed', 'workspace.synced-to-pr-head',
+      'members.adopted',
       'operator.decision-requested', 'operator.decision-answered', 'operator.decision-withdrawn',
       'stack.reclaimed', 'stack.restored', 'stack.evicted',
       'close-out.deploy-observed',
