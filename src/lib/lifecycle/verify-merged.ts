@@ -6,6 +6,8 @@ import { resolveProjectReposForIssue } from '../project-repos.js';
 import { BRANCH_ABSENT_MERGE_ERROR } from './dod.js';
 import { isReviewFreeBookkeepingPath } from '../cloister/bookkeeping-paths.js';
 import { runGh } from '../github-quota/run-gh.js';
+import { hasRegisteredMembers } from '../workspace-manager/issue-members.js';
+import { verifyEveryMemberPr } from '../cloister/merge-completeness.js';
 
 const execAsync = promisify(exec);
 
@@ -152,27 +154,38 @@ export async function verifyBranchMergedImpl(
   let forgeMergedPr: (MergedPrFacts & { headRefName: string }) | null = null;
 
   try {
+    // PAN-6944: a spanning issue is merged only when every member's own PR is.
+    // Neither the home PR nor git ancestry can stand in; the reaper's
+    // branch-coverage checks still run per member root below.
+    const spanning = hasRegisteredMembers(ctx.issueId);
+    if (spanning) {
+      const proof = await verifyEveryMemberPr(ctx.issueId);
+      if (!proof.merged) return stepFailed(step, proof.reason);
+      if (!requireBranchCovered) return stepOk(step, [proof.reason]);
+    }
     // The forge owns "merged": ask it before falling back to git ancestry.
-    try {
-      const { fetchIssuePullRequest } = await import('../overdeck/pull-requests.js');
-      const response = await fetchIssuePullRequest(ctx.issueId);
-      if (response.pr?.mergedAt) {
-        if (!requireBranchCovered) {
-          return stepOk(step, [`Pull request #${response.pr.number} merged at ${response.pr.mergedAt}`]);
+    if (!spanning) {
+      try {
+        const { fetchIssuePullRequest } = await import('../overdeck/pull-requests.js');
+        const response = await fetchIssuePullRequest(ctx.issueId);
+        if (response.pr?.mergedAt) {
+          if (!requireBranchCovered) {
+            return stepOk(step, [`Pull request #${response.pr.number} merged at ${response.pr.mergedAt}`]);
+          }
+          if (response.pr.headRefOid) {
+            forgeMergedPr = {
+              number: response.pr.number,
+              headRefOid: response.pr.headRefOid,
+              headRefName: response.pr.headRefName,
+              baseRefName: response.pr.baseRefName,
+              mergeCommitOid: mergeCommitOidOf(response.pr.mergeCommit),
+              isCrossRepository: response.pr.isCrossRepository,
+            };
+          }
         }
-        if (response.pr.headRefOid) {
-          forgeMergedPr = {
-            number: response.pr.number,
-            headRefOid: response.pr.headRefOid,
-            headRefName: response.pr.headRefName,
-            baseRefName: response.pr.baseRefName,
-            mergeCommitOid: mergeCommitOidOf(response.pr.mergeCommit),
-            isCrossRepository: response.pr.isCrossRepository,
-          };
-        }
+      } catch {
+        // Forge unreachable — continue with the local git ancestry checks below.
       }
-    } catch {
-      // Forge unreachable — continue with the local git ancestry checks below.
     }
 
     const resolvedRoots = resolveProjectReposForIssue(ctx.issueId)
