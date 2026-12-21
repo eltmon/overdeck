@@ -51,7 +51,9 @@ describe('resolveConversationStatus (PAN-6564 §4.3)', () => {
     expect(resolveConversationStatus({ ...base, isCompacting: true }).variant).toBe('compacting');
     expect(resolveConversationStatus({ ...base, isAwaitingPermission: true }).variant).toBe('permission');
     expect(resolveConversationStatus({ ...base, pendingInputCount: 1 }).variant).toBe('pending-input');
-    expect(resolveConversationStatus({ ...base, firstMessageUnsent: true }).variant).toBe('unsent');
+    expect(resolveConversationStatus({ ...base, firstMessageUnsent: true, sessionAlive: true }).variant).toBe('unsent');
+    // An ended row never asks for the terminal, even with a stale flag (CodeRabbit 5006852492).
+    expect(resolveConversationStatus({ ...base, firstMessageUnsent: true }).variant).toBe('ended');
     expect(resolveConversationStatus({ ...base, isWorking: true }).variant).toBe('working');
     expect(resolveConversationStatus({ ...base, forkStatus: 'failed' }).variant).toBe('fork-failed');
   });

@@ -203,7 +203,7 @@ export async function withCurrentRows(enrichedRows: readonly unknown[], limit: n
       totalCost: enriched.totalCost,
       totalTokens: enriched.totalTokens,
       isFavorited: favorites.has(conv.name),
-      ...(ended ? { sessionAlive: false, isWorking: false, currentTool: null } : {}),
+      ...(ended ? { sessionAlive: false, isWorking: false, currentTool: null, firstMessageUnsent: false } : {}),
     } as EnrichedListRow;
   });
   const started = await startedSinceBuild(rows);

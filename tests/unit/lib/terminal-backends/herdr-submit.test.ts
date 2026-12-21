@@ -186,6 +186,19 @@ describe('pasteAndSubmitHerdrPane', () => {
     expect(log.filter((c) => c.method === 'pane.send_keys')).toHaveLength(1);
   });
 
+  it('does not take working as proof when the status before Enter was unknown (CodeRabbit 5006852505)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    let enters = 0;
+    const { api } = fakeApi(({ method }) => {
+      if (method === 'pane.send_keys') enters += 1;
+      if (method === 'pane.read') return { type: 'pane_read', read: { text: emptyComposer } };
+      if (method === 'agent.get') return enters > 0 ? { agent: { agent_status: 'working' } } : new Error('agent.get failed');
+      return {};
+    });
+
+    expect(await settle(pasteAndSubmitHerdrPane(api, 'w1:p2', 'send this message'))).toBe('unconfirmed');
+  });
+
   it('counts a cleared placeholder as submitted: Claude Code collapses a long paste (PAN-7006)', async () => {
     const text = Array.from({ length: 21 }, (_, i) => `brief line ${i + 1}`).join('\n');
     let enters = 0;

@@ -93,7 +93,7 @@ export function resolveConversationStatus(input: ConversationStatusInput): Conve
   if (input.isAwaitingPermission) return status('needs-you', 'permission', 'Waiting for your permission', true);
   if (input.usageLimited) return status('limited', 'usage-limit', 'Blocked on usage limit');
   if ((input.pendingInputCount ?? 0) > 0) return status('needs-you', 'pending-input', 'Needs your input', true);
-  if (input.firstMessageUnsent) {
+  if (input.firstMessageUnsent && input.sessionAlive) {
     return status('needs-you', 'unsent', 'First message not sent: open the terminal', true);
   }
   if (input.stalledSince) return status('stuck', 'stalled', 'Agent stalled');

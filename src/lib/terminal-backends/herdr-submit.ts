@@ -180,7 +180,9 @@ export async function pasteAndSubmitHerdrPane(
 
   // Step 3: a blocked agent or a visible menu withholds the keystroke, seen paste or not (PAN-5232).
   const statusBeforeSubmit = await agentStatus();
-  const startedWorking = async (): Promise<boolean> => statusBeforeSubmit !== 'working' && (await agentStatus()) === 'working';
+  // An unknown baseline (agent.get failed) proves nothing either way (CodeRabbit 5006852505).
+  const startedWorking = async (): Promise<boolean> => statusBeforeSubmit !== undefined && statusBeforeSubmit !== 'working'
+    && (await agentStatus()) === 'working';
   if (statusBeforeSubmit === 'blocked' || paneHasBlockingChoiceMenu(lastScreen)) {
     return report('blocked', `the agent is blocked or a menu is on screen; not pressing ${label} (PAN-4492)`);
   }
