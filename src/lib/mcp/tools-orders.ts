@@ -10,7 +10,7 @@
  * The dashboard judges each item by its home project against the caller's own token and returns an
  * item the caller cannot read as `{ issue, status, waitingReason }` only. `memberProjects` and
  * `releasePrereqs` are checked here for shape only; the route validates them (registration, exact
- * tags, cycles, and the OVERDECK_REGISTERED_MEMBERS flag) and its error text is passed back as is.
+ * tags and cycles) and its error text is passed back as is.
  */
 import {
   type ArgResult,
@@ -36,7 +36,7 @@ const PLAN_AT_PICKUP_PROPERTY = { type: 'boolean', description: 'Write the plan 
 const MEMBER_PROJECTS_PROPERTY = {
   type: 'array',
   items: { type: 'string' },
-  description: 'Registered project keys to attach to the issue at pickup, beside its home. Needs OVERDECK_REGISTERED_MEMBERS=1 on the host. On update, a list replaces the stored one and [] clears it.',
+  description: 'Registered project keys to attach to the issue at pickup, beside its home. On update, a list replaces the stored one and [] clears it.',
 } as const;
 const RELEASE_PREREQS_PROPERTY = {
   type: 'array',
@@ -49,7 +49,7 @@ const RELEASE_PREREQS_PROPERTY = {
     },
     required: ['project', 'issue', 'tag'],
   },
-  description: 'Releases that must exist before the issue starts: the tag must contain the producer issue\'s merged work. Needs OVERDECK_REGISTERED_MEMBERS=1 on the host. On update, a list replaces the stored one and [] clears it.',
+  description: 'Releases that must exist before the issue starts: the tag must contain the producer issue\'s merged work. On update, a list replaces the stored one and [] clears it.',
 } as const;
 
 /** Appends `project=<key>` to `path` with `?` or `&`, whichever it needs. A selector only: the server scopes the answer to the caller's token. */

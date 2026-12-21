@@ -43,7 +43,7 @@ vi.mock('../../../src/lib/merge-set.js', async (importOriginal) => ({
 }));
 
 const { attachIssueMembers, detachIssueMember, MemberDetachError } = await import('../../../src/lib/workspace-manager/member-attach.js');
-const { readIssueMembersSync, REGISTERED_MEMBERS_FLAG } = await import('../../../src/lib/workspace-manager/issue-members.js');
+const { readIssueMembersSync } = await import('../../../src/lib/workspace-manager/issue-members.js');
 const { writeOrderBookState, readOrderBook } = await import('../../../src/lib/orders/io.js');
 const { setItemRequirements } = await import('../../../src/lib/orders/writer.js');
 const { postIssueMembers } = await import('../../../src/dashboard/server/routes/issue-members.js');
@@ -110,7 +110,6 @@ async function setUpAttachedIssue(): Promise<void> {
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'member-detach-'));
   vi.stubEnv('OVERDECK_HOME', join(root, 'home'));
-  vi.stubEnv(REGISTERED_MEMBERS_FLAG, '1');
   for (const [name, value] of Object.entries({ GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.com' })) vi.stubEnv(name, value);
   state.projects = {
     service: { name: 'service', path: join(root, 'service'), issue_prefix: 'SVC', github_repo: 'acme/service', workspace: { default_branch: 'main' } },
@@ -128,8 +127,6 @@ afterEach(() => {
 describe('member detach (PAN-6944)', () => {
   it('removes only the clean deploy worktree, drops it from the record and the book, and marks the plan draft', async () => {
     await setUpAttachedIssue();
-    // Removal is maintenance: it works with the flag off.
-    vi.stubEnv(REGISTERED_MEMBERS_FLAG, '');
 
     const result = await detachIssueMember('SVC-42', 'deploy', { caller: 'operator', books: bookIndex() });
 

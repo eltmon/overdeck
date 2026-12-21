@@ -47,7 +47,7 @@ vi.mock('../../../../src/lib/orders/release-prereqs.js', () => ({ assertBookStar
 const { createWorkspace } = await import('../../../../src/lib/workspace-manager/create.js');
 const { bookMemberProjects, DuplicateBookOwnershipError } = await import('../../../../src/lib/orders/book-members.js');
 const { assertSpawnAdmitted } = await import('../../../../src/lib/agents/spawn-admission.js');
-const { issueMembersPath, REGISTERED_MEMBERS_FLAG } = await import('../../../../src/lib/workspace-manager/issue-members.js');
+const { issueMembersPath } = await import('../../../../src/lib/workspace-manager/issue-members.js');
 const { upsertProjectFromConfig } = await import('../../../../src/lib/workspaces/writer.js');
 
 let odb: OverdeckTestDb;
@@ -73,7 +73,6 @@ beforeEach(() => {
   mkdirSync(join(root, 'home'), { recursive: true });
   vi.stubEnv('HOME', join(root, 'home'));
   vi.stubEnv('OVERDECK_HOME', join(root, 'overdeck'));
-  vi.stubEnv(REGISTERED_MEMBERS_FLAG, '1');
   upsertProjectFromConfig('service', projectConfig());
   mocks.index.mockReset();
   mocks.attach.mockReset();
@@ -135,15 +134,14 @@ describe('createWorkspace with an order book item that names member projects', (
     expect(mocks.attach.mock.calls[0]?.[1]).toEqual(['docs', 'deploy']);
   });
 
-  it('with the flag off, creates the workspace without reading any order book', { timeout: 60_000 }, async () => {
-    vi.stubEnv(REGISTERED_MEMBERS_FLAG, '');
-    mocks.index.mockResolvedValue(indexOf(entry('library', 'book-1', ['deploy']), entry('service', 'book-2')));
+  it('creates an ordinary issue workspace when no book holds it and attaches nothing', { timeout: 60_000 }, async () => {
+    mocks.index.mockResolvedValue(indexOf());
 
     const result = await createWorkspace({ projectConfig: projectConfig(), featureName: 'svc-42' });
 
     expect(result.success).toBe(true);
     expect(mocks.attach).not.toHaveBeenCalled();
-    expect(mocks.index).not.toHaveBeenCalled();
+    expect(mocks.index).toHaveBeenCalledTimes(1);
   });
 
   it('ac2: refuses with a duplicate-ownership error and creates nothing when two books hold the issue', { timeout: 60_000 }, async () => {

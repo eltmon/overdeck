@@ -66,7 +66,6 @@ pan workspace add-repo svc-42 --project deploy --dry-run   # plan only, creates 
 - Use the form with `--project <key>` alone: no repo names, `--group` or `--new`. Overdeck then creates a `feature/<issue>` worktree of project `<key>` beside the home workspace and prints its path, branch and PR target.
 - The home-key exception: when `<key>` is the issue's own home project, the command attaches nothing. It keeps the old polyrepo meaning, so `--project` only names the project that owns the workspace.
 - `--project` together with repo names, `--group` or `--new` also keeps the old meaning: it overrides the home project for the polyrepo add.
-- The dashboard host must run with `OVERDECK_REGISTERED_MEMBERS=1`. Without it the attach is refused.
 - Attach before work starts: the member set freezes at the first task claim or PR. If the plan is already finalized, finalize it again after the attach. A plan never attaches a project; the plan's `memberProjects` must match the attached set.
 - To create the home workspace and members in one step, use `pan workspace create <issue> --member-project <key>` (repeatable, local workspaces only, no `--docker`).
 

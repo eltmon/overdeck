@@ -183,7 +183,7 @@ export async function runOrdersItem(
   }
   if (options.reverify !== undefined) requirements.reVerify = options.reverify;
   if (options.planAtPickup !== undefined) requirements.planAtPickup = options.planAtPickup;
-  // PAN-6944: only supplied lists are checked (stored ones stay readable with the flag off); a
+  // PAN-6944: only supplied lists are checked (stored ones stay readable); a
   // changed prerequisite or release list must not close a release cycle.
   const issue = normalizeOrderIssueId(panDir, issueId).toUpperCase();
   assertOrderItemLists(issue, lists);
@@ -327,8 +327,8 @@ export function registerOrdersEditCommands(orders: Command): void {
     .option('--no-reverify', 'Do not require PRD re-verification before pickup')
     .option('--plan-at-pickup', 'Write the plan when the issue starts')
     .option('--no-plan-at-pickup', 'Do not write the plan when the issue starts')
-    .option('--wait-for-release <project:issue:tag>', 'Replace the release waits (repeatable; "" clears; needs OVERDECK_REGISTERED_MEMBERS=1)', collectValues)
-    .option('--member-project <key>', 'Replace the member projects (repeatable; "" clears; needs OVERDECK_REGISTERED_MEMBERS=1)', collectValues)
+    .option('--wait-for-release <project:issue:tag>', 'Replace the release waits (repeatable; "" clears)', collectValues)
+    .option('--member-project <key>', 'Replace the member projects (repeatable; "" clears)', collectValues)
     .option('--project <key>', 'Resolve the order book in another registered project')
     .action((id: string, issue: string, options: OrdersItemOptions) => commandAction(async () => {
       console.log(formatBook(await runOrdersItem(id, issue, options, { projectKey: options.project })));

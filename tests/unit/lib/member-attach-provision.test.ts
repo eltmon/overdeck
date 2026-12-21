@@ -41,7 +41,7 @@ vi.mock('../../../src/lib/disk-floor.js', () => ({ reserveDiskFloor: async () =>
 vi.mock('../../../src/lib/merge-set.js', () => ({ getMergeSet: () => null }));
 
 const { attachIssueMember } = await import('../../../src/lib/workspace-manager/member-attach.js');
-const { readIssueMembersSync, REGISTERED_MEMBERS_FLAG } = await import('../../../src/lib/workspace-manager/issue-members.js');
+const { readIssueMembersSync } = await import('../../../src/lib/workspace-manager/issue-members.js');
 
 let root: string;
 const homeWs = () => join(root, 'service', 'workspaces', 'feature-svc-42');
@@ -83,7 +83,6 @@ async function setup(deployFiles: Record<string, string>, deploy: Partial<Projec
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'member-provision-'));
   vi.stubEnv('OVERDECK_HOME', join(root, 'home'));
-  vi.stubEnv(REGISTERED_MEMBERS_FLAG, '1');
   const env = {
     GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.com',
     npm_config_audit: 'false', npm_config_fund: 'false', npm_config_update_notifier: 'false', npm_config_offline: 'true',

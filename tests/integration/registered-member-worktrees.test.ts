@@ -37,7 +37,7 @@ vi.mock('../../src/lib/projects.js', () => ({
 
 const { attachIssueMember, attachIssueMembers } = await import('../../src/lib/workspace-manager/member-attach.js');
 const { createWorktree } = await import('../../src/lib/workspace-manager/worktree-ops.js');
-const { issueMembersPath, readIssueMembersSync, REGISTERED_MEMBERS_FLAG } = await import('../../src/lib/workspace-manager/issue-members.js');
+const { issueMembersPath, readIssueMembersSync } = await import('../../src/lib/workspace-manager/issue-members.js');
 
 let root: string;
 let odb: OverdeckTestDb;
@@ -80,7 +80,6 @@ beforeEach(async () => {
   root = mkdtempSync(join(tmpdir(), 'member-worktrees-'));
   mkdirSync(join(root, 'projects'), { recursive: true });
   odb = setupOverdeckTestDb();
-  vi.stubEnv(REGISTERED_MEMBERS_FLAG, '1');
   for (const [name, value] of Object.entries({ GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.com' })) vi.stubEnv(name, value);
   await makeProject('service', 'development');
   await makeProject('deploy', 'main');
@@ -167,8 +166,6 @@ describe('registered member worktrees', () => {
 
     await expect(attachIssueMember('SVC-42', 'deploy', { homeOverride: 'library' })).rejects.toThrow(/home is service/);
     await expect(attachIssueMember('SVC-42', 'deploy', { homeOverride: 'service', dryRun: true })).resolves.toMatchObject({ home: 'service' });
-    vi.stubEnv(REGISTERED_MEMBERS_FLAG, '');
-    await expect(attachIssueMember('SVC-42', 'deploy')).rejects.toThrow(new RegExp(REGISTERED_MEMBERS_FLAG));
     expect(readFileSync(join(homeWs(), 'README.md'), 'utf-8')).toBe('service\n');
   }, 60_000);
 });

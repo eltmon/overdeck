@@ -63,12 +63,11 @@ For routine work, let the Flywheel plan at pickup. The parallel lane allows unpl
 
 ## Wait for another project's release
 
-A book item can attach more registered projects to its issue, and it can wait for a release of another registered project. These two options are off by default. Set `OVERDECK_REGISTERED_MEMBERS=1` in the environment of the CLI and the dashboard before you use `--member-project` or `--wait-for-release`. A book can still schedule an issue whose work runs in another registered project without the flag, as the problems box describes.
+A book item can attach more registered projects to its issue, and it can wait for a release of another registered project.
 
 In this example the `library` project owns the book. LIB-7 adds a helper to the library and is released as tag `v2.4.0`. SVC-42 belongs to the `service` project. It updates the service to use the new helper, and it also changes the `deploy` project:
 
 ```bash
-export OVERDECK_REGISTERED_MEMBERS=1
 pan orders add 2026-12-21-helper-rollout LIB-7
 pan orders add 2026-12-21-helper-rollout SVC-42 --lane B \
   --wait-for-release library:LIB-7:v2.4.0 \
@@ -96,8 +95,6 @@ To change the lists later, use `pan orders item`. A flag you give replaces that 
 pan orders item 2026-12-21-helper-rollout SVC-42 --wait-for-release library:LIB-7:v2.5.0
 pan orders item 2026-12-21-helper-rollout SVC-42 --member-project ""
 ```
-
-Clearing a list works with the flag off. A book that already stores these lists stays readable with the flag off.
 
 ### When a release counts
 

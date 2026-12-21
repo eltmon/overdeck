@@ -420,8 +420,8 @@ export function createOrdersCommand(): Command {
     .option('--reverify', 'Require PRD re-verification before pickup')
     .option('--prereqs <issues>', 'Comma-separated issues that must land first')
     .option('--plan-at-pickup', 'Write the plan when the issue starts')
-    .option('--wait-for-release <project:issue:tag>', 'Wait until an exact tag in another project contains that issue\'s merge (repeatable; needs OVERDECK_REGISTERED_MEMBERS=1)', collectValues)
-    .option('--member-project <key>', 'Attach a registered member project at pickup (repeatable; needs OVERDECK_REGISTERED_MEMBERS=1)', collectValues)
+    .option('--wait-for-release <project:issue:tag>', 'Wait until an exact tag in another project contains that issue\'s merge (repeatable)', collectValues)
+    .option('--member-project <key>', 'Attach a registered member project at pickup (repeatable)', collectValues)
     .option('--project <key>', 'Resolve the order book in another registered project')
     .action((id: string, issues: string[], options: OrdersAddOptions) => commandAction(async () => {
       console.log(formatBook(await runOrdersAdd(id, issues, options, { projectKey: options.project })));
