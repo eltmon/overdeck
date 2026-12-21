@@ -4,17 +4,17 @@
     "created": "2026-12-21T04:35:41Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6957: Integration sign-in links (Jira, Linear, Slack) must be finished by the account that asked for them",
-    "updated": "2026-12-21T04:38:00.750Z"
+    "updated": "2026-12-21T04:38:50.209Z"
   },
   "plan": {
     "id": "pan-6957",
     "title": "Integration sign-in links (Jira, Linear, Slack) must be finished by the account that asked for them",
-    "status": "proposed",
+    "status": "running",
     "uid": "b2880e43-fd8b-4996-a9d2-d190aaa4a07a",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-21T04:35:41Z",
-    "updated": "2026-12-21T04:38:00.750Z",
+    "updated": "2026-12-21T04:38:50.209Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6957",
@@ -1015,5 +1015,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
