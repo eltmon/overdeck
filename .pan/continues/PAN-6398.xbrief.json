@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6398",
   "created": "2026-12-21T13:45:56.851Z",
-  "updated": "2026-12-21T14:58:12.719Z",
+  "updated": "2026-12-21T15:01:28.670Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -128,9 +128,22 @@
       "doneAt": "2026-12-21T14:58:08.077Z"
     },
     "add-epic-mcp": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6398",
-      "claimedAt": "2026-12-21T14:58:12.718Z"
+      "claimedAt": "2026-12-21T14:58:12.718Z",
+      "doneAt": "2026-12-21T15:01:28.669Z"
+    },
+    "add-epic-mcp.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:01:28.669Z"
+    },
+    "add-epic-mcp.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:01:28.669Z"
+    },
+    "add-epic-mcp.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:01:28.669Z"
     }
   }
 }
