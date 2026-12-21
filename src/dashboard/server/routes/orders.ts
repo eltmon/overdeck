@@ -11,9 +11,9 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import { addedIssueWarnings, type OrderIssueSources } from '../../../lib/orders/issue-sources.js';
 import { previewBrief } from '../../../lib/orders/brief.js';
-import { backlogCandidates, computeBookProgress, getBookAsync, listBooks, liveOrderIssueLookup, lookUpOrderIssues, normalizeOrderIssueId, orderIssueStoreStatus } from '../../../lib/orders/resolver.js';
+import { backlogCandidates, computeBookProgress, getBookAsync, listBooks, liveOrderIssueLookup, lookUpOrderIssues, normalizeOrderIssueId, orderIssueLanding, orderIssueStoreStatus, readBookSpanningLandings, type SpanningLandingDeps } from '../../../lib/orders/resolver.js';
 import { deriveBookPhases, type OrderBookPhaseView } from '../../../lib/orders/phase.js';
-import type { OrderIssueLookup, OrderIssueState } from '../../../lib/orders/types.js';
+import type { OrderIssueLookup, OrderIssueState, SpanningLandings } from '../../../lib/orders/types.js';
 import {
   assertNoReleaseCycle,
   assertOrderItemLists,
@@ -69,6 +69,8 @@ export interface OrdersRouteDeps {
   issueSources?: (project: { key: string; config: ProjectConfig } | null) => OrderIssueSources;
   /** PAN-6923: look up the issues just added to a book. Without it, an injected `issueLookup` means no live lookup. */
   lookUpIssues?: (issueIds: readonly string[]) => Promise<void>;
+  /** PAN-6944: merge-proof seams for tracker-closed spanning issues. */
+  spanning?: SpanningLandingDeps;
 }
 
 interface OrdersReadSnapshot {
@@ -83,6 +85,8 @@ interface OrdersReadSnapshot {
   issueSources?: OrderIssueSources;
   /** PAN-6944: the pinned home of every spanning issue in `books`. */
   pinnedHomes: OrderPinnedHomes;
+  /** PAN-6944: the merge proof of every tracker-closed spanning issue in `books`. */
+  landings?: SpanningLandings;
 }
 
 interface JsonBodyResult {
@@ -311,8 +315,8 @@ function buildOrdersReadSnapshot(deps: OrdersRouteDeps, projectKey: string | und
 }
 
 /** Phase, queue position and finished for every book in the project, from the same rule dispatch uses. */
-function bookPhases(books: readonly OrderBook[], issueLookup?: OrderIssueLookup): Map<string, OrderBookPhaseView> {
-  return deriveBookPhases(books, (candidate) => computeBookProgress(candidate, issueLookup));
+function bookPhases(books: readonly OrderBook[], issueLookup?: OrderIssueLookup, landings?: SpanningLandings): Map<string, OrderBookPhaseView> {
+  return deriveBookPhases(books, (candidate) => computeBookProgress(candidate, issueLookup, landings));
 }
 
 function canLookUpWith(sources: OrderIssueSources | undefined): ((issueId: string) => boolean) | undefined {
@@ -369,6 +373,7 @@ function enrichBook(
   projectKey?: string,
   phases?: Map<string, OrderBookPhaseView>,
   sources?: OrderIssueSources,
+  readLandings?: SpanningLandings,
 ) {
   const resolved = snapshot ?? resolveOrdersStateRoot(deps, projectKey);
   const stateRoot = resolved.stateRoot;
@@ -380,13 +385,14 @@ function enrichBook(
   const issueLookup = snapshot?.issueLookup ?? deps.issueLookup;
   const prerequisiteIds = [...new Set(book.items.flatMap((item) => item.prereqs.map((prereq) => prereq.toUpperCase())))];
   const prerequisiteState = snapshot?.issueState ?? issueLookup?.(prerequisiteIds) ?? new Map();
-  const phaseMap = phases ?? bookPhases(snapshot?.books ?? listBooks(stateRoot), issueLookup);
+  const landings = snapshot?.landings ?? readLandings;
+  const phaseMap = phases ?? bookPhases(snapshot?.books ?? listBooks(stateRoot), issueLookup, landings);
   const storeStarted = snapshot?.storeStarted ?? storeStartedFor(deps);
   return {
     ...book,
     ...(resolved.project !== undefined ? { project: resolved.project } : {}),
     ...(phaseMap.get(book.id) ?? fallbackPhase(book)),
-    progress: computeBookProgress(book, issueLookup),
+    progress: computeBookProgress(book, issueLookup, landings),
     validation: validateBookForStart(stateRoot, book, {
       issueLookup,
       hasPrd,
@@ -398,9 +404,16 @@ function enrichBook(
     itemReadiness: Object.fromEntries(book.items.map((item) => [item.issue, { hasPrd: hasPrd(item.issue) }])),
     prerequisiteTerminal: Object.fromEntries(prerequisiteIds.map((issue) => {
       const state = prerequisiteState.get(issue);
-      return [issue, state ? !state.open || state.parked : false];
+      // PAN-6944: the book-progress landing rule, so an early-closed spanning prerequisite stays unmet.
+      return [issue, state ? orderIssueLanding(issue, state, landings).terminal : false];
     })),
   };
+}
+
+/** PAN-6944: the merge proof a one-book read needs: this book and every book its phase depends on. */
+async function singleBookLandings(book: OrderBook, deps: OrdersRouteDeps, projectKey?: string): Promise<SpanningLandings> {
+  const { stateRoot } = resolveOrdersStateRoot(deps, projectKey);
+  return readBookSpanningLandings([book, ...listBooks(stateRoot)], deps.issueLookup ?? liveOrderIssueLookup, deps.spanning);
 }
 
 /**
@@ -415,7 +428,8 @@ async function enrichedBook(
   projectKey?: string,
   sources?: OrderIssueSources,
 ): Promise<ReturnType<typeof enrichBook> & { projectName?: string | null }> {
-  const enriched = enrichBook(book, deps, snapshot, projectKey, undefined, sources);
+  const landings = snapshot?.landings ?? await singleBookLandings(book, deps, projectKey);
+  const enriched = enrichBook(book, deps, snapshot, projectKey, undefined, sources, landings);
   return enriched.project === undefined ? enriched : { ...enriched, projectName: await projectNameForKey(enriched.project) };
 }
 
@@ -460,8 +474,9 @@ export async function getOrdersPayload(deps: OrdersRouteDeps = {}, projectKey?: 
     // PAN-6923 NFR-1: one sources object for both the backfill lookup and every book's validation.
     const sources = issueSourcesFor(deps, bookRefFrom(resolved));
     await backfillFor(deps, sources)(listBooks(stateRoot));
-    const snapshot = buildOrdersReadSnapshot(deps, projectKey, sources);
-    const phases = bookPhases(snapshot.books, snapshot.issueLookup);
+    const built = buildOrdersReadSnapshot(deps, projectKey, sources);
+    const snapshot = { ...built, landings: await readBookSpanningLandings(built.books, built.issueLookup, deps.spanning) };
+    const phases = bookPhases(snapshot.books, snapshot.issueLookup, snapshot.landings);
     if (snapshot.project === undefined) {
       return { books: snapshot.books.map((book) => enrichBook(book, deps, snapshot, undefined, phases)) };
     }

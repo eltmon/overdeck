@@ -404,7 +404,7 @@ async function defaultPolicies(): Promise<FlywheelPolicies> {
 }
 
 async function defaultRunningBook(panDir: string): Promise<FlywheelOrderBookSummary | null> {
-  const { listBooks, computeBookProgress, backfillUnknownOrderIssues } = await import('../orders/resolver.js');
+  const { listBooks, computeBookProgress, backfillUnknownOrderIssues, readBookSpanningLandings } = await import('../orders/resolver.js');
   const { currentOrderBook, isBookFinished } = await import('../orders/phase.js');
   let books;
   try {
@@ -413,10 +413,11 @@ async function defaultRunningBook(panDir: string): Promise<FlywheelOrderBookSumm
     return null;
   }
   await backfillUnknownOrderIssues(books);
+  const landings = await readBookSpanningLandings(books);
   // The active book, by the rule dispatch and the orders API use (PAN-5599): running, else the first unfinished ready book.
-  const book = currentOrderBook(books, (candidate) => isBookFinished(computeBookProgress(candidate)));
+  const book = currentOrderBook(books, (candidate) => isBookFinished(computeBookProgress(candidate, undefined, landings)));
   if (!book) return null;
-  const progress = computeBookProgress(book);
+  const progress = computeBookProgress(book, undefined, landings);
   return { id: book.id, name: book.name, status: book.status, landed: progress.landed, total: progress.total };
 }
 

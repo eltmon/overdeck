@@ -16,15 +16,18 @@
  */
 import type { OrderBook, OrderBookItem } from '@overdeck/contracts';
 import type { OrderBookProgress, OrderIssueLookup } from '../orders/types.js';
+import type { SpanningLandingDeps } from '../orders/resolver.js';
 import { getProjectPanPaths, resolvePlanHome } from '../pan-dir/paths.js';
 import { listProjectsSync } from '../projects.js';
 import { currentOrderBook, isBookFinished } from '../orders/phase.js';
-import { computeBookProgress, liveOrderIssueLookup, listBooks } from '../orders/resolver.js';
+import { computeBookProgress, liveOrderIssueLookup, listBooks, readBookSpanningLandings } from '../orders/resolver.js';
 
 export interface ActiveOrderBookIssuesDeps {
   planHome?: (projectRoot: string) => string | null;
   listBooks?: typeof listBooks;
   issueLookup?: OrderIssueLookup;
+  /** Merge-proof seams for spanning issues (PAN-6944). */
+  spanning?: SpanningLandingDeps;
 }
 
 /**
@@ -46,9 +49,11 @@ export async function activeOrderBookIssues(
   const planHome = deps.planHome?.(projectRoot) ?? resolvePlanHome(projectRoot);
   if (!planHome) return new Set();
   const lookup = deps.issueLookup ?? liveOrderIssueLookup;
+  const books = (deps.listBooks ?? listBooks)(planHome);
+  const landings = await readBookSpanningLandings(books, lookup, deps.spanning);
   const book = currentOrderBook(
-    (deps.listBooks ?? listBooks)(planHome),
-    (candidate) => isBookFinished(computeBookProgress(candidate, lookup)),
+    books,
+    (candidate) => isBookFinished(computeBookProgress(candidate, lookup, landings)),
   );
   return new Set(book?.items.map((item) => item.issue.toUpperCase()) ?? []);
 }
@@ -84,6 +89,8 @@ export interface ActiveOrderBookIndexDeps {
   panDir?: (projectRoot: string) => string | null;
   listBooks?: typeof listBooks;
   issueLookup?: OrderIssueLookup;
+  /** Merge-proof seams for spanning issues (PAN-6944). */
+  spanning?: SpanningLandingDeps;
 }
 
 function registeredBookOwners(): OrderBookOwner[] {
@@ -113,9 +120,12 @@ export async function activeOrderBookIndex(deps: ActiveOrderBookIndexDeps = {}):
       const panDir = deps.panDir ? deps.panDir(owner.projectRoot) : getProjectPanPaths(owner.projectRoot).panDir;
       if (!panDir || seenPanDirs.has(panDir)) continue;
       seenPanDirs.add(panDir);
-      const book = currentOrderBook(readBooks(panDir), (candidate) => isBookFinished(computeBookProgress(candidate, lookup)));
+      const books = readBooks(panDir);
+      // PAN-6944: a tracker-closed spanning issue counts as landed only with its merge proof.
+      const landings = await readBookSpanningLandings(books, lookup, deps.spanning);
+      const book = currentOrderBook(books, (candidate) => isBookFinished(computeBookProgress(candidate, lookup, landings)));
       if (!book) continue;
-      const progress = computeBookProgress(book, lookup);
+      const progress = computeBookProgress(book, lookup, landings);
       for (const item of book.items) {
         const issue = item.issue.toUpperCase();
         const entries = byIssue.get(issue) ?? [];
