@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6957",
   "created": "2026-12-21T04:39:01.283Z",
-  "updated": "2026-12-21T07:02:59.141Z",
+  "updated": "2026-12-21T07:03:17.001Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -202,6 +202,11 @@
     "linear-owner-check.ac3": {
       "status": "completed",
       "doneAt": "2026-12-21T07:02:59.140Z"
+    },
+    "docs-connect-service": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6957",
+      "claimedAt": "2026-12-21T07:03:17.001Z"
     }
   }
 }
