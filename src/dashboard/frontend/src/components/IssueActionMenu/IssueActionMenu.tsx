@@ -25,6 +25,7 @@ import {
   type NonIssueActionInvocation,
 } from './IssueActionGroupedBody';
 import { ActionDialogFrame } from './ActionDialogFrame';
+import { EpicOrderBookDialog } from './EpicOrderBookDialog';
 import formStyles from '../shared/ModalForm.module.css';
 import { IssueOpenInDialog } from './IssueOpenInDialog';
 import { RestartAgentDialog } from './RestartAgentDialog';
@@ -460,6 +461,18 @@ export function IssueActionDialogHost({ actions, onAfterClose }: { issueId?: str
   }
 
   if (activeDialog.key === 'addToOrderBook') {
+    if (actions.isEpic && issue) {
+      const target = activeDialog.orderBookTarget ?? null;
+      return (
+        <EpicOrderBookDialog
+          epicId={issue.identifier}
+          epicTitle={issue.title}
+          target={target}
+          onClose={handleClose}
+          onAddAlone={(name) => (target ? actions.addIssueToOrderBook(target.bookId) : actions.createOrderBookForIssue(name))}
+        />
+      );
+    }
     return <NewOrderBookDialog actions={actions} onClose={handleClose} />;
   }
 

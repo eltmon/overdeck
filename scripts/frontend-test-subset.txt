@@ -98,6 +98,7 @@ src/components/DeaconPauseToggle.test.tsx
 src/components/DialogProvider.test.tsx
 src/components/GodView/AgentCard.output-interest.test.tsx
 src/components/GodView/__tests__/AgentCard.render-count.test.tsx
+src/components/IssueActionMenu/__tests__/EpicOrderBookDialog.test.tsx
 src/components/KanbanBoard/cards/__tests__/KanbanCards.lazy-actions.test.tsx
 src/components/KanbanBoard/columns/__tests__/ColumnContent.test.tsx
 src/components/KanbanBoard/views/__tests__/VirtualizedIssueList.test.tsx
