@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6395",
   "created": "2026-12-21T10:25:44.221Z",
-  "updated": "2026-12-21T10:50:19.374Z",
+  "updated": "2026-12-21T10:50:23.087Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -296,6 +296,11 @@
     "start-warning.ac5": {
       "status": "completed",
       "doneAt": "2026-12-21T10:50:19.374Z"
+    },
+    "dispatch-gate": {
+      "status": "in_progress",
+      "claimedBy": "conv-20261221-49d0",
+      "claimedAt": "2026-12-21T10:50:23.087Z"
     }
   }
 }
