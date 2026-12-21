@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6944",
   "created": "2026-12-21T03:02:35.236Z",
-  "updated": "2026-12-21T08:37:49.751Z",
+  "updated": "2026-12-21T08:38:21.333Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -998,9 +998,18 @@
       "doneAt": "2026-12-21T08:37:19.085Z"
     },
     "docs-merge-gates": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "conv-20261221-9858",
-      "claimedAt": "2026-12-21T08:37:49.751Z"
+      "claimedAt": "2026-12-21T08:37:49.751Z",
+      "doneAt": "2026-12-21T08:38:21.332Z"
+    },
+    "docs-merge-gates.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T08:38:21.332Z"
+    },
+    "docs-merge-gates.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T08:38:21.332Z"
     }
   }
 }
