@@ -102,12 +102,28 @@ describe('work prompt for a satisfied release wait', () => {
     expect(text).toContain(RETRY_RULE);
   }, 60_000);
 
-  it('prints no release section when the receipt pins another item or another tag', async () => {
+  it('prints no release section when the receipt pins another tag', async () => {
     mocks.readWorkspacePlan.mockReturnValue(Effect.succeed(plan([item('first'), bump()])));
-    pin('other');
     pin('bump', 'v2.3.0');
 
     expect(await prompt()).not.toContain('Released Dependencies');
+  }, 60_000);
+
+  it('uses a receipt of this issue that pins the same triple for another item', async () => {
+    mocks.readWorkspacePlan.mockReturnValue(Effect.succeed(plan([item('first'), bump()])));
+    pin('other');
+
+    expect(await prompt()).toContain(`commit \`${COMMIT}\``);
+  }, 60_000);
+
+  it('prints no version for a tag that is not plain semver', async () => {
+    const prefixed = { ...LIBRARY, tag: 'library-v2.4.0' };
+    mocks.readWorkspacePlan.mockReturnValue(Effect.succeed(plan([item('first'), item('bump', { releasePrereqs: [prefixed] })])));
+    pin('bump', prefixed.tag);
+
+    const text = await prompt();
+    expect(text).toContain(`- \`library\` tag \`library-v2.4.0\` (from LIB-7): tag object \`${OBJECT}\`, commit \`${COMMIT}\`\n`);
+    expect(text).not.toContain('version `');
   }, 60_000);
 
   it('prints no release section for a completed item', async () => {

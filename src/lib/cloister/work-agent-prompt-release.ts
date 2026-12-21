@@ -12,24 +12,35 @@
  */
 import type { ReleasePrereq } from '@overdeck/contracts';
 
-import { RELEASE_RECEIPT_ENTRY, pinnedEvidenceFor, type ReleaseEvidence, type ReleaseReceipt } from '../orders/release-prereqs.js';
-import type { XBriefItem, XBriefPlan } from '../xbrief/types.js';
+// Type-only: loading release-prereqs.js would pull its git and workspace deps into every prompt build.
+import type { ReleaseEvidence, ReleaseReceipt } from '../orders/release-prereqs.js';
+import type { XBriefPlan } from '../xbrief/types.js';
 import { tryReadPipelineJournal } from './pipeline-journal.js';
 
-/** This item's newest pinned receipt that covers every one of its prerequisites. */
-function evidenceForItem(receipts: readonly ReleaseReceipt[], item: XBriefItem, prereqs: readonly ReleasePrereq[]): ReleaseEvidence[] | null {
+/** `RELEASE_RECEIPT_ENTRY` in release-prereqs.ts. */
+const RELEASE_ACCEPTED = 'release.accepted';
+
+/** The pinned evidence for one triple, as `pinnedEvidenceFor` matches it. */
+function evidenceFor(receipt: ReleaseReceipt, prereq: ReleasePrereq): ReleaseEvidence | undefined {
+  return receipt.evidence.find((e) => e.project === prereq.project
+    && e.issue.toUpperCase() === prereq.issue.toUpperCase() && e.tag === prereq.tag);
+}
+
+/**
+ * The newest pinned receipt of this issue that covers every prerequisite. Evidence is per
+ * (project, issue, tag) triple, so any receipt of the issue that pins all of them will do.
+ */
+function evidenceForItem(receipts: readonly ReleaseReceipt[], prereqs: readonly ReleasePrereq[]): ReleaseEvidence[] | null {
   for (let index = receipts.length - 1; index >= 0; index -= 1) {
-    const receipt = receipts[index]!;
-    if (receipt.itemId !== item.id) continue;
-    const evidence = prereqs.map((prereq) => pinnedEvidenceFor(receipt, prereq));
+    const evidence = prereqs.map((prereq) => evidenceFor(receipts[index]!, prereq));
     if (evidence.every((entry): entry is ReleaseEvidence => entry !== undefined)) return evidence;
   }
   return null;
 }
 
-/** The package version a tag names: `v2.4.0` releases `2.4.0`; any other tag is the version itself. */
-function versionOf(tag: string): string {
-  return /^v\d/.test(tag) ? tag.slice(1) : tag;
+/** The package version of a plain semver tag (`v2.4.0` or `2.4.0` → `2.4.0`); null for any other tag. */
+function versionOf(tag: string): string | null {
+  return /^v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]+)?)$/.exec(tag)?.[1] ?? null;
 }
 
 /** The released-dependency section for the plan's satisfied release waits, or '' when there are none. */
@@ -38,21 +49,24 @@ export function buildReleaseConsumeContext(issueId: string, homeWorkspacePath: s
     && item.status !== 'completed' && item.status !== 'cancelled');
   if (waiting.length === 0) return '';
   const receipts = (tryReadPipelineJournal(homeWorkspacePath) ?? [])
-    .filter((entry) => entry.type === RELEASE_RECEIPT_ENTRY)
+    .filter((entry) => entry.type === RELEASE_ACCEPTED)
     .map((entry) => entry.data?.receipt as ReleaseReceipt | undefined)
     .filter((receipt): receipt is ReleaseReceipt => receipt?.version === 1 && Array.isArray(receipt.evidence)
       && receipt.issue.toUpperCase() === issueId.toUpperCase());
 
   const sections: string[] = [];
   for (const item of waiting) {
-    const evidence = evidenceForItem(receipts, item, item.releasePrereqs!);
+    const evidence = evidenceForItem(receipts, item.releasePrereqs!);
     if (!evidence) continue;
     const verify = item.metadata?.verify_commands ?? [];
     sections.push(
       `### \`${item.id}\` (${item.title})`,
       '',
-      ...evidence.map((e) =>
-        `- \`${e.project}\` tag \`${e.tag}\` (from ${e.issue}): tag object \`${e.object}\`, commit \`${e.commit}\`, version \`${versionOf(e.tag)}\``),
+      ...evidence.map((e) => {
+        const version = versionOf(e.tag);
+        return `- \`${e.project}\` tag \`${e.tag}\` (from ${e.issue}): tag object \`${e.object}\`, commit \`${e.commit}\``
+          + (version ? `, version \`${version}\`` : '');
+      }),
       ...(verify.length > 0 ? ['- Verification commands (`metadata.verify_commands`):', ...verify.map((cmd) => `  - \`${cmd}\``)] : []),
       '',
     );
