@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6397",
   "created": "2026-12-21T04:36:00.404Z",
-  "updated": "2026-12-21T05:15:19.037Z",
+  "updated": "2026-12-21T05:15:23.496Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -70,9 +70,10 @@
       "doneAt": "2026-12-21T05:15:19.037Z"
     },
     "drawer-loading": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6397",
-      "claimedAt": "2026-12-21T05:14:22.947Z"
+      "claimedAt": "2026-12-21T05:14:22.947Z",
+      "doneAt": "2026-12-21T05:15:23.495Z"
     },
     "merge-train-line": {
       "status": "in_progress",
@@ -117,6 +118,18 @@
     "session-trees-loaded.ac3": {
       "status": "completed",
       "doneAt": "2026-12-21T05:15:19.037Z"
+    },
+    "drawer-loading.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:15:23.495Z"
+    },
+    "drawer-loading.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:15:23.495Z"
+    },
+    "drawer-loading.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:15:23.495Z"
     }
   }
 }
