@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6990",
+  "created": "2026-12-21T15:19:50.814Z",
+  "updated": "2026-12-21T15:19:50.814Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "project-ref": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6990",
+      "claimedAt": "2026-12-21T15:19:50.814Z"
+    }
+  }
+}
