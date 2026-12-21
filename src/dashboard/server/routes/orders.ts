@@ -40,7 +40,8 @@ import { findProjectByPath, getProjectSync, listProjectsSync, resolveProjectPath
 import { projectNameForKey, projectNameMap } from '../../../lib/projects/display-name.js';
 import { getProjectPanPaths } from '../../../lib/pan-dir/paths.js';
 import { jsonResponse } from '../http-helpers.js';
-import { rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
+import { bookWithReadableItems, hiddenOrderIssues, orderReadScopeFor, scopeOrderBookRead, type OrderReadScope } from '../order-read-scope.js';
+import { type DashboardCredential, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
 import { flywheelHeadroomWarnings } from './flywheel.js';
 
@@ -69,6 +70,8 @@ export interface OrdersRouteDeps {
   issueSources?: (project: { key: string; config: ProjectConfig } | null) => OrderIssueSources;
   /** PAN-6923: look up the issues just added to a book. Without it, an injected `issueLookup` means no live lookup. */
   lookUpIssues?: (issueIds: readonly string[]) => Promise<void>;
+  /** PAN-6944: the read scope of a request's credential; defaults to `orderReadScopeFor`. */
+  readScope?: (credential: DashboardCredential | null) => OrderReadScope | null;
 }
 
 interface OrdersReadSnapshot {
@@ -453,7 +456,8 @@ async function defaultStartOrderBook(book: OrderBook, project: ProjectConfig): P
   return startFlywheelRun({ cwd: resolveProjectPath(project), orders: book.id, projectPath: project.path });
 }
 
-export async function getOrdersPayload(deps: OrdersRouteDeps = {}, projectKey?: string): Promise<RouteResult> {
+/** PAN-6944: `scope` (from the caller's credential, never from `?project=`) bounds the items it cannot read; absent means all. */
+export async function getOrdersPayload(deps: OrdersRouteDeps = {}, projectKey?: string, scope?: OrderReadScope | null): Promise<RouteResult> {
   return routeResult(async () => {
     const resolved = resolveOrdersStateRoot(deps, projectKey);
     const { stateRoot } = resolved;
@@ -463,14 +467,14 @@ export async function getOrdersPayload(deps: OrdersRouteDeps = {}, projectKey?: 
     const snapshot = buildOrdersReadSnapshot(deps, projectKey, sources);
     const phases = bookPhases(snapshot.books, snapshot.issueLookup);
     if (snapshot.project === undefined) {
-      return { books: snapshot.books.map((book) => enrichBook(book, deps, snapshot, undefined, phases)) };
+      return { books: snapshot.books.map((book) => scopeOrderBookRead(enrichBook(book, deps, snapshot, undefined, phases), scope)) };
     }
     // PAN-6230 FR-3: one registry read names the project for the snapshot and every book.
     const projectName = (await projectNameMap()).get(snapshot.project) ?? null;
     return {
       project: snapshot.project,
       projectName,
-      books: snapshot.books.map((book) => ({ ...enrichBook(book, deps, snapshot, undefined, phases), projectName })),
+      books: snapshot.books.map((book) => ({ ...scopeOrderBookRead(enrichBook(book, deps, snapshot, undefined, phases), scope), projectName })),
     };
   });
 }
@@ -495,6 +499,7 @@ export async function getOrderPayload(
   bookId: string,
   deps: OrdersRouteDeps = {},
   projectKey?: string,
+  scope?: OrderReadScope | null,
 ): Promise<RouteResult> {
   return routeResult(async () => {
     const primary = resolveOrdersStateRoot(deps, projectKey);
@@ -503,7 +508,7 @@ export async function getOrderPayload(
       // PAN-6923 NFR-1: one sources object for both the backfill lookup and this book's validation.
       const sources = issueSourcesFor(deps, bookRefFrom(primary));
       await backfillFor(deps, sources)(listBooks(primary.stateRoot));
-      return enrichedBook(book, deps, undefined, projectKey, sources);
+      return scopeOrderBookRead(await enrichedBook(book, deps, undefined, projectKey, sources), scope);
     }
     if (deps.stateRoot || projectKey !== undefined) {
       throw new Error(`Order book not found: ${bookId}`);
@@ -515,7 +520,7 @@ export async function getOrderPayload(
       if (key === primary.project) continue;
       const scanRoot = getProjectPanPaths(config.path).panDir;
       const scannedBook = await getBookAsync(scanRoot, bookId);
-      if (scannedBook) return enrichedBook(scannedBook, deps, undefined, key);
+      if (scannedBook) return scopeOrderBookRead(await enrichedBook(scannedBook, deps, undefined, key), scope);
     }
     throw new Error(`Order book not found: ${bookId}`);
   });
@@ -636,6 +641,22 @@ export async function patchOrderItemPayload(
     );
     if (!existing) throw new Error(`Issue ${canonicalIssue} is not in order book ${bookId}`);
 
+    // PAN-6944: parse and refuse the lists (the same refusals as `pan orders item`, supplied lists
+    // only, then the release cycle check) before anything is written, so a refusal moves nothing.
+    const lists = {
+      memberProjects: optionalKeyArray(body['memberProjects'], 'memberProjects'),
+      releasePrereqs: optionalReleaseArray(body['releasePrereqs'], 'releasePrereqs'),
+    };
+    const prereqs = body['prereqs'] === undefined ? undefined : stringArray(body['prereqs'], 'prereqs');
+    assertOrderItemLists(canonicalIssue, lists);
+    if (prereqs !== undefined || lists.releasePrereqs !== undefined) {
+      assertNoReleaseCycle(proposedBook(stateRoot, await requireBook(stateRoot, bookId), [{
+        issue: canonicalIssue,
+        prereqs: prereqs ?? existing.prereqs,
+        releasePrereqs: lists.releasePrereqs ?? existing.releasePrereqs,
+      }]), listBooks(stateRoot));
+    }
+
     let changed = false;
     if (body['lane'] !== undefined || body['order'] !== undefined) {
       await moveItem(
@@ -647,15 +668,18 @@ export async function patchOrderItemPayload(
       );
       changed = true;
     }
-    if (body['prereqs'] !== undefined || body['reVerify'] !== undefined || body['planAtPickup'] !== undefined) {
+    if (prereqs !== undefined || body['reVerify'] !== undefined || body['planAtPickup'] !== undefined
+      || lists.memberProjects !== undefined || lists.releasePrereqs !== undefined) {
       await setItemRequirements(stateRoot, bookId, issueId, {
-        prereqs: body['prereqs'] === undefined ? undefined : stringArray(body['prereqs'], 'prereqs'),
+        prereqs,
         reVerify: optionalBoolean(body['reVerify'], 'reVerify'),
         planAtPickup: optionalBoolean(body['planAtPickup'], 'planAtPickup'),
+        ...(lists.memberProjects !== undefined ? { memberProjects: lists.memberProjects } : {}),
+        ...(lists.releasePrereqs !== undefined ? { releasePrereqs: lists.releasePrereqs } : {}),
       });
       changed = true;
     }
-    if (!changed) throw new Error('lane, order, prereqs, reVerify, or planAtPickup is required');
+    if (!changed) throw new Error('lane, order, prereqs, reVerify, planAtPickup, memberProjects, or releasePrereqs is required');
     return enrichedBook(await requireBook(stateRoot, bookId), deps, undefined, projectKey);
   });
 }
@@ -664,10 +688,15 @@ export async function getBacklogCandidatesPayload(
   limit: number,
   deps: OrdersRouteDeps = {},
   projectKey?: string,
+  scope?: OrderReadScope | null,
 ): Promise<RouteResult> {
-  return routeResult(async () => ({
-    candidates: backlogCandidates(resolveOrdersStateRoot(deps, projectKey).stateRoot, Math.max(1, Math.min(100, limit))),
-  }));
+  return routeResult(async () => {
+    const max = Math.max(1, Math.min(100, limit));
+    const candidates = backlogCandidates(resolveOrdersStateRoot(deps, projectKey).stateRoot, scope ? 100 : max);
+    // PAN-6944: a restricted caller never sees a backlog row whose home it cannot read.
+    const hidden = hiddenOrderIssues(candidates, scope);
+    return { candidates: candidates.filter((node) => !hidden.has(node.issue.toUpperCase())).slice(0, max) };
+  });
 }
 
 export async function postOrderStartPayload(
@@ -724,10 +753,11 @@ export async function getPreviewBriefPayload(
   bookId: string,
   deps: OrdersRouteDeps = {},
   projectKey?: string,
+  scope?: OrderReadScope | null,
 ): Promise<RouteResult> {
   return routeResult(async () => {
     const book = await requireBook(resolveOrdersStateRoot(deps, projectKey).stateRoot, bookId);
-    return { bookId: book.id, brief: previewBrief(book) };
+    return { bookId: book.id, brief: previewBrief(bookWithReadableItems(book, scope)) };
   });
 }
 
@@ -755,6 +785,11 @@ function projectParam(request: HttpServerRequest.HttpServerRequest): string | un
   return url._tag === 'Some' ? (url.value.searchParams.get('project') ?? undefined) : undefined;
 }
 
+/** PAN-6944: the caller's read scope, from its credential only; `?project=` never changes it. */
+function readScope(request: HttpServerRequest.HttpServerRequest, deps: OrdersRouteDeps): OrderReadScope | null {
+  return (deps.readScope ?? orderReadScopeFor)(resolveRequestCredential(request));
+}
+
 export function makeOrdersRouteLayer(deps: OrdersRouteDeps = {}) {
   const getBacklogCandidatesRoute = HttpRouter.add(
     'GET',
@@ -767,7 +802,7 @@ export function makeOrdersRouteLayer(deps: OrdersRouteDeps = {}) {
       if (!Number.isInteger(limit) || limit < 1) {
         return jsonResponse({ error: 'limit must be a positive integer' }, { status: 400 });
       }
-      return resultResponse(yield* Effect.promise(() => getBacklogCandidatesPayload(limit, deps, projectParam(request))));
+      return resultResponse(yield* Effect.promise(() => getBacklogCandidatesPayload(limit, deps, projectParam(request), readScope(request, deps))));
     })),
   );
 
@@ -776,7 +811,7 @@ export function makeOrdersRouteLayer(deps: OrdersRouteDeps = {}) {
     '/api/orders',
     httpHandler(Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
-      return resultResponse(yield* Effect.promise(() => getOrdersPayload(deps, projectParam(request))));
+      return resultResponse(yield* Effect.promise(() => getOrdersPayload(deps, projectParam(request), readScope(request, deps))));
     })),
   );
 
@@ -799,7 +834,7 @@ export function makeOrdersRouteLayer(deps: OrdersRouteDeps = {}) {
     httpHandler(Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const id = (yield* HttpRouter.params)['id'] ?? '';
-      return resultResponse(yield* Effect.promise(() => getOrderPayload(id, deps, projectParam(request))));
+      return resultResponse(yield* Effect.promise(() => getOrderPayload(id, deps, projectParam(request), readScope(request, deps))));
     })),
   );
 
@@ -886,7 +921,7 @@ export function makeOrdersRouteLayer(deps: OrdersRouteDeps = {}) {
     httpHandler(Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const id = (yield* HttpRouter.params)['id'] ?? '';
-      return resultResponse(yield* Effect.promise(() => getPreviewBriefPayload(id, deps, projectParam(request))));
+      return resultResponse(yield* Effect.promise(() => getPreviewBriefPayload(id, deps, projectParam(request), readScope(request, deps))));
     })),
   );
 
