@@ -6,6 +6,10 @@
  * `pan done` so work agents don't have to orchestrate rebase → push →
  * submit as a multi-step task that they sometimes drop partway.
  *
+ * PAN-6983: an adopted member of a spanning issue is never rebased or pushed;
+ * its result is `blocked` with "adopted PR: Overdeck does not rebase it" and
+ * the other members still run.
+ *
  * Conflict handling:
  *   - `.pan/*` and legacy `.planning/*` files: auto-resolved to the feature
  *     commit's copy, so the branch's planning edits survive (PAN-6007).
@@ -36,13 +40,18 @@ import { memberWorkspaceRoot, type MergeSet, type MergeSetRepoState } from './me
 import { mergeInPrivateWorktree, moveWorkspace, readHead, withPrivateWorktree, type PrivateWorktree } from './git/private-worktree.js';
 import { trustedGitEnv, workspaceRootGitEnv } from './git/trusted-git-env.js';
 import { PROJECT_LEVEL_PAN_PATHS } from './pan-dir/types.js';
+import { isAdoptedMember } from './workspace-manager/issue-members.js';
+
+/** PAN-6983: why an adopted member is not rebased. */
+export const ADOPTED_REBASE_BLOCKED = 'adopted PR: Overdeck does not rebase it';
 
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile); // PAN-5702 (F-15): conflicted file names as argv, never through a shell
 
 export interface RebaseResult {
   repoKey: string;
-  outcome: 'rebased' | 'already-current' | 'conflict' | 'error';
+  /** `blocked` (PAN-6983): an adopted member's PR, which Overdeck never rebases or pushes; the others still run. */
+  outcome: 'rebased' | 'already-current' | 'conflict' | 'error' | 'blocked';
   message?: string;
   conflictFiles?: string[];
 }
@@ -73,6 +82,10 @@ export async function rebaseAndPushRepos(
   // getMergeSet and ensureMergeSetForIssue always set the layout of a stored set.
   const members = mergeSet.layout === 'members';
   for (const repo of mergeSet.repos) {
+    if (members && isAdoptedMember(mergeSet.issueId, repo.repoKey)) {
+      results.push({ repoKey: repo.repoKey, outcome: 'blocked', message: ADOPTED_REBASE_BLOCKED });
+      continue;
+    }
     let repoPath = mergeSet.workspaceType === 'polyrepo'
       ? join(workspacePath, repo.repoKey)
       : workspacePath;

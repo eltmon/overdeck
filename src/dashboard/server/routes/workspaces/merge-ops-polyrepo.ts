@@ -26,6 +26,7 @@ import type { WorkspaceRepoRoot } from '../../../../lib/project-repos.js';
 import type { QualityGateConfig, TemplatePlaceholders } from '../../../../lib/workspace-config.js';
 import { reviewedHeadsForMerge } from '../../../../lib/cloister/reviewed-heads-record.js';
 import { workspaceRootGitEnv } from '../../../../lib/git/trusted-git-env.js';
+import { isAdoptedMember } from '../../../../lib/workspace-manager/issue-members.js';
 import { toFeatureIdent } from '../../../../lib/workspace-config.js';
 import { loadWorkspaceEnvForProject } from '../../../../lib/workspace-env.js';
 import { restoreReclaimedStack } from '../../../../lib/workspace/stack-restore.js';
@@ -163,7 +164,11 @@ export async function runPolyrepoMerge(ctx: PolyrepoMergeContext): Promise<Trigg
     const start = await polyrepoMergeStart(repoGit(repo.repoKey), repo, issueId, reviewed.heads);
     if ('refusal' in start) return refuseMerge(`${repo.repoKey}: ${start.refusal}`);
     reviewedHeads.set(repo.repoKey, start.reviewedHead);
-    doorMembers.push({ repoKey: repo.repoKey, sourceBranch: repo.sourceBranch, targetBranch: repo.targetBranch, reviewedHead: start.reviewedHead, pushedHead: start.head, workspaceHead: start.workspace, unpushed: start.unpushed });
+    doorMembers.push({
+      repoKey: repo.repoKey, sourceBranch: repo.sourceBranch, targetBranch: repo.targetBranch, reviewedHead: start.reviewedHead, pushedHead: start.head, workspaceHead: start.workspace, unpushed: start.unpushed,
+      // PAN-6983: the door never pushes an adopted PR's branch.
+      ...(mergeSet.layout === 'members' && isAdoptedMember(issueId, repo.repoKey) ? { adopted: true } : {}),
+    });
   }
 
   if (mergeResults.some(result => !result.success)) {

@@ -10,6 +10,7 @@ import { removeDnsEntry } from '../dns.js';
 import { removeTunnelIngress } from '../tunnel.js';
 import { deleteHumeConfig } from '../hume.js';
 import { releasePort, removeWorktree } from './worktree-ops.js';
+import { isAdoptedBranch } from './issue-members.js';
 import { getContainersReferencingWorkspacePath, stopWorkspaceDocker } from './docker.js';
 import type { WorkspaceRemoveOptions, WorkspaceRemoveResult } from './types.js';
 import {
@@ -100,7 +101,9 @@ export async function removeWorkspace(options: WorkspaceRemoveOptions): Promise<
   } else {
     // Monorepo: remove single worktree
     const branchName = `feature/${featureName}`;
-    const worktreeResult = await removeWorktree(projectConfig.path, workspacePath, branchName);
+    // PAN-6983: an adopted home PR on this branch keeps it.
+    const keepBranch = isAdoptedBranch(featureName, branchName);
+    const worktreeResult = await removeWorktree(projectConfig.path, workspacePath, branchName, keepBranch ? { keepBranch } : {});
     if (worktreeResult.success) {
       result.steps.push('Removed worktree');
     } else {

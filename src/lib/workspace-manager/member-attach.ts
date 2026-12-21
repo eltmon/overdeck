@@ -171,7 +171,7 @@ async function originUrl(config: ProjectConfig): Promise<string> {
 }
 
 /** True when `dir` is a worktree of `checkout` on `branch`. */
-async function isMatchingWorktree(dir: string, checkout: string, branch: string): Promise<boolean> {
+export async function isMatchingWorktree(dir: string, checkout: string, branch: string): Promise<boolean> {
   try {
     const [common, expected, head] = await Promise.all([
       git(dir, ['rev-parse', '--path-format=absolute', '--git-common-dir']),
@@ -186,6 +186,21 @@ async function isMatchingWorktree(dir: string, checkout: string, branch: string)
 
 function attachLockPath(issueId: string): string {
   return `${issueMembersPath(issueId)}.attach.lock`;
+}
+
+/**
+ * Run `fn` under the issue's attach lock, which serializes every door that
+ * changes the member set: attach, detach and (PAN-6983) adopt.
+ */
+export async function withIssueMemberLock<T>(issueId: string, label: string, fn: () => Promise<T>): Promise<T> {
+  await mkdir(issueMembersDir(), { recursive: true });
+  return withFileLock(attachLockPath(issueId), fn, {
+    label,
+    // A strict fetch and worktree add can take minutes; never reclaim a live attach as stale.
+    staleMs: 30 * 60_000,
+    timeoutMs: 30 * 60_000,
+    retryMs: 200,
+  });
 }
 
 /** Attach one registered project to the issue. See {@link attachIssueMembers}. */
@@ -215,22 +230,15 @@ export async function attachIssueMembers(issueId: string, keys: readonly string[
   const branch = defaultMemberBranch(issueId);
   const known = new Set(readIssueMembersSync(issueId)?.members.map((member) => member.key) ?? []);
   const added = requested.filter((key) => !known.has(key));
-  await preflightConfigs(issueId, home, added, options);
+  await preflightMemberConfigs(issueId, home, added, options);
   if (dryRun) return planAttach(issueId, home, homeWs, branch, requested);
   if (!existsSync(homeWs)) throw new MemberAttachError(home.key, `the home workspace ${homeWs} does not exist yet; create it first`);
 
-  await mkdir(issueMembersDir(), { recursive: true });
-  return withFileLock(attachLockPath(issueId), () => runAttach(issueId, home, homeWs, branch, requested, options), {
-    label: 'issue member attach',
-    // A strict fetch and worktree add can take minutes; never reclaim a live attach as stale.
-    staleMs: 30 * 60_000,
-    timeoutMs: 30 * 60_000,
-    retryMs: 200,
-  });
+  return withIssueMemberLock(issueId, 'issue member attach', () => runAttach(issueId, home, homeWs, branch, requested, options));
 }
 
 /** Policy, container and permission refusals for the home and the keys being added. Reads config only. */
-async function preflightConfigs(
+export async function preflightMemberConfigs(
   issueId: string,
   home: { key: string; config: ProjectConfig },
   added: readonly string[],
@@ -281,7 +289,7 @@ async function reserveMemberDisk(issueId: string, keys: readonly string[]): Prom
 const FINISHED_PLAN_STATUSES = new Set(['proposed', 'approved', 'pending', 'running', 'completed', 'blocked']);
 
 /** Mark every finished plan copy inside the home workspace `draft`, so finalize must run again. */
-async function invalidateFinishedPlan(homeWs: string, steps: string[]): Promise<void> {
+export async function invalidateFinishedPlan(homeWs: string, steps: string[]): Promise<void> {
   const candidates = new Set([findPlanSync(homeWs), getWorkspacePanPaths(homeWs).specPath, getLegacyWorkspacePanPaths(homeWs).specPath]);
   for (const path of candidates) {
     if (!path || !path.startsWith(`${homeWs}/`) || !existsSync(path)) continue;
@@ -328,7 +336,8 @@ function describe(member: AttachedMember): string {
   return `${member.isHome ? 'home' : 'member'} ${member.key}: ${member.path} on ${member.branch} from origin/${base}, PR target ${target}${member.state === 'ready' ? ' (ready)' : ''}`;
 }
 
-async function homeEntry(issueId: string, home: { key: string; config: ProjectConfig }, homeWs: string): Promise<IssueMemberEntry> {
+/** The home's record entry, read from its registered checkout and its existing workspace. */
+export async function homeEntry(issueId: string, home: { key: string; config: ProjectConfig }, homeWs: string): Promise<IssueMemberEntry> {
   const defaultBranch = home.config.workspace?.default_branch || 'main';
   const baseSha = await git(home.config.path, ['rev-parse', '--verify', `refs/remotes/origin/${defaultBranch}^{commit}`])
     .catch(() => git(homeWs, ['rev-parse', '--verify', 'HEAD^{commit}']))
@@ -358,7 +367,7 @@ async function runAttach(
   const added = requested.filter((key) => !existing?.members.some((member) => member.key === key));
   if (added.length > 0) {
     assertSetNotFrozen(issueId, homeWs, added[0]!);
-    await preflightConfigs(issueId, home, added, options);
+    await preflightMemberConfigs(issueId, home, added, options);
   }
   const disk = await reserveMemberDisk(issueId, added);
   try {
@@ -518,13 +527,7 @@ export async function detachIssueMember(issueId: string, key: string, options: D
   if (!isSafeMemberKey(key)) throw new MemberDetachError(key, 'it is not a safe project key');
   const home = resolveIssueHome(issueId);
   if (key === home.key) throw new MemberDetachError(key, `it is the home of ${issueId}, and the home cannot be removed`);
-  await mkdir(issueMembersDir(), { recursive: true });
-  return withFileLock(attachLockPath(issueId), () => runDetach(issueId, home, key, options), {
-    label: 'issue member detach',
-    staleMs: 30 * 60_000,
-    timeoutMs: 30 * 60_000,
-    retryMs: 200,
-  });
+  return withIssueMemberLock(issueId, 'issue member detach', () => runDetach(issueId, home, key, options));
 }
 
 /** Refuse once work used the set: an active claim, any member PR or a landed member. */

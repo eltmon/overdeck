@@ -149,6 +149,20 @@ export function isAdoptedMember(issueId: string, key: string): boolean {
 }
 
 /**
+ * PAN-6983: true when `branch` is the source branch of an adopted member of the
+ * issue. Teardown and workspace removal keep such a branch, locally and on
+ * origin: it belongs to the PR's author. An unreadable record answers true, so
+ * a doubt keeps the branch.
+ */
+export function isAdoptedBranch(issueId: string, branch: string): boolean {
+  try {
+    return (readIssueMembersSync(issueId)?.members ?? []).some((member) => member.adopted !== undefined && memberSourceBranch(issueId, member) === branch);
+  } catch {
+    return true;
+  }
+}
+
+/**
  * PAN-6983: the refusal for a work agent on an issue that tracks adopted PRs
  * on their own branches, else null. Throws when the record cannot be read, so
  * the start fails closed.
