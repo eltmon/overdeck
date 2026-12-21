@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6980",
   "created": "2026-12-21T14:33:00.216Z",
-  "updated": "2026-12-21T15:06:56.599Z",
+  "updated": "2026-12-21T15:07:02.005Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "members-route-picker-always-on.ac5": {
       "status": "completed",
       "doneAt": "2026-12-21T15:06:56.599Z"
+    },
+    "cli-help-manifest": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6980",
+      "claimedAt": "2026-12-21T15:07:02.005Z"
     }
   }
 }
