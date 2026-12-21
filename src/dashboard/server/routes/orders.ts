@@ -13,6 +13,7 @@ import { addedIssueWarnings, type OrderIssueSources } from '../../../lib/orders/
 import { previewBrief } from '../../../lib/orders/brief.js';
 import { backlogCandidates, computeBookProgress, getBookAsync, listBooks, liveOrderIssueLookup, lookUpOrderIssues, normalizeOrderIssueId, orderIssueStoreStatus } from '../../../lib/orders/resolver.js';
 import { deriveBookPhases, type OrderBookPhaseView } from '../../../lib/orders/phase.js';
+import { peekBookReleaseStates, releaseEvidenceCache, type ReleaseEvidenceCache } from '../../../lib/orders/release-evidence-cache.js';
 import type { OrderIssueLookup, OrderIssueState } from '../../../lib/orders/types.js';
 import {
   assertNoReleaseCycle,
@@ -72,6 +73,8 @@ export interface OrdersRouteDeps {
   lookUpIssues?: (issueIds: readonly string[]) => Promise<void>;
   /** PAN-6944: the read scope of a request's credential; defaults to `orderReadScopeFor`. */
   readScope?: (credential: DashboardCredential | null) => OrderReadScope | null;
+  /** PAN-6944: cached release evidence. Without it, an injected `issueLookup` means no release reads. */
+  releaseEvidence?: Pick<ReleaseEvidenceCache, 'peek'>;
 }
 
 interface OrdersReadSnapshot {
@@ -292,7 +295,8 @@ function buildOrdersReadSnapshot(deps: OrdersRouteDeps, projectKey: string | und
   const resolved = resolveOrdersStateRoot(deps, projectKey);
   const { stateRoot, project, projectConfig } = resolved;
   const books = listBooks(stateRoot);
-  const issueIds = [...new Set(books.flatMap((book) => book.items.flatMap((item) => [item.issue, ...item.prereqs])))];
+  const issueIds = [...new Set(books.flatMap((book) => book.items.flatMap((item) =>
+    [item.issue, ...item.prereqs, ...(item.releasePrereqs ?? []).map((prereq) => prereq.issue)])))];
   const issueState = (deps.issueLookup ?? liveOrderIssueLookup)(issueIds);
   const pinnedHomes = orderPinnedHomes(books.flatMap((book) => book.items.map((item) => item.issue)));
   const issueLookup: OrderIssueLookup = (requested) => new Map(requested.flatMap((issueId) => {
@@ -385,6 +389,9 @@ function enrichBook(
   const prerequisiteState = snapshot?.issueState ?? issueLookup?.(prerequisiteIds) ?? new Map();
   const phaseMap = phases ?? bookPhases(snapshot?.books ?? listBooks(stateRoot), issueLookup);
   const storeStarted = snapshot?.storeStarted ?? storeStartedFor(deps);
+  // PAN-6944: cached release evidence only; a read never waits on git or the forge.
+  const releaseCache = deps.releaseEvidence ?? (deps.issueLookup ? undefined : releaseEvidenceCache);
+  const releaseStates = releaseCache ? peekBookReleaseStates(book, issueLookup ?? liveOrderIssueLookup, releaseCache) : {};
   return {
     ...book,
     ...(resolved.project !== undefined ? { project: resolved.project } : {}),
@@ -403,6 +410,7 @@ function enrichBook(
       const state = prerequisiteState.get(issue);
       return [issue, state ? !state.open || state.parked : false];
     })),
+    ...(Object.keys(releaseStates).length > 0 ? { releaseStates } : {}),
   };
 }
 

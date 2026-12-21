@@ -350,3 +350,39 @@ describe('the route layer takes the scope from the credential, never from ?proje
     expect((all.body['candidates'] as Array<{ issue: string }>).map((node) => node.issue)).toEqual(['SVC-50', 'LIB-60']);
   });
 });
+
+describe('order-book reads carry cached release evidence (orders-snapshot-release)', () => {
+  beforeEach(async () => {
+    await addItems(panDirOf('library'), LIBRARY_BOOK, [
+      { issue: 'LIB-3', lane: 'A', order: 1, prereqs: [], reVerify: false },
+      { issue: 'SVC-42', lane: 'A', order: 2, prereqs: [], reVerify: false, releasePrereqs: [release] },
+    ], 'test', at);
+    await setStatus(panDirOf('library'), LIBRARY_BOOK, 'ready');
+  });
+
+  const readError = { state: 'error' as const, reason: 'cannot reach origin' };
+
+  it('an unrestricted read attaches the cached state of each release triple by key', async () => {
+    const peek = vi.fn(() => readError);
+    const result = await getOrderPayload(LIBRARY_BOOK, { ...deps, releaseEvidence: { peek } }, 'library', null);
+    expect(result.status).toBe(200);
+    expect((result.body as { releaseStates?: unknown }).releaseStates).toEqual({ 'library:LIB-7:v2.4.0': readError });
+    expect(peek).toHaveBeenCalledWith(release);
+  });
+
+  it('a hidden item keeps its release wait in the waiting reason only, and its evidence is dropped', async () => {
+    const result = await getOrderPayload(LIBRARY_BOOK, { ...deps, releaseEvidence: { peek: () => readError } }, 'library', restricted());
+    const body = result.body as { items: Array<Record<string, unknown>>; releaseStates?: Record<string, unknown> };
+    expect(body.items.find((item) => item['issue'] === 'SVC-42')).toEqual({
+      issue: 'SVC-42',
+      status: 'open',
+      waitingReason: 'Issue SVC-42 cannot start: Cannot read library tags: cannot reach origin.',
+    });
+    expect(body.releaseStates).toEqual({});
+  });
+
+  it('an injected issue lookup without a release cache reads no release evidence', async () => {
+    const result = await getOrderPayload(LIBRARY_BOOK, deps, 'library', null);
+    expect(result.body).not.toHaveProperty('releaseStates');
+  });
+});
