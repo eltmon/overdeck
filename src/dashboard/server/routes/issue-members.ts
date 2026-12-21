@@ -10,6 +10,16 @@
  * `members: []`. GET never calls the attach door, so it works with the flag
  * off. A corrupt or inconsistent record answers 409 with the repair message.
  *
+ * With the status readers (production always has them) each member row also
+ * carries `repo` (the member's registered checkout, the one value the UI may
+ * pass to `GET /api/diffs/compare`), `comparison`, `pr`, `merge` and
+ * `blockers`, and the issue carries `landedCount`, `requiredCount` and
+ * issue-level `blockers`; see `issue-members-status.ts` for how each is read
+ * and when the client refetches. The optional `?repo=<path>` query computes
+ * the comparison for that one member only, and must equal a member's
+ * registered checkout exactly: any other path, including one inside a member
+ * root, is 400 before any git process starts.
+ *
  * POST (`operate`) attaches registered projects through the one attach door,
  * `attachIssueMembers`. Body: `{ projects: string[], dryRun?: boolean,
  * intent?: 'attach' | 'create' | 'remove' }`. Attach and create call the same
@@ -29,7 +39,9 @@
  *   4. the `OVERDECK_REGISTERED_MEMBERS` flag: 409 naming the flag;
  *   5. the door, given the same `authorize` so it revalidates: a refusal it
  *      raises (`MemberAttachError`, `IncompleteMembershipError`) is 409.
- * So no refusal in steps 1 to 4 reaches the door or creates a worktree.
+ * So no refusal in steps 1 to 4 reaches the door or creates a worktree. A
+ * completed attach (not a dry run) or remove schedules the issue's
+ * derived-state refresh, which the client watches to refetch this GET.
  *
  * Who may attach: the operator (root credentials, a paired device or phone, an
  * operator machine link) for any registered project; a project-bound
@@ -41,6 +53,7 @@
  * `isolated-agent-fence.ts` lets that one read through and fences the POST.
  */
 import { execFile } from 'node:child_process';
+import { isAbsolute, resolve as resolvePath } from 'node:path';
 import { promisify } from 'node:util';
 
 import { Effect, Layer } from 'effect';
@@ -72,11 +85,12 @@ import { setItemRequirements } from '../../../lib/orders/writer.js';
 import { jsonResponse } from '../http-helpers.js';
 import { rejectUnsafeDashboardMutationRequest, resolveRequestCredential, type DashboardCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
+import { defaultMemberStatusReaders, issueMemberStatus, type MemberBlocker, type MemberStatusFields, type MemberStatusReaders } from './issue-members-status.js';
 
 const execFileAsync = promisify(execFile);
 
-/** One member as GET returns it. */
-export interface IssueMemberView {
+/** One member as GET returns it; the status fields are present when the route has status readers. */
+export interface IssueMemberView extends Partial<MemberStatusFields> {
   key: string;
   isHome: boolean;
   path: string;
@@ -95,6 +109,9 @@ export interface IssueMembersView {
   home: string | null;
   capability: { registeredMembers: boolean };
   members: IssueMemberView[];
+  landedCount?: number;
+  requiredCount?: number;
+  blockers?: MemberBlocker[];
 }
 
 /** Who is asking to attach, as far as this route is concerned. */
@@ -120,7 +137,14 @@ export interface IssueMembersRouteDeps {
   /** Keys running order-book items of `issueId` list in `memberProjects`. */
   bookMemberKeys(homeConfig: ProjectConfig, issueId: string): ReadonlySet<string>;
   flagEnabled(): boolean;
+  /** The live status reads; without them GET returns the record fields only. */
+  status?: MemberStatusReaders;
+  /** Schedule the issue's derived-state refresh after a completed attach or remove. */
+  refresh?(issueId: string): void;
 }
+
+/** A `?repo=` that names no member's registered checkout. */
+export class MemberRepoNotAllowedError extends Error {}
 
 async function readMemberHead(issueId: string, key: string, dir: string): Promise<string | null> {
   try {
@@ -167,6 +191,13 @@ const defaultDeps: IssueMembersRouteDeps = {
   conversationProject: (name) => getConversationByName(name)?.projectKey ?? null,
   bookMemberKeys: runningBookMemberKeys,
   flagEnabled: registeredMembersEnabled,
+  status: defaultMemberStatusReaders,
+  refresh: (issueId) => {
+    // Loaded lazily: the refresh service pulls in the issue service, which this route's tests do not need.
+    void import('../services/issue-pr-refresh.js')
+      .then(({ refreshIssuePullRequestStateNow }) => refreshIssuePullRequestStateNow(issueId))
+      .catch((error: unknown) => console.warn(`[issue-members] ${issueId}: refresh failed:`, error));
+  },
 };
 
 /** The caller policy for POST (see the module header). Fails closed for any credential it does not name. */
@@ -205,15 +236,28 @@ function callerMayUse(caller: MembersCaller, key: string, home: { key: string; c
 }
 
 function refusalOf(error: unknown): HttpServerResponse.HttpServerResponse {
+  if (error instanceof MemberRepoNotAllowedError) return jsonResponse({ error: error.message }, { status: 400 });
   if (error instanceof MemberAttachError) return jsonResponse({ error: error.message, key: error.key }, { status: 409 });
   if (error instanceof IncompleteMembershipError) return jsonResponse({ error: error.message }, { status: 409 });
   return jsonResponse({ error: error instanceof Error ? error.message : String(error) }, { status: 500 });
 }
 
-/** The GET body. Throws `IncompleteMembershipError` on a corrupt record. */
-export async function issueMembersView(issueId: string, deps: IssueMembersRouteDeps = defaultDeps): Promise<IssueMembersView> {
+/** The member key whose registered checkout is exactly `repo`; throws {@link MemberRepoNotAllowedError} otherwise. */
+function memberForRepo(issueId: string, repo: string, members: readonly ResolvedIssueMember[]): string {
+  const wanted = isAbsolute(repo) ? resolvePath(repo) : null;
+  const match = wanted === null ? undefined : members.find((member) => resolvePath(member.checkout) === wanted);
+  if (!match) throw new MemberRepoNotAllowedError(`repo is not the registered checkout of a member project of ${issueId}`);
+  return match.key;
+}
+
+/**
+ * The GET body. Throws `IncompleteMembershipError` on a corrupt record and
+ * {@link MemberRepoNotAllowedError} for a `repo` outside the member checkouts.
+ */
+export async function issueMembersView(issueId: string, deps: IssueMembersRouteDeps = defaultDeps, options: { repo?: string } = {}): Promise<IssueMembersView> {
   const capability = { registeredMembers: deps.flagEnabled() };
   const resolved = deps.resolveMembers(issueId);
+  if (options.repo !== undefined) memberForRepo(issueId, options.repo, resolved ?? []);
   if (resolved === null) {
     let home: string | null = null;
     try { home = deps.resolveHome(issueId).key; } catch { /* an issue no project owns has no home */ }
@@ -221,7 +265,8 @@ export async function issueMembersView(issueId: string, deps: IssueMembersRouteD
   }
   const home = resolved.find((member) => member.isHome) ?? resolved[0]!;
   const homeWs = homeWorkspacePath(home.config, issueId);
-  const prs = new Map((deps.mergeSet(issueId)?.repos ?? []).map((repo) => [repo.repoKey, repo.artifactUrl ?? null] as const));
+  const mergeSet = deps.mergeSet(issueId);
+  const prs = new Map((mergeSet?.repos ?? []).map((repo) => [repo.repoKey, repo.artifactUrl ?? null] as const));
   const branch = `feature/${issueId.toLowerCase()}`;
   const members = await Promise.all(resolved.map(async (member): Promise<IssueMemberView> => {
     const path = member.isHome ? homeWs : memberWorktreePath(homeWs, member.key, issueId);
@@ -238,7 +283,25 @@ export async function issueMembersView(issueId: string, deps: IssueMembersRouteD
       prUrl: prs.get(member.key) ?? null,
     };
   }));
-  return { issueId, home: home.key, capability, members };
+  if (!deps.status) return { issueId, home: home.key, capability, members };
+
+  const status = await issueMemberStatus({
+    issueId,
+    members: resolved,
+    heads: new Map(members.map((member) => [member.key, member.head] as const)),
+    homeWorkspace: homeWs,
+    mergeSet,
+    ...(options.repo !== undefined ? { compareOnly: memberForRepo(issueId, options.repo, resolved) } : {}),
+  }, deps.status);
+  return {
+    issueId,
+    home: home.key,
+    capability,
+    landedCount: status.landedCount,
+    requiredCount: status.requiredCount,
+    blockers: status.blockers,
+    members: members.map((member) => ({ ...member, ...status.members.get(member.key) })),
+  };
 }
 
 function stringList(value: unknown): string[] | null {
@@ -301,6 +364,7 @@ export async function postIssueMembers(
       dryRun: body['dryRun'] === true,
       authorize: (key) => callerMayUse(caller, key, home, issueId, deps),
     });
+    if (body['dryRun'] !== true) deps.refresh?.(issueId);
     return jsonResponse(result);
   } catch (error) {
     return refusalOf(error);
@@ -325,7 +389,9 @@ async function postRemoveMember(
     return jsonResponse({ error: `${JSON.stringify(key)} is not a registered project key`, key }, { status: 400 });
   }
   try {
-    return jsonResponse(await deps.detach(issueId, key, { caller: 'operator' }));
+    const result = await deps.detach(issueId, key, { caller: 'operator' });
+    deps.refresh?.(issueId);
+    return jsonResponse(result);
   } catch (error) {
     return refusalOf(error);
   }
@@ -351,7 +417,8 @@ export function createIssueMembersRouteLayer(deps: IssueMembersRouteDeps = defau
         const own = deps.callerIssue(credential.agentId!, credential.agentKind!);
         if (own?.toUpperCase() !== issueId) return jsonResponse({ error: 'an agent token may read the members of its own issue only' }, { status: 403 });
       }
-      return yield* Effect.promise(() => issueMembersView(issueId, deps).then((view) => jsonResponse(view), refusalOf));
+      const repo = new URL(request.url, 'http://localhost').searchParams.get('repo');
+      return yield* Effect.promise(() => issueMembersView(issueId, deps, repo === null ? {} : { repo }).then((view) => jsonResponse(view), refusalOf));
     })),
   );
 

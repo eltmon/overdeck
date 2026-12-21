@@ -127,7 +127,7 @@ const UNREADABLE: MemberMergeAggregate = { prMerged: false, landedCount: 0, requ
  */
 export async function loadMemberMergeAggregate(issueId: string, readers: MemberListingReaders): Promise<MemberMergeAggregate | null> {
   let members: ResolvedIssueMember[] | null;
-  let repoMerge: Map<string, MergeSetRepoMergeStatus>;
+  let repoMerge: ReadonlyMap<string, MergeSetRepoMergeStatus>;
   try {
     if (!hasRegisteredMembers(issueId)) return null;
     members = resolveIssueMembers(issueId);
@@ -136,11 +136,25 @@ export async function loadMemberMergeAggregate(issueId: string, readers: MemberL
     return UNREADABLE;
   }
   if (!members || members.length < 2) return UNREADABLE;
+  return aggregateMemberPrs(await loadMemberPrFacts(issueId, members, repoMerge, readers));
+}
+
+/**
+ * Each member's PR evidence, in record order, from the same listings the
+ * aggregate reads: the facts behind {@link aggregateMemberPrs}, for a reader
+ * that shows each member's PR (the members route).
+ */
+export async function loadMemberPrFacts(
+  issueId: string,
+  members: readonly ResolvedIssueMember[],
+  repoMerge: ReadonlyMap<string, MergeSetRepoMergeStatus>,
+  readers: MemberListingReaders,
+): Promise<MemberPrFact[]> {
   const prs = await Promise.all(members.map((member) => readMemberPr(issueId, member, readers)));
-  return aggregateMemberPrs(members.map((member, index) => {
+  return members.map((member, index) => {
     const setState = repoMerge.get(member.key);
     return { key: member.key, pr: prs[index], ...(setState ? { repoMerge: setState } : {}) };
-  }));
+  });
 }
 
 /** The counts the derived state exposes for a spanning issue; nothing for an ordinary or unreadable one. */
