@@ -23,6 +23,7 @@ import * as deletion from './deletion.ts';
 import * as mcpRelayApi from './mcp-relay-api.ts';
 import * as mcpGateway from './mcp-gateway.ts';
 import * as mcpGatewayIdentity from './mcp-gateway-identity.ts';
+import * as connectInstall from './connect-install.ts';
 import * as teamsApi from './teams-api.ts';
 import * as adminScreen from './admin/screen.ts';
 import * as adminSession from './admin/session.ts';
@@ -66,6 +67,7 @@ const ROUTES: Route[] = [
   { method: 'GET', pattern: '/auth/start', handler: pkce.start, bucket: 'auth-start' },
   { method: 'POST', pattern: '/auth/confirm', handler: pkce.confirmSignIn, bucket: 'auth-confirm' },
   { method: 'GET', pattern: '/auth/mcp-gateway', handler: mcpGateway.start, bucket: 'auth-start' },
+  { method: 'GET', pattern: '/auth/connect-install', handler: connectInstall.start, bucket: 'auth-start' },
   { method: 'GET', pattern: '/auth/github/callback', handler: githubCallback.handle, bucket: 'github-callback' },
   { method: 'POST', pattern: '/oauth/token', handler: tokenEndpoint.handle, bucket: 'token' },
   { method: 'POST', pattern: '/oauth/device/code', handler: deviceFlow.issueCode, bucket: 'device-code' },
