@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6398",
   "created": "2026-12-21T13:45:56.851Z",
-  "updated": "2026-12-21T14:03:37.958Z",
+  "updated": "2026-12-21T14:03:44.175Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -74,6 +74,11 @@
     "orders-prereq-reasons.ac3": {
       "status": "completed",
       "doneAt": "2026-12-21T14:03:37.957Z"
+    },
+    "from-epic-route": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6398",
+      "claimedAt": "2026-12-21T14:03:44.175Z"
     }
   }
 }
