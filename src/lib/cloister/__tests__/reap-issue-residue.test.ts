@@ -19,6 +19,11 @@ const mocks = vi.hoisted(() => ({
   archiveWorkspace: vi.fn(async () => {}),
   removeWorkspaceDirectory: vi.fn(async (_path: string) => {}),
   checkWorkspaceUncommittedWork: vi.fn(async (): Promise<{ clean: true; checked: string[] } | { clean: false; reason: string }> => ({ clean: true, checked: [] })),
+  isAdoptedBranch: vi.fn((_issueId: string, _branch: string) => false),
+}));
+
+vi.mock('../../workspace-manager/issue-members.js', () => ({
+  isAdoptedBranch: mocks.isAdoptedBranch,
 }));
 
 // PAN-6734: the local branch goes through deleteLocalBranch, never `git branch -D`.
@@ -102,6 +107,7 @@ describe('reapIssueResidue', () => {
     });
     mocks.verifyBranchMergedImpl.mockResolvedValue(VERDICT['merged']);
     mocks.checkWorkspaceUncommittedWork.mockResolvedValue({ clean: true, checked: [] });
+    mocks.isAdoptedBranch.mockReturnValue(false);
     mocks.teardownWorkspaceDockerByName.mockResolvedValue({
       networkRemoved: true,
       steps: ['Stopped Docker stack'],
@@ -152,6 +158,18 @@ describe('reapIssueResidue', () => {
     expect(actions).toContain('deleted local branch feature/pan-2054');
     expect(mocks.exec.mock.calls.some((call) => String(call[0]) === 'git push origin --delete "feature/pan-2054"')).toBe(true);
     expect(mocks.killSession).toHaveBeenCalledTimes(4);
+  });
+
+  it('keeps an adopted PR\'s branch, locally and on origin (PAN-6983)', async () => {
+    mkdirSync(join(projectPath, 'workspaces', 'feature-pan-2054'), { recursive: true });
+    mocks.isAdoptedBranch.mockReturnValue(true);
+
+    const actions = await reapIssueResidue(projectPath, 'PAN-2054');
+
+    expect(mocks.isAdoptedBranch).toHaveBeenCalledWith('PAN-2054', 'feature/pan-2054');
+    expect(actions).toContain('kept adopted branch feature/pan-2054');
+    expect(mocks.deleteLocalBranch).not.toHaveBeenCalled();
+    expect(mocks.exec.mock.calls.some((call) => String(call[0]).startsWith('git push origin --delete'))).toBe(false);
   });
 
   it('preserves agent JSONL transcripts while reaping runtime residue', async () => {
