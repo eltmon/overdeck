@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6944",
   "created": "2026-12-21T03:02:35.236Z",
-  "updated": "2026-12-21T07:29:25.492Z",
+  "updated": "2026-12-21T07:30:11.109Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -794,6 +794,11 @@
     "detach-member.ac3": {
       "status": "completed",
       "doneAt": "2026-12-21T07:29:25.491Z"
+    },
+    "docs-skills": {
+      "status": "in_progress",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T07:30:11.109Z"
     }
   }
 }
