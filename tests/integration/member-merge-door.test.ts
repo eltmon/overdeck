@@ -65,6 +65,8 @@ const door = vi.hoisted(() => ({
   envRoots: [] as Array<{ repoKey: string; dir: string; layout?: string }>,
   singleRepoEnv: vi.fn(),
   postMergeLifecycle: vi.fn(async () => undefined),
+  /** Called as the stub forge merges, while the merge holds its slots. */
+  onMerge: null as null | (() => void),
 }));
 
 vi.mock('../../src/lib/forge.js', async (importOriginal) => {
@@ -77,6 +79,7 @@ vi.mock('../../src/lib/forge.js', async (importOriginal) => {
       findMergedArtifact: async () => null,
       async mergeReviewArtifact(input: { url?: string; cwd?: string; matchHeadCommit?: string }) {
         door.merges.push({ url: input.url, cwd: input.cwd, matchHeadCommit: input.matchHeadCommit });
+        door.onMerge?.();
         const repoKey = input.url?.match(/acme\/([^/]+)\/pull/)?.[1] ?? '';
         if (door.failMerge.delete(repoKey)) throw new Error(`forge refused to merge ${input.url}`);
         door.merged.add(input.url ?? '');
@@ -264,6 +267,7 @@ beforeEach(() => {
   door.envRoots.length = 0;
   door.singleRepoEnv.mockClear();
   door.postMergeLifecycle.mockClear();
+  door.onMerge = null;
 });
 
 afterEach(() => {
@@ -349,6 +353,28 @@ describe('merge-door-members: a spanning issue merges as a merge set', () => {
     // The forge reports service merged, so only deploy merges, still pinned to its reviewed head.
     expect(door.merges).toEqual([{ url: DEPLOY_PR, cwd: deployWs(), matchHeadCommit: door.reviewed.deploy }]);
     expect(getMergeSet('SVC-42')!.status).toBe('merged');
+  }, 60_000);
+
+  it('waits for a busy member slot holding none, holds every slot while merging and releases them all on exit (merge-queue-slots)', async () => {
+    const reservations = () => (odb.raw().prepare('SELECT project_key, issue_id FROM merge_slot_reservations ORDER BY project_key').all() as Array<{ project_key: string; issue_id: string }>);
+    odb.raw().prepare("INSERT INTO merge_queue (project_key, issue_id, position, queued_at, status) VALUES ('dep', 'DEP-3', 1, ?, 'processing')").run(Date.now());
+
+    const queued = await triggerMerge('SVC-42');
+    expect(queued).toMatchObject({ success: true, statusCode: 200, outcome: 'queued' });
+    expect(queued.message).toContain('waiting for DEP-3');
+    expect(door.merges).toEqual([]);
+    expect(reservations()).toEqual([]);
+
+    odb.raw().prepare("DELETE FROM merge_queue WHERE issue_id = 'DEP-3'").run();
+    const held: Array<Array<{ project_key: string; issue_id: string }>> = [];
+    door.onMerge = () => held.push(reservations());
+    door.failMerge.add('deploy');
+    expect(await triggerMerge('SVC-42')).toMatchObject({ success: false, statusCode: 500 });
+    expect(held[0]).toEqual([{ project_key: 'dep', issue_id: 'SVC-42' }, { project_key: 'svc', issue_id: 'SVC-42' }]);
+    expect(reservations()).toEqual([]);
+
+    expect(await triggerMerge('SVC-42')).toMatchObject({ success: true, outcome: 'merged' });
+    expect(reservations()).toEqual([]);
   }, 60_000);
 
   it('refuses, merging nothing, when the membership record cannot be read', async () => {
