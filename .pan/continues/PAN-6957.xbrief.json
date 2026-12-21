@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6957",
+  "created": "2026-12-21T04:39:01.283Z",
+  "updated": "2026-12-21T04:39:01.283Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "account-connect-install-route": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6957",
+      "claimedAt": "2026-12-21T04:39:01.283Z"
+    }
+  }
+}
