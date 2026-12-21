@@ -446,6 +446,7 @@ async function writeAdoption(
         if (prepared.kind === 'diverged') throw new MemberAdoptError(pick.key, divergedRefusal(pick, prepared.localSha));
         steps.push(`${prepared.kind === 'created' ? 'Created' : prepared.kind === 'fast-forwarded' ? 'Fast-forwarded' : 'Kept'} branch ${pick.facts.headRef} in ${pick.config.path} at PR #${pick.facts.number}'s head`);
         await mkdir(dirname(pick.path), { recursive: true });
+        // git-config-write-ok: checks out the branch prepared above; it creates no branch and sets no upstream.
         await git(['worktree', 'add', pick.path, pick.facts.headRef]);
         steps.push(`Added worktree ${pick.path} on ${pick.facts.headRef}`);
       }
