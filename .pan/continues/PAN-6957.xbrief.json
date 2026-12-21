@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6957",
   "created": "2026-12-21T04:39:01.283Z",
-  "updated": "2026-12-21T07:03:29.063Z",
+  "updated": "2026-12-21T07:03:30.297Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -238,6 +238,11 @@
     "docs-account-service.ac3": {
       "status": "completed",
       "doneAt": "2026-12-21T07:03:29.063Z"
+    },
+    "docs-user-pages": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6957",
+      "claimedAt": "2026-12-21T07:03:30.296Z"
     }
   }
 }
