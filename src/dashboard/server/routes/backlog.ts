@@ -24,14 +24,14 @@ import {
   type ForecastNode, type LaneBlock,
 } from '../../../lib/backlog/pickup.js';
 import { buildClassifyLookups } from '../../../lib/backlog/lookups.js';
-import { BookNotFoundError, buildPickupContext, loadStartSelectionInput, pickupConstraintForIssue, readSequenceCached, sequenceCache, sequencePathFor as sequencePath } from '../../../lib/backlog/pickup-input.js';
+import { BookNotFoundError, buildPickupContext, loadStartSelectionInput, pickupConstraintForIssue, readSequenceCached, sequenceCache } from '../../../lib/backlog/pickup-input.js';
 import { getProjectPanPaths } from '../../../lib/pan-dir/paths.js';
-import { listProjectsSync, resolveProjectFromIssue, resolveProjectPath } from '../../../lib/projects.js';
+import { listProjectsSync, resolveProjectFromIssue, resolveProjectFromIssueSync, resolveProjectPath } from '../../../lib/projects.js';
 import { isFlywheelAutoPickupBacklog } from '../../../lib/overdeck/control-settings.js';
 import { activeOrderBookIssues } from '../../../lib/cloister/flywheel.js';
 import { sequencerAgentIdFor } from '@overdeck/contracts';
 import { resolvePiSessionPath } from './jsonl-resolver.js';
-import { resolveBacklogProject } from './backlog-project.js';
+import { resolveBacklogProject, resolveBacklogProjectForIssue } from './backlog-project.js';
 import { manifestTotal, sequencerProcessedIds } from './backlog-sequencer-progress.js';
 export { _resetSequencerStatusForTests } from './backlog-sequencer-progress.js';
 import {
@@ -253,12 +253,15 @@ const postBacklogRegenerateRoute = HttpRouter.add(
 
 // ─── Operator-edit queue (PAN-6394 FR-32) ──────────────────────────────────────
 
-/** Operator edits run one at a time: each reads the file the previous one wrote. */
+/**
+ * Operator edits run one at a time: each reads the file the previous one wrote.
+ * PAN-1999 D-10: an edit names its project root; one queue still serializes
+ * every project's edits, since edits are rare.
+ */
 let sequenceEditTail: Promise<unknown> = Promise.resolve();
-function editSequence<T>(edit: (doc: SequenceDoc) => T): Promise<T> {
+function editSequence<T>(projectRoot: string, edit: (doc: SequenceDoc) => T): Promise<T> {
   const run = sequenceEditTail.then(async () => {
-    const projectRoot = process.cwd();
-    const seqPath = sequencePath(projectRoot);
+    const seqPath = sequenceMdPath(projectRoot);
     const doc = await readSequenceForEdit(seqPath);
     const result = edit(doc);
     if ((result as { ok?: boolean } | undefined)?.ok !== false) {
@@ -305,12 +308,13 @@ async function cycle409OrNull(edit: () => Promise<void>): Promise<ReturnType<typ
  * 500 path.
  */
 async function correctSequence(
+  projectRoot: string,
   edit: (doc: SequenceDoc) => SequenceEditResult,
   extra: Record<string, unknown> = {},
 ): Promise<ReturnType<typeof jsonResponse>> {
   let result: SequenceEditResult;
   try {
-    result = await editSequence(edit);
+    result = await editSequence(projectRoot, edit);
   } catch (e) {
     if (e instanceof SequenceCycleError) {
       return jsonResponse({ error: `${e.message} Dismiss one of these dependencies first.` }, { status: 409 });
@@ -345,8 +349,10 @@ const postBacklogGateRoute = HttpRouter.add(
     const gate = normalizeGate(rawGate); // 'auto' | 'promote' | 'vetoed'
 
     return yield* Effect.promise(async () => {
+      // PAN-1999 FR-14: the issue's own project sequence.
+      const { root } = await resolveBacklogProjectForIssue(issueId);
       const cycleResponse = await cycle409OrNull(async () => {
-        await editSequence((doc) => {
+        await editSequence(root, (doc) => {
           const node = doc.nodes.find((n) => n.issue.toUpperCase() === issueId.toUpperCase());
           if (!node) throw new Error(`issue ${issueId} not found in sequence`);
           // sequence.md keeps the legacy NodeGate spelling (auto/ready/blocked) to avoid a
@@ -384,8 +390,9 @@ const postBacklogPlanningRoute = HttpRouter.add(
       return yield* Effect.fail(new Error('planning must be skip, auto, or interactive') as never);
 
     return yield* Effect.promise(async () => {
+      const { root } = await resolveBacklogProjectForIssue(issueId);
       const cycleResponse = await cycle409OrNull(async () => {
-        await editSequence((doc) => {
+        await editSequence(root, (doc) => {
           const node = doc.nodes.find((n) => n.issue.toUpperCase() === issueId.toUpperCase());
           if (!node) throw new Error(`issue ${issueId} not found in sequence`);
           node.planning = planning as 'skip' | 'auto' | 'interactive';
@@ -411,13 +418,19 @@ const postBacklogDependencyRoute = HttpRouter.add(
     if (authError) return authError;
     const body = yield* readJsonBody;
 
-    return yield* Effect.promise(() =>
-      correctSequence((doc) => applyDependencyEdit(doc, body), {
-        from: String(body['from'] ?? '').trim().toUpperCase(),
-        to: String(body['to'] ?? '').trim().toUpperCase(),
-        action: body['action'],
-      }),
-    );
+    const from = String(body['from'] ?? '').trim().toUpperCase();
+    const to = String(body['to'] ?? '').trim().toUpperCase();
+
+    return yield* Effect.promise(async () => {
+      // PAN-1999 FR-14: a dependency lives in one project's sequence; there is no cross-project edge.
+      const fromKey = from ? resolveProjectFromIssueSync(from)?.projectKey : undefined;
+      const toKey = to ? resolveProjectFromIssueSync(to)?.projectKey : undefined;
+      if (fromKey && toKey && fromKey !== toKey) {
+        return jsonResponse({ error: 'from and to belong to different projects.' }, { status: 400 });
+      }
+      const { root } = await resolveBacklogProjectForIssue(from);
+      return correctSequence(root, (doc) => applyDependencyEdit(doc, body), { from, to, action: body['action'] });
+    });
   })),
 );
 
@@ -433,13 +446,16 @@ const postBacklogZoneMembershipRoute = HttpRouter.add(
     if (authError) return authError;
     const body = yield* readJsonBody;
 
-    return yield* Effect.promise(() =>
-      correctSequence((doc) => applyZoneMembershipEdit(doc, body), {
-        issueId: String(body['issueId'] ?? '').trim().toUpperCase(),
+    const issueId = String(body['issueId'] ?? '').trim().toUpperCase();
+
+    return yield* Effect.promise(async () => {
+      const { root } = await resolveBacklogProjectForIssue(issueId);
+      return correctSequence(root, (doc) => applyZoneMembershipEdit(doc, body), {
+        issueId,
         zone: String(body['zone'] ?? '').trim(),
         action: body['action'],
-      }),
-    );
+      });
+    });
   })),
 );
 
@@ -455,12 +471,17 @@ const postBacklogZonesRoute = HttpRouter.add(
     if (authError) return authError;
     const body = yield* readJsonBody;
 
-    return yield* Effect.promise(() =>
-      correctSequence((doc) => applyZoneCatalogEdit(doc, body), {
+    const projectParam = typeof body['project'] === 'string' && body['project'] ? body['project'] : undefined;
+
+    return yield* Effect.promise(async () => {
+      // PAN-1999 FR-13: the zone catalog of the named project; no key is the dashboard project.
+      const project = await resolveBacklogProject(projectParam);
+      if (!project.ok) return jsonResponse({ error: project.error }, { status: project.status });
+      return correctSequence(project.root, (doc) => applyZoneCatalogEdit(doc, body), {
         id: String(body['id'] ?? '').trim(),
         action: body['action'],
-      }),
-    );
+      });
+    });
   })),
 );
 
@@ -649,7 +670,7 @@ const postBacklogLabelsRoute = HttpRouter.add(
 // hides the sequence-only gate/planning controls in that case). PAN-5928: the
 // classifier runs against the issue's own project root (via resolveProjectFromIssue)
 // when it resolves to a path on disk, so a polyrepo issue's workspace-only spec is
-// reachable — sequence.md itself still comes from this dashboard's cwd.
+// reachable. PAN-1999: sequence.md comes from that same project root's plan home.
 
 const getBacklogIssueStateRoute = HttpRouter.add(
   'GET',
@@ -679,7 +700,8 @@ const getBacklogIssueStateRoute = HttpRouter.add(
         let planning: string | null = null;
         let inSequence = false;
         let rank: number | null = null;
-        const read = await readSequenceCached(sequencePath(cwdRoot));
+        // PAN-1999 FR-14: the issue's own project sequence (plan-home aware).
+        const read = await readSequenceCached(sequenceMdPath(classifyRoot));
         if (read.kind === 'ok') {
           const node = read.doc.nodes.find((n) => n.issue.toUpperCase() === issueId.toUpperCase());
           if (node) { gate = node.gate; planning = node.planning; inSequence = true; rank = node.rank; }
@@ -687,7 +709,7 @@ const getBacklogIssueStateRoute = HttpRouter.add(
 
         const state = classifyIssue({ issue: issueId, gate } as unknown as Parameters<typeof classifyIssue>[0], lookups);
         // PAN-6395: the dependency or zone wait `pan start` warns about and the header chip shows.
-        const constraint = await pickupConstraintForIssue(issueId, cwdRoot).catch(() => null);
+        const constraint = await pickupConstraintForIssue(issueId, classifyRoot).catch(() => null);
         return jsonResponse({
           issueId, state, gate, planning, inSequence, rank, autoPickupBacklog: isFlywheelAutoPickupBacklog(), activeBookMember,
           constraint, constraintSentence: constraint ? describeWaitReason(constraint) : null,

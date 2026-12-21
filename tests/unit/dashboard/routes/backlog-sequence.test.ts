@@ -36,6 +36,7 @@ vi.mock('../../../../src/lib/projects.js', async (importOriginal) => {
     resolveProjectKeyForCwdAsync: async () => mocks.dashboardKey,
     findProjectByPath: (path: string) =>
       (mocks.registry.find((entry) => path.startsWith(String(entry.config['path'])))?.config ?? null),
+    resolveProjectFromIssueSync: () => null,
   };
 });
 

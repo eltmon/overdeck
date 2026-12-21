@@ -67,6 +67,10 @@ vi.mock('../../../../src/lib/projects.js', async (importOriginal) => ({
   listProjectsSync: () => mocks.projects,
   resolveProjectPath: (config: { path: string }) => config.path,
   findProjectByPath: () => null,
+  // PAN-1999: issue-keyed routes resolve the issue's project; keep them on the cwd.
+  resolveProjectFromIssue: () => Effect.succeed(null),
+  resolveProjectFromIssueSync: () => null,
+  resolveProjectKeyForCwdAsync: async () => null,
 }));
 
 vi.mock('../../../../src/lib/paths.js', async (importOriginal) => ({
