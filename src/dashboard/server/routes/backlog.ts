@@ -22,11 +22,11 @@ import {
 } from '../../../lib/backlog/label-ops.js';
 import {
   normalizeGate, classifyIssue, computeWaves, computeLanes, computeCohort, computeStats, computeEpicGroups,
-  selectNeedsPlanning, selectStartable, describeWaitReason,
+  selectNeedsPlanning, selectStartable, describeWaitReason, effectiveZones, suggestedZones, explainPickup,
   type ForecastNode, type LaneBlock,
 } from '../../../lib/backlog/pickup.js';
 import { buildClassifyLookups } from '../../../lib/backlog/lookups.js';
-import { BookNotFoundError, loadStartSelectionInput, readSequenceCached, sequencePathFor as sequencePath } from '../../../lib/backlog/pickup-input.js';
+import { BookNotFoundError, buildPickupContext, loadStartSelectionInput, readSequenceCached, sequencePathFor as sequencePath } from '../../../lib/backlog/pickup-input.js';
 import { getProjectPanPaths } from '../../../lib/pan-dir/paths.js';
 import { listProjectsSync, resolveProjectFromIssue, resolveProjectPath } from '../../../lib/projects.js';
 import { isFlywheelAutoPickupBacklog } from '../../../lib/overdeck/control-settings.js';
@@ -133,9 +133,11 @@ const getBacklogSequenceRoute = HttpRouter.add(
 
         // Per-issue pipeline state from the shared classifier (single source of truth)
         // so the editor drawer can read/toggle ready / parked / vetoed / blocks-main.
-        // issuesWithTasks passed in: without it the lookup builder blocks the
-        // event loop with per-workspace process calls.
-        const lookups = await buildClassifyLookups(projectRoot);
+        // PAN-6395: the same pickup context `GET /api/backlog/next` reads, so each
+        // node also carries its effective zones and its pickup verdict.
+        const pickup = await loadStartSelectionInput(projectRoot, {});
+        const lookups = pickup.input.lk;
+        const selection = selectStartable(pickup.input);
 
         // PAN-3969: `inPipeline` comes from the classifier's workspace-exists
         // lookup — the same oracle the forecast route uses. Deriving the full
@@ -164,6 +166,9 @@ const getBacklogSequenceRoute = HttpRouter.add(
             // PAN-5928: spec existence (state.planned), not the Ready label.
             ready: state.planned,
             state,
+            effectiveZones: effectiveZones(r, pickup.input.doc, lookups),
+            suggestedZones: suggestedZones(r, pickup.input.doc, lookups),
+            verdict: explainPickup(r.issueId, pickup.input, selection),
           };
         });
 
@@ -524,13 +529,13 @@ const getBacklogForecastRoute = HttpRouter.add(
     return yield* Effect.tryPromise({
       try: async () => {
         const projectRoot = process.cwd();
-        const read = await readSequenceCached(sequencePath(projectRoot));
+        // PAN-6395 FR-40: the fresh pickup context, so waves and lanes respect dependencies and zones.
+        const { read, lk } = await buildPickupContext(projectRoot);
         if (read.kind === 'absent') {
           return jsonResponse({ n, stats: null, inFlight: [], needsPlanning: [], waves: [], lanes: { blocks: [], makespan: 0 }, cohort: [], epics: [], contains: [] });
         }
         if (read.kind === 'invalid') throw new Error(`parse error: ${read.error}`);
         const nodes = read.doc.nodes;
-        const lk = await buildClassifyLookups(projectRoot);
 
         // Per-issue display meta (title/importance/score/why) to enrich the module's
         // ForecastNode (which only carries issue/rank/size/state).
