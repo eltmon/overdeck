@@ -22,9 +22,15 @@ describe('Codex hook trust config (PAN-6975)', () => {
     expect(readCodexHookState(join(dir, 'missing.toml'))).toEqual({});
   });
 
-  it("lets this home's entry win over the operator's for the same hook", () => {
-    expect(mergeCodexHookState({ [HOOK]: { trusted_hash: 'agent' } }, { [HOOK]: { trusted_hash: 'op' }, [OTHER]: { trusted_hash: 'o' } }))
-      .toEqual({ [HOOK]: { trusted_hash: 'agent' }, [OTHER]: { trusted_hash: 'o' } });
+  it("lets the operator's entry win for a hook both name, and keeps the home's other entries", () => {
+    expect(mergeCodexHookState(
+      { [HOOK]: { trusted_hash: 'agent-stale' }, 'native:stop:0:0': { trusted_hash: 'native' } },
+      { [HOOK]: { enabled: false, trusted_hash: 'op' }, [OTHER]: { trusted_hash: 'o' } },
+    )).toEqual({
+      [HOOK]: { enabled: false, trusted_hash: 'op' },
+      [OTHER]: { trusted_hash: 'o' },
+      'native:stop:0:0': { trusted_hash: 'native' },
+    });
   });
 
   it('replaces the hash of an existing table and keeps every other line', () => {

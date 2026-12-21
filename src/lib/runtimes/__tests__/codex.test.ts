@@ -484,7 +484,7 @@ describe('initCodexHome', () => {
       expect(hookState(codexDir)).toEqual({ [projectHook]: { enabled: false, trusted_hash: 'sha256:agent' } })
     })
 
-    it("copies the operator's hook trust from ~/.codex/config.toml, and this home's own entry wins", () => {
+    it("copies the operator's hook trust from ~/.codex/config.toml, and the operator's entry wins on a shared hook", () => {
       writeFileSync(join(ctx.codexHome, 'config.toml'), [
         'model = "gpt-5"',
         `[hooks.state."${projectHook}"]`,
@@ -502,11 +502,16 @@ describe('initCodexHome', () => {
         [stopHook]: { enabled: true, trusted_hash: 'sha256:operator-stop' },
       })
 
+      const nativeHook = '/repo/.codex/hooks.json:pre_tool_use:0:0'
       writeFileSync(join(codexDir, 'config.toml'), [
-        readFileSync(join(codexDir, 'config.toml'), 'utf8').replace('sha256:operator-old', 'sha256:agent-new'),
+        readFileSync(join(codexDir, 'config.toml'), 'utf8').replace('sha256:operator-old', 'sha256:agent-stale'),
+        `[hooks.state."${nativeHook}"]`,
+        'trusted_hash = "sha256:native"',
+        '',
       ].join('\n'))
       initCodexHome(codexDir, { effort: 'high' })
-      expect(hookState(codexDir)[projectHook]).toEqual({ trusted_hash: 'sha256:agent-new' })
+      expect(hookState(codexDir)[projectHook]).toEqual({ trusted_hash: 'sha256:operator-old' })
+      expect(hookState(codexDir)[nativeHook]).toEqual({ trusted_hash: 'sha256:native' })
     })
 
     it('creates no hook trust the operator never recorded, and ignores an unparseable operator config', () => {

@@ -8,6 +8,7 @@ import { Effect } from 'effect';
 
 import { jsonResponse } from '../../dashboard/server/http-helpers.js';
 import { validateOriginHeaders, getHeaderFromMap, type HeaderMap } from '../../dashboard/server/routes/origin-validation.js';
+import type { DashboardCredential } from '../../dashboard/server/routes/dashboard-auth.js';
 import { detectAwaitingInputForAgent, isCodexHooksReviewPrompt, parseCodexApprovalPrompt } from '../agent-input-detection.js';
 import { formatCodexHooksReviewQuestion, type CodexHooksReview } from '../codex/app-server-host-hooks.js';
 import {
@@ -79,6 +80,32 @@ interface CodexAppServerStatus {
 /** Who answers a Codex approval. Only the operator may answer hook trust (PAN-6975). */
 export interface CodexApprovalCaller {
   operator: boolean;
+}
+
+/**
+ * PAN-6975: hook trust lets a hook run outside the sandbox, so only the
+ * operator's own credentials answer it: the internal token, the root session
+ * (the local dashboard), a paired device or phone, and an operator machine
+ * link. Every other credential, an agent token, an OAuth or connector token,
+ * and a request with no credential, is refused.
+ */
+export function codexApprovalCaller(credential: DashboardCredential | null): CodexApprovalCaller {
+  switch (credential?.kind) {
+    case 'internal-token':
+    case 'root-session':
+    case 'device':
+    case 'phone':
+      return { operator: true };
+    case 'machine':
+      return { operator: credential.access === 'operator' };
+    default:
+      return { operator: false };
+  }
+}
+
+/** PAN-6975: a Codex hooks review blocks no turn; untrusted hooks just do not run. */
+export function isCodexHooksReviewToolUseId(toolUseId: unknown): boolean {
+  return typeof toolUseId === 'string' && toolUseId.startsWith(CODEX_APPROVAL_TOOL_PREFIX) && toolUseId.includes(`:${CODEX_HOOKS_REVIEW_MARK}`);
 }
 
 /**

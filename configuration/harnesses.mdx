@@ -559,11 +559,12 @@ Overdeck never trusts a hook by itself. It keeps the trust that already exists:
 
 - Each launch and resume rewrites the managed `config.toml`, but it keeps the
   `[hooks.state]` entries that home already holds, such as a trust you gave in
-  the native Codex CLI.
+  the native Codex CLI for this conversation.
 - It also copies the `[hooks.state]` entries from your own
   `~/.codex/config.toml`. Codex still compares the hash, so a hook that changed
   after you trusted it is not trusted in the managed home either. When both
-  files hold an entry for the same hook, the managed home's entry wins.
+  files hold an entry for the same hook, your entry wins, so a hook you trust
+  again or disable reaches every conversation on its next launch.
 
 When a conversation's Codex reports hooks that are new or changed, the
 conversation shows a **Codex hooks** pending input. It lists each hook's
@@ -577,8 +578,12 @@ source, event, file and command, and offers two answers:
 - **Run without these hooks** keeps them untrusted, so they do not run. The
   question returns when the conversation restarts or the hooks change.
 
-Only you can answer this question. The dashboard refuses the answer from an
-agent token, including the conversation's own token. With
+Only you can answer this question: the local dashboard, the `pan` CLI, a
+paired device or phone, or a machine link with operator access. The dashboard
+refuses the answer from any other credential, including every agent token and
+the conversation's own token. A webhook trigger still delivers to a
+conversation that shows only this question, because the question blocks no
+turn. With
 `codex.transport: tui`, the native CLI's own "Hooks need review" screen shows
 as the same pending input. Its **Review hooks** option opens a screen only the
 terminal shows, so the dashboard offers the other two options.

@@ -13,7 +13,7 @@ import { extname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { promisify } from 'node:util';
 import { validateOrigin, validateOriginHeaders, getHeaderFromMap, type HeaderMap } from './origin-validation.js';
-import { isTrustedLocalCaller, resolveRequestCredential, type DashboardCredential } from './dashboard-auth.js';
+import { resolveRequestCredential } from './dashboard-auth.js';
 import { ANTIGRAVITY_LINKED_SIGN_IN_CODE, linkedConversationRefusal } from '../../../lib/antigravity-link-guard.js';
 import { isolatedCallerOf, stripPendingQuestionForIsolated } from '../isolated-agent-fence.js';
 import { authorizeControlAck } from './self-or-internal.js';
@@ -75,6 +75,7 @@ import {
   getPendingConversationControlAckCount,
   handleConversationAbort,
   handleConversationCompact,
+  codexApprovalCaller,
   handleConversationCodexApproval,
   handleConversationControlAck,  handleConversationDeliveryMethod,
   handleConversationPiAskAnswer,
@@ -639,18 +640,10 @@ const postConversationCodexApprovalRoute = HttpRouter.add(
     const params = yield* HttpRouter.params;
     const rawId = params['id'] ?? '';
     const body = yield* readJsonBody;
-    const credential = resolveRequestCredential(request);
-    const operator = credential ? isOperatorCredential(credential) : isTrustedLocalCaller(request);
-    return yield* Effect.promise(() => handleConversationCodexApproval(rawId, body, { operator }));
+    const caller = codexApprovalCaller(resolveRequestCredential(request));
+    return yield* Effect.promise(() => handleConversationCodexApproval(rawId, body, caller));
   }),
 );
-
-/** PAN-6975: Codex hook trust is the operator's decision: never an agent token or an agent-fenced machine link. */
-function isOperatorCredential(credential: DashboardCredential): boolean {
-  if (credential.kind === 'token') return !credential.agentId;
-  if (credential.kind === 'machine') return credential.access === 'operator';
-  return true;
-}
 //
 // PAN-3113 — answer a claude-code pane choice menu (session-resume gate et
 // al.) from the dashboard. The body carries the 0-based option index and the

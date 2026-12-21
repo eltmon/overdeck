@@ -100,7 +100,7 @@ vi.mock('node:http', () => ({
 import { setConversationEffort } from '../conversations.js';
 import { detectAwaitingInputForAgent } from '../../agent-input-detection.js';
 import { sendRawKeystroke } from '../../tmux.js';
-import { codexConversationPendingInput, handleConversationCodexApproval, handleConversationThinkingLevel } from '../conversation-delivery.js';
+import { codexApprovalCaller, codexConversationPendingInput, handleConversationCodexApproval, handleConversationThinkingLevel, isCodexHooksReviewToolUseId } from '../conversation-delivery.js';
 import { operatorAnsweredBetween, resetOperatorAnswers } from '../../push/operator-answers.js';
 
 function noted(key: string): boolean {
@@ -333,6 +333,28 @@ describe('conversation codex approvals', () => {
       await handleConversationCodexApproval('conv-test', { optionNumber: 2, toolUseId }, { operator: true });
 
       expect(httpBodies[1]).toEqual({ op: 'hooks-review', decision: 'skip', reviewId: 'abc123' });
+    });
+
+    it('counts only the operator credentials as the operator', () => {
+      const operator = (credential: unknown) => codexApprovalCaller(credential as never).operator;
+      expect(operator({ kind: 'internal-token' })).toBe(true);
+      expect(operator({ kind: 'root-session' })).toBe(true);
+      expect(operator({ kind: 'device', deviceId: 'd', scopes: ['approve'] })).toBe(true);
+      expect(operator({ kind: 'phone', tokenId: 't', clientId: 'c', phoneKey: 'k', scopes: ['approve'] })).toBe(true);
+      expect(operator({ kind: 'machine', tokenId: 't', environmentId: 'e', scopes: ['approve'], actor: {}, access: 'operator' })).toBe(true);
+      expect(operator({ kind: 'machine', tokenId: 't', environmentId: 'e', scopes: ['approve'], actor: {}, access: 'agent-fenced' })).toBe(false);
+      expect(operator({ kind: 'token', tokenId: 't', scopes: ['approve'], agentId: 'conv-test', agentKind: 'conversation', role: 'conversation' })).toBe(false);
+      expect(operator({ kind: 'token', tokenId: 't', scopes: ['approve'], oauthClientId: 'client' })).toBe(false);
+      expect(operator({ kind: 'token', tokenId: 't', scopes: ['approve'] })).toBe(false);
+      expect(operator({ kind: 'connector', tokenId: 't', clientId: 'c', connectorKey: 'k', scopes: ['approve'] })).toBe(false);
+      expect(operator({ kind: 'member', tokenId: 't', userId: 'u', orgId: 'o', login: 'l', scopes: [] })).toBe(false);
+      expect(operator(null)).toBe(false);
+    });
+
+    it('names a hooks review id so trigger delivery does not hold on it', () => {
+      expect(isCodexHooksReviewToolUseId(toolUseId)).toBe(true);
+      expect(isCodexHooksReviewToolUseId('codex-approval:conv-test:71')).toBe(false);
+      expect(isCodexHooksReviewToolUseId(undefined)).toBe(false);
     });
 
     it('refuses an agent caller before reading or writing anything', async () => {

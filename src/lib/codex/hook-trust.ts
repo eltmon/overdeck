@@ -71,12 +71,15 @@ export function readCodexHookState(configPath: string): CodexHookState {
 }
 
 /**
- * The entries for a per-agent config: the operator's, then the agent's own on
- * top. An entry the agent home already holds is kept unchanged, because it is
- * a decision made for this conversation (in the dashboard or the native CLI).
+ * The entries for a per-agent config: this home's own, with the operator's on
+ * top. Most of a home's entries are copies inherited at an earlier launch, so
+ * the operator's current entry wins for a hook both name: a hook the operator
+ * re-trusts or disables after it changed reaches every conversation on its
+ * next launch. A home keeps the entries the operator has none for, such as a
+ * trust given in the native CLI for a hook the operator never trusted.
  */
 export function mergeCodexHookState(agent: CodexHookState, operator: CodexHookState): CodexHookState {
-  return { ...operator, ...agent };
+  return { ...agent, ...operator };
 }
 
 /** TOML lines for the entries, sorted by key, each table preceded by a blank line. */
