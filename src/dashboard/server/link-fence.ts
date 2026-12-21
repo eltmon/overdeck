@@ -27,6 +27,10 @@
  * other write a machine token's scopes reach stay refused. A new route is refused
  * until it is added here and classified in `link-fence.test.ts`.
  *
+ * `PATCH /api/conversations/<name>/issue` (PAN-6985: linking a conversation to an issue) is
+ * refused for an agent actor outright, before the provenance check, even for a conversation its
+ * own machine started — linking is operator only.
+ *
  * Operator actors and every other credential pass. The remote request gate and the
  * upgrade handlers call it right after the credential resolves, so it stays
  * synchronous: the provenance lookup is a synchronous `overdeck.db` read.
@@ -71,6 +75,10 @@ const LANE_STOP_PATH = /^\/api\/lanes\/([^/]+)\/stop$/;
 /** A message to an agent; `conv-<name>` as the agent names a conversation (PAN-6231). */
 const AGENT_MESSAGE_PATH = /^\/api\/agents\/[^/]+\/(?:message|tell|send-now)$/;
 const CONVERSATION_AGENT_PREFIX = 'conv-';
+
+/** `PATCH /api/conversations/<name>/issue` (PAN-6985): linking a conversation to an issue is
+ * operator only, refused for a linked machine's agent actor even for a conversation it started. */
+const CONVERSATION_ISSUE_LINK_PATH = /^\/api\/conversations\/[^/]+\/issue\/?$/;
 
 /** `'/api/lanes/<ref>/stop'` → the names the route may resolve `<ref>` to (it strips a `conv-` prefix); null otherwise. */
 function laneStopNamesOf(pathname: string): string[] | null {
@@ -127,6 +135,7 @@ export function linkActorFence(
   if (method === 'GET' || method === 'HEAD') return null;
   const surface = `${method} ${lower}`;
   if (OPEN_ROUTES.has(surface) || OPEN_PATTERNS.some((pattern) => pattern.test(surface))) return null;
+  if (CONVERSATION_ISSUE_LINK_PATH.test(lower)) return AGENT_FENCED;
   const ownWork = (name: string): boolean => startedByCaller(name, credential.environmentId, deps);
   if (method === 'POST') {
     const laneStop = laneStopNamesOf(pathname);

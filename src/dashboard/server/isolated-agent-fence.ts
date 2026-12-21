@@ -22,6 +22,8 @@
  *   there on purpose, so a new leak cannot open silently. This supersedes the per-route read denials
  *   (the feeds, the agent/worker listings), which a GET would now be refused by default anyway;
  * - on `/api/issues/<id>/members` (PAN-6944) except a read of its own issue's members.
+ * - on `PATCH /api/conversations/<name>/issue` (PAN-6985) for every target, the caller itself
+ *   included, because linking widens an isolated conversation's own-issue reach.
  *
  * Allowed targets (`isolatedTargetAllowed`) are the caller itself, its parent (the agent or
  * conversation that started a worker, or the conversation that launched a lane), the agents and
@@ -274,6 +276,9 @@ const LANE_STOP_PATH = /^\/api\/lanes\/[^/]+\/stop$/;
 const LANE_READ_PATH = /^\/api\/lanes\/[^/]+$/;
 /** `/api/issues/<id>/members` (PAN-6944): a read held to the caller's own issue; the attach write is fenced. */
 const ISSUE_MEMBERS_PATH = /^\/api\/issues\/[^/]+\/members\/?$/;
+/** `PATCH /api/conversations/<name>/issue` (PAN-6985): linking widens an isolated conversation's
+ * own-issue reach, so the write is fenced for every target, the caller itself included. */
+const CONVERSATION_ISSUE_LINK_PATH = /^\/api\/conversations\/[^/]+\/issue\/?$/;
 /**
  * Cross-conversation read feeds (PAN-6231): each returns content or needs-you text drawn from
  * every conversation, so it cannot be scoped by a path segment. An isolated agent has no need to
@@ -356,6 +361,8 @@ export function isolatedAgentFence(
   if (FENCED_ROUTES.has(`${method} ${lower}`) || FENCED_ROUTES.has(`${method} ${lowerNoSlash}`)) return ISOLATED_FENCED;
   // PAN-6231: the cross-conversation read feeds, whatever the method.
   if (FENCED_READ_FEEDS.has(lower) || FENCED_READ_FEEDS.has(lowerNoSlash)) return ISOLATED_FENCED;
+  // PAN-6985: linking a conversation to a ticket is fenced for every target, the caller included.
+  if (method !== 'GET' && method !== 'HEAD' && CONVERSATION_ISSUE_LINK_PATH.test(lower)) return ISOLATED_FENCED;
 
   // PAN-6231: a read of a specific conversation is held to the caller's own targets, like a write
   // is, so it cannot read another conversation by any spelling the handlers resolve (a stored
