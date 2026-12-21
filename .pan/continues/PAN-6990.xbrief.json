@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6990",
   "created": "2026-12-21T15:19:50.814Z",
-  "updated": "2026-12-21T15:25:51.269Z",
+  "updated": "2026-12-21T15:29:51.137Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -39,6 +39,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6990",
       "claimedAt": "2026-12-21T15:25:51.268Z"
+    },
+    "origin-keep": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6990",
+      "claimedAt": "2026-12-21T15:29:51.137Z"
     }
   }
 }
