@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6981",
   "created": "2026-12-21T14:37:43.082Z",
-  "updated": "2026-12-21T15:05:56.002Z",
+  "updated": "2026-12-21T15:32:23.719Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -68,9 +68,34 @@
       "doneAt": "2026-12-21T15:05:51.250Z"
     },
     "page-unranked-rows": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6981",
-      "claimedAt": "2026-12-21T15:05:56.002Z"
+      "claimedAt": "2026-12-21T15:05:56.002Z",
+      "doneAt": "2026-12-21T15:32:23.719Z"
+    },
+    "page-unranked-rows.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:32:23.719Z"
+    },
+    "page-unranked-rows.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:32:23.719Z"
+    },
+    "page-unranked-rows.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:32:23.719Z"
+    },
+    "page-unranked-rows.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:32:23.719Z"
+    },
+    "page-unranked-rows.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:32:23.719Z"
+    },
+    "page-unranked-rows.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:32:23.719Z"
     }
   }
 }
