@@ -1,8 +1,8 @@
 /**
  * PAN-6944 orders-mcp-fields: `add_order_book_issues` and `update_order_book_issue` forward
- * `memberProjects` and `releasePrereqs` to the items routes, which validate them (the
- * OVERDECK_REGISTERED_MEMBERS flag included); and the order-book reads return an item whose home the
- * caller cannot read as `{ issue, status, waitingReason }` only, whatever `?project=` says.
+ * `memberProjects` and `releasePrereqs` to the items routes, which validate them; and the
+ * order-book reads return an item whose home the caller cannot read as
+ * `{ issue, status, waitingReason }` only, whatever `?project=` says.
  *
  * The MCP tools run over a DashboardApi fake that calls the real route payload functions on a temp
  * plan directory per project, so each test sees what the dashboard would answer.
@@ -57,14 +57,13 @@ import {
 } from '../../../../src/dashboard/server/routes/orders.js';
 import { callTool, connectClient, resultJson, resultText } from './harness.js';
 
-const FLAG = 'OVERDECK_REGISTERED_MEMBERS';
 const SCOPES = ['read:state', 'operate'];
 const at = '2026-12-20T12:00:00.000Z';
 const LIBRARY_BOOK = '2026-12-20-library';
 const SERVICE_BOOK = '2026-12-20-service';
 const release = { project: 'library', issue: 'LIB-7', tag: 'v2.4.0' };
 const roots: string[] = [];
-const savedEnv = { flag: process.env[FLAG], home: process.env['OVERDECK_HOME'] };
+const savedEnv = { home: process.env['OVERDECK_HOME'] };
 let root = '';
 
 const deps: OrdersRouteDeps = {
@@ -118,7 +117,6 @@ beforeEach(async () => {
   root = mkdtempSync(join(tmpdir(), 'tools-orders-members-'));
   roots.push(root);
   process.env['OVERDECK_HOME'] = join(root, 'overdeck-home');
-  process.env[FLAG] = '1';
   projects.clear();
   projects.set('library', { name: 'Library', path: join(root, 'library') });
   projects.set('service', { name: 'Service', path: join(root, 'service') });
@@ -128,8 +126,6 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  if (savedEnv.flag === undefined) delete process.env[FLAG];
-  else process.env[FLAG] = savedEnv.flag;
   if (savedEnv.home === undefined) delete process.env['OVERDECK_HOME'];
   else process.env['OVERDECK_HOME'] = savedEnv.home;
   while (roots.length) rmSync(roots.pop()!, { recursive: true, force: true });
@@ -192,32 +188,27 @@ describe('add_order_book_issues and update_order_book_issue forward the new fiel
   });
 });
 
-describe('the flag gate reaches the MCP caller (ac4)', () => {
-  it('with OVERDECK_REGISTERED_MEMBERS unset, memberProjects or releasePrereqs is refused with an error naming the flag', async () => {
-    delete process.env[FLAG];
+describe('member lists need no host setting', () => {
+  it('add_order_book_issues stores memberProjects and releasePrereqs and update_order_book_issue replaces releasePrereqs', async () => {
     const client = await connectClient(routeApi(), SCOPES, true, ORDER_TOOLS);
-    for (const args of [{ memberProjects: ['deploy'] }, { releasePrereqs: [release] }]) {
-      const result = await callTool(client, 'add_order_book_issues', { book: LIBRARY_BOOK, issues: ['SVC-42'], project: 'library', ...args });
-      expect(result.isError).toBe(true);
-      expect(resultText(result)).toContain('OVERDECK_REGISTERED_MEMBERS');
-    }
-    expect((await stored('library', LIBRARY_BOOK)).items).toEqual([]);
+    const added = await callTool(client, 'add_order_book_issues', {
+      book: LIBRARY_BOOK, issues: ['SVC-42'], project: 'library', memberProjects: ['deploy'], releasePrereqs: [release],
+    });
+    expect(added.isError).toBeFalsy();
+    const after = await stored('library', LIBRARY_BOOK);
+    expect(after.items[0]).toMatchObject({ memberProjects: ['deploy'], releasePrereqs: [release] });
 
-    await addItems(panDirOf('library'), LIBRARY_BOOK, [{ issue: 'SVC-42', lane: 'A', order: 1, prereqs: [], reVerify: false }], 'test', at);
-    const edit = await callTool(client, 'update_order_book_issue', { book: LIBRARY_BOOK, issue: 'SVC-42', releasePrereqs: [release], project: 'library' });
-    expect(edit.isError).toBe(true);
-    expect(resultText(edit)).toContain('OVERDECK_REGISTERED_MEMBERS');
-    expect((await stored('library', LIBRARY_BOOK)).items[0]!.releasePrereqs).toBeUndefined();
+    const edit = await callTool(client, 'update_order_book_issue', { book: LIBRARY_BOOK, issue: 'SVC-42', releasePrereqs: [{ ...release, tag: 'v2.5.0' }], project: 'library' });
+    expect(edit.isError).toBeFalsy();
+    expect((await stored('library', LIBRARY_BOOK)).items[0]!.releasePrereqs).toEqual([{ ...release, tag: 'v2.5.0' }]);
   });
 
-  it('a refused list moves nothing, even beside a lane change', async () => {
-    delete process.env[FLAG];
+  it('a list change beside a lane change applies both', async () => {
     await addItems(panDirOf('library'), LIBRARY_BOOK, [{ issue: 'SVC-42', lane: 'A', order: 1, prereqs: [], reVerify: false }], 'test', at);
     const client = await connectClient(routeApi(), SCOPES, true, ORDER_TOOLS);
     const edit = await callTool(client, 'update_order_book_issue', { book: LIBRARY_BOOK, issue: 'SVC-42', lane: 'B', releasePrereqs: [release], project: 'library' });
-    expect(edit.isError).toBe(true);
-    expect(resultText(edit)).toContain('OVERDECK_REGISTERED_MEMBERS');
-    expect((await stored('library', LIBRARY_BOOK)).items[0]).toMatchObject({ issue: 'SVC-42', lane: 'A' });
+    expect(edit.isError).toBeFalsy();
+    expect((await stored('library', LIBRARY_BOOK)).items[0]).toMatchObject({ issue: 'SVC-42', lane: 'B', releasePrereqs: [release] });
   });
 });
 

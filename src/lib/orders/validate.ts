@@ -4,7 +4,6 @@ import type { OrderBook, OrderBookItem, ReleasePrereq } from '@overdeck/contract
 import { getProjectPanPaths } from '../pan-dir/paths.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../projects.js';
 import {
-  assertRegisteredMembersEnabled,
   hasRegisteredMembers,
   IncompleteMembershipError,
   isSafeMemberKey,
@@ -306,7 +305,7 @@ export function exactTagError(tag: string): string | null {
 /**
  * PAN-6944: one `--wait-for-release <project>:<issue>:<tag>` value. The text splits on its first
  * two colons; the issue is upper-cased. Throws on a malformed value; `assertOrderItemLists` checks
- * the tag, after the flag, so a host with the flag off always hears about the flag first.
+ * the tag.
  */
 export function parseReleasePrereq(value: string): ReleasePrereq {
   const first = value.indexOf(':');
@@ -328,8 +327,7 @@ function exactTagMessage(tag: string, reason: string): string {
 }
 
 /**
- * PAN-6944: refuse an item's member projects and release waits before any write. Non-empty lists
- * need OVERDECK_REGISTERED_MEMBERS=1 (empty lists clear and are always allowed). Each member key
+ * PAN-6944: refuse an item's member projects and release waits before any write. Each member key
  * must be a safe registered project key. Each release must name a registered producer project, an
  * issue that belongs to it, an exact tag, and an issue other than `issue` itself. `issue` is the
  * item's canonical upper-case ID.
@@ -340,8 +338,6 @@ export function assertOrderItemLists(
 ): void {
   const members = lists.memberProjects ?? [];
   const releases = lists.releasePrereqs ?? [];
-  if (members.length > 0) assertRegisteredMembersEnabled('Adding member projects to an order-book item');
-  if (releases.length > 0) assertRegisteredMembersEnabled('Adding release waits to an order-book item');
   for (const key of members) {
     if (!isSafeMemberKey(key)) throw new Error(`Member project ${JSON.stringify(key)} is not a safe project key`);
     if (!getProjectSync(key)) throw new Error(`Member project ${key} is not a registered project on this host`);

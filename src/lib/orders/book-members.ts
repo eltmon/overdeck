@@ -19,7 +19,6 @@
  * them statically.
  */
 import { activeOrderBookIndex, type ActiveOrderBookIndex } from '../cloister/flywheel.js';
-import { REGISTERED_MEMBERS_FLAG, registeredMembersEnabled } from '../workspace-manager/issue-members.js';
 
 /** More than one current order book holds the issue, so which book's members apply is unknown. */
 export class DuplicateBookOwnershipError extends Error {
@@ -76,10 +75,6 @@ export interface CreateMemberPlan {
  * created: a duplicate holder throws `DuplicateBookOwnershipError`, so the
  * create refuses with nothing on disk. Any other failure of the book read only
  * adds a warning step and attaches the explicit request alone.
- *
- * With `OVERDECK_REGISTERED_MEMBERS` off no book is read at all, so ordinary
- * workspace creation is exactly what it was. The explicit request is kept, so
- * it still fails as before through `assertRegisteredMembersEnabled` in the attach.
  */
 export async function createMemberPlan(
   issueId: string,
@@ -87,7 +82,6 @@ export async function createMemberPlan(
   deps: BookMembersDeps = {},
 ): Promise<CreateMemberPlan> {
   const steps: string[] = [];
-  if (!registeredMembersEnabled()) return { members: [...new Set(explicit)], steps };
   let read: BookMembersRead;
   try {
     read = await readBookMembers(issueId, deps);
