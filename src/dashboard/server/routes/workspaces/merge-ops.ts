@@ -964,7 +964,7 @@ const postForgeApproveRoute = HttpRouter.add(
     }
 
     return yield* Effect.promise(async () => {
-      const { getMergeSet, upsertMergeSet, withRepoArtifactUrl, withRepoState } = await import('../../../../lib/merge-set.js');
+      const { getMergeSet, memberWorkspaceRoot, mergeSetLayout, upsertMergeSet, withRepoArtifactUrl, withRepoState } = await import('../../../../lib/merge-set.js');
       const { getForgeAdapter } = await import('../../../../lib/forge.js');
 
       let mergeSet = getMergeSet(issueId);
@@ -980,9 +980,16 @@ const postForgeApproveRoute = HttpRouter.add(
         }
 
         const adapter = getForgeAdapter(repo.forge);
-        const workspacePath = mergeSet.workspaceType === 'polyrepo'
-          ? join(mergeSet.projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`, repo.repoKey)
-          : join(mergeSet.projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`);
+        const homeWorkspace = join(mergeSet.projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`);
+        // PAN-6944: a member's checkout is its own worktree beside the home, found by exact key.
+        let workspacePath: string;
+        try {
+          workspacePath = mergeSetLayout(mergeSet) === 'members' ? memberWorkspaceRoot(issueId, homeWorkspace, repo.repoKey).dir
+            : mergeSet.workspaceType === 'polyrepo' ? join(homeWorkspace, repo.repoKey) : homeWorkspace;
+        } catch (err: any) {
+          results.push({ repoKey: repo.repoKey, approved: false, error: err.message });
+          continue;
+        }
 
         let artifactUrl = repo.artifactUrl;
         let artifactId = repo.artifactId;
