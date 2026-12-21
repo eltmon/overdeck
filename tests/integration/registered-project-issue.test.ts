@@ -371,7 +371,6 @@ async function loadDoor(): Promise<Door> {
   return { bookStartRefusal, assertSpawnAdmitted, ensureOrderIssueStore, createWorkspace, bookMemberProjects };
 }
 
-const { REGISTERED_MEMBERS_FLAG } = await import('../../src/lib/workspace-manager/issue-members.js');
 const { createBook, addItems, setStatus } = await import('../../src/lib/orders/writer.js');
 
 let root: string;
@@ -424,7 +423,6 @@ beforeEach(async () => {
   odb = setupOverdeckTestDb();
   // createWorkspace writes harness trust and skills under HOME.
   vi.stubEnv('HOME', join(root, 'home'));
-  vi.stubEnv(REGISTERED_MEMBERS_FLAG, '1');
   for (const [name, value] of Object.entries({ GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.com' })) vi.stubEnv(name, value);
   installLocalForgeTransport();
   forge.root = root;

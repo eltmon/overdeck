@@ -191,7 +191,7 @@ function Picker({ issueId, candidates, onDone }: { issueId: string; candidates: 
 export function AddMemberRepository({ issueId }: { issueId: string }) {
   const { data } = useIssueMembers(issueId);
   const [open, setOpen] = useState(false);
-  const enabled = data !== undefined && data.home !== null;
+  const enabled = data != null && data.home !== null;
   const { data: projects = [], isPending: projectsPending } = useQuery({
     queryKey: ['registered-projects'],
     queryFn: fetchRegisteredProjects,

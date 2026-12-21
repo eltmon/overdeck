@@ -15,9 +15,7 @@
  * Failure behavior. Every read fails closed: a corrupt record, a home that no
  * longer resolves, an unsafe key, an alias, a duplicate checkout or a changed
  * origin throws `IncompleteMembershipError`. An absent record is the ordinary
- * case and costs one stat, so single-project issues pay nothing. Writes need
- * `OVERDECK_REGISTERED_MEMBERS=1`; reads, guards and cleanup never do, so
- * turning the flag off keeps existing spanning issues safe.
+ * case and costs one stat, so single-project issues pay nothing.
  *
  * The read API is synchronous because `project-repos.ts`
  * (`resolveProjectReposFromResolvedIssue`, `computeWorkspaceRepoRoots`) and the
@@ -37,9 +35,6 @@ import {
   type ProjectConfig,
 } from '../projects.js';
 import { withFileLock } from '../vault/file-lock.js';
-
-/** The host setting that gates new attachments, member selections and release declarations. */
-export const REGISTERED_MEMBERS_FLAG = 'OVERDECK_REGISTERED_MEMBERS';
 
 export type IssueMemberState = 'preparing' | 'ready';
 
@@ -86,24 +81,6 @@ export class IncompleteMembershipError extends Error {
     super(`Membership of ${issueId} is incomplete or inconsistent: ${reason}. An operator must repair the record in ${issueMembersPath(issueId)} before this issue can continue.`);
     this.name = 'IncompleteMembershipError';
   }
-}
-
-/** Thrown by write helpers while the registered-members flag is off. */
-export class RegisteredMembersDisabledError extends Error {
-  constructor(action: string) {
-    super(`${action} needs ${REGISTERED_MEMBERS_FLAG}=1 on this host. Existing member projects stay readable while it is off.`);
-    this.name = 'RegisteredMembersDisabledError';
-  }
-}
-
-/** True when the host opted in to attaching registered member projects. */
-export function registeredMembersEnabled(): boolean {
-  return process.env[REGISTERED_MEMBERS_FLAG] === '1';
-}
-
-/** Throws `RegisteredMembersDisabledError` naming the flag when it is off. */
-export function assertRegisteredMembersEnabled(action = 'Attaching member projects'): void {
-  if (!registeredMembersEnabled()) throw new RegisteredMembersDisabledError(action);
 }
 
 /** The home workspace path an issue's workspace is created at (`createWorkspace`'s rule). */
@@ -291,14 +268,6 @@ export function requireMemberConfig(key: string, issueId = 'this issue'): Projec
   return config;
 }
 
-export interface UpdateIssueMembersOptions {
-  /**
-   * Allow the write while the flag is off. Only maintenance that removes or
-   * settles existing members (detach, cleanup) passes this; adding never does.
-   */
-  maintenance?: boolean;
-}
-
 /**
  * Read-modify-write the record under the per-issue lock and replace it
  * atomically. `mutate` receives the current record (null when absent) and
@@ -307,9 +276,7 @@ export interface UpdateIssueMembersOptions {
 export async function updateIssueMembers(
   issueId: string,
   mutate: (current: IssueMembers | null) => IssueMembers | null | Promise<IssueMembers | null>,
-  options: UpdateIssueMembersOptions = {},
 ): Promise<IssueMembers | null> {
-  if (!options.maintenance) assertRegisteredMembersEnabled();
   await mkdir(issueMembersDir(), { recursive: true });
   const path = issueMembersPath(issueId);
   return withFileLock(`${path}.lock`, async () => {
@@ -373,7 +340,6 @@ export async function reserveIssueMembers(
 export async function setIssueMemberEntry(
   issueId: string,
   entry: IssueMemberEntry,
-  options: UpdateIssueMembersOptions = {},
 ): Promise<IssueMembers> {
   const result = await updateIssueMembers(issueId, (current) => {
     if (!current) throw new IncompleteMembershipError(issueId, 'there is no record to update');
@@ -381,16 +347,16 @@ export async function setIssueMemberEntry(
       throw new IncompleteMembershipError(issueId, `member ${entry.key} is not in the record`);
     }
     return { ...current, members: current.members.map((member) => (member.key === entry.key ? entry : member)) };
-  }, options);
+  });
   return result!;
 }
 
-/** Remove one non-home member (by key) under the lock. Maintenance: allowed while the flag is off. */
+/** Remove one non-home member (by key) under the lock. */
 export async function removeIssueMemberEntry(issueId: string, key: string): Promise<IssueMembers | null> {
   return updateIssueMembers(issueId, (current) => {
     if (!current) return null;
     if (key === current.home) throw new IncompleteMembershipError(issueId, `the home ${key} cannot be removed`);
     if (!current.members.some((member) => member.key === key)) return null;
     return { ...current, members: current.members.filter((member) => member.key !== key) };
-  }, { maintenance: true });
+  });
 }
