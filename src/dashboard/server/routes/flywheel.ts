@@ -39,6 +39,7 @@ import { readFlywheelReportFile, readFlywheelStateFile } from '../../../lib/flyw
 import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
 import { resolveProjectForRepo } from '../../../lib/ci/project-ci-observation.js';
 import { deriveFlywheelHealth, type FlywheelHealthResult } from '../../../lib/flywheel/health.js';
+import { readActiveOrderBookView } from '../../../lib/flywheel/order-book-summary.js';
 import { computeSubstrateStats } from '../../../lib/flywheel/substrate-stats.js';
 import { conversationStoppedSince } from '../../../lib/overdeck/conversation-stop-marks.js';
 import type { TrackerIssueFacts } from '../../../lib/overdeck/derived-issue-state.js';
@@ -123,6 +124,9 @@ export function serverFlywheelStatusDeps(): DeriveFlywheelStatusDeps {
       return [issueId, facts];
     })),
     listPanes: () => getBackendPanes(),
+    // PAN-6956: this process runs the shared issue service, so the book's
+    // progress and prerequisite facts are the page's, and `startable` is computed.
+    readOrderBookView: readActiveOrderBookView,
     loadStates: (projectPath, issueIds, opts) =>
       loadIssueStatesForProject(projectPath, issueIds, { issues: opts.issues, panes: opts.panes }),
     readCiState: async (projectRoot) => {

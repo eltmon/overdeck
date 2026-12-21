@@ -9,6 +9,10 @@
  * and /healthz reports `linear: false`. Missing Slack secrets (PAN-6141) are not a 503 either: the Slack
  * routes answer `slack_not_configured` and /healthz reports `slack: false`. Missing Jira secrets (PAN-6924)
  * are not a 503 either: Jira frames answer `integration_not_configured` and /healthz reports `jira: false`.
+ * Without ACCOUNT_BASE_URL (PAN-6957) no new integration sign-in can start, because its owner check runs on
+ * account.overdeck.ai: `integration-install-start` answers `integration_not_configured`, the Linear and Slack
+ * `/install` pages answer 503 and Jira reports paused (`jira: false`). Tokens, lists, allowlists and uninstalls
+ * of existing installs keep working.
  */
 import type { ConnectPlan } from '../../../packages/contracts/src/connect.ts';
 import type { AccountBinding } from './account-types.ts';
@@ -54,6 +58,8 @@ export interface Env {
   JIRA_INSTALLS_PAUSED?: string;
   /** Worker secret (PAN-6140): `<id>:<base64 32-byte key>` entries, comma-separated, newest first (token-crypto.ts). */
   INTEGRATION_TOKEN_KEYS?: string;
+  /** Var (PAN-6957): the account service origin, https://account.overdeck.ai, where install links pass the owner check. */
+  ACCOUNT_BASE_URL?: string;
 }
 
 /** Time, outbound HTTP and randomness are injected so tests control all three without waiting. */
@@ -155,9 +161,25 @@ export function parseJiraConfig(env: Env): JiraConfig | null {
   };
 }
 
-/** PAN-6924 D-5: whether a new Jira sign-in may start. A pause leaves tokens, status and uninstall working. */
+/** PAN-6957 D-12: the owner check's account origin: an https origin with no path, query, fragment or credentials; else null. */
+export function parseOwnerCheckConfig(env: Env): { accountBaseUrl: string } | null {
+  if (!present(env.ACCOUNT_BASE_URL)) return null;
+  let url: URL;
+  try {
+    url = new URL(env.ACCOUNT_BASE_URL.trim());
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'https:' || url.pathname !== '/' || url.search !== '' || url.hash !== '' || url.username !== '' || url.password !== '') return null;
+  return { accountBaseUrl: url.origin };
+}
+
+/**
+ * PAN-6924 D-5: whether a new Jira sign-in may start. A pause leaves tokens, status and uninstall working.
+ * PAN-6957: a sign-in also needs the owner check, so no ACCOUNT_BASE_URL reads as paused.
+ */
 export function jiraInstallsOpen(env: Env): boolean {
-  return parseJiraConfig(env) !== null && !present(env.JIRA_INSTALLS_PAUSED);
+  return parseJiraConfig(env) !== null && !present(env.JIRA_INSTALLS_PAUSED) && parseOwnerCheckConfig(env) !== null;
 }
 
 function isHttpsUrl(value: string | undefined): boolean {

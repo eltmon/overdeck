@@ -25,6 +25,7 @@ import type { GenerationStorePort } from './uat-generation-engine.js';
 import { isUatGenerationPartiallyPromoted, isUatGenerationPromoting, withUatGenerationPromoting } from './uat-promote-inflight.js';
 import { mergeBatch, PROMOTE_GIT_TIMEOUT_MS, pushMerge } from './uat-promote-merge.js';
 import { ABANDON_HINT, landedStampRefusal, movedUatHeads } from './uat-promote-resume.js';
+import { spanningExclusion } from '../workspace-manager/spanning-exclusion.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -240,6 +241,8 @@ async function runPromote(
   if (statusRefusal) return statusRefusal;
   // promoteStatusRefusal returning null guarantees stored exists and is promotable.
   const gen = stored as UatGeneration;
+  // PAN-6944: refused before any git, for the monorepo and the per-repo (polyrepo) builders alike.
+  for (const m of gen.members) { const r = spanningExclusion(m.issueId, 'batch promotion'); if (r) return { success: false, reason: 'member-not-ready', message: `${m.issueId}: ${r}` }; }
 
   const notReady = gen.members
     .map((m) => ({ issueId: m.issueId, gate: deps.memberEligibility(m.issueId) }))

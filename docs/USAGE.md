@@ -428,7 +428,7 @@ pan skills set <pack>/<skill> on|off|inherit [--project <key> | --issue <id>]
 pan skills add <conversation> [--pack <id>]... [--skill <pack>/<skill>]... [--off <pack>/<skill>]... [--restart]
 
 # Register, update, inspect, and cache skill packs pinned to a commit
-pan skills pack add <id> [url] [--ref <ref>] [--adapter plain|claude-plugin|deft-readonly|gstack-runtime] [--browser] [--yes]   # known packs default the url; pstack, sageox, atlassian and the four video packs also default the ref
+pan skills pack add <id> [url] [--ref <ref>] [--adapter plain|claude-plugin|deft-readonly|gstack-runtime] [--browser] [--yes]   # known packs default the url; pstack, tstack, sageox, atlassian and the four video packs also default the ref
 pan skills pack add gstack --ref main   # gstack runtime pack (needs bun)
 pan skills pack add gstack --ref main --browser   # plus the browser runtime (asks twice)
 pan skills pack add --group video   # every pack of a group (video: remotion, hyperframes, openmontage, video-use)

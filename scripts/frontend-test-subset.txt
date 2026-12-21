@@ -151,6 +151,12 @@ src/components/arch-map/__tests__/ArchMapPane.test.tsx
 src/components/arch-map/__tests__/ArchMapToolbar.test.tsx
 src/components/arch-map/__tests__/ArchitectureHomeCard.test.tsx
 src/components/arch-map/__tests__/archMapLayout.test.ts
+src/components/backlog/list/__tests__/BacklogPanel.test.tsx
+src/components/backlog/list/__tests__/BacklogPickupMenuItems.test.tsx
+src/components/backlog/list/__tests__/IssueRow.test.tsx
+src/components/backlog/list/__tests__/backlogRows.test.ts
+src/components/backlog/list/__tests__/rowStatus.test.ts
+src/components/backlog/list/__tests__/useProjectBacklog.test.tsx
 src/components/browser-import/__tests__/ConfigureStep.test.tsx
 src/components/browser-import/__tests__/DoneStep.test.tsx
 src/components/browser-import/__tests__/ProgressStep.test.tsx
@@ -214,6 +220,7 @@ src/components/loop/__tests__/LoopIssuesColumn.test.tsx
 src/components/loop/__tests__/LoopPage.test.tsx
 src/components/loop/__tests__/LoopPrsColumn.test.tsx
 src/components/loop/__tests__/LoopQueueColumn.test.tsx
+src/components/merge-train/train/__tests__/MergeTrainLine.test.tsx
 src/components/needsYou/__tests__/answerDrafts.test.tsx
 src/components/needsYou/__tests__/PendingQuestionForm.test.tsx
 src/components/orders/__tests__/AddIssuesPanel.test.tsx
@@ -223,6 +230,7 @@ src/components/orders/__tests__/BookList.test.tsx
 src/components/orders/__tests__/MoreSettings.test.tsx
 src/components/orders/__tests__/OrderBookIssueChip.test.tsx
 src/components/orders/__tests__/itemStatus.test.ts
+src/components/orders/__tests__/startable-parity.test.ts
 src/components/palette/__tests__/fileProvider.test.tsx
 src/components/StaleBuildChip.test.tsx
 src/components/SystemHealthPill.test.tsx
@@ -719,10 +727,12 @@ src/components/home/__tests__/homeSendPlan.test.ts
 src/components/home/__tests__/homeSkills.test.ts
 src/components/home/__tests__/pendingTerminal.test.ts
 src/components/home/__tests__/useTypeToFocus.test.tsx
+src/components/issue-detail/AddMemberRepository.test.tsx
 src/components/issue-detail/IssueDetail.test.tsx
 src/components/issue-detail/IssueDetailSections.test.tsx
 src/components/issue-detail/IssueDetailTabBodies.test.tsx
 src/components/issue-detail/IssueDrawerDetails.test.tsx
+src/components/issue-detail/MemberChanges.test.tsx
 src/components/issue-detail/useIssueConversations.test.ts
 src/components/issue-detail/SpecialistStrip.test.tsx
 src/components/issue-detail/issue-session-tabs.no-loss.test.tsx

@@ -1,6 +1,8 @@
 /**
  * PAN-6140 WI-9: the Linear install flow through `handle()`, with a real IntegrationAccountStore
  * (node:sqlite) behind the stub DIRECTORY namespace, a stub INSTALLS namespace and a stub Linear API.
+ * PAN-6957 WI-9: a stub ACCOUNT answers the owner check, and `newState` makes a state as /install and
+ * /owner leave it for the test browser, whose owner cookie `get` sends unless told not to.
  */
 import { createHmac } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
@@ -8,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Deps, Env } from '../../../../services/connect/src/env.ts';
 import { sha256Hex } from '../../../../services/connect/src/inbox.ts';
 import { handleIntegrationInternal, IntegrationAccountStore } from '../../../../services/connect/src/integrations/account-store.ts';
+import { ownerCookieName } from '../../../../services/connect/src/integrations/install-owner.ts';
 import { LINEAR_APP_SCOPES, LINEAR_GRAPHQL_URL, LINEAR_REVOKE_URL, LINEAR_TOKEN_URL } from '../../../../services/connect/src/integrations/linear-api.ts';
 import { cleanName, escapeHtml, htmlPage } from '../../../../services/connect/src/integrations/linear-routes.ts';
 import { handle } from '../../../../services/connect/src/routes.ts';
@@ -24,6 +27,11 @@ const SECRETS = {
 };
 const USER_CODE = 'user-code-abc123';
 const APP_CODE = 'app-code-def456';
+/** PAN-6957: the test browser's owner-cookie verifier. */
+const VERIFIER = '5a'.repeat(32);
+const OWNER_COOKIE = `${ownerCookieName('linear')}=${VERIFIER}`;
+const CLEARED_COOKIE = `${ownerCookieName('linear')}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`;
+const ODCI = `odci_${'34'.repeat(32)}`;
 
 function sqlShim(db: DatabaseSync): SqlStorage {
   return {
@@ -63,6 +71,7 @@ function setup(options: {
       if (!/^[0-9a-f]{64}$/.test(hex)) throw new TypeError('Invalid Durable Object ID');
       return { hex };
     },
+    idFromName: (name: string) => ({ hex: name === 'u-linear' ? DO_ID : 'ef'.repeat(32), toString() { return this.hex; } }),
     get: (id: { hex: string }) => ({
       fetch: async (url: string, init?: RequestInit) => {
         if (id.hex !== DO_ID) return jsonAnswer({ error: 'unknown_state' }, 404);
@@ -121,11 +130,17 @@ function setup(options: {
   const INTEGRATION_LIMIT = options.limit
     ? { limit: async ({ key }: { key: string }) => { limitKeys.push(key); return { success: options.limit?.(key) ?? true }; } }
     : undefined;
-  const env = { PUBLIC_BASE_URL: BASE, DIRECTORY, INSTALLS, INTEGRATION_LIMIT, ...(options.linear === false ? {} : SECRETS) } as unknown as Env;
+  const owner = { userId: 'u-linear', githubLogin: 'ada' };
+  const ACCOUNT = { redeemConnectCode: async () => ({ ok: true, ...owner }) };
+  const env = {
+    PUBLIC_BASE_URL: BASE, ACCOUNT_BASE_URL: 'https://account.test', DIRECTORY, INSTALLS, ACCOUNT, INTEGRATION_LIMIT,
+    ...(options.linear === false ? {} : SECRETS),
+  } as unknown as Env;
   const deps: Deps = { ...deps0, fetch: fetchImpl };
   return {
     clock,
     store,
+    owner,
     installCalls,
     linear,
     limitKeys,
@@ -133,13 +148,16 @@ function setup(options: {
       const res = await handle(new Request(`${BASE}${path}`, { method: 'POST', headers, body }), env, deps);
       return { status: res.status, body: (await res.json()) as Record<string, unknown> };
     },
-    async get(path: string): Promise<{ status: number; location: string | null; text: string; headers: Headers }> {
-      const res = await handle(new Request(`${BASE}${path}`), env, deps);
+    async get(path: string, cookie: string | null = OWNER_COOKIE): Promise<{ status: number; location: string | null; text: string; headers: Headers }> {
+      const res = await handle(new Request(`${BASE}${path}`, { headers: cookie === null ? {} : { Cookie: cookie } }), env, deps);
       return { status: res.status, location: res.headers.get('Location'), text: await res.text(), headers: res.headers };
     },
-    /** A fresh state as `integration-install-start` creates it. */
+    /** A state begun and verified by the test browser, as /install and /owner leave it. */
     async newState(): Promise<{ state: string; nonce: string }> {
       const { nonce } = await store.createState('linear', ENV_1);
+      const nonceHash = await sha256Hex(nonce);
+      store.beginOwner(nonceHash, await sha256Hex(VERIFIER), 'linear');
+      store.verifyOwner(nonceHash, await sha256Hex(VERIFIER), 'linear');
       return { state: `${DO_ID}.${nonce}`, nonce };
     },
   };
@@ -147,11 +165,14 @@ function setup(options: {
 
 type Setup = ReturnType<typeof setup>;
 
+/** The whole flow in a fresh browser: /install, the owner check's return, /identify and /callback. */
 async function runFlow(t: Setup, state: string) {
-  const install = await t.get(`/i/linear/install?state=${state}`);
-  const identify = await t.get(`/i/linear/identify?code=${USER_CODE}&state=${state}`);
-  const callback = await t.get(`/i/linear/callback?code=${APP_CODE}&state=${state}`);
-  return { install, identify, callback };
+  const install = await t.get(`/i/linear/install?state=${state}`, null);
+  const cookie = (install.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+  const owner = await t.get(`/i/linear/owner?code=${ODCI}&state=${state}`, cookie);
+  const identify = await t.get(`/i/linear/identify?code=${USER_CODE}&state=${state}`, cookie);
+  const callback = await t.get(`/i/linear/callback?code=${APP_CODE}&state=${state}`, cookie);
+  return { install, owner, identify, callback, cookie };
 }
 
 let logs: string[] = [];
@@ -168,10 +189,15 @@ describe('Linear install flow (PAN-6140 WI-9)', () => {
   it('runs install → identify → callback and installs once with the app tokens and the identified installer', async () => {
     const t = setup();
     const { state, nonce } = await t.newState();
-    const { install, identify, callback } = await runFlow(t, state);
+    const { install, owner, identify, callback } = await runFlow(t, state);
 
     expect(install.status).toBe(302);
-    const first = new URL(install.location ?? '');
+    const check = new URL(install.location ?? '');
+    expect(`${check.origin}${check.pathname}`).toBe('https://account.test/auth/connect-install');
+    expect(check.searchParams.get('state')).toBe(state);
+    expect(check.searchParams.get('redirect_uri')).toBe(`${BASE}/i/linear/owner`);
+    expect(owner.status).toBe(302);
+    const first = new URL(owner.location ?? '');
     expect(`${first.origin}${first.pathname}`).toBe('https://linear.app/oauth/authorize');
     expect(Object.fromEntries(first.searchParams)).toEqual({
       client_id: 'linear-client-id', redirect_uri: `${BASE}/i/linear/identify`, response_type: 'code', scope: 'read', state,
@@ -191,6 +217,7 @@ describe('Linear install flow (PAN-6140 WI-9)', () => {
     expect(callback.text).toContain('Overdeck is installed in Acme. Delegate an issue to Overdeck, or mention it, to start.');
     expect(callback.headers.get('content-security-policy')).toBe("default-src 'none'; style-src 'unsafe-inline'");
     expect(callback.headers.get('cache-control')).toBe('no-store');
+    expect(callback.headers.get('set-cookie')).toBe(CLEARED_COOKIE);
     expect(t.linear.tokenForms[1]?.get('redirect_uri')).toBe(`${BASE}/i/linear/callback`);
     expect(t.installCalls).toEqual([{
       name: 'linear:org-1',
@@ -210,8 +237,7 @@ describe('Linear install flow (PAN-6140 WI-9)', () => {
     expect(t.linear.revoked).not.toContain('app-access-token');
 
     // The state is spent.
-    expect(t.store.peekState(await sha256Hex(nonce), 'new')).toBe(false);
-    expect(t.store.peekState(await sha256Hex(nonce), 'identified')).toBe(false);
+    expect(t.store.peekState(await sha256Hex(nonce), await sha256Hex(VERIFIER), 'new')).toBe('unknown');
     const replay = await t.get(`/i/linear/callback?code=${APP_CODE}&state=${state}`);
     expect(replay.status).toBe(400);
     expect(t.installCalls).toHaveLength(1);
@@ -220,10 +246,10 @@ describe('Linear install flow (PAN-6140 WI-9)', () => {
   it('never puts a code, the state nonce or a token in a response body or a log line', async () => {
     const t = setup();
     const { state, nonce } = await t.newState();
-    const { install, identify, callback } = await runFlow(t, state);
+    const { install, owner, identify, callback, cookie } = await runFlow(t, state);
     const cancelled = await t.get(`/i/linear/identify?error=access_denied&state=${(await t.newState()).state}`);
-    const bodies = [install.text, identify.text, callback.text, cancelled.text];
-    for (const secret of [USER_CODE, APP_CODE, nonce, 'user-access-token', 'user-refresh-token', 'app-access-token', 'app-refresh-token', 'linear-client-secret']) {
+    const bodies = [install.text, owner.text, identify.text, callback.text, cancelled.text];
+    for (const secret of [USER_CODE, APP_CODE, ODCI, VERIFIER, cookie.split('=')[1] ?? 'x', nonce, 'user-access-token', 'user-refresh-token', 'app-access-token', 'app-refresh-token', 'linear-client-secret']) {
       for (const body of bodies) expect(body).not.toContain(secret);
       for (const line of logs) expect(line).not.toContain(secret);
     }
@@ -267,7 +293,7 @@ describe('Linear install flow (PAN-6140 WI-9)', () => {
     );
     expect(t.installCalls).toEqual([]);
     expect(t.linear.revoked).toEqual(expect.arrayContaining(['app-access-token', 'app-refresh-token']));
-    expect(t.store.peekState(await sha256Hex(nonce), 'identified')).toBe(false);
+    expect(t.store.peekState(await sha256Hex(nonce), await sha256Hex(VERIFIER), 'identified')).toBe('unknown');
   });
 
   it('answers the cancelled page to ?error=access_denied on identify, and the state stops peeking', async () => {
@@ -276,20 +302,20 @@ describe('Linear install flow (PAN-6140 WI-9)', () => {
     const res = await t.get(`/i/linear/identify?error=access_denied&state=${state}`);
     expect(res.status).toBe(200);
     expect(res.text).toContain('Install cancelled. Nothing was stored.');
-    expect(t.store.peekState(await sha256Hex(nonce), 'new')).toBe(false);
+    expect(t.store.peekState(await sha256Hex(nonce), await sha256Hex(VERIFIER), 'new')).toBe('unknown');
     expect(t.linear.requests).toEqual([]);
   });
 
   it('answers the cancelled page to ?error=access_denied on callback, and the state stops peeking', async () => {
     const t = setup();
     const { state, nonce } = await t.newState();
-    await t.get(`/i/linear/install?state=${state}`);
     await t.get(`/i/linear/identify?code=${USER_CODE}&state=${state}`);
-    expect(t.store.peekState(await sha256Hex(nonce), 'identified')).toBe(true);
+    expect(t.store.peekState(await sha256Hex(nonce), await sha256Hex(VERIFIER), 'identified')).toBe('ok');
     const res = await t.get(`/i/linear/callback?error=access_denied&state=${state}`);
     expect(res.status).toBe(200);
     expect(res.text).toContain('Install cancelled. Nothing was stored.');
-    expect(t.store.peekState(await sha256Hex(nonce), 'identified')).toBe(false);
+    expect(res.headers.get('set-cookie')).toBe(CLEARED_COOKIE);
+    expect(t.store.peekState(await sha256Hex(nonce), await sha256Hex(VERIFIER), 'identified')).toBe('unknown');
     expect(t.installCalls).toEqual([]);
   });
 
@@ -310,9 +336,44 @@ describe('Linear install flow (PAN-6140 WI-9)', () => {
     expect(t.linear.revoked).toEqual(expect.arrayContaining(['app-access-token', 'app-refresh-token']));
   });
 
+  it.each(['identify', 'callback'])('/%s without the owner cookie answers 403, exchanges no Linear code and spends the state (PAN-6957)', async (step) => {
+    const t = setup();
+    const { state, nonce } = await t.newState();
+    if (step === 'callback') await t.get(`/i/linear/identify?code=${USER_CODE}&state=${state}`);
+    const before = t.linear.tokenForms.length;
+    const res = await t.get(`/i/linear/${step}?code=${step === 'identify' ? USER_CODE : APP_CODE}&state=${state}`, null);
+    expect(res.status).toBe(403);
+    expect(res.text).toContain('Finish this sign-in in the browser where you opened the link.');
+    expect(t.linear.tokenForms.length).toBe(before);
+    expect(t.store.peekState(await sha256Hex(nonce), await sha256Hex(VERIFIER), 'new')).toBe('unknown');
+    expect(t.installCalls).toEqual([]);
+  });
+
+  it.each(['identify', 'callback'])('/%s from another browser answers 403 and spends the state', async (step) => {
+    const t = setup();
+    const { state } = await t.newState();
+    if (step === 'callback') await t.get(`/i/linear/identify?code=${USER_CODE}&state=${state}`);
+    const before = t.linear.tokenForms.length;
+    const res = await t.get(`/i/linear/${step}?code=${USER_CODE}&state=${state}`, `${ownerCookieName('linear')}=${'6b'.repeat(32)}`);
+    expect(res.status).toBe(403);
+    expect(t.linear.tokenForms.length).toBe(before);
+    expect((await t.get(`/i/linear/${step}?code=${USER_CODE}&state=${state}`)).status).toBe(400);
+  });
+
+  it('a different overdeck.ai account at /owner gets 403 and the state cannot go on', async () => {
+    const t = setup();
+    t.owner.userId = 'u-someone-else';
+    const { state } = await t.newState();
+    const { owner, identify } = await runFlow(t, state);
+    expect(owner.status).toBe(403);
+    expect(owner.text).toContain('This sign-in link belongs to a different overdeck.ai account');
+    expect(identify.status).toBe(400);
+    expect(t.linear.requests).toEqual([]);
+  });
+
   it('answers 503 linear_not_configured without the four secrets, and /healthz reports linear', async () => {
     const t = setup({ linear: false });
-    for (const path of ['/i/linear/install', '/i/linear/identify', '/i/linear/callback']) {
+    for (const path of ['/i/linear/install', '/i/linear/owner', '/i/linear/identify', '/i/linear/callback']) {
       const res = await t.get(`${path}?state=${DO_ID}.${'a'.repeat(32)}`);
       expect(res.status, path).toBe(503);
       expect(JSON.parse(res.text)).toEqual({ error: 'linear_not_configured' });

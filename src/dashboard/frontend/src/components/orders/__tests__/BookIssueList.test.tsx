@@ -59,6 +59,9 @@ function okFetch() {
   return fetchMock;
 }
 
+const originalOpenIssue = useDashboardStore.getState().openIssue;
+const openIssueMock = vi.fn();
+
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -159,5 +162,83 @@ describe('BookIssueList', () => {
     expect(screen.queryByRole('button', { name: /parallel issues/ })).toBeNull();
     expect(document.querySelector('[draggable="true"]')).toBeNull();
     expect(document.body).not.toHaveTextContent('· book');
+  });
+
+  describe('opening the issue drawer', () => {
+    beforeEach(() => {
+      openIssueMock.mockReset();
+      useDashboardStore.setState({ openIssue: openIssueMock });
+      vi.spyOn(window, 'open').mockReturnValue(null);
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      useDashboardStore.setState({ openIssue: originalOpenIssue });
+    });
+
+    it('opens the drawer from the issue ID', () => {
+      render(<BookIssueList book={book()} />);
+      const row = document.querySelector('[data-issue="PAN-1"]') as HTMLElement;
+      const link = within(row).getByRole('link', { name: 'PAN-1' });
+      expect(fireEvent.click(link)).toBe(false);
+      expect(openIssueMock).toHaveBeenCalledOnce();
+      expect(openIssueMock).toHaveBeenCalledWith('PAN-1');
+    });
+
+    it('opens the drawer from the title', () => {
+      render(<BookIssueList book={book()} />);
+      const row = document.querySelector('[data-issue="PAN-1"]') as HTMLElement;
+      const titleButton = within(row).getByRole('button', { name: longTitle });
+      fireEvent.click(titleButton);
+      expect(openIssueMock).toHaveBeenCalledOnce();
+      expect(openIssueMock).toHaveBeenCalledWith('PAN-1');
+    });
+
+    it('keeps a modified or middle click on the ID for the tracker', () => {
+      render(<BookIssueList book={book()} />);
+      const row = document.querySelector('[data-issue="PAN-1"]') as HTMLElement;
+      const link = within(row).getByRole('link', { name: 'PAN-1' });
+      expect(fireEvent.click(link, { ctrlKey: true })).toBe(true);
+      expect(fireEvent.click(link, { metaKey: true })).toBe(true);
+      expect(fireEvent.click(link, { shiftKey: true })).toBe(true);
+      expect(fireEvent.click(link, { altKey: true })).toBe(true);
+      expect(fireEvent(link, new MouseEvent('auxclick', { bubbles: true, button: 1 }))).toBe(true);
+      expect(openIssueMock).not.toHaveBeenCalled();
+      expect(link).toHaveAttribute('target', '_blank');
+      expect(link).toHaveAttribute('href', 'https://github.com/eltmon/overdeck/issues/1');
+    });
+
+    it('row controls do not open the drawer', () => {
+      okFetch();
+      render(<BookIssueList book={book()} onBookChange={vi.fn()} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Remove: PAN-1' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Options: PAN-1' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Run one at a time: PAN-1' }));
+      expect(openIssueMock).not.toHaveBeenCalled();
+    });
+
+    it('opens the drawer in readOnly and from a landed row', () => {
+      const readOnlyRender = render(<BookIssueList book={book()} readOnly />);
+      const readOnlyRow = document.querySelector('[data-issue="PAN-3"]') as HTMLElement;
+      fireEvent.click(within(readOnlyRow).getByRole('button', { name: 'Serial issue' }));
+      expect(openIssueMock).toHaveBeenCalledWith('PAN-3');
+      readOnlyRender.unmount();
+
+      render(<BookIssueList book={book()} />);
+      fireEvent.click(screen.getByRole('button', { name: '▸ Show 5 landed' }));
+      const landedRow = document.querySelector('[data-issue="PAN-11"]') as HTMLElement;
+      fireEvent.click(within(landedRow).getByRole('link', { name: 'PAN-11' }));
+      expect(openIssueMock).toHaveBeenCalledWith('PAN-11');
+    });
+
+    it('an ID with no tracker URL is a button that opens the drawer', () => {
+      const bookWithoutTracker: OrderBookView = { ...book(), items: [...book().items, item('MIN-7', 'A', 99)] };
+      render(<BookIssueList book={bookWithoutTracker} />);
+      const row = document.querySelector('[data-issue="MIN-7"]') as HTMLElement;
+      expect(within(row).queryByRole('link', { name: 'MIN-7' })).toBeNull();
+      fireEvent.click(within(row).getAllByRole('button', { name: 'MIN-7' })[0]);
+      expect(openIssueMock).toHaveBeenCalledWith('MIN-7');
+    });
   });
 });

@@ -294,6 +294,11 @@ See [Flywheel](/features/flywheel) for what the loop does and how to read its pa
 Create and manage Flywheel order books: named, lane-ordered lists of issues a Flywheel run works
 from.
 
+A write verb commits and pushes the book on the plan home's current branch only when
+[`commit_project_artifacts`](/configuration/projects) allows it; otherwise the book is saved but
+left uncommitted, and the reason prints to stderr. See
+[Where the books are kept](/configuration/order-books#where-the-books-are-kept).
+
 ```bash
 pan orders create my-order-book
 pan orders add my-order-book PAN-1148 PAN-1200 --lane A
@@ -306,14 +311,14 @@ pan orders start my-order-book
 | `pan orders create <name>` | Creates a draft order book | `--project <key>` |
 | `pan orders list` | Lists order books with a `Phase` column: `active` (the book the Flywheel works from), `queued #<n>`, `draft` or `archived`, with ` (finished)` when every issue in the book has landed or is parked | `--project <key>`, `--json` (prints the books as JSON) |
 | `pan orders show <id>` | Shows an order book | `--project <key>`, `--json` (prints JSON; the default) |
-| `pan orders add <id> <issues...>` | Adds issues to an order book. Adding always succeeds, even for an issue that no connected tracker knows, that is closed, or that belongs to another project; for those, a `WARN <issue> <message>` line prints to stderr after the book's JSON, through the running dashboard (one line saying the check could not run when it is not reachable or does not answer within 15 seconds) | `--lane A\|B` (default `A`), `--after <issue>`, `--reverify` (requires PRD re-verification before pickup), `--prereqs <issues>` (comma-separated issues that must land first), `--plan-at-pickup` (write the plan when the issue starts), `--project <key>` |
+| `pan orders add <id> <issues...>` | Adds issues to an order book. Adding always succeeds, even for an issue that no connected tracker knows, that is closed, or that belongs to another project; for those, a `WARN <issue> <message>` line prints to stderr after the book's JSON, through the running dashboard (one line saying the check could not run when it is not reachable or does not answer within 15 seconds) | `--lane A\|B` (default `A`), `--after <issue>`, `--reverify` (requires PRD re-verification before pickup), `--prereqs <issues>` (comma-separated issues that must land first), `--plan-at-pickup` (write the plan when the issue starts), `--wait-for-release <project>:<issue>:<tag>` (repeatable; the item waits until that exact tag on the project's origin contains the issue's merged change), `--member-project <key>` (repeatable; attach that registered project when the issue starts), `--project <key>`. The last two need `OVERDECK_REGISTERED_MEMBERS=1` |
 | `pan orders remove <id> <issue>` | Removes an issue from an order book | `--project <key>` |
 | `pan orders move <id> <issue>` | Moves an issue within or between lanes | `--lane A\|B`, `--order <n>` (one-based position in the target lane), `--project <key>` |
 | `pan orders rename <id> <name>` | Renames an order book | `--project <key>` |
 | `pan orders set <id>` | Changes the parallel limit, extra instructions file or hard budget | `--parallel <n>` (1 to 8), `--brief <path>` (a `.md` path), `--no-brief` (clear it), `--max-usd <n>`, `--max-minutes <n>`, `--max-retries <n>` (merged into the book's budget, [Hard budgets](/features/costs#hard-budgets)), `--no-budget` (remove it), `--project <key>` |
 | `pan orders pause <id>` | Pauses new pickup | `--reason <text>`, `--project <key>` |
 | `pan orders resume <id>` | Resumes pickup | `--reason <text>`, `--project <key>` |
-| `pan orders item <id> <issue>` | Changes an issue's prerequisites, re-verify, or plan-at-pickup requirement | `--prereqs <issues>` (`""` clears the list), `--reverify`/`--no-reverify`, `--plan-at-pickup`/`--no-plan-at-pickup`, `--project <key>` |
+| `pan orders item <id> <issue>` | Changes an issue's prerequisites, re-verify, or plan-at-pickup requirement | `--prereqs <issues>` (`""` clears the list), `--wait-for-release <project>:<issue>:<tag>` and `--member-project <key>` (repeatable; replace the stored list, `""` clears it), `--reverify`/`--no-reverify`, `--plan-at-pickup`/`--no-plan-at-pickup`, `--project <key>` |
 | `pan orders queue <id>` | Marks a draft order book ready for dispatch | `--project <key>` |
 | `pan orders unqueue <id>` | Moves a queued order book back to draft | `--project <key>` |
 | `pan orders archive <id>` | Archives a draft or queued order book and frees its issues to join another book | `--project <key>` |

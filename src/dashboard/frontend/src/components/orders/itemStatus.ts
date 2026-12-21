@@ -8,7 +8,7 @@
  */
 import type { OrderBookItem } from '@overdeck/contracts';
 
-import { evaluateOrderDispatchEligibility } from '../../../../../lib/orders/eligibility.js';
+import { evaluateOrderDispatchEligibility, type OrderReleaseState } from '../../../../../lib/orders/eligibility.js';
 import { IN_FLIGHT_STATES } from '../../lib/pipeline-state';
 import type { DerivedIssueState } from '../../types';
 import type { OrderBookProgressItemView, OrderBookView } from './types';
@@ -35,6 +35,8 @@ export interface OrderBookContext {
   /** Upper-case ids of this book's issues that occupy a pipeline slot. */
   inFlight: ReadonlySet<string>;
   prerequisiteTerminal: ReadonlyMap<string, boolean>;
+  /** PAN-6944: cached release evidence by `releasePrereqKey`. */
+  releaseStates: ReadonlyMap<string, OrderReleaseState>;
   progressItems: ProgressItem[];
   flywheelRunning: boolean;
 }
@@ -67,6 +69,7 @@ export function orderBookContext(
     derived,
     inFlight,
     prerequisiteTerminal: new Map(Object.entries(book.prerequisiteTerminal ?? {}).map(([issue, terminal]) => [issue.toUpperCase(), terminal])),
+    releaseStates: new Map(Object.entries(book.releaseStates ?? {})),
     progressItems,
     flywheelRunning,
   };
@@ -122,6 +125,7 @@ export function itemStatus(context: OrderBookContext, item: OrderBookItem): Item
     issueId: item.issue,
     inFlightIssues: context.inFlight,
     prerequisiteTerminal: context.prerequisiteTerminal,
+    releaseStates: context.releaseStates,
   });
   const unmet = (key: string) => eligibility.conditions.some((condition) => condition.key === key && !condition.met);
 
@@ -130,6 +134,8 @@ export function itemStatus(context: OrderBookContext, item: OrderBookItem): Item
     const ids = unmetPrerequisites(context, item);
     return waiting(`Waiting for ${(ids.length > 0 ? ids : item.prereqs.map((prereq) => prereq.toUpperCase())).join(', ')}`);
   }
+  const release = eligibility.conditions.find((condition) => condition.key === 'release-prerequisites' && !condition.met);
+  if (release) return waiting(release.detail);
   if (unmet('prd-reverified')) return waiting('PRD needs a re-check first');
   if (unmet('lane-slot')) {
     if (item.lane === 'B') return waiting('Waiting its turn');

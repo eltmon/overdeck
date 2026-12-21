@@ -730,6 +730,96 @@ devcontainer render, tunnel, Docker) are reported but do not keep the marker,
 so a retry does not repeat them. A failed Hume step keeps the marker, so a
 retry repeats the Hume step and writes `.hume-config` (PAN-5489).
 
+## Issues that span registered projects (PAN-6944)
+
+An issue can change repositories that belong to other registered projects.
+The project that owns the issue by its tracker prefix is the **home**. It owns
+planning, the conversation, tracker updates and the task state. Every other
+attached project is a **member**. The home is always the first member.
+
+**Turn it on.** Set `OVERDECK_REGISTERED_MEMBERS=1` on the host (the dashboard
+reads it). The flag gates new attachments, `--member-project`,
+`--wait-for-release` and new plan member fields. With the flag off, existing
+spanning issues keep their reads, git guards, waits, merges and cleanup.
+`GET /api/issues/:id/members` reports the flag as
+`capability.registeredMembers`, and the dashboard hides **Add repository**
+when it is false.
+
+**Attach a member.** Any of these attach `deploy` to `SVC-42`:
+
+```bash
+pan workspace create SVC-42 --local --member-project deploy
+pan workspace add-repo SVC-42 --project deploy
+```
+
+or **Add repository** in the issue's workspace section, or a book item with
+`memberProjects` (see `configuration/order-books.mdx`). All of them go through
+`POST /api/issues/:id/members` and `attachIssueMembers`
+(`src/lib/workspace-manager/member-attach.ts`). Repeating an attach is safe: a
+finished member is reused, and an unfinished one is resumed.
+
+**`--project` has two meanings in `add-repo`.** With repo names, `--group` or
+`--new`, or with the home's own key, `--project` overrides the home project of
+a polyrepo workspace, as before. With only a project key that is not the home,
+it attaches that registered project as a member.
+
+**Layout.** Workspace roots carry `layout: 'single' | 'wrapper' | 'members'`
+(`src/lib/project-repos.ts`). A members issue keeps the home checkout at its
+workspace path and puts each member worktree beside it:
+
+```
+<home>/workspaces/feature-svc-42                    # home, unchanged
+<home>/workspaces/.members/deploy/feature-svc-42    # member deploy
+```
+
+`.members` is never an issue workspace. Deacon listings skip it and the disk
+breakdown counts its bytes once, under the home issue. `isPolyrepo` stays true
+only for an umbrella project's nested sub-repos.
+
+**The membership record.** `<OVERDECK_HOME>/issue-members/<issue>.json`
+(`src/lib/workspace-manager/issue-members.ts`) is the one authority. It lists
+the home first, then each member in request order, with its forge repository,
+default branch, fetched base commit, PR target and a `preparing` or `ready`
+state. It lives outside every checkout, so an agent cannot widen its own
+access. A plan's `memberProjects` and a merge set confirm it but never
+override it. A corrupt record, an unsafe key, an alias, a changed origin or a
+plan that names members without a record fails closed with
+`IncompleteMembershipError`; an operator repairs the record.
+
+**Each member's worktree.** A member branches `feature/<issue>` from its own
+`workspace.default_branch`, else the remote HEAD, after a strict fetch (no
+offline fallback). Its PR target is `workspace.pr_target`, else that default.
+Before a member is `ready`, it gets its own `.env` from its own
+`workspace.env.template` and its own install step (`<package manager> install`
+when it has a `package.json`, else `quality_gates.install`). Disk is reserved
+for every new worktree before the first one is added.
+
+**What attach refuses.** Before any worktree exists, attach refuses a remote
+or Docker workspace, a `workspace.docker.compose_template` or Traefik
+container runtime, `workspace_command`, a polyrepo member, a project that
+merges through the merge train or holds merges for UAT batch promotion, a
+caller without permission for either project, and insufficient disk. The set
+freezes on the first claimed task or the first member PR. Attaching after the
+plan finished marks it `draft`, so `pan plan finalize` must run again.
+
+**Remove a mistaken member.** `pan workspace remove-repo SVC-42 --project
+deploy` is operator-only. It works only for a non-home member that is clean,
+has no commits since it was created, no active claim, no PR and no landed
+merge. It removes only that worktree through its own clone, drops it from the
+record and the book item, and marks the plan `draft`.
+
+**An abandoned spanning issue.** The teardown doors keep every worktree until every member PR is proven merged, and `remove-repo --project` refuses once a member has a PR. To abandon such an issue, close its open member PRs on their forges, then remove each worktree by hand from its own registered clone (`git -C <member clone> worktree remove <member worktree>`, home last) after checking it holds nothing you need. The membership record stays as history.
+
+**Supported modes.** The first version supports registered single-repository
+projects on the same machine, with the `claude-code` and `codex` (with
+`codex.transport: tui`) harnesses, and agent isolation off. `kimi-code` is
+wired but refused until its `--add-dir` passes a live write probe.
+Nested polyrepos, remote or container workspaces, swarm slots, strike
+reviews, merge trains and UAT batch promotion refuse a spanning issue with
+"Issues with attached member projects cannot use <path>". See
+[MERGE-WORKFLOW.md](MERGE-WORKFLOW.md) for the merge path and
+[PIPELINE-GATES.md](PIPELINE-GATES.md) for per-member verification.
+
 ## Disk floor and in-flight reservations (PAN-4961)
 
 Below 10 GiB free (`DISK_SAFETY_FLOOR_BYTES` in `src/lib/disk-floor.ts`, equal

@@ -138,7 +138,8 @@ section is how they reach the loop. They bind every tick.
 ## Phase 1b — Drain what is already in flight
 
 Every tick, before picking anything new, walk every in-flight issue and ask
-"is it moving?". Clearing the pipeline outranks adding to it.
+"is it moving?". Clearing the pipeline outranks adding to it, with one
+exception: the active book's startable items start alongside draining (Phase 2).
 
 | Stall | How you see it | First move |
 | --- | --- | --- |
@@ -186,9 +187,35 @@ needed, park the item and ask the operator.
 
 ## Phase 2 — Pick the next item
 
-Walk the backlog sequence (or the active order book's next lane item whose
-prereqs are terminal) and pick the first issue that is not already in flight,
-not blocked, and not parked. "Parked" means the tracker issue carries the
+**Start the book's startable items first, every tick.** `pan flywheel status
+--json` lists `.orderBook.startable`: the active book's items that may start
+now, in book order, exactly the rows the order book page labels "Starts next".
+Every tick, alongside draining (Phase 1b does not hold these back), launch each
+one up to the lane's free slots: `pan start <id>` (Phase 3), or a supervised
+`pan handoff` for TENET-10 machinery (Guardrails). Skip an item that is already
+started: it has a row in `.inFlight`, it is in your tick's `in-flight` list, or
+you handed it off. A handoff has no workspace until its PR is adopted, so keep
+every issue you handed off in `in-flight` until it lands. The Pickup gate
+still applies: never start a `vetoed`, objected or `epic` item.
+
+Every startable item you do not start this tick needs a reason in the tick's
+`needs-you`, as a plain sentence that names it, for example `PAN-6395 not
+started: vetoed`. To hold a book item for good, add the tracker's `parked`
+label: that takes it off the list, and a `.pan/parked.md` entry alone does not. An item that missed only because
+the lane filled needs no reason. An empty list means
+no book item may start. When `.orderBook.startable` is absent, the dashboard
+did not answer, so read the book with `pan orders show`. The Deacon tells you
+about an item that stays startable for 30 minutes with no workspace, agent or
+handoff. If a tick that starts after that message still misses it, the Deacon
+raises a needs-you row for the operator.
+
+With no startable book item, walk the backlog sequence (or the active order book's next lane item that
+the server's eligibility reports as eligible: `pan orders show` marks an item waiting while an ordinary
+prerequisite has not landed or a release prerequisite's tag is not verified, for example `Waiting for library
+tag v2.4.0`) and pick the first issue that is not already in flight, not blocked, and not parked. Use the
+server's eligibility result as it is; never judge a prerequisite or a tag yourself. Keep a book running
+while it holds waiting items. Never start an agent only because a tag appeared: the next tick picks the
+item once the server reports it eligible. Leave a paused or drained book alone. "Parked" means the tracker issue carries the
 `parked` label or is listed in `.pan/parked.md` — skip it silently, it was
 parked on purpose.
 

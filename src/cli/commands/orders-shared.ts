@@ -4,15 +4,17 @@
  * from both so neither file imports the other (a circular import the
  * lint:circular guard refuses).
  */
-import type { OrderBook } from '@overdeck/contracts';
+import type { OrderBook, OrderBookItem } from '@overdeck/contracts';
 import chalk from 'chalk';
 import { dirname, join } from 'node:path';
 
 import { getBookAsync } from '../../lib/orders/resolver.js';
+import { parseReleasePrereq } from '../../lib/orders/validate.js';
 import type { OrderBookPhaseView } from '../../lib/orders/phase.js';
 import type { OrderIssueLookup } from '../../lib/orders/types.js';
 import { commitPlanArtifacts, pushPlanArtifacts } from '../../lib/overdeck/plan-artifact-commit.js';
 import { surfacePlanArtifactPush } from '../../lib/overdeck/plan-artifact-push-report.js';
+import { committedMessage, decideProjectArtifactCommit, keptLocalMessage } from '../../lib/overdeck/project-artifact-policy.js';
 import { getProjectPanPaths } from '../../lib/pan-dir/paths.js';
 import { findProjectByPath, getProjectSync, resolveProjectPath, type ProjectConfig } from '../../lib/projects.js';
 import type { FlywheelRunResult } from './flywheel.js';
@@ -37,7 +39,7 @@ export interface OrdersCommandDeps {
 }
 
 export interface OrdersProjectResolution {
-  /** `<planHome>/.pan` — order books are project-level artifacts on `main`. */
+  /** `<planHome>/.pan` — order books are project-level artifacts in the plan home. */
   panDir: string;
   projectConfig?: ProjectConfig;
 }
@@ -60,19 +62,27 @@ export function panDirFor(deps: OrdersCommandDeps = {}): string {
 }
 
 /**
- * Order books live in `<planHome>/.pan/orders/` on `main`, and the verb that
- * writes one commits it (PAN-3917: no daemon commits .pan/ behind your back)
- * and pushes it, so the plan home does not drift ahead of origin (#4108).
+ * Order books live in `<planHome>/.pan/orders/`, and the verb that writes one
+ * commits and pushes it (PAN-3917: no daemon commits .pan/ behind your back)
+ * only when `decideProjectArtifactCommit` allows it (PAN-6945); otherwise the
+ * write stays local and the reason goes to stderr.
  */
 export async function commitOrders(panDir: string, subject: string): Promise<void> {
   const planHome = dirname(panDir);
-  const commit = await commitPlanArtifacts({ cwd: planHome, paths: [join(panDir, 'orders')], message: subject });
+  const ordersDir = join(panDir, 'orders');
+  const decision = await decideProjectArtifactCommit(planHome);
+  if (!decision.commit) {
+    console.error(chalk.yellow(keptLocalMessage('Order book', ordersDir, decision)));
+    return;
+  }
+  const commit = await commitPlanArtifacts({ cwd: planHome, paths: [ordersDir], message: subject });
   if (!commit.committed && commit.reason !== 'nothing to commit') {
     console.error(chalk.yellow(`⚠ Could not commit the order book: ${commit.reason}`));
     return;
   }
   const push = await pushPlanArtifacts(planHome);
   const description = await surfacePlanArtifactPush(push, { planHome, command: 'pan orders' });
+  if (commit.committed) console.error(committedMessage('Order book', decision.branch, commit.sha, push.pushed ? decision.upstream : undefined));
   if (description) console.error(chalk.yellow(`⚠ Order book push: ${description.message}`));
 }
 
@@ -93,4 +103,28 @@ export async function commandAction(action: () => Promise<void>): Promise<void> 
     console.error(chalk.red(error instanceof Error ? error.message : String(error)));
     process.exitCode = 1;
   }
+}
+
+/** Commander's collector for a repeatable flag. It has no default, so an omitted flag stays undefined. */
+export function collectValues(value: string, previous: string[] = []): string[] {
+  return [...previous, value];
+}
+
+export interface ItemListFlags {
+  memberProject?: string[];
+  waitForRelease?: string[];
+}
+
+/**
+ * PAN-6944: the item lists named by `--member-project` and `--wait-for-release`. An omitted flag
+ * gives no key (keep the stored list); a flag given only as `""` gives `[]` (clear the list).
+ */
+export function itemListsFromFlags(options: ItemListFlags): Pick<OrderBookItem, 'memberProjects' | 'releasePrereqs'> {
+  const values = (raw?: string[]) => raw?.map((value) => value.trim()).filter((value) => value.length > 0);
+  const members = values(options.memberProject);
+  const releases = values(options.waitForRelease)?.map(parseReleasePrereq);
+  return {
+    ...(members ? { memberProjects: members } : {}),
+    ...(releases ? { releasePrereqs: releases } : {}),
+  };
 }

@@ -58,6 +58,7 @@ import { getAgentState } from '../../../lib/agents/agent-state-read.js';
 import type { PrFacts } from '../../../lib/cloister/pr-facts.js';
 import type { GhPrRow } from '../../../lib/overdeck/pr-listing.js';
 import type { ProjectConfig } from '../../../lib/projects.js';
+import { spanningExclusion } from '../../../lib/workspace-manager/spanning-exclusion.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -100,7 +101,7 @@ interface DispatchOptions {
 
 export type StrikeReviewSkipReason =
   | 'not-strike' | 'no-pr' | 'checks-not-green' | 'draft' | 'workspace-head-mismatch'
-  | 'already-reviewed-at-head' | 'review-in-flight' | 'dispatch-failed' | 'retry-later' | 'pass-abandoned';
+  | 'already-reviewed-at-head' | 'review-in-flight' | 'dispatch-failed' | 'retry-later' | 'pass-abandoned' | 'member-projects';
 
 export type StrikeReviewOutcome =
   | { started: true; headSha: string }
@@ -188,6 +189,8 @@ export async function startStrikeReview(
   const id = issueId.toUpperCase();
   const target = (deps.target ?? resolveReviewTarget)(id);
   if (target?.kind !== 'strike') return { started: false, reason: 'not-strike' };
+  const spanning = spanningExclusion(id, 'strike review'); // PAN-6944: before any forge read or dispatch
+  if (spanning) return { started: false, reason: 'member-projects', detail: spanning };
   const journal = () => (deps.journal ?? readPipelineJournal)(target.workspacePath);
   if (!opts.force && opts.listedHead) {
     const held = journalHold(journal(), opts.listedHead, now());
@@ -350,7 +353,7 @@ export async function dispatchStrikeReviews(deps: DispatchStrikeReviewsDeps = {}
         if (outcome.started) {
           started += 1;
           log(`[strike-review] dispatched the expedited review of ${issueId} at ${outcome.headSha.slice(0, 8)}`);
-        } else if (outcome.reason === 'dispatch-failed' || outcome.reason === 'workspace-head-mismatch') {
+        } else if (outcome.reason === 'dispatch-failed' || outcome.reason === 'workspace-head-mismatch' || outcome.reason === 'member-projects') {
           log(`[strike-review] ${issueId} not reviewed: ${outcome.reason}${outcome.detail ? ` (${outcome.detail})` : ''}`);
         }
       } catch (error) {

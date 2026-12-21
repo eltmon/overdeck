@@ -17,10 +17,11 @@ import {
 } from '../../../src/cli/commands/orders-edit.js';
 import { DashboardUnreachableError } from '../../../src/cli/commands/dashboard-call.js';
 
-const { mockGetProjectSync, mockGetProjectPanPaths, mockStartFlywheelRun } = vi.hoisted(() => ({
+const { mockGetProjectSync, mockGetProjectPanPaths, mockStartFlywheelRun, mockFindProjectByPath } = vi.hoisted(() => ({
   mockGetProjectSync: vi.fn(),
   mockGetProjectPanPaths: vi.fn(),
   mockStartFlywheelRun: vi.fn(),
+  mockFindProjectByPath: vi.fn(),
 }));
 
 vi.mock('../../../src/lib/pan-dir/paths.js', async (importOriginal) => {
@@ -36,6 +37,7 @@ vi.mock('../../../src/lib/projects.js', async (importOriginal) => {
   return {
     ...actual,
     getProjectSync: mockGetProjectSync,
+    findProjectByPath: mockFindProjectByPath,
   };
 });
 
@@ -50,7 +52,7 @@ function git(args: string[], cwd: string): string {
   return execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
 }
 
-function gitFixture(): string {
+function gitFixture(options: { projectFiles?: boolean } = {}): string {
   const root = join(process.cwd(), `.test-orders-edit-cli-${process.pid}-${roots.length}`);
   const origin = `${root}-origin.git`;
   roots.push(root, origin);
@@ -60,6 +62,11 @@ function gitFixture(): string {
   git(['config', 'user.email', 'orders-edit-cli@example.com'], root);
   writeFileSync(join(root, 'README.md'), 'orders edit cli fixture\n', 'utf8');
   git(['add', 'README.md'], root);
+  if (options.projectFiles !== false) {
+    mkdirSync(join(root, '.pan', 'notes'), { recursive: true });
+    writeFileSync(join(root, '.pan', 'notes', 'fixture.md'), 'fixture\n', 'utf8');
+    git(['add', '.pan/notes/fixture.md'], root);
+  }
   git(['commit', '-m', 'seed'], root);
   git(['branch', '-M', 'main'], root);
   execFileSync('git', ['init', '--bare', origin], { encoding: 'utf8' });
@@ -72,6 +79,7 @@ beforeEach(() => {
   mockGetProjectSync.mockReset().mockReturnValue(null);
   mockGetProjectPanPaths.mockReset().mockReturnValue(undefined);
   mockStartFlywheelRun.mockReset();
+  mockFindProjectByPath.mockReset().mockReturnValue(null);
 });
 
 afterEach(() => {

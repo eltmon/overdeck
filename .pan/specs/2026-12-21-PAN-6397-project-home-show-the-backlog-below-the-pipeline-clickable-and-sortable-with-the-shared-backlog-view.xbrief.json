@@ -1,0 +1,1321 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-21T04:22:38Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6397: Project Home: show the backlog below the pipeline, clickable and sortable, with the shared backlog view",
+    "updated": "2026-12-21T04:35:32.530Z"
+  },
+  "plan": {
+    "id": "pan-6397",
+    "title": "Project Home: show the backlog below the pipeline, clickable and sortable, with the shared backlog view",
+    "status": "running",
+    "uid": "87d24d24-ee05-42e6-b82f-70923f0e494c",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-21T04:22:38Z",
+    "updated": "2026-12-21T04:35:32.530Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6397",
+        "label": "PAN-6397",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6393",
+        "label": "PAN-6393 (epic)",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-6397.md",
+        "label": "PRD",
+        "type": "document"
+      },
+      {
+        "uri": "docs/design/project-home/mockup.html",
+        "label": "Approved mockup",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "project-home",
+      "backlog",
+      "frontend",
+      "shared-component"
+    ],
+    "narratives": {
+      "Problem": "Project Home's Pipeline card lists only in-flight issues; the rest of the backlog is absent and rows cannot be sorted or filtered. For about a second after load every row reads 'stalled' and 'no agent' because rows render before the session-tree query answers, and the drawer says no agent has run while the store holds no agents yet. Empty lanes take space and the merge train is a full card even with nothing to merge.",
+      "Proposal": "Build the approved Home Pipeline card (docs/design/project-home) as one sortable, filterable table: non-empty lanes, a one-line merge train, then the whole project backlog scrolling in place with status chips, a will-not-start note, clickable rows that open the drawer and a right-click menu with Release/Park. The list lives in a new shared, props-driven folder components/backlog/list/ (status vocabulary, list model, row, panel, hook) that #6396 reuses on /backlog. Data comes from the existing ['backlog-sequence'] and ['order-books'] queries, scoped to the project by issue prefix; no server change. While session trees are pending, lane rows show a neutral loading status; before bootstrap, the drawer shows 'Loading agents…'.",
+      "NonGoals": "- No server route, no edit to src/dashboard/server/routes/backlog.ts, no new server field.\n- No edit to components/backlog/pickupStatus.ts or lib/issueActions.ts (no new registry actions).\n- No wait reasons (blocked-by, zone-busy, no-slot) computed on the frontend; the Waiting group stays empty until #6395 supplies them.\n- No /backlog page redesign or focus graph (#6396).\n- No per-project sequences (#1999); Home never shows another project's backlog.\n- No edit to HomeHeader, HomeFacts, HomeActions or HomeMetaLine (#6898).\n- No arrow-key row navigation; no 'Open in a tab', 'Open on GitHub' or 'Copy issue id' menu rows.\n- No Pipeline card for a project with no listed issues (PAN-5294 G-D1 stays).\n- No new useMemo, useCallback or memo() in any file."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The whole backlog scrolls in place with filter, sort, chips and right-click menu, replacing FR-26's first-rows-plus-link list.",
+        "rationale": "Operator decision in the 2026-12-20 issue comment approving the design; it explicitly replaces FR-26."
+      },
+      {
+        "summary": "This issue builds the shared component before #6396, using today's sequence data.",
+        "rationale": "Operator changed the build order on 2026-12-19 (issue body); not a contradiction with the parent PRD, which it supersedes."
+      },
+      {
+        "summary": "A planned issue without the ready label reads 'Not released', and Release sets both ready and released labels.",
+        "rationale": "Operator removed the 'Not ready' status; autonomous dispatch refuses an issue without 'ready', so no row may say 'Starts next' for it."
+      },
+      {
+        "summary": "'Queued' means membership in the one active order book (phase 'active' in /api/orders).",
+        "rationale": "That is the book server-side pickup reads (currentOrderBook / activeOrderBookIssues); counting drafts would make the will-not-start count wrong."
+      },
+      {
+        "summary": "Release, Park and Unpark are backlog-row menu items, not shared registry actions.",
+        "rationale": "Only the backlog rows carry pickup facts; registry entries would show on every menu surface and touch the action-parity tests. The labels route is admin-scoped, so agents still cannot release."
+      },
+      {
+        "summary": "Project scoping is by issue prefix on the frontend.",
+        "rationale": "The sequence route is global (process.cwd()); #6395 edits routes/backlog.ts and #1999 owns per-project sequences, so a server change here would conflict."
+      },
+      {
+        "summary": "Keep the real lanes (Ready to merge, Parent tickets), drop empty ones, and keep lane text '<title> · <count>'.",
+        "rationale": "The mockup showed only the lanes its data had; the existing Playwright specs match that text."
+      },
+      {
+        "summary": "Home rows treat the session-tree query as the agent-data signal; the drawer uses store bootstrap.",
+        "rationale": "Rows read sessions from ['session-trees']; bootstrap turns true from the localStorage cache. The drawer reads agents from the store."
+      },
+      {
+        "summary": "The merge train line carries the Train switch and expands the existing ProjectTrainCard under Details.",
+        "rationale": "Matches the approved mockup while keeping the full card reachable and the #merge-train anchor."
+      },
+      {
+        "summary": "The Pipeline card renders once features have loaded, even when none is in flight, replacing PAN-5294 G-D1's hidden panel.",
+        "rationale": "The approved mockup shows the card for a sparse project (No issues in flight, then the backlog area or the no-sequence line), and the issue's FR-27 scope needs that line to be reachable."
+      },
+      {
+        "summary": "The drawer waits for a live snapshot (connectionState.liveSnapshot), not store bootstrap.",
+        "rationale": "EventRouter seeds the store from the localStorage cache, which sets bootstrapComplete before the server answers; an agent started after the cache was saved would still read as 'no agent has run'."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The operator scoped one Home card as one issue and approved its design as a whole (2026-12-19/20 comments), including the false-stalled fix 'in this card'. About 44 files are touched because the shared list is split into many small single-purpose files (5 pure/props-only modules plus 7 new test files) and each existing caller gets a minimal edit; all source is under src/dashboard/frontend/src plus 5 doc files. Items are vertical, independently verifiable slices with a DAG that lets the independent ones (status model, lane rule, session-tree signal, drawer state, merge train line, menu items) run in parallel.",
+      "canonicalFilename": "2026-12-21-PAN-6397-project-home-show-the-backlog-below-the-pipeline-clickable-and-sortable-with-the-shared-backlog-view.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "row-status",
+        "title": "Backlog row status vocabulary (rowStatus.ts)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T04:22:38Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6397",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/backlog/list/rowStatus.ts",
+            "src/dashboard/frontend/src/components/backlog/list/__tests__/rowStatus.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/backlog/list/__tests__/rowStatus.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "rowStatus.test.ts passes",
+            "lint:changed exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ],
+          "foundationFor": [
+            "list-model",
+            "pickup-menu",
+            "issue-row",
+            "pipeline-table"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/dashboard/frontend/src/components/backlog/list/rowStatus.ts exactly as typed in PRD .pan/drafts/pan-6397.md section 'Design of the shared component', implementing the 'Status rules' table (rules 1-9, first match wins) and BACKLOG_GROUPS in that order. Pure module: imports only the PickupFacts type from ../pickupStatus. Do not edit pickupStatus.ts. Write __tests__/rowStatus.test.ts per PRD WI-1."
+        },
+        "items": [
+          {
+            "id": "row-status.ac1",
+            "title": "Given each row of the PRD Status rules table, when backlogRowStatus runs on its facts, then it returns that row's group, tone, headline, rest and action (one test case per table row).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-status.ac2",
+            "title": "Given a planned, released issue without the ready label and auto pickup off, when backlogRowStatus runs, then it returns group notReleased with headline 'Not released' and action 'start'; with autoPickupBacklog true and the ready label present but released false it returns group next.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-status.ac3",
+            "title": "Given a parked and unplanned issue, then the result is 'Parked'; given a vetoed and parked issue, then 'Never start'; given an unplanned member of the active book, then group queued with rest ': in order book <name>'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-status.ac4",
+            "title": "Given a Starts next issue with position 1, then rest is ': first in line'; with position 3, then ': number 3 in line'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "list-model",
+        "title": "Backlog list model: rows, filter, sort, groups (backlogRows.ts)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T04:22:38Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6397",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/backlog/list/backlogRows.ts",
+            "src/dashboard/frontend/src/components/backlog/list/__tests__/backlogRows.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/backlog/list/__tests__/backlogRows.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "backlogRows.test.ts passes",
+            "lint:changed exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "FR-12"
+          ],
+          "foundationFor": [
+            "issue-row",
+            "backlog-panel",
+            "project-backlog-hook",
+            "pipeline-table"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/dashboard/frontend/src/components/backlog/list/backlogRows.ts exactly as typed in the PRD design section and WI-2: buildBacklogRows, matchesFilter, IssueSort/PICKUP_ORDER/nextIssueSort, SortableRow/compareSortable (nulls last both directions; ties rank asc then number asc), groupCounts, regionItems, willNotStartCount, openedAge. Pure; no React. Write __tests__/backlogRows.test.ts per WI-2."
+        },
+        "items": [
+          {
+            "id": "list-model.ac1",
+            "title": "Given nodes of two prefixes, lane ids and a picked-up node, when buildBacklogRows runs with belongs for one prefix, then it returns only that prefix's nodes, without lane ids, picked-up or finished nodes, in pickup order with Starts next positions 1..n (promote first, then rank, then number).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-model.ac2",
+            "title": "Given rows and filter text 'zone reader', when matchesFilter runs, then a row whose '<id> <title>' contains both words in any order matches and a row with one word does not; matching ignores case.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-model.ac3",
+            "title": "Given each IssueSortKey, when compareSortable sorts ascending and descending, then rows with null rank, size or age sort last in both directions.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-model.ac4",
+            "title": "Given sort PICKUP_ORDER and chip 'all', when regionItems runs, then it emits a group item before each non-empty group in BACKLOG_GROUPS order; given any other sort or chip, then it emits only row items for the chip's rows.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-model.ac5",
+            "title": "Given createdAt 0, 59 and 60 days before now, when openedAge runs, then it returns 'today', '59 d' and '2 mo'; given undefined, then '–'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "lane-agents-pending",
+        "title": "Lane rules never claim stalled or no agent while agent data is pending",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T04:22:38Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6397",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/pipeline-helpers.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/pipeline-helpers.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/CommandDeck/__tests__/pipeline-helpers.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "pipeline-helpers.test.ts passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-15"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/dashboard/frontend/src/components/CommandDeck/pipeline-helpers.ts add LaneOptions { agentsPending?: boolean } and the optional options parameter to homeLaneFor, groupPipelineEntries, homeStageTag and homeWhoFor exactly as PRD WI-3 (before/after snippet). homeStageTag returns key 'loading' exactly when options.agentsPending && homeLaneFor(entry) === 'stalled' (homeLaneFor called WITHOUT options; after the needs-you and blocked checks). Add 'loading' to HomeStageTag key. Extend __tests__/pipeline-helpers.test.ts. Existing callers keep compiling because the parameter is optional."
+        },
+        "items": [
+          {
+            "id": "lane-agents-pending.ac1",
+            "title": "Given a feature with resourceDetails.branchAheadOfMain true and no sessions, when homeLaneFor runs without options, then it returns 'stalled'; with { agentsPending: true }, then it returns a value other than 'stalled'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lane-agents-pending.ac2",
+            "title": "Given the same feature with { agentsPending: true }, when homeWhoFor runs, then it returns 'reading agent state' and never 'no agent'; homeStageTag returns key 'loading' where it would return 'stalled'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lane-agents-pending.ac3",
+            "title": "Given groupPipelineEntries called with { agentsPending: true } on that feature, then no returned group has key 'stalled'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "session-trees-loaded",
+        "title": "Expose sessionTreesLoaded from useDeckProjects and useProjectScope",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T04:22:38Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6397",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/frame/deck/useDeckProjects.ts",
+            "src/dashboard/frontend/src/components/frame/deck/useProjectScope.ts",
+            "src/dashboard/frontend/src/components/frame/deck/__tests__/useDeckProjects.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/frame/deck/__tests__/useDeckProjects.test.tsx src/components/frame/deck/__tests__/useProjectScope.test.ts src/components/CommandDeck/__tests__/CommandDeck.render-count.test.tsx",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "useDeckProjects.test.tsx passes",
+            "useProjectScope.test.ts passes",
+            "CommandDeck.render-count.test.tsx passes",
+            "lint:changed exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-15"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-4: in src/dashboard/frontend/src/components/frame/deck/useDeckProjects.ts give the session-tree useQuery placeholderData: keepPreviousData and return sessionTreesLoaded = projects query isFetched && (projects.length === 0 || session-tree data !== undefined || isError); false until the projects query has fetched. In useProjectScope.ts add sessionTreesLoaded to ProjectScope from useDeckProjects(). Add the two tests to __tests__/useDeckProjects.test.tsx."
+        },
+        "items": [
+          {
+            "id": "session-trees-loaded.ac1",
+            "title": "Given the projects query unresolved, then sessionTreesLoaded is false; given the projects query answered and the session-tree fetch unresolved, then it is false; after the session-tree fetch resolves, then it is true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "session-trees-loaded.ac2",
+            "title": "Given loaded sessions, when the project-name set changes and the new session-tree fetch is pending, then projectsWithSessions still carries the previous sessions and sessionTreesLoaded stays true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "session-trees-loaded.ac3",
+            "title": "Given useProjectScope, then its return value includes sessionTreesLoaded equal to useDeckProjects().sessionTreesLoaded.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "drawer-loading",
+        "title": "Drawer session panel shows Loading agents… before the store is bootstrapped",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T04:22:38Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6397",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/drawer/DrawerAgentSession.tsx",
+            "src/dashboard/frontend/src/components/drawer/DrawerAgentSession.test.tsx",
+            "src/dashboard/frontend/src/components/drawer/IssueDrawer.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/drawer/DrawerAgentSession.test.tsx src/components/drawer/IssueDrawer.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "DrawerAgentSession.test.tsx passes",
+            "IssueDrawer.test.tsx passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-16"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-5, in src/dashboard/frontend/src/components/drawer/DrawerAgentSession.tsx read useConnectionState((s) => s.liveSnapshot) (lib/connectionState.ts; NOT selectIsBootstrapped, which the localStorage cache sets) and, before 'if (!agent || !conversation) {', return a neutral 'Loading agents…' panel (data-testid={testId}) when there is no agent, no linked conversation and liveSnapshot is false. Existing empty-state tests in DrawerAgentSession.test.tsx and IssueDrawer.test.tsx set liveSnapshot true in beforeEach. Add the new tests for both layout values."
+        },
+        "items": [
+          {
+            "id": "drawer-loading.ac1",
+            "title": "Given liveSnapshot false, the store bootstrapped from the cache (bootstrapComplete true) and no agents, when DrawerAgentSession renders with layout 'conversation-header', then 'Loading agents…' renders and 'No agent has run on this issue yet' and the Start CTA do not.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drawer-loading.ac2",
+            "title": "Given the same state with the default layout, then 'Loading agents…' renders and 'Nothing here yet' does not.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drawer-loading.ac3",
+            "title": "Given liveSnapshot true and no agents, then the existing 'No agent has run on this issue yet' empty state still renders, and IssueDrawer.test.tsx passes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "merge-train-line",
+        "title": "Merge train as one line under the lanes (MergeTrainLine)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T04:22:38Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6397",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/merge-train/train/useProjectTrainSwitch.ts",
+            "src/dashboard/frontend/src/components/merge-train/train/MergeTrainLine.tsx",
+            "src/dashboard/frontend/src/components/merge-train/train/ProjectTrainCard.tsx",
+            "src/dashboard/frontend/src/components/merge-train/train/trainCopy.ts",
+            "src/dashboard/frontend/src/components/merge-train/train/__tests__/MergeTrainLine.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/merge-train/train/__tests__/MergeTrainLine.test.tsx src/components/merge-train/train/__tests__/ProjectTrainCard.test.tsx src/components/merge-train/train/__tests__/MergeTrain.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "MergeTrainLine.test.tsx passes",
+            "ProjectTrainCard.test.tsx passes",
+            "MergeTrain.test.tsx passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-14"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-6: extract useProjectTrainSwitch.ts from ProjectTrainCard.tsx (no behaviour change; add optional hideSwitch prop to ProjectTrainCard), add the TRAIN_LINE_* copy to trainCopy.ts, and create MergeTrainLine.tsx with hasSomethingToMerge. The wrapper keeps id=\"merge-train\" (ProjectSettingsDisclosure.tsx scrollToMergeTrain falls back to /awaiting-merge when it is absent). Write __tests__/MergeTrainLine.test.tsx using __tests__/fixtures.tsx."
+        },
+        "items": [
+          {
+            "id": "merge-train-line.ac1",
+            "title": "Given a board project with no cars, strikes, in-play batches, error or notices, when MergeTrainLine renders, then it renders nothing (container is empty).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-train-line.ac2",
+            "title": "Given a project with two cars and the train on, then one element with id 'merge-train' and data-testid 'merge-train-line' renders text 'Merge train on' and '· 2 waiting to merge'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-train-line.ac3",
+            "title": "Given the line, when Details is clicked, then ProjectTrainCard renders below with its own switch hidden and the button reads 'Hide details'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-train-line.ac4",
+            "title": "Given the line's switch, when it is toggled off, then fetch is called with POST /api/projects/<key>/merge-train and body { value: 'disabled' }; ProjectTrainCard.test.tsx still passes unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pickup-menu",
+        "title": "Release, Park and Unpark in the backlog row right-click menu",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T04:22:38Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6397",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/IssueActionMenu/IssueActionMenu.tsx",
+            "src/dashboard/frontend/src/components/backlog/BacklogRowContextMenu.tsx",
+            "src/dashboard/frontend/src/components/backlog/list/BacklogPickupMenuItems.tsx",
+            "src/dashboard/frontend/src/components/backlog/list/__tests__/BacklogPickupMenuItems.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/backlog/list/__tests__/BacklogPickupMenuItems.test.tsx src/components/IssueActionMenu/IssueActionContextMenu.test.tsx src/components/IssueActionMenu/IssueActionMenu.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "BacklogPickupMenuItems.test.tsx passes",
+            "IssueActionContextMenu.test.tsx passes",
+            "IssueActionMenu.test.tsx passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-7: add optional leading?: ReactNode to IssueActionContextMenu (IssueActionMenu.tsx line 284) rendered before IssueActionGroupedBody plus a ContextMenuSeparator; add leading to BacklogRowContextMenu.tsx (also shown in its not-in-issue-list branch); create backlog/list/BacklogPickupMenuItems.tsx with writePickupLabels. Do not touch lib/issueActions.ts. Write __tests__/BacklogPickupMenuItems.test.tsx."
+        },
+        "items": [
+          {
+            "id": "pickup-menu.ac1",
+            "title": "Given a notReleased row, when its Pickup items render, then 'Release, start in its turn' and 'Park' render; given a parked row, then only 'Unpark' renders; given vetoed or epic rows, then no Park item renders.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pickup-menu.ac2",
+            "title": "Given Release is chosen, then fetch POSTs /api/backlog/sequence/labels with body { issueId, ready: true, released: true }, and queries ['backlog-sequence'] and ['backlog-issue-state', issueId] are invalidated.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pickup-menu.ac3",
+            "title": "Given Park or Unpark is chosen, then the body is { issueId, parked: true } or { issueId, parked: false }; a non-OK response toasts 'Could not change <id>: HTTP <status>'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pickup-menu.ac4",
+            "title": "Given IssueActionContextMenu without leading, then its rendered menu is unchanged (IssueActionContextMenu.test.tsx passes).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issue-row",
+        "title": "Shared issue row and table head (IssueRow, IssueTableHead, issueTable.module.css)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T04:22:38Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6397",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/backlog/list/IssueRow.tsx",
+            "src/dashboard/frontend/src/components/backlog/list/IssueTableHead.tsx",
+            "src/dashboard/frontend/src/components/backlog/list/issueTable.module.css",
+            "src/dashboard/frontend/src/components/backlog/list/__tests__/IssueRow.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/backlog/list/__tests__/IssueRow.test.tsx",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "IssueRow.test.tsx passes",
+            "lint:changed exits 0",
+            "typecheck completes without errors",
+            "lint:manual-memo reports no new call sites"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-8 create IssueRow.tsx, IssueTableHead.tsx and issueTable.module.css in src/dashboard/frontend/src/components/backlog/list/. Copy the grid and the under-1000px two-line rules from docs/design/project-home/mockup.html lines 202-270, with the container named issue-table. The ⋯ button dispatches a bubbling contextmenu MouseEvent on the row. No useMemo/useCallback/memo. Write __tests__/IssueRow.test.tsx per PRD WI-8."
+        },
+        "items": [
+          {
+            "id": "issue-row.ac1",
+            "title": "Given IssueRow with filter 'gate', when it renders a title containing 'Gate', then the first case-insensitive match is wrapped in a <mark> element; given action 'start', when its button is clicked, then onAction receives 'start' and onOpen is not called.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-row.ac2",
+            "title": "Given IssueTableHead, when a column button is clicked, then onSort receives that key and the active column carries aria-sort 'ascending' or 'descending'; inactive columns carry 'none'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-row.ac3",
+            "title": "Given a focused IssueRow, when Enter or Space is pressed, then onOpen receives the issue id; when the ⋯ button is clicked, then a contextmenu event reaches the row element.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "backlog-panel",
+        "title": "Backlog panel: chips, note, virtualized region, menu (BacklogPanel.tsx)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T04:22:38Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6397",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/backlog/list/BacklogPanel.tsx",
+            "src/dashboard/frontend/src/components/backlog/list/__tests__/BacklogPanel.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/backlog/list/__tests__/BacklogPanel.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "BacklogPanel.test.tsx passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "FR-10",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-9 create src/dashboard/frontend/src/components/backlog/list/BacklogPanel.tsx (props-only, no Home code; owns chip and taller-list state) using useVirtualizer with measureElement and one ContextMenuRoot as BacklogSequencerPage.tsx lines 681-851. Write __tests__/BacklogPanel.test.tsx mocking @tanstack/react-virtual like SessionTable.test.tsx lines 5-15."
+        },
+        "items": [
+          {
+            "id": "backlog-panel.ac1",
+            "title": "Given rows in three groups, when BacklogPanel renders, then chips 'All' and every BACKLOG_GROUPS label render with counts, and clicking 'Needs a plan' leaves only needsPlan rows.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backlog-panel.ac2",
+            "title": "Given pickup order and chip All, then a group header renders before each non-empty group; given two Not released rows and an empty filter, then the note '2 planned issues will not start.' renders and 'Show the 2' selects the Not released chip.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backlog-panel.ac3",
+            "title": "Given a filter that matches nothing, then 'No backlog issue matches “<text>”.' renders, and 'Clear the filter' calls onClearFilter and selects All.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backlog-panel.ac4",
+            "title": "Given a row, when it is clicked or Enter is pressed on it, then onOpenIssue receives its id; when its Start button is clicked, then onRowAction receives (row, 'start') and onOpenIssue is not called.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backlog-panel.ac5",
+            "title": "Given 'Taller list' is clicked, then the region gains the tall class and the button reads 'Shorter list'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "project-backlog-hook",
+        "title": "useProjectBacklog: shared queries, project scoping, four states",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T04:22:38Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6397",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/backlog/list/useProjectBacklog.ts",
+            "src/dashboard/frontend/src/components/backlog/list/__tests__/useProjectBacklog.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/backlog/list/__tests__/useProjectBacklog.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "useProjectBacklog.test.tsx passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12",
+            "FR-13",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-10 create src/dashboard/frontend/src/components/backlog/list/useProjectBacklog.ts. Reuse query keys ['backlog-sequence'] and ['order-books'] with the same result shapes as pages/BacklogSequencerPage.tsx lines 111-129 (refetchInterval 60_000 for the sequence). Active book = phase === 'active' (deriveBookPhases gives 'active' to exactly the currentOrderBook book); type books as OrderBookView from components/orders/types.ts. Row title falls back to the issuesRaw title, then the id. No server change. Write __tests__/useProjectBacklog.test.tsx with a QueryClient wrapper and stubbed fetch."
+        },
+        "items": [
+          {
+            "id": "project-backlog-hook.ac1",
+            "title": "Given the sequence fetch pending (or prefixes null), when the hook renders, then state is 'loading' and never 'none'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-backlog-hook.ac2",
+            "title": "Given a sequence with only PAN- nodes, when the hook runs with prefixes ['DFAI'], then state is 'none'; with ['PAN'], then state is 'ready' and every row id starts with 'PAN-'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-backlog-hook.ac3",
+            "title": "Given GET /api/backlog/sequence answers HTTP 500, then state is 'error' and refetch triggers a new request.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-backlog-hook.ac4",
+            "title": "Given two books, one phase 'active' and one phase 'queued', each holding an unplanned node, then only the active book's node has group 'queued'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pipeline-table",
+        "title": "Pipeline lanes render with the shared row; empty lanes dropped; PipelineRow deleted",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T04:22:38Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6397",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/pipeline-helpers.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/PipelineSection.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/PipelineRow.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectOverview.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/pipeline-helpers.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ProjectOverview.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/CommandDeck/__tests__/pipeline-helpers.test.ts src/components/CommandDeck/__tests__/ProjectOverview.test.tsx",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "pipeline-helpers.test.ts passes",
+            "ProjectOverview.test.tsx passes",
+            "lint:changed exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-5",
+            "FR-15",
+            "FR-17"
+          ],
+          "parallelSafeReason": "Its files (pipeline-helpers.ts, PipelineSection.tsx, PipelineRow.tsx, ProjectOverview.tsx and their tests) are touched by no item that can run at the same time: lane-agents-pending, the other writer of pipeline-helpers.ts, is a blocker, and pipeline-card, the other writer of ProjectOverview.tsx, waits on it."
+        },
+        "narrative": {
+          "Action": "Per PRD WI-11: add pipelineRowStatus to pipeline-helpers.ts; rewrite PipelineSection.tsx with the listed props, non-empty lanes only, lane header text '<title> · <count>', IssueRow testId 'pipeline-row' with data-issue-id/data-lane/data-phase/data-needs-you, shared ContextMenuRoot with BacklogRowContextMenu (no leading), FR-2 empty line; delete PipelineRow.tsx; minimally update the one call site in ProjectOverview.tsx so the tree typechecks; update pipeline-helpers.test.ts and ProjectOverview.test.tsx."
+        },
+        "items": [
+          {
+            "id": "pipeline-table.ac1",
+            "title": "Given entries only in Building, when PipelineSection renders, then exactly one element with data-phase-group renders, its header text is 'Building · <n>', and no In review or Ready to merge lane renders.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pipeline-table.ac2",
+            "title": "Given no entry in any lane, then no data-phase-group element renders and the text 'No issues in flight.' renders.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pipeline-table.ac3",
+            "title": "Given pipelineRowStatus on a needs-you entry, a blocked entry and a review entry with red checks, then it returns tone need with headline 'Needs you', tone stuck with 'Blocked', and rest ': PR #<n> · checks failing'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pipeline-table.ac4",
+            "title": "Given filter text matching one of two Building rows, then only that pipeline-row renders and the lane count reads 1.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pipeline-table.ac5",
+            "title": "Given the repository after this item, when 'git grep -n PipelineRow -- src/dashboard/frontend/src' runs, then it prints no match.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pipeline-card",
+        "title": "The Pipeline card: toolbar, lanes, merge train line, backlog area",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T04:22:38Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6397",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectOverview.tsx",
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.tsx",
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ProjectOverview.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ProjectOverview-merge-train.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/CommandDeck/__tests__/ProjectOverview.test.tsx src/components/CommandDeck/__tests__/ProjectOverview-merge-train.test.tsx src/components/Stage/ProjectHome.test.tsx src/components/CommandDeck/CommandDeck.test.tsx",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "ProjectOverview.test.tsx passes",
+            "ProjectOverview-merge-train.test.tsx passes",
+            "ProjectHome.test.tsx passes",
+            "CommandDeck.test.tsx passes",
+            "lint:changed exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-10",
+            "FR-13",
+            "FR-14",
+            "FR-17",
+            "NFR-1"
+          ],
+          "acJustification": "Composition item: each of the six ACs checks one separate wiring of the card (filter, sort, the four backlog states, row open through ProjectHome, merge line and header summary, the sparse-project card); splitting the item would put ProjectOverview.tsx in two parallel items.",
+          "parallelSafeReason": "Its files (ProjectOverview.tsx, ProjectHome.tsx and their tests) are touched only by pipeline-table (a blocker) and home-wiring (which waits on it); every module it composes is finished before it starts."
+        },
+        "narrative": {
+          "Action": "Per PRD WI-12 rewrite src/dashboard/frontend/src/components/CommandDeck/ProjectOverview.tsx (owns filter and sort; header summary FR-17; card with sticky IssueTableHead, PipelineSection, MergeTrainLine, backlog area by useProjectBacklog state; row actions start/plan/unpark/decide; Backlog page link) and update its one caller ProjectHome.tsx line 244 (onOpenIssue, issuePrefixes, onStartIssue). In ProjectHome.tsx drop 'features.length > 0' from showPipeline (line 158; PRD D-11) so a project with loaded but empty features shows the card with the empty line and the backlog area; update ProjectHome.test.tsx line 424 test and mock MergeTrainLine. Update ProjectOverview.test.tsx and ProjectOverview-merge-train.test.tsx. No new useMemo/useCallback."
+        },
+        "items": [
+          {
+            "id": "pipeline-card.ac1",
+            "title": "Given a lane row and backlog rows, when the filter box receives text matching one backlog row, then only matching pipeline and backlog rows render.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pipeline-card.ac2",
+            "title": "Given the Title header is clicked, then rows sort by title, the backlog shows no group headers, and 'Back to pickup order' renders; clicking it restores the group headers.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pipeline-card.ac3",
+            "title": "Given the sequence query pending, then 'Loading the backlog…' renders and 'No backlog sequence for this project yet.' does not; given a sequence without this project's prefix, then 'No backlog sequence for this project yet.' and a link to https://github.com/eltmon/overdeck/issues/1999 render; given HTTP 500, then 'The backlog could not be read.' and Retry render.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pipeline-card.ac4",
+            "title": "Given a backlog row click, then onOpenIssue receives its id; given ProjectHome renders the card, then a backlog row click calls the store's openIssue (or onOpenPipelineIssue when set) with that id.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pipeline-card.ac5",
+            "title": "Given a project whose merge train is idle, then no element with id 'merge-train' renders inside the card and the header reads lane counts such as '1 building · 2 in review'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pipeline-card.ac6",
+            "title": "Given ProjectHome with projectKey and features=[] (loaded, none in flight), then the Pipeline region renders the text 'No issues in flight.' and the backlog area; given features undefined, then no Pipeline region renders (ProjectHome.test.tsx).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "home-wiring",
+        "title": "Agent-pending signal reaches Home from both render sites",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T04:22:38Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6397",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/index.tsx",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/PaneWindowDeckBody.tsx",
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/Stage/ProjectHome.test.tsx src/components/CommandDeck/CommandDeck.test.tsx src/components/CommandDeck/__tests__/CommandDeck.render-count.test.tsx",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "ProjectHome.test.tsx passes",
+            "CommandDeck.test.tsx passes",
+            "CommandDeck.render-count.test.tsx passes",
+            "lint:changed exits 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-15",
+            "FR-13",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-13: ProjectHome.tsx gains agentDataPending (default false) passed to ProjectOverview as agentsPending and to the reviewEntries groupPipelineEntries call; CommandDeck/index.tsx line 331 and Stage/paneWindows/PaneWindowDeckBody.tsx line 98 pass agentDataPending={!sessionTreesLoaded} from useProjectScope. Add the ProjectHome.test.tsx case."
+        },
+        "items": [
+          {
+            "id": "home-wiring.ac1",
+            "title": "Given agentDataPending true and a feature with branchAheadOfMain and no sessions, when ProjectHome renders, then the page text contains neither 'stalled' nor 'no agent'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-wiring.ac2",
+            "title": "Given agentDataPending false and the same feature, then the Stalled lane (data-phase-group 'stalled') renders.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-wiring.ac3",
+            "title": "Given the repository after this item, when 'git grep -n \"agentDataPending={!sessionTreesLoaded}\" -- src/dashboard/frontend/src' runs, then it prints exactly two matches: components/CommandDeck/index.tsx and components/Stage/paneWindows/PaneWindowDeckBody.tsx.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-wiring.ac4",
+            "title": "Given this workspace's own dashboard (feature-branch build) in an isolated Playwright profile (UAT), when the Overdeck project Home loads, then the Pipeline heading, the lanes, the Backlog bar and scrollable backlog rows render and a backlog row click opens the issue drawer; with GET /api/backlog/sequence stubbed by page.route to return only nodes of another prefix, then 'No backlog sequence for this project yet.' renders; with /api/session-trees* delayed 3 s by page.route, then no [data-testid=pipeline-row] text matches /stalled|no agent/ during the delay. Screenshots of both states are attached to the PR.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ci-test-list",
+        "title": "List the seven new frontend test files in scripts/frontend-test-subset.txt",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T04:22:38Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "test",
+          "issueLabel": "pan-6397",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/run-frontend-test-subset.mjs --dry-run",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:changed exits 0",
+            "dry-run args name all seven new test files"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-15 append the seven new test paths (relative to src/dashboard/frontend/) to scripts/frontend-test-subset.txt, after the items that create them. No other change."
+        },
+        "items": [
+          {
+            "id": "ci-test-list.ac1",
+            "title": "Given node scripts/run-frontend-test-subset.mjs --dry-run, when it runs, then its args include src/components/backlog/list/__tests__/rowStatus.test.ts, backlogRows.test.ts, BacklogPickupMenuItems.test.tsx, BacklogPanel.test.tsx, useProjectBacklog.test.tsx, IssueRow.test.tsx and src/components/merge-train/train/__tests__/MergeTrainLine.test.tsx.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ci-test-list.ac2",
+            "title": "Given the list file, then each of the seven paths appears exactly once and every listed path exists on disk.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the Home Pipeline card, backlog panel and loading state",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T04:22:38Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6397",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/mission-control.mdx",
+            "features/dashboard-views.mdx",
+            "docs/BACKLOG-SEQUENCING.md",
+            "docs/design/project-home/README.md",
+            "changelog.d/pan-6397.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-9",
+            "FR-11",
+            "FR-13",
+            "FR-14",
+            "FR-15"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-14 update features/mission-control.mdx (Pipeline paragraph, lines 122-130), features/dashboard-views.mdx line 35, docs/BACKLOG-SEQUENCING.md Status row for #6397 (line 14), docs/design/project-home/README.md (a 'Built' section with deviations D-5, D-7, D-9), and add changelog.d/pan-6397.md (#### New and #### Fixed) per changelog.d/README.md."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given features/mission-control.mdx, then its Pipeline section names the six backlog statuses (Starts next, Queued, Waiting, Not released, Needs a plan, Held), the filter and column sort, Release and Park in the right-click menu, the merge train line and the sentence 'No backlog sequence for this project yet.'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given docs/BACKLOG-SEQUENCING.md, then the #6397 Status row reads **Live** (PAN-6397) and names components/backlog/list/.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given changelog.d/pan-6397.md, then it contains '#### New' and '#### Fixed' bullets linking #6397, and npm run lint:docs exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "row-status",
+        "to": "list-model",
+        "type": "blocks"
+      },
+      {
+        "from": "row-status",
+        "to": "pickup-menu",
+        "type": "blocks"
+      },
+      {
+        "from": "list-model",
+        "to": "issue-row",
+        "type": "blocks"
+      },
+      {
+        "from": "list-model",
+        "to": "project-backlog-hook",
+        "type": "blocks"
+      },
+      {
+        "from": "list-model",
+        "to": "pipeline-table",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-row",
+        "to": "backlog-panel",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-row",
+        "to": "pipeline-table",
+        "type": "blocks"
+      },
+      {
+        "from": "pickup-menu",
+        "to": "backlog-panel",
+        "type": "blocks"
+      },
+      {
+        "from": "lane-agents-pending",
+        "to": "pipeline-table",
+        "type": "blocks"
+      },
+      {
+        "from": "pipeline-table",
+        "to": "pipeline-card",
+        "type": "blocks"
+      },
+      {
+        "from": "backlog-panel",
+        "to": "pipeline-card",
+        "type": "blocks"
+      },
+      {
+        "from": "project-backlog-hook",
+        "to": "pipeline-card",
+        "type": "blocks"
+      },
+      {
+        "from": "merge-train-line",
+        "to": "pipeline-card",
+        "type": "blocks"
+      },
+      {
+        "from": "pipeline-card",
+        "to": "home-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "session-trees-loaded",
+        "to": "home-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "row-status",
+        "to": "ci-test-list",
+        "type": "blocks"
+      },
+      {
+        "from": "list-model",
+        "to": "ci-test-list",
+        "type": "blocks"
+      },
+      {
+        "from": "pickup-menu",
+        "to": "ci-test-list",
+        "type": "blocks"
+      },
+      {
+        "from": "backlog-panel",
+        "to": "ci-test-list",
+        "type": "blocks"
+      },
+      {
+        "from": "project-backlog-hook",
+        "to": "ci-test-list",
+        "type": "blocks"
+      },
+      {
+        "from": "merge-train-line",
+        "to": "ci-test-list",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-row",
+        "to": "ci-test-list",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

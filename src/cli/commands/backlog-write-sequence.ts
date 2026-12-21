@@ -8,11 +8,13 @@
  * never on a refusal, and never another argument), then commits and pushes
  * `.pan/backlog` as always — an unchanged write leaves `commitPlanArtifacts`
  * nothing to stage, so no-op commits stop without skipping the commit/push
- * calls that recover a prior write that failed to commit or push (D3).
+ * calls that recover a prior write that failed to commit or push (D3) — but
+ * only when `decideProjectArtifactCommit` allows it (PAN-6945); otherwise the
+ * write stays local and the reason goes to stderr.
  */
 
 import { readFileSync, rmSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import chalk from 'chalk';
 import { exitCli } from '../exit.js';
 import { parseSequenceJson } from '../../lib/backlog/types.js';
@@ -20,6 +22,7 @@ import { writeSequenceMd, sequenceResultPath } from '../../lib/backlog/sequence-
 import { SequenceCycleError } from '../../lib/backlog/sequence-canonical.js';
 import { commitPlanArtifacts, pushPlanArtifacts } from '../../lib/overdeck/plan-artifact-commit.js';
 import { surfacePlanArtifactPush } from '../../lib/overdeck/plan-artifact-push-report.js';
+import { decideProjectArtifactCommit, keptLocalMessage } from '../../lib/overdeck/project-artifact-policy.js';
 import { resolvePlanHome } from '../../lib/pan-dir/paths.js';
 
 export async function backlogWriteSequenceCommand(file: string, opts: { projectRoot?: string }): Promise<void> {
@@ -54,6 +57,13 @@ export async function backlogWriteSequenceCommand(file: string, opts: { projectR
   // PAN-5357 D3: commit and push even when unchanged. An untouched file gives git
   // nothing to commit, and a write that failed to commit or push earlier still lands.
   const planHome = resolvePlanHome(projectRoot);
+  const decision = await decideProjectArtifactCommit(planHome);
+  if (!decision.commit) {
+    if (written) console.log(chalk.green(`✓ Wrote .pan/backlog/sequence.md (${result.doc.nodes.length} nodes, pass=${result.doc.pass})`));
+    else console.log(chalk.green('✓ .pan/backlog/sequence.md unchanged (only generatedAt differs), not committed'));
+    console.error(chalk.yellow(`  ${keptLocalMessage('Backlog sequence', join(planHome, '.pan', 'backlog', 'sequence.md'), decision)}`));
+    return;
+  }
   const commit = await commitPlanArtifacts({ cwd: planHome, paths: ['.pan/backlog'], message: 'chore(workspace): backlog sequence' });
   if (written) {
     console.log(chalk.green(`✓ Wrote .pan/backlog/sequence.md (${result.doc.nodes.length} nodes, pass=${result.doc.pass})`));

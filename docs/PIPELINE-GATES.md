@@ -88,7 +88,7 @@ runs these steps in order. Each step that fails returns early with the named
    `deferred`; the merge door (`merge-verify`) still gets `failed`, because the
    auto-merge executor requeues a `deferred` merge every minute with no budget.
    deacon-lite's `recoverStalledReviews` re-requests a review-door deferral
-   (see [Deacon-lite](#deacon-lite-sixteen-routines)). The third consecutive
+   (see [Deacon-lite](#deacon-lite-seventeen-routines)). The third consecutive
    review-door deferral at the same PR head stops the retries. The count is
    keyed on the PR head on origin (`readPrHeadIdentity`, every member repo in
    a polyrepo), never on the workspace head: a deferred run can merge
@@ -1221,6 +1221,32 @@ from which `recoverUndispatchedReviews` can re-request the review:
   re-request of it. Both now skip the issue's own continue file and nothing
   else; an agent's own request still refuses it.
 
+### Issues that span registered projects (PAN-6944)
+
+For a members-layout issue, verification runs each member project's own
+checks: its own `quality_gates` and test mode, its own environment, in its
+own worktree, against its own base `origin/<target>`
+(`src/lib/cloister/verification-member.ts`). Results are keyed by issue,
+project, check and head and stored on that member's merge-set row. One
+summary, one feedback file and one cycle increment cover the whole issue,
+and each failure line is prefixed `<key>@<head8>`. One member's waiver or
+green CI never covers another member, and a missing member worktree fails
+the run with no pass recorded. Review sees every member's diff with paths
+prefixed by project key, and an approval is pinned to the complete ordered
+key-to-head map, so a new head in any member invalidates it.
+
+**Release waits at the start door.** `assertBookStartAllowed`
+(`src/lib/orders/release-prereqs.ts`) runs for every plan and work start
+(`pan start`, `POST /api/agents`, the autonomous dispatch and `spawnRun`).
+When an active order book holds the issue, it recomputes that book's
+eligibility from fresh issue states and fresh release evidence and refuses
+an unmet ordinary prerequisite, an unverified release tag ("Waiting for
+library tag v2.4.0") or a paused book, with no `--force` override. A book
+release wait is pinned in the consumer's receipt at the first work start, and
+a tag that moves afterwards refuses. A task-level wait (an xBRIEF item's
+`releasePrereqs`) still permits planning; claiming, completing or dispatching
+that task, and `pan done`, refuse until the tag is verified.
+
 ## Verification artifacts (FR-8)
 
 Each verification run writes an immutable artifact named by run time and
@@ -2251,7 +2277,7 @@ checks these stages in order.
    The relay also holds findings if approval is unknown or the journal
    changes during the lookup. A blocked or failed verdict tries to release
    the findings as rework after sending the rejection. Otherwise
-   [deacon-lite](#deacon-lite-sixteen-routines) releases them after the run.
+   [deacon-lite](#deacon-lite-seventeen-routines) releases them after the run.
 3. **Rework.** Once GitHub confirms the commit is unapproved and no run
    is active, the agent fixes accepted findings and replies on the threads
    it rejects. It finishes before
@@ -4164,7 +4190,7 @@ Every surface reads that one rule:
 The journal dies with the workspace, so an issue whose workspace is gone has no
 open decision.
 
-## Deacon-lite: sixteen routines
+## Deacon-lite: seventeen routines
 
 `runDeaconLite()` runs on a 60s tick and holds the routines below. Most only
 observe and nudge; the recovery routines re-dispatch or resume, each behind
@@ -4192,8 +4218,36 @@ The host-hygiene timers (`startHygieneScheduler` in
 `singleFlight`: a tick that fires while that routine's previous pass is still
 running is skipped and logged, never stacked.
 
-1. `checkStuckWorkAgents` — one nudge per hour to an idle work agent with
-   unpushed commits.
+1. `checkStuckWorkAgents` (`src/lib/cloister/stuck-work-nudge.ts`) — one
+   nudge per hour to a running work agent that has gone quiet, on either of
+   two triggers:
+   - **Unpushed commits:** its work activity has been stale for 20 minutes and
+     its feature branch has commits not on its upstream. The message says to
+     continue, or to push and open a PR.
+   - **Remaining work (PAN-6963):** its plan, merged with the continue file,
+     still has an item to work on (one already claimed, which `pan task
+     claim` records as `in_progress`, else the first dispatchable item;
+     `src/lib/cloister/stuck-work-remaining.ts`), and the pipeline journal
+     shows no verification or review run in flight. An agent that follows
+     `roles/work.md` pushes each item before closing it, so an agent that
+     ends its turn between items has nothing unpushed and only this trigger
+     sees it. The message names the item (to finish, or to claim with its
+     `pan task claim` command) and tells the agent not to stop for a progress
+     report. When the agent stopped between items (no item claimed) and
+     Herdr reads its pane as `idle` or `done` (the turn ended; Herdr reports
+     this for Claude Code panes), 5 minutes of stale work activity is
+     enough. Mid-item, the agent may be waiting on a backgrounded gate run,
+     so the 20-minute rule applies; it applies too on tmux and for a harness
+     Herdr reads as `unknown`, where the Deacon process has no turn-end
+     signal. An agent left with only `blocked` items is not nudged:
+     `blocker-wake.ts` wakes it when the blocker clears.
+
+   When both triggers apply, the unpushed-commits message is sent. The
+   one-hour cooldown covers both. Neither trigger nudges an issue the
+   operator paused, or a pane Herdr reads as `blocked` (waiting on a
+   question or permission prompt): the runtime mirror that `isIdle` reads
+   for `waiting-on-human` is empty in the Deacon child process, so the pane
+   state is the signal there.
 
    `checkStuckWorkAgents` does **not** read the Jev turn-end assessment
    (PAN-4371) in this release. That assessment only labels the Needs-you row
@@ -4504,6 +4558,29 @@ running is skipped and logged, never stacked.
       restarts, and a different set of misses posts again. A miss or a
       failure after the gate backs the issue off for 30 minutes, and a scan
       runs at most 3 close-outs.
+17. `watchStartableOrderItems` (`cloister/flywheel-startable-watch.ts`,
+    PAN-6956) runs right after `watchFlywheelLoop`. It catches a loop that
+    keeps ticking but leaves order-book items at "Starts next". It reads the
+    dashboard's `GET /api/flywheel/status` with the internal token, because
+    only the dashboard holds the issue facts behind `orderBook.startable`.
+    - **Unlaunched.** The run is `running`, and the item is in
+      `orderBook.startable`, has no row on the status's in-flight board (no
+      workspace, and not in the loop's own tick), and has no active handoff
+      conversation.
+    - **First miss.** An item unlaunched for more than 30 minutes gets one
+      message to `conv-flywheel` through `deliverAgentMessage`. The message
+      names every such item and asks the loop to start each one or write why
+      it does not. A failed delivery is logged and not retried.
+    - **Second miss.** If a tick that started after the message ends and
+      the item is still unlaunched, the routine raises a needs-you activity
+      row (`flywheel-startable:<id>`, one per item). The tick right after the
+      one current at the message may have been running already, so it does
+      not count: the miss needs tick number `told + 2` or later, or a lower
+      number, which means a new loop conversation.
+    - **Clears.** An item that starts or leaves the list is forgotten, and
+      its open row is replaced by a diagnostic row with the same id. A run
+      that is not `running` clears every item. State lives only in the
+      deacon process's memory, and the routine never throws.
 
 While the Deacon is frozen (`deacon.globally_paused`), `runDeaconLite()`
 returns before any of the routines run — none of them fires at all

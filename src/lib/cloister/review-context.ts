@@ -545,7 +545,9 @@ export async function buildReviewContext(opts: BuildReviewContextOpts): Promise<
   // checkout records for the root, never the root's own `.git` file; a root
   // that is no worktree of it throws here, before any git runs.
   const roots = await resolveTrustedWorkspaceRepoRoots(issueId, workspace);
-  const isPolyrepo = roots.some(root => root.isPolyrepo);
+  // PAN-6944: a members workspace is reviewed like a wrapper: every member's
+  // diff, paths prefixed by project key so equal file names stay distinct.
+  const isPolyrepo = roots.some(root => root.isPolyrepo || root.layout === 'members');
 
   const perRepo = await Promise.all(roots.map(async root => {
     const prefix = isPolyrepo ? `${root.repoKey}/` : '';

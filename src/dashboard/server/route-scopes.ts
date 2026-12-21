@@ -40,6 +40,9 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/issues/:id/costs', scope: 'read:costs' },
   // PAN-6709 D5: the issue's workspace registry row, for the phone's timelapse link.
   { method: 'GET', path: '/api/issues/:id/workspace', scope: 'read:state' },
+  // PAN-6944: the issue's registered member projects (public data), and the attach door; the route refuses agent tokens on POST.
+  { method: 'GET', path: '/api/issues/:id/members', scope: 'read:state' },
+  { method: 'POST', path: '/api/issues/:id/members', scope: 'operate' },
   // PAN-6515 D-7: the Work UI's acceptance results (structured, already-redacted receipts).
   { method: 'GET', path: '/api/projects/:projectKey/acceptance', scope: 'read:state' },
   // PAN-6515 D-7: a replay writes a newer receipt, so agent tokens (never `approve`) cannot replay their own result.

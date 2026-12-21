@@ -60,7 +60,7 @@ import { setAgentStoppedNotifier, setAgentStatusChangedNotifier } from '../../li
 import { getAgentState } from '../../lib/agents.js';
 import { saveAgentStateAndEmitEvent } from './services/agent-projection.js';
 import { buildAgentStatusChangedPayload, buildConfirmedDeadAgentEvents } from '../../lib/cloister/agent-status-events.js';
-import { resumeQueuedMerges } from './services/merge-queue-service.js';
+import { getMergeRun, mergeRunInFlight, resumeQueuedMerges } from './services/merge-queue-service.js';
 import { mkdir } from 'node:fs/promises';
 import { getOverdeckHome } from '../../lib/paths.js';
 import { startCliproxyWatchdogForDashboard } from './routes/cliproxy.js';
@@ -881,6 +881,8 @@ if (isPeerDashboard) {
       console.log(`[overdeck] Requeued ${requeuedAutoMerges} orphaned auto-merge row(s) from merging to pending`);
       emitActivityEntry({ source: 'dashboard', level: 'warn', audience: 'diagnostic', message: `Requeued ${requeuedAutoMerges} orphaned auto-merge row(s) stuck in merging on startup` });
     }
+    // PAN-6944: free the merge slots a spanning merge held when the server stopped; no merge run outlives a restart.
+    (await import('../../lib/overdeck/merge-slots.js')).recoverMergeSlotReservations((issueId) => mergeRunInFlight(getMergeRun(issueId)));
     await resumeQueuedMerges();
   } catch (err: any) {
     console.warn(`[overdeck] Failed to reset merge queue: ${err.message}`);

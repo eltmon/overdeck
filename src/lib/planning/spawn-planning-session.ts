@@ -15,7 +15,7 @@ import { resolveEffort } from '../agents/resolve-effort.js';
  * "Waiting for session to start..." until the pane is ready.
  */
 
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { access, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -56,6 +56,9 @@ import {
 } from './auto-spawn-consent.js';
 import { writeLauncherScriptAtomic } from '../agents/launcher-write.js';
 import { buildTrackerTextEnvelope, droppedCommentsNotice, partitionTrustedComments } from '../tracker/untrusted-text.js';
+import { hasRegisteredMembers, resolveIssueHome, resolveIssueMembers } from '../workspace-manager/issue-members.js';
+import { homeWorkspacePath } from '../workspace-manager/issue-members.js';
+import { resolveWorkspaceRepoRoots } from '../project-repos.js';
 export {
   autoSpawnOnFinalizeFlagPath,
   claimAutoSpawnConsentForWorkStart,
@@ -236,11 +239,13 @@ export async function buildPlanningPrompt(issue: PlanningIssue, workspacePath: s
     commentsSection = `${parts.join('\n')}\n`;
   }
 
-  // Check for polyrepo structure
+  // PAN-6944: a spanning issue plans in its pinned home and lists its ready
+  // member keys; the umbrella (wrapper) section never applies to it.
+  const spanning = hasRegisteredMembers(issue.identifier);
   const teamPrefix = extractTeamPrefix(issue.identifier);
-  const projectConfig = teamPrefix ? findProjectByTeam(teamPrefix) : null;
-  let projectStructureSection = '';
-  if (projectConfig?.workspace?.type === 'polyrepo' && projectConfig.workspace.repos) {
+  const projectConfig = spanning ? resolveIssueHome(issue.identifier).config : teamPrefix ? findProjectByTeam(teamPrefix) : null;
+  let projectStructureSection = spanning ? buildMemberProjectsSection(issue.identifier, workspacePath) : '';
+  if (!spanning && projectConfig?.workspace?.type === 'polyrepo' && projectConfig.workspace.repos) {
     const repos = projectConfig.workspace.repos;
     projectStructureSection = `
 ## Project Structure (Polyrepo)
@@ -357,6 +362,36 @@ If the probe pass changes nothing at all, record one decision: "PROBE: no findin
       ROLE_INSTRUCTIONS: roleInstructions,
     },
   }));
+}
+
+/**
+ * PAN-6944: the planner's "Member projects" section for a spanning issue: the
+ * ready member keys in record order (home first) with their worktrees, and the
+ * rules the finalize lint enforces on `plan.memberProjects` and item `repo`.
+ */
+export function buildMemberProjectsSection(issueId: string, workspacePath: string): string {
+  const ready = (resolveIssueMembers(issueId) ?? []).filter((member) => member.entry.state === 'ready');
+  const roots = new Map(resolveWorkspaceRepoRoots(issueId, workspacePath).map((root) => [root.repoKey, root]));
+  const keys = ready.map((member) => `\`${member.key}\``).join(', ');
+  const rows = ready.map((member) => {
+    const root = roots.get(member.key);
+    return `| \`${member.key}\`${member.isHome ? ' (home)' : ''} | \`${root?.dir ?? '(missing)'}\` | \`${root?.sourceBranch ?? ''}\` |`;
+  });
+  return `
+## Member projects
+
+This issue spans registered projects. Its home is \`${resolveIssueHome(issueId).key}\`: the PRD, the plan and this conversation live in the home workspace (\`${workspacePath}\`). Each member is a separate git worktree:
+
+| Key | Worktree | Branch |
+|-----|----------|--------|
+${rows.join('\n')}
+
+- Set \`plan.memberProjects\` to exactly these keys, in this order: ${keys}.
+- Every actionable item must set \`repo\` to one of these keys, and every key needs at least one actionable item.
+- Split work touching two repos into two items joined by a \`blocks\` edge. Acceptance criteria inherit their parent item's \`repo\`.
+- Run git inside each member's worktree, never in another project's registered checkout.
+
+`;
 }
 
 /**
@@ -513,6 +548,18 @@ async function spawnClaimedPlanningSession(opts: SpawnPlanningOptions): Promise<
     }
 
     progress(1, 'Creating workspace', workspaceCreated ? 'Workspace ready' : 'Already exists', 'complete');
+
+    // PAN-6944: after creation attached any members, a spanning issue's planning
+    // conversation must run in its pinned home workspace.
+    if (hasRegisteredMembers(issue.identifier)) {
+      const homeWs = homeWorkspacePath(resolveIssueHome(issue.identifier).config, issue.identifier);
+      const canonical = (path: string) => { try { return realpathSync(path); } catch { return resolve(path); } };
+      if (canonical(homeWs) !== canonical(workspacePath)) {
+        throw new Error(`${issue.identifier} spans registered projects, so it plans in its home workspace ${homeWs}, not ${workspacePath}`);
+      }
+      // Interactive and route planning never reach spawnRun's admission; refuse a member still preparing here too.
+      await (await import('../agents/spawn-admission.js')).assertMembersReady(issue.identifier, 'plan');
+    }
 
     // ── Step 2: Prepare planning environment ──────────────────────────────
     progress(2, 'Preparing planning environment', '.overdeck/ workspace artifacts');

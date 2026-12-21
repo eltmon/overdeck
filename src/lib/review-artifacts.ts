@@ -9,6 +9,7 @@ import { workspaceRootGitEnv } from './git/trusted-git-env.js';
 import { extractNumber } from './issue-id.js';
 import {
   ensureMergeSetForIssue,
+  memberWorkspaceRoot,
   upsertMergeSet,
   withRepoArtifactUrl,
   withRepoState,
@@ -115,14 +116,21 @@ export async function createReviewArtifactsForIssue(
   const artifacts: ReviewArtifactCreationResult['artifacts'] = [];
   const refusals: unknown[] = [];
 
+  // getMergeSet and ensureMergeSetForIssue always set the layout of a stored set.
+  const members = mergeSet.layout === 'members';
   for (const repo of mergeSet.repos) {
-    const repoWorkspacePath = getRepoWorkspacePath(workspacePath, mergeSet, repo);
+    let repoWorkspacePath = getRepoWorkspacePath(workspacePath, mergeSet, repo);
     // PAN-6850: git and the forge CLI run through the registered git dir. A checkout that has none
-    // fails the call, after the other repositories' artifacts are made and stored.
+    // fails the call, after the other repositories' artifacts are made and stored. PAN-6944: a member
+    // is found by exact key, and a missing member worktree is a refusal, never a skipped row.
     let env: NodeJS.ProcessEnv | undefined;
-    if (existsSync(join(repoWorkspacePath, '.git'))) {
+    if (members || existsSync(join(repoWorkspacePath, '.git'))) {
       try {
-        env = await workspaceRootGitEnv(issueId, { repoKey: repo.repoKey, dir: repoWorkspacePath });
+        const root = members
+          ? memberWorkspaceRoot(issueId, workspacePath, repo.repoKey)
+          : { repoKey: repo.repoKey, dir: repoWorkspacePath };
+        repoWorkspacePath = root.dir;
+        env = await workspaceRootGitEnv(issueId, root);
       } catch (error) {
         refusals.push(error);
         continue;

@@ -111,6 +111,8 @@ vi.mock('../../../../../lib/merge-set.js', async (importOriginal) => {
     getMergeSet: vi.fn(storedSet),
     upsertMergeSet: (...args: unknown[]) => mocks.upsertMergeSet(...args),
     withRepoArtifactUrl: actual.withRepoArtifactUrl,
+    // PAN-6944: these tests have no membership record, so only the umbrella half of the merge-set predicate applies.
+    requiresMergeSet: (_issueId: string, config?: { workspace?: { type?: string; repos?: unknown } } | null) => config?.workspace?.type === 'polyrepo' && !!config.workspace.repos,
   };
 });
 

@@ -686,7 +686,7 @@ export class CodexRuntimeSync implements AgentRuntimeSync {
     const codexHomeDir = config.codexHome ?? join(homedir(), '.overdeck', 'agents', agentId, 'codex-home-v2')
 
     // PAN-5754 WI-29 (D-13): an isolated agent never runs danger-full-access.
-    const { isolation } = await runtimeLaunchIsolation(config, 'codex')
+    const { isolation } = await runtimeLaunchIsolation(config, 'codex', { bareCommand: true }) // PAN-6944: refuses a spanning issue
     const requestedSandbox = toCodexSandboxValue(config.codexSandboxMode)
     const sandbox = isolation && requestedSandbox === 'danger-full-access' ? 'workspace-write' : requestedSandbox
 

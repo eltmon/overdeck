@@ -27,6 +27,20 @@ export type RedeemResult =
   | { ok: true; accessToken: string; deviceId: string; label: string }
   | { ok: false; error: 'invalid_request' | 'invalid_grant' | 'access_denied' };
 
+/** AccountRpc.redeemConnectCode input (PAN-6957 FR-4): connect redeems an owner-check code issued to its /i/<provider>/owner URL. */
+export interface RedeemConnectCodeInput {
+  code: string;
+  codeVerifier: string;
+  redirectUri: string;
+  /** The install link's state, `<accountDoId>.<nonce>`: the code is bound to it. */
+  state: string;
+}
+
+/** The result of redeeming a connect owner-check code: who the browser signed in as, or why not. */
+export type RedeemConnectCodeResult =
+  | { ok: true; userId: string; githubLogin: string }
+  | { ok: false; error: 'invalid_request' | 'invalid_grant' | 'access_denied' };
+
 /** AccountRpc.signOutDevice result (PAN-4481 FR-4). */
 export type SignOutResult = { ok: true } | { ok: false; error: VerifyError };
 
