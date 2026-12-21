@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6397",
   "created": "2026-12-21T04:36:00.404Z",
-  "updated": "2026-12-21T05:36:16.613Z",
+  "updated": "2026-12-21T05:37:07.653Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -290,6 +290,11 @@
     "ci-test-list.ac2": {
       "status": "completed",
       "doneAt": "2026-12-21T05:36:16.612Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6397",
+      "claimedAt": "2026-12-21T05:37:07.653Z"
     }
   }
 }
