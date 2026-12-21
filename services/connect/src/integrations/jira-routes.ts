@@ -14,13 +14,14 @@
  * log line carries a code, a state, a token or Atlassian's text.
  */
 import type { JiraConfig } from '../env.ts';
-import { HDR_PROVIDER, INSTALL_PATHS, INTERNAL, jiraInstallsOpen, parseJiraConfig } from '../env.ts';
+import { HDR_PROVIDER, INSTALL_PATHS, jiraInstallsOpen, parseJiraConfig } from '../env.ts';
 import { json } from '../http.ts';
 import { sha256Hex } from '../inbox.ts';
 import { logFrame } from '../log.ts';
 import type { Handler, RequestContext } from '../routes.ts';
 import type { JiraApiContext, JiraFailure } from './jira-api.ts';
 import { exchangeJiraCode, JIRA_PATHS, jiraAuthorizeUrl, listJiraSites, readJiraIdentity } from './jira-api.ts';
+import { integrationStateOp } from './install-state.ts';
 import { cleanName, htmlPage } from './linear-routes.ts';
 import type { InstallState } from './slack-routes.ts';
 import { redirect, stateOf } from './slack-routes.ts';
@@ -50,20 +51,6 @@ export function jiraWorkspaceId(accountDoId: string, environmentId: string, acco
   return sha256Hex(JSON.stringify([accountDoId, environmentId, accountId, cloudId]));
 }
 
-/** One account DO state op for a Jira state; null unless it succeeded. */
-async function stateOp(state: InstallState, body: Record<string, unknown>): Promise<Record<string, unknown> | null> {
-  const res = await state.stub.fetch('https://directory' + INTERNAL.integrationState, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...body, provider: 'jira', nonceHash: state.nonceHash }),
-  });
-  if (res.status !== 200) {
-    await res.body?.cancel();
-    return null;
-  }
-  return (await res.json()) as Record<string, unknown>;
-}
-
 const notConfigured = (): Response => json({ error: 'jira_not_configured' }, 503);
 const callbackUrl = (rc: RequestContext): string => `${rc.config.publicBaseUrl}${JIRA_PATHS.callback}`;
 
@@ -73,7 +60,7 @@ export const jiraInstall: Handler = async (req, rc) => {
   if (config === null) return notConfigured();
   if (!jiraInstallsOpen(rc.env)) return htmlPage(503, 'Jira sign-in is paused', JIRA_PAGE_TEXT.paused);
   const state = await stateOf(rc, new URL(req.url));
-  if (state === null || (await stateOp(state, { op: 'peek', stage: 'new' })) === null) {
+  if (state === null || (await integrationStateOp(state, 'jira', { op: 'peek', stage: 'new' })).status !== 200) {
     logFrame('jira-install', null, 'expired');
     return expiredPage();
   }
@@ -88,8 +75,8 @@ export const jiraCallback: Handler = async (req, rc) => {
   const url = new URL(req.url);
   const state = await stateOf(rc, url);
   // Single use, spent before anything else, so a spent, denied or foreign link never mints a token.
-  const consumed = state === null ? null : await stateOp(state, { op: 'consume' });
-  const environmentId = consumed?.['environmentId'];
+  const consumed = state === null ? null : await integrationStateOp(state, 'jira', { op: 'consume' });
+  const environmentId = consumed?.status === 200 ? consumed.body['environmentId'] : undefined;
   if (state === null || typeof environmentId !== 'string') {
     logFrame('jira-callback', null, 'expired');
     return expiredPage();

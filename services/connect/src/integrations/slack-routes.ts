@@ -24,18 +24,23 @@ import type { IntegrationUser } from '../../../../packages/contracts/src/connect
 import type { SlackInbound } from '../../../../packages/contracts/src/factory-bridge.ts';
 import { readSlackEvent } from '../../../../packages/contracts/src/factory-bridge.ts';
 import type { SlackConfig } from '../env.ts';
-import { HDR_PROVIDER, INSTALL_PATHS, INTERNAL, parseSlackConfig } from '../env.ts';
+import { HDR_PROVIDER, INSTALL_PATHS, parseSlackConfig } from '../env.ts';
 import { json } from '../http.ts';
 import { bytesToHex } from '../fingerprint.ts';
-import { sha256Hex, timingSafeEqualHex } from '../inbox.ts';
+import { timingSafeEqualHex } from '../inbox.ts';
 import { readCapped } from '../inbox-intake.ts';
 import { logFrame } from '../log.ts';
 import type { Handler, RequestContext } from '../routes.ts';
-import { cleanName, htmlPage } from './linear-routes.ts';
+import type { InstallState } from './install-state.ts';
+import { integrationStateOp, redirect, stateOf } from './install-state.ts';
+import { cleanName } from './linear-routes.ts';
+import { htmlPage } from './pages.ts';
 import type { SlackApiContext, SlackGrant } from './slack-api.ts';
-import { exchangeSlackCode, SLACK_AUTHORIZE_URL, SLACK_BOT_SCOPES, SLACK_PATHS, SlackApiError, slackUserName } from './slack-api.ts';
+import { exchangeSlackCode, SLACK_PATHS, SlackApiError, slackAuthorizeUrl, slackUserName } from './slack-api.ts';
 
-const STATE_RE = /^([0-9a-f]{64})\.([0-9a-f]{32})$/;
+export type { InstallState } from './install-state.ts';
+export { redirect, stateOf } from './install-state.ts';
+
 const ID_RE = /^[0-9A-Za-z_-]{1,64}$/;
 /** Slack refuses requests whose timestamp is further than this from now (verifying-requests). */
 export const SLACK_MAX_SKEW_SECONDS = 300;
@@ -54,50 +59,6 @@ const expiredPage = (): Response => htmlPage(400, 'Install link expired', SLACK_
 const cancelledPage = (): Response => htmlPage(200, 'Install cancelled', SLACK_PAGE_TEXT.cancelled);
 const unavailablePage = (): Response => htmlPage(502, 'Slack did not answer', SLACK_PAGE_TEXT.unavailable);
 
-export interface InstallState {
-  /** The state exactly as the provider echoes it back. */
-  readonly raw: string;
-  readonly accountDoId: string;
-  readonly nonceHash: string;
-  readonly stub: DurableObjectStub;
-}
-
-/** Reads `<doId>.<nonce>`; null when it is malformed. Jira's routes use it too. */
-export async function stateOf(rc: RequestContext, url: URL): Promise<InstallState | null> {
-  const raw = url.searchParams.get('state') ?? '';
-  const match = STATE_RE.exec(raw);
-  if (!match) return null;
-  const [, accountDoId, nonce] = match as unknown as [string, string, string];
-  let stub: DurableObjectStub;
-  try {
-    stub = rc.env.DIRECTORY.get(rc.env.DIRECTORY.idFromString(accountDoId));
-  } catch {
-    return null;
-  }
-  return { raw, accountDoId, nonceHash: await sha256Hex(nonce), stub };
-}
-
-/** One account DO state op for a Slack state. */
-async function stateOp(state: InstallState, body: Record<string, unknown>): Promise<{ ok: boolean; body: Record<string, unknown> }> {
-  const res = await state.stub.fetch('https://directory' + INTERNAL.integrationState, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...body, provider: 'slack', nonceHash: state.nonceHash }),
-  });
-  let answer: Record<string, unknown> = {};
-  try {
-    const value: unknown = await res.json();
-    if (typeof value === 'object' && value !== null && !Array.isArray(value)) answer = value as Record<string, unknown>;
-  } catch {
-    // Mapped by status.
-  }
-  return { ok: res.status === 200, body: answer };
-}
-
-export function redirect(location: string): Response {
-  return new Response(null, { status: 302, headers: { Location: location, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
-}
-
 /** The shared front of both steps: configuration, then the state. */
 async function begin(req: Request, rc: RequestContext): Promise<
   { done: Response } | { done: null; config: SlackConfig; api: SlackApiContext; url: URL; state: InstallState }
@@ -115,18 +76,12 @@ export const slackInstall: Handler = async (req, rc) => {
   const front = await begin(req, rc);
   if (front.done) return front.done;
   const { config, state } = front;
-  if (!(await stateOp(state, { op: 'peek', stage: 'new' })).ok) {
+  if ((await integrationStateOp(state, 'slack', { op: 'peek', stage: 'new' })).status !== 200) {
     logFrame('slack-install', null, 'expired');
     return expiredPage();
   }
-  const params = new URLSearchParams({
-    client_id: config.clientId,
-    scope: SLACK_BOT_SCOPES.join(','),
-    redirect_uri: `${rc.config.publicBaseUrl}${SLACK_PATHS.callback}`,
-    state: state.raw,
-  });
   logFrame('slack-install', null, 'redirected');
-  return redirect(`${SLACK_AUTHORIZE_URL}?${params.toString()}`);
+  return redirect(slackAuthorizeUrl(config, `${rc.config.publicBaseUrl}${SLACK_PATHS.callback}`, state.raw));
 };
 
 /** GET /i/slack/callback?code=…&state=…: spend the state, exchange the code, install. */
@@ -135,15 +90,15 @@ export const slackCallback: Handler = async (req, rc) => {
   if (front.done) return front.done;
   const { api, url, state } = front;
   if (url.searchParams.has('error')) {
-    await stateOp(state, { op: 'consume' });
+    await integrationStateOp(state, 'slack', { op: 'consume' });
     logFrame('slack-callback', null, 'cancelled');
     return cancelledPage();
   }
   const code = url.searchParams.get('code');
   // D-11: single use, spent before the exchange, so a spent or foreign link never mints a token.
-  const consumed = code ? await stateOp(state, { op: 'consume' }) : null;
+  const consumed = code ? await integrationStateOp(state, 'slack', { op: 'consume' }) : null;
   const environmentId = consumed?.body['environmentId'];
-  if (!code || consumed === null || !consumed.ok || typeof environmentId !== 'string') {
+  if (!code || consumed === null || consumed.status !== 200 || typeof environmentId !== 'string') {
     logFrame('slack-callback', null, 'expired');
     return expiredPage();
   }
