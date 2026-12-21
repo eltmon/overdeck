@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6981",
   "created": "2026-12-21T14:37:43.082Z",
-  "updated": "2026-12-21T15:00:44.981Z",
+  "updated": "2026-12-21T15:00:55.900Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -44,6 +44,11 @@
     "route-unranked.ac4": {
       "status": "completed",
       "doneAt": "2026-12-21T15:00:44.980Z"
+    },
+    "sort-model": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6981",
+      "claimedAt": "2026-12-21T15:00:55.900Z"
     }
   }
 }
