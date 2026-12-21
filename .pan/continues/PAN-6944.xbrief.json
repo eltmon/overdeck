@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6944",
   "created": "2026-12-21T03:02:35.236Z",
-  "updated": "2026-12-21T04:30:41.009Z",
+  "updated": "2026-12-21T04:31:26.393Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -196,7 +196,7 @@
     "git-guard-multi-root": {
       "status": "in_progress",
       "claimedBy": "conv-20261221-9858",
-      "claimedAt": "2026-12-21T04:24:25.971Z"
+      "claimedAt": "2026-12-21T04:31:26.392Z"
     },
     "planning-home": {
       "status": "in_progress",
