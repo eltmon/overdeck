@@ -14,6 +14,7 @@
 import { isMergeTrainEnabledForProject } from '../overdeck/merge-sync.js';
 import { isShutdownDrainingSync } from '../shutdown/drain-record.js';
 import { getProjectSync, resolveProjectFromIssueSync, type ProjectConfig } from '../projects.js';
+import { excludedAsSpanning } from '../workspace-manager/spanning-exclusion.js';
 import { reconcileStaleSiblings, type ReconcileDeps, type SiblingOutcome } from './merge-train-reconciler.js';
 
 export interface RunMergeTrainOptions {
@@ -48,7 +49,9 @@ export async function runMergeTrainReconcile(
 
   if (!enabledCheck()) return [];
 
-  const deps = opts.deps ?? (await import('./merge-train-deps.js')).buildRealReconcileDeps();
+  const realDeps = opts.deps ?? (await import('./merge-train-deps.js')).buildRealReconcileDeps();
+  // PAN-6944: a spanning sibling is never rebased, re-verified or handed a resolver; its merge set owns it.
+  const deps: ReconcileDeps = { ...realDeps, getReadySiblings: async (id) => (await realDeps.getReadySiblings(id)).filter((s) => !excludedAsSpanning(s)) };
   const outcomes = await reconcileStaleSiblings(mergedIssueId, deps);
   // PAN-4801: logged on every enabled run, including one with no siblings, so
   // the log tells a run that found nothing from a run that never happened.

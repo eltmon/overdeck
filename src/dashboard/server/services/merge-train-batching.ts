@@ -52,6 +52,7 @@ import {
 import { latestAutoMergeAllowsSchedule } from '../../../lib/cloister/auto-merge-rearm.js';
 import { projectLacksBatchCi } from '../../../lib/cloister/merge-route.js';
 import { cachedIssueLabels } from './auto-merge-door-policy.js';
+import { excludedAsSpanning } from '../../../lib/workspace-manager/spanning-exclusion.js';
 
 export type SelectBatch = (
   batchReadySet: readonly ReadyFeature[],
@@ -218,7 +219,9 @@ export function buildSelectBatch(
   deps: BatchWindowDeps = {},
 ): SelectBatch {
   const now = deps.now ?? Date.now;
-  return async (batchReadySet, live) => {
+  return async (readySet, live) => {
+    // PAN-6944: issues with attached member projects never join a batch.
+    const batchReadySet = readySet.filter((feature) => !excludedAsSpanning(feature.issueId));
     const forgeOf = deps.forgeOf ?? (await defaultForgeOf());
     if (!batchWindowAppliesToProject(projectPath, config, { ...deps, forgeOf })) return null;
 

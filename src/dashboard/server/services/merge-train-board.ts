@@ -61,6 +61,7 @@ import { blockerReasonsFor } from '../../../lib/cloister/merge-blocker-types.js'
 import { isHighPriorityMerge, mergeRouteFor } from '../../../lib/cloister/merge-route.js';
 import { recentMergesForProject } from './recent-merges.js';
 import { stripIssueIdPrefix } from '../../../lib/review-artifact-title.js';
+import { excludedAsSpanning } from '../../../lib/workspace-manager/spanning-exclusion.js';
 
 /** One open PR or MR on a `feature/<id>` or `strike/<id>` branch, normalized across forges. */
 export interface OpenPr {
@@ -372,6 +373,7 @@ async function boardProject(
   const cars: TrainCar[] = [];
   const waitingSince: number[] = [];
   for (const issueId of candidates) {
+    if (excludedAsSpanning(issueId)) continue; // PAN-6944: a spanning issue's PRs merge as one set, not as a train car
     const pr = openById.get(issueId);
     const branch = pr?.branch ?? `feature/${issueId.toLowerCase()}`;
     // PAN-5641: a polyrepo car reads its member PRs and MRs, never `getPrFacts`.

@@ -41,6 +41,7 @@ import { hostGitEnv } from '../git/folder-git.js';
 import { findBranchWorktree, pipelineBranchFor, prOutsidePipelineFix } from '../overdeck/pr-outside-pipeline.js';
 import { findProjectByPath, resolveProjectFromIssueSync } from '../projects.js';
 import { appendPipelineEntry } from './pipeline-journal.js';
+import { spanningExclusion } from '../workspace-manager/spanning-exclusion.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -55,7 +56,7 @@ export interface AdoptablePr {
 }
 
 export type AdoptionRefusal =
-  | 'not-feature-branch' | 'head-unknown' | 'no-project' | 'polyrepo'
+  | 'not-feature-branch' | 'head-unknown' | 'no-project' | 'polyrepo' | 'member-projects'
   | 'fetch-failed' | 'head-moved' | 'checked-out-elsewhere'
   | 'local-branch-diverged' | 'create-failed' | 'workspace-head-mismatch';
 
@@ -117,6 +118,8 @@ export function adoptionRefusalFix(reason: AdoptionRefusal, ctx: AdoptionFixCont
       return `The new workspace ${ctx.workspacePath ?? ''} is not at PR #${ctx.prNumber}'s head. Inspect it, then run \`pan review request ${id}\`.`;
     case 'polyrepo':
       return `Overdeck does not adopt polyrepo branches automatically. Run \`pan workspace create ${id}\`, then \`pan review request ${id}\`.`;
+    case 'member-projects':
+      return `${id} has attached member projects, so Overdeck does not adopt its PRs one at a time. Run \`pan review request ${id}\` to review its whole merge set.`;
     case 'head-unknown':
       return `The webhook did not carry the PR head commit. Run \`pan review request ${id}\`.`;
     case 'no-project':
@@ -232,6 +235,8 @@ export async function preflightPrAdoption(
   const refuseJournaled = (...args: [AdoptionRefusal, string, Omit<AdoptionFixContext, 'issueId' | 'prNumber' | 'projectPath'>?]) =>
     ({ ok: false as const, refusal: journalRefusal(canonical, issueId, pr.number, refusalFor(pr, projectPath, ...args)) });
   if (project.polyrepo) return refuseJournaled('polyrepo', `${project.projectName} is a polyrepo project`);
+  const spanning = spanningExclusion(issueId, 'PR workspace adoption'); // PAN-6944: before any git
+  if (spanning) return refuseJournaled('member-projects', spanning);
 
   let listing: string;
   try {
