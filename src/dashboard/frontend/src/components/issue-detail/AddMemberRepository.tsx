@@ -132,15 +132,15 @@ function Picker({ issueId, candidates, onDone }: { issueId: string; candidates: 
   const confirm = async () => {
     setAttaching(true);
     setAttachError(null);
-    try {
-      await postMembers(issueId, selected, false);
+    // No try/finally: the React Compiler skips a component that has one.
+    const failure = await postMembers(issueId, selected, false).then(() => null, (err: unknown) => err);
+    setAttaching(false);
+    void queryClient.invalidateQueries({ queryKey: issueMembersQueryKey(issueId) });
+    if (failure === null) {
       toast.success(`Attached ${selected.join(', ')}`);
       onDone();
-    } catch (err) {
-      setAttachError(err instanceof Error ? err.message : 'Attach failed');
-    } finally {
-      setAttaching(false);
-      void queryClient.invalidateQueries({ queryKey: issueMembersQueryKey(issueId) });
+    } else {
+      setAttachError(failure instanceof Error ? failure.message : 'Attach failed');
     }
   };
 
