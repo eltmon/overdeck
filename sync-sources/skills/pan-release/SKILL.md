@@ -89,7 +89,15 @@ version's block already exists (a retag).
    `npx --yes npm@11 stage approve <stage-id>` (2FA, npm 11.15 or later). If
    the job failed with `is listed on npm, but its tarball did not download`,
    wait until the tarball URL answers, then re-run. Never publish the same
-   version again. See `docs/RELEASING.md` for details.
+   version again. If the release notes list a package under "Not published
+   to npm" (npm refused it with `ENEEDAUTH`/`E401`/`E404`), save its
+   Trusted Publisher, then re-run the `npm` job with
+   `gh run rerun <run-id> --job <npm job databaseId>` — not `--failed`,
+   since the `npm` job succeeded. If it is listed as not on npm yet, do the
+   one-time bootstrap instead. For "npm publish not confirmed", check the
+   package's Versions tab first. See `docs/RELEASING.md`, "A secondary
+   package was not published", for the full recovery. See
+   `docs/RELEASING.md` for details.
 
 ## What the CLI does
 
@@ -110,7 +118,11 @@ Pushing a `vX.Y.Z` tag triggers `.github/workflows/release.yml`, which **publish
 and `@overdeck/timelapse` to npm (okf and timelapse are each skipped with a
 warning until their one-time bootstrap) and cuts the GitHub Release with
 desktop binaries — automatically**. There is **no manual
-`npm publish`, no token, and no OTP**:
+`npm publish`, no token, and no OTP**. A failed okf or timelapse publish
+(`--secondary`) only warns and never fails the job (PAN-6997): with no
+Trusted Publisher (`ENEEDAUTH`), the GitHub Release lists the package under
+"Not published to npm"; with any other npm error, it lists the package
+under "npm publish not confirmed" instead:
 
 - CI authenticates via **npm Trusted Publishing (OIDC)** — the workflow's
   `id-token: write` plus a Trusted Publisher configured on each package. The
@@ -126,7 +138,10 @@ desktop binaries — automatically**. There is **no manual
 
 Prerequisites that must stay true or publishing breaks:
 - Each `@overdeck/*` package has a **Trusted Publisher** on npmjs.com
-  (GitHub Actions · `eltmon`/`overdeck` · `release.yml`).
+  (GitHub Actions · `eltmon`/`overdeck` · `release.yml`). Without one,
+  `@overdeck/core`, `@overdeck/contracts` or `@overdeck/desktop` fails the
+  whole release; `@overdeck/okf` or `@overdeck/timelapse` is just left out
+  of it (PAN-6997).
 - **No `workspace:*` in runtime `dependencies`** — bundled workspace packages
   (e.g. `@overdeck/contracts`) belong in `devDependencies`, or consumers'
   `npm install` fails with `EUNSUPPORTEDPROTOCOL`.
