@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6944",
   "created": "2026-12-21T03:02:35.236Z",
-  "updated": "2026-12-21T05:18:56.693Z",
+  "updated": "2026-12-21T05:19:38.699Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -392,6 +392,11 @@
     "release-evidence.ac4": {
       "status": "completed",
       "doneAt": "2026-12-21T05:18:56.693Z"
+    },
+    "task-member-roots": {
+      "status": "in_progress",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T05:19:38.699Z"
     }
   }
 }
