@@ -30,9 +30,16 @@ function issuePattern(issueId: string): RegExp {
   return new RegExp(`(?:^|[-_])${escaped}(?:[-_.]|$)`, 'i');
 }
 
+/** PAN-6947: an unlistable path (a file named `specs`, no read permission) counts as empty, so its siblings still count. */
 function nonEmptyFileNames(directory: string): string[] {
   if (!existsSync(directory)) return [];
-  return readdirSync(directory).filter((name) => hasNonEmptyFile(join(directory, name)));
+  let names: string[];
+  try {
+    names = readdirSync(directory);
+  } catch {
+    return [];
+  }
+  return names.filter((name) => hasNonEmptyFile(join(directory, name)));
 }
 
 function prdLookupForDir(dir: string): (issueId: string) => boolean {
