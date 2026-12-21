@@ -213,6 +213,19 @@ describe('done-member-prs: pan done opens one PR per member', () => {
     expect(getMergeSet('SVC-42')?.repos.some((r) => r.artifactUrl) ?? false).toBe(false);
   }, 60_000);
 
+  it('refuses an open member PR into another target, and one that differs from the recorded link', async () => {
+    await commitIn(homeWs(), 'service.txt');
+    await commitIn(memberWs('deploy'), 'deploy.txt');
+    forge.prs.set('acme/deploy:feature/svc-42', { url: 'https://github.com/acme/deploy/pull/9', id: '9', target: 'release' });
+    await expect(openOrUpdatePullRequests('SVC-42', homeWs(), memberRoots())).rejects.toThrow(/pull\/9 of member deploy targets release, not main/);
+
+    forge.prs.set('acme/deploy:feature/svc-42', { url: 'https://github.com/acme/deploy/pull/9', id: '9', target: 'main' });
+    await openOrUpdatePullRequests('SVC-42', homeWs(), memberRoots());
+    forge.prs.set('acme/deploy:feature/svc-42', { url: 'https://github.com/acme/deploy/pull/10', id: '10', target: 'main' });
+    await expect(openOrUpdatePullRequests('SVC-42', homeWs(), memberRoots())).rejects.toThrow(/deploy links https:\/\/github.com\/acme\/deploy\/pull\/9, but the open PR/);
+    expect(getMergeSet('SVC-42')!.repos.find((r) => r.repoKey === 'deploy')?.artifactUrl).toBe('https://github.com/acme/deploy/pull/9');
+  }, 60_000);
+
   it('treats a git failure as an error, not as no changes', async () => {
     await commitIn(homeWs(), 'service.txt');
     await commitIn(memberWs('deploy'), 'deploy.txt');
