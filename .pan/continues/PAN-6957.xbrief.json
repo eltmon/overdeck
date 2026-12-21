@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6957",
   "created": "2026-12-21T04:39:01.283Z",
-  "updated": "2026-12-21T06:55:13.218Z",
+  "updated": "2026-12-21T07:02:51.074Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -168,9 +168,22 @@
       "doneAt": "2026-12-21T06:55:12.055Z"
     },
     "slack-owner-check": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6957",
-      "claimedAt": "2026-12-21T06:55:13.218Z"
+      "claimedAt": "2026-12-21T06:55:13.218Z",
+      "doneAt": "2026-12-21T07:02:51.073Z"
+    },
+    "slack-owner-check.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T07:02:51.073Z"
+    },
+    "slack-owner-check.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T07:02:51.073Z"
+    },
+    "slack-owner-check.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T07:02:51.073Z"
     }
   }
 }
