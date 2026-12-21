@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6397",
   "created": "2026-12-21T04:36:00.404Z",
-  "updated": "2026-12-21T04:56:44.562Z",
+  "updated": "2026-12-21T05:07:50.281Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,7 +34,7 @@
     "list-model": {
       "status": "in_progress",
       "claimedBy": "agent-pan-6397",
-      "claimedAt": "2026-12-21T04:56:44.561Z"
+      "claimedAt": "2026-12-21T05:07:50.281Z"
     }
   }
 }
