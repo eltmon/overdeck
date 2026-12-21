@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6944",
   "created": "2026-12-21T03:02:35.236Z",
-  "updated": "2026-12-21T09:07:15.107Z",
+  "updated": "2026-12-21T09:16:00.174Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -1028,6 +1028,11 @@
     "members-route-blockers.ac3": {
       "status": "completed",
       "doneAt": "2026-12-21T09:07:15.106Z"
+    },
+    "member-changes-ui": {
+      "status": "in_progress",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T09:16:00.173Z"
     }
   }
 }
