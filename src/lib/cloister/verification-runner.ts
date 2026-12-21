@@ -281,7 +281,11 @@ export async function runVerificationForIssueInProcess(
     // sync below, which can merge `origin/<target>` in and move HEAD — that would
     // expire a waiver the operator just recorded. The gate diff is three-dot.
     // PAN-4527: it is also the launch head later heads are classified against.
-    const launchHead = await snapshotWorkspaceHeads(issueId, workspacePath);
+    // PAN-6944: a members snapshot throws on a missing member; verifyMembers then fails that member by key.
+    const launchHead = await snapshotWorkspaceHeads(issueId, workspacePath).catch((err: unknown) => {
+      if (isMembers) return undefined;
+      throw err;
+    });
 
     // === Sync target branch ===
     // PAN-6113: set when the target was left unmerged; the gates then diff from here.
