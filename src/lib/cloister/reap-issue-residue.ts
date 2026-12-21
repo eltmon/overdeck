@@ -15,6 +15,7 @@ import { reapWorkerWorktrees } from '../workspaces/worker-worktrees.js';
 import { getWorkspaceForIssue } from '../workspaces/resolver.js';
 import { archiveWorkspace } from '../workspaces/writer.js';
 import { checkWorkspaceUncommittedWork } from '../workspaces/uncommitted-work.js';
+import type { IssueMemberRoot } from '../workspaces/closed-issue-workspaces.js';
 import type { IssueDockerResidue } from './closed-issue-residue.js';
 
 const execAsync = promisify(exec);
@@ -92,9 +93,11 @@ export async function reapIssueResidue(
   // with the folder.
   let mergeProof: string;
   let reapDisk: boolean;
+  let spanning = false;
   try {
     const verdict = await verifyBranchMergedImpl({ issueId: issueId.toUpperCase(), projectPath }, { requireBranchCovered: true });
     reapDisk = verdict.success && !verdict.skipped;
+    spanning = verdict.spanning === true;
     mergeProof = verdict.success
       ? (verdict.skipped ? 'merge check skipped' : 'merged')
       : verdict.error ?? 'merge not verified';
@@ -110,13 +113,22 @@ export async function reapIssueResidue(
   // progress, precious gitignored files (`.env*`, dumps, `.tmp/`) and files in
   // the synced `.claude/` folders that pan sync did not write (PAN-5990).
   // Decided before the teardown, which wipes volumes exactly when reapDisk.
+  // PAN-6944: a spanning issue also needs every member's own merge proof, clean
+  // member worktrees and no commit outside each merged PR, or every worktree stays.
   let dirtyReason: string | null = null;
+  let members: IssueMemberRoot[] = [];
   if (reapDisk) {
     try {
       const work = await checkWorkspaceUncommittedWork(workspacePath, issueId.toUpperCase());
       if (!work.clean) dirtyReason = work.reason;
     } catch (err) {
       dirtyReason = `uncommitted-work check failed: ${err instanceof Error ? err.message : String(err)}`;
+    }
+    if (!dirtyReason && spanning) {
+      const { checkSpanningTeardown } = await import('../workspace-manager/member-teardown.js');
+      const gate = await checkSpanningTeardown(issueId.toUpperCase(), workspacePath);
+      if (gate.kind === 'refused') dirtyReason = gate.reason;
+      else if (gate.kind === 'ready') members = gate.members;
     }
     if (dirtyReason) reapDisk = false;
   }
@@ -162,6 +174,17 @@ export async function reapIssueResidue(
     await flushAdvisoryFollowupsBeforeReap(issueId, workspacePath);
   } catch {
     // Never holds the reap.
+  }
+
+  // PAN-6944: member worktrees go first, each through its own clone; the home goes last.
+  if (members.length > 0) {
+    const { removeMemberWorktrees } = await import('../workspace-manager/member-teardown.js');
+    const removal = await removeMemberWorktrees(members);
+    actions.push(...removal.actions);
+    if (removal.failure) {
+      actions.push(`kept workspace ${workspacePath} — ${removal.failure}`);
+      return actions;
+    }
   }
 
   // PAN-3920: registered workers' `.swarm/worker-<n>` worktrees and their
