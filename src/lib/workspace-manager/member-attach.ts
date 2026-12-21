@@ -22,6 +22,12 @@
  * reason, and create nothing. Adding to a finished plan marks it `draft` so
  * `pan plan finalize` must run again.
  *
+ * Provisioning. Before a member is marked ready its worktree gets its own
+ * `.env` from the member project's `workspace.env.template` (never the home's
+ * values) and its own install step: `<package manager> install` when the
+ * worktree has a package.json, else the project's `quality_gates.install`
+ * command. Installs run only in the member worktree, never a parent folder.
+ *
  * Failure behavior. A failure stops at the failing key and names it. Existing
  * checkouts are preserved and the entry stays `preparing`, so the same
  * command resumes only the unfinished entries. A dry run reads only local and
@@ -56,6 +62,10 @@ import { getMergeSet } from '../merge-set.js';
 import { readContinueState } from '../xbrief/continue-state.js';
 import { findPlanSync } from '../xbrief/io.js';
 import { getLegacyWorkspacePanPaths, getWorkspacePanPaths } from '../pan-dir/continue.js';
+import { replacePlaceholders } from '../workspace-config.js';
+import { createWorkspacePlaceholders } from '../workspace/devcontainer-renderer.js';
+import { hasPackageJson, installCommandFor } from './dependency-install.js';
+import { writeWorkspaceEnvFile } from './workspace-env-file.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -388,6 +398,7 @@ async function prepareMember(
       throw new MemberAttachError(entry.key, `${path} exists but is not a ${branch} worktree of ${config.path}; it was left untouched`);
     }
     if (entry.state === 'ready') return entry;
+    await provisionMember(issueId, entry.key, config, path, steps);
     const baseSha = entry.baseSha ?? await git(config.path, ['rev-parse', '--verify', `refs/remotes/origin/${entry.defaultBranch}^{commit}`])
       .catch((error: Error) => { throw new MemberAttachError(entry.key, `could not read origin/${entry.defaultBranch}: ${error.message}`); });
     steps.push(`Reused worktree ${path}`);
@@ -400,7 +411,30 @@ async function prepareMember(
     throw new MemberAttachError(entry.key, `the new worktree ${path} is not on ${branch}`);
   }
   steps.push(`Created worktree ${path} on ${branch} from origin/${entry.defaultBranch}`);
-  return markReady(issueId, { ...entry, baseSha: created.baseSha });
+  // Record the base first: a failed install below leaves the entry preparing, and a rerun resumes it.
+  const reserved = { ...entry, baseSha: created.baseSha };
+  await setIssueMemberEntry(issueId, reserved);
+  await provisionMember(issueId, entry.key, config, path, steps);
+  return markReady(issueId, reserved);
+}
+
+/** Write the member's own `.env` and run its own install step inside its worktree. */
+async function provisionMember(issueId: string, key: string, config: ProjectConfig, path: string, steps: string[]): Promise<void> {
+  const template = config.workspace?.env?.template;
+  if (template) {
+    writeWorkspaceEnvFile(path, replacePlaceholders(template, createWorkspacePlaceholders(config, issueId.toLowerCase(), path)));
+    steps.push(`Wrote ${key} .env from its own template`);
+  }
+  const install = hasPackageJson(path)
+    ? installCommandFor(config.package_manager || (existsSync(join(path, 'bun.lock')) ? 'bun' : 'npm'))
+    : config.quality_gates?.install?.command;
+  if (!install) return;
+  try {
+    await execFileAsync('sh', ['-c', install], { cwd: path, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  } catch (error) {
+    throw new MemberAttachError(key, `its install step (${install}) failed in ${path}; rerun the attach to retry: ${(error as Error).message.slice(0, 300)}`);
+  }
+  steps.push(`Ran ${install} in ${path}`);
 }
 
 async function markReady(issueId: string, entry: IssueMemberEntry): Promise<IssueMemberEntry> {

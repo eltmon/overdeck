@@ -1,5 +1,5 @@
 import { isHarnessNativeTarget } from '../context-layers/native-instructions.js';
-import { chmodSync, existsSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, unlinkSync } from 'fs';
+import { existsSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, unlinkSync } from 'fs';
 import { join, dirname, basename, resolve } from 'path';
 import { homedir } from 'os';
 import { exec } from 'child_process';
@@ -39,6 +39,7 @@ import { checkDiskFloor, reserveDiskFloor } from '../disk-floor.js';
 import { estimateWorkspaceDiskCost, invalidateWorkspaceDiskCostMemo } from '../workspace/disk-cost.js';
 import { hasPackageJson, installCommandFor } from './dependency-install.js';
 import { setupStepError } from './step-failure.js';
+import { writeWorkspaceEnvFile } from './workspace-env-file.js';
 import type { WorkspaceCreateOptions, WorkspaceCreateResult } from './types.js';
 import {
   clearWorkspaceSetupIncomplete,
@@ -91,15 +92,7 @@ async function attachCreateMembers(options: WorkspaceCreateOptions, result: Work
   }
 }
 
-/**
- * Write the workspace `.env` owner-only (PAN-5743): it can hold credentials. The `mode`
- * option applies only when the file is created, so an existing file is chmodded too.
- */
-export function writeWorkspaceEnvFile(workspacePath: string, content: string): void {
-  const envPath = join(workspacePath, '.env');
-  writeFileSync(envPath, content, { mode: 0o600 });
-  chmodSync(envPath, 0o600);
-}
+export { writeWorkspaceEnvFile } from './workspace-env-file.js';
 
 async function createWorkspaceHoldingReservation(
   options: WorkspaceCreateOptions,
