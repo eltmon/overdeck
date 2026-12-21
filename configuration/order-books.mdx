@@ -53,6 +53,14 @@ Only one book is active at a time. Queue order is the order the books were creat
 
 A book is **finished** when every issue in it has landed or is parked. The Flywheel skips a finished queued book and works from the next one; nothing is stored, the rule is derived on every read. The page marks the book **Finished** and offers **Archive** to tidy the list. A book counts as finished only when the dashboard's issue cache reports every issue closed or parked; the dashboard fetches issues that closed outside the cache window (14 days by default) from the tracker before it decides. Without that evidence the book keeps its place.
 
+## When to plan an issue
+
+**Add issues to a draft book first.** Set the order and prerequisites while you decide what belongs together. You can do this before `pan plan` creates an xBRIEF.
+
+For work that spans repositories, changes shared code or needs design review, run `pan plan <issue-id>` and review the xBRIEF **before you queue the book**. If the book is already active, plan those issues before adding them. The Flywheel can pick up an eligible issue as soon as you add it.
+
+For routine work, let the Flywheel plan at pickup. The parallel lane allows unplanned issues. The one-at-a-time lane normally requires a draft PRD or a canonical spec. If neither exists, select **Write the plan when it starts** or add the issue with `--plan-at-pickup`. That changes the missing-PRD error to a warning.
+
 ## Build a book
 
 Open **Order books** in the dashboard, or go directly to `/orders`.
