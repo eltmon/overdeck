@@ -110,8 +110,9 @@ afterEach(() => {
 });
 
 describe('assertHarnessSupportsMembers', () => {
-  it('allows claude-code, codex and kimi-code and refuses every other harness by name', () => {
-    for (const harness of ['claude-code', 'codex', 'kimi-code']) expect(() => assertHarnessSupportsMembers(harness)).not.toThrow();
+  it('allows claude-code and codex and refuses every other harness by name', () => {
+    for (const harness of ['claude-code', 'codex']) expect(() => assertHarnessSupportsMembers(harness)).not.toThrow();
+    expect(() => assertHarnessSupportsMembers('kimi-code')).toThrow(/Harness kimi-code cannot be given extra member directories: .*live write probe/);
     for (const harness of ['pi', 'ohmypi', 'acp', 'opencode', 'muse', 'prime-agent', 'grok', 'antigravity']) {
       expect(() => assertHarnessSupportsMembers(harness)).toThrow(`Harness ${harness} cannot be given extra member directories`);
     }
@@ -158,9 +159,8 @@ describe('harness-add-dirs.ac1: codex gets one --add-dir per non-home member can
     expect(line).toMatch(/ 'start'$/);
   });
 
-  it('kimi-code gets the member directories after its own kimiCodeAddDirs', () => {
-    const line = launchLine(generateLauncherScript(work('PAN-1', { ...KIMI, kimiCodeAddDirs: ['/extra'] })), 'kimi');
-    expect(addDirs(line)).toEqual(['/extra', MEMBER_A, MEMBER_B]);
+  it('kimi-code is refused for a spanning issue until its write probe passes', () => {
+    expect(() => generateLauncherScript(work('PAN-1', { ...KIMI, kimiCodeAddDirs: ['/extra'] }))).toThrow(/kimi-code .*live write probe/);
   });
 
   it('a relaunch without an issue id in its env resolves the issue from the agent state', () => {
@@ -223,7 +223,7 @@ describe('memberLaunchFields', () => {
 describe('runtime spawns (runtimeLaunchIsolation)', () => {
   it('passes a spanning issue\'s guarded roots to a generator-based runtime', async () => {
     fixture.agentIssues['agent-pan-1'] = 'PAN-1';
-    expect(await runtimeLaunchIsolation({ agentId: 'agent-pan-1', workspace: HOME }, 'kimi-code', { roleOf: () => 'work' }))
+    expect(await runtimeLaunchIsolation({ agentId: 'agent-pan-1', workspace: HOME }, 'claude-code', { roleOf: () => 'work' }))
       .toEqual({ guardedRoots: ROOTS });
   });
 
@@ -236,7 +236,7 @@ describe('runtime spawns (runtimeLaunchIsolation)', () => {
   it('refuses an isolated runtime agent of a spanning issue before computing guarded roots', async () => {
     fixture.agentIssues['agent-pan-1'] = 'PAN-1';
     vi.mocked(isAgentIsolationActive).mockReturnValueOnce(true);
-    await expect(runtimeLaunchIsolation({ agentId: 'agent-pan-1', workspace: HOME }, 'kimi-code', { roleOf: () => 'work' })).rejects.toThrow(/isolation/i);
+    await expect(runtimeLaunchIsolation({ agentId: 'agent-pan-1', workspace: HOME }, 'claude-code', { roleOf: () => 'work' })).rejects.toThrow(/isolation/i);
     expect(issueGuardedRoots).not.toHaveBeenCalled();
   });
 

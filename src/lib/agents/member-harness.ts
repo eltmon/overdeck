@@ -19,7 +19,8 @@
  *     space-separated value would also swallow a following positional prompt.
  *   - codex: `--add-dir <dir>` per member, for `codex`, `codex resume` and fresh `codex exec`. The
  *     app-server host and `codex exec resume` accept no extra directories, so they refuse.
- *   - kimi-code: the existing `kimiCodeAddDirs` (`kimi --add-dir <dir>`).
+ *   - kimi-code: the existing `kimiCodeAddDirs` (`kimi --add-dir <dir>`), wired but refused until
+ *     a live write probe passes (claude-code passed one: writes landed in both member dirs).
  *
  * An ordinary issue (`hasRegisteredMembers` false) returns the config unchanged, so its launch
  * command is byte for byte what it was. Sandbox permissions and the model are never touched.
@@ -33,7 +34,15 @@ import { homeWorkspacePath } from '../workspace-manager/member-attach.js';
 import { getAgentState } from './agent-state-read.js';
 
 /** Harnesses that can be given the member worktrees of a spanning issue. */
-export const MEMBER_HARNESSES: readonly string[] = ['claude-code', 'codex', 'kimi-code'];
+export const MEMBER_HARNESSES: readonly string[] = ['claude-code', 'codex'];
+
+/**
+ * Harnesses with member-directory support wired but not yet proven by a live write probe
+ * (PAN-6944 implementation checkpoint). They stay refused with an actionable reason.
+ */
+const UNPROBED_MEMBER_HARNESSES: Readonly<Record<string, string>> = {
+  'kimi-code': 'its --add-dir has not passed a live write probe on this host yet; use claude-code or codex for an issue with member projects',
+};
 
 /** LauncherConfig and the Codex command config extend this. */
 export interface MemberLaunchOption {
@@ -53,6 +62,8 @@ export interface MemberLaunchConfig extends MemberLaunchOption {
 
 /** Throw unless `harness` can be given extra member directories. */
 export function assertHarnessSupportsMembers(harness: string): void {
+  const unprobed = UNPROBED_MEMBER_HARNESSES[harness];
+  if (unprobed) throw new Error(`Harness ${harness} cannot be given extra member directories: ${unprobed}`);
   if (!MEMBER_HARNESSES.includes(harness)) {
     throw new Error(`Harness ${harness} cannot be given extra member directories`);
   }

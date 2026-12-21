@@ -809,8 +809,9 @@ merge. It removes only that worktree through its own clone, drops it from the
 record and the book item, and marks the plan `draft`.
 
 **Supported modes.** The first version supports registered single-repository
-projects on the same machine, with the `claude-code`, `codex` (with
-`codex.transport: tui`) and `kimi-code` harnesses, and agent isolation off.
+projects on the same machine, with the `claude-code` and `codex` (with
+`codex.transport: tui`) harnesses, and agent isolation off. `kimi-code` is
+wired but refused until its `--add-dir` passes a live write probe.
 Nested polyrepos, remote or container workspaces, swarm slots, strike
 reviews, merge trains and UAT batch promotion refuse a spanning issue with
 "Issues with attached member projects cannot use <path>". See
