@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6944",
   "created": "2026-12-21T03:02:35.236Z",
-  "updated": "2026-12-21T08:10:32.008Z",
+  "updated": "2026-12-21T08:11:04.819Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -924,6 +924,11 @@
     "release-reconcile.ac4": {
       "status": "completed",
       "doneAt": "2026-12-21T08:10:32.007Z"
+    },
+    "orders-snapshot-release": {
+      "status": "in_progress",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T08:11:04.818Z"
     }
   }
 }
