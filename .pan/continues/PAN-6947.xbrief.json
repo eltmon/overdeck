@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6947",
   "created": "2026-12-21T02:42:28.034Z",
-  "updated": "2026-12-21T02:49:37.188Z",
+  "updated": "2026-12-21T02:59:11.091Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -44,6 +44,14 @@
     "changelog-entry.ac6": {
       "status": "completed",
       "doneAt": "2026-12-21T02:49:37.188Z"
+    },
+    "changelog-entry.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T02:59:11.091Z"
+    },
+    "changelog-entry.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T02:59:11.091Z"
     }
   }
 }
