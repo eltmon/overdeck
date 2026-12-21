@@ -1,0 +1,368 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-21T22:10:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7014: Flaky e2e: pan-6670-composer-divider.spec.ts measures the composer height before the persisted height is restored after reload",
+    "updated": "2026-12-21T22:06:10.418Z"
+  },
+  "plan": {
+    "id": "pan-7014",
+    "title": "Flaky e2e: pan-6670-composer-divider.spec.ts measures the composer height before the persisted height is restored after reload",
+    "status": "proposed",
+    "uid": "0acfb762-7e39-4663-b302-8731522d8af7",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-21T22:10:00Z",
+    "updated": "2026-12-21T22:06:10.418Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7014",
+        "label": "PAN-7014",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "flaky-e2e",
+      "playwright",
+      "dashboard-frontend",
+      "composer"
+    ],
+    "narratives": {
+      "Problem": "After page.reload the pan-6670 spec waits only for the divider to be visible, then reads aria-valuemax. ColumnDivider omits aria-valuemax until ComposerResizeFrame's first ResizeObserver callback sets `measure`, so under CI load getAttribute returns null, Number(null) is 0, the expected height becomes min(stored, 0) = 0, and the assertion compares the real editor height (~430 px, the stored height applied at first render) with 0. A second race of the same shape exists because the limit and the height are read in two round trips.",
+      "Proposal": "Add data-composer-height-restored to the frame's root when resizable and measure !== null (the first render clamped against a measured limit), with unit tests that fire a stubbed ResizeObserver. In the spec, after reload, expect.poll a single-evaluate composer snapshot until restored is true and assert on the max and editor height from that same snapshot. Prove with --repeat-each=20 before and after, recorded in empty commits; document the marker in DASHBOARD-ARCHITECTURE.md.",
+      "NonGoals": "- Changing when or how the stored height is applied, or the clamp math\n- Changing data-composer-height's value or the --composer-editor-height custom property\n- Making ColumnDivider render aria-value* before a measurement\n- Seeding pan-snapshot-cache-v1 or stubbing /api/health or /api/version (the popout route is outside BackendConnectionBoundary)\n- Touching the spec's other two tests or any other spec\n- Widening tolerances, raising timeouts, adding retries, or adding .skip/.only/skipIf\n- Adding CPU burners to the repeat runs\n- A changelog.d entry (no user-facing change)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The restore signal is a new attribute `data-composer-height-restored`, set when resizable && measure !== null.",
+        "rationale": "The stored height is applied at first paint, so a marker set when the value is read would be present before the limit exists and leave the flake intact; tying it to the first measurement is what the assertion needs. A new attribute keeps data-composer-height (a CSS selector and unit-test contract) unchanged."
+      },
+      {
+        "summary": "The marker is also present when nothing is stored (auto-size).",
+        "rationale": "An attribute that is absent in the auto case cannot tell 'not measured yet' from 'nothing stored'; meaning 'measured' in every case gives specs one signal."
+      },
+      {
+        "summary": "The spec reads the marker, aria-valuemax and the editor height in one page.evaluate and waits with expect.poll on that snapshot.",
+        "rationale": "One task reads one committed render, which also removes the second race where a re-measure lands between two round trips; expect.poll is a wait on an observable state, not a test retry, and keeps the default 5 s timeout."
+      },
+      {
+        "summary": "A local 60/60 baseline is recorded and accepted; no CPU burners.",
+        "rationale": "The issue asks for normal workers with no synthetic load, and the flake depends on a busy CI runner."
+      },
+      {
+        "summary": "No snapshot-cache seed in this spec.",
+        "rationale": "App.tsx returns StandaloneConversationPopoutRoute before DesktopApp, so the PAN-7000 first-load-screen unmount cannot reach this route."
+      }
+    ],
+    "items": [
+      {
+        "id": "baseline-run",
+        "title": "Record the baseline repeat run of the untouched pan-6670 spec",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T22:10:00Z",
+        "metadata": {
+          "issueLabel": "pan-7014",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "test",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6670-composer-divider.spec.ts"
+          ],
+          "verify_commands": [
+            "npm run build && (cd src/dashboard/frontend && npx playwright test tests/pan-6670-composer-divider.spec.ts --repeat-each=20 --reporter=list)"
+          ],
+          "expected_outputs": [
+            "Playwright list reporter prints the passed and failed counts for 60 runs (3 tests x 20)"
+          ],
+          "traces": [
+            "NFR-1"
+          ],
+          "acJustification": "A measurement step with one recorded output; two criteria cover it."
+        },
+        "narrative": {
+          "Action": "PRD WI-0. Before the spec changes: run `npm run build` at the workspace root, then from src/dashboard/frontend run `npx playwright test tests/pan-6670-composer-divider.spec.ts --repeat-each=20 --reporter=list` with the default worker count and no CPU burners. Record passed/failed and, for each failure, the first error line and received value. Commit with `git commit --allow-empty`, subject `test(dashboard): pan-7014 baseline repeat run of the pan-6670 spec`, body `baseline: <passed>/60 passed`, `drag-pin-limit: <n>/20`, the received values, and trailer `Item: baseline-run`. A local 60/60 is a valid result: record it and proceed; never add CPU load to force a failure. Do not edit the spec in this item."
+        },
+        "items": [
+          {
+            "id": "baseline-run.ac1",
+            "title": "Given the untouched spec, when the repeat run finishes, then a commit with trailer `Item: baseline-run` exists whose body states `baseline: <n>/60 passed` and `drag-pin-limit: <n>/20`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "baseline-run.ac2",
+            "title": "Given the baseline commit, when `git show --stat` runs on it, then it lists no changed files (an empty commit), so the spec is untouched at measurement time.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "restored-marker",
+        "title": "Add the data-composer-height-restored marker to ComposerResizeFrame",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T22:10:00Z",
+        "metadata": {
+          "issueLabel": "pan-7014",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "frontend",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/ComposerResizeFrame.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ComposerResizeFrame.test.tsx"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/chat/__tests__/ComposerResizeFrame.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ComposerResizeFrame.test.tsx passes, including the three new restored-marker tests",
+            "lint:changed exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In ComposerResizeFrame.tsx add `data-composer-height-restored={resizable && measure !== null ? '' : undefined}` to the root <div> next to `data-composer-height`, with the comment `// PAN-7014: present once the applied height is clamped against a measured limit.`, and extend the header comment with the sentence from the PRD. Do not change data-composer-height, --composer-editor-height or any divider prop. In ComposerResizeFrame.test.tsx import `act`, add the `captureResizeObserver()` helper exactly as in the PRD (vi.stubGlobal of a ResizeObserver class that records callbacks; fire() runs them inside act), add `vi.unstubAllGlobals()` to afterEach, and add the three tests named in the PRD: marker absent before fire() and '' after (stored '300', and aria-valuemax absent before fire()); marker '' after fire() with nothing stored while data-composer-height stays absent; marker absent after fire() when resizable is false."
+        },
+        "items": [
+          {
+            "id": "restored-marker.ac1",
+            "title": "Given a resizable frame with '300' stored and a capturing ResizeObserver, when it renders, then the frame has no data-composer-height-restored attribute and the divider has no aria-valuemax; when the observer callback fires, then the frame renders data-composer-height-restored=\"\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "restored-marker.ac2",
+            "title": "Given a resizable frame with nothing stored, when the observer callback fires, then the frame renders data-composer-height-restored=\"\" and still has no data-composer-height attribute.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "restored-marker.ac3",
+            "title": "Given resizable={false} with '300' stored, when the observer callback fires, then the frame has no data-composer-height-restored attribute.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "restored-marker.ac4",
+            "title": "Given the existing six ComposerResizeFrame tests, when the file runs with the default no-op ResizeObserver, then they pass unchanged and data-composer-height still renders as ''.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "spec-wait",
+        "title": "Make the pan-6670 reload check wait on the restored marker and read one snapshot",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T22:10:00Z",
+        "metadata": {
+          "issueLabel": "pan-7014",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "test",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6670-composer-divider.spec.ts"
+          ],
+          "verify_commands": [
+            "npm run lint:changed",
+            "npm run build && (cd src/dashboard/frontend && npx playwright test tests/pan-6670-composer-divider.spec.ts --repeat-each=20 --reporter=list)"
+          ],
+          "expected_outputs": [
+            "lint:changed exits 0",
+            "the repeat run reports 60 passed, 0 failed"
+          ],
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In the spec add the `composerSnapshot(page)` helper next to `editorHeight` exactly as in the PRD (one evaluate on the composer-resize-frame returning { restored, max, editorHeight }). Replace the reload block (storedBeforeReload ... the reload assertion) with the PRD's After block: after the divider is visible, `expect.poll` the snapshot until `restored` is true (default expect timeout), assert max and editorHeight are not null, then assert `Math.abs(snapshot.editorHeight - Math.min(storedBeforeReload, snapshot.max)) <= 2` from that same snapshot. Change the header comment to `/** PAN-6670, PAN-7014. Run npm run build first. The isolated dashboard serves dist. */`. Change no other line: keep every tolerance, the 30_000 visibility timeout, and the other two tests as they are; add no retries, .skip, .only or skipIf. Optionally run the uncommitted delayed-ResizeObserver probe from the PRD and delete the probe file before committing."
+        },
+        "items": [
+          {
+            "id": "spec-wait.ac1",
+            "title": "Given the spec after this item, when `grep -c \"Number(await page.getByTestId('composer-resize-divider').getAttribute('aria-valuemax'))\"` runs on it, then it prints 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spec-wait.ac2",
+            "title": "Given the reload block, when it reads the limit and the editor height, then both come from one composerSnapshot result that the expect.poll on `restored` returned true for.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spec-wait.ac3",
+            "title": "Given the diff of the spec, when a reviewer reads it, then every `toBeLessThanOrEqual(2)` and `toBeLessThanOrEqual(1)` keeps its value and the diff adds no `retries`, `.skip`, `.only`, `skipIf` or raised timeout.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "after-run",
+        "title": "Record the after repeat run of the fixed pan-6670 spec",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T22:10:00Z",
+        "metadata": {
+          "issueLabel": "pan-7014",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "medium",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "test",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6670-composer-divider.spec.ts"
+          ],
+          "verify_commands": [
+            "npm run build && (cd src/dashboard/frontend && npx playwright test tests/pan-6670-composer-divider.spec.ts --repeat-each=20 --reporter=list)"
+          ],
+          "expected_outputs": [
+            "Playwright list reporter prints 60 passed, 0 failed"
+          ],
+          "traces": [
+            "NFR-1"
+          ],
+          "acJustification": "A measurement step with one recorded output; two criteria cover it."
+        },
+        "narrative": {
+          "Action": "PRD WI-3. After spec-wait and restored-marker are committed: run `npm run build` at the workspace root, then the repeat run from src/dashboard/frontend. Commit with `git commit --allow-empty`, subject `test(dashboard): pan-7014 after repeat run of the pan-6670 spec`, body `after: <passed>/60 passed`, `drag-pin-limit: <n>/20`, the baseline numbers from the baseline-run commit, the probe result if run, and trailer `Item: after-run`. A result below 60/60 fails this item: read the failure, fix the cause in the marker or the spec, rebuild and rerun."
+        },
+        "items": [
+          {
+            "id": "after-run.ac1",
+            "title": "Given the fixed spec and a fresh build, when the repeat run finishes, then Playwright reports 60 passed and 0 failed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "after-run.ac2",
+            "title": "Given the after-run commit, when its body is read, then it states `after: 60/60 passed`, `drag-pin-limit: 20/20`, and the baseline count for comparison.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the restored marker in DASHBOARD-ARCHITECTURE.md",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T22:10:00Z",
+        "metadata": {
+          "issueLabel": "pan-7014",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "trivial",
+          "kind": "docs",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "verify_commands": [
+            "grep -n 'data-composer-height-restored' docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "expected_outputs": [
+            "grep prints the new sentence inside the 'Composer resize divider (PAN-6670)' section"
+          ],
+          "traces": [
+            "FR-1"
+          ],
+          "acJustification": "One paragraph in one section; two criteria cover it."
+        },
+        "narrative": {
+          "Action": "PRD WI-4. In docs/DASHBOARD-ARCHITECTURE.md, section `## Composer resize divider (PAN-6670)`, after the sentence ending 'and never rewrites the stored value.', add the PRD's paragraph: the divider's aria-valuenow/min/max are absent until the first measurement; the frame sets data-composer-height-restored from the first render after it, so the applied height is final for the current layout; e2e specs wait on that attribute before reading the limit (PAN-7014). Add no changelog.d entry (no user-facing change)."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given the doc after this item, when the 'Composer resize divider (PAN-6670)' section is read, then it names `data-composer-height-restored` and says e2e specs wait on it before reading the limit.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given the same section, when it is read, then it states that `aria-valuenow`, `aria-valuemin` and `aria-valuemax` are absent until the frame's first measurement.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "baseline-run",
+        "to": "spec-wait",
+        "type": "blocks"
+      },
+      {
+        "from": "restored-marker",
+        "to": "spec-wait",
+        "type": "blocks"
+      },
+      {
+        "from": "spec-wait",
+        "to": "after-run",
+        "type": "blocks"
+      },
+      {
+        "from": "restored-marker",
+        "to": "after-run",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-21-PAN-7014-flaky-e2e-pan-6670-composer-divider-spec-ts-measures-the-composer-height-before-the-persisted-height-is-restored-after-reload.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
