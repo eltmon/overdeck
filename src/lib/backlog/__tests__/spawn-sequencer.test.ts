@@ -63,6 +63,7 @@ import {
   spawnSequencerAgent,
   EmptyBacklogError,
   LEGACY_SEQUENCER_AGENT_ID,
+  SEQUENCER_START_STALL_MS,
 } from '../sequencer-agent.js';
 import { getProjectSync, resolveProjectKeyForCwdAsync } from '../../projects.js';
 import {
@@ -497,6 +498,59 @@ describe('spawnSequencerAgent', () => {
     expect(spawnRun).not.toHaveBeenCalled();
     await expect(readFile(join(dir, '.pan', 'backlog', 'manifest.json'), 'utf-8')).rejects.toThrow();
     await rm(dir, { recursive: true, force: true });
+  });
+});
+
+describe('a start that never reaches running (PAN-6982)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-21T12:00:00.000Z'));
+    (existsSync as ReturnType<typeof vi.fn>).mockReturnValue(false);
+    (getAgentRuntimeStateSync as ReturnType<typeof vi.fn>).mockReturnValue(null);
+    vi.mocked(isAlive).mockResolvedValue({ alive: true, paneAlive: true, backendState: 'idle' });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const startedMinutesAgo = (minutes: number) =>
+    ({ role: 'sequencer', status: 'starting', startedAt: new Date(Date.now() - minutes * 60_000).toISOString() });
+
+  it('reads a run stuck in starting past the stall limit, with no work activity, as a failed start', async () => {
+    (getAgentState as ReturnType<typeof vi.fn>).mockReturnValue(startedMinutesAgo(SEQUENCER_START_STALL_MS / 60_000 + 1));
+    vi.mocked(idleAgeMs).mockReturnValue(null);
+
+    expect(await getSequencerRunStatus('/tmp/proj', AGENT)).toMatchObject({ running: false, done: true, doneReason: 'start-stalled' });
+  });
+
+  it('keeps a recent start running', async () => {
+    (getAgentState as ReturnType<typeof vi.fn>).mockReturnValue(startedMinutesAgo(2));
+    vi.mocked(idleAgeMs).mockReturnValue(null);
+
+    expect(await getSequencerRunStatus('/tmp/proj', AGENT)).toMatchObject({ running: true, done: false, doneReason: null });
+  });
+
+  it('keeps an old start running while it shows recent work activity', async () => {
+    (getAgentState as ReturnType<typeof vi.fn>).mockReturnValue(startedMinutesAgo(60));
+    vi.mocked(idleAgeMs).mockReturnValue(30_000);
+
+    expect(await getSequencerRunStatus('/tmp/proj', AGENT)).toMatchObject({ running: true, done: false });
+  });
+
+  it('reaps a stalled start and spawns the retry', async () => {
+    (getAgentState as ReturnType<typeof vi.fn>).mockImplementation(((id: string) =>
+      id === AGENT ? startedMinutesAgo(33 * 60) : null) as never);
+    vi.mocked(idleAgeMs).mockReturnValue(null);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const order: string[] = [];
+    const stop = vi.fn(async () => { order.push('stop'); });
+    vi.mocked(spawnRun).mockImplementationOnce(async () => { order.push('spawn'); return { id: AGENT, role: 'sequencer' } as never; });
+
+    await spawnSequencerAgent('incremental', { projectRoot: '/tmp/proj', issues: [], stopFinishedRun: stop });
+
+    expect(order).toEqual(['stop', 'spawn']);
+    expect(warn.mock.calls.flat().join(' ')).toContain("never left 'starting'");
+    warn.mockRestore();
   });
 });
 

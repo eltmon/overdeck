@@ -98,8 +98,16 @@ export type SequencerRunStatus = {
   running: boolean;
   done: boolean;
   startedAt: string | null;
-  doneReason: 'fresh-sequence' | 'idle' | 'pane-dead' | 'pane-finished' | null;
+  doneReason: 'fresh-sequence' | 'idle' | 'pane-dead' | 'pane-finished' | 'start-stalled' | null;
 };
+
+/**
+ * PAN-6982: a run still in status 'starting' this long after it started, with
+ * no work activity in that time, never came up (markAgentRunning never ran).
+ * It reads as a failed start, so the next spawn reaps it and retries, instead
+ * of the 'starting' label holding every later pass off forever.
+ */
+export const SEQUENCER_START_STALL_MS = 10 * 60_000;
 
 export type SpawnSequencerOptions = {
   projectRoot?: string;
@@ -171,15 +179,23 @@ export async function getSequencerRunStatus(projectRoot: string, agentIdArg?: st
   const turnFinished = run !== undefined && needsTurnSignal(verdict, run)
     ? await roleRunTurnFinished(agentId, run).catch(() => false)
     : false;
+  const workIdleAgeMs = idleAgeMs(agentId);
   const finished = verdict.alive && isFinishedRoleRun(
     mirrorHinted ? { ...verdict, backendState: 'idle' } : verdict,
     run,
-    idleAgeMs(agentId),
+    workIdleAgeMs,
     turnFinished,
   );
+  // PAN-6982: progress comes from liveness and work activity, never from the
+  // 'starting' label alone.
+  const startStalled = alive && run?.status === 'starting' && startedAt !== null
+    && Date.now() - new Date(startedAt).getTime() >= SEQUENCER_START_STALL_MS
+    && (workIdleAgeMs === null || workIdleAgeMs >= SEQUENCER_START_STALL_MS);
   const doneReason = paneDead
     ? 'pane-dead'
-    : freshSequence ? 'fresh-sequence' : finished ? (mirrorHinted ? 'idle' : 'pane-finished') : null;
+    : freshSequence ? 'fresh-sequence'
+      : finished ? (mirrorHinted ? 'idle' : 'pane-finished')
+        : startStalled ? 'start-stalled' : null;
   const done = alive && doneReason !== null;
 
   return {
@@ -218,6 +234,9 @@ export async function clearFinishedSequencerRun(
   const stop = opts.stop ?? (() => stopSequencerRun(agentId));
   const status = await getSequencerRunStatus(projectRoot, agentId);
   if (!status.done) return status;
+  if (status.doneReason === 'start-stalled') {
+    console.warn(`[sequencer] ${agentId} never left 'starting' (started ${status.startedAt}); reaping the failed start (PAN-6982)`);
+  }
   if (status.doneReason === 'pane-finished' || status.doneReason === 'idle') {
     // An idle label must hold on a second probe before it kills the pane.
     await new Promise((resolve) => setTimeout(resolve, FINISHED_REPROBE_DELAY_MS));
