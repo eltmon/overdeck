@@ -32,7 +32,10 @@ vi.mock('../../../src/lib/projects.js', async (importOriginal) => ({
     return entry ? { projectKey: entry[0], projectName: entry[1].name, projectPath: entry[1].path } : null;
   },
 }));
-vi.mock('../../../src/lib/overdeck/merge-sync.js', () => ({ isMergeTrainEnabledForProject: () => false }));
+vi.mock('../../../src/lib/overdeck/merge-sync.js', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  isMergeTrainEnabledForProject: () => false,
+}));
 
 const { adoptIssueMemberPrs, MemberAdoptError } = await import('../../../src/lib/workspace-manager/member-adopt.js');
 type AdoptablePrFacts = import('../../../src/lib/workspace-manager/member-adopt.js').AdoptablePrFacts;
