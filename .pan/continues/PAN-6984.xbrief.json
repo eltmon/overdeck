@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6984",
   "created": "2026-12-21T18:54:54.050Z",
-  "updated": "2026-12-21T20:42:03.094Z",
+  "updated": "2026-12-21T20:42:09.180Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -158,6 +158,11 @@
     "ticket-work-route.ac4": {
       "status": "completed",
       "doneAt": "2026-12-21T20:42:03.094Z"
+    },
+    "ticket-work-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6984",
+      "claimedAt": "2026-12-21T20:42:09.180Z"
     }
   }
 }
