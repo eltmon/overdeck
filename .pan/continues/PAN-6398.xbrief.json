@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6398",
   "created": "2026-12-21T13:45:56.851Z",
-  "updated": "2026-12-21T15:01:34.877Z",
+  "updated": "2026-12-21T15:08:00.133Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -146,9 +146,26 @@
       "doneAt": "2026-12-21T15:01:28.669Z"
     },
     "epic-order-book-dialog": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6398",
-      "claimedAt": "2026-12-21T15:01:34.877Z"
+      "claimedAt": "2026-12-21T15:01:34.877Z",
+      "doneAt": "2026-12-21T15:08:00.132Z"
+    },
+    "epic-order-book-dialog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:08:00.132Z"
+    },
+    "epic-order-book-dialog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:08:00.132Z"
+    },
+    "epic-order-book-dialog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:08:00.132Z"
+    },
+    "epic-order-book-dialog.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:08:00.132Z"
     }
   }
 }
