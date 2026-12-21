@@ -6,6 +6,8 @@
  * of carrying the loop, the waiver lookup, and the evidence formatting itself.
  */
 import { formatAnchorShort } from '../git-utils.js';
+import type { WorkspaceLayout } from '../project-repos.js';
+import { isKeyedRoot } from '../workspace-root-layout.js';
 import { runTestSkipGate, type TestSkipViolation } from './test-skip-gate.js';
 import { resolveActiveTestSkipWaiver } from './test-skip-waiver.js';
 
@@ -15,6 +17,9 @@ export interface TestSkipRepoRoot {
   dir: string;
   targetBranch: string;
   isPolyrepo?: boolean;
+  /** PAN-6944: the root's workspace layout; a wrapper or member root labels its files by key. */
+  layout?: WorkspaceLayout;
+  degradedPolyrepo?: boolean;
 }
 
 export interface TestSkipGateEvaluation {
@@ -47,7 +52,7 @@ export async function evaluateTestSkipGate(
     if (outcome.error) errors.push(`${root.repoKey}: ${outcome.error}`);
     violations.push(...outcome.violations.map(v => ({
       ...v,
-      file: root.isPolyrepo ? `${root.repoKey}/${v.file}` : v.file,
+      file: isKeyedRoot(root) ? `${root.repoKey}/${v.file}` : v.file,
     })));
   }
 
