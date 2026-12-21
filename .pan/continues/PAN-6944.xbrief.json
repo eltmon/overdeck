@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6944",
   "created": "2026-12-21T03:02:35.236Z",
-  "updated": "2026-12-21T08:12:12.515Z",
+  "updated": "2026-12-21T08:12:45.108Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -944,9 +944,22 @@
       "doneAt": "2026-12-21T08:11:37.857Z"
     },
     "merge-queue-slots": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "conv-20261221-9858",
-      "claimedAt": "2026-12-21T08:12:12.514Z"
+      "claimedAt": "2026-12-21T08:12:12.514Z",
+      "doneAt": "2026-12-21T08:12:45.107Z"
+    },
+    "merge-queue-slots.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T08:12:45.107Z"
+    },
+    "merge-queue-slots.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T08:12:45.107Z"
+    },
+    "merge-queue-slots.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T08:12:45.107Z"
     }
   }
 }
