@@ -737,13 +737,7 @@ The project that owns the issue by its tracker prefix is the **home**. It owns
 planning, the conversation, tracker updates and the task state. Every other
 attached project is a **member**. The home is always the first member.
 
-**Turn it on.** Set `OVERDECK_REGISTERED_MEMBERS=1` on the host (the dashboard
-reads it). The flag gates new attachments, `--member-project`,
-`--wait-for-release` and new plan member fields. With the flag off, existing
-spanning issues keep their reads, git guards, waits, merges and cleanup.
-`GET /api/issues/:id/members` reports the flag as
-`capability.registeredMembers`, and the dashboard hides **Add repository**
-when it is false.
+There is nothing to turn on: every host can attach member projects.
 
 **Attach a member.** Any of these attach `deploy` to `SVC-42`:
 
