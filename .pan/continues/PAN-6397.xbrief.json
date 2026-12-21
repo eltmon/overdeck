@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6397",
   "created": "2026-12-21T04:36:00.404Z",
-  "updated": "2026-12-21T05:27:35.211Z",
+  "updated": "2026-12-21T05:36:00.551Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -246,6 +246,11 @@
     "pipeline-table.ac5": {
       "status": "completed",
       "doneAt": "2026-12-21T05:27:35.210Z"
+    },
+    "pipeline-card": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6397",
+      "claimedAt": "2026-12-21T05:36:00.551Z"
     }
   }
 }
