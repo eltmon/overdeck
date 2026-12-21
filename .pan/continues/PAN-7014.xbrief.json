@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7014",
   "created": "2026-12-21T22:06:49.741Z",
-  "updated": "2026-12-21T22:10:50.951Z",
+  "updated": "2026-12-21T22:15:24.649Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -24,9 +24,26 @@
       "doneAt": "2026-12-21T22:10:25.596Z"
     },
     "restored-marker": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7014",
-      "claimedAt": "2026-12-21T22:10:50.951Z"
+      "claimedAt": "2026-12-21T22:10:50.951Z",
+      "doneAt": "2026-12-21T22:15:24.649Z"
+    },
+    "restored-marker.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T22:15:24.649Z"
+    },
+    "restored-marker.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T22:15:24.649Z"
+    },
+    "restored-marker.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T22:15:24.649Z"
+    },
+    "restored-marker.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T22:15:24.649Z"
     }
   }
 }
