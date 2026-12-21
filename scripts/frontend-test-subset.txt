@@ -77,7 +77,9 @@ src/components/CommandDeck/__tests__/DeckEmptyState.test.tsx
 src/components/CommandDeck/__tests__/ForkModal.test.tsx
 src/components/CommandDeck/__tests__/TriageMenuItems.test.tsx
 src/components/CommandDeck/__tests__/UnscopedConversationChip.test.tsx
+src/components/CommandDeck/__tests__/conversation-origin.cutLinks.test.ts
 src/components/CommandDeck/__tests__/conversation-origin.test.ts
+src/components/CommandDeck/__tests__/conversation-tree.groupLinks.test.ts
 src/components/CommandDeck/__tests__/conversation-tree.test.ts
 src/components/CommandDeck/__tests__/conversation-triage.test.ts
 src/components/CommandDeck/__tests__/conversationMeta.test.ts
@@ -85,6 +87,8 @@ src/components/CommandDeck/__tests__/conversationStatus.test.ts
 src/components/CommandDeck/__tests__/handoffComposerArgs.test.ts
 src/components/CommandDeck/__tests__/modelLabels.test.ts
 src/components/CommandDeck/__tests__/pipeline-helpers.test.ts
+src/components/CommandDeck/__tests__/ProjectGroupHeader.test.tsx
+src/components/CommandDeck/__tests__/projectsData.conversationProjectRef.test.ts
 src/components/CommandDeck/__tests__/projectsData.isRealProjectKey.test.ts
 src/components/CommandDeck/__tests__/projectsData.origin.test.ts
 src/components/CommandDeck/__tests__/useConversationMutations.archive.test.tsx

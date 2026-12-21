@@ -6,7 +6,7 @@ import { ForkModal } from './ForkModal';
 import { ConversationRow } from './ConversationRow';
 import { VirtualConversationRows, type ConversationFlatRow } from './VirtualConversationRows';
 import { HiddenMachinesFooter } from './LinkedConversationRow';
-import { buildConversationTree, groupSummary, preferredSuccessorId, type ConversationTreeNode } from './conversation-tree';
+import { buildConversationTree, groupSummary, preferredSuccessorId, sameGroupLinks, type ConversationTreeNode } from './conversation-tree';
 import { partitionConversationSections, SECTION_ORDER, snoozePresets, type ConversationSectionId } from './conversation-triage';
 import { countConversations, originEmptyText, splitTreeByOrigin } from './conversation-origin';
 import { ConversationOriginNotice } from './ConversationOriginNotice';
@@ -596,12 +596,13 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
       sort,
     );
 
-    const split = splitTreeByOrigin(buildConversationTree([...active, ...inactive]), originFilter, selectedConversation);
+    const keepLink = groupByProject ? sameGroupLinks((c: Conversation) => groupByProject(c).key) : undefined;
+    const split = splitTreeByOrigin(buildConversationTree([...active, ...inactive], keepLink), originFilter, selectedConversation);
     return {
       sections: partitionConversationSections(split.shown, now.getTime()),
       hiddenSections: partitionConversationSections(split.hidden, now.getTime()),
     };
-  }, [conversations, agentRequests, pendingInputRows, sort, tab, excludeIds, includeIds, now, originFilter, selectedConversation]);
+  }, [conversations, agentRequests, pendingInputRows, sort, tab, excludeIds, includeIds, now, originFilter, selectedConversation, groupByProject]);
 
   // PAN-4223 D18: per-viewer group collapse. Persisted: names the viewer
   // collapsed. Session-only: names the viewer expanded against the default.
@@ -881,7 +882,7 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
 
     if (id === 'inbox' && inboxGroups) {
       for (const group of inboxGroups) {
-        rendered.push({ key: `project-group-${group.key}`, estimate: 28, node: (
+        rendered.push({ key: `project-group-${group.key}`, estimate: 34, node: (
           <ProjectGroupHeader projectKey={group.key} label={group.label} working={group.working} onOpenProject={onOpenProject} />
         ) });
         for (const node of group.nodes) appendNodeRows(rendered, node, id, false);
