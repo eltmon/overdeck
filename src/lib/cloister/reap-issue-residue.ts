@@ -16,6 +16,7 @@ import { getWorkspaceForIssue } from '../workspaces/resolver.js';
 import { archiveWorkspace } from '../workspaces/writer.js';
 import { checkWorkspaceUncommittedWork } from '../workspaces/uncommitted-work.js';
 import type { IssueMemberRoot } from '../workspaces/closed-issue-workspaces.js';
+import { isAdoptedBranch } from '../workspace-manager/issue-members.js';
 import type { IssueDockerResidue } from './closed-issue-residue.js';
 
 const execAsync = promisify(exec);
@@ -230,20 +231,25 @@ export async function reapIssueResidue(
     }
   }
 
-  // PAN-6734: deleteLocalBranch, since `git branch -D` replaces the shared config file.
-  try {
-    if ((await deleteLocalBranch(projectPath, branchName, { force: true })) === 'deleted') {
-      actions.push(`deleted local branch ${branchName}`);
+  // PAN-6983: an adopted PR's branch belongs to its author; it is kept, locally and on origin.
+  if (isAdoptedBranch(issueId, branchName)) {
+    actions.push(`kept adopted branch ${branchName}`);
+  } else {
+    // PAN-6734: deleteLocalBranch, since `git branch -D` replaces the shared config file.
+    try {
+      if ((await deleteLocalBranch(projectPath, branchName, { force: true })) === 'deleted') {
+        actions.push(`deleted local branch ${branchName}`);
+      }
+    } catch {
+      // Git unavailable; nothing to report.
     }
-  } catch {
-    // Git unavailable; nothing to report.
-  }
 
-  try {
-    await execAsync(`git push origin --delete "${branchName}"`, { cwd: projectPath });
-    actions.push(`deleted remote branch ${branchName}`);
-  } catch {
-    // Branch may not exist remotely.
+    try {
+      await execAsync(`git push origin --delete "${branchName}"`, { cwd: projectPath });
+      actions.push(`deleted remote branch ${branchName}`);
+    } catch {
+      // Branch may not exist remotely.
+    }
   }
 
   for (const agentDirName of [`agent-${issueLower}`, `planning-${issueLower}`]) {

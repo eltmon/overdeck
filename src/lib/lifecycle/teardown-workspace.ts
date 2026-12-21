@@ -27,6 +27,7 @@ import { getContainersReferencingWorkspacePath } from '../workspace-manager.js';
 import { DEVCONTAINER_DIRNAME } from '../workspace/devcontainer-renderer.js';
 import { pruneAgentStateDir } from '../agents/state-dir-removal.js';
 import { deleteLocalBranch } from '../git/branch-delete.js';
+import { isAdoptedBranch } from '../workspace-manager/issue-members.js';
 import { reapWorkerWorktrees } from '../workspaces/worker-worktrees.js';
 import { listAgentStatesSync, saveAgentStateSync } from '../agents/agent-state.js';
 import { revokeAgentMcpTokensForIssue } from '../mcp/agent-token.js';
@@ -433,7 +434,11 @@ async function deleteBranchesImpl(
 
   // Delete local branch (PAN-6734: deleteLocalBranch, since `git branch -D` replaces the shared config file)
   const deleted = (branch: string) => deleteLocalBranch(projectPath, branch, { force: true }).then((outcome) => outcome === 'deleted', () => false);
-  if (await deleted(branchName)) {
+  // PAN-6983: an adopted PR's branch belongs to its author; Overdeck deletes it neither locally nor on origin.
+  const adopted = isAdoptedBranch(issueLower, branchName);
+  if (adopted) {
+    details.push(`Kept adopted branch ${branchName}, locally and on origin`);
+  } else if (await deleted(branchName)) {
     details.push(`Deleted local branch ${branchName}`);
   } else {
     details.push(`Local branch ${branchName} not found (already deleted)`);
@@ -445,11 +450,13 @@ async function deleteBranchesImpl(
   }
 
   // Delete remote branch
-  try {
-    await execFileAsync('git', ['push', 'origin', '--delete', branchName], { cwd: projectPath, encoding: 'utf-8' });
-    details.push(`Deleted remote branch ${branchName}`);
-  } catch {
-    details.push(`Remote branch ${branchName} not found (already deleted)`);
+  if (!adopted) {
+    try {
+      await execFileAsync('git', ['push', 'origin', '--delete', branchName], { cwd: projectPath, encoding: 'utf-8' });
+      details.push(`Deleted remote branch ${branchName}`);
+    } catch {
+      details.push(`Remote branch ${branchName} not found (already deleted)`);
+    }
   }
 
   for (const slotBranch of remoteSlots) {

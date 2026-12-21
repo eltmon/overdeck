@@ -774,7 +774,10 @@ only for an umbrella project's nested sub-repos.
 (`src/lib/workspace-manager/issue-members.ts`) is the one authority. It lists
 the home first, then each member in request order, with its forge repository,
 default branch, fetched base commit, PR target and a `preparing` or `ready`
-state. It lives outside every checkout, so an agent cannot widen its own
+state. An adopted member (PAN-6983, below) also records its own source branch
+(`branch`) and the PR it came from (`adopted`); every reader takes a member's
+branch from `memberSourceBranch`, which falls back to `feature/<issue>`. The
+record lives outside every checkout, so an agent cannot widen its own
 access. A plan's `memberProjects` and a merge set confirm it but never
 override it. A corrupt record, an unsafe key, an alias, a changed origin or a
 plan that names members without a record fails closed with
@@ -803,6 +806,72 @@ merge. It removes only that worktree through its own clone, drops it from the
 record and the book item, and marks the plan `draft`.
 
 **An abandoned spanning issue.** The teardown doors keep every worktree until every member PR is proven merged, and `remove-repo --project` refuses once a member has a PR. To abandon such an issue, close its open member PRs on their forges, then remove each worktree by hand from its own registered clone (`git -C <member clone> worktree remove <member worktree>`, home last) after checking it holds nothing you need. The membership record stays as history.
+
+### Adopting existing PRs (PAN-6983)
+
+An operator who already opened PRs for one ticket in several repositories, on
+any branch names, attaches those PRs instead of starting over. The door is
+`adoptIssueMemberPrs(issueId, picks)`
+(`src/lib/workspace-manager/member-adopt.ts`), reached through
+`POST /api/issues/:id/members` with
+`{ intent: 'adopt', picks: [{ project, pr }], dryRun?: boolean }`. Only the
+operator, or a project-bound conversation of the issue's home, may adopt. The
+Flywheel and every isolated agent token get 403.
+
+**What the door checks, before anything changes.**
+
+- One PR per project. A second pick for a project is refused with "Pick one PR
+  per project: <key> has #a and #b."
+- The home. The home is still the project that owns the key's prefix. When its
+  workspace does not exist yet, one pick must be the home's PR, or the door
+  refuses with "<KEY>'s home project <home> has no PR picked. Overdeck needs
+  the home to deliver a PR: pick the home's PR, or open one in <home> first."
+  When the home workspace exists, the door adds members only. The result must
+  span at least two projects.
+- No work agent for the issue is running, and the same project policies as
+  attach pass (no merge train, no UAT hold, no container runtime, no polyrepo).
+- Each PR, read from its project's own forge, is in the project's registered
+  repository, is not from a fork, is not closed unmerged, and has a branch name
+  plain enough for git and the forge CLIs.
+- Its head ref (`refs/pull/<n>/head` on GitHub, `refs/merge-requests/<n>/head`
+  on GitLab, which still holds a merged PR whose branch was deleted) is
+  fetched and must equal the head the forge reports.
+- The branch is not checked out in another worktree (the operator's own clone,
+  say), and a local branch of that name is absent, at the head, or an ancestor
+  of it. A local branch with other commits is refused and left unchanged.
+
+**What it writes.** The local branch is created or fast-forwarded with the
+same rules as single-repo PR workspace adoption (`preparePrLocalBranch`,
+`src/lib/git/pr-branch-prepare.ts`). `git worktree add <path> <branch>` puts
+the home at its canonical workspace path and a member at
+`.members/<key>/feature-<issue>`. The record entry gets `targetBranch` (the PR
+base), `state: ready`, `branch`, `adopted` and the merge base as `baseSha`.
+Last, each PR link goes into the merge set (`recordMemberArtifact`). A finished
+plan is marked `draft`, as attach does. Adoption may add to a set that a PR or a
+claimed task froze, but it never changes an existing member. Repeating a
+request that already adopted a member links that member again and adopts the
+rest, so a request that failed part way finishes. A dry run (`dryRun: true`)
+checks the picks and the forge facts only; the git checks (diverged branch,
+branch checked out elsewhere, moved head) run on the real request.
+
+**What Overdeck never does to an adopted PR.** It never pushes, force-pushes,
+rebases or deletes an adopted branch. `pan done`'s rebase reports the member
+`blocked` ("adopted PR: Overdeck does not rebase it"), the merge door refuses a
+member it would have to push, and teardown and workspace removal keep the
+branch locally and on origin. `pan start`, the work-agent spawn and every
+resume or restart of a work or strike agent refuse an issue with an adopted
+member on a branch other than `feature/<issue>`: "<ID> tracks adopted PRs on
+their own branches; Overdeck agents do not work on them."
+
+**Review and merge.** Adoption runs no review and no verification. An
+automatic merge of the set still needs a review run (`pan review request`).
+Merging the PRs on their forges by hand is proven by the existing closure path:
+each member's merged PR is looked up from its adopted branch, and the last
+merge closes the issue once.
+
+**Open question kept at its default.** Whether a home may deliver no PR is
+undecided; adoption keeps today's rule that every member, the home included,
+needs its own merged PR.
 
 **Supported modes.** The first version supports registered single-repository
 projects on the same machine, with the `claude-code` and `codex` (with

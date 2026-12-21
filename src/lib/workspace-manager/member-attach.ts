@@ -63,6 +63,8 @@ import {
   resolveIssueHome,
   setIssueMemberEntry,
   homeWorkspacePath,
+  defaultMemberBranch,
+  memberSourceBranch,
   type IssueMemberEntry,
 } from './issue-members.js';
 import { createWorktree } from './worktree-ops.js';
@@ -169,7 +171,7 @@ async function originUrl(config: ProjectConfig): Promise<string> {
 }
 
 /** True when `dir` is a worktree of `checkout` on `branch`. */
-async function isMatchingWorktree(dir: string, checkout: string, branch: string): Promise<boolean> {
+export async function isMatchingWorktree(dir: string, checkout: string, branch: string): Promise<boolean> {
   try {
     const [common, expected, head] = await Promise.all([
       git(dir, ['rev-parse', '--path-format=absolute', '--git-common-dir']),
@@ -184,6 +186,21 @@ async function isMatchingWorktree(dir: string, checkout: string, branch: string)
 
 function attachLockPath(issueId: string): string {
   return `${issueMembersPath(issueId)}.attach.lock`;
+}
+
+/**
+ * Run `fn` under the issue's attach lock, which serializes every door that
+ * changes the member set: attach, detach and (PAN-6983) adopt.
+ */
+export async function withIssueMemberLock<T>(issueId: string, label: string, fn: () => Promise<T>): Promise<T> {
+  await mkdir(issueMembersDir(), { recursive: true });
+  return withFileLock(attachLockPath(issueId), fn, {
+    label,
+    // A strict fetch and worktree add can take minutes; never reclaim a live attach as stale.
+    staleMs: 30 * 60_000,
+    timeoutMs: 30 * 60_000,
+    retryMs: 200,
+  });
 }
 
 /** Attach one registered project to the issue. See {@link attachIssueMembers}. */
@@ -209,25 +226,19 @@ export async function attachIssueMembers(issueId: string, keys: readonly string[
     if (key !== home.key && !requested.includes(key)) requested.push(key);
   }
   const homeWs = homeWorkspacePath(home.config, issueId);
-  const branch = `feature/${issueId.toLowerCase()}`;
+  // PAN-6983: the branch of a new member. A recorded member keeps its own (`memberSourceBranch`).
+  const branch = defaultMemberBranch(issueId);
   const known = new Set(readIssueMembersSync(issueId)?.members.map((member) => member.key) ?? []);
   const added = requested.filter((key) => !known.has(key));
-  await preflightConfigs(issueId, home, added, options);
+  await preflightMemberConfigs(issueId, home, added, options);
   if (dryRun) return planAttach(issueId, home, homeWs, branch, requested);
   if (!existsSync(homeWs)) throw new MemberAttachError(home.key, `the home workspace ${homeWs} does not exist yet; create it first`);
 
-  await mkdir(issueMembersDir(), { recursive: true });
-  return withFileLock(attachLockPath(issueId), () => runAttach(issueId, home, homeWs, branch, requested, options), {
-    label: 'issue member attach',
-    // A strict fetch and worktree add can take minutes; never reclaim a live attach as stale.
-    staleMs: 30 * 60_000,
-    timeoutMs: 30 * 60_000,
-    retryMs: 200,
-  });
+  return withIssueMemberLock(issueId, 'issue member attach', () => runAttach(issueId, home, homeWs, branch, requested, options));
 }
 
 /** Policy, container and permission refusals for the home and the keys being added. Reads config only. */
-async function preflightConfigs(
+export async function preflightMemberConfigs(
   issueId: string,
   home: { key: string; config: ProjectConfig },
   added: readonly string[],
@@ -278,7 +289,7 @@ async function reserveMemberDisk(issueId: string, keys: readonly string[]): Prom
 const FINISHED_PLAN_STATUSES = new Set(['proposed', 'approved', 'pending', 'running', 'completed', 'blocked']);
 
 /** Mark every finished plan copy inside the home workspace `draft`, so finalize must run again. */
-async function invalidateFinishedPlan(homeWs: string, steps: string[]): Promise<void> {
+export async function invalidateFinishedPlan(homeWs: string, steps: string[]): Promise<void> {
   const candidates = new Set([findPlanSync(homeWs), getWorkspacePanPaths(homeWs).specPath, getLegacyWorkspacePanPaths(homeWs).specPath]);
   for (const path of candidates) {
     if (!path || !path.startsWith(`${homeWs}/`) || !existsSync(path)) continue;
@@ -308,7 +319,7 @@ async function planAttach(
       key,
       isHome: index === 0,
       path: index === 0 ? homeWs : memberWorktreePath(homeWs, key, issueId),
-      branch,
+      branch: recorded ? memberSourceBranch(issueId, recorded) : branch,
       defaultBranch,
       targetBranch: recorded?.targetBranch ?? config.workspace?.pr_target ?? defaultBranch,
       state: recorded?.state ?? 'planned',
@@ -325,7 +336,8 @@ function describe(member: AttachedMember): string {
   return `${member.isHome ? 'home' : 'member'} ${member.key}: ${member.path} on ${member.branch} from origin/${base}, PR target ${target}${member.state === 'ready' ? ' (ready)' : ''}`;
 }
 
-async function homeEntry(issueId: string, home: { key: string; config: ProjectConfig }, homeWs: string): Promise<IssueMemberEntry> {
+/** The home's record entry, read from its registered checkout and its existing workspace. */
+export async function homeEntry(issueId: string, home: { key: string; config: ProjectConfig }, homeWs: string): Promise<IssueMemberEntry> {
   const defaultBranch = home.config.workspace?.default_branch || 'main';
   const baseSha = await git(home.config.path, ['rev-parse', '--verify', `refs/remotes/origin/${defaultBranch}^{commit}`])
     .catch(() => git(homeWs, ['rev-parse', '--verify', 'HEAD^{commit}']))
@@ -355,7 +367,7 @@ async function runAttach(
   const added = requested.filter((key) => !existing?.members.some((member) => member.key === key));
   if (added.length > 0) {
     assertSetNotFrozen(issueId, homeWs, added[0]!);
-    await preflightConfigs(issueId, home, added, options);
+    await preflightMemberConfigs(issueId, home, added, options);
   }
   const disk = await reserveMemberDisk(issueId, added);
   try {
@@ -395,13 +407,14 @@ async function attachReserved(
   const members: AttachedMember[] = [];
   for (const [index, entry] of record.members.entries()) {
     if (index === 0) {
-      members.push({ key: entry.key, isHome: true, path: homeWs, branch, defaultBranch: entry.defaultBranch, targetBranch: entry.targetBranch, state: 'ready', baseSha: entry.baseSha });
+      members.push({ key: entry.key, isHome: true, path: homeWs, branch: memberSourceBranch(issueId, entry), defaultBranch: entry.defaultBranch, targetBranch: entry.targetBranch, state: 'ready', baseSha: entry.baseSha });
       continue;
     }
     const config = requireMemberConfig(entry.key, issueId);
     const path = memberWorktreePath(homeWs, entry.key, issueId);
-    const ready = await prepareMember(issueId, entry, config, path, branch, steps);
-    members.push({ key: entry.key, isHome: false, path, branch, defaultBranch: ready.defaultBranch, targetBranch: ready.targetBranch, state: 'ready', baseSha: ready.baseSha });
+    const entryBranch = memberSourceBranch(issueId, entry);
+    const ready = await prepareMember(issueId, entry, config, path, entryBranch, steps);
+    members.push({ key: entry.key, isHome: false, path, branch: entryBranch, defaultBranch: ready.defaultBranch, targetBranch: ready.targetBranch, state: 'ready', baseSha: ready.baseSha });
   }
   return { issueId, home: home.key, dryRun: false, members, steps: [...steps, ...members.map(describe)] };
 }
@@ -420,6 +433,13 @@ async function prepareMember(
       throw new MemberAttachError(entry.key, `${path} exists but is not a ${branch} worktree of ${config.path}; it was left untouched`);
     }
     if (entry.state === 'ready') return entry;
+  }
+  // PAN-6983: only the adopt door adds an adopted member's worktree; attach never creates its branch.
+  if (entry.adopted) {
+    // git-config-write-ok: text of a refusal that names a command for the operator; nothing runs here.
+    throw new MemberAttachError(entry.key, `it is an adopted PR (#${entry.adopted.number}) whose worktree ${path} is missing or not on ${branch}; add it again with \`git -C ${config.path} worktree add ${path} ${branch}\``);
+  }
+  if (existsSync(path)) {
     await provisionMember(issueId, entry.key, config, path, steps);
     const baseSha = entry.baseSha ?? await git(config.path, ['rev-parse', '--verify', `refs/remotes/origin/${entry.defaultBranch}^{commit}`])
       .catch((error: Error) => { throw new MemberAttachError(entry.key, `could not read origin/${entry.defaultBranch}: ${error.message}`); });
@@ -508,13 +528,7 @@ export async function detachIssueMember(issueId: string, key: string, options: D
   if (!isSafeMemberKey(key)) throw new MemberDetachError(key, 'it is not a safe project key');
   const home = resolveIssueHome(issueId);
   if (key === home.key) throw new MemberDetachError(key, `it is the home of ${issueId}, and the home cannot be removed`);
-  await mkdir(issueMembersDir(), { recursive: true });
-  return withFileLock(attachLockPath(issueId), () => runDetach(issueId, home, key, options), {
-    label: 'issue member detach',
-    staleMs: 30 * 60_000,
-    timeoutMs: 30 * 60_000,
-    retryMs: 200,
-  });
+  return withIssueMemberLock(issueId, 'issue member detach', () => runDetach(issueId, home, key, options));
 }
 
 /** Refuse once work used the set: an active claim, any member PR or a landed member. */
@@ -550,7 +564,7 @@ async function runDetach(
   if (record.home === key) throw new MemberDetachError(key, `it is the home of ${issueId}, and the home cannot be removed`);
   const config = requireMemberConfig(key, issueId);
   const homeWs = homeWorkspacePath(home.config, issueId);
-  const branch = `feature/${issueId.toLowerCase()}`;
+  const branch = memberSourceBranch(issueId, entry);
   const path = memberWorktreePath(homeWs, key, issueId);
   assertNoMemberWork(issueId, homeWs, key);
   const present = existsSync(path);
@@ -570,7 +584,9 @@ async function runDetach(
       throw new MemberDetachError(key, `git worktree remove ${path} failed: ${error.message}`);
     });
     steps.push(`Removed worktree ${path} through ${config.path}`);
-    await deleteUnusedBranch(key, config.path, branch, entry.baseSha!, steps);
+    // PAN-6983: an adopted PR's branch belongs to its author; Overdeck never deletes it.
+    if (entry.adopted) steps.push(`Kept adopted branch ${branch} in ${config.path}`);
+    else await deleteUnusedBranch(key, config.path, branch, entry.baseSha!, steps);
   }
   await removeIssueMemberEntry(issueId, key);
   steps.push(`Dropped ${key} from the membership record of ${issueId}`);

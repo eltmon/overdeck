@@ -66,6 +66,7 @@ function deps(members: ResolvedIssueMember[], overrides: Partial<IssueMembersRou
     mergeSet: () => null,
     readHead: async (_issueId, key) => `head-${key}`,
     attach: vi.fn(async () => ({ issueId: 'SVC-42', home: home.key, dryRun: false, members: [], steps: [] })),
+    adopt: vi.fn(async () => ({ issueId: 'SVC-42', home: home.key, dryRun: false, members: [], steps: [] })),
     detach: vi.fn(async () => ({ issueId: 'SVC-42', home: home.key, removed: 'deploy', steps: [] })),
     callerIssue: () => null,
     conversationProject: () => null,

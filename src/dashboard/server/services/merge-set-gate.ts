@@ -285,7 +285,9 @@ export async function vanishedReviewedChange(
  * First failure wins. Never throws: an exception is a not-ready answer.
  */
 export async function evaluateMergeSetGate(issueId: string, deps: MergeSetGateDeps = {}): Promise<MergeSetGateResult> {
-  const headBranch = featureBranch(issueId);
+  // The issue's default branch; for a members set, the first member row's own source branch
+  // (PAN-6983: an adopted member keeps its PR's branch).
+  let headBranch = featureBranch(issueId);
   const notReady = (reason: string, rest: Partial<Omit<MergeSetGateResult, 'ready' | 'reason'>> = {}): MergeSetGateResult => ({
     ready: false,
     reason,
@@ -306,6 +308,7 @@ export async function evaluateMergeSetGate(issueId: string, deps: MergeSetGateDe
     const preflight = await (deps.members ?? resolveMergeSetMembers)(issueId);
     if ('missing' in preflight) return notReady(preflight.missing, { facts: { url: null, headSha, headBranch, forge: null } });
     const first = preflight.activeRepos[0];
+    if (first && preflight.mergeSet.layout === 'members') headBranch = first.sourceBranch;
     // The row's identity is the set's stable artifact, so a half-landed set cannot re-arm itself under a new URL.
     const facts = { ...mergeSetPrimaryArtifact(preflight.mergeSet), headSha, headBranch };
     if (preflight.blockers.length > 0) return notReady(preflight.blockers.join('; '), { facts });

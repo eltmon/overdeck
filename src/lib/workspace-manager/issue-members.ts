@@ -10,6 +10,9 @@
  * The record names the home first, then attachments in request order. Each
  * entry stores the project key, the normalized forge repository, the default
  * branch, the fetched base commit, the PR target and a `preparing|ready` state.
+ * PAN-6983: an adopted member also stores its own source branch (`branch`)
+ * and the PR it was adopted from (`adopted`). Every reader takes the branch
+ * from `memberSourceBranch`; absent, it is `feature/<issue-lower>`.
  * Local paths are never stored: they are derived from the current registry.
  *
  * Failure behavior. Every read fails closed: a corrupt record, a home that no
@@ -48,6 +51,21 @@ export interface IssueMemberEntry {
   baseSha?: string;
   targetBranch: string;
   state: IssueMemberState;
+  /**
+   * PAN-6983: the member's source branch. Absent means `feature/<issue-lower>`.
+   * Read it only through {@link memberSourceBranch}.
+   */
+  branch?: string;
+  /** PAN-6983: set when the member is an existing PR adopted by `adoptIssueMemberPrs`. */
+  adopted?: IssueMemberAdoption;
+}
+
+/** PAN-6983: the PR an adopted member was taken from, as its forge reported it at adoption. */
+export interface IssueMemberAdoption {
+  number: number;
+  url: string;
+  headSha: string;
+  adoptedAt: string;
 }
 
 export interface IssueMembers {
@@ -98,6 +116,79 @@ export function issueMembersPath(issueId: string): string {
 
 const SAFE_KEY = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
+/** The source branch Overdeck creates for an issue's members: `feature/<issue-lower>`. */
+export function defaultMemberBranch(issueId: string): string {
+  return `feature/${issueId.toLowerCase()}`;
+}
+
+/**
+ * PAN-6983: the one way to read a member's source branch: the adopted branch
+ * the record holds, else `feature/<issue-lower>`.
+ */
+export function memberSourceBranch(issueId: string, entry: Pick<IssueMemberEntry, 'branch'>): string {
+  return entry.branch ?? defaultMemberBranch(issueId);
+}
+
+/**
+ * PAN-6983: a branch name plain enough to pass through git argv, a shell
+ * command line and the merge-set gate's whitespace split. A forge allows `$`,
+ * `;` and quotes in a branch name; Overdeck refuses to record one.
+ */
+export function isPlainBranchName(branch: string): boolean {
+  return /^[A-Za-z0-9_][A-Za-z0-9_./-]*$/.test(branch) && !branch.includes('..') && !branch.endsWith('/') && !branch.endsWith('.lock');
+}
+
+/** PAN-6983: the keys of the issue's adopted members, in record order. Empty for an issue without a record. */
+export function adoptedMemberKeys(issueId: string): string[] {
+  return (readIssueMembersSync(issueId)?.members ?? []).filter((member) => member.adopted).map((member) => member.key);
+}
+
+/** PAN-6983: true when member `key` of the issue is an adopted PR. Throws when the record cannot be read. */
+export function isAdoptedMember(issueId: string, key: string): boolean {
+  return readIssueMembersSync(issueId)?.members.some((member) => member.key === key && member.adopted !== undefined) === true;
+}
+
+/**
+ * PAN-6983: the refusal for relaunching (resume or restart) a work or strike
+ * agent of an issue that tracks adopted PRs on their own branches, else null.
+ * Every relaunch door asks here, as the spawn does, so no Overdeck agent
+ * works on, commits to or pushes an adopted PR's branch. An unreadable record
+ * refuses.
+ */
+export function adoptedRelaunchRefusal(state: { issueId?: string; role?: string } | null | undefined): string | null {
+  if (!state?.issueId || (state.role !== 'work' && state.role !== 'strike')) return null;
+  try {
+    return adoptedBranchWorkRefusal(state.issueId);
+  } catch (error) {
+    return `Cannot relaunch an agent for ${state.issueId.toUpperCase()}: ${(error as Error).message}`;
+  }
+}
+
+/**
+ * PAN-6983: true when `branch` is the source branch of an adopted member of the
+ * issue. Teardown and workspace removal keep such a branch, locally and on
+ * origin: it belongs to the PR's author. An unreadable record answers true, so
+ * a doubt keeps the branch.
+ */
+export function isAdoptedBranch(issueId: string, branch: string): boolean {
+  try {
+    return (readIssueMembersSync(issueId)?.members ?? []).some((member) => member.adopted !== undefined && memberSourceBranch(issueId, member) === branch);
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * PAN-6983: the refusal for a work agent on an issue that tracks adopted PRs
+ * on their own branches, else null. Throws when the record cannot be read, so
+ * the start fails closed.
+ */
+export function adoptedBranchWorkRefusal(issueId: string): string | null {
+  const record = readIssueMembersSync(issueId);
+  const foreign = record?.members.some((member) => member.adopted && memberSourceBranch(issueId, member) !== defaultMemberBranch(issueId));
+  return foreign ? `${issueId.toUpperCase()} tracks adopted PRs on their own branches; Overdeck agents do not work on them.` : null;
+}
+
 /** A project key usable as one directory name: no separators, no `.`/`..`, no traversal. */
 export function isSafeMemberKey(key: string): boolean {
   return SAFE_KEY.test(key) && !key.includes('..');
@@ -144,7 +235,18 @@ function isEntry(value: unknown): value is IssueMemberEntry {
     && typeof entry.defaultBranch === 'string'
     && typeof entry.targetBranch === 'string'
     && (entry.baseSha === undefined || typeof entry.baseSha === 'string')
-    && (entry.state === 'preparing' || entry.state === 'ready');
+    && (entry.state === 'preparing' || entry.state === 'ready')
+    && (entry.branch === undefined || (typeof entry.branch === 'string' && isPlainBranchName(entry.branch)))
+    && (entry.adopted === undefined || isAdoption(entry.adopted));
+}
+
+function isAdoption(value: unknown): value is IssueMemberAdoption {
+  if (!value || typeof value !== 'object') return false;
+  const adoption = value as Record<string, unknown>;
+  return typeof adoption.number === 'number' && Number.isInteger(adoption.number) && adoption.number > 0
+    && typeof adoption.url === 'string'
+    && typeof adoption.headSha === 'string'
+    && typeof adoption.adoptedAt === 'string';
 }
 
 function decodeRecord(issueId: string, text: string): IssueMembers {
