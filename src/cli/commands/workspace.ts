@@ -29,7 +29,7 @@ export function registerWorkspaceCommands(program: Command): void {
     .option('--local', 'Create workspace locally (explicit override)')
     .option(
       '--member-project <key>',
-      'Attach a registered project as a member worktree of this issue (repeatable; needs OVERDECK_REGISTERED_MEMBERS=1 on the dashboard host)',
+      'Attach a registered project as a member worktree of this issue (repeatable)',
       (key: string, keys: string[] = []) => [...keys, key],
     )
     .action(createCommand);

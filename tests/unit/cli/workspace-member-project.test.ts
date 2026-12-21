@@ -152,12 +152,12 @@ describe('workspace member-project CLI (PAN-6944)', () => {
     mocks.callDashboard.mockResolvedValue({
       ok: false,
       status: 409,
-      json: async () => ({ error: 'Attaching member projects needs OVERDECK_REGISTERED_MEMBERS=1 on this host' }),
+      json: async () => ({ error: 'deploy has uncommitted changes' }),
     } as unknown as Response);
 
     await addRepoCommand('SVC-42', [], { project: 'deploy' });
 
-    expect(mocks.spinnerFail).toHaveBeenCalledWith(expect.stringContaining('OVERDECK_REGISTERED_MEMBERS=1'));
+    expect(mocks.spinnerFail).toHaveBeenCalledWith(expect.stringContaining('deploy has uncommitted changes'));
     expect(mocks.exitCli).toHaveBeenCalledWith(1);
   });
 
