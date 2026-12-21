@@ -1528,8 +1528,26 @@
       "reVerify": false,
       "addedAt": "2026-12-21T02:37:08.705Z",
       "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6944",
+      "lane": "A",
+      "order": 161,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-21T02:51:30.572Z",
+      "addedBy": "dashboard"
+    },
+    {
+      "issue": "PAN-6954",
+      "lane": "A",
+      "order": 162,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-21T04:01:28.755Z",
+      "addedBy": "conv-flywheel"
     }
   ],
   "createdAt": "2026-12-19T00:17:20.937Z",
-  "updatedAt": "2026-12-21T02:37:08.705Z"
+  "updatedAt": "2026-12-21T04:01:28.756Z"
 }
