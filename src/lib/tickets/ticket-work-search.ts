@@ -89,13 +89,15 @@ const DEFAULT_CONCURRENCY = 4;
 const DEFAULT_SOURCE_BUDGET_MS = 20_000;
 
 function errorMessageFor(err: unknown): string {
+  const stderr = err && typeof err === 'object' && 'stderr' in err ? (err as { stderr?: unknown }).stderr : undefined;
+  // An empty stderr (e.g. ENOENT: `gh`/`git` itself missing) carries nothing useful; fall back to message.
   const raw =
-    err && typeof err === 'object' && 'stderr' in err && typeof (err as { stderr?: unknown }).stderr === 'string'
-      ? (err as { stderr: string }).stderr
+    typeof stderr === 'string' && stderr.trim().length > 0
+      ? stderr
       : err instanceof Error
         ? err.message
         : String(err);
-  const firstLine = raw.split('\n').find((line) => line.trim().length > 0) ?? '';
+  const firstLine = raw.split('\n').find((line) => line.trim().length > 0) ?? raw;
   return firstLine.slice(0, 200);
 }
 

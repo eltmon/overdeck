@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6984",
   "created": "2026-12-21T18:54:54.050Z",
-  "updated": "2026-12-21T21:11:07.396Z",
+  "updated": "2026-12-21T21:51:53.093Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -17,6 +17,11 @@
       "reason": "feedback",
       "note": "[2026-12-21T21:11Z] ci-monitor → FAILED — seq 2",
       "timestamp": "2026-12-21T21:11:07.396Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-21T21:51Z] coderabbit → FINDINGS — seq 3",
+      "timestamp": "2026-12-21T21:51:53.092Z"
     }
   ],
   "items": {
@@ -203,6 +208,13 @@
       "outcome": "failed",
       "timestamp": "2026-12-21T21:11:07Z",
       "markdownBody": "# CI Failure Feedback for PAN-6984\n\nPull request: https://github.com/eltmon/overdeck/pull/7011 (head `03c5dadb`)\n\nSource: check_run:test-e2e\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (2)\n\n### test\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/157114748010/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/50895087627/job/157114748010  \n*(No log excerpt available.)*\n\n### test-e2e\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/157100920214/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/50895087627/job/157100920214  \n*(No log excerpt available.)*\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 3,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-21T21:51:53Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6984 (PR #7011)\n\nCodeRabbit posted 6 inline finding(s). CodeRabbit is advisory.\n\n- Thread 5008462778 · src/lib/tickets/ticket-forge-sources.ts:90 [Minor]: Include the GitLab host in repository deduplication.\n  https://github.com/eltmon/overdeck/pull/7011#discussion_r5008462778\n- Thread 5008462795 · src/lib/tickets/ticket-github-source.ts:122 [Minor]: Recalculate the remaining budget before each chunk.\n  https://github.com/eltmon/overdeck/pull/7011#discussion_r5008462795\n- Thread 5008462809 · src/lib/tickets/ticket-gitlab-source.ts:58 [Minor]: Pass the remaining budget to the direct HTTP transport.\n  https://github.com/eltmon/overdeck/pull/7011#discussion_r5008462809\n- Thread 5008462818 · src/lib/tickets/ticket-gitlab-source.ts:108 [Minor]: Recompute the timeout before each queued GitLab read.\n  https://github.com/eltmon/overdeck/pull/7011#discussion_r5008462818\n- Thread 5008462828 · src/lib/tickets/ticket-remote-branches.ts:8 [Minor]: Preserve valid Unicode characters in branch names.\n  https://github.com/eltmon/overdeck/pull/7011#discussion_r5008462828\n- Thread 5008462837 · src/lib/tickets/ticket-work-search.ts:93 [Minor]: Fall back to the error message when stderr is empty.\n  https://github.com/eltmon/overdeck/pull/7011#discussion_r5008462837\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/7011/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6984 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n   Do this before your next `pan review request`. Once verification or review is running on your head, do not push: a push discards that run.\n5. If PR #7011 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
     }
   ]
 }

@@ -94,6 +94,36 @@ describe('createGitHubTicketSource', () => {
     for (const branch of branches) expect(result.has(branch)).toBe(true);
   });
 
+  it('passes a shrinking timeout across branch-lookup chunks as time elapses', async () => {
+    vi.useFakeTimers();
+    try {
+      const branches = Array.from({ length: 25 }, (_, i) => `branch-${i}`);
+      const timeouts: number[] = [];
+      const runGh = vi.fn().mockImplementation(async (args: string[], opts: { timeout: number }) => {
+        timeouts.push(opts.timeout);
+        vi.advanceTimersByTime(4000);
+        const bArgs = args.filter((a) => /^b\d+=/.test(a));
+        const repository: Record<string, { nodes: unknown[] }> = {};
+        bArgs.forEach((a, i) => {
+          repository[`b${i}`] = { nodes: [] };
+        });
+        return { stdout: JSON.stringify({ data: { repository } }) };
+      });
+
+      const source = createGitHubTicketSource(
+        { projectKey: 'proj', repoKey: 'proj', repoPath: '/repo', repository: 'acme/web' },
+        { runGh },
+      );
+
+      await source.pullRequestsForBranches(branches, { timeoutMs: 20_000 });
+
+      expect(timeouts).toHaveLength(2);
+      expect(timeouts[1]).toBeLessThan(timeouts[0]!);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('sets truncated when issueCount exceeds 50 and commitsTruncated when commits exceed the node count', async () => {
     const runGh = vi.fn().mockResolvedValue({
       stdout: JSON.stringify({

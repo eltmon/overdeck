@@ -109,8 +109,11 @@ export function createGitHubTicketSource(input: GitHubTicketSourceInput, deps: G
     branches: string[],
     opts: TicketSourceCallOptions,
   ): Promise<Map<string, TicketCandidatePr[]>> {
+    const deadline = Date.now() + opts.timeoutMs;
     const result = new Map<string, TicketCandidatePr[]>();
     for (let start = 0; start < branches.length; start += 20) {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) throw new Error('timed out before a branch lookup chunk');
       const chunk = branches.slice(start, start + 20);
       const query = buildBranchQuery(chunk.length);
       const args = ['api', 'graphql', '-f', `query=${query}`, '-f', `owner=${owner}`, '-f', `name=${name}`];
@@ -119,7 +122,7 @@ export function createGitHubTicketSource(input: GitHubTicketSourceInput, deps: G
       });
       const { stdout } = await runGhFn(args, {
         caller: 'ui',
-        timeout: opts.timeoutMs,
+        timeout: remaining,
         maxBuffer: MAX_BUFFER,
         onSuccess: readGraphqlRateLimit,
       });

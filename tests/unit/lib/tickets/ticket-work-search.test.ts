@@ -167,6 +167,23 @@ describe('findTicketWork', () => {
     expect(result.projects[1]!.prs).toHaveLength(1);
   });
 
+  it('falls back to the error message when stderr is an empty string', async () => {
+    const failing = buildSource({
+      projectKey: 'proj-a',
+      repoKey: 'proj-a',
+      forge: 'github',
+      candidatePullRequests: async () => {
+        const error = new Error('spawn gh ENOENT');
+        (error as Error & { stderr: string }).stderr = '';
+        throw error;
+      },
+    });
+
+    const result = await findTicketWork('ABC-123', { sources: async () => [failing], projects: async () => [] });
+
+    expect(result.projects[0]!.error).toBe('spawn gh ENOENT');
+  });
+
   it('a source that never settles answers timed out after 20s', async () => {
     vi.useFakeTimers();
     try {

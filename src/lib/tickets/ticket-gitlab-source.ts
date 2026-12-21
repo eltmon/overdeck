@@ -89,10 +89,17 @@ export function createGitLabTicketSource(input: GitLabTicketSourceInput, deps: G
   const remoteBranchesFn = deps.remoteBranches ?? readRemoteBranches;
 
   async function candidatePullRequests(key: string, opts: TicketSourceCallOptions): Promise<TicketSearchPage> {
+    const deadline = Date.now() + opts.timeoutMs;
+    const remaining = (): number => {
+      const left = deadline - Date.now();
+      if (left <= 0) throw new Error('timed out before a GitLab read');
+      return left;
+    };
+
     const rows = (await get(
       input.repoPath,
       `merge_requests?search=${encodeURIComponent(key)}&state=all&per_page=50`,
-      opts.timeoutMs,
+      remaining(),
     )) as GitLabTicketMrRow[];
     const searchTruncated = rows.length === 50;
 
@@ -105,7 +112,7 @@ export function createGitLabTicketSource(input: GitLabTicketSourceInput, deps: G
     const commitsByIid = new Map<number, { messages: string[]; truncated: boolean }>();
     await withConcurrencyLimit(
       toRead.map((row) => async () => {
-        const commitRows = (await get(input.repoPath, `merge_requests/${row.iid}/commits?per_page=100`, opts.timeoutMs)) as GitLabCommitRow[];
+        const commitRows = (await get(input.repoPath, `merge_requests/${row.iid}/commits?per_page=100`, remaining())) as GitLabCommitRow[];
         commitsByIid.set(row.iid, { messages: commitRows.map((c) => c.message), truncated: commitRows.length === 100 });
       }),
       COMMIT_READ_CONCURRENCY,
@@ -123,14 +130,17 @@ export function createGitLabTicketSource(input: GitLabTicketSourceInput, deps: G
     branches: string[],
     opts: TicketSourceCallOptions,
   ): Promise<Map<string, TicketCandidatePr[]>> {
+    const deadline = Date.now() + opts.timeoutMs;
     const result = new Map<string, TicketCandidatePr[]>();
     const capped = branches.slice(0, MAX_BRANCH_LOOKUPS);
     await withConcurrencyLimit(
       capped.map((branch) => async () => {
+        const left = deadline - Date.now();
+        if (left <= 0) throw new Error('timed out before a branch lookup');
         const rows = (await get(
           input.repoPath,
           `merge_requests?source_branch=${encodeURIComponent(branch)}&state=all&per_page=5`,
-          opts.timeoutMs,
+          left,
         )) as GitLabTicketMrRow[];
         result.set(branch, rows.map((row) => toCandidatePr(row)));
       }),

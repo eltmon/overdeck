@@ -150,4 +150,32 @@ describe('createGitLabTicketSource', () => {
 
     expect(page.prs[0]!.commitsTruncated).toBe(true);
   });
+
+  it('passes a shrinking timeout to the commit read after the search call takes time', async () => {
+    vi.useFakeTimers();
+    try {
+      const timeouts: number[] = [];
+      const get = vi.fn(async (_repoPath: string, apiPath: string, timeoutMs: number) => {
+        timeouts.push(timeoutMs);
+        vi.advanceTimersByTime(8000);
+        if (apiPath.startsWith('merge_requests?search=')) {
+          return [mrRow({ iid: 1, source_branch: 'other', title: 'unrelated', description: 'unrelated' })];
+        }
+        if (apiPath === 'merge_requests/1/commits?per_page=100') return [{ message: 'msg' }];
+        return [];
+      });
+
+      const source = createGitLabTicketSource(
+        { projectKey: 'proj', repoKey: 'proj', repoPath: '/repo', repository: 'acme/web' },
+        { get },
+      );
+
+      await source.candidatePullRequests('ABC-123', { timeoutMs: 20_000 });
+
+      expect(timeouts).toHaveLength(2);
+      expect(timeouts[1]).toBeLessThan(timeouts[0]!);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

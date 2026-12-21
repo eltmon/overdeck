@@ -13,6 +13,16 @@ describe('parseLsRemoteHeads', () => {
 
     expect(parseLsRemoteHeads(stdout)).toEqual(['apple', 'zebra']);
   });
+
+  it('preserves a trailing NBSP and an embedded U+2028 in a branch name, and strips only a CRLF line ending', () => {
+    const stdout = [
+      'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\trefs/heads/feature/ABC-123\u00A0',
+      'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\trefs/heads/feature/split\u2028branch',
+      'cccccccccccccccccccccccccccccccccccccccc\trefs/heads/windows-style\r',
+    ].join('\n');
+
+    expect(parseLsRemoteHeads(stdout)).toEqual(['feature/ABC-123\u00A0', 'feature/split\u2028branch', 'windows-style']);
+  });
 });
 
 describe('readRemoteBranches', () => {
