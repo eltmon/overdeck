@@ -56,6 +56,8 @@ export interface SequenceNode {
   hasPrd?: boolean;
   /** A spec exists for the issue (server: state.planned) — not the Ready label (state.ready). */
   ready?: boolean;
+  /** PAN-6398: the conflict zones that control pickup for this issue, in catalog order. */
+  effectiveZones?: Array<{ zone: string; source: string }>;
 }
 
 interface SequenceEdge {
@@ -63,6 +65,8 @@ interface SequenceEdge {
   to: string;
   type: string;
   dismissed?: boolean;
+  source?: string;
+  confidence?: number;
 }
 
 export interface SequenceResponse {
@@ -70,6 +74,8 @@ export interface SequenceResponse {
   edges: SequenceEdge[];
   /** PAN-6327: the Flywheel auto-pickup setting; it counts as released. */
   autoPickupBacklog?: boolean;
+  /** PAN-6398: the conflict-zone catalog. */
+  zones?: Array<{ id: string; title: string }>;
 }
 
 // ── Size → node dimensions ──

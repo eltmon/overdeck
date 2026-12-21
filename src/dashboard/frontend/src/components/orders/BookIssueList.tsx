@@ -16,6 +16,7 @@ import type { OrderBookItem, OrderBookLane } from '@overdeck/contracts';
 
 import { selectIssues, useDashboardStore } from '../../lib/store';
 import type { Issue } from '../../types';
+import { prereqLabel, type PrereqReasoner } from '../../../../../lib/orders/prereq-reason.js';
 import { isLanded, itemStatus, orderBookContext, unmetPrerequisites, type OrderBookContext } from './itemStatus';
 import { IssueRow, type IssueRequirements } from './IssueRow';
 import { bookPath, errorMessage, orderBookRequest, type OrderBookEditorProps } from './orderBookApi';
@@ -32,19 +33,35 @@ interface BookIssueListProps extends OrderBookEditorProps {
   readOnly?: boolean;
   /** Whether the Flywheel loop is running; decides "Starts next" vs "Ready, Flywheel is stopped". */
   flywheelRunning?: boolean;
+  /** PAN-6398: names why each unmet prereq is one ("dependency", "same area: …"); null keeps plain ids. */
+  prereqReasoner?: PrereqReasoner | null;
 }
 
-function rowNotes(context: OrderBookContext, item: OrderBookItem, book: OrderBookView): string[] {
+function rowNotes(
+  context: OrderBookContext,
+  item: OrderBookItem,
+  book: OrderBookView,
+  prereqReasoner: PrereqReasoner | null | undefined,
+): string[] {
   const unmet = unmetPrerequisites(context, item);
+  const labels = unmet.map((prereq) => prereqLabel(prereq, prereqReasoner?.(prereq, item.issue) ?? null));
   return [
-    unmet.length > 0 ? `after ${unmet.join(', ')}` : '',
+    unmet.length > 0 ? `after ${labels.join(', ')}` : '',
     item.reVerify ? 're-check PRD first' : '',
     item.planAtPickup ? 'plan when it starts' : '',
     book.itemReadiness?.[item.issue]?.hasPrd === false ? 'no PRD' : '',
   ].filter(Boolean);
 }
 
-export function BookIssueList({ book, project, onBookChange, onError, readOnly = false, flywheelRunning = false }: BookIssueListProps) {
+export function BookIssueList({
+  book,
+  project,
+  onBookChange,
+  onError,
+  readOnly = false,
+  flywheelRunning = false,
+  prereqReasoner = null,
+}: BookIssueListProps) {
   const derivedById = useDashboardStore((s) => s.derivedIssueStateByIssueId);
   const issues = useDashboardStore(selectIssues) as Issue[];
   const openIssue = useDashboardStore((s) => s.openIssue);
@@ -163,7 +180,7 @@ export function BookIssueList({ book, project, onBookChange, onError, readOnly =
                 item={item}
                 title={titles.get(item.issue.toUpperCase())}
                 status={itemStatus(context, item)}
-                notes={rowNotes(context, item, book)}
+                notes={rowNotes(context, item, book, prereqReasoner)}
                 readOnly={readOnly}
                 onDragStart={setDraggedIssue}
                 onDrop={drop}
