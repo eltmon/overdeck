@@ -67,6 +67,21 @@ function spanSvc42(): void {
   });
 }
 
+/** PAN-6983: SVC-42 with deploy adopted from its PR on its own branch `svc-42-deploy-login`. */
+function spanSvc42Adopted(): void {
+  writeRecord('SVC-42', {
+    version: 1, issue: 'SVC-42', home: 'service',
+    members: [
+      { key: 'service', repository: 'github:acme/service', defaultBranch: 'main', baseSha: 'a'.repeat(40), targetBranch: 'main', state: 'ready' },
+      {
+        key: 'deploy', repository: 'github:acme/deploy', defaultBranch: 'main', baseSha: 'b'.repeat(40), targetBranch: 'main', state: 'ready',
+        branch: 'svc-42-deploy-login',
+        adopted: { number: 2, url: 'https://github.com/acme/deploy/pull/2', headSha: 'c'.repeat(40), adoptedAt: '2026-12-21T00:00:00.000Z' },
+      },
+    ],
+  });
+}
+
 /** An open, approved, green, mergeable GitHub row. */
 function ghRow(branch: string, number: number, overrides: Partial<GhPrRow> = {}): GhPrRow {
   return {
@@ -168,6 +183,21 @@ describe('auto-merge scheduler (PAN-6944)', () => {
 
     expect(outcomes).toEqual([{ projectKey: 'service', issueId: 'SVC-42', scheduled: false, head: 'sha-2', reason: 'deploy: PR is a draft at sha-2' }]);
     expect(schedule).not.toHaveBeenCalled();
+  });
+
+  it('PAN-6983: judges an adopted member by the PR on its own branch, not by feature/<issue>', async () => {
+    spanSvc42Adopted();
+    const rows: Record<string, GhPrRow[]> = {
+      [registry.projects.service!.path]: [ghRow('feature/svc-42', 1)],
+      // feature/svc-42 in deploy is not the adopted member's branch, so it does not stand in for it.
+      [registry.projects.deploy!.path]: [ghRow('svc-42-deploy-login', 2, { isDraft: true }), ghRow('feature/svc-42', 5)],
+    };
+    const listing = await listMergeSetCandidates('SVC-42', {
+      repos: () => spanningMemberRepos('SVC-42'),
+      readOpenPullRequests: async (repoPath) => rows[repoPath] ?? [],
+    });
+    expect(listing?.candidates).toEqual([]);
+    expect(listing?.dropped).toEqual([{ ...feature('SVC-42'), head: 'sha-2', reason: 'deploy: PR is a draft at sha-2' }]);
   });
 
   it('needs the umbrella opt-in on the home and skips the one-PR stale re-review', async () => {
@@ -284,6 +314,19 @@ describe('ready set (PAN-6944)', () => {
     homeMerged[registry.projects.service!.path] = [];
     expect(await listReadyIssuesForProject(registry.projects.service!.path, deps(homeMerged))).toEqual([
       { issueId: 'SVC-42', title: 'PR 2', pr: 2 },
+    ]);
+  });
+
+  it('PAN-6983: an adopted member counts by the PR on its own branch', async () => {
+    spanSvc42Adopted();
+    const listing = rows();
+    listing[registry.projects.deploy!.path] = [ghRow('svc-42-deploy-login', 2, { reviewDecision: 'CHANGES_REQUESTED' })];
+    expect((await listReadyIssuesForProject(registry.projects.service!.path, deps(listing))).map((issue) => issue.issueId)).toEqual(['SVC-7']);
+
+    listing[registry.projects.deploy!.path] = [ghRow('svc-42-deploy-login', 2)];
+    expect(await listReadyIssuesForProject(registry.projects.service!.path, deps(listing))).toEqual([
+      { issueId: 'SVC-7', title: 'PR 7', pr: 7 },
+      { issueId: 'SVC-42', title: 'PR 1', pr: 1 },
     ]);
   });
 

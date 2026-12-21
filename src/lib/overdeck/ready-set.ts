@@ -89,6 +89,12 @@ export interface ReadySetRepo {
   readonly forge: ForgeType;
   /** The repo's issue-branch prefix (`feature/`). */
   readonly branchPrefix: string;
+  /**
+   * PAN-6983: a spanning issue's member repo lists exactly this branch for
+   * this issue (`memberSourceBranch`), so an adopted PR on its own branch is
+   * matched; set, it replaces the prefix match.
+   */
+  readonly issueBranch?: { readonly branch: string; readonly issueId: string };
   /** PAN-5637: the member declares `ci: none`; a PR or MR here with no checks passes (`checksPass`). */
   readonly ciNone?: boolean;
 }
@@ -155,6 +161,12 @@ export function issueIdForBranch(branch: string | undefined, prefix: string): st
   if (!branch || !branch.toLowerCase().startsWith(prefix.toLowerCase())) return null;
   const rest = branch.slice(prefix.length);
   return /^[a-z]+-\d+$/i.test(rest) ? rest.toUpperCase() : null;
+}
+
+/** PAN-6983: the issue a listed branch carries in `repo`: its exact member branch when set, else `<prefix><issue>`. */
+export function issueIdForRepoBranch(branch: string | undefined, repo: Pick<ReadySetRepo, 'branchPrefix' | 'issueBranch'>): string | null {
+  if (!repo.issueBranch) return issueIdForBranch(branch, repo.branchPrefix);
+  return branch !== undefined && branch.toLowerCase() === repo.issueBranch.branch.toLowerCase() ? repo.issueBranch.issueId.toUpperCase() : null;
 }
 
 const BRANCH_SENTINEL = 'ready-0';
@@ -250,7 +262,7 @@ async function githubRows(repo: ReadySetRepo, deps: ReadySetDeps, scope: 'open' 
   const rows = await read(repo.repoPath);
   if (rows === null) throw new ReadySetUnavailableError(repo.repoPath, 'the GitHub PR listing could not be read');
   return rows.flatMap((row) => {
-    const issueId = issueIdForBranch(row.headRefName, repo.branchPrefix);
+    const issueId = issueIdForRepoBranch(row.headRefName, repo);
     const pr = issueId ? prFromGhRow(row) : null;
     if (!issueId || !pr) return [];
     const ready = () => githubRowReady(repo, issueId, row, withCiNone(pr, row, repo.ciNone), deps);
@@ -269,7 +281,7 @@ async function gitlabRows(repo: ReadySetRepo, deps: ReadySetDeps): Promise<Issue
   if (rows === null) throw new ReadySetUnavailableError(repo.repoPath, 'the GitLab MR listing could not be read');
   const readFacts = deps.gitlabMrFacts ?? defaultGitLabMrFactsReader;
   return rows.flatMap((row) => {
-    const issueId = issueIdForBranch(row.source_branch, repo.branchPrefix);
+    const issueId = issueIdForRepoBranch(row.source_branch, repo);
     const state = (row.state ?? '').toLowerCase();
     if (!issueId || typeof row.iid !== 'number' || (state !== 'opened' && state !== 'merged')) return [];
     const ready = async (): Promise<boolean> => {

@@ -241,7 +241,7 @@ export async function listMergeSetCandidates(
   projectPath: string,
   deps: MergeSetListingDeps = {},
 ): Promise<ScheduleCandidates | null> {
-  const [{ projectListingRepos }, { readRepoMergeRequests }, { readOpenRepoPullRequests }, { toChecksState }, { checksPass }, { issueIdForBranch }] = await Promise.all([
+  const [{ projectListingRepos }, { readRepoMergeRequests }, { readOpenRepoPullRequests }, { toChecksState }, { checksPass }, { issueIdForRepoBranch }] = await Promise.all([
     import('../../../lib/overdeck/project-pr-listing.js'),
     import('../../../lib/overdeck/gitlab-mr-listing.js'),
     import('../../../lib/overdeck/pr-listing.js'),
@@ -261,7 +261,7 @@ export async function listMergeSetCandidates(
       const rows = await (deps.readMergeRequests ?? readRepoMergeRequests)(repo.repoPath);
       if (!rows) return null;
       for (const row of rows) {
-        const issueId = issueIdForBranch(row.source_branch, repo.branchPrefix);
+        const issueId = issueIdForRepoBranch(row.source_branch, repo);
         if (!issueId || row.state !== 'opened') continue;
         issues.add(issueId);
         const head = row.sha ?? undefined;
@@ -272,7 +272,7 @@ export async function listMergeSetCandidates(
       const rows = await (deps.readOpenPullRequests ?? readOpenRepoPullRequests)(repo.repoPath);
       if (!rows) return null;
       for (const row of rows) {
-        const issueId = issueIdForBranch(row.headRefName, repo.branchPrefix);
+        const issueId = issueIdForRepoBranch(row.headRefName, repo);
         if (!issueId || (row.state ?? '').toUpperCase() !== 'OPEN' || row.mergedAt) continue;
         issues.add(issueId);
         const head = row.headRefOid ?? undefined;

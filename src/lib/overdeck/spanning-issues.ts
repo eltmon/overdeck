@@ -1,7 +1,8 @@
 /**
  * PAN-6944: how the merge schedulers see an issue that spans registered
- * projects. A member project lists the issue's `feature/<id>` PR in its own
- * repo, but it never owns the merge: the home project emits one candidate for
+ * projects. A member project lists the issue's PR in its own repo, on the
+ * member's source branch (`feature/<id>`, or PAN-6983 an adopted PR's own
+ * branch), but it never owns the merge: the home project emits one candidate for
  * the issue, judged over every member's outstanding PR.
  *
  * Reads only the host membership record (`issue-members.ts`) and the resolved
@@ -25,6 +26,8 @@ export interface SpanningMemberRepo {
   readonly repoPath: string;
   readonly forge: ForgeType;
   readonly branchPrefix: string;
+  /** PAN-6983: the member's exact source branch for this issue; the listings match it instead of the prefix. */
+  readonly issueBranch: { readonly branch: string; readonly issueId: string };
   readonly ciNone?: boolean;
 }
 
@@ -60,7 +63,7 @@ export async function spanningIssueHomes(): Promise<Array<{ issueId: string; hom
   return homes;
 }
 
-/** Every member repo of a spanning issue, home first, with each member's forge and branch prefix. */
+/** Every member repo of a spanning issue, home first, with each member's forge, branch prefix and exact source branch. */
 export function spanningMemberRepos(issueId: string): SpanningMemberRepo[] {
   const branch = issueId.toLowerCase();
   return (resolveProjectReposForIssue(issueId) ?? []).map((repo) => ({
@@ -70,6 +73,7 @@ export function spanningMemberRepos(issueId: string): SpanningMemberRepo[] {
     branchPrefix: repo.sourceBranch.toLowerCase().endsWith(branch)
       ? repo.sourceBranch.slice(0, -branch.length)
       : 'feature/',
+    issueBranch: { branch: repo.sourceBranch, issueId: issueId.toUpperCase() },
     ...(repo.ciNone ? { ciNone: true } : {}),
   }));
 }
