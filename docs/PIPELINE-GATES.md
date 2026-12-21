@@ -4517,9 +4517,12 @@ running is skipped and logged, never stacked.
       message to `conv-flywheel` through `deliverAgentMessage`. The message
       names every such item and asks the loop to start each one or write why
       it does not. A failed delivery is logged and not retried.
-    - **Second miss.** If a newer tick marker arrives and the item is still
-      unlaunched, the routine raises a needs-you activity row
-      (`flywheel-startable:<id>`, one per item).
+    - **Second miss.** If a tick that started after the message ends and
+      the item is still unlaunched, the routine raises a needs-you activity
+      row (`flywheel-startable:<id>`, one per item). The tick right after the
+      one current at the message may have been running already, so it does
+      not count: the miss needs tick number `told + 2` or later, or a lower
+      number, which means a new loop conversation.
     - **Clears.** An item that starts or leaves the list is forgotten, and
       its open row is replaced by a diagnostic row with the same id. A run
       that is not `running` clears every item. State lives only in the

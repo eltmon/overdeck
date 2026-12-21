@@ -41,7 +41,7 @@ const DASHBOARD_ORDER_BOOK_TIMEOUT_MS = 20_000;
  */
 export async function readActiveOrderBookView(panDir: string): Promise<ActiveOrderBookView | null> {
   const { listBooks, computeBookProgress, backfillUnknownOrderIssues, liveOrderIssueLookup } = await import('../orders/resolver.js');
-  const { deriveBookPhases } = await import('../orders/phase.js');
+  const { currentOrderBook, isBookFinished } = await import('../orders/phase.js');
   let books: OrderBook[];
   try {
     books = listBooks(panDir);
@@ -49,16 +49,26 @@ export async function readActiveOrderBookView(panDir: string): Promise<ActiveOrd
     return null;
   }
   await backfillUnknownOrderIssues(books);
-  const progressById = new Map(books.map((book) => [book.id, computeBookProgress(book)] as const));
-  const phases = deriveBookPhases(books, (book) => progressById.get(book.id)!);
-  const book = books.find((candidate) => phases.get(candidate.id)?.phase === 'active');
+  // The book `deriveBookPhases` calls `active`, by the same rule. The finished
+  // check runs only on the ready books it reaches: the status route is polled
+  // every few seconds, and each progress read scans the issue cache.
+  const progressById = new Map<string, OrderBookProgress>();
+  const progressOf = (candidate: OrderBook): OrderBookProgress => {
+    let progress = progressById.get(candidate.id);
+    if (!progress) {
+      progress = computeBookProgress(candidate);
+      progressById.set(candidate.id, progress);
+    }
+    return progress;
+  };
+  const book = currentOrderBook(books, (candidate) => isBookFinished(progressOf(candidate)));
   if (!book) return null;
   const prerequisiteIds = [...new Set(book.items.flatMap((item) => item.prereqs.map((prereq) => prereq.toUpperCase())))];
   const prerequisiteState = prerequisiteIds.length > 0 ? liveOrderIssueLookup(prerequisiteIds) : new Map();
   return {
     book,
     phase: 'active',
-    progress: progressById.get(book.id)!,
+    progress: progressOf(book),
     prerequisiteTerminal: new Map(prerequisiteIds.map((issue) => {
       const state = prerequisiteState.get(issue);
       return [issue, state ? !state.open || state.parked : false] as const;

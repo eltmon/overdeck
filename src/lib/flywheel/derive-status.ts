@@ -447,12 +447,17 @@ async function orderBookSummary(
   const states = new Map([...known.states].map(([id, entry]) => [id.toUpperCase(), entry.state as string]));
   const missing = openOrderItemIds(view).filter((id) => !states.has(id));
   if (missing.length > 0) {
-    const [issues, panes] = await Promise.all([
-      (deps.readTrackerIssues ?? defaultReadTrackerIssues)(missing),
-      known.panes ?? (deps.listPanes ?? defaultListPanes)(),
-    ]);
-    const loaded = await (deps.loadStates ?? defaultLoadStates)(projectRoot, missing, { issues, panes });
-    for (const [id, entry] of loaded) states.set(id.toUpperCase(), entry.state);
+    try {
+      const [issues, panes] = await Promise.all([
+        (deps.readTrackerIssues ?? defaultReadTrackerIssues)(missing),
+        known.panes ?? (deps.listPanes ?? defaultListPanes)(),
+      ]);
+      const loaded = await (deps.loadStates ?? defaultLoadStates)(projectRoot, missing, { issues, panes });
+      for (const [id, entry] of loaded) states.set(id.toUpperCase(), entry.state);
+    } catch {
+      // Unknown states leave `startable` unknown, never a guess and never a failed status.
+      return summarizeOrderBook(view);
+    }
   }
   return summarizeOrderBook(view, states);
 }

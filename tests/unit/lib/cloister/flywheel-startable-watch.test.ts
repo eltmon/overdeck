@@ -8,8 +8,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../../../../src/lib/activity-logger.js', () => ({ emitActivityEntry: vi.fn() }));
 vi.mock('../../../../src/lib/agents/delivery.js', () => ({ deliverAgentMessage: vi.fn() }));
 
+import type { FlywheelDerivedStatus } from '@overdeck/contracts';
+
 import {
   __resetStartableWatchStateForTests,
+  parseStartableStatus,
   STARTABLE_GRACE_MS,
   watchStartableOrderItems,
   type StartableStatusRead,
@@ -29,7 +32,7 @@ interface Harness {
 
 function harness(initial: Partial<StartableStatusRead> = {}): Harness {
   const h: Harness = {
-    status: { run: 'running', lastTickAt: new Date(START).toISOString(), startable: ['PAN-6395'], onBoard: new Set(), ...initial },
+    status: { run: 'running', lastTick: { tick: 40, at: new Date(START).toISOString() }, startable: ['PAN-6395'], onBoard: new Set(), ...initial },
     handoffs: new Set(),
     tell: vi.fn(async () => {}),
     log: vi.fn(),
@@ -46,9 +49,9 @@ function harness(initial: Partial<StartableStatusRead> = {}): Harness {
   return h;
 }
 
-/** A newer tick marker, as the loop writes one at the end of a tick. */
+/** The next tick marker, as the loop writes one at the end of a tick. */
 function tick(h: Harness): void {
-  h.status = { ...h.status, lastTickAt: new Date(Date.now()).toISOString() };
+  h.status = { ...h.status, lastTick: { tick: (h.status.lastTick?.tick ?? 0) + 1, at: new Date(Date.now()).toISOString() } };
 }
 
 const needsYouRows = (h: Harness) => h.log.mock.calls.filter(([, , row]) => (row as { needsYou?: boolean }).needsYou === true);
@@ -83,7 +86,13 @@ describe('watchStartableOrderItems (PAN-6956)', () => {
     expect(h.tell).toHaveBeenCalledTimes(1);
     expect(needsYouRows(h)).toHaveLength(0);
 
-    // The loop ticks again and still does not start it: the second miss.
+    // The tick that was already running when the message landed does not count.
+    tick(h);
+    vi.advanceTimersByTime(1 * MIN);
+    await h.patrol();
+    expect(needsYouRows(h)).toHaveLength(0);
+
+    // A tick that started after the message still does not start it: the second miss.
     tick(h);
     vi.advanceTimersByTime(1 * MIN);
     await h.patrol();
@@ -124,6 +133,7 @@ describe('watchStartableOrderItems (PAN-6956)', () => {
     await h.patrol();
     vi.advanceTimersByTime(STARTABLE_GRACE_MS + MIN);
     await h.patrol();
+    tick(h);
     tick(h);
     await h.patrol();
     expect(needsYouRows(h)).toHaveLength(1);
@@ -170,5 +180,31 @@ describe('watchStartableOrderItems (PAN-6956)', () => {
     vi.advanceTimersByTime(MIN);
     await h.patrol();
     expect(h.tell).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('parseStartableStatus (PAN-6956)', () => {
+  it('reads the run, the newest tick, the startable list and the board ids from a status body', () => {
+    const body: Pick<FlywheelDerivedStatus, 'run' | 'lastTick' | 'orderBook' | 'inFlight'> = {
+      run: 'running',
+      lastTick: { tick: 7, pick: null, phase: 'watch', inFlight: [], needsYou: null, at: '2026-12-21T09:00:00.000Z' },
+      orderBook: { id: 'dec', name: 'December', status: 'active', landed: 152, total: 165, startable: ['pan-6395', 'PAN-6397'] },
+      inFlight: [{ issueId: 'pan-6944' } as FlywheelDerivedStatus['inFlight'][number]],
+    };
+    const parsed = parseStartableStatus(body);
+    expect(parsed).toEqual({
+      run: 'running',
+      lastTick: { tick: 7, at: '2026-12-21T09:00:00.000Z' },
+      startable: ['PAN-6395', 'PAN-6397'],
+      onBoard: new Set(['PAN-6944']),
+    });
+  });
+
+  it('reads a book with no startable list as unknown, and refuses a body that is not a status', () => {
+    const parsed = parseStartableStatus({ run: 'running', lastTick: null, orderBook: { id: 'dec', name: 'D', status: 'active', landed: 0, total: 1 }, inFlight: [] });
+    expect(parsed?.startable).toBeNull();
+    expect(parsed?.lastTick).toBeNull();
+    expect(parseStartableStatus({ error: 'nope' })).toBeNull();
+    expect(parseStartableStatus(null)).toBeNull();
   });
 });

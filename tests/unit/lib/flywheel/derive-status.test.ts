@@ -395,6 +395,18 @@ describe('deriveFlywheelStatus (PAN-3964 FR-1)', () => {
         startable: ['PAN-4'],
       });
     });
+
+    it('leaves startable out when the book items\' states cannot be loaded', async () => {
+      const status = await deriveFlywheelStatus({
+        projectRoot: '/repos/overdeck',
+        deps: baseDeps({
+          runningBook: undefined,
+          readOrderBookView: async () => view(),
+          loadStates: async () => { throw new Error('forge unavailable'); },
+        }),
+      });
+      expect(status.orderBook).toEqual({ id: 'dec', name: 'December intake', status: 'active', landed: 1, total: 4 });
+    });
   });
 
   describe('tracker facts (PAN-4199 FR-2, FR-3)', () => {
