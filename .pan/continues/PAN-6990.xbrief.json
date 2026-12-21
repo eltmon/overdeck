@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6990",
   "created": "2026-12-21T15:19:50.814Z",
-  "updated": "2026-12-21T15:50:01.704Z",
+  "updated": "2026-12-21T16:00:24.474Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -152,9 +152,26 @@
       "doneAt": "2026-12-21T15:49:58.124Z"
     },
     "playwright": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6990",
-      "claimedAt": "2026-12-21T15:50:01.704Z"
+      "claimedAt": "2026-12-21T15:50:01.704Z",
+      "doneAt": "2026-12-21T16:00:24.473Z"
+    },
+    "playwright.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T16:00:24.473Z"
+    },
+    "playwright.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T16:00:24.473Z"
+    },
+    "playwright.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T16:00:24.473Z"
+    },
+    "playwright.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T16:00:24.473Z"
     }
   }
 }
