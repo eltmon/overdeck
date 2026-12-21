@@ -55,11 +55,21 @@ function isActiveClaim(claim: ContinueItemState | undefined): claim is ContinueI
 }
 
 /**
+ * PAN-6944: `files_scope` paths are relative to the item's repository, so two
+ * items can only share files when they work in the same repo (absent = home).
+ */
+function sameRepo(a: XBriefItem, b: XBriefItem): boolean {
+  return (a.repo ?? null) === (b.repo ?? null);
+}
+
+/**
  * Every path from either item's `files_scope` that actually participates in
  * the overlap between the two, checked one path at a time so the result
  * names only the files in conflict rather than each item's whole scope.
+ * Items in different repos share nothing.
  */
-function sharedPathsBetween(a: XBriefItem, b: XBriefItem): string[] {
+export function sharedPathsBetween(a: XBriefItem, b: XBriefItem): string[] {
+  if (!sameRepo(a, b)) return [];
   const paths = new Set<string>();
   for (const path of a.metadata?.files_scope ?? []) {
     if (hasFileOverlap([b], { ...a, metadata: { ...a.metadata, files_scope: [path] } })) {
@@ -81,7 +91,7 @@ function sharedPathsBetween(a: XBriefItem, b: XBriefItem): string[] {
  * the claimant, with liveness alive/indeterminate — `held`. (2) the target
  * item's `files_scope` overlaps another actively-claimed item's scope (or
  * either side has a low-confidence scope) — `overlap`, checked over every
- * other active claim in sorted item-id order. `steal: true` collects every
+ * other active claim of the same repo in sorted item-id order. `steal: true` collects every
  * refusal either step would have raised and returns ok with them in
  * `overridden`; otherwise the first refusal found wins.
  */
@@ -111,7 +121,7 @@ export function checkClaim(input: ClaimCheckInput): ClaimCheckResult {
       if (holderLiveness === 'dead') continue;
 
       const other = items.find(item => item.id === conflictingItemId);
-      if (!other) continue;
+      if (!other || !sameRepo(targetItem, other)) continue;
 
       const lowConfidence =
         targetItem.metadata?.files_scope_confidence === 'low' ||
