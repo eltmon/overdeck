@@ -1,4 +1,4 @@
-/** PAN-6670. Run npm run build first. The isolated dashboard serves dist. */
+/** PAN-6670, PAN-7014. Run npm run build first. The isolated dashboard serves dist. */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 
@@ -55,6 +55,18 @@ const editorHeight = (page: Page) =>
 const distanceFromBottom = (page: Page) =>
   page.getByTestId('messages-timeline-scroll').evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop);
 const stored = (page: Page) => page.evaluate(() => localStorage.getItem('overdeck.ui.composerEditorHeight'));
+/** One task: the restored marker, the measured limit and the editor height from the same render (PAN-7014). */
+const composerSnapshot = (page: Page) =>
+  page.getByTestId('composer-resize-frame').evaluate((frame) => {
+    const divider = frame.querySelector('[data-testid="composer-resize-divider"]');
+    const editor = frame.querySelector('[data-composer-editor]');
+    const rawMax = divider?.getAttribute('aria-valuemax') ?? null;
+    return {
+      restored: frame.hasAttribute('data-composer-height-restored'),
+      max: rawMax === null ? null : Number(rawMax),
+      editorHeight: editor ? editor.getBoundingClientRect().height : null,
+    };
+  });
 
 /** Pointer-drags the divider by dy, retrying once (pan-6600 pattern) since a drag can land
  * before the page has finished its first layout pass. */
@@ -117,10 +129,17 @@ test.describe('PAN-6670 composer resize divider', () => {
     const storedBeforeReload = Number(await stored(page));
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('composer-resize-divider')).toBeVisible({ timeout: 30_000 });
-    const reloadedMax = Number(await page.getByTestId('composer-resize-divider').getAttribute('aria-valuemax'));
-    const expectedAfterReload = Math.min(storedBeforeReload, reloadedMax);
-    const afterReload = await editorHeight(page);
-    expect(Math.abs(afterReload - expectedAfterReload)).toBeLessThanOrEqual(2);
+    // PAN-7014: aria-valuemax is absent until the frame's first ResizeObserver callback, so wait
+    // for the restored marker and take the limit and the height from the same render.
+    let afterReload: Awaited<ReturnType<typeof composerSnapshot>> | undefined;
+    await expect.poll(async () => {
+      afterReload = await composerSnapshot(page);
+      return afterReload.restored;
+    }).toBe(true);
+    expect(afterReload!.max).not.toBeNull();
+    expect(afterReload!.editorHeight).not.toBeNull();
+    const expectedAfterReload = Math.min(storedBeforeReload, afterReload!.max!);
+    expect(Math.abs(afterReload!.editorHeight! - expectedAfterReload)).toBeLessThanOrEqual(2);
 
     await context.close();
   });
