@@ -38,16 +38,15 @@ import { existsSync } from 'node:fs';
 import { emitActivityEntry } from '../activity-logger.js';
 import { getIssuePause, type AgentState } from '../agents/agent-state.js';
 import { listAgentStates } from '../agents.js';
-import { isAlive, isConfirmedDead, isIdle } from '../agents/liveness.js';
+import { isAlive, isConfirmedDead } from '../agents/liveness.js';
 import { liveAgentInventory } from '../terminal-backends/inventory.js';
-import { deliverAgentMessage } from '../agents/delivery.js';
-import { countUnpushedCommits } from '../workspaces/git-state.js';
 import { isDeaconGloballyPaused } from '../overdeck/control-settings.js';
 import { readRecordedAgentStopAt } from '../overdeck/event-reads.js';
 import { listWorkspaces } from '../workspaces/resolver.js';
 import { reconcileClosedIssueAgents } from './closed-issue-reaper.js';
 import { checkApiErrorAgents } from './deacon-api-recovery.js';
 import { appendPipelineEntry, lastPipelineEntry, lastPipelineStep, readPipelineJournal } from './pipeline-journal.js';
+import { checkStuckWorkAgents, __resetStuckWorkAgentCooldownForTests } from './stuck-work-nudge.js';
 import { isRepeatedPipelineFailure, REVIEW_PIPELINE_FAILURE_SOURCE } from './review-dispatch-failure.js';
 import { deferralRetryRefusals, deferredVerificationRetryReason, openVerificationDeferral } from './deferred-verification.js';
 import { classifyInFlightDeferredRun, escalateVerificationDeferral, surfaceVerificationDeferrals } from './deferred-verification-patrol.js';
@@ -68,73 +67,10 @@ import { watchStartableOrderItems } from './flywheel-startable-watch.js';
 import { runAutoCloseOutPass } from './auto-close-out-patrol.js';
 import { productionAutoCloseOutDeps } from './auto-close-out-deps.js';
 import { logDeaconEvent } from '../persistent-logger.js';
-import { reconcileReleaseWaits, remainingTasksWaitOnRelease } from '../orders/release-reconcile.js';
+import { reconcileReleaseWaits } from '../orders/release-reconcile.js';
 
+export { checkStuckWorkAgents, __resetStuckWorkAgentCooldownForTests };
 export { checkApiErrorAgents, retryDeferredHandoffs, recoverUndispatchedReviews, recoverSilentReviewers, resumeCrashedWorkAgents, settleDeadAgentStates, recoverNeverStartedWorkAgents };
-
-// ============================================================================
-// checkStuckWorkAgents (FR-11): a work agent idle for N minutes whose feature
-// branch has commits not on its upstream gets one nudge, at most once/hour.
-// ============================================================================
-
-const STUCK_IDLE_MINUTES_DEFAULT = 20;
-const STUCK_IDLE_THRESHOLD_MS = STUCK_IDLE_MINUTES_DEFAULT * 60_000;
-const STUCK_NUDGE_COOLDOWN_MS = 60 * 60_000; // one nudge per agent per hour
-
-const lastStuckNudgeAt = new Map<string, number>();
-
-/** Test seam: clear the per-agent nudge cooldown between test cases. */
-export function __resetStuckWorkAgentCooldownForTests(): void {
-  lastStuckNudgeAt.clear();
-}
-
-function stuckNudgeMessage(idleMinutes: number, unpushedCommits: number): string {
-  return `You've been idle for ${idleMinutes}+ minutes with ${unpushedCommits} commit(s) not pushed to your upstream branch. ` +
-    'Continue your work, or push and open a PR if it is ready.';
-}
-
-export async function checkStuckWorkAgents(now = Date.now(), tick?: DeaconTickContext): Promise<string[]> {
-  const actions: string[] = [];
-  const workAgents = tick?.getAgentStatesFiltered({ role: 'work', status: 'running' })
-    ?? listAgentStates({ role: 'work', status: 'running' });
-  // A nudge can only reach an agent the backend still hosts. An unreadable
-  // inventory is indeterminate: nudge nobody rather than message the dead.
-  const inventory = await (tick?.getInventory() ?? liveAgentInventory());
-  if (inventory === null) return actions;
-  const liveIds = new Set(inventory.panes.map((pane) => pane.agentId));
-
-  for (const agent of workAgents) {
-    if (!agent.workspace) continue;
-    if (!liveIds.has(agent.id)) continue;
-    if (!isIdle(agent.id, STUCK_IDLE_THRESHOLD_MS, now)) continue;
-
-    const lastNudge = lastStuckNudgeAt.get(agent.id);
-    if (lastNudge !== undefined && now - lastNudge < STUCK_NUDGE_COOLDOWN_MS) continue;
-
-    let ahead: number | null;
-    try {
-      ahead = await countUnpushedCommits(agent.workspace); // PAN-6441: rev-list only, no status or log
-    } catch {
-      continue;
-    }
-    if (!ahead) continue; // null (probe failed) or 0 — nothing unpushed to nudge about
-    if (remainingTasksWaitOnRelease(agent)) continue; // PAN-6944: waiting on a release is not stuck
-
-    try {
-      await deliverAgentMessage(
-        agent.id,
-        stuckNudgeMessage(STUCK_IDLE_MINUTES_DEFAULT, ahead),
-        'deacon-lite:checkStuckWorkAgents',
-      );
-      lastStuckNudgeAt.set(agent.id, now);
-      actions.push(`checkStuckWorkAgents: nudged ${agent.id} (idle ${STUCK_IDLE_MINUTES_DEFAULT}+ min, ${ahead} unpushed commit(s))`);
-    } catch (err) {
-      console.error(`[deacon-lite] Failed to nudge stuck work agent ${agent.id}:`, err);
-    }
-  }
-
-  return actions;
-}
 
 // ============================================================================
 // reconcileAgentLiveness (FR-11): compare the live backend inventory against

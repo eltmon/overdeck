@@ -100,7 +100,7 @@ function pickPhasePane(panes: readonly BackendPane[], phase: Phase): BackendPane
   return candidates.find((pane) => presenceForPaneState(pane.state) === 'active') ?? candidates[0];
 }
 
-function PipelineRow({ phase, state, agent, pane, now, cost, onOpenAgentConversation }: {
+function PipelineStepRow({ phase, state, agent, pane, now, cost, onOpenAgentConversation }: {
   phase: Phase;
   state: PhaseStepState;
   agent: Agent | undefined;
@@ -239,7 +239,7 @@ export function IssueDrawerDetails({
               {PHASES.map((phase) => {
                 const agent = pickPhaseAgent(agents, phase);
                 return (
-                  <PipelineRow
+                  <PipelineStepRow
                     key={phase}
                     phase={phase}
                     state={rail[phase]}

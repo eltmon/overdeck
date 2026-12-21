@@ -1579,7 +1579,7 @@ what the consolidating conversation owns in its place.
 
 Settling and archiving only tidy the list. Consolidation reads each
 conversation before it archives it, and carries forward the commitments it
-finds there.
+finds there. To tidy only the conversation you are in and what it started, use [`/pan-catch-up`](#catching-up-one-conversation-tree) instead.
 
 ### When to use it
 
@@ -1655,6 +1655,67 @@ The ledger lists every archived name so you can find it again.
 
 Agents that were reporting to an archived conversation with `pan tell` keep
 running but now have no listener. Check on them with `pan show`.
+
+## Catching up one conversation tree
+
+Catching up does what consolidation does, but only for the conversation you
+are in and everything it started: the conversations it handed off to or
+started, its `/clear` continuations, its critic lanes, the workers it ran,
+and the issues and pull requests those opened. Other conversations in the
+project are not read.
+
+### When to use it
+
+Use it when one work stream has spread across several conversations and
+workers and you want it back in one place, without touching the rest of the
+project. Coming back to a conversation after a few days is the usual case:
+its children may have finished, stalled or been overtaken by other work. To
+take over every conversation in a project, use
+[consolidation](#consolidating-conversations) instead.
+
+### Running it
+
+Catching up is the `pan-catch-up` skill. Type `/pan-catch-up` in the
+composer, or ask in plain words, for example "catch up this conversation".
+Run it in the conversation whose work you want to tidy. The dashboard must
+be running, because archiving goes through it.
+
+To see the scope first, run `pan conv tree`. It prints the same tree the
+skill works from and changes nothing; see
+[pan conv tree](/cli/conversation-commands#pan-conv-tree).
+
+### What it does
+
+1. **Maps the tree** with `pan conv tree --json`.
+2. **Leaves running nodes alone.** A child conversation that is mid-turn or
+   still has background work, a running worker, and an issue whose work
+   agent is running all stay as they are. The report names each one.
+3. **Digests and verifies.** It reads each child conversation, lists what
+   it still owed you, and checks each item against live state (the issue,
+   the pull request, CI on `main`, the deployed build) before acting on it.
+4. **Drops or continues each work stream.** A stream is dropped only on
+   clear evidence: its pull requests merged or closed, the problem fixed on
+   `main`, or newer work superseding it. Dropping closes the pull requests
+   and issues the tree itself opened and stops the stream's idle workers.
+   Any doubt means the stream continues, and this conversation takes over
+   its next step.
+5. **Archives** the finished child conversations that are not running.
+6. **Reports** a ledger with one row per conversation, worker, linked entry
+   and issue, then a four-line summary for each continued stream: what it
+   is, where it stands, what is left, and the next step.
+
+### What it never touches
+
+- **Merges, deep-wipes, rebases and force-pushes.** It never does any of them.
+- **Pull requests and issues the tree did not open.** It closes only what a
+  conversation in the tree created, and it brings a pipeline issue with an
+  open pull request to you as a question instead of dropping it.
+- **This conversation**, including its own `/clear` predecessors and
+  continuations, the conversations above it, and system conversations.
+- **Conversations and workers on other machines.** They are listed but not
+  read or archived.
+
+Archived children come back with `pan unarchive-conversation <name>`.
 
 ## Resuming a stopped conversation
 

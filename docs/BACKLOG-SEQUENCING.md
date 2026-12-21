@@ -11,7 +11,7 @@ The backlog sequence (`.pan/backlog/sequence.md`) ranks the open backlog and sto
 | Three correction routes: `POST /api/backlog/sequence/dependency`, `/zone-membership`, `/zones` | **Live** (PAN-6394) |
 | Pickup enforcement, wait reasons (`blocked-by` / `zone-busy` / `no-slot`), effective zones from a plan's `files_scope` | **Not live** — [#6395](https://github.com/eltmon/overdeck/issues/6395) |
 | Correction UI (confirm/dismiss/add a dependency, add/remove a zone) and the one-issue focus graph | **Not live** — [#6396](https://github.com/eltmon/overdeck/issues/6396) |
-| The backlog Home panel (pipeline first, then what starts next, then what waits and why) | **Not live** — [#6397](https://github.com/eltmon/overdeck/issues/6397) |
+| The backlog Home panel (pipeline first, then what starts next, then what waits and why), built as the shared list in `components/backlog/list/` | **Live** (PAN-6397); its Waiting rows appear when #6395 supplies wait reasons |
 | A book from an epic's sub-tree (`selectStartable`-aware ordering, zone serialization, prereqs) | **Not live** — [#6398](https://github.com/eltmon/overdeck/issues/6398) |
 
 Today a dependency or zone holds nothing back: `pan backlog next`, the Flywheel and the pickup gate read the sequence's `gate`/`planning` fields exactly as before. The sections below describe the full model from the parent strategy ([`.pan/drafts/pan-6393.md`](../.pan/drafts/pan-6393.md)); each one says what is built and what still needs the issue above it.

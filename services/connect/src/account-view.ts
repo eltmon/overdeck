@@ -26,6 +26,8 @@ export const ACCOUNT_TABLES = [
   // PAN-6140: the integration intake (integrations/account-store.ts).
   'integration_installs',
   'integration_states',
+  // PAN-6957: the browser bound to each install state.
+  'integration_state_owners',
   'integration_events',
   // PAN-5022: phone notification-preferences boxes held for machines.
   'held_prefs',

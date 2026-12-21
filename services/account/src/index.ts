@@ -4,7 +4,8 @@
  * verifyDeviceToken() for the AccountRpc service binding consumed by the hosted vault (PAN-4297).
  */
 import { WorkerEntrypoint } from 'cloudflare:workers';
-import type { DeviceStatusResult, RedeemResult, RedeemWebCodeInput, SignOutResult, VerifyResult } from './contract.ts';
+import { redeemConnectCode } from './connect-install.ts';
+import type { DeviceStatusResult, RedeemConnectCodeInput, RedeemConnectCodeResult, RedeemResult, RedeemWebCodeInput, SignOutResult, VerifyResult } from './contract.ts';
 import { deviceStatus, signOutDeviceToken, verifyDeviceToken } from './devices.ts';
 import type { Env } from './env.ts';
 import { productionDeps, rpcContext } from './env.ts';
@@ -32,6 +33,11 @@ export class AccountRpc extends WorkerEntrypoint<Env> {
   /** PAN-5701: the connect and share Workers re-check open sockets' devices with this. */
   async deviceStatus(deviceId: string): Promise<DeviceStatusResult> {
     return deviceStatus(rpcContext(this.env, this.ctx, productionDeps), deviceId);
+  }
+
+  /** PAN-6957: the connect Worker's owner check for integration sign-in links. */
+  async redeemConnectCode(input: RedeemConnectCodeInput): Promise<RedeemConnectCodeResult> {
+    return redeemConnectCode(rpcContext(this.env, this.ctx, productionDeps), input);
   }
 }
 

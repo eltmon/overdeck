@@ -433,7 +433,7 @@ describe('checkStuckWorkAgents with release waits', () => {
   beforeEach(() => {
     __resetStuckWorkAgentCooldownForTests();
     mocks.listAgentStates.mockReturnValue([agent]);
-    mocks.liveAgentInventory.mockResolvedValue({ backend: 'tmux', panes: [{ agentId: AGENT }] });
+    mocks.liveAgentInventory.mockResolvedValue({ backend: 'tmux', panes: [{ agentId: AGENT, state: 'idle' }] });
     mocks.isIdle.mockReturnValue(true);
     mocks.countUnpushedCommits.mockResolvedValue(2);
     mocks.deliverAgentMessage.mockClear();

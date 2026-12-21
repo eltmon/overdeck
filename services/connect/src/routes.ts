@@ -10,6 +10,7 @@ import { HDR_IDENTITY, INTERNAL, jiraInstallsOpen, parseConfig, parseLinearConfi
 import { isWebSocketUpgrade, json, matchPattern, withSecurityHeaders } from './http.ts';
 import { inboxIntake } from './inbox-intake.ts';
 import { JIRA_PATHS } from './integrations/jira-api.ts';
+import { OWNER_PATHS, ownerReturn } from './integrations/install-owner.ts';
 import { jiraCallback, jiraInstall } from './integrations/jira-routes.ts';
 import { linearCallback, linearIdentify, linearInstall, linearWebhook } from './integrations/linear-routes.ts';
 import { SLACK_PATHS } from './integrations/slack-api.ts';
@@ -86,6 +87,10 @@ const ROUTES: Route[] = [
   // PAN-6924: the Jira sign-in (integrations/jira-routes.ts). Jira sends no webhooks here.
   { method: 'GET', pattern: JIRA_PATHS.install, handler: jiraInstall },
   { method: 'GET', pattern: JIRA_PATHS.callback, handler: jiraCallback },
+  // PAN-6957: the owner check's return from account.overdeck.ai (integrations/install-owner.ts).
+  { method: 'GET', pattern: OWNER_PATHS.linear, handler: ownerReturn('linear') },
+  { method: 'GET', pattern: OWNER_PATHS.slack, handler: ownerReturn('slack') },
+  { method: 'GET', pattern: OWNER_PATHS.jira, handler: ownerReturn('jira') },
 ];
 
 function methodNotAllowed(allow: string[]): Response {

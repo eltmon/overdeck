@@ -23,6 +23,8 @@ and snoozed ones included, take over
 its unfinished commitments, and archive it. You end with a ledger that says what
 each archived conversation owned and what you now own.
 
+For one conversation tree (this conversation and what it started), use `/pan-catch-up`.
+
 Archiving is reversible (`pan unarchive-conversation <name>`), and the transcript
 stays on disk. But archiving **stops the conversation's runtime** (pane and
 harness process tree), so a conversation that is mid-turn loses that turn.
@@ -172,3 +174,4 @@ decisions. Mention that `pan unarchive-conversation <name>` restores any row.
 - `conv-lookup` — read one conversation in depth.
 - `unarchive-conversation` — undo an archive.
 - `pan-handoff` — the opposite move: hand this conversation to a fresh one.
+- `pan-catch-up` — the same work for one conversation tree.

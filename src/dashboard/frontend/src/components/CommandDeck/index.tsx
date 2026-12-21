@@ -129,7 +129,7 @@ export function CommandDeck({
   const { handleSelectFeature } = useIssueSessionActions(selectedProject);
   const {
     projectConvs, projectIssueIds, selectedProjectData, visibleFeatures,
-    selectedRegisteredProject, resolveConversationProjectName, membership,
+    selectedRegisteredProject, resolveConversationProjectName, membership, sessionTreesLoaded,
   } = useProjectScope(selectedProject, conversations);
   const isProjectValidationPending = membership.pending;
   const showUnknownProject = membership.unknown;
@@ -337,6 +337,7 @@ export function CommandDeck({
                   issueCostDetails={issueCostDetails}
                   onSelectFeature={(feature) => handleSelectFeature(feature.issueId)}
                   onNewConversation={(projectKey, message) => createInDeck(projectKey, undefined, message)}
+                  agentDataPending={!sessionTreesLoaded}
                   api={api}
                 />
               )}

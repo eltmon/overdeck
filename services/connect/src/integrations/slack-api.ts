@@ -42,6 +42,17 @@ export const SLACK_PATHS = {
   interactivity: '/i/slack/interactivity',
 } as const;
 
+/** Slack's `oauth/v2/authorize` URL with the bot scopes. */
+export function slackAuthorizeUrl(config: SlackConfig, redirectUri: string, state: string): string {
+  const params = new URLSearchParams({
+    client_id: config.clientId,
+    scope: SLACK_BOT_SCOPES.join(','),
+    redirect_uri: redirectUri,
+    state,
+  });
+  return `${SLACK_AUTHORIZE_URL}?${params.toString()}`;
+}
+
 export interface SlackApiContext {
   readonly fetch: typeof fetch;
   readonly config: SlackConfig;
