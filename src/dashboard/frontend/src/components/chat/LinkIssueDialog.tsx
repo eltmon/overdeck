@@ -117,9 +117,10 @@ export function LinkIssueDialog({ target, onClose }: { target: LinkIssueTarget; 
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
-    } finally {
       setBusy(false);
+      return;
     }
+    setBusy(false);
   };
 
   const submit = () => {
