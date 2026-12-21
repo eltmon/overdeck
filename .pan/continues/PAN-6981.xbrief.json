@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6981",
   "created": "2026-12-21T14:37:43.082Z",
-  "updated": "2026-12-21T15:38:03.179Z",
+  "updated": "2026-12-21T15:38:07.693Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -118,6 +118,11 @@
     "sort-control.ac4": {
       "status": "completed",
       "doneAt": "2026-12-21T15:38:03.178Z"
+    },
+    "header-affordance": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6981",
+      "claimedAt": "2026-12-21T15:38:07.693Z"
     }
   }
 }
