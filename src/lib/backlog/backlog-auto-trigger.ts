@@ -1,5 +1,4 @@
 import { existsSync } from 'node:fs';
-import type { AgentState } from '../agents.js';
 import { isNoResumeValueEnabled } from '../boot-no-resume.js';
 import { isPeerDashboardProcess } from '../boot-gates.js';
 import {
@@ -63,14 +62,16 @@ function schedule(projectKey: string, delayMs: number): void {
  * D-4: the dashboard project keeps today's automatic passes, including its
  * first (creation) pass. Any other project gets an automatic pass only once
  * its sequence.md exists, that is after an operator started its first pass.
+ * Returns the project root to spawn for, or null when the project gets no
+ * automatic pass.
  */
-async function spawnAutomaticPass(projectKey: string): Promise<AgentState | null> {
+async function automaticPassRoot(projectKey: string): Promise<string | null> {
   const config = getProjectSync(projectKey);
   if (!config) return null;
   const projectRoot = resolveProjectPath(config);
   const dashboardKey = await resolveProjectKeyForCwdAsync(process.cwd());
   if (projectKey !== dashboardKey && !existsSync(sequenceMdPath(projectRoot))) return null;
-  return spawnSequencerAgent('incremental', { projectKey, projectRoot, skipWhenUnchanged: true });
+  return projectRoot;
 }
 
 function fire(projectKey: string): void {
@@ -79,18 +80,27 @@ function fire(projectKey: string): void {
   if (wait > 0) return schedule(projectKey, wait);
   if (_spawnInFlight) return schedule(projectKey, DEBOUNCE_MS);
   if (autonomousSpawnSuppressed('incremental')) return;
-  _spawnInFlight = true;
-  spawnAutomaticPass(projectKey)
-    .then((agent) => {
-      // FR-8: only a pass that actually spawned starts the window.
-      if (agent) _lastAutoPassAt.set(projectKey, Date.now());
-    })
-    .catch((err: unknown) => {
-      // D-7: an empty project backlog is normal, not a fault.
-      if (err instanceof EmptyBacklogError) console.log(`[backlog-auto-trigger] ${err.message}`);
-      else console.warn(`[backlog-auto-trigger] incremental pass for ${projectKey} failed:`, err);
-    })
-    .finally(() => { _spawnInFlight = false; });
+  // Decide eligibility before taking the in-flight slot, so a project that
+  // gets no automatic pass never holds another project's pass back. The check
+  // and the take below run with no await between them.
+  void automaticPassRoot(projectKey)
+    .catch(() => null)
+    .then((projectRoot) => {
+      if (projectRoot === null) return;
+      if (_spawnInFlight) return schedule(projectKey, DEBOUNCE_MS);
+      _spawnInFlight = true;
+      spawnSequencerAgent('incremental', { projectKey, projectRoot, skipWhenUnchanged: true })
+        .then((agent) => {
+          // FR-8: only a pass that actually spawned starts the window.
+          if (agent) _lastAutoPassAt.set(projectKey, Date.now());
+        })
+        .catch((err: unknown) => {
+          // D-7: an empty project backlog is normal, not a fault.
+          if (err instanceof EmptyBacklogError) console.log(`[backlog-auto-trigger] ${err.message}`);
+          else console.warn(`[backlog-auto-trigger] incremental pass for ${projectKey} failed:`, err);
+        })
+        .finally(() => { _spawnInFlight = false; });
+    });
 }
 
 /**

@@ -227,6 +227,14 @@ describe('backlog-auto-trigger', () => {
       expect(calledKeys()).toEqual(['overdeck', 'mind-your-now', 'overdeck']);
     });
 
+    it('a project that gets no automatic pass never delays the dashboard project\'s pass', async () => {
+      // mind-your-now has no sequence.md, so it is not eligible; its timer fires first.
+      triggerIncrementalPassesForIssues(['MIN-2', 'PAN-1']);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(spawnSequencerAgent).toHaveBeenCalledTimes(1);
+      expect(spawnSequencerAgent).toHaveBeenCalledWith('incremental', expect.objectContaining({ projectKey: 'overdeck' }));
+    });
+
     it('schedules nothing for an id with no registered prefix', async () => {
       triggerIncrementalPassesForIssues(['ZZZ-9', 'not-an-id']);
       await vi.runAllTimersAsync();

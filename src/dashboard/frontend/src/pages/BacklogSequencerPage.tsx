@@ -115,6 +115,12 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
   const [project, setProject] = useState<string | null>(() => readBacklogProjectParam());
   const projectQuery = project ? `?project=${encodeURIComponent(project)}` : '';
   const projectBody = project ? { project } : {};
+  // Browser back/forward while the page stays open changes ?project= without a remount.
+  useEffect(() => {
+    const onPopState = () => setProject(readBacklogProjectParam());
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   const { data, isLoading, error, refetch } = useQuery<SequenceResponse>({
     queryKey: ['backlog-sequence', project],
@@ -125,10 +131,11 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
     },
     refetchInterval: 60_000,
   });
+  // PAN-1999: the picked project's order books, so "+ Order book" adds to that project's book.
   const { data: orderBooks = [] } = useQuery<OrderBook[]>({
-    queryKey: ['order-books'],
+    queryKey: ['order-books', project],
     queryFn: async () => {
-      const response = await fetch('/api/orders');
+      const response = await fetch(`/api/orders${projectQuery}`);
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const payload = await response.json() as { books?: OrderBook[] };
       return payload.books ?? [];
@@ -343,7 +350,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
     setPromotingIssueId(issueId);
     setPromotionError(null);
     try {
-      const response = await fetch(`/api/orders/${encodeURIComponent(promotionTarget.id)}/items`, {
+      const response = await fetch(`/api/orders/${encodeURIComponent(promotionTarget.id)}/items${projectQuery}`, {
         method: 'POST',
         credentials: 'include',
         headers: await dashboardMutationJsonHeaders(),

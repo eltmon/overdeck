@@ -342,7 +342,7 @@ describe('BacklogSequencerPage sortable headers', () => {
       const url = String(input);
       if (url === '/api/backlog/sequence') return Response.json({ nodes: [rank1, rank2, rank3], edges: [] });
       if (url === '/api/backlog/sequencer-status') return Response.json({ running: false, total: 0, processed: 0, startedAt: null });
-      if (url === '/api/orders') return Response.json({ books: [] });
+      if (url.startsWith('/api/orders')) return Response.json({ books: [] });
       return Response.json({});
     });
     vi.stubGlobal('fetch', fetchMock);
@@ -454,7 +454,7 @@ describe('BacklogSequencerPage project picker (PAN-1999)', () => {
       if (url === '/api/registered-projects') {
         return Response.json([{ key: 'overdeck', name: 'Overdeck', path: '/p/od' }, { key: 'mind-your-now', name: 'Mind Your Now', path: '/p/myn' }]);
       }
-      if (url === '/api/orders') return Response.json({ books: [] });
+      if (url.startsWith('/api/orders')) return Response.json({ books: [] });
       return Response.json({});
     });
     vi.stubGlobal('fetch', fetchMock);
@@ -484,6 +484,17 @@ describe('BacklogSequencerPage project picker (PAN-1999)', () => {
       method: 'POST',
       body: JSON.stringify({ pass: 'incremental', project: 'mind-your-now' }),
     })));
+  });
+
+  it('reads the picked project\'s order books and follows browser back/forward', async () => {
+    window.history.replaceState(null, '', '/backlog?project=mind-your-now');
+    const fetchMock = stubFetch();
+    renderPage();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/orders?project=mind-your-now'));
+
+    window.history.replaceState(null, '', '/backlog?project=overdeck');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/backlog/sequence?project=overdeck'));
   });
 
   it('shows the dashboard project from the response when the URL has no key', async () => {
