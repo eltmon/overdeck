@@ -4,17 +4,17 @@
     "created": "2026-12-21T15:10:11Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6990: Conversation list: the 'No project' group header is nearly invisible, so no-project conversations look like they belong to the project above",
-    "updated": "2026-12-21T15:15:44.395Z"
+    "updated": "2026-12-21T15:16:23.897Z"
   },
   "plan": {
     "id": "pan-6990",
     "title": "Conversation list: the 'No project' group header is nearly invisible, so no-project conversations look like they belong to the project above",
-    "status": "proposed",
+    "status": "running",
     "uid": "8c2094e8-8b7d-4767-ad1a-d5b8d703327c",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-21T15:10:11Z",
-    "updated": "2026-12-21T15:15:44.395Z",
+    "updated": "2026-12-21T15:16:23.897Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6990",
@@ -707,5 +707,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
