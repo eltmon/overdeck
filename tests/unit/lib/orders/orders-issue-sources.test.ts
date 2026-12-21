@@ -19,6 +19,7 @@ function sourcesWith(trackerOf: (issueId: string) => OrderIssueTracker, override
     bookTracker: () => null,
     ownerOf: () => null,
     workProjectOf: () => null,
+    workPlanDirOf: () => null,
     trackerOf,
     lookupFailure: () => null,
     ...overrides,
@@ -341,6 +342,7 @@ describe('foreignProjectFindings', () => {
       bookTracker: () => null,
       ownerOf,
       workProjectOf: ownerOf,
+      workPlanDirOf: () => null,
       trackerOf: () => ({ status: 'connected', tracker: 'linear', project: GOTU }),
       lookupFailure: () => null,
     };
@@ -390,6 +392,7 @@ describe('foreignProjectFindings', () => {
       bookTracker: () => null,
       ownerOf: () => MYN,
       workProjectOf: () => MYN,
+      workPlanDirOf: () => null,
       trackerOf: () => ({ status: 'connected', tracker: 'linear', project: MYN }),
       lookupFailure: () => null,
     };
@@ -403,6 +406,7 @@ describe('foreignProjectFindings', () => {
       bookTracker: () => null,
       ownerOf: () => GOTU,
       workProjectOf: () => MYN,
+      workPlanDirOf: () => null,
       trackerOf: () => ({ status: 'connected', tracker: 'linear', project: GOTU }),
       lookupFailure: () => null,
     };
@@ -428,6 +432,7 @@ describe('foreignProjectFindings', () => {
       bookTracker: () => null,
       ownerOf: (id) => (id === 'GOTU-9' ? GOTU : MYN),
       workProjectOf: () => MYN,
+      workPlanDirOf: () => null,
       trackerOf: () => ({ status: 'connected', tracker: 'linear', project: GOTU }),
       lookupFailure: () => null,
     };
@@ -456,6 +461,7 @@ describe('foreignProjectFindings', () => {
       bookTracker: () => null,
       ownerOf: () => MYN,
       workProjectOf: () => GOTU,
+      workPlanDirOf: () => null,
       trackerOf: () => ({ status: 'connected', tracker: 'linear', project: GOTU }),
       lookupFailure: () => null,
     };

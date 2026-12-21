@@ -165,6 +165,77 @@ describe('createOrderIssueSources — trackerOf', () => {
   });
 });
 
+describe('createOrderIssueSources — workPlanDirOf (PAN-6943)', () => {
+  const B: ProjectConfig = { name: 'B', path: '/projects/b' };
+
+  it('returns projectPanDir(config) of the work project\'s config', () => {
+    const sources = createOrderIssueSources(null, {
+      resolveProjectFromIssueSync: () => ({ projectKey: 'b', projectName: 'B', projectPath: '/b', linearTeam: null }),
+      getProjectSync: (key) => (key === 'b' ? B : null),
+      projectPanDir: () => '/plan/b/.pan',
+    });
+
+    expect(sources.workPlanDirOf('B-1')).toBe('/plan/b/.pan');
+  });
+
+  it('returns null when resolveProjectFromIssueSync returns null', () => {
+    const sources = createOrderIssueSources(null, { resolveProjectFromIssueSync: () => null });
+
+    expect(sources.workPlanDirOf('B-1')).toBeNull();
+  });
+
+  it('returns null when getProjectSync returns null for the work project', () => {
+    const sources = createOrderIssueSources(null, {
+      resolveProjectFromIssueSync: () => ({ projectKey: 'ghost', projectName: 'Ghost', projectPath: '/x', linearTeam: null }),
+      getProjectSync: () => null,
+    });
+
+    expect(sources.workPlanDirOf('GHOST-1')).toBeNull();
+  });
+
+  it('uses the book\'s own config when the work project is the book project (getProjectSync is not called)', () => {
+    const getProjectSync = vi.fn(() => null);
+    const sources = createOrderIssueSources(
+      { key: 'gotu', config: GOTU },
+      {
+        resolveProjectFromIssueSync: () => ({ projectKey: 'gotu', projectName: 'Gotu', projectPath: GOTU.path, linearTeam: null }),
+        getProjectSync,
+        projectPanDir: (config) => `${config.path}/.pan`,
+      },
+    );
+
+    expect(sources.workPlanDirOf('GOTU-1')).toBe('/projects/gotu/.pan');
+    expect(getProjectSync).not.toHaveBeenCalled();
+  });
+
+  it('two issues of the same work project call projectPanDir once', () => {
+    const projectPanDir = vi.fn(() => '/plan/b/.pan');
+    const sources = createOrderIssueSources(null, {
+      resolveProjectFromIssueSync: () => ({ projectKey: 'b', projectName: 'B', projectPath: '/b', linearTeam: null }),
+      getProjectSync: () => B,
+      projectPanDir,
+    });
+
+    sources.workPlanDirOf('B-1');
+    sources.workPlanDirOf('B-2');
+
+    expect(projectPanDir).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns null, without throwing, when projectPanDir throws', () => {
+    const sources = createOrderIssueSources(null, {
+      resolveProjectFromIssueSync: () => ({ projectKey: 'b', projectName: 'B', projectPath: '/b', linearTeam: null }),
+      getProjectSync: () => B,
+      projectPanDir: () => {
+        throw new Error('Project pan_records.repo "infra" not found in workspace.repos. Available repos: none');
+      },
+    });
+
+    expect(() => sources.workPlanDirOf('B-1')).not.toThrow();
+    expect(sources.workPlanDirOf('B-1')).toBeNull();
+  });
+});
+
 describe('createOrderIssueSources — bookTracker and lookupFailure', () => {
   it('bookTracker is null with no book project', () => {
     expect(createOrderIssueSources(null).bookTracker()).toBeNull();
