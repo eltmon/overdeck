@@ -278,6 +278,8 @@ export type { NonIssueActionInvocation };
 
 export type IssueActionContextMenuProps = Omit<IssueActionGroupedBodyProps, 'primitives'> & {
   'data-section'?: string;
+  /** PAN-6397: items rendered before the grouped body, followed by a separator (the backlog Pickup section). */
+  leading?: ReactNode;
 };
 
 /** Right-click presentation of the one grouped body, for ContextMenuRoot hosts. */
@@ -286,9 +288,16 @@ export function IssueActionContextMenu({
   nonIssueActions,
   defaultExplain,
   'data-section': dataSection,
+  leading,
 }: IssueActionContextMenuProps) {
   return (
     <ContextMenuContent className="w-[320px] font-sans" data-section={dataSection}>
+      {leading && (
+        <>
+          {leading}
+          <ContextMenuSeparator />
+        </>
+      )}
       <IssueActionGroupedBody
         actions={actions}
         primitives={contextMenuPrimitives}
