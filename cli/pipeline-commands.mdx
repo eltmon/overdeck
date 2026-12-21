@@ -336,11 +336,26 @@ Manage the backlog sequencer that ranks and pins issue work.
 
 ```bash
 pan backlog write-sequence sequence.json
+pan backlog next
 ```
 
 | Command | What it does | Options |
 | --- | --- | --- |
 | `pan backlog write-sequence <file>` | Validates a SequenceDoc JSON file (upgrading an older version 1 file automatically), renumbers every rank, writes it to `.pan/backlog/sequence.md` in the plan home, then commits and pushes it | `--project-root <path>` (default cwd) |
+| `pan backlog next` | Shows what the Flywheel may start now, and why every other candidate waits: a hard dependency that has not landed, a conflict zone another in-flight issue holds, or no free agent slot. It reads the dashboard's `GET /api/backlog/next`, so the dashboard must be running | `--slots <n>` (default `roles.flywheel.maxAgents` minus the work in flight), `--project <key>` (a registered project; default the dashboard's project), `--book <id>` (an order book; default the active one), `--json` (print the response body) |
+
+`pan backlog next` prints the start list, then the waiting list with one sentence each:
+
+```text
+Start now (2 of 2 slots):
+  PAN-1  rank 3   M   Title of PAN-1
+  PAN-7  book     -   Title of PAN-7
+Waiting (2):
+  PAN-2  Not startable yet: PAN-1 must land first.
+  PAN-5  Not startable yet: PAN-3 is working in Backlog pickup. It starts when PAN-3 lands.
+```
+
+When nothing can start it prints `Nothing can start now.` When the dashboard does not answer it prints ``The dashboard is not running; start it with `pan up`.`` and exits 1. See [Backlog sequencing](/features/backlog-sequencing) for what each wait means.
 
 A dependency cycle among the file's edges is refused: the command prints `Validation error: dependency cycle: ...` and exits 1, leaving `sequence.md` unchanged. When `<file>` is exactly `.pan/backlog/sequence-result.json` (the sequencer's own scratch path), a successful write deletes it; a refused write leaves it in place for the next pass to fix.
 

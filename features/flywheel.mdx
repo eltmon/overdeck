@@ -56,7 +56,7 @@ The conversation view hides this line in the Flywheel's messages; the tick and i
 | `pan flywheel status` | Show the derived flywheel status: run, last tick, policies, in-flight issues, order book | `--json` |
 | `pan flywheel stats` | Substrate-bug discovery rate and P0 count, computed from the tracker and forge | `--json`, `--window <days>` (default 30) |
 
-`pan flywheel status` reads the order book from the running dashboard, so its landed count matches the order book page. Its order book line names the book's phase and the items the page labels **Starts next** (`orderBook.startable` in `--json`). The loop starts each of those items every tick, or writes why it does not. If an item stays there for more than 30 minutes with no workspace, agent or handoff, the Deacon reminds the loop. If a later tick still misses it, a **Needs you** row names the item. When the dashboard does not answer, the CLI leaves the list out instead of guessing it.
+`pan flywheel status` reads the order book from the running dashboard, so its landed count matches the order book page. Its order book line names the book's phase and the items the page labels **Starts next** (`orderBook.startable` in `--json`), less any item waiting for a hard dependency or a busy area. The loop starts each of those items every tick, or writes why it does not. If an item stays there for more than 30 minutes with no workspace, agent or handoff, the Deacon reminds the loop. If a later tick still misses it, a **Needs you** row names the item. When the dashboard does not answer, the CLI leaves the list out instead of guessing it.
 
 `start` refuses to run while a flywheel is already running, and refuses a paused one too unless you pass `--fresh`, which replaces the paused conversation (its old transcript stays on disk). `stop` pauses the loop either way, even when no report arrives within `--timeout`.
 
@@ -83,9 +83,9 @@ An issue is pickable when all of these hold:
 - It is released: the `released` label is set, or Auto-pickup is on, or it is a member of the active order book.
 - It is not parked, not vetoed, not under an `objection`, not already in pipeline, and not an epic.
 
-The loop applies this rule itself before it runs `pan start`, which does not check it on its own. Overdeck's automatic work dispatch, which can start work agents outside the loop, checks the same release conditions in code. The Forecast view on `/backlog` shows the same rule.
+The loop applies this rule itself before it runs `pan start`, which does not check it on its own. Overdeck's automatic work dispatch, which can start work agents outside the loop, checks the same release conditions in code, and also refuses an issue that is waiting for a hard dependency or for a busy area (see [Backlog sequencing](/features/backlog-sequencing)). The Forecast view on `/backlog` shows the same rule.
 
-Order matters too: a bound or running order book's items come first (see [Order books](/configuration/order-books)); otherwise the loop walks `.pan/backlog/sequence.md` in rank order. A **Promote** gate jumps an issue ahead of its rank; a **Vetoed** issue is never picked up. Before picking anything new, the loop drains every issue already in flight, making the first move each one needs.
+Order matters too: a bound or running order book's items come first (see [Order books](/configuration/order-books)); otherwise the loop takes the order from `pan backlog next`, which starts blockers before the issues they hold back and lists why every other issue waits. A **Promote** gate jumps an issue ahead of its rank; a **Vetoed** issue is never picked up. Before picking anything new, the loop drains every issue already in flight, making the first move each one needs.
 
 ## The three switches
 
@@ -186,7 +186,7 @@ The loop and the sequencer each keep their state in a few plain files under the 
 
 - The loop's author gate names fixed GitHub logins: it acts only on issues whose author is `eltmon` (the Overdeck maintainer) or the Overdeck GitHub App bot `overdeck-agent[bot]`, or that are assigned to `eltmon`. On any other repo or account the loop skips your issues. See [issue #5544](https://github.com/eltmon/overdeck/issues/5544).
 - The Backlog page and its automatic pass read the sequence from the dashboard server's working directory, the Overdeck checkout or install it runs from. There is no project picker yet, and a pass ranks only issues whose id starts with `PAN-` (Overdeck's own tracker), so on any other project the sequencer has nothing to rank.
-- The agent cap (`roles.flywheel.maxAgents`) and the pickup rule are applied by the loop's own instructions; `pan start` checks neither on its own.
+- The agent cap (`roles.flywheel.maxAgents`) and the pickup rule, including hard dependencies and conflict zones, are applied by `pan backlog next`, which the loop runs every tick. `pan start` warns about a dependency or a busy area but does not refuse, and it checks neither the cap nor the rest of the pickup rule on its own.
 - There is one Flywheel conversation per Overdeck install, `conv-flywheel`.
 
 ## Related

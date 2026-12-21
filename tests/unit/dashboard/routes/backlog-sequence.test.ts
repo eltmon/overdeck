@@ -12,7 +12,7 @@
  */
 import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   loadIssueStatesForProject: vi.fn(),
   execFile: vi.fn(),
   isFlywheelAutoPickupBacklog: vi.fn(() => false),
+  labels: {} as Record<string, string[]>,
 }));
 
 // Tripwire: the route must not derive per-issue FR-6 state. If the import and
@@ -33,6 +34,17 @@ vi.mock('../../../../src/dashboard/server/services/derived-issue-state.js', () =
 vi.mock('../../../../src/dashboard/server/services/issue-service-singleton.js', () => ({
   getSharedIssueService: () => ({ getIssues: () => [] }),
 }));
+
+// PAN-6395: the lookups read labels through a CJS require that vi.mock does
+// not intercept, so tests that need labels hand them in here.
+vi.mock('../../../../src/lib/backlog/lookups.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../src/lib/backlog/lookups.js')>();
+  return {
+    ...actual,
+    buildClassifyLookups: (root: string, opts: Parameters<typeof actual.buildClassifyLookups>[1] = {}) =>
+      actual.buildClassifyLookups(root, { labels: (id: string) => mocks.labels[id.toUpperCase()] ?? [], issueStates: () => new Map(), ...opts }),
+  };
+});
 
 // Side-effect-heavy route deps the GET sequence path never touches.
 vi.mock('../../../../src/lib/backlog/sequencer-agent.js', () => ({
@@ -96,7 +108,7 @@ function writeSequenceDoc(root: string, doc: Record<string, unknown>): void {
   );
 }
 
-function writeSequence(root: string, issues: string[], extra?: { edges?: unknown[]; zones?: unknown[] }): void {
+function writeSequence(root: string, issues: string[], extra?: { edges?: unknown[]; zones?: unknown[]; nodeZones?: Record<string, unknown[]> }): void {
   writeSequenceDoc(root, {
     version: 2,
     project: 'test',
@@ -105,7 +117,7 @@ function writeSequence(root: string, issues: string[], extra?: { edges?: unknown
     pass: 'creation',
     openCount: issues.length,
     zones: extra?.zones ?? [],
-    nodes: issues.map((issue, i) => ({ ...node(issue, i + 1), zones: [] })),
+    nodes: issues.map((issue, i) => ({ ...node(issue, i + 1), zones: extra?.nodeZones?.[issue] ?? [] })),
     edges: extra?.edges ?? [],
   });
 }
@@ -133,6 +145,7 @@ describe('GET /api/backlog/sequence', () => {
     mocks.loadIssueStatesForProject.mockReset();
     mocks.execFile.mockReset();
     mocks.isFlywheelAutoPickupBacklog.mockReset().mockReturnValue(false);
+    mocks.labels = {};
   });
 
   afterEach(() => {
@@ -306,5 +319,70 @@ describe('GET /api/backlog/sequence', () => {
     }).catch((error: unknown) => ({ status: 500, body: { error: String(error) } }));
     expect(result.status).toBeGreaterThanOrEqual(400);
     expect(JSON.stringify(result.body)).toContain('sequence.md not found');
+  });
+});
+
+describe('pickup verdicts on the sequence and forecast routes (PAN-6395)', () => {
+  let projectRoot: string;
+  let cwdSpy: ReturnType<typeof vi.spyOn>;
+  const zones = [{ id: 'z', title: 'Zone Z', paths: ['src/z/**'], source: 'operator' }];
+
+  function planned(ids: string[], scope?: string[]): void {
+    const dir = join(projectRoot, '.pan', 'specs');
+    mkdirSync(dir, { recursive: true });
+    const body = scope ? JSON.stringify({ plan: { items: [{ id: 'i1', status: 'pending', metadata: { files_scope: scope } }] } }) : '{}';
+    for (const id of ids) writeFileSync(join(dir, `2026-12-01-${id}-x.xbrief.json`), body);
+  }
+
+  beforeEach(() => {
+    projectRoot = mkdtempSync(join(tmpdir(), 'backlog-verdict-route-'));
+    cwdSpy = vi.spyOn(process, 'cwd').mockReturnValue(projectRoot);
+    mocks.execFile.mockReset();
+    mocks.isFlywheelAutoPickupBacklog.mockReset().mockReturnValue(false);
+    mocks.labels = {};
+  });
+
+  afterEach(() => {
+    cwdSpy.mockRestore();
+    rmSync(projectRoot, { recursive: true, force: true });
+  });
+
+  it('reports a plan-scope zone as effective', async () => {
+    writeSequence(projectRoot, ['PAN-1'], { zones });
+    planned(['PAN-1'], ['src/z/a.ts']);
+
+    const { body } = await requestSequence();
+
+    expect(body.nodes[0]?.['effectiveZones']).toEqual([{ zone: 'z', source: 'plan' }]);
+    expect(body.nodes[0]?.['suggestedZones']).toEqual([]);
+  });
+
+  it('gives a blocked pickable node a waiting verdict, writes nothing and spawns no git', async () => {
+    writeSequence(projectRoot, ['PAN-2', 'PAN-1'], { edges: [{ from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'operator', confidence: 1 }] });
+    planned(['PAN-1', 'PAN-2']);
+    mocks.labels = { 'PAN-1': ['ready', 'released'], 'PAN-2': ['ready', 'released'] };
+    const path = join(projectRoot, '.pan', 'backlog', 'sequence.md');
+    const before = readFileSync(path);
+
+    const { body } = await requestSequence();
+
+    const byIssue = new Map(body.nodes.map((n) => [n['issueId'], n]));
+    expect(byIssue.get('PAN-2')?.['verdict']).toEqual({ kind: 'waiting', reason: { kind: 'blocked-by', blockers: ['PAN-1'] } });
+    expect(byIssue.get('PAN-1')?.['verdict']).toEqual({ kind: 'startable' });
+    expect(readFileSync(path).equals(before)).toBe(true);
+    expect(mocks.execFile.mock.calls.filter((call) => call[0] === 'git')).toEqual([]);
+  });
+
+  it('puts two pickable zone-mates in different forecast waves', async () => {
+    const inZone = [{ zone: 'z', source: 'operator', confidence: 1 }];
+    writeSequence(projectRoot, ['PAN-1', 'PAN-2'], { zones, nodeZones: { 'PAN-1': inZone, 'PAN-2': inZone } });
+    planned(['PAN-1', 'PAN-2']);
+    mocks.labels = { 'PAN-1': ['ready', 'released'], 'PAN-2': ['ready', 'released'] };
+
+    const { status, body } = await requestSequence('/api/backlog/forecast?n=5');
+
+    expect(status).toBe(200);
+    const waves = (body as unknown as { waves: Array<Array<{ issue: string }>> }).waves;
+    expect(waves.map((wave) => wave.map((entry) => entry.issue))).toEqual([['PAN-1'], ['PAN-2']]);
   });
 });

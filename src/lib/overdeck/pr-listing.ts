@@ -376,6 +376,28 @@ export async function readRepoPullRequests(projectPath: string): Promise<readonl
 }
 
 /**
+ * PAN-6395 D-2, D-19: from the last settled listing, the issue ids whose `feature/<id>`
+ * branch has an open PR (`open`), and those with a merged PR and no open PR (`merged`).
+ * No I/O; null when no listing has settled for this path.
+ */
+export function peekPullRequestIssueIds(projectPath: string): { merged: ReadonlySet<string>; open: ReadonlySet<string> } | null {
+  const last = lastRepoPullRequests.get(projectPath);
+  if (!last) return null;
+  const merged = new Set<string>();
+  const open = new Set<string>();
+  for (const row of last.rows) {
+    // Same pattern as issueIdFromBranch in derived-issue-state.ts, which imports this module.
+    const m = /^feature\/([a-z]+-\d+)$/i.exec(row.headRefName ?? '');
+    if (!m?.[1]) continue;
+    const id = m[1].toUpperCase();
+    if (row.mergedAt) merged.add(id);
+    else if ((row.state ?? '').toUpperCase() === 'OPEN') open.add(id);
+  }
+  for (const id of open) merged.delete(id);
+  return { merged, open };
+}
+
+/**
  * The repo's PR listing for board reads: stale-while-revalidate over
  * `listRepoPullRequests` (PAN-3925). Inside the TTL this is the cached
  * listing. Past it, the last good listing answers at once while one refresh

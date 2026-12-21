@@ -119,7 +119,7 @@ describe('pickableQueue ordering', () => {
       node({ issue: 'C', rank: 3 }),
     ];
     const lk = lookups({ A: { labels: ['ready', 'released'], planned: true }, B: { labels: ['ready', 'released'], planned: true }, C: { labels: ['ready', 'released'], planned: true } });
-    expect(pickableQueue(nodes, lk).map((n) => n.issue)).toEqual(['B', 'A', 'C']);
+    expect(pickableQueue({ nodes, edges: [], zones: [] }, lk).map((n) => n.issue)).toEqual(['B', 'A', 'C']);
   });
 
   it('includes an unreleased active-book member but excludes an unreleased off-book issue', () => {
@@ -128,7 +128,7 @@ describe('pickableQueue ordering', () => {
       'PAN-1': { labels: ['ready'], planned: true },
       'PAN-2': { labels: ['ready'], planned: true },
     });
-    expect(pickableQueue(nodes, lk, false, new Set(['PAN-2'])).map((item) => item.issue)).toEqual(['PAN-2']);
+    expect(pickableQueue({ nodes, edges: [], zones: [] }, lk, false, new Set(['PAN-2'])).map((item) => item.issue)).toEqual(['PAN-2']);
   });
 });
 
@@ -143,7 +143,7 @@ describe('computeWaves', () => {
       C: { labels: ['ready', 'released'], planned: true }, D: { labels: ['ready', 'released'], planned: false }, // not planned
       E: { labels: ['ready', 'released'], planned: true, inPipeline: true }, // in flight
     });
-    const waves = computeWaves(nodes, lk, 2);
+    const waves = computeWaves({ nodes, edges: [], zones: [] }, lk, 2);
     expect(waves.map((w) => w.map((n) => n.issue))).toEqual([['A', 'B'], ['C']]);
   });
 });
@@ -157,7 +157,7 @@ describe('computeLanes', () => {
       node({ issue: 'D', rank: 4, size: 'M' }), // 3
     ];
     const lk = lookups(Object.fromEntries(['A', 'B', 'C', 'D'].map((i) => [i, { labels: ['ready', 'released'], planned: true }])));
-    const { blocks, makespan } = computeLanes(nodes, lk, 3);
+    const { blocks, makespan } = computeLanes({ nodes, edges: [], zones: [] }, lk, 3);
     // lanes: A→L0[0-3], B→L1[0-5], C→L2[0-3], D→earliest free (L0 or L2 @3)→[3-6]
     expect(blocks.length).toBe(4);
     expect(makespan).toBe(6);
@@ -177,7 +177,7 @@ describe('computeCohort', () => {
       P1: { labels: ['ready', 'released'], planned: true }, P2: { labels: ['ready', 'released'], planned: true },
       P3: { labels: ['ready', 'released'], planned: true }, P4: { labels: ['ready', 'released'], planned: true },
     });
-    const cohort = computeCohort(nodes, lk, 1); // 2n = 2 pickable + in-flight
+    const cohort = computeCohort({ nodes, edges: [], zones: [] }, lk, 1); // 2n = 2 pickable + in-flight
     expect(cohort).toContain('IF1');
     expect(cohort).toContain('P1');
     expect(cohort).toContain('P2');

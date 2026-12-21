@@ -7,7 +7,9 @@ import {
   READY_LABEL,
   RELEASED_LABEL,
   VETOED_LABEL,
+  type WaitReason,
 } from '../backlog/pickup.js';
+import { pickupConstraintForIssue } from '../backlog/pickup-input.js';
 import { evaluateOrderDispatchEligibility, releasePrereqKey } from '../orders/eligibility.js';
 import { orderWorkProjectOf, type OrderProjectRef } from '../orders/issue-sources.js';
 import { bookStartRefusal } from '../orders/release-prereqs.js';
@@ -49,6 +51,8 @@ export interface AutonomousWorkDispatchInput {
   foreignBook?: ForeignBookHold;
   /** PAN-6944: why the start door (`bookStartRefusal`) refuses the issue: its book's prerequisites, release waits or pause. */
   bookRefusal?: string;
+  /** PAN-6395 D-16: the hard dependency or busy conflict zone that holds the issue back. Absent when none. */
+  constraint?: WaitReason;
 }
 
 type PlannedState = { status: string; itemCount: number } | null;
@@ -72,6 +76,8 @@ export interface AutonomousWorkDispatchDeps {
   inFlightIssues?: () => ReadonlySet<string> | Promise<ReadonlySet<string>>;
   /** PAN-6944: the start door for a book-held issue; defaults to `bookStartRefusal` over the same book snapshot. */
   bookStartRefusal?: (issueId: string) => Promise<string | null>;
+  /** PAN-6395 D-16: the pickup constraint read from the plan home's sequence; defaults to `pickupConstraintForIssue`. */
+  pickupConstraint?: (issueId: string, projectRoot: string) => Promise<WaitReason | null>;
 }
 
 export type AutonomousWorkReleaseSource =
@@ -102,7 +108,9 @@ export type AutonomousWorkDispatchDecision =
         | 'labels-unavailable'
         | 'home-unresolved'
         | 'duplicate-book-ownership'
-        | 'book-waiting';
+        | 'book-waiting'
+        | 'blocked-by-dependency'
+        | 'zone-busy';
       reason: string;
     };
 
@@ -273,6 +281,25 @@ async function cachedActiveBookIssues(
   return value;
 }
 
+/**
+ * PAN-6395 D-16: the issue's dependency or zone wait, gathered only on a path
+ * that can allow. A failure, or no start project, gives none.
+ */
+async function gatherConstraint(
+  issueId: string,
+  projectPath: string | undefined,
+  deps: AutonomousWorkDispatchDeps,
+): Promise<Pick<AutonomousWorkDispatchInput, 'constraint'>> {
+  if (!projectPath) return {};
+  try {
+    // The project root: pickup-input reads the sequence from its plan home and the workspaces from the root.
+    const constraint = await (deps.pickupConstraint ?? pickupConstraintForIssue)(issueId, projectPath);
+    return constraint ? { constraint } : {};
+  } catch {
+    return {};
+  }
+}
+
 function emptyInput(labels: readonly string[] | null, planned = false): AutonomousWorkDispatchInput {
   return {
     labels,
@@ -376,12 +403,15 @@ export async function gatherAutonomousWorkDispatchInput(
   }
 
   const normalizedLabels = new Set(labels?.map((label) => label.toLowerCase()));
-  if (normalizedLabels.has(RELEASED_LABEL)) return { ...emptyInput(labels, true), ...foreign };
+  if (normalizedLabels.has(RELEASED_LABEL)) {
+    return { ...emptyInput(labels, true), ...foreign, ...await gatherConstraint(normalizedIssueId, project?.projectPath, deps) };
+  }
 
-  const [autoPickupBacklog, activeIssues, autoSpawnOnFinalizeConsent] = await Promise.all([
+  const [autoPickupBacklog, activeIssues, autoSpawnOnFinalizeConsent, constraint] = await Promise.all([
     cachedAutoPickup(deps, now).catch(() => false),
     project ? cachedActiveBookIssues(project.projectPath, deps, now).catch(() => new Set<string>()) : new Set<string>(),
     Promise.resolve((deps.readAutoSpawnConsent ?? readAutoSpawnOnFinalizeFlagAsync)(normalizedIssueId)).catch(() => false),
+    gatherConstraint(normalizedIssueId, project?.projectPath, deps),
   ]);
 
   return {
@@ -391,6 +421,7 @@ export async function gatherAutonomousWorkDispatchInput(
     activeBookMember: activeIssues.has(normalizedIssueId) || foreign.foreignBook !== undefined,
     autoSpawnOnFinalizeConsent,
     ...foreign,
+    ...constraint,
   };
 }
 
@@ -510,6 +541,23 @@ export function decideAutonomousWorkDispatch(
       code: 'not-released',
       reason:
         'Autonomous work dispatch was refused because the issue is not released and no release override applies. Add the released label, enable auto-pickup, include the issue in the active order book, or launch planning with auto-start; alternatively, run pan start manually.',
+    };
+  }
+
+  // PAN-6395 FR-18: a hard dependency that has not landed, or a conflict zone another
+  // in-flight issue holds, keeps autonomous work from starting. A manual pan start overrides it.
+  if (input.constraint?.kind === 'blocked-by') {
+    return {
+      allow: false,
+      code: 'blocked-by-dependency',
+      reason: `Autonomous work dispatch was refused because ${input.constraint.blockers.join(', ')} must land first (hard dependency). Wait for it to land, dismiss the dependency, or run pan start manually.`,
+    };
+  }
+  if (input.constraint?.kind === 'zone-busy') {
+    return {
+      allow: false,
+      code: 'zone-busy',
+      reason: `Autonomous work dispatch was refused because ${input.constraint.holder} is working in the same area (${input.constraint.zoneTitle}). Wait for ${input.constraint.holder} to land, or run pan start manually.`,
     };
   }
 

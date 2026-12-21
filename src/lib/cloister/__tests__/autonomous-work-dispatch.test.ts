@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   resolveProjectFromIssueSync: vi.fn(),
   readAutoSpawnOnFinalizeFlagAsync: vi.fn(),
   findPlannedState: vi.fn(),
+  pickupConstraint: vi.fn(),
 }));
 
 vi.mock('../../overdeck/control-settings.js', () => ({
@@ -28,6 +29,7 @@ vi.mock('../flywheel.js', () => ({
 
 vi.mock('../../projects.js', () => ({
   resolveProjectFromIssueSync: mocks.resolveProjectFromIssueSync,
+  findProjectByPath: () => null,
 }));
 
 vi.mock('../../planning/spawn-planning-session.js', () => ({
@@ -44,6 +46,7 @@ import {
 const gatherDeps = () => ({
   getIssues: mocks.getIssues,
   findPlannedState: mocks.findPlannedState,
+  pickupConstraint: mocks.pickupConstraint,
 });
 
 function input(overrides: Partial<AutonomousWorkDispatchInput> = {}): AutonomousWorkDispatchInput {
@@ -147,6 +150,7 @@ describe('gatherAutonomousWorkDispatchInput', () => {
     mocks.activeOrderBookIssues.mockResolvedValue(new Set(['PAN-3111']));
     mocks.readAutoSpawnOnFinalizeFlagAsync.mockResolvedValue(true);
     mocks.findPlannedState.mockResolvedValue({ status: 'proposed', itemCount: 1 });
+    mocks.pickupConstraint.mockResolvedValue(null);
   });
 
   it('gathers labels and every release source for the normalized issue ID', async () => {
@@ -231,5 +235,76 @@ describe('gatherAutonomousWorkDispatchInput', () => {
     expect(gathered.labels).toBeNull();
     expect(gathered.activeBookMember).toBe(false);
     expect(mocks.activeOrderBookIssues).not.toHaveBeenCalled();
+  });
+});
+
+describe('pickup constraints in the work-dispatch gate (PAN-6395)', () => {
+  const blocked = { kind: 'blocked-by' as const, blockers: ['PAN-1'] };
+  const busy = { kind: 'zone-busy' as const, zone: 'backlog', zoneTitle: 'Backlog pickup', holder: 'PAN-9' };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clearAutonomousWorkDispatchCaches();
+    mocks.isFlywheelAutoPickupBacklog.mockReturnValue(true);
+    mocks.resolveProjectFromIssueSync.mockReturnValue({ projectKey: 'overdeck', projectName: 'Overdeck', projectPath: '/repo' });
+    mocks.activeOrderBookIssues.mockResolvedValue(new Set());
+    mocks.readAutoSpawnOnFinalizeFlagAsync.mockResolvedValue(false);
+    mocks.findPlannedState.mockResolvedValue({ status: 'proposed', itemCount: 1 });
+    mocks.pickupConstraint.mockResolvedValue(null);
+  });
+
+  it('refuses a hard dependency that has not landed', () => {
+    const decision = decideAutonomousWorkDispatch(input({ constraint: blocked }));
+    expect(decision).toMatchObject({ allow: false, code: 'blocked-by-dependency' });
+    expect(decision.allow === false && decision.reason).toBe(
+      'Autonomous work dispatch was refused because PAN-1 must land first (hard dependency). Wait for it to land, dismiss the dependency, or run pan start manually.',
+    );
+  });
+
+  it('refuses a busy conflict zone and names the holder and the zone', () => {
+    const decision = decideAutonomousWorkDispatch(input({ constraint: busy }));
+    expect(decision).toMatchObject({ allow: false, code: 'zone-busy' });
+    expect(decision.allow === false && decision.reason).toBe(
+      'Autonomous work dispatch was refused because PAN-9 is working in the same area (Backlog pickup). Wait for PAN-9 to land, or run pan start manually.',
+    );
+  });
+
+  it('refuses a released, planned issue with an open blocker (AC-6)', async () => {
+    mocks.getIssues.mockReturnValue([{ identifier: 'PAN-2', labels: [READY_LABEL, RELEASED_LABEL] }]);
+    mocks.pickupConstraint.mockResolvedValue(blocked);
+
+    const gathered = await gatherAutonomousWorkDispatchInput('PAN-2', gatherDeps());
+
+    expect(gathered.constraint).toEqual(blocked);
+    expect(mocks.pickupConstraint).toHaveBeenCalledWith('PAN-2', '/repo');
+    expect(decideAutonomousWorkDispatch(gathered)).toMatchObject({ allow: false, code: 'blocked-by-dependency' });
+  });
+
+  it('gathers the constraint on the full release path too', async () => {
+    mocks.getIssues.mockReturnValue([{ identifier: 'PAN-2', labels: [READY_LABEL] }]);
+    mocks.pickupConstraint.mockResolvedValue(busy);
+
+    const gathered = await gatherAutonomousWorkDispatchInput('PAN-2', gatherDeps());
+
+    expect(gathered.constraint).toEqual(busy);
+    expect(decideAutonomousWorkDispatch(gathered)).toMatchObject({ allow: false, code: 'zone-busy' });
+  });
+
+  it('adds no constraint key and allows when the constraint is null or its read throws', async () => {
+    mocks.getIssues.mockReturnValue([{ identifier: 'PAN-2', labels: [READY_LABEL, RELEASED_LABEL] }]);
+    const none = await gatherAutonomousWorkDispatchInput('PAN-2', gatherDeps());
+    expect(none).not.toHaveProperty('constraint');
+    expect(decideAutonomousWorkDispatch(none)).toMatchObject({ allow: true });
+
+    mocks.pickupConstraint.mockRejectedValue(new Error('sequence unreadable'));
+    const failed = await gatherAutonomousWorkDispatchInput('PAN-2', gatherDeps());
+    expect(failed).not.toHaveProperty('constraint');
+    expect(decideAutonomousWorkDispatch(failed)).toMatchObject({ allow: true });
+  });
+
+  it('never reads the constraint for a parked issue', async () => {
+    mocks.getIssues.mockReturnValue([{ identifier: 'PAN-2', labels: [READY_LABEL, PARKED_LABEL] }]);
+    await gatherAutonomousWorkDispatchInput('PAN-2', gatherDeps());
+    expect(mocks.pickupConstraint).not.toHaveBeenCalled();
   });
 });

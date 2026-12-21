@@ -38,8 +38,12 @@ const DASHBOARD_ORDER_BOOK_TIMEOUT_MS = 20_000;
  * The active book (`deriveBookPhases`) with its progress and prerequisite facts.
  * Right only in a process whose shared issue service runs: the dashboard, or a
  * CLI that started the store first. Null when there is no active book.
+ *
+ * PAN-6395: `bookId` names a bound book instead (any book not `complete`), so
+ * `pan backlog next --book <id>` feeds the same eligibility input. Null when no
+ * such book exists.
  */
-export async function readActiveOrderBookView(panDir: string): Promise<ActiveOrderBookView | null> {
+export async function readActiveOrderBookView(panDir: string, opts: { bookId?: string } = {}): Promise<ActiveOrderBookView | null> {
   const { listBooks, computeBookProgress, backfillUnknownOrderIssues, liveOrderIssueLookup, orderIssueLanding, readBookSpanningLandings } = await import('../orders/resolver.js');
   const { currentOrderBook, isBookFinished } = await import('../orders/phase.js');
   let books: OrderBook[];
@@ -63,13 +67,16 @@ export async function readActiveOrderBookView(panDir: string): Promise<ActiveOrd
     }
     return progress;
   };
-  const book = currentOrderBook(books, (candidate) => isBookFinished(progressOf(candidate)));
+  const current = currentOrderBook(books, (candidate) => isBookFinished(progressOf(candidate)));
+  const book = opts.bookId
+    ? books.find((candidate) => candidate.id === opts.bookId && candidate.status !== 'complete') ?? null
+    : current;
   if (!book) return null;
   const prerequisiteIds = [...new Set(book.items.flatMap((item) => item.prereqs.map((prereq) => prereq.toUpperCase())))];
   const prerequisiteState = prerequisiteIds.length > 0 ? liveOrderIssueLookup(prerequisiteIds) : new Map();
   return {
     book,
-    phase: 'active',
+    phase: book === current ? 'active' : book.status === 'draft' ? 'draft' : 'queued',
     progress: progressOf(book),
     prerequisiteTerminal: new Map(prerequisiteIds.map((issue) => {
       const state = prerequisiteState.get(issue);

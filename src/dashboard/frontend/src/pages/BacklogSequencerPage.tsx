@@ -214,7 +214,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
 
   // Counts per pickup status; "Pickable" counts both of its labels (one key).
   const pickupCounts: Record<PickupFilter, number> = {
-    all: allNodes.length, done: 0, flight: 0, vetoed: 0, parked: 0, objection: 0, notready: 0, needsplan: 0, needsrelease: 0, pickable: 0,
+    all: allNodes.length, done: 0, flight: 0, vetoed: 0, parked: 0, objection: 0, notready: 0, needsplan: 0, needsrelease: 0, blocked: 0, zonebusy: 0, pickable: 0,
   };
   for (const status of pickupById.values()) pickupCounts[status.key] += 1;
 

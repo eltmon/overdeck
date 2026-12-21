@@ -1,6 +1,6 @@
 # Backlog Sequencing
 
-The backlog sequence (`.pan/backlog/sequence.md`) ranks the open backlog and stores its dependency and conflict-zone model. PAN-6394 landed the schema, the write door and the correction routes this document describes. Most of what the model is *for* — holding pickup back, showing wait reasons, the correction UI and a book from an epic — is still ahead.
+The backlog sequence (`.pan/backlog/sequence.md`) ranks the open backlog and stores its dependency and conflict-zone model. PAN-6394 landed the schema, the write door and the correction routes; PAN-6395 made pickup respect the model, with wait reasons. The correction UI and a book from an epic are still ahead.
 
 ## Status
 
@@ -9,12 +9,12 @@ The backlog sequence (`.pan/backlog/sequence.md`) ranks the open backlog and sto
 | Schema v2 (zones, one stored edge form, no `informs`), the write door's canonical form, cycle refusal, the result file, the sequencer prompt and role file | **Live** (PAN-6394) |
 | `GET /api/backlog/sequence` returns edges and zones; the graph does not draw a dismissed edge | **Live** (PAN-6394) |
 | Three correction routes: `POST /api/backlog/sequence/dependency`, `/zone-membership`, `/zones` | **Live** (PAN-6394) |
-| Pickup enforcement, wait reasons (`blocked-by` / `zone-busy` / `no-slot`), effective zones from a plan's `files_scope` | **Not live** — [#6395](https://github.com/eltmon/overdeck/issues/6395) |
+| Pickup enforcement, wait reasons (`blocked-by` / `zone-busy` / `no-slot`), effective zones from a plan's `files_scope` | **Live** (PAN-6395) |
 | Correction UI (confirm/dismiss/add a dependency, add/remove a zone) and the one-issue focus graph | **Not live** — [#6396](https://github.com/eltmon/overdeck/issues/6396) |
-| The backlog Home panel (pipeline first, then what starts next, then what waits and why), built as the shared list in `components/backlog/list/` | **Live** (PAN-6397); its Waiting rows appear when #6395 supplies wait reasons |
+| The backlog Home panel (pipeline first, then what starts next, then what waits and why), built as the shared list in `components/backlog/list/` | **Live** (PAN-6397); the sequence route now sends each node's `verdict`, which its Waiting rows can read |
 | A book from an epic's sub-tree (`selectStartable`-aware ordering, zone serialization, prereqs) | **Not live** — [#6398](https://github.com/eltmon/overdeck/issues/6398) |
 
-Today a dependency or zone holds nothing back: `pan backlog next`, the Flywheel and the pickup gate read the sequence's `gate`/`planning` fields exactly as before. The sections below describe the full model from the parent strategy ([`.pan/drafts/pan-6393.md`](../.pan/drafts/pan-6393.md)); each one says what is built and what still needs the issue above it.
+An enforced hard dependency that has not landed, or a conflict zone another in-flight issue holds, now keeps an issue from starting automatically: `pan backlog next`, the Flywheel and automatic work dispatch all apply both (see "Enforcement points"). A manual `pan start` never refuses for either; it prints a warning. The sections below describe the model from the parent strategy ([`.pan/drafts/pan-6393.md`](../.pan/drafts/pan-6393.md)) and the implementation brief ([`.pan/drafts/pan-6395.md`](../.pan/drafts/pan-6395.md)).
 
 ## The model
 
@@ -24,7 +24,7 @@ Today a dependency or zone holds nothing back: `pan backlog next`, the Flywheel 
 
 An edge's source is `github-ref` (the issue body says `depends on #N`, `blocked by #N` or `requires #N`), `operator` (the operator added or dismissed it), or `ai-inferred` (the sequencer's own analysis, confidence 0–1). An edge is **enforced** when it is not dismissed and either its source is `operator` or `github-ref`, or its confidence is at least `ENFORCE_CONFIDENCE` (0.7); `isEnforcedEdge()` in `src/lib/backlog/types.ts` is the one place that decides this. The operator can reject a dependency: the rejection is stored as an operator edge with `dismissed: true`, and the write door then drops any non-operator edge with the same `from`, `to` and `type` so the sequencer cannot bring it back (canonicalizeSequence step c, below). The enforced `unblocks` edges must form no cycle; the write door refuses a document that has one (see "Cycle refusal").
 
-**Live today:** the storage, the enforced/dismissed rules, and the cycle refusal. **Not live:** anything that reads this model to decide what can start — that is #6395's `selectStartable` and its wait reason `blocked-by`.
+**Live:** the storage, the enforced/dismissed rules, the cycle refusal, and pickup. The blockers of an issue X are the `from` of every enforced `unblocks` edge whose `to` is X or an epic that contains X at any depth (`unsatisfiedBlockers()` in `pickup.ts`). A blocker is satisfied when it is not a node or the tracker reports it closed; a parked or vetoed blocker is not satisfied, and the wait sentence names it. Closed is read from the shared issue service (`liveOrderIssueLookup`); an issue closed longer ago than `issues.closedWindowDays` has no row and reads as open, so a stale sequence can hold a dependent until the next sequencer pass drops the closed node.
 
 ### Conflict zone: mutual exclusion in time, not order
 
@@ -32,7 +32,17 @@ Issues in the same zone must not be in flight together; there is no "first" and 
 
 The zone catalog is the top-level `zones: [{ id, title, paths, source }]` array; `id` is kebab-case, `paths` are globs, `source` is `operator` or `ai-inferred`. A node carries its own `zones: [{ zone, source, confidence, excluded? }]`. The sequencer's own guess is `source: 'ai-inferred'`; an operator entry (`source: 'operator'`, optionally `excluded: true`) always wins over an ai-inferred entry for the same zone, and a pass never changes an operator entry.
 
-**Live today:** the catalog and node storage, the write door's preservation and cleanup rules (D-2, D-3, step e), and the three correction routes. **Not live:** computing an issue's *effective* zones from a plan's `files_scope` and holding pickup back for them — that is #6395.
+**Live:** the catalog and node storage, the write door's preservation and cleanup rules (D-2, D-3, step e), the three correction routes, and pickup. `effectiveZones()` in `pickup.ts` decides which zones control an issue, in catalog order:
+
+1. An epic has no zones.
+2. When every top-level item of the issue's plan that is not cancelled has a `files_scope`, the zones whose `paths` overlap that scope (source `plan`) replace the sequencer's guesses.
+3. When only some items have one, those plan zones are added to the `ai-inferred` entries at confidence 0.7 or more.
+4. Without a plan scope, only those `ai-inferred` entries count.
+5. Operator entries are added, and an operator `excluded` entry removes its zone.
+
+`ai-inferred` entries below 0.7 that are not effective are shown as suggested zones (`suggestedZones()`) and hold nothing. The plan is the workspace's spec when the issue has a workspace, otherwise the newest spec in the main plan home.
+
+An issue **holds** its effective zones while its work has started and not landed. Work started means the issue has a workspace **and** a work-agent directory (`~/.overdeck/agents/agent-<id>`) or an open PR on `feature/<id>`; a workspace that only planning created holds nothing, so a planned issue that no work agent has touched is still a candidate. Landed means the PR merged or the issue closed. The merge comes from the dashboard's last settled PR listing (`peekPullRequestIssueIds()` in `pr-listing.ts`, no process spawned); when no listing has settled (a cold start, a CLI process, a polyrepo wrapper, a GitLab project), landed falls back to closed and the zone is held until close-out.
 
 ### Epic containment: membership only
 
@@ -50,11 +60,34 @@ The edge type is deleted. The parser drops an `informs` edge from a document of 
 
 Rank is priority — what is most valuable next if nothing held it back — not the position a person is shown. The write door renumbers every rank to 1…N with no ties and no gaps on every write, both paths: sort by `rank` ascending, then `score` descending, then issue id ascending, and assign by position (canonicalizeSequence step f). To insert a new issue between rank 16 and 17, the sequencer submits `16.5`. This also fixes [#3498](https://github.com/eltmon/overdeck/issues/3498) (86 ranks shared by more than one node in the live file).
 
-**Live today:** the renumbering. **Not live:** deriving *pickup* order from rank plus the enforced dependencies (priority inheritance, the effective key, the topological sort) — that is #6395's job; `pickup.ts` does not read edges or zones yet.
+**Live:** the renumbering and pickup order. `pickupOrder()` in `pickup.ts` puts blockers before their dependents. An issue's own key is `[promoted ? 0 : 1, rank]`; its effective key is the smaller of its own key and the effective keys of its open, not parked, not vetoed dependents (priority inheritance), so a rank-50 blocker of a rank-1 issue starts before an unrelated rank-2 issue. A cycle (possible only through an epic) terminates: the remaining nodes are appended in key order. The forecast's waves, lanes and cohort follow the same order and constraints.
 
 ### Selecting what starts
 
-Not live. The parent PRD specifies one pure function, `selectStartable()` in `src/lib/backlog/pickup.ts`, that walks pickup order once, holding issues back for an unsatisfied enforced blocker (`WaitReason.blocked-by`), a zone another in-flight issue holds (`zone-busy`), or a full agent slot (`no-slot`). Nothing in this issue changes what starts; see [#6395](https://github.com/eltmon/overdeck/issues/6395) for the function and its tests.
+**Live** (PAN-6395). `selectStartable()` in `src/lib/backlog/pickup.ts` is the one pure function that decides. It takes the active order book's items first (in Lane A then Lane B order, without parked, closed, vetoed, epic, unknown or work-started items, each allowed by `evaluateOrderDispatchEligibility`), then the auto-pickable backlog in pickup order, and for each candidate:
+
+1. **`blocked-by`** when it has an unsatisfied enforced blocker.
+2. **`zone-busy`** when another in-flight issue, or one started earlier in this selection, holds one of its effective zones.
+3. **`no-slot`** when the slots are full.
+4. Otherwise it starts, and its zones count as held for the rest of the walk.
+
+The slots default to `roles.flywheel.maxAgents` minus the workspaces whose work started and has not landed. The book's lane occupancy uses the same derived-state set as `orderBook.startable` and the dispatch gate. `pickupConstraint()` judges one issue alone, without slots, and an issue never blocks itself. Each wait reason has one sentence (`describeWaitReason()`):
+
+- `Not startable yet: PAN-A must land first.` (several blockers: `PAN-A and PAN-B`; a parked blocker adds `, and PAN-A is parked`)
+- `Not startable yet: PAN-H is working in <zone title>. It starts when PAN-H lands.`
+- `Not startable yet: every agent slot is in use.`
+
+The pickup facts (closed, landed, work started, plan scope) come from `buildClassifyLookups()` in `lookups.ts`; `src/lib/backlog/pickup-input.ts` gathers the sequence, the lookups, the book and the slots. The routes read them fresh on every request; the per-issue constraint caches them for 5 s and drops the cache when `sequence.md` changes.
+
+## Enforcement points
+
+- **`GET /api/backlog/next`** (query `slots`, `project`, `book`) returns `root`, `sequence` (`ok`, `absent` or `invalid`), `sequenceError`, `book`, `slots`, `inFlight`, `start` (each with `issue`, `rank`, `size`, `source`, `title`) and `waiting` (each with `issue`, `reason`, `sentence`, `title`). An unknown project or book answers 404.
+- **`pan backlog next [--slots <n>] [--project <key>] [--book <id>] [--json]`** prints that selection.
+- **The Flywheel skill's Phase 2** starts the book's `orderBook.startable` items, then at most one backlog issue per tick from `pan backlog next`'s `start` list, and never an issue it lists as waiting. `orderBook.startable` in `pan flywheel status --json` leaves out a book item a dependency or a busy zone holds back.
+- **Automatic work dispatch** (`decideAutonomousWorkDispatch`) refuses with code `blocked-by-dependency` or `zone-busy` after the release check, so a planned issue whose planning finished does not auto-start its work agent while it waits.
+- **`GET /api/backlog/issue-state`** adds `constraint` (the wait reason, or null) and `constraintSentence`; the issue header chip shows them as "Waiting for PAN-A" or "Waiting: same area".
+- **`pan start`** never refuses for a dependency or a zone. It prints one warning line: a planned issue starts anyway; an unplanned one is planned, and its work agent then waits, so the line says to run `pan start` again after planning.
+- **`GET /api/backlog/sequence`** adds `effectiveZones`, `suggestedZones` and `verdict` to each node, and `GET /api/backlog/forecast` builds its waves and lanes from the same constraints.
 
 ### An epic's sub-tree becomes an order book
 

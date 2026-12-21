@@ -151,6 +151,13 @@ export interface DeriveFlywheelStatusDeps {
   readOrderBookView?: (panDir: string) => Promise<ActiveOrderBookView | null>;
   /** PAN-6956: without `readOrderBookView`, ask the dashboard; `undefined` when it does not answer. */
   fetchDashboardOrderBook?: () => Promise<FlywheelOrderBookSummary | null | undefined>;
+  /**
+   * PAN-6395: the startable book items (in order) that no hard dependency or busy
+   * conflict zone holds back, judged together (`startableWithoutWaits`, given the
+   * project root). With it, `orderBook.startable` matches `pan backlog next`'s start
+   * list. The dashboard sets it.
+   */
+  startableWithoutWaits?: (ids: readonly string[], projectRoot: string) => Promise<string[]>;
   /** Active GitHub rate-limit pauses (PAN-6698). */
   readGitHubPauses?: () => FlywheelGitHubStatus['pauses'] | Promise<FlywheelGitHubStatus['pauses']>;
   /** The project's default-branch CI state; null when it is unknown (PAN-6698). */
@@ -459,7 +466,19 @@ async function orderBookSummary(
       return summarizeOrderBook(view);
     }
   }
-  return summarizeOrderBook(view, states);
+  return withoutWaitingItems(summarizeOrderBook(view, states), projectRoot, deps);
+}
+
+/** PAN-6395: drop the startable items a dependency or a busy zone holds back. A failed read keeps the list. */
+async function withoutWaitingItems(
+  summary: FlywheelOrderBookSummary,
+  projectRoot: string,
+  deps: DeriveFlywheelStatusDeps,
+): Promise<FlywheelOrderBookSummary> {
+  const filter = deps.startableWithoutWaits;
+  if (!filter || !summary.startable || summary.startable.length === 0) return summary;
+  const startable = await filter(summary.startable, projectRoot).catch(() => summary.startable!);
+  return { ...summary, startable };
 }
 
 async function defaultReadGitHubPauses(): Promise<FlywheelGitHubStatus['pauses']> {

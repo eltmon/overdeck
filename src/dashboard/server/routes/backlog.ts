@@ -1,4 +1,4 @@
-import { Effect, Layer } from 'effect';
+import { Data, Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { open, readFile, readdir, rm, stat } from 'node:fs/promises';
 import { StringDecoder } from 'node:string_decoder';
@@ -22,12 +22,13 @@ import {
 } from '../../../lib/backlog/label-ops.js';
 import {
   normalizeGate, classifyIssue, computeWaves, computeLanes, computeCohort, computeStats, computeEpicGroups,
-  selectNeedsPlanning,
+  selectNeedsPlanning, selectStartable, describeWaitReason, nodePickupDetails,
   type ForecastNode, type LaneBlock,
 } from '../../../lib/backlog/pickup.js';
 import { buildClassifyLookups } from '../../../lib/backlog/lookups.js';
+import { BookNotFoundError, buildPickupContext, loadStartSelectionInput, pickupConstraintForIssue, readSequenceCached, sequenceCache, sequencePathFor as sequencePath } from '../../../lib/backlog/pickup-input.js';
 import { getProjectPanPaths } from '../../../lib/pan-dir/paths.js';
-import { resolveProjectFromIssue } from '../../../lib/projects.js';
+import { listProjectsSync, resolveProjectFromIssue, resolveProjectPath } from '../../../lib/projects.js';
 import { isFlywheelAutoPickupBacklog } from '../../../lib/overdeck/control-settings.js';
 import { activeOrderBookIssues } from '../../../lib/cloister/flywheel.js';
 import { SEQUENCER_AGENT_ID } from '../../../lib/backlog/sequencer-agent.js';
@@ -47,34 +48,6 @@ const readJsonBody = Effect.gen(function* () {
     return {} as Record<string, unknown>;
   }
 });
-
-/**
- * `.pan/backlog/sequence.md` (PAN-3917), parsed once per (mtimeMs, size) (PAN-6440).
- * Absent and invalid stay distinct: the sequence route shows both as empty, the
- * forecast route reports a parse error. The cached `doc` is shared: callers must not
- * mutate it, and the POST routes parse their own copy before editing.
- */
-type SequenceRead =
-  | { kind: 'absent' }
-  | { kind: 'invalid'; error: string }
-  | { kind: 'ok'; doc: SequenceDoc; mtimeMs: number; size: number };
-const sequenceCache = new Map<string, Extract<SequenceRead, { kind: 'ok' }>>();
-
-function sequencePath(projectRoot: string): string {
-  return join(projectRoot, '.pan', 'backlog', 'sequence.md');
-}
-
-async function readSequenceCached(seqPath: string): Promise<SequenceRead> {
-  let info;
-  try { info = await stat(seqPath); } catch { sequenceCache.delete(seqPath); return { kind: 'absent' }; }
-  const hit = sequenceCache.get(seqPath);
-  if (hit && hit.mtimeMs === info.mtimeMs && hit.size === info.size) return hit;
-  const parsed = parseSequenceMd(await readFile(seqPath, 'utf-8'));
-  if (!parsed.ok) { sequenceCache.delete(seqPath); return { kind: 'invalid', error: parsed.error }; }
-  const entry = { kind: 'ok' as const, doc: parsed.doc, mtimeMs: info.mtimeMs, size: info.size };
-  sequenceCache.set(seqPath, entry);
-  return entry;
-}
 
 /** A fresh, editable parse for the POST routes; a missing file is "sequence.md not found". */
 async function readSequenceForEdit(seqPath: string): Promise<SequenceDoc> {
@@ -160,9 +133,11 @@ const getBacklogSequenceRoute = HttpRouter.add(
 
         // Per-issue pipeline state from the shared classifier (single source of truth)
         // so the editor drawer can read/toggle ready / parked / vetoed / blocks-main.
-        // issuesWithTasks passed in: without it the lookup builder blocks the
-        // event loop with per-workspace process calls.
-        const lookups = await buildClassifyLookups(projectRoot);
+        // PAN-6395: the same pickup context `GET /api/backlog/next` reads, so each
+        // node also carries its effective zones and its pickup verdict.
+        const pickup = await loadStartSelectionInput(projectRoot, {});
+        const lookups = pickup.input.lk;
+        const details = nodePickupDetails(pickup.input, selectStartable(pickup.input));
 
         // PAN-3969: `inPipeline` comes from the classifier's workspace-exists
         // lookup — the same oracle the forecast route uses. Deriving the full
@@ -191,6 +166,9 @@ const getBacklogSequenceRoute = HttpRouter.add(
             // PAN-5928: spec existence (state.planned), not the Ready label.
             ready: state.planned,
             state,
+            effectiveZones: details.get(r.issue)?.effectiveZones ?? [],
+            suggestedZones: details.get(r.issue)?.suggestedZones ?? [],
+            verdict: details.get(r.issue)?.verdict ?? { kind: 'not-ready' },
           };
         });
 
@@ -470,6 +448,77 @@ const postBacklogZonesRoute = HttpRouter.add(
   })),
 );
 
+// ─── Route: GET /api/backlog/next ────────────────────────────────────────────
+// PAN-6395: what the Flywheel may start now and why the rest waits — the
+// selection `selectStartable` makes from the pickup context (pickup-input.ts).
+
+function issueTitles(): Map<string, string> {
+  const titles = new Map<string, string>();
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { getSharedIssueService } = require('../services/issue-service-singleton.js') as typeof import('../services/issue-service-singleton.js');
+    for (const issue of getSharedIssueService().getIssues() as Array<Record<string, unknown>>) {
+      const id = typeof issue['identifier'] === 'string' ? issue['identifier'].toUpperCase() : '';
+      const title = typeof issue['title'] === 'string' ? issue['title'] : '';
+      if (id && title) titles.set(id, title);
+    }
+  } catch { /* titles optional */ }
+  return titles;
+}
+
+/** A failure reading the start selection; the route answers 500 with its message. */
+class BacklogNextError extends Data.TaggedError('BacklogNextError')<{ readonly cause: unknown }> {}
+
+const getBacklogNextRoute = HttpRouter.add(
+  'GET',
+  '/api/backlog/next',
+  httpHandler(Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const url = new URL(request.url, 'http://localhost');
+    const slotsRaw = url.searchParams.get('slots');
+    const slots = slotsRaw !== null && /^\d+$/.test(slotsRaw) ? Number(slotsRaw) : undefined;
+    const projectKey = url.searchParams.get('project') || undefined;
+    const bookId = url.searchParams.get('book') || undefined;
+    return yield* Effect.tryPromise({
+      try: async () => {
+        let root = process.cwd();
+        if (projectKey) {
+          const entry = listProjectsSync().find((candidate) => candidate.key === projectKey);
+          if (!entry) return jsonResponse({ error: `Project ${projectKey} is not registered.` }, 404);
+          root = resolveProjectPath(entry.config);
+        }
+        let loaded;
+        try {
+          loaded = await loadStartSelectionInput(root, { ...(slots !== undefined ? { slots } : {}), ...(bookId ? { bookId } : {}) });
+        } catch (error) {
+          if (error instanceof BookNotFoundError) return jsonResponse({ error: `Order book ${error.bookId} was not found, or it is complete.` }, 404);
+          throw error;
+        }
+        const selection = selectStartable(loaded.input);
+        const titles = issueTitles();
+        return jsonResponse({
+          root,
+          sequence: loaded.sequence,
+          sequenceError: loaded.sequenceError ?? null,
+          book: loaded.bookId,
+          slots: loaded.slots,
+          inFlight: loaded.inFlight,
+          start: selection.start.map((entry) => ({
+            issue: entry.issue, rank: entry.rank, size: entry.size, source: entry.source,
+            title: titles.get(entry.issue.toUpperCase()) ?? '',
+          })),
+          waiting: selection.waiting.map((entry) => ({
+            issue: entry.issue, reason: entry.reason, sentence: describeWaitReason(entry.reason),
+            title: titles.get(entry.issue.toUpperCase()) ?? '',
+          })),
+        });
+      },
+      catch: (cause) => new BacklogNextError({ cause }),
+    }).pipe(Effect.catchTag('BacklogNextError', (error) =>
+      Effect.succeed(jsonResponse({ error: error.cause instanceof Error ? error.cause.message : String(error.cause) }, 500))));
+  })),
+);
+
 // ─── Route: GET /api/backlog/forecast ─────────────────────────────────────────
 // PAN-2005: the pickup forecast (waves / lanes / cohort / stats) computed entirely
 // from the shared pickup module so the UI can never diverge from the Flywheel.
@@ -484,13 +533,13 @@ const getBacklogForecastRoute = HttpRouter.add(
     return yield* Effect.tryPromise({
       try: async () => {
         const projectRoot = process.cwd();
-        const read = await readSequenceCached(sequencePath(projectRoot));
+        // PAN-6395 FR-40: the fresh pickup context, so waves and lanes respect dependencies and zones.
+        const { read, lk } = await buildPickupContext(projectRoot);
         if (read.kind === 'absent') {
           return jsonResponse({ n, stats: null, inFlight: [], needsPlanning: [], waves: [], lanes: { blocks: [], makespan: 0 }, cohort: [], epics: [], contains: [] });
         }
         if (read.kind === 'invalid') throw new Error(`parse error: ${read.error}`);
         const nodes = read.doc.nodes;
-        const lk = await buildClassifyLookups(projectRoot);
 
         // Per-issue display meta (title/importance/score/why) to enrich the module's
         // ForecastNode (which only carries issue/rank/size/state).
@@ -526,13 +575,13 @@ const getBacklogForecastRoute = HttpRouter.add(
         // keeping the dashboard view and the Flywheel's pick decision in lockstep (PAN-2006).
         const autoPickup = isFlywheelAutoPickupBacklog();
         const needsPlanning = selectNeedsPlanning(nodes, lk, { cap: n * 2 }).map(enrich);
-        const waves = computeWaves(nodes, lk, n, autoPickup).map((w) => w.map(enrich));
-        const lanesRaw = computeLanes(nodes, lk, n, autoPickup);
+        const waves = computeWaves(read.doc, lk, n, autoPickup).map((w) => w.map(enrich));
+        const lanesRaw = computeLanes(read.doc, lk, n, autoPickup);
         const lanes = {
           makespan: lanesRaw.makespan,
           blocks: lanesRaw.blocks.map((b: LaneBlock) => ({ ...enrich(b), lane: b.lane, start: b.start, end: b.end })),
         };
-        const cohort = computeCohort(nodes, lk, n, autoPickup);
+        const cohort = computeCohort(read.doc, lk, n, autoPickup);
         const stats = computeStats(nodes, lk, autoPickup);
         const groups = computeEpicGroups(nodes, read.doc.edges, lk);
         const epics = groups.epics.map((e) => ({
@@ -618,7 +667,12 @@ const getBacklogIssueStateRoute = HttpRouter.add(
         }
 
         const state = classifyIssue({ issue: issueId, gate } as unknown as Parameters<typeof classifyIssue>[0], lookups);
-        return jsonResponse({ issueId, state, gate, planning, inSequence, rank, autoPickupBacklog: isFlywheelAutoPickupBacklog(), activeBookMember });
+        // PAN-6395: the dependency or zone wait `pan start` warns about and the header chip shows.
+        const constraint = await pickupConstraintForIssue(issueId, cwdRoot).catch(() => null);
+        return jsonResponse({
+          issueId, state, gate, planning, inSequence, rank, autoPickupBacklog: isFlywheelAutoPickupBacklog(), activeBookMember,
+          constraint, constraintSentence: constraint ? describeWaitReason(constraint) : null,
+        });
       },
       catch: (err) => new Error(String(err)),
     });
@@ -772,6 +826,7 @@ export const backlogRouteLayer = Layer.mergeAll(
   postBacklogZoneMembershipRoute,
   postBacklogZonesRoute,
   getBacklogForecastRoute,
+  getBacklogNextRoute,
   postBacklogLabelsRoute,
   getBacklogIssueStateRoute,
   postBacklogClearRoute,

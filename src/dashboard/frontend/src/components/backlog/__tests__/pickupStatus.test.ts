@@ -102,3 +102,28 @@ describe('pickupStatus', () => {
     expect(pickupStatus(facts({ inPipeline: true, released: false })).key).toBe('needsrelease');
   });
 });
+
+describe('pickupStatus with a pickup constraint (PAN-6395)', () => {
+  it('shows a hard dependency as Waiting for the blocker', () => {
+    expect(pickupStatus(facts(), { constraint: { kind: 'blocked-by', blockers: ['PAN-A'] } })).toEqual({
+      key: 'blocked', label: 'Waiting for PAN-A', tone: 'rest', verdict: 'Not startable yet: PAN-A must land first.',
+    });
+  });
+
+  it('names a parked blocker in the verdict', () => {
+    const status = pickupStatus(facts(), { constraint: { kind: 'blocked-by', blockers: ['PAN-A', 'PAN-B'], stalled: [{ issue: 'PAN-A', state: 'parked' }] } });
+    expect(status.label).toBe('Waiting for PAN-A, PAN-B');
+    expect(status.verdict).toBe('Not startable yet: PAN-A and PAN-B must land first, and PAN-A is parked.');
+  });
+
+  it('shows a busy zone as Waiting: same area', () => {
+    expect(pickupStatus(facts(), { constraint: { kind: 'zone-busy', zone: 'backlog', zoneTitle: 'Backlog pickup', holder: 'PAN-H' } })).toEqual({
+      key: 'zonebusy', label: 'Waiting: same area', tone: 'rest',
+      verdict: 'Not startable yet: PAN-H is working in Backlog pickup. It starts when PAN-H lands.',
+    });
+  });
+
+  it('keeps a vetoed issue vetoed whatever its constraint', () => {
+    expect(pickupStatus(facts({ vetoed: true }), { constraint: { kind: 'blocked-by', blockers: ['PAN-A'] } }).key).toBe('vetoed');
+  });
+});
