@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6947",
   "created": "2026-12-21T02:42:28.034Z",
-  "updated": "2026-12-21T02:49:04.125Z",
+  "updated": "2026-12-21T02:49:09.671Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "guard-subdir-listing.ac5": {
       "status": "completed",
       "doneAt": "2026-12-21T02:49:04.125Z"
+    },
+    "changelog-entry": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6947",
+      "claimedAt": "2026-12-21T02:49:09.671Z"
     }
   }
 }
