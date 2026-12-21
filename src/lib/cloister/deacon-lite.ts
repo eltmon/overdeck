@@ -68,6 +68,7 @@ import { watchStartableOrderItems } from './flywheel-startable-watch.js';
 import { runAutoCloseOutPass } from './auto-close-out-patrol.js';
 import { productionAutoCloseOutDeps } from './auto-close-out-deps.js';
 import { logDeaconEvent } from '../persistent-logger.js';
+import { reconcileReleaseWaits, remainingTasksWaitOnRelease } from '../orders/release-reconcile.js';
 
 export { checkApiErrorAgents, retryDeferredHandoffs, recoverUndispatchedReviews, recoverSilentReviewers, resumeCrashedWorkAgents, settleDeadAgentStates, recoverNeverStartedWorkAgents };
 
@@ -106,6 +107,7 @@ export async function checkStuckWorkAgents(now = Date.now(), tick?: DeaconTickCo
     if (!agent.workspace) continue;
     if (!liveIds.has(agent.id)) continue;
     if (!isIdle(agent.id, STUCK_IDLE_THRESHOLD_MS, now)) continue;
+    if (remainingTasksWaitOnRelease(agent)) continue; // PAN-6944: waiting on a release is not stuck
 
     const lastNudge = lastStuckNudgeAt.get(agent.id);
     if (lastNudge !== undefined && now - lastNudge < STUCK_NUDGE_COOLDOWN_MS) continue;
@@ -793,6 +795,8 @@ export async function runDeaconLite(): Promise<void> {
   await runRoutine('watchFlywheelLoop', watchFlywheelLoop);
   await runRoutine('watchStartableOrderItems', watchStartableOrderItems);
   await runRoutine('checkStuckWorkAgents', () => checkStuckWorkAgents(Date.now(), tick));
+  // PAN-6944: release waits run beside the patrol (remote tag reads) on the tick's agent read; a pass skips while one runs.
+  void reconcileReleaseWaits(undefined, tick.getAgentStatesFiltered({ role: 'work' })).then(logActions);
   await runRoutine('checkApiErrorAgents', () => checkApiErrorAgents(tick));
   await runRoutine('reconcileAgentLiveness', () => reconcileAgentLiveness(tick));
   // PAN-6792: a live pane whose launcher died mid-kickoff. Shares the tick's
