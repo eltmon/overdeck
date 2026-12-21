@@ -122,7 +122,9 @@ section is how they reach the loop. They bind every tick.
    marker's `needs-you`, with the same wording, so the page keeps matching it.
    Keep each item in later ticks until you verify it is resolved: an item you
    leave out of a tick reads as resolved.
-2. Read `.pan/backlog/sequence.md` for the operator-set pickup order.
+2. Run `pan backlog next --json` (with `--project <key> --book <id>` when a
+   book is bound) for what may start now, and what waits and why. Read
+   `.pan/backlog/sequence.md` only for context.
 3. If a book is active (`pan orders list` shows one book with phase `active`),
    read it with `pan orders show <book-id>`: its Lane A/B items and prereqs
    take priority over the general backlog. A
@@ -176,6 +178,12 @@ This mirrors `isAutoPickable()` in `src/lib/backlog/pickup.ts`. The gates:
 - **inPipeline** — already has live work/review/test.
 - **epic** — a container, never directly workable.
 
+Two more rules hold a pickable issue back, and `pan backlog next` applies
+both: **waiting for a dependency** (an enforced hard dependency has not
+landed) and **waiting: same area** (another in-flight issue holds one of its
+conflict zones). Never work around either; only the operator's manual
+`pan start` overrides them.
+
 **`vetoed` is absolute.** Never pick up, plan, or strike a `vetoed` issue, even to unblock
 the pipeline. The one exception to "never block on the operator."
 
@@ -189,7 +197,8 @@ needed, park the item and ask the operator.
 
 **Start the book's startable items first, every tick.** `pan flywheel status
 --json` lists `.orderBook.startable`: the active book's items that may start
-now, in book order, exactly the rows the order book page labels "Starts next".
+now, in book order, exactly the rows the order book page labels "Starts next",
+less any item waiting for a dependency or the same area.
 Every tick, alongside draining (Phase 1b does not hold these back), launch each
 one up to the lane's free slots: `pan start <id>` (Phase 3), or a supervised
 `pan handoff` for TENET-10 machinery (Guardrails). Skip an item that is already
@@ -209,17 +218,27 @@ about an item that stays startable for 30 minutes with no workspace, agent or
 handoff. If a tick that starts after that message still misses it, the Deacon
 raises a needs-you row for the operator.
 
-With no startable book item, walk the backlog sequence (or the active order book's next lane item that
-the server's eligibility reports as eligible: `pan orders show` marks an item waiting while an ordinary
-prerequisite has not landed or a release prerequisite's tag is not verified, for example `Waiting for library
-tag v2.4.0`) and pick the first issue that is not already in flight, not blocked, and not parked. Use the
-server's eligibility result as it is; never judge a prerequisite or a tag yourself. Keep a book running
-while it holds waiting items. Never start an agent only because a tag appeared: the next tick picks the
-item once the server reports it eligible. Leave a paused or drained book alone. "Parked" means the tracker issue carries the
-`parked` label or is listed in `.pan/parked.md` — skip it silently, it was
-parked on purpose.
+With no startable book item, run `pan backlog next --json` and start the
+first issue in its `start` list with `pan start <id>`; that issue is this
+tick's `pick`. Start at most one backlog issue per tick; the next tick runs
+the command again. Never start an issue listed in `waiting`, whatever its
+reason; its `sentence` says what it waits for, and you may quote it in the
+tick report. The command already applies the active order book's lanes and
+prereqs, the pickup gate, hard dependencies, conflict zones and the agent cap.
+Use its result as it is; never judge a dependency, a prerequisite or a tag
+yourself. `pan orders show` marks a book item waiting while an ordinary
+prerequisite has not landed or a release prerequisite's tag is not verified,
+for example `Waiting for library tag v2.4.0`. Keep a book running while it
+holds waiting items. Never start an agent only because a tag appeared: the
+next tick picks the item once the server reports it eligible. Leave a paused
+or drained book alone. Skip an issue listed in `.pan/parked.md` even when the
+command lists it: "Parked" means the tracker issue carries the `parked` label
+or is listed in `.pan/parked.md` — skip it silently, it was parked on purpose.
+If the command fails, start nothing from the backlog this tick and keep
+draining in-flight work; when it fails on two ticks in a row, add
+`pan backlog next failing: <first line of its error>` to `needs-you`.
 
-If nothing is pickable — every remaining item is blocked, parked, or the
+If nothing is pickable — every remaining item is waiting or parked, or the
 book/backlog is empty — do not invent work. If anything is still in flight,
 keep ticking and draining it (`phase=watch`). Only when nothing is pickable
 **and** nothing is in flight, stop the loop the way "Stop conditions" says:

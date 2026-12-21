@@ -111,7 +111,9 @@ the tracker, the PR and the terminal backend.
   `ready && planned && (released || auto_pickup_backlog || activeBookMember) && !parked && !vetoed && !objection && !inPipeline && !epic`
   (`isAutoPickable()` in `src/lib/backlog/pickup.ts`). `auto_pickup_backlog`
   defaults OFF: the operator releases each item. `released` and `vetoed` are
-  operator-only labels; never add or remove them.
+  operator-only labels; never add or remove them. `pan backlog next` applies
+  this gate plus hard dependencies, conflict zones and the agent cap; start
+  only the issues it lists in `start`.
 - **`vetoed` is absolute.** Never pick up, plan, or strike a `vetoed` issue,
   even to unblock the pipeline.
 - **Saturation cap.** Never spawn past `maxAgents` (`roles.flywheel.maxAgents`).
