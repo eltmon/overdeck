@@ -1701,8 +1701,17 @@
       "reVerify": false,
       "addedAt": "2026-12-21T18:24:58.390Z",
       "addedBy": "conv-flywheel"
+    },
+    {
+      "issue": "PAN-6985",
+      "lane": "A",
+      "order": 180,
+      "prereqs": [],
+      "reVerify": false,
+      "addedAt": "2026-12-21T18:35:00.403Z",
+      "addedBy": "conv-flywheel"
     }
   ],
   "createdAt": "2026-12-19T00:17:20.937Z",
-  "updatedAt": "2026-12-21T18:24:58.395Z"
+  "updatedAt": "2026-12-21T18:35:00.403Z"
 }
