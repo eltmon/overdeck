@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6928",
   "created": "2026-12-21T10:08:13.775Z",
-  "updated": "2026-12-21T10:16:22.865Z",
+  "updated": "2026-12-21T10:18:45.126Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,9 +32,26 @@
       "doneAt": "2026-12-21T10:14:52.028Z"
     },
     "preflight": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6928",
-      "claimedAt": "2026-12-21T10:16:22.865Z"
+      "claimedAt": "2026-12-21T10:16:22.865Z",
+      "doneAt": "2026-12-21T10:18:45.126Z"
+    },
+    "preflight.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:18:45.126Z"
+    },
+    "preflight.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:18:45.126Z"
+    },
+    "preflight.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:18:45.126Z"
+    },
+    "preflight.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:18:45.126Z"
     }
   }
 }
