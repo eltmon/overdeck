@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6944",
   "created": "2026-12-21T03:02:35.236Z",
-  "updated": "2026-12-21T05:21:53.738Z",
+  "updated": "2026-12-21T05:24:20.552Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -440,6 +440,11 @@
     "xbrief-member-lint.ac5": {
       "status": "completed",
       "doneAt": "2026-12-21T05:21:53.737Z"
+    },
+    "members-route": {
+      "status": "in_progress",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T05:24:20.551Z"
     }
   }
 }
