@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6997",
   "created": "2026-12-21T16:34:09.916Z",
-  "updated": "2026-12-21T16:50:36.722Z",
+  "updated": "2026-12-21T16:54:34.650Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -84,9 +84,26 @@
       "doneAt": "2026-12-21T16:50:30.667Z"
     },
     "workflow-wires-secondary-and-notes": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6997",
-      "claimedAt": "2026-12-21T16:50:36.722Z"
+      "claimedAt": "2026-12-21T16:50:36.722Z",
+      "doneAt": "2026-12-21T16:54:34.650Z"
+    },
+    "workflow-wires-secondary-and-notes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T16:54:34.650Z"
+    },
+    "workflow-wires-secondary-and-notes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T16:54:34.650Z"
+    },
+    "workflow-wires-secondary-and-notes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T16:54:34.650Z"
+    },
+    "workflow-wires-secondary-and-notes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T16:54:34.650Z"
     }
   }
 }
