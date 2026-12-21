@@ -4,17 +4,17 @@
     "created": "2026-12-21T04:08:26Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6954: Order books: clicking an issue row should open the issue drawer, not GitHub in a new tab",
-    "updated": "2026-12-21T04:09:36.968Z"
+    "updated": "2026-12-21T04:10:06.584Z"
   },
   "plan": {
     "id": "pan-6954",
     "title": "Order books: clicking an issue row should open the issue drawer, not GitHub in a new tab",
-    "status": "proposed",
+    "status": "running",
     "uid": "74c1af37-3e14-45d5-8076-73a1df114680",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-21T04:08:26Z",
-    "updated": "2026-12-21T04:09:36.968Z",
+    "updated": "2026-12-21T04:10:06.584Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6954",
@@ -219,5 +219,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }

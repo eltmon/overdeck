@@ -7,6 +7,9 @@
  * Drag and drop: rows move within and between lanes (`PATCH …/items/:issue`
  * with `{ lane, order }`). A drop carrying `ADD_ISSUE_DRAG_TYPE` comes from the
  * Add issues panel and adds that issue to the lane it lands in.
+ *
+ * A row's ID or title opens the issue drawer through the store's `openIssue`,
+ * in `readOnly` too.
  */
 import { useRef, useState, type DragEvent } from 'react';
 import type { OrderBookItem, OrderBookLane } from '@overdeck/contracts';
@@ -44,6 +47,7 @@ function rowNotes(context: OrderBookContext, item: OrderBookItem, book: OrderBoo
 export function BookIssueList({ book, project, onBookChange, onError, readOnly = false, flywheelRunning = false }: BookIssueListProps) {
   const derivedById = useDashboardStore((s) => s.derivedIssueStateByIssueId);
   const issues = useDashboardStore(selectIssues) as Issue[];
+  const openIssue = useDashboardStore((s) => s.openIssue);
   const [draggedIssue, setDraggedIssue] = useState<string | null>(null);
   const [showLanded, setShowLanded] = useState<Record<OrderBookLane, boolean>>({ A: false, B: false });
   const [pendingConcurrency, setPendingConcurrency] = useState<number | null>(null);
@@ -166,6 +170,7 @@ export function BookIssueList({ book, project, onBookChange, onError, readOnly =
                 onSwapLane={swapLane}
                 onRemove={(issueId) => void mutate(itemPath(issueId), 'DELETE').catch(() => undefined)}
                 onSaveOptions={saveOptions}
+                onOpenIssue={(issueId) => openIssue(issueId)}
               />
             ))}
             {items.length === 0 && <p className="px-3 py-4 text-xs text-muted-foreground">{empty}</p>}
