@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6997",
+  "created": "2026-12-21T16:34:09.916Z",
+  "updated": "2026-12-21T16:34:09.916Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "publish-names-trusted-publisher-cause": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6997",
+      "claimedAt": "2026-12-21T16:34:09.916Z"
+    }
+  }
+}
