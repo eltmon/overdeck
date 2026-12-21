@@ -8,6 +8,8 @@ import { mkdtempSync, mkdirSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
+// PAN-6395: the pickup warning reads the dashboard; these tests count fetch calls.
+vi.mock('../start-constraint-warning.js', () => ({ startConstraintWarning: async () => null }));
 vi.mock('../../../lib/state-auto-migrate.js', () => ({
   requireAutomaticStateMigration: vi.fn(),
 }));

@@ -562,6 +562,7 @@ export async function repairMainBranchWorkspace(workspace: string, normalizedId:
 import { resolvePanStartSpawnModel } from './start-spawn-model.js';
 import { bookStartRefusal } from '../../lib/orders/release-prereqs.js';
 import { ensureOrderIssueStore } from '../../lib/orders/resolver.js';
+import { startConstraintWarning } from './start-constraint-warning.js';
 
 export async function issueCommand(id: string, options: IssueOptions): Promise<void> {
   // PAN-4734 FR-2: `--machine fly` starts a work agent on a new Fly machine, the same as --remote.
@@ -729,6 +730,9 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
     // any workspace creation or remote provisioning.
     const projectRoot = findProjectRoot(id);
     const existingPlan = await findIssuePlan({ issueId: id, projectRoot, localWorkspace: isRemote ? findLocalWorkspace(id) : workspacePath });
+    // PAN-6395: warn, never refuse, when a dependency or a busy zone holds the issue back.
+    const constraintWarning = await startConstraintWarning(id, { planned: Boolean(existingPlan) });
+    if (constraintWarning) { spinner.warn(constraintWarning); spinner.start(`Preparing workspace for ${id}...`); }
 
     if (!existingPlan) {
       if (resolvedPlanningMode === 'auto' || resolvedPlanningMode === 'interactive') {
