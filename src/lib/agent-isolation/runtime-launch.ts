@@ -8,9 +8,12 @@
  * runtimes that start a bare command wrap it with `wrapCommandWithIsolation`.
  */
 import { getAgentState } from '../agents/agent-state-read.js';
+import { memberLaunchFields } from '../agents/member-harness.js';
+import type { GuardedRoot } from '../launcher-git-guard-members.js';
 import type { Role } from '../agents/role.js';
 import type { RuntimeName } from '../runtimes/types.js';
 import { shellQuote } from '../shell-quote.js';
+import { isAgentIsolationActive } from './config.js';
 import { prepareAgentIsolation, type AgentIsolationDeps } from './launch.js';
 import { isolationLauncherLines, type LaunchIsolation } from './launcher-lines.js';
 
@@ -25,10 +28,12 @@ export async function runtimeLaunchIsolation(
   config: RuntimeIsolationTarget,
   harness: RuntimeName,
   deps: AgentIsolationDeps & { roleOf?: (agentId: string) => Role | undefined } = {},
-): Promise<{ isolation?: LaunchIsolation }> {
+): Promise<{ isolation?: LaunchIsolation; guardedRoots?: GuardedRoot[] }> {
   if (config.isolation) return { isolation: config.isolation };
   const role = (deps.roleOf ?? ((agentId: string) => getAgentState(agentId)?.role))(config.agentId) ?? 'work';
-  return prepareAgentIsolation({ agentId: config.agentId, agentKind: 'agent', role, harness, cwd: config.workspace }, deps);
+  // PAN-6944: a spanning issue's guarded roots; refused before any isolation token is minted.
+  const members = await memberLaunchFields({ agentId: config.agentId, harness }, isAgentIsolationActive(role));
+  return { ...(await prepareAgentIsolation({ agentId: config.agentId, agentKind: 'agent', role, harness, cwd: config.workspace }, deps)), ...members };
 }
 
 /**
