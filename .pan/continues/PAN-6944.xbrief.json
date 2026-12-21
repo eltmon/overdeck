@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6944",
   "created": "2026-12-21T03:02:35.236Z",
-  "updated": "2026-12-21T04:32:15.785Z",
+  "updated": "2026-12-21T04:33:04.362Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -202,7 +202,7 @@
     "planning-home": {
       "status": "in_progress",
       "claimedBy": "conv-20261221-9858",
-      "claimedAt": "2026-12-21T04:25:12.613Z"
+      "claimedAt": "2026-12-21T04:33:04.362Z"
     },
     "verify-extract.ac1": {
       "status": "completed",
