@@ -46,6 +46,7 @@ function unconnectedProjectSources(project: OrderProjectRef): OrderIssueSources 
     bookTracker: () => ({ status: 'no-credentials', tracker: 'linear', project }),
     ownerOf: () => project,
     workProjectOf: () => project,
+    workPlanDirOf: () => null,
     trackerOf: vi.fn(() => ({ status: 'no-credentials' as const, tracker: 'linear' as const, project })),
     lookupFailure: () => null,
   };
@@ -286,6 +287,7 @@ describe('order book start validation', () => {
       bookTracker: () => ({ status: 'no-tracker', project }),
       ownerOf: () => project,
       workProjectOf: () => project,
+      workPlanDirOf: () => null,
       trackerOf: vi.fn(),
       lookupFailure: () => null,
     };
@@ -320,6 +322,7 @@ describe('order book start validation', () => {
         bookTracker: () => null,
         ownerOf,
         workProjectOf: ownerOf,
+        workPlanDirOf: () => null,
         trackerOf: () => ({ status: 'connected', tracker: 'linear', project: PAN }),
         lookupFailure: () => null,
       };
@@ -382,6 +385,7 @@ describe('order book start validation', () => {
         bookTracker: () => null,
         ownerOf: () => PAN,
         workProjectOf: () => MYN,
+        workPlanDirOf: () => null,
         trackerOf: () => ({ status: 'connected', tracker: 'linear', project: PAN }),
         lookupFailure: () => null,
       };
