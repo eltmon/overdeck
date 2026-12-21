@@ -22,9 +22,8 @@ import { projectDeckKey } from '@overdeck/contracts';
 import { ConversationList, type Conversation } from '../CommandDeck/ConversationList';
 import { buildConversationTree } from '../CommandDeck/conversation-tree';
 import { countConversations, splitTreeByOrigin } from '../CommandDeck/conversation-origin';
-import type { ConversationProjectRef } from '../CommandDeck/conversationProjectGroups';
 import {
-  ALL_PROJECTS_KEY, ALL_PROJECTS_LABEL, fetchProjects, isRealProjectKey, NO_PROJECT_KEY, NO_PROJECT_LABEL, resolveEffectiveProjectKey,
+  ALL_PROJECTS_KEY, ALL_PROJECTS_LABEL, conversationProjectRef, fetchProjects, isRealProjectKey, NO_PROJECT_KEY, type ConversationProjectRef,
 } from '../CommandDeck/projectsData';
 import { fetchRegisteredProjects, type RegisteredProject } from '../CommandDeck/UnknownProjectState';
 import { CONVERSATION_ORIGIN_FILTERS, CONVERSATION_ORIGIN_FILTER_LABELS, type ConversationOriginFilter } from '../palette-conversation-hits';
@@ -66,7 +65,6 @@ function readScope(): ConversationScope {
 }
 
 const EMPTY_REGISTERED: RegisteredProject[] = [];
-const NO_PROJECT_REF: ConversationProjectRef = { key: NO_PROJECT_KEY, label: NO_PROJECT_LABEL };
 
 /**
  * PAN-5343 H-D18: conversation name → its 1-based split leaf, only while the
@@ -141,11 +139,10 @@ export function ConversationsSection({ selectedProject }: { selectedProject: str
     queryFn: fetchRegisteredProjects,
     staleTime: 60000,
   });
-  const groupByProject = useCallback((conv: Conversation): ConversationProjectRef => {
-    const key = resolveEffectiveProjectKey(conv, registeredProjects);
-    const project = key ? registeredProjects.find((p) => p.key === key) : undefined;
-    return project ? { key: project.key, label: project.name ?? project.key } : NO_PROJECT_REF;
-  }, [registeredProjects]);
+  const groupByProject = useCallback(
+    (conv: Conversation): ConversationProjectRef => conversationProjectRef(conv, registeredProjects),
+    [registeredProjects],
+  );
   // PAN-5883: a project header opens that project's deck on its Home pane — the
   // project switcher's destination. Headers carry the registry key; the deck key
   // is the project's name (projectDeckKey), so they can differ (a key that differs from its display name).

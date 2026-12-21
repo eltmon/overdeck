@@ -11,14 +11,10 @@
  * `onOpenProject` (PAN-5883); "No project" has no page and stays inert.
  */
 import { ProjectMark } from '../frame/ProjectMark';
-import { isRealProjectKey, NO_PROJECT_KEY } from './projectsData';
+import { isRealProjectKey, NO_PROJECT_KEY, type ConversationProjectRef } from './projectsData';
 import styles from './styles/command-deck.module.css';
 
-/** The project a conversation is grouped under. */
-export interface ConversationProjectRef {
-  key: string;
-  label: string;
-}
+export type { ConversationProjectRef } from './projectsData';
 
 export interface ProjectGroup<N> {
   key: string;
