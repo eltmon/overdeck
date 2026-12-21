@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6397",
   "created": "2026-12-21T04:36:00.404Z",
-  "updated": "2026-12-21T05:14:22.947Z",
+  "updated": "2026-12-21T05:14:25.265Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -71,6 +71,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6397",
       "claimedAt": "2026-12-21T05:14:22.947Z"
+    },
+    "merge-train-line": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6397",
+      "claimedAt": "2026-12-21T05:14:25.265Z"
     }
   }
 }
