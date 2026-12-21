@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6997",
   "created": "2026-12-21T16:34:09.916Z",
-  "updated": "2026-12-21T16:39:16.717Z",
+  "updated": "2026-12-21T16:43:35.849Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,9 +32,30 @@
       "doneAt": "2026-12-21T16:39:09.874Z"
     },
     "secondary-flag-tolerates-publish-failure": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6997",
-      "claimedAt": "2026-12-21T16:39:16.717Z"
+      "claimedAt": "2026-12-21T16:39:16.717Z",
+      "doneAt": "2026-12-21T16:43:35.848Z"
+    },
+    "secondary-flag-tolerates-publish-failure.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T16:43:35.848Z"
+    },
+    "secondary-flag-tolerates-publish-failure.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T16:43:35.848Z"
+    },
+    "secondary-flag-tolerates-publish-failure.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T16:43:35.848Z"
+    },
+    "secondary-flag-tolerates-publish-failure.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T16:43:35.848Z"
+    },
+    "secondary-flag-tolerates-publish-failure.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T16:43:35.848Z"
     }
   }
 }
