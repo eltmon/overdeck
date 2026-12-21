@@ -4,8 +4,11 @@
  * every member PR merged. An early closure reads `incomplete` and keeps its
  * dependents blocked; ordinary issues keep the legacy result exactly.
  */
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { OrderBook } from '@overdeck/contracts';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { mockHasRegisteredMembers, mockVerifyEveryMemberPr } = vi.hoisted(() => ({
   mockHasRegisteredMembers: vi.fn((_issueId: string): boolean => false),
@@ -22,6 +25,7 @@ vi.mock('../../../../src/lib/cloister/merge-completeness.js', () => ({
 }));
 
 import {
+  clearSpanningLandingMemo,
   computeBookProgress,
   orderIssueLanding,
   readBookSpanningLandings,
@@ -30,6 +34,7 @@ import {
 import { evaluateOrderDispatchEligibility } from '../../../../src/lib/orders/eligibility.js';
 import { readReleaseEvidence, type ReleaseEvidenceDeps } from '../../../../src/lib/orders/release-prereqs.js';
 import { activeOrderBookIndex } from '../../../../src/lib/cloister/flywheel.js';
+import { getOrdersPayload } from '../../../../src/dashboard/server/routes/orders.js';
 import type { OrderIssueLookup, OrderIssueState } from '../../../../src/lib/orders/types.js';
 
 const at = '2026-12-21T00:00:00.000Z';
@@ -79,7 +84,27 @@ beforeEach(() => {
   mockHasRegisteredMembers.mockReset();
   mockHasRegisteredMembers.mockImplementation((issueId: string) => issueId.toUpperCase().startsWith('SVC-'));
   mockVerifyEveryMemberPr.mockReset();
+  clearSpanningLandingMemo();
 });
+
+const roots: string[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
+/** A plan home `.pan` directory holding `books`, for the orders route. */
+function panDirWith(books: OrderBook[]): string {
+  const root = mkdtempSync(join(tmpdir(), 'pan-6944-progress-'));
+  roots.push(root);
+  mkdirSync(join(root, 'orders'), { recursive: true });
+  for (const value of books) writeFileSync(join(root, 'orders', `${value.id}.json`), JSON.stringify(value), 'utf8');
+  writeFileSync(
+    join(root, 'orders', 'index.json'),
+    JSON.stringify(books.map(({ id, name, status, updatedAt }) => ({ id, name, status, updatedAt }))),
+    'utf8',
+  );
+  return root;
+}
 
 describe('computeBookProgress for a spanning issue (PAN-6944)', () => {
   it('reports SVC-42 incomplete when the tracker closed it with deploy unmerged, and keeps the dependent blocked (ac1)', async () => {
@@ -148,6 +173,32 @@ describe('computeBookProgress for a spanning issue (PAN-6944)', () => {
     mockVerifyEveryMemberPr.mockResolvedValue({ merged: true, reason: 'every member PR merged', landed: 2, required: 2, repos: [] });
     const merged = await readBookSpanningLandings([consumer], states);
     expect(orderIssueLanding('SVC-42', states(['SVC-42']).get('SVC-42'), merged).terminal).toBe(true);
+  });
+
+  it('reports an external spanning prerequisite through the orders route by the same rule', async () => {
+    const consumer = book([{ issue: 'APP-7', prereqs: ['SVC-42'] }]);
+    const stateRoot = panDirWith([consumer]);
+    const deps = { stateRoot: () => stateRoot, issueLookup: lookup({ 'SVC-42': { open: false }, 'APP-7': { open: true } }), hasPrd: () => true };
+    const terminalOf = (result: Awaited<ReturnType<typeof getOrdersPayload>>) =>
+      (result.body as { books: Array<{ prerequisiteTerminal: Record<string, boolean> }> }).books[0]?.prerequisiteTerminal['SVC-42'];
+
+    mockVerifyEveryMemberPr.mockResolvedValue({ merged: false, reason: 'deploy unmerged', landed: 1, required: 2, repos: [] });
+    expect(terminalOf(await getOrdersPayload(deps))).toBe(false);
+
+    mockVerifyEveryMemberPr.mockResolvedValue({ merged: true, reason: 'every member PR merged', landed: 2, required: 2, repos: [] });
+    expect(terminalOf(await getOrdersPayload(deps))).toBe(true);
+  });
+
+  it('reads a proven merge from the forge once, and an unmerged verdict every time', async () => {
+    mockVerifyEveryMemberPr.mockResolvedValue({ merged: false, reason: 'deploy unmerged', landed: 1, required: 2, repos: [] });
+    await readSpanningLandings(['SVC-42'], svcClosed);
+    await readSpanningLandings(['SVC-42'], svcClosed);
+    expect(mockVerifyEveryMemberPr).toHaveBeenCalledTimes(2);
+
+    mockVerifyEveryMemberPr.mockResolvedValue({ merged: true, reason: 'every member PR merged', landed: 2, required: 2, repos: [] });
+    await readSpanningLandings(['SVC-42'], svcClosed);
+    expect((await readSpanningLandings(['SVC-42'], svcClosed)).get('SVC-42')).toBe(true);
+    expect(mockVerifyEveryMemberPr).toHaveBeenCalledTimes(3);
   });
 
   it('counts SVC-42 landed when both PRs merged and the issue is closed (ac2)', async () => {

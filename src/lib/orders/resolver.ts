@@ -334,21 +334,30 @@ export function orderIssueLanding(
   issueId: string,
   state: OrderIssueState | undefined,
   landings?: SpanningLandings,
-  spans: (issueId: string) => boolean = closedIssueSpans,
 ): OrderIssueLanding {
   const closed = state ? !state.open : false;
   const parked = state?.parked ?? false;
-  if (closed && spans(issueId) && landings?.get(issueId.toUpperCase()) !== true) {
+  if (closed && closedIssueSpans(issueId) && landings?.get(issueId.toUpperCase()) !== true) {
     return { closed: false, parked, terminal: false, incomplete: true };
   }
   return { closed, parked, terminal: closed || parked };
 }
 
 export interface SpanningLandingDeps {
-  /** The spanning test for a tracker-closed issue; defaults to `hasRegisteredMembers`, failing closed. */
-  spans?: (issueId: string) => boolean;
   /** The merge proof; defaults to `verifyEveryMemberPr` (`cloister/merge-completeness.ts`). */
   verifyMerged?: (issueId: string) => Promise<{ merged: boolean }>;
+}
+
+/**
+ * Spanning issues already proven merged in this process. A merged PR stays
+ * merged, so a positive verdict is not read from the forge again on every book
+ * read; a negative one is, so a late merge shows at once.
+ */
+const provenMerged = new Set<string>();
+
+/** Test seam: no production caller; tests reset the merged-verdict memo between cases. */
+export function clearSpanningLandingMemo(): void {
+  provenMerged.clear();
 }
 
 async function defaultVerifyMerged(issueId: string): Promise<{ merged: boolean }> {
@@ -375,20 +384,17 @@ export async function readSpanningLandings(
   } catch {
     return new Map();
   }
-  const spans = deps.spans ?? closedIssueSpans;
   const verify = deps.verifyMerged ?? defaultVerifyMerged;
   const closedSpanning = ids.filter((id) => {
     const issue = state.get(id);
-    if (!issue || issue.open) return false;
-    try {
-      return spans(id);
-    } catch {
-      return false;
-    }
+    return issue !== undefined && !issue.open && closedIssueSpans(id);
   });
   const verdicts = await Promise.all(closedSpanning.map(async (id) => {
+    if (provenMerged.has(id)) return [id, true] as const;
     try {
-      return [id, (await verify(id)).merged === true] as const;
+      const merged = (await verify(id)).merged === true;
+      if (merged) provenMerged.add(id);
+      return [id, merged] as const;
     } catch {
       return [id, false] as const;
     }
