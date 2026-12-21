@@ -155,7 +155,16 @@ export function ProjectHome({
   }, [features, derivedByIssueId])
 
   const title = registered?.name ?? projectName
-  const showPipeline = Boolean(projectKey && features && features.length > 0 && onSelectFeature)
+  // PAN-6397 D-11: the Pipeline card renders once features have loaded, even
+  // when none is in flight, so the empty line and the backlog show.
+  const showPipeline = Boolean(projectKey && features && onSelectFeature)
+  // FR-12: the registered prefixes, else the features' single prefix; null while the registration loads.
+  const featurePrefix = singlePrefix(features)
+  const issuePrefixes: readonly string[] | null = registered?.issuePrefixes && registered.issuePrefixes.length > 0
+    ? registered.issuePrefixes
+    : featurePrefix
+      ? [featurePrefix]
+      : registeredProjects === undefined ? null : []
 
   // With no items here there is no panel to scroll to; the others wait in the Activity feed (D-5).
   const openNeedsYou = () => {
@@ -247,9 +256,11 @@ export function ProjectHome({
               features={features!}
               issueCosts={issueCosts ?? {}}
               issueCostDetails={issueCostDetails}
-              onSelectFeature={(feature) => (onOpenPipelineIssue ?? openIssueDrawer)(feature.issueId)}
+              onOpenIssue={(id) => (onOpenPipelineIssue ?? openIssueDrawer)(id)}
               needsYouIssueIds={needsYouIssueIds}
               inReviewRef={inReviewRef}
+              issuePrefixes={issuePrefixes}
+              onStartIssue={projectKey ? () => openStartIssueDialog({ projectKey }) : undefined}
             />
           )}
 
