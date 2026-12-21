@@ -8,15 +8,16 @@
  * After GitHub the handler only looks the person up (D-3): it never calls resolveSignIn, so a stranger who opens
  * someone else's link gets no account and no pending attempt. An existing, allowed user gets a single-use, 5-minute
  * connect code (only its SHA-256 is stored) and the browser goes back to connect, which redeems the code over the
- * ACCOUNT service binding. This flow creates no device row, no device token and no session.
+ * ACCOUNT service binding (AccountRpc.redeemConnectCode). This flow creates no device row, no device token and no session.
  */
-import { randomHex, sha256Hex } from './crypto.ts';
+import type { RedeemConnectCodeInput, RedeemConnectCodeResult } from './contract.ts';
+import { randomHex, s256Challenge, sha256Hex } from './crypto.ts';
 import type { Env, Handler, RequestContext } from './env.ts';
 import type { GitHubIdentity } from './github.ts';
 import { isAllowed } from './grants.ts';
 import { redirect } from './http.ts';
 import { errorPage } from './pages.ts';
-import { CODE_CHALLENGE_RE } from './pkce.ts';
+import { CODE_CHALLENGE_RE, CODE_VERIFIER_RE } from './pkce.ts';
 import { startGitHubLeg, type Payload } from './sign-in.ts';
 
 export const CONNECT_CODE_TTL_MS = 300_000;
@@ -128,4 +129,33 @@ export async function onGitHubDenied(rc: RequestContext, payload: Payload): Prom
   const params = readPayload(payload, config);
   if (!params) return malformed();
   return redirectWith(params.redirectUri, { error: 'access_denied', error_description: 'github_denied', state: params.clientState });
+}
+
+interface ConnectCodeRow {
+  code_hash: string;
+  user_id: string;
+  github_login: string;
+  client_state: string;
+  code_challenge: string;
+  redirect_uri: string;
+  expires_at: number;
+}
+
+/**
+ * AccountRpc.redeemConnectCode (FR-4). The row is deleted before any check, so a code is single use even when the
+ * redeem fails. The user is checked again, so a grant revoked after GitHub still refuses.
+ */
+export async function redeemConnectCode(rc: RequestContext, input: RedeemConnectCodeInput): Promise<RedeemConnectCodeResult> {
+  const config = parseConnectInstallConfig(rc.env);
+  const { code, codeVerifier, redirectUri, state } = input;
+  if (!config || typeof code !== 'string' || typeof codeVerifier !== 'string' || typeof state !== 'string') return { ok: false, error: 'invalid_request' };
+  if (typeof redirectUri !== 'string' || !config.callbacks.includes(redirectUri) || code === '') return { ok: false, error: 'invalid_request' };
+
+  const row = await rc.env.DB.prepare('DELETE FROM connect_codes WHERE code_hash = ? RETURNING *').bind(await sha256Hex(code)).first<ConnectCodeRow>();
+  if (!row || row.expires_at <= rc.deps.now() || row.redirect_uri !== redirectUri || row.client_state !== state) return { ok: false, error: 'invalid_grant' };
+  if (!CODE_VERIFIER_RE.test(codeVerifier) || (await s256Challenge(codeVerifier)) !== row.code_challenge) return { ok: false, error: 'invalid_grant' };
+
+  const user = await rc.env.DB.prepare('SELECT github_id, deleted_at FROM users WHERE user_id = ?').bind(row.user_id).first<{ github_id: number; deleted_at: number | null }>();
+  if (!user || user.deleted_at !== null || !(await isAllowed(rc, user.github_id))) return { ok: false, error: 'access_denied' };
+  return { ok: true, userId: row.user_id, githubLogin: row.github_login };
 }

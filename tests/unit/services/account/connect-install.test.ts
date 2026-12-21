@@ -1,16 +1,17 @@
 // PAN-6957: GET /auth/connect-install, the owner check for connect.overdeck.ai integration install links.
 import { describe, expect, it } from 'vitest';
-import { CONNECT_CODE_TTL_MS, parseConnectInstallConfig } from '../../../../services/account/src/connect-install.ts';
+import { CONNECT_CODE_TTL_MS, parseConnectInstallConfig, redeemConnectCode } from '../../../../services/account/src/connect-install.ts';
 import { sha256Hex } from '../../../../services/account/src/crypto.ts';
 import type { Env } from '../../../../services/account/src/env.ts';
 import type { GitHubIdentity } from '../../../../services/account/src/github.ts';
 import { dumpAllTables } from './helpers/d1.ts';
 import { githubMock, MOCK_ACCESS_TOKEN, type GitHubMock, type GitHubMockOptions } from './helpers/github-mock.ts';
-import { call, dbOf, makeDeps, makeEnv, TEST_OWNER_GITHUB_ID, type TestDeps } from './helpers/harness.ts';
+import { call, dbOf, makeDeps, makeEnv, makeRc, TEST_OWNER_GITHUB_ID, type TestDeps } from './helpers/harness.ts';
 
 const CONNECT_BASE = 'https://connect.test';
 const JIRA_OWNER = `${CONNECT_BASE}/i/jira/owner`;
 // RFC 7636 appendix B vector.
+const VERIFIER = 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk';
 const CHALLENGE = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
 const STATE = `${'ab'.repeat(32)}.${'0123456789abcdef'.repeat(2)}`;
 const OWNER: GitHubIdentity = { githubId: TEST_OWNER_GITHUB_ID, login: 'owner' };
@@ -255,5 +256,82 @@ describe('GET /auth/connect-install and the connect-install callback (PAN-6957)'
     expect(res.status).toBe(503);
     expect(res.headers.get('Location')).toBeNull();
     expect(await count(s, 'connect_codes')).toBe(0);
+  });
+});
+
+describe('AccountRpc.redeemConnectCode (PAN-6957 FR-4)', () => {
+  /** A minted code for STRANGER, who holds a grant: returns the setup, the code and a redeem helper. */
+  async function minted() {
+    const s = setup({ identity: STRANGER });
+    await seedUser(s, 'u-granted', STRANGER);
+    await dbOf(s.env)
+      .prepare("INSERT INTO grants (github_id, github_login, entitlement, granted_at, granted_via) VALUES (?, ?, 'free', ?, 'admin-add')")
+      .bind(STRANGER.githubId, STRANGER.login, 1)
+      .run();
+    const code = new URL((await signIn(s)).headers.get('Location') ?? '').searchParams.get('code') ?? '';
+    expect(code).toMatch(/^odci_/);
+    const redeem = (overrides: Partial<{ code: string; codeVerifier: string; redirectUri: string; state: string }> = {}) =>
+      redeemConnectCode(makeRc({ env: s.env, deps: s.deps }), { code, codeVerifier: VERIFIER, redirectUri: JIRA_OWNER, state: STATE, ...overrides });
+    return { s, code, redeem };
+  }
+
+  it('answers the user id and login once and deletes the row; a second redeem is invalid_grant', async () => {
+    const { s, redeem } = await minted();
+    expect(await redeem()).toEqual({ ok: true, userId: 'u-granted', githubLogin: STRANGER.login });
+    expect(await count(s, 'connect_codes')).toBe(0);
+    expect(await redeem()).toEqual({ ok: false, error: 'invalid_grant' });
+  });
+
+  it.each([
+    ['a wrong verifier', { codeVerifier: 'x'.repeat(43) }],
+    ['a malformed verifier', { codeVerifier: 'short' }],
+    ['a wrong state', { state: `${'cd'.repeat(32)}.${'0123456789abcdef'.repeat(2)}` }],
+    ['another owner URL', { redirectUri: `${CONNECT_BASE}/i/linear/owner` }],
+  ])('%s answers invalid_grant and the row is gone', async (_label, overrides) => {
+    const { s, redeem } = await minted();
+    expect(await redeem(overrides)).toEqual({ ok: false, error: 'invalid_grant' });
+    expect(await count(s, 'connect_codes')).toBe(0);
+    expect(await redeem()).toEqual({ ok: false, error: 'invalid_grant' });
+  });
+
+  it('an expired row answers invalid_grant and the row is gone', async () => {
+    const { s, redeem } = await minted();
+    s.deps.clock.advance(CONNECT_CODE_TTL_MS);
+    expect(await redeem()).toEqual({ ok: false, error: 'invalid_grant' });
+    expect(await count(s, 'connect_codes')).toBe(0);
+  });
+
+  it('an unknown code answers invalid_grant', async () => {
+    const { redeem } = await minted();
+    expect(await redeem({ code: `odci_${'0'.repeat(64)}` })).toEqual({ ok: false, error: 'invalid_grant' });
+  });
+
+  it('a grant revoked after GitHub answers access_denied', async () => {
+    const { s, redeem } = await minted();
+    await dbOf(s.env).prepare('DELETE FROM grants WHERE github_id = ?').bind(STRANGER.githubId).run();
+    expect(await redeem()).toEqual({ ok: false, error: 'access_denied' });
+    expect(await count(s, 'connect_codes')).toBe(0);
+  });
+
+  it('an account deleted after GitHub answers access_denied', async () => {
+    const { s, redeem } = await minted();
+    await dbOf(s.env).prepare('UPDATE users SET deleted_at = 1 WHERE user_id = ?').bind('u-granted').run();
+    expect(await redeem()).toEqual({ ok: false, error: 'access_denied' });
+  });
+
+  it.each([
+    ['a redirect URI outside the owner URLs', { redirectUri: 'https://evil.test/i/jira/owner' }],
+    ['an empty code', { code: '' }],
+  ])('%s answers invalid_request and keeps the row', async (_label, overrides) => {
+    const { s, redeem } = await minted();
+    expect(await redeem(overrides)).toEqual({ ok: false, error: 'invalid_request' });
+    expect(await count(s, 'connect_codes')).toBe(1);
+    expect((await redeem()).ok).toBe(true);
+  });
+
+  it('answers invalid_request when CONNECT_BASE_URL is unset', async () => {
+    const { s, code } = await minted();
+    const rc = makeRc({ env: { ...s.env, CONNECT_BASE_URL: undefined }, deps: s.deps });
+    expect(await redeemConnectCode(rc, { code, codeVerifier: VERIFIER, redirectUri: JIRA_OWNER, state: STATE })).toEqual({ ok: false, error: 'invalid_request' });
   });
 });
