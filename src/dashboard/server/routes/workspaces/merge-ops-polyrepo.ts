@@ -8,12 +8,22 @@
  * The caller's closures (`setStatus`, `refuseMerge`, `advanceQueue`) and
  * `completePendingOperation` are passed in, so status writes and queue
  * advancement behave as before and no import cycle is added.
+ *
+ * PAN-6944: an issue that spans registered projects (merge-set layout
+ * `members`) takes this path too, even when its home is a single-repo project.
+ * Each member's checkout is found by its exact key (`memberWorkspaceRoot`),
+ * and its post-rebase gates, workspace env and `ci: none` come from its own
+ * project config, never the home's. Members merge in merge-set order, each
+ * pinned to its reviewed head; the first failure stops the run, and a retry
+ * merges only the members the forge does not report merged (the preflight).
  */
 import { existsSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { waitForGitLab } from '../../../../lib/gitlab-quota/gate.js';
 import { acceptanceMergeRefusal } from '../../../../lib/cloister/factory-proof-load.js';
 import type { ProjectConfig } from '../../../../lib/projects.js';
+import type { WorkspaceRepoRoot } from '../../../../lib/project-repos.js';
+import type { QualityGateConfig, TemplatePlaceholders } from '../../../../lib/workspace-config.js';
 import { reviewedHeadsForMerge } from '../../../../lib/cloister/reviewed-heads-record.js';
 import { workspaceRootGitEnv } from '../../../../lib/git/trusted-git-env.js';
 import { toFeatureIdent } from '../../../../lib/workspace-config.js';
@@ -26,16 +36,13 @@ import { mergeSetHead, mergeSetHeadChanged, resolveMergeSetMembers, unknownRevie
 import { dirtyTreeRefusal, polyrepoHeadMoved, polyrepoMergeHeads, polyrepoMergeStart, readRepoHeads, readWorkspaceHead } from './merge-target.js';
 import { ensureAgentReadyForMerge, type TriggerMergeResult } from './merge-strike.js';
 
-type ProjectWorkspace = NonNullable<ProjectConfig['workspace']>;
-/** A project config whose workspace is a polyrepo with its repos listed (runMerge's guard). */
-export type PolyrepoProjectConfig = ProjectConfig & { workspace: ProjectWorkspace & { repos: NonNullable<ProjectWorkspace['repos']> } };
-
 export interface PolyrepoMergeContext {
   issueId: string;
   approvedHead: string | null;
   workspacePath: string;
   projectPath: string;
-  projectConfig: PolyrepoProjectConfig;
+  /** The home project's config. For a spanning issue each member's own config is read instead. */
+  projectConfig: ProjectConfig | null;
   setStatus: (issueId: string, patch: MergeRunPatch) => void;
   refuseMerge: (error: string) => TriggerMergeResult;
   advanceQueue: () => void;
@@ -102,6 +109,16 @@ export async function runPolyrepoMerge(ctx: PolyrepoMergeContext): Promise<Trigg
   const unknownAfterReview = unknownReviewedRepos(reviewed, mergeSet);
   if (unknownAfterReview.length > 0) return refuseMerge(`Cannot merge: the review approved ${unknownAfterReview.join(', ')}, which the merge set for ${issueId} does not include, so the merge would skip it`);
   const agentId = `agent-${issueId.toLowerCase()}`;
+  // PAN-6944: a spanning issue's members, resolved by exact key before any git runs; a broken membership refuses.
+  let spanning: Awaited<ReturnType<typeof spanningMembers>> | null = null;
+  if (mergeSet.layout === 'members') {
+    try {
+      spanning = await spanningMembers(issueId, workspacePath, activeRepos.map(repo => repo.repoKey));
+    } catch (memberErr) {
+      return refuseMerge(memberErr instanceof Error ? memberErr.message : String(memberErr));
+    }
+  }
+  const repoDir = (repoKey: string): string => spanning ? spanning.roots.get(repoKey)!.dir : join(workspacePath, repoKey);
 
   mergeSet = {
     ...mergeSet,
@@ -124,20 +141,20 @@ export async function runPolyrepoMerge(ctx: PolyrepoMergeContext): Promise<Trigg
     if (!env) throw new Error(`Refused to run git in ${repoKey}: it has no trusted git environment`);
     return env;
   };
-  const repoGit = (repoKey: string) => async (args: string) => doorMemberGit(join(workspacePath, repoKey), memberEnv(repoKey))(args);
+  const repoGit = (repoKey: string) => async (args: string) => doorMemberGit(repoDir(repoKey), memberEnv(repoKey))(args);
   // PAN-5815: the head each repo's review approval recorded; every check of what merges compares with it.
   const reviewedHeads = new Map<string, string>();
   const doorMembers: MemberToUpdate[] = [];
 
   for (const repo of activeRepos) {
-    const repoWorkspacePath = join(workspacePath, repo.repoKey);
+    const repoWorkspacePath = repoDir(repo.repoKey);
     if (!existsSync(repoWorkspacePath) || !existsSync(join(repoWorkspacePath, '.git'))) {
       const error = `Workspace repo ${repo.repoKey} is missing`;
       mergeResults.push({ repo: repo.repoKey, success: false, message: error });
       continue;
     }
     try {
-      memberEnvs.set(repo.repoKey, await workspaceRootGitEnv(issueId, { repoKey: repo.repoKey, dir: repoWorkspacePath }));
+      memberEnvs.set(repo.repoKey, await workspaceRootGitEnv(issueId, spanning ? spanning.roots.get(repo.repoKey)! : { repoKey: repo.repoKey, dir: repoWorkspacePath }));
     } catch (envErr) {
       return refuseMerge(envErr instanceof Error ? envErr.message : String(envErr));
     }
@@ -207,13 +224,15 @@ export async function runPolyrepoMerge(ctx: PolyrepoMergeContext): Promise<Trigg
   };
 
   for (const repo of activeRepos) {
-    const repoConfig = projectConfig.workspace.repos.find(configRepo => configRepo.name === repo.repoKey);
+    const repoConfig = projectConfig?.workspace?.repos?.find(configRepo => configRepo.name === repo.repoKey);
     const gateIdentifiers = new Set<string>([
       repo.repoKey,
       repoConfig?.path || '',
     ].filter(Boolean));
-    const gates = Object.fromEntries(
-      Object.entries(projectConfig.quality_gates || {}).filter(
+    // PAN-6944: a member runs its own project's gates in its own worktree.
+    const member = spanning?.gates.get(repo.repoKey);
+    const gates = member ? member.gates : Object.fromEntries(
+      Object.entries(projectConfig?.quality_gates || {}).filter(
         ([, gate]) => gate.path && gateIdentifiers.has(gate.path)
       )
     );
@@ -228,10 +247,12 @@ export async function runPolyrepoMerge(ctx: PolyrepoMergeContext): Promise<Trigg
     }
 
     await restoreReclaimedStack({ issueId, workspacePath, trigger: 'verification' }); // PAN-5250: container gates exec into the stack
-    const gateResults = await runQualityGates(gates, workspacePath, 'pre_push', {
-      placeholders: { ...gatePlaceholders, CHANGED_BASE: `origin/${repo.targetBranch}` },
-      workspaceEnv: loadWorkspaceEnvForProject(projectConfig, workspacePath),
-    });
+    const gateResults = member
+      ? await runQualityGates(gates, member.dir, 'pre_push', { placeholders: member.placeholders, workspaceEnv: member.workspaceEnv })
+      : await runQualityGates(gates, workspacePath, 'pre_push', {
+        placeholders: { ...gatePlaceholders, CHANGED_BASE: `origin/${repo.targetBranch}` },
+        workspaceEnv: loadWorkspaceEnvForProject(projectConfig ?? undefined, workspacePath),
+      });
     const failedGate = gateResults.find(result => !result.passed && result.required !== false);
     if (failedGate) {
       // PAN-5809: name an infra-unavailable gate's reason (e.g. its workspace container is not running).
@@ -257,10 +278,12 @@ export async function runPolyrepoMerge(ctx: PolyrepoMergeContext): Promise<Trigg
   setStatus(issueId, { phase: 'merging' });
   // PAN-5826: merge no member until every member can merge now; on a failure, disarm and report.
   // PAN-6070: an automatic merge needs a pipeline that ran, except on a member that declares `ci: none`, as the gate allows.
-  const strictPipeline = (repoKey: string) => !!approvedHead && projectConfig?.workspace?.repos?.find(configRepo => configRepo.name === repoKey)?.ci !== 'none';
+  const strictPipeline = (repoKey: string) => !!approvedHead && (spanning
+    ? !spanning.ciNone.has(repoKey)
+    : projectConfig?.workspace?.repos?.find(configRepo => configRepo.name === repoKey)?.ci !== 'none');
   const members: PolyrepoMember[] = activeRepos.map(repo => ({
     repoKey: repo.repoKey, forge: repo.forge, artifactUrl: repo.artifactUrl, artifactId: repo.artifactId,
-    cwd: join(workspacePath, repo.repoKey), env: memberEnv(repo.repoKey), head: polyHeads.heads.get(repo.repoKey), ...(strictPipeline(repo.repoKey) ? { requirePipelineRun: true } : {}),
+    cwd: repoDir(repo.repoKey), env: memberEnv(repo.repoKey), head: polyHeads.heads.get(repo.repoKey), ...(strictPipeline(repo.repoKey) ? { requirePipelineRun: true } : {}),
   }));
   // PAN-6070 review: an automatic attempt checks once, unless it just pushed a target merge, which it must land in this attempt (D9).
   const notReady = await awaitPolyrepoMergeReady(members, getForgeAdapter, approvedHead && update.merged.length === 0 ? { timeoutMs: 0 } : {});
@@ -274,7 +297,7 @@ export async function runPolyrepoMerge(ctx: PolyrepoMergeContext): Promise<Trigg
     return { success: false, statusCode: 409, error, deferred: true, outcome: 'queued' };
   }
   for (const repo of activeRepos) {
-    const repoWorkspacePath = join(workspacePath, repo.repoKey);
+    const repoWorkspacePath = repoDir(repo.repoKey);
     try {
       mergeSet = withRepoState(mergeSet, repo.repoKey, { repoMerge: 'merging' });
       upsertMergeSet(mergeSet);
@@ -342,4 +365,46 @@ export async function runPolyrepoMerge(ctx: PolyrepoMergeContext): Promise<Trigg
     outcome: 'merged',
     repos: mergeResults,
   };
+}
+
+/** One member's post-rebase gate run: its worktree, its project's gates, placeholders and env. */
+interface MemberGates {
+  dir: string;
+  gates: Record<string, QualityGateConfig>;
+  placeholders: TemplatePlaceholders;
+  workspaceEnv: Record<string, string>;
+}
+
+/**
+ * PAN-6944: what the door needs per member of a spanning issue, read from each
+ * member's own project: its root by exact key, its post-rebase gates (its
+ * `quality_gates`, minus a test gate its test mode leaves to CI), placeholders
+ * and workspace env built from its worktree, and which members declare
+ * `ci: none`. Throws when any member does not resolve.
+ */
+async function spanningMembers(issueId: string, workspacePath: string, repoKeys: readonly string[]): Promise<{
+  roots: Map<string, WorkspaceRepoRoot>;
+  gates: Map<string, MemberGates>;
+  ciNone: ReadonlySet<string>;
+}> {
+  const { memberWorkspaceRoot } = await import('../../../../lib/merge-set.js');
+  const { requireMemberConfig } = await import('../../../../lib/workspace-manager/issue-members.js');
+  const { resolveProjectReposForIssue } = await import('../../../../lib/project-repos.js');
+  const { buildVerificationPlaceholders } = await import('../../../../lib/cloister/verification-member.js');
+  const { resolveVerificationTestsModeDecision, selectLocalVerificationGates } = await import('../../../../lib/cloister/verification-tests-mode.js');
+  const roots = new Map<string, WorkspaceRepoRoot>();
+  const gates = new Map<string, MemberGates>();
+  for (const repoKey of repoKeys) {
+    const root = memberWorkspaceRoot(issueId, workspacePath, repoKey);
+    const config = requireMemberConfig(repoKey, issueId);
+    roots.set(repoKey, root);
+    gates.set(repoKey, {
+      dir: root.dir,
+      gates: selectLocalVerificationGates(config.quality_gates ?? {}, resolveVerificationTestsModeDecision(config).mode).gates,
+      placeholders: buildVerificationPlaceholders(root.dir, config, `origin/${root.targetBranch}`),
+      workspaceEnv: loadWorkspaceEnvForProject(config, root.dir),
+    });
+  }
+  const ciNone = new Set((resolveProjectReposForIssue(issueId) ?? []).filter(repo => repo.ciNone).map(repo => repo.repoKey));
+  return { roots, gates, ciNone };
 }

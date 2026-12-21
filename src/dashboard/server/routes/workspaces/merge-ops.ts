@@ -50,7 +50,7 @@ import { buildLocalMainRecoveryError } from './git-recovery-advice.js';
 import { isBranchAlreadyRebased, pushApproveMain } from './merge-branch-git.js';
 import { freshMergeArtifact } from './merge-artifact.js';
 import { disarmPolyrepoMembers, type PolyrepoMember } from './polyrepo-merge-readiness.js';
-import { runPolyrepoMerge, type PolyrepoProjectConfig } from './merge-ops-polyrepo.js';
+import { runPolyrepoMerge } from './merge-ops-polyrepo.js';
 import { postInternalPipelineNotifyRoute } from './internal-pipeline-notify.js';
 import { dirtyTreeRefusal, guardedHeadPin, manualMergeStart, readWorkspaceHead, resolveMergeTarget, verifiedHeadMoved, verifiedTreeRefusal, type GitRun } from './merge-target.js';
 import { activeStrikeMerge, advanceMergeQueue, automaticMergeHead, automaticMergeStartRefusal, busyMergeRefusal, forgeMergeGate, journalQueueDrop, manualMergeHeadMoved, mergeHeadPin, mergeTargetRefusal, mergeVerificationOptions, normalMergeEligibility, rebaseWithAgentFallback, validateStrikeMergeRequest, type TriggerMergeRequest, type TriggerMergeResult } from './merge-strike.js';
@@ -257,7 +257,10 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
   }
   const approvedHead = automaticMergeHead(request);
   // PAN-6070: an automatic polyrepo merge is gated on its whole merge set, pinned to the merge-set head it was scheduled at.
-  const gate = request.kind === 'normal' && approvedHead && findProjectByTeam(extractPrefix(issueId) ?? issueId.split('-')[0])?.workspace?.type === 'polyrepo'
+  // PAN-6944: so is an issue that spans registered projects; a broken membership record throws here, before any merge.
+  const { requiresMergeSet } = await import('../../../../lib/merge-set.js');
+  const routesToSet = (config: ReturnType<typeof findProjectByTeam>) => requiresMergeSet(issueId, config) || config?.workspace?.type === 'polyrepo';
+  const gate = request.kind === 'normal' && approvedHead && routesToSet(findProjectByTeam(extractPrefix(issueId) ?? issueId.split('-')[0]))
     ? { refusal: (await waitForGitLab(async () => (await import('../../services/merge-set-gate.js')).mergeSetDoorGate(issueId, approvedHead))).refusal, facts: undefined }
     : await waitForGitLab(() => forgeMergeGate(issueId, request));
   if (gate.refusal) return { ...gate.refusal, state: derived.state, refused: true };
@@ -402,17 +405,18 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
       }
     }
     const projectConfig = findProjectByTeam(issuePrefix);
-    const isPolyrepo = projectConfig?.workspace?.type === 'polyrepo';
+    // PAN-6944: one predicate for the merge-set path: an umbrella polyrepo project or an issue that spans registered projects.
+    const isPolyrepo = requiresMergeSet(issueId, projectConfig);
     if (!existsSync(workspacePath)) {
       const error = 'Workspace does not exist';
-      const retryable = request.kind === 'normal' && !workspaceInfo.isRemote && !isPolyrepo;
+      const retryable = request.kind === 'normal' && !workspaceInfo.isRemote && !isPolyrepo && projectConfig?.workspace?.type !== 'polyrepo';
       setStatus(issueId, { phase: retryable && approvedHead ? 'queued' : 'failed', notes: error });
       completePendingOperation(issueId, error);
       return { success: false, statusCode: retryable ? 500 : 400, error, ...(retryable ? { retryable: true } : {}) };
     }
-    if (isPolyrepo && projectConfig?.workspace?.repos) {
-      // PAN-6944: the polyrepo merge-set path lives in merge-ops-polyrepo.ts; the guard above narrows projectConfig.
-      return await runPolyrepoMerge({ issueId, approvedHead, workspacePath, projectPath, projectConfig: projectConfig as PolyrepoProjectConfig, setStatus, refuseMerge, advanceQueue, completePendingOperation });
+    if (isPolyrepo) {
+      // PAN-6944: the merge-set path lives in merge-ops-polyrepo.ts.
+      return await runPolyrepoMerge({ issueId, approvedHead, workspacePath, projectPath, projectConfig: projectConfig ?? null, setStatus, refuseMerge, advanceQueue, completePendingOperation });
     }
 
     // Monorepo / single-repo merge: PR-based flow
