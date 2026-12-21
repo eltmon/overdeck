@@ -1,12 +1,12 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-21T22:51:43.000Z · model: claude-opus-5-5 · open: 797_
+_Last sequenced: 2026-12-21T23:21:28.000Z · model: claude-opus-5-5 · open: 795_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | zones | why |
 |------|-------|------|------------|-----------|------|------------|-------|-----|
 | 1 | PAN-7014 | S | high | ok |  |  | composer-chat (0.50) | Composer-divider e2e measures height before the persisted value is restored; fails unrelated PRs' CI. Needs a restore signal. |
-| 2 | PAN-6979 | L | high | ok |  | PAN-6983, PAN-6984 | spanning-members (0.70) | One ticket, many repos: gather a ticket's PRs, changes and conversations on one page; waits for PAN-6983 and PAN-6984. |
+| 2 | PAN-6979 | L | high | ok |  | PAN-6984 | spanning-members (0.70) | One ticket, many repos: gather a ticket's PRs, changes and conversations on one page; waits for PAN-6983 and PAN-6984. |
 | 3 | PAN-6949 | L | medium | ok |  |  | xbrief-planning (0.50) | Standalone xBRIEF viewer and editor (npx @overdeck/xbrief view|edit) using the approved contextual mockup. |
 | 4 | PAN-6133 | S | critical | needs-refinement |  |  | agent-isolation (0.50), xbrief-planning (0.50) | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
 | 5 | PAN-6698 | L | critical | ok | ✓ |  |  | GitHub secondary rate limit stalled merges and deploys 2026-12-18; PRD for one webhook-fed reader per machine and a pan wait API. |
@@ -63,745 +63,743 @@ _Last sequenced: 2026-12-21T22:51:43.000Z · model: claude-opus-5-5 · open: 797
 | 56 | PAN-6539 | S | high | ok |  |  |  | 8 CodeRabbit findings (5 Major) on merged PAN-6514 merge gate: check not bound to merging artifact, bad values disable enforcement. |
 | 57 | PAN-6499 | S | high | ok |  |  | agent-hooks (0.50), conversation-runtime (0.50), costs (0.50) | 5 CodeRabbit findings on merged PAN-6461 PR #6498: hook records first-write cost keys against an unverified archive replacement. |
 | 58 | PAN-6502 | S | high | ok |  |  |  | 7 Minor CodeRabbit findings on merged PAN-6483 PR #6501: git-dir-fs fast-path fingerprint misses upstream/remote refs and inherited config. |
-| 59 | PAN-6983 | L | high | ok |  |  | merge-door (0.50), spanning-members (0.80) | Adopt hand-opened PRs on any branch as spanning-issue members; per-member source branch replaces ~10 feature/<issue> sites. |
-| 60 | PAN-6984 | M | high | ok |  |  | github-api (0.50), spanning-members (0.50) | Read-only search for a ticket key's PRs and branches across every registered project's forge; unblocks PAN-6979. |
-| 61 | PAN-4675 | S | critical | ok |  |  | github-api (0.50), merge-door (0.50), post-merge-closeout (0.50) | One transient gh label timeout aborts post-merge lifecycle; merge door replies Already merged, so the issue can never close. |
-| 62 | PAN-4705 | S | high | ok |  |  | verification-gates (0.50) | quality-gate-admission test leaks a poller past afterEach rmSync; unhandled ENOENT fails unrelated PR CI shards. |
-| 63 | PAN-6205 | S | high | ok |  |  | acp-harness (0.50), conversation-runtime (0.50), costs (0.50) | GPT/Kimi Claude Code cost events lack requestId and dedup on source_file: 1 event kept per transcript, 2,001 undercounted. |
-| 64 | PAN-6093 | S | high | needs-refinement |  |  | agent-isolation (0.50), costs (0.50) | Agent tokens lack read:costs yet get cost fields on /ws/rpc and SSE; policy (allow vs redact) is undecided in the issue |
-| 65 | PAN-6117 | XS | high | ok |  |  | verification-gates (0.50) | Quality-gate log mixes admission wait with run time; record waitMs and runMs separately so queue tuning can be measured. |
-| 66 | PAN-6301 | S | high | ok |  |  | agent-isolation (0.50) | Invert the isolated-token /ws/rpc method restriction to default-deny, matching the HTTP fence, so new RPCs start closed. |
-| 67 | PAN-6302 | XS | high | ok |  |  | agent-isolation (0.50), order-books (0.50) | Pin ORDER_GET_PATH in the isolated-agent fence to the exact order-book read routes so a new /api/orders/<word> GET is not opened. |
-| 68 | PAN-6586 | M | high | ok |  |  |  | Convert 17 sleep-then-assert waits in 12 test files to eventually()/fake timers; each is a CI flake. Needs PAN-6580 helper. |
-| 69 | PAN-6561 | XS | high | ok |  |  | agent-liveness (0.50), verification-gates (0.50) | Flaky admission test misses its 4 s real-time drive budget under load; reddens unrelated PRs' CI shards. Small budget/fake-time fix. |
-| 70 | PAN-6587 | M | high | ok |  |  |  | Move 13 elapsed-time assertions (11 files) out of the 5 s unit run or onto fake time; flake source. Needs PAN-6580 ratchet. |
-| 71 | PAN-6959 | XS | high | ok |  |  | lanes (0.50) | launch-remote.test.ts pins Math.random, so its setup launch collides with a leftover name and reddens a CI shard. |
-| 72 | PAN-4555 | XS | medium | ok |  |  | costs (0.50) | Date gate passed 2026-12-01: raise gemini-4-argon and gemini-4-carbon pricing rows to list rates; costs read at half today. |
-| 73 | PAN-4572 | M | medium | ok |  |  |  | Residual re-render offenders PAN-4560 profiled but left: unmemoized deck rows, App 5 s poll, clock/selector identity bugs. |
-| 74 | PAN-6340 | S | medium | ok |  |  | review-pipeline (0.50) | Superseded review runs leave a review.md with a Verdict line the journal never recorded; mark superseded runs and stamp verdicts. |
-| 75 | PAN-6985 | M | medium | ok |  |  | conversation-runtime (0.50), spanning-members (0.50) | PATCH /api/conversations/:name/issue plus a Link to ticket action, so past conversations can be gathered on an issue page. |
-| 76 | PAN-6623 | S | medium | ok |  |  |  | PAN-6621 excluded the left-column divider spec from CI; fix its geometry/pointer flakes over 40 runs and remove the exclusion marker. |
-| 77 | PAN-5962 | S | medium | ok |  |  | session-vault (0.50) | vault-service: a cycle that resumes after stopVaultService recreates and starts a sync loop, which later runs beside the new one. |
-| 78 | PAN-7008 | M | medium | ok |  |  |  | e2e fixture dashboard server dies under heavy CPU load; every later test in that worker fails. Keep its exit output, fix the cause. |
-| 79 | PAN-6961 | S | medium | ok |  |  | order-books (0.50), skills (0.50) | 5 minor CodeRabbit findings on merged PAN-6945 (orders-shared policy owner, pushed SHA, skill override deletion, docs). |
-| 80 | PAN-6972 | S | medium | ok |  |  | connect-integrations (0.60) | 4 minor CodeRabbit findings on merged PAN-6957: Jira routes may clear a newer install's owner cookie; test and docs fixes. |
-| 81 | PAN-4217 | S | critical | ok |  |  | xbrief-planning (0.50) | vbrief-ac gate reads AC statuses nothing writes; plans with nested ACs fail verification and pan done with no verb to clear it |
-| 82 | PAN-4708 | M | high | needs-refinement |  |  |  | docs.json nav is a hot file: concurrent docs PRs conflict, each costing a merge-main and re-review. Pick a fix option first. |
-| 83 | PAN-6124 | M | high | ok |  |  | browser-host (0.50) | Low-severity browser-stream follow-ups after PAN-6038: prompt focus, unbounded input, viewer caps. Item 6 must land before P6 agent access. |
-| 84 | PAN-6288 | M | high | ok |  |  |  | Grouped low-severity hardening: side-effecting GET, usage fan-out as operator, guard path normalising, viewer cookie SameSite. |
-| 85 | PAN-6303 | S | high | ok |  |  | order-books (0.50) | Order-book read tools pass ?project=, so an agent can read any project's order books; scope to the caller or document it. |
-| 86 | PAN-6333 | XS | medium | ok |  |  | anywhere-account (0.50) | Pin that the sign-in confirm endpoint rejects a request with no Origin header; behavior is correct today, only the test is missing. |
-| 87 | PAN-6978 | M | medium | needs-refinement |  |  | connect-integrations (0.60) | Jira app stores account id and name, so Atlassian needs a Personal Data Reporting loop; token source and alternative undecided. |
-| 88 | PAN-3566 | XS | critical | ok |  |  | agent-liveness (0.50), reload-deploy (0.50), review-pipeline (0.50) | Test-role launcher execs claude with no user prompt, so the role boots an idle REPL — the deterministic producer of zombie test agents. |
-| 89 | PAN-3050 | S | high | ok |  |  | post-merge-closeout (0.50) | Reaper's full-stack tier never fires for any project: it JSON-parses Docker's label string, so compose project is always undefined. |
-| 90 | PAN-5537 | M | high | ok |  |  | review-pipeline (0.50) | Nothing emits review.approved, so the test role and browser UAT never run after review approval; re-emit it or retire the step. |
-| 91 | PAN-6064 | S | high | ok |  |  | browser-host (0.50) | Browser host (merged #6061): orphan-Chromium cleanup kills by args substring and the host lock is not atomic. |
-| 92 | PAN-6120 | M | high | ok |  |  | acp-harness (0.50), agent-liveness (0.50), plan-usage (0.50) | PAN-6057 follow-ups: Cancel scope, staggered resumes with PSI check, ACP 429 over-detection, deacon nudge overlap; S4 merged. |
-| 93 | PAN-6119 | S | high | ok |  |  | codex-runtime (0.50), plan-usage (0.50), reload-deploy (0.50) | PAN-6058 review follow-ups: idle-check vs restart race kills a starting turn; Codex login identity falls back to literal 'oauth'. |
-| 94 | PAN-6951 | M | medium | ok |  |  | browser-host (0.60) | When the controlling viewer disconnects, a visible browser pane stays read-only; give the remaining viewer a safe recovery. |
-| 95 | PAN-6952 | S | medium | ok |  |  | browser-host (0.60) | A click on a view-only browser page does nothing and says nothing; explain why input is paused and offer Take control. |
-| 96 | PAN-3524 | M | critical | needs-refinement |  |  | agent-liveness (0.50), review-pipeline (0.50), verification-gates (0.50) | A server-owned --changed verification loop relaunches through deacon freeze, review abort, pause and operator stop; peaked at 78 workers. |
-| 97 | PAN-4166 | S | critical | ok |  |  | backlog-sequencer (0.50) | write-sequence replays every superseded sequence commit and dies on an old one, so the ranked order never reaches origin/main |
-| 98 | PAN-3946 | S | critical | ok |  |  | review-pipeline (0.50) | Review request treats an APPROVED review on an older commit as "already passed"; newer commits ride an old approval |
-| 99 | PAN-5632 | S | high | ok |  |  | verification-gates (0.50) | Verification calls a target-branch merge with extra edits synced, so a pass is adopted for unverified edits; compare merge-tree. |
-| 100 | PAN-2954 | XS | critical | ok |  |  | agent-liveness (0.50), gitlab-forge (0.50), post-merge-closeout (0.50) | postMergeLifecycle refuses GitLab projects |
-| 101 | PAN-6024 | S | high | ok |  |  | conversation-runtime (0.50) | pan conversations archive (and likely other CLI POSTs) fail 'Missing origin'; exempt internal-token requests. Cause verified. |
-| 102 | PAN-6571 | S | high | ok |  |  | backlog-sequencer (0.50) | Backlog sequencer takes process.cwd() as project root, so a dashboard run from a workspace commits sequence.md to its feature branch. |
-| 103 | PAN-6989 | XS | high | ok |  |  | memory (0.60) | pan memory add in a repo that ignores .overdeck/ saves nothing but exits 0 with a hint; agents report the fact as saved. |
-| 104 | PAN-6948 | XS | medium | ok |  |  | mcp-surface (0.60) | MCP send_message 404s on a numeric conversation id that read_conversation accepts; agents read it as a gone conversation. |
-| 105 | PAN-6023 | S | high | ok |  |  | setup-onboarding (0.50) | Fresh install: first Claude Code agent stalls on the first-run trust screen while the dashboard reports ready; prompt never lands. |
-| 106 | PAN-6091 | M | medium | ok |  |  | codex-runtime (0.50), costs (0.50) | events.jsonl has 180,777 byte-identical duplicate rows (~$12.4k phantom); archive append is not idempotent across processes |
-| 107 | PAN-6025 | S | high | ok |  |  | setup-onboarding (0.50) | Fresh install shows a red Linear 'API key not found' error because the built-in default sets trackers.primary to linear. |
-| 108 | PAN-4240 | S | critical | ok |  |  | agent-liveness (0.50), post-merge-closeout (0.50), spanning-members (0.50) | Reaper rm -rf's workspaces of closed issues: unmerged polyrepo branches, and (Nov 4) untracked evidence after a merged MR. |
-| 109 | PAN-3565 | M | critical | ok |  |  | agent-liveness (0.50), review-pipeline (0.50), terminal-delivery (0.50) | Failed review spawn wedges 'starting', and an all-lanes infra failure is synthesized as a real CHANGES REQUESTED verdict. |
-| 110 | PAN-3554 | M | critical | needs-refinement |  |  | ci-workflows (0.50) | Red main has no mechanical owner: it hid for ~5h because the merge gate renders red main as an empty queue, not an alarm. |
-| 111 | PAN-3532 | S | critical | ok |  |  | agent-liveness (0.50), ci-workflows (0.50) | CI runs only a hand-picked slice of the frontend suite, so main stayed red on frontend for hours while every run reported green. |
-| 112 | PAN-6132 | L | high | ok |  |  | agent-isolation (0.50) | Isolation stays off until a sandboxed agent runs plan to merge-main with zero operator prompts; needs an E2E test over SSH remotes. |
-| 113 | PAN-4241 | XS | high | ok |  |  | spanning-members (0.50) | computeWorkspaceRepoRoots joins an absolute repoPath, so polyrepo repos named unlike their path (fe/frontend) are skipped by pan task done. |
-| 114 | PAN-5167 | S | critical | ok |  |  | github-api (0.50), post-merge-closeout (0.50) | Post-merge lifecycle refuses forever on one transient GitHub fetch failure; agent stays running and close-out is blocked. |
-| 115 | PAN-6083 | M | high | ok |  |  | post-merge-closeout (0.50), spanning-members (0.50) | Polyrepo close-out rm -r's the wrapper after git worktree remove fails, leaving stale worktree entries in every member repo. |
-| 116 | PAN-3085 | XS | critical | needs-refinement |  |  | agent-liveness (0.50), review-pipeline (0.50) | Review feedback is written to .overdeck/feedback but agents and the deacon merge gate are pointed at a nonexistent .pan/feedback. |
-| 117 | PAN-3653 | M | critical | ok |  |  | ci-workflows (0.50), swarm-strike (0.50) | A strike blocked on red main has no owner that wakes it when main goes green; the session stays alive so recover refuses it. |
-| 118 | PAN-6082 | M | high | ok |  |  | gitlab-forge (0.50), post-merge-closeout (0.50) | DoD gate never reads a GitLab MR's merge commit, so close-out skips rows 6 (on main) and 8 (deployed) for every GitLab issue. |
-| 119 | PAN-3805 | S | critical | needs-refinement |  |  | codex-runtime (0.50) | Codex idle poke spawns codex exec instead of the app-server door; failed sends still tick the counter and pause healthy agents |
-| 120 | PAN-5139 | M | critical | ok |  |  | reload-deploy (0.50) | pan reload refuses both generations when the pan shim points at the non-live generation; deploys stall. |
-| 121 | PAN-3560 | M | critical | ok |  |  | review-pipeline (0.50), terminal-delivery (0.50) | PTY supervisor overloads under concurrent review convoys; fleet-wide 502 'input echo confirmation failed' kills resumes and feedback. |
-| 122 | PAN-4439 | S | high | ok |  |  | anywhere-account (0.50), ci-workflows (0.50), github-api (0.50) | CI relay has no backstop for webhooks missed during pan reload; red test jobs never reach the agent, PRs stall |
-| 123 | PAN-4392 | XS | high | ok |  |  | xbrief-planning (0.50) | pan task done accepts an Item: trailer from another issue's merged commit (history-wide grep); gate passes with no evidence |
-| 124 | PAN-6987 | XS | medium | needs-refinement |  |  | xbrief-planning (0.50) | Duplicate of PAN-4392 and PAN-6423 (Item: trailer on main satisfies pan task done); fold into one of them. |
-| 125 | PAN-3500 | S | critical | ok |  |  | review-pipeline (0.50) | A review sub-role edited seven tracked files after writing its report and the changes were auto-committed into the feature history. |
-| 126 | PAN-3313 | S | critical | ok |  |  | cliproxy (0.50) | A transient upstream stream error benches CLIProxy's only auth: ~70% of GPT-routed inference 503s with a message that blames credentials. |
-| 127 | PAN-6991 | S | medium | ok |  |  | xbrief-planning (0.60) | pan plan finalize finds no spec in a worktree not named feature-<issue>; accept --issue or plan.id and say why. |
-| 128 | PAN-6955 | XS | medium | ok |  |  | xbrief-planning (0.60) | files_scope lint calls Makefile, Dockerfile and other extensionless files too broad, so finalize fails on real plans. |
-| 129 | PAN-6393 | L | high | ok | ✓ |  |  | Epic: make pickup honour hard dependencies and conflict zones, then rework Backlog/Home. Children #6394-6398 filed with PRD. |
-| 130 | PAN-4391 | S | high | ok |  |  | spanning-members (0.50) | pan worker run fails in polyrepo workspaces because the root is not a git repo; delegation is broken for MYN |
-| 131 | PAN-2706 | M | high | needs-refinement |  |  |  | Ghost test sessions absorb every test dispatch |
-| 132 | PAN-5228 | S | high | ok |  |  | pipeline-state (0.50), review-pipeline (0.50) | Advisory CodeRabbit journal entries land last and hide stalled reviews from recoverStalledReviews and other last-entry readers. |
-| 133 | PAN-5661 | S | high | ok |  |  | flywheel (0.50) | Issue panel says 'Nothing needs you yet' while the Flywheel holds the issue as needs-you; read needsYouIssueIds in StatusNarrative. |
-| 134 | PAN-5823 | S | high | ok |  |  |  | pan hygiene --fix-safe deletes remote branches by name match alone; check tip equals merged headRefOid before deleting. |
-| 135 | PAN-4550 | XS | medium | ok |  |  |  | Two unit tests read host state (DASHSCOPE_BASE_URL, git-ignored .map files), so pan release check reports false reds locally |
-| 136 | PAN-4566 | S | high | ok |  |  | reload-deploy (0.50) | A failed replayEvents leaves the coordinator un-bootstrapped; tab defers live events with no banner. PAN-4559 fallback has landed. |
-| 137 | PAN-5653 | S | high | ok |  |  |  | 3 CodeRabbit findings on merged PAN-5648; 2 Major: stack lock does not fence a stale holder, file-lock release can delete a new lock. |
-| 138 | PAN-6977 | L | medium | ok |  |  | project-home (0.60) | Project home truncates the title, wraps actions and clips stat cards at ~1080 px; use container queries per section. |
-| 139 | PAN-5193 | XS | high | ok |  |  | xbrief-planning (0.50) | PRD-first gate reads a short main stub before the full workspace draft and refuses finalize for epic children. |
-| 140 | PAN-2940 | M | critical | ok |  |  | ci-workflows (0.50) | Three red-mains in one day from direct-push series bypassing PR CI |
-| 141 | PAN-6193 | M | high | ok |  |  | deft-sageox (0.50) | 11 CodeRabbit findings (7 Major) on merged PAN-4593 Semgrep Platform: token leaks to child envs, secret-redaction YAML gaps. |
-| 142 | PAN-3708 | M | critical | ok |  |  | spanning-members (0.50), swarm-strike (0.50) | pan strike dies at git worktree list on a polyrepo wrapper — the urgent-strike escape hatch is unavailable for MYN-class projects. |
-| 143 | PAN-3605 | XS | high | ok |  |  |  | Supply chain: lint-effect-diagnostics npx fell back to the registry and ran a squatted unscoped package; pin the scoped local bin. |
-| 144 | PAN-5133 | M | high | ok |  |  |  | pan pause cannot hold a planned issue whose deferred work-agent start is retried; no operator door to stop it. |
-| 145 | PAN-4792 | S | high | ok |  |  | terminal-delivery (0.50) | Paste guard only knows numbered menus; a failed paste presses Enter into unnumbered selects, silently setting defaultMode=auto. |
-| 146 | PAN-3557 | S | critical | ok |  |  | github-api (0.50), post-merge-closeout (0.50) | Post-merge label writes have no retry; a 403 hides a merged issue from the verify-on-main sweep while lifecycle reports success. |
-| 147 | PAN-3543 | S | critical | ok |  |  | conversation-runtime (0.50) | Completed-handoff agents are unstartable: start, --fresh and reset-session all refuse while the refusal itself recommends --fresh. |
-| 148 | PAN-5808 | M | high | ok |  |  | connect-integrations (0.50) | Follow-ups to the merged #5696 tracker-text trust fix: Linear/Jira author mapping, discussion sync, App identity, titles, docs. |
-| 149 | PAN-3314 | M | critical | ok |  |  |  | One cgroup holds every agent pane, so a single hungry agent inflates the unit and oomd kills the whole fleet — twice now. |
-| 150 | PAN-5996 | M | high | ok |  |  | agent-isolation (0.50) | Isolated agents still read the operator gh token; mint a repo-scoped push credential per agent, then deny the gh config dir. |
-| 151 | PAN-5636 | S | medium | ok |  |  | composer-chat (0.50), conversation-runtime (0.50), workspace-docker (0.50) | UI follow-up to PAN-5633: row state word and composer notice (with Hand off) for failed Codex turns; needs 5633's providerError.kind. |
-| 152 | PAN-6159 | M | medium | ok |  |  | skills (0.50) | Skills page GET/PUT /api/skills/overrides takes 4-74 s on a busy dashboard (threadpool queueing); 230 ms standalone. Cache the catalog. |
-| 153 | PAN-6213 | M | medium | ok |  |  | composer-chat (0.50), stage-dock (0.50), workspace-docker (0.50) | Stage remounts the visible pane on a split; composer loses focus and the last ~300 ms of typing, including on agent browser_open reveals. |
-| 154 | PAN-5997 | M | medium | ok |  |  | agent-isolation (0.50) | Isolated agents can reach any loopback service (CLIProxy, Traefik API); add a port filter that allows only the dashboard port. |
-| 155 | PAN-7001 | S | medium | ok |  |  | xbrief-planning (0.60) | trace-uncovered lint warns on PRD requirements marked Retired, so every revised PRD carries permanent false warnings at finalize. |
-| 156 | PAN-3234 | S | critical | needs-refinement |  |  | agent-liveness (0.50), terminal-delivery (0.50) | Agents freeze indefinitely on blocking choice menus and no health surface notices; the detector is wired only to delivery refusal. |
-| 157 | PAN-5642 | M | medium | ok |  |  | review-pipeline (0.50) | Plan-action endpoints accept approval without matching toolUseId; a stale dialog can approve a plan the operator never reviewed. |
-| 158 | PAN-5998 | S | medium | needs-refinement |  |  | agent-isolation (0.50), anywhere-account (0.50) | Uncredentialed loopback requests relayed by a local proxy are judged by the relay; relay identification rule still undecided. |
-| 159 | PAN-6002 | M | medium | needs-refinement |  |  | agent-isolation (0.50) | Isolated agents can add new top-level files to the shared git dir; a plain deny breaks git, so the fix approach is still open. |
-| 160 | PAN-6490 | S | medium | ok |  |  | agent-isolation (0.50) | Isolation exclude block written to shared info/exclude leaks into a worktree added later; could hide a real .gitmodules from git status. |
-| 161 | PAN-6004 | XL | high | ok | ✓ |  |  | Epic, isolation layer 2: no operator-authority process runs, installs or builds agent-writable files; layer 1 (#5754) merged. |
-| 162 | PAN-5668 | S | medium | needs-refinement |  |  | conversation-runtime (0.50) | Suspected: same-name recreated Codex/ACP/Kimi convs serve old transcript by tmux name; verify, then filter by createdAt |
-| 163 | PAN-3118 | S | critical | needs-refinement |  |  | plan-usage (0.50), xbrief-planning (0.50) | Model-specific quota exhaustion is invisible everywhere but the pane: four planning agents read 'running' at $0.00 with no fallback. |
-| 164 | PAN-3100 | S | critical | ok |  |  | review-pipeline (0.50) | The test role evaluates the dirty working tree, so a live work agent's uncommitted edits are recorded as the issue's test failure. |
-| 165 | PAN-4213 | M | high | ok |  |  | merge-door (0.50), review-pipeline (0.50) | Merge-train follow-ups from #4066 (merged): stamp-vs-pin mismatch, reset --keep can strand agent commits, fetch retry, tests |
-| 166 | PAN-6993 | S | medium | ok |  |  | stage-dock (0.60) | Changes dock refuses uncommitted diffs for a local conversation folder that is not a registered project. |
-| 167 | PAN-5909 | XS | high | ok |  |  | connect-integrations (0.50), review-pipeline (0.50), spanning-members (0.50) | Re-review refusal hint omits the dirty polyrepo member; drop a test-only export. PAN-5881 merged, so unblocked. |
-| 168 | PAN-6102 | S | high | ok |  |  | plan-usage (0.50) | Two plan-usage 401 paths never set httpStatus, so they skip the 6h park and hit providers every 15 min; small fix with tests. |
-| 169 | PAN-3043 | S | critical | needs-refinement |  |  | acp-harness (0.50), plan-usage (0.50) | Provider health is probed only at spawn, so a mid-run 403 quota refusal leaves an agent 'running' for days holding a slot. |
-| 170 | PAN-1824 | S | high | ok |  |  | ci-workflows (0.50) | Fix flaky main CI: fake timers + @slow exclusion for real-timer test family |
-| 171 | PAN-2421 | XS | high | ok |  |  |  | Server route and CLI tests time out under CI load on unrelated PRs; 7 tests now quarantined. Root-cause the contention. |
-| 172 | PAN-2932 | S | high | ok |  | PAN-2337 | agent-liveness (0.50), reload-deploy (0.50) | intermittent dashboard boot wedge between Cloister start and ReadModel bootstrap leaves :3011 unbound (Bad Gateway) after pan reload |
-| 173 | PAN-6572 | S | high | ok |  |  | pipeline-state (0.50) | Pipeline membership rejects projects with only issue_prefixes (Missing issue_prefix), so Linear-routed projects never join the pipeline. |
-| 174 | PAN-5810 | M | high | needs-refinement |  |  | workspace-docker (0.50) | Containerized dashboards still trust every peer on attached networks; needs a decision among 3 options before work. |
-| 175 | PAN-2337 | XS | critical | ok |  |  | reload-deploy (0.50), terminal-delivery (0.50) | Reload/build atomicity: an in-place `npm run build` under a live dashboard breaks new PTY-supervisor spawns until restart |
-| 176 | PAN-6026 | S | medium | ok |  |  | conversation-runtime (0.50) | Create summary fork and Hand off stay on the original conversation, so follow-ups typed during a slow fork land in the wrong one. |
-| 177 | PAN-6158 | S | medium | ok |  |  | flywheel (0.50), project-home (0.50) | Project home Needs-you rows for Flywheel items repeat the bare issue id as title; show needs-you text. Same family as PAN-6118/6130. |
-| 178 | PAN-6293 | XS | medium | ok |  |  | mcp-surface (0.50) | Read ChatGPT's /mcp refusal entry on a live connect; close if it is the version probe, else fix per spec. |
-| 179 | PAN-6384 | XS | medium | ok |  |  |  | Follow-up to merged PAN-6382: measure PRD document-variant open latency (NFR-1) in a browser; lower the limit if 5 s is missed. |
-| 180 | PAN-2957 | XS | high | ok |  | PAN-2337 | reload-deploy (0.50) | npm run build intermittently produces stale frontend bundles |
-| 181 | PAN-2758 | S | critical | needs-refinement |  |  | agent-liveness (0.50) | Provider capacity error silently zombies a spawned agent: willRetry=false, turn reported completed, state stays status=running forever |
-| 182 | PAN-2817 | M | high | needs-refinement |  |  | composer-chat (0.50), review-pipeline (0.50), workspace-docker (0.50) | Idle-at-prompt work/review agents are never redriven: gpt-5.6-sol sessions stop at the composer mid-task and sit for hours |
-| 183 | PAN-5943 | S | high | ok |  |  | remote-fly (0.50) | Sprites exec puts base64 credentials in the WebSocket URL, now on main; move secrets to exec stdin. Needs live stdin-frame check. |
-| 184 | PAN-6103 | S | high | ok |  |  | costs (0.50) | deduplicateEvents can drop cost lines (malformed/partial, no fsync, rename-window appends); simplest fix deletes the unused route. |
-| 185 | PAN-5936 | S | high | ok |  |  | merge-door (0.50), review-pipeline (0.50) | Hardening follow-up to PAN-5814: swap the review-free .pan/ blocklist for an allowlist in the merge door and pre-sync writer. |
-| 186 | PAN-2569 | XS | critical | ok |  |  | conversation-runtime (0.50), xbrief-planning (0.50) | planning finalizes (issue→planned) but work agent does not auto-spawn |
-| 187 | PAN-4269 | M | high | ok |  |  | conversation-runtime (0.50), desktop-app (0.50), memory (0.50) | macOS conversations hang on 'Working…'/'waiting for transcript'; governor ruled out, root cause unknown (delivery or transcript find). |
-| 188 | PAN-3811 | M | high | ok |  |  | swarm-strike (0.50) | The PAN-3809 emergency strike prunes BuildKit unconditionally; inventory, bounded reclaim door and retention floor are still missing |
-| 189 | PAN-2179 | S | high | needs-refinement |  |  | agent-liveness (0.50) | relaunch can leave a zombie agent |
-| 190 | PAN-2169 | S | high | needs-refinement |  |  | acp-harness (0.50), agent-liveness (0.50) | kimi agent silently frozen at 100% ctx (no thrown overflow error) not caught by CONTEXT_OVERFLOW_PATTERNS |
-| 191 | PAN-3697 | XS | high | ok |  |  | reload-deploy (0.50) | Deployed dashboard PATH omits Bun, so verification workers hit 'bun: not found' before the required install gate. |
-| 192 | PAN-3633 | S | high | ok |  |  | swarm-strike (0.50) | Strike workspaces spawn without @types, so the contract's own typecheck gate fails and agents abort reporting a false red main. |
-| 193 | PAN-4420 | S | high | ok |  |  | desktop-app (0.50), setup-onboarding (0.50) | npx @overdeck/core on native Windows serves 404 for every page: static root is built from a URL path |
-| 194 | PAN-4418 | S | high | ok |  |  | desktop-app (0.50), session-vault (0.50) | vault join fails on native Windows: core.autocrlf=true rewrites the VAULT-FORMAT marker; blocks Windows continue flow |
-| 195 | PAN-3040 | S | critical | ok |  |  | spanning-members (0.50), swarm-strike (0.50) | pan strike is monorepo-shaped end to end and fails immediately on polyrepo projects; same defect as PAN-3708. |
-| 196 | PAN-1618 | S | high | ok |  |  | workspace-docker (0.50) | Substrate: work-spawn docker-health gate has no autonomous recovery |
-| 197 | PAN-3916 | M | high | ok |  |  | conversation-runtime (0.50), terminal-delivery (0.50) | Session pointers go stale after rollover + crash recovery; issue view and pan tell confirmation track a dead transcript |
-| 198 | PAN-3900 | S | high | ok |  |  | workspace-docker (0.50) | Docker bridge pool exhausted by orphaned workspace networks; pan start fails; bridge-pool patrol only warns |
-| 199 | PAN-3793 | S | high | ok |  |  | post-merge-closeout (0.50) | resolveIssuePullRequestRef probes only feature/ and strike/ names, so close-out cannot find a merged PR on a descriptive branch |
-| 200 | PAN-2333 | M | high | ok |  |  | agent-liveness (0.50), codex-runtime (0.50), plan-usage (0.50) | feat: handle codex weekly-quota exhaustion gracefully |
-| 201 | PAN-5705 | S | high | ok |  |  | review-pipeline (0.50) | AI status review passes its prompt via exec input, which async exec ignores; every review waits 120 s and falls back to the template. |
-| 202 | PAN-4184 | S | high | needs-refinement |  |  | agent-liveness (0.50), reload-deploy (0.50) | --no-deacon on the host port is refused as a peer after the old server stops, so the escape hatch may leave no dashboard; fix unpicked |
-| 203 | PAN-2763 | S | high | ok |  |  | workspace-docker (0.50) | Workspace node_modules is symlinked to the primary repo, breaking test resolution |
-| 204 | PAN-3579 | M | high | ok |  |  |  | Workspace page Pull/Run/Open and palette activate send no CSRF token, so they 403 now; ~20 more bare-header mutations at risk. |
-| 205 | PAN-4453 | XS | high | ok |  |  | codex-runtime (0.50) | runtimes/codex.ts uses homedir() not OVERDECK_HOME; isolated homes write thread ids into the real ~/.overdeck |
-| 206 | PAN-2106 | S | high | ok |  |  | swarm-strike (0.50) | pan strike workspace setup leaves broken partial workspace + false 'spawned' success (git-lock race) |
-| 207 | PAN-6396 | L | medium | ok |  |  | backlog-sequencer (0.60) | Backlog page redesign (mockup first): extends the shared view from PAN-6397 with pickup reasons, a focus graph and dependency edits. |
-| 208 | PAN-2680 | M | high | ok |  |  | post-merge-closeout (0.50), workspace-docker (0.50) | pan close: Docker teardown silently skips a running stack in multi-repo projects (MYN), aborting close-out |
-| 209 | PAN-4419 | S | high | ok |  | PAN-4418 | desktop-app (0.50), session-vault (0.50) | pan vault resume cannot spawn claude on native Windows (ENOENT, needs shell/.cmd resolution); --no-launch works |
-| 210 | PAN-3734 | S | high | ok |  |  | spanning-members (0.50), swarm-strike (0.50) | Completed swarm slot reuse can start a new item from a stale polyrepo branch — silent wrong-parent work. |
-| 211 | PAN-3621 | M | high | ok |  |  | reload-deploy (0.50) | pan start intermittently dies resolving a chunk graph spliced across two builds — importer from primary dist, path in the live generation. |
-| 212 | PAN-3555 | S | high | ok |  |  |  | pan start without --fresh silently abandoned an intact 7.5MB warm session, violating the warm-by-default contract. |
-| 213 | PAN-6072 | M | medium | needs-refinement |  |  | lanes (0.50), pipeline-state (0.50), xbrief-planning (0.50) | deriveState calls a live planner or planning-only commits 'working', filling Work lane and in-flight slots; contract decision needed. |
-| 214 | PAN-6027 | S | medium | ok |  |  | conversation-runtime (0.50) | Handoff document records the installed package dir as the source cwd instead of the conversation's project directory. |
-| 215 | PAN-3498 | S | high | ok |  |  | backlog-sequencer (0.50) | write-sequence pins in-pipeline ranks without renumbering, so the persisted sequence carries duplicate ranks and gaps. |
-| 216 | PAN-3496 | XS | high | ok |  |  | review-pipeline (0.50) | A review convoy member blocked on an operator AskUserQuestion about review depth; review agents must decide and record, not ask. |
-| 217 | PAN-3081 | S | high | ok |  |  |  | The agent git guard is PATH-based and an agent stripped it unprompted to get past a false block; a control the agent can remove isn't one. |
-| 218 | PAN-2627 | S | high | ok |  |  | connect-integrations (0.50) | Linear poller is blind after cycle rollover |
-| 219 | PAN-6348 | S | medium | ok |  |  | conversation-runtime (0.50) | Handoff mode refuses non-git cwds though summary fork works there, and the 400 is neither logged nor shown in the dashboard. |
-| 220 | PAN-2165 | XS | high | ok |  |  | post-merge-closeout (0.50), xbrief-planning (0.50) | pan close: close-issue phase reports success but leaves issue OPEN / wrong labels (remove-label aborts on absent label; no-vBRIEF trans… |
-| 221 | PAN-2905 | S | high | ok |  |  |  | Dashboard steady-state CPU ~50% keeps API responses at 0.5-1.5s |
-| 222 | PAN-2379 | S | high | ok |  |  | swarm-strike (0.50), verification-gates (0.50), workspace-docker (0.50) | dependency install is warn-only + 60s timeout → false verify failures against empty node_modules (blocks swarm convergence) |
-| 223 | PAN-6582 | L | medium | ok |  |  |  | Burn down src/dashboard/server wall-clock waits (82 files, 202 lines) to eventually()/fake timers. After PAN-6580. |
-| 224 | PAN-6583 | L | medium | ok |  |  |  | Burn down src/lib wall-clock waits (81 files, 209 lines) to eventually()/fake timers; lowers CI flake risk. After PAN-6580. |
-| 225 | PAN-6584 | L | medium | ok |  |  |  | Burn down tests/ wall-clock waits (90 files, 190 lines) to eventually()/fake timers. After PAN-6580. |
-| 226 | PAN-4302 | M | high | ok |  |  | github-api (0.50) | ~19 files exec gh directly, bypassing runGh: spend is unattributed and keeps hitting GitHub during quota pause. Follow-up to PAN-4291 |
-| 227 | PAN-2080 | M | high | needs-refinement |  | PAN-2079 | tts-voice (0.50) | External transports (email/Slack/push/TTS) still plausible; its stated dependency on the PAN-2079 Inbox spine is undercut by boot… |
-| 228 | PAN-6588 | M | medium | ok |  |  | ci-workflows (0.50) | Triage tests the CI headroom reporter flags at ratio >=0.40; waits for PAN-6580 merge plus ten main CI runs of data. |
-| 229 | PAN-1436 | S | high | ok |  |  | agent-liveness (0.50) | PAN-1419 follow-up: stale stopped-agent zombies still pollute dashboard list |
-| 230 | PAN-3535 | S | high | ok |  |  | reload-deploy (0.50) | The drain/resume hold is re-derived from the caller's env each boot, so any restart from a clean shell silently drops it. |
-| 231 | PAN-6589 | S | medium | ok |  |  | ci-workflows (0.50) | Decide CI shard maxWorkers and tmpfs temp dirs from PSI data; waits for PAN-6580 merge plus ten main CI runs. |
-| 232 | PAN-6585 | M | medium | ok |  |  |  | Replace wall-clock budgets in 4 browser e2e/playwright specs (60 lines) or mark them wall-clock-ok. After PAN-6580. |
-| 233 | PAN-3325 | S | high | ok |  |  | workspace-docker (0.50) | A fresh workspace ships an empty-but-present node_modules, so tooling silently resolves the parent repo's deps and gates go false-green. |
-| 234 | PAN-3270 | S | high | ok |  |  | workspace-docker (0.50) | New workspaces arrive with empty node_modules and bun off the agent shell PATH, so the documented bun install remedy fails. |
-| 235 | PAN-4487 | XS | high | ok |  |  | swarm-strike (0.50) | cleanAgentState whitelist drops foreman, modelSpawnKey, workspaceId on every state.json write; add fields + round-trip test |
-| 236 | PAN-3257 | S | high | ok |  |  | terminal-delivery (0.50) | Crash-resume leaves a stale PTY socket and drops supervisorEnabled from state.json, so every supervisor delivery fails afterwards. |
-| 237 | PAN-3129 | M | high | ok |  |  |  | No symlink/TOCTOU containment on canonical writes under agent-controlled paths; a planted symlink redirects a server-side write. |
-| 238 | PAN-4349 | S | high | ok |  |  | github-api (0.50) | Agent-side GitHub reads prefer REST over GraphQL gh --json until PAN-4302 meters callers; protects the hourly quota |
-| 239 | PAN-3062 | M | high | ok |  |  |  | The shared primary main worktree stacks several sessions' commits, so whoever pushes next ships everyone else's unverified work. |
-| 240 | PAN-3048 | XS | high | needs-refinement |  |  |  | Pipeline auto-commit lands Overdeck's own .pan/drafts PRD into product feature branches; the exclusion list is duplicated and has drifted. |
-| 241 | PAN-3032 | S | high | ok |  |  | reload-deploy (0.50), workspace-docker (0.50) | Rebuild composes under overdeck-feature- while Traefik labels name myn-feature- devnet, and traefik attaches are runtime-only. |
-| 242 | PAN-3902 | S | high | ok |  |  | reload-deploy (0.50), verification-gates (0.50) | Verification gates inherit OVERDECK_* env from the dashboard, so host boot state (e.g. OVERDECK_NO_RESUME) can red any branch |
-| 243 | PAN-4629 | M | high | ok |  |  | github-api (0.50), setup-onboarding (0.50) | Fresh npx machine cannot pan start: no gh auth token fallback for the GitHub tracker, and registration derives the wrong issue prefix. |
-| 244 | PAN-4577 | M | high | ok |  |  | memory (0.50) | Operator's facts didn't follow them to a new Mac: no importer for Claude auto-memory. PAN-3957 merged, so W9-W11 are unblocked. |
-| 245 | PAN-3307 | XS | high | ok |  |  |  | commitlint scope-enum lists 11 scopes, 14 real ones are missing, and it still names the removed beads scope — trains everyone to ignore it. |
-| 246 | PAN-2642 | XL | high | ok | ✓ |  |  | Cost strategy: waste detection over budget policing |
-| 247 | PAN-1868 | XS | high | ok |  |  | costs (0.50) | Cost-bleed circuit breaker: progress-aware, always-on guard against runaway agent spend |
-| 248 | PAN-4847 | S | high | ok |  |  | review-pipeline (0.50) | Remote reap silently skips review request when a background writer dirties a tracked file; pipeline stalls at PR-open. |
-| 249 | PAN-1042 | S | high | ok |  |  | costs (0.50) | cost_events retention: 14 months of granular rows accumulating with ad-hoc partial deletions |
-| 250 | PAN-4844 | S | medium | ok |  |  | costs (0.50) | Claude Code parser prices glm-*/qwen3* as Sonnet 4, ohmypi prices DashScope at $0; route both to custom rows. |
-| 251 | PAN-3775 | S | high | ok |  |  |  | makeDbLive opens overdeck.db unmigrated; zero-table db poisons a vitest worker home and breaks later read-only audits. |
-| 252 | PAN-3652 | XS | high | ok |  |  | ci-workflows (0.50) | No workflow_dispatch on ci.yml / state-plane-branches.yml, so an unverified main tip can never be verified and DoD row 6 blocks close-out. |
-| 253 | PAN-3463 | S | high | ok |  |  | agent-liveness (0.50), swarm-strike (0.50) | A legitimate empty-diff slot outcome can never pass item verify, so the slot wedges and blocks dispatch of remaining items forever. |
-| 254 | PAN-3460 | S | high | ok |  |  | swarm-strike (0.50), verification-gates (0.50) | Per-item verify_commands that run the whole root suite make slot merge gates load-fragile and hold a patrol in flight for ~17 minutes. |
-| 255 | PAN-3454 | M | high | ok |  |  | agent-hooks (0.50), costs (0.50), review-pipeline (0.50) | Cost hook rescans fork-copied parent history from byte 0 under the reviewer's id — fabricated cache-miss warnings and double-billed spend. |
-| 256 | PAN-3306 | S | high | ok |  |  | swarm-strike (0.50) | Three layers disagree on how a strike rebases: the prompt instructs it, the launcher guard blocks it, sync-main resolves the wrong worktree. |
-| 257 | PAN-3297 | S | high | ok |  |  | agent-liveness (0.50), reload-deploy (0.50), terminal-delivery (0.50) | After a dashboard restart, delivery calls a healthy agent a zombie while resume calls it healthy; both classifiers can't be right. |
-| 258 | PAN-3274 | S | high | needs-refinement |  |  | agent-liveness (0.50), review-pipeline (0.50) | A test-role agent spawned and never ran a turn, holding an approved CI-green issue out of the merge gate behind a stale failed verdict. |
-| 259 | PAN-5488 | S | high | ok |  |  | xbrief-planning (0.50) | Plan dialog header Stop completes planning while footer Stop aborts to Todo; same label, opposite outcomes. |
-| 260 | PAN-5544 | S | high | ok |  |  | flywheel (0.50) | Flywheel author/assignee rail hardcodes login eltmon in skill, role and vision; non-maintainer installs skip or ungate issues. |
-| 261 | PAN-5548 | XS | high | ok |  |  | flywheel (0.50) | CodeRabbit follow-up issues hard-code assignee eltmon; other operators' Flywheel gate never passes them. Sibling of PAN-5544. |
-| 262 | PAN-4342 | M | medium | ok |  |  | deft-sageox (0.50), lanes (0.50), review-pipeline (0.50) | Re-review rounds resume every lane on its own round-1 findings; give each round one fresh critic lane (Deft method) |
-| 263 | PAN-3174 | S | high | ok |  |  | spanning-members (0.50), workspace-docker (0.50) | Polyrepo UAT stacks 504: Traefik labels carry the old myn- prefix, Traefik isn't on the overdeck-* devnet, and the fe port is wrong. |
-| 264 | PAN-5674 | S | medium | ok |  |  | composer-chat (0.50) | Chat renderer skips inlineCode, so backtick file paths never become chips; link inline code whose whole text is an existing path. |
-| 265 | PAN-6268 | M | medium | ok |  |  |  | 10 Major CodeRabbit findings on merged PAN-6041 P5 annotations: notes lost on Stop/Resume or scheduled sends, Send hijacks Enter. |
-| 266 | PAN-6547 | M | medium | ok |  |  | anywhere-account (0.50) | 15 CodeRabbit findings (6 Major) on merged PAN-6149 Linear replies: questions lost on failed delivery, wrong model, relay settlement. |
-| 267 | PAN-6184 | M | medium | ok |  |  |  | 10 minor CodeRabbit findings on merged PAN-6174 PR #6183; failed bulk pane read reports live agents exited, git errors fail agent list. |
-| 268 | PAN-6355 | S | medium | ok |  |  | agent-liveness (0.50), anywhere-account (0.50) | 4 minor CodeRabbit findings on the account-switch banner: a failed liveness or sign-in read can clear failures or drop queued moves. |
-| 269 | PAN-6411 | M | medium | ok |  |  | skills (0.50) | 17 CodeRabbit findings (6 Major) on merged PAN-6390 wiki skill: secret redaction gaps across chunks and raw/ copies, scaffold overwrite. |
-| 270 | PAN-6559 | S | medium | ok |  |  |  | CodeRabbit follow-up on merged PAN-6522: 2 Major findings (cache keys, feedback store migration on project key change). |
-| 271 | PAN-7012 | XS | medium | ok |  |  |  | 1 Major CodeRabbit finding on merged PAN-7000 PR #7010: SettingsPage autosave can write stale form values; fix or close. |
-| 272 | PAN-6641 | S | medium | ok |  |  | conversation-runtime (0.50) | Memory compression, session metadata and enrichment readers still count api-request-blob copies of past turns; skip them. |
-| 273 | PAN-6175 | S | medium | ok |  |  |  | 9 CodeRabbit findings on merged PAN-6151 PR #6167; 1 Major: a failed checkpoint batch diff makes every retained turn look unchanged. |
-| 274 | PAN-6234 | S | medium | ok |  |  |  | CodeRabbit follow-up for merged PAN-6219 (PR #6229): 5 Minor findings in the browser dashboard hand-off; fix or close each. |
-| 275 | PAN-6274 | M | medium | ok |  |  | skills (0.50) | 18 Minor CodeRabbit findings on merged PAN-6239 Skills panel (PR #6273): issue-scope writes, ownership check, stale skill state. |
-| 276 | PAN-6089 | S | medium | needs-refinement |  |  | workspace-docker (0.50) | 4 minor CodeRabbit findings on merged PR #6085; items 1 and 2 overlap PAN-6088 (slot reset race, Docker-read docs). Dedupe first. |
-| 277 | PAN-6277 | S | medium | ok |  |  | browser-host (0.50), stage-dock (0.50) | 10 Minor CodeRabbit findings on merged PAN-6049 DevTools dock (PR #6275): Design Mode key capture, stale caches, Inspect expiry. |
-| 278 | PAN-4365 | S | medium | ok |  |  | flywheel (0.50), model-catalog (0.50) | Stale defaults: workhorses.expensive is Opus 4.8 and the flywheel role is a literal that ignores the slot; evals now unblocked |
-| 279 | PAN-5922 | M | medium | ok |  |  | resources-page (0.50) | Disk vital and Needs-you alert share 85%/95% thresholds and the Disk breakdown as one measurer; alert missed a 98%-full disk. |
-| 280 | PAN-5897 | M | medium | ok |  |  | resources-page (0.50) | Resources Capacity strip: five tiles, 'unavailable' not 0, spawn gate 'N more agents'; fixes gate never showing SOFT/BLOCKED. |
-| 281 | PAN-6180 | S | medium | ok |  |  | composer-chat (0.50), workspace-docker (0.50) | 3 CodeRabbit findings on merged PAN-6168 PR #6179; 1 Major: Home composer card can misplace slash and mention menus. |
-| 282 | PAN-6376 | S | medium | ok |  |  | bots (0.50) | Bots page and Connect a bot show 'Grok through the xAI API' as a run-now option; both blockers (PAN-6367, PAN-6365) merged. |
-| 283 | PAN-3508 | S | high | ok |  |  | reload-deploy (0.50) | pan reload deletes the generation the global pan link points at, so the CLI vanishes mid-deploy for anyone invoking from elsewhere. |
-| 284 | PAN-3303 | S | high | ok |  |  | project-home (0.50) | An empty registered-projects 200 is treated as authoritative, latching Command Deck at 'Unknown project' until a manual page reload. |
-| 285 | PAN-4364 | S | medium | ok |  |  | model-catalog (0.50) | GPT-6 catalog: gpt-6-sol misclassed frontier and OpenAI tierModels still remap to GPT-5.6; prerequisites have closed |
-| 286 | PAN-3196 | S | high | ok |  |  | post-merge-closeout (0.50), workspace-docker (0.50) | Root-owned container residue makes close-out die on EACCES after passing every DoD row; same family as PAN-3570. |
-| 287 | PAN-3186 | XS | high | ok |  |  | pipeline-state (0.50) | One configured non-git member (auricle/infra) blanks pipeline membership for the whole project the resolver claims it can answer. |
-| 288 | PAN-6377 | S | medium | ok |  |  | bots (0.50) | Live bot-task checks (scheduled runs, large file fetch, Grok Bot posts a video) on the operator's screen; PAN-6366 merged. |
-| 289 | PAN-5517 | M | medium | ok |  |  | terminal-delivery (0.50) | Tiered Execution settings save supervisor, call-out and replay options nothing acts on; PlanCard toggle hits a route deleted in PAN-3917. |
-| 290 | PAN-3179 | M | high | ok |  |  | merge-door (0.50) | A UAT promote is complete at merge time with no production-reach check, so members read shipped while prod serves the old build. |
-| 291 | PAN-3130 | S | high | ok |  |  |  | Identifier-joined write paths have no containment assertion, so a crafted issue or agent id could redirect a canonical write. |
-| 292 | PAN-3047 | XS | high | ok |  |  | post-merge-closeout (0.50), swarm-strike (0.50) | Strike-branch teardown uses --is-ancestor, which cannot see a squash merge, so all 96 strike/* branches survive as residue. |
-| 293 | PAN-3046 | XS | high | ok |  |  | conversation-runtime (0.50) | pan exits with ERR_UNHANDLED_REJECTION when the PostHog shutdown flush times out, so callers read a successful merge handoff as failure. |
-| 294 | PAN-1711 | S | high | ok |  |  |  | Dashboard event-loop stalls under load force watchdog restarts; the root cause behind the PAN-3522 churn and the 0.5-1.5s API latencies. |
-| 295 | PAN-7003 | M | medium | ok |  |  | review-pipeline (0.60) | Review dispatch assumes feature/<id> in the standard workspace; let pan review request target an existing worktree or branch. |
-| 296 | PAN-3667 | M | high | ok |  |  | agent-liveness (0.50), cliproxy (0.50), model-catalog (0.50) | CLIProxy has no cross-family remap, so every Anthropic-pinned subagent dies at spawn in a proxied session; stopgap is hand-written. |
-| 297 | PAN-5435 | M | medium | ok |  |  | agent-hooks (0.50) | React Compiler burn-down for app shell, pages, hooks, lib: 67 skips, 100 memo sites. Do first; hooks feed all groups. Unblocked. |
-| 298 | PAN-5532 | S | medium | ok |  |  | conversation-list (0.50) | Six dashboard UI bugs where text or filters disagree with code: Experimental copy, Cycle filter, No PR chip, Merging label, palette. |
-| 299 | PAN-6019 | S | medium | ok |  |  | composer-chat (0.50), workspace-docker (0.50) | Sonner Toaster ignores dashboard theme and permission toasts cover the composer and fire for the on-screen conversation. |
-| 300 | PAN-5551 | S | medium | ok |  |  | agent-liveness (0.50), flywheel (0.50) | Emergency stop writes a flywheel pause nothing reads and its toast names a missing control; no CLI clears the Deacon freeze. |
-| 301 | PAN-5555 | S | medium | ok |  |  | spanning-members (0.50) | add-repo parses repo-groups.yaml by regex: block lists and hyphenated groups fail; auto-detect needs workspaces_dir. |
-| 302 | PAN-4575 | S | high | ok |  |  | acp-harness (0.50) | Kimi ACP cancel is sent with id:"" and rejected, so interrupts never stop Kimi; late chunks land after turn_completed. Unblocked. |
-| 303 | PAN-5552 | S | medium | ok |  |  |  | pan docs disable/enable: default session scope does nothing and project scope acts global; DOCS-RAG.md names wrong keys. |
-| 304 | PAN-5454 | S | medium | ok |  |  | anywhere-account (0.50) | Clients read welcome.tier and gate on capabilities; Account card and pan account status show the paid plan. PAN-4294 merged. |
-| 305 | PAN-5553 | M | medium | ok |  |  |  | pan artifacts share is a stub, printed /s/ wrapper URL has no route, and the briefing names an invalid command. |
-| 306 | PAN-5116 | S | high | ok |  |  | acp-harness (0.50), reload-deploy (0.50) | restart-all closes the pane but the launcher ignores SIGHUP, so the old ACP host and agent child keep running; stop runtime first. |
-| 307 | PAN-5549 | XS | medium | ok |  |  |  | pan restore never restores the agents folder that pan sync backs up; backups list it but restore skips it. |
-| 308 | PAN-6021 | S | medium | ok |  |  | review-pipeline (0.50) | Re-review follow-ups to PAN-6014 inline permission cards: wrapped commands, no-description prompts, trailing ellipsis, dismiss key. |
-| 309 | PAN-3510 | S | high | ok |  |  | workspace-docker (0.50) | Agent stop leaves detached docker-run test containers alive for hours, contending with other agents' quality gates. |
-| 310 | PAN-4616 | S | medium | ok |  |  | github-api (0.50), merge-door (0.50) | After PAN-4614 lands, check whether GitHub mergeable honors merge=union; if not, plan a merge-gate fallback |
-| 311 | PAN-4747 | S | high | ok |  |  | reload-deploy (0.50) | Two pan reloads built into the same generation slot 12s apart; restart lock taken over early, first build died on TS6053. |
-| 312 | PAN-3355 | XS | high | ok |  |  | agent-liveness (0.50), terminal-delivery (0.50) | sessionExists collapses 'no such session' and 'could not ask' into false, so callers read not-running when liveness is unknown. |
-| 313 | PAN-4348 | S | medium | ok |  |  | xbrief-planning (0.50) | Verification emits warn-first evidence of changed files outside every item's files_scope, so scope creep is visible |
-| 314 | PAN-3218 | S | high | ok |  |  |  | No release-drift signal: an install-breaking fix sat merged and unpublished for ~9 hours with nothing surfacing it. |
-| 315 | PAN-6429 | S | high | ok |  |  | review-pipeline (0.50) | release.yml publishes packages serially; npm review holds stack past the 45-min wait, so v0.96.1 needed a manual rerun. |
-| 316 | PAN-3210 | XS | high | ok |  |  | post-merge-closeout (0.50), workspace-docker (0.50) | Close-out teardown scopes by compose project while the guard scopes by working_dir, so an unprefixed dead init container blocks it. |
-| 317 | PAN-5848 | XL | medium | ok | ✓ |  |  | Epic: Resources page overhaul. Layout approved (PAN-5857); linked machines: local page plus strip, no switcher. Container only. |
-| 318 | PAN-3108 | XS | high | ok |  |  | costs (0.50) | dashboard.log reached 867MB with no rotation — disk cost and un-greppable incident logs exactly when they're needed. |
-| 319 | PAN-3094 | XS | high | ok |  |  |  | pan done's merge fallback still force-pushes a fast-forwardable branch, so a rejected push leaves completion half-done. |
-| 320 | PAN-3012 | M | high | ok |  |  | conversation-runtime (0.50) | Archiving preserves the pointer, not the data: harnesses delete session JSONL on their own schedule and the conversation is unrecoverable. |
-| 321 | PAN-3627 | XS | high | ok |  |  | backlog-sequencer (0.50), connect-integrations (0.50) | backlog-auto-trigger throws on a legitimately empty manifest, so a plain npx @overdeck/core in a non-project dir prints a stack trace. |
-| 322 | PAN-4346 | S | medium | ok |  |  |  | Byte ratchet on the always-loaded rules bundle (40 KB, no ceiling); seeded at current size, growth forbidden |
-| 323 | PAN-3235 | S | high | ok |  |  | terminal-delivery (0.50) | Render and answer agent pane-choice menus on the decision card; PAN-3228 shipped the core and CLI, the dashboard UX remains. |
-| 324 | PAN-4203 | L | high | ok |  |  | conversation-runtime (0.50), xbrief-planning (0.50) | Operator-requested pan replan + right-click Replan: API-archive stale branch, verify, reset, comment, auto-replan from main. |
-| 325 | PAN-3789 | L | medium | needs-refinement |  |  | mcp-surface (0.50) | MCP servers configured in standalone Codex never reach Overdeck conversations; no setup, auth or lifecycle story across harnesses |
-| 326 | PAN-3175 | M | high | ok |  |  | merge-door (0.50) | Merge-train ordering derives conflicts from file overlap alone, so semantically dependent members batch in any order and break the schema. |
-| 327 | PAN-6075 | M | medium | ok |  |  | gitlab-forge (0.50), merge-door (0.50) | Single-repo GitLab MRs auto-merge only with a server-recorded approval at the reviewed head; split from PAN-6070. |
-| 328 | PAN-3332 | S | high | ok |  |  |  | A detached slash-command spawn died in 150ms while the UI kept saying 'running in the background'; the activity must own its outcome. |
-| 329 | PAN-4426 | M | medium | ok |  |  | deft-sageox (0.50) | Dashboard controls for Deft Directive detection and managed mode over the PAN-3943 library; blocker has closed |
-| 330 | PAN-4345 | XS | medium | ok |  |  |  | Terse gate-integrity rule (fix the work, never the gate) plus a Rule Authority note in rule authoring |
-| 331 | PAN-3013 | XS | high | ok |  |  | agent-hooks (0.50), mcp-surface (0.50) | Role-spawn wrote 26 session-scoped hook paths into the durable ~/.claude/settings.json; they fail on every Linear tool call forever. |
-| 332 | PAN-4530 | XS | medium | ok |  |  | flywheel (0.50), skills (0.50) | Flywheel skill: define 'pipeline clear', go idle with conversation open, and never stop on a stuck pipeline |
-| 333 | PAN-3533 | L | high | ok |  |  | agent-isolation (0.50) | No per-project resource partitioning, so one project's docker stacks and installs starve another project's pipeline and the dashboard. |
-| 334 | PAN-3107 | S | high | ok |  |  |  | OOM spikes are unattributable after the fact; productize the machine-local memory-attribution census stopgap. |
-| 335 | PAN-4512 | M | medium | needs-refinement |  |  | connect-integrations (0.50) | Tier escalation config is shown but nothing fires it since the Cut; choose a trigger, persist tierOverrides, re-dispatch |
-| 336 | PAN-4510 | S | medium | ok |  |  | stage-dock (0.50) | Show effort on issue-view agent rows, conversation rows and Agents-page conversation entries; split from closed PAN-4259 |
-| 337 | PAN-2190 | L | high | ok |  |  | stage-dock (0.50), workspace-docker (0.50) | Decompose routes/workspaces/merge-ops.ts (1,925 lines) |
-| 338 | PAN-2233 | L | high | ok |  |  | merge-door (0.50), workspace-docker (0.50) | decompose merge-agent.ts (1,414 lines) into focused modules |
-| 339 | PAN-2186 | S | high | ok |  |  | flywheel (0.50), post-merge-closeout (0.50), review-pipeline (0.50) | Rescoped: after a merge the pending auto-merge row must clear and tracker labels must match the merged PR. Label-retry half is PAN-3557. |
-| 340 | PAN-4632 | S | medium | ok |  |  |  | Markdown chip 'Open in File Manager' xdg-opens the file in its MIME app and sticks as the left-click default; drop it, repair stored pref. |
-| 341 | PAN-2242 | S | high | ok |  |  | xbrief-planning (0.50) | Unidentified duplicate caller fires complete-planning in pairs every ~2 minutes (perpetual loop while session survives) |
-| 342 | PAN-2240 | S | high | ok |  |  | terminal-delivery (0.50) | pan tell contradicts itself on dead ohmypi sessions |
-| 343 | PAN-4926 | XS | medium | ok |  |  | github-api (0.50) | pan down SIGTERMs the smee pidfile PID without verifying it is smee; a reused PID kills an unrelated process. XS guard + test. |
-| 344 | PAN-2243 | S | high | ok |  |  | xbrief-planning (0.50) | pan plan finalize: CLI aborts complete-planning at 90s while the server handler legitimately finishes later (false ✖ Failed) |
-| 345 | PAN-2202 | S | high | ok |  |  | xbrief-planning (0.50) | complete-planning silently skips spec promotion on a dead session's unanswered AskUserQuestion |
-| 346 | PAN-2237 | S | high | ok |  |  | xbrief-planning (0.50) | pan plan done swallows vbrief quality lint details |
-| 347 | PAN-4811 | M | medium | ok |  |  | lanes (0.50), remote-fly (0.50) | Lanes on a new Fly VM plus gauntlet.fly.max_vms cap; PAN-4743 landed the Fly target door, so this is now unblocked. |
-| 348 | PAN-5079 | S | high | ok |  |  | xbrief-planning (0.50) | pan task claim/cancel/done write any id, so a typo leaves a stray row in the committed continue file an agent can't remove. |
-| 349 | PAN-6139 | XL | medium | ok | ✓ |  |  | Slack and Linear umbrella under PAN-6505. Shared intakes are done; Slack is now split across PAN-6141 and PAN-6601 to PAN-6604. |
-| 350 | PAN-5446 | S | medium | ok |  |  |  | 7 CodeRabbit findings on merged PAN-4590 sast gate; 2 Major: dirty scans not bound to tree, incomplete scans reported as scanned |
-| 351 | PAN-6569 | M | medium | ok |  |  | connect-integrations (0.50) | Delegated Linear starts read the issue with the personal Linear key, so a second Linear workspace on one machine cannot start work. |
-| 352 | PAN-4778 | S | medium | ok |  |  | ci-workflows (0.50), remote-fly (0.50) | Workspace-image CI never published: wrong Fly app, fly not on PATH, no FLY_API_TOKEN (operator). Fly VMs run a June image. |
-| 353 | PAN-6570 | XS | medium | ok |  |  | connect-integrations (0.50) | Linear start-failure text says "delegate again", which opens no new session; point users at an @Overdeck mention instead. |
-| 354 | PAN-2211 | M | high | ok |  |  | swarm-strike (0.50) | writeSwarmSlotCompletion has no production caller; pan done in a slot workspace must record it. Swarm is dormant (Cut D11). |
-| 355 | PAN-570 | XS | medium | needs-refinement |  |  | costs (0.50) | PLAN badge on plan-covered costs; PAN-6056 (#6107) shipped a PLAN badge in the Usage page, so verify and likely close. |
-| 356 | PAN-2210 | M | high | ok |  |  | connect-integrations (0.50), review-pipeline (0.50), swarm-strike (0.50) | Rewritten pan done has no slot handling: a slot agent takes the issue-level PR/review path. Must record slot completion only. |
-| 357 | PAN-6574 | XS | medium | ok |  |  | bots (0.50), connect-integrations (0.50) | Linear integration member list returns app users (Linear bot, Overdeck app); filter app and deactivated users from the picker. |
-| 358 | PAN-6619 | S | medium | ok |  |  | connect-integrations (0.50) | Open Linear app installs beyond its owner workspace; verify a second workspace on a suitable machine and independent revocation. |
-| 359 | PAN-2754 | S | high | ok |  |  | swarm-strike (0.50) | `always` is inert |
-| 360 | PAN-6638 | M | medium | ok |  |  | connect-integrations (0.50) | 8 CodeRabbit findings (2 Major) on merged Jira delegation PR #6637: unverified stop state, completion needs intermediate state. |
-| 361 | PAN-2809 | M | high | ok |  |  | terminal-delivery (0.50), workspace-docker (0.50) | Live-terminal Playwright UAT blocked in containerized workspaces (node-pty musl/glibc mismatch + Vite/Traefik WS Origin 403) |
-| 362 | PAN-6636 | M | medium | ok |  |  | bots (0.50), connect-integrations (0.50) | 8 CodeRabbit findings (1 Major) on merged Slack bot PR #6634: failed account registration leaves an active Slack install. |
-| 363 | PAN-6601 | L | medium | ok |  |  | bots (0.50), connect-integrations (0.50) | Slack machine handler: a mention starts an issue or conversation; the PR and answer return to the thread. |
-| 364 | PAN-6632 | S | medium | ok |  |  | anywhere-account (0.50), connect-integrations (0.50) | Add-trigger dialog can't create Jira triggers yet; UI follow-up to PAN-6508, now merged, so it can start. Mockup first. |
-| 365 | PAN-6603 | M | medium | ok |  | PAN-6601 | bots (0.50), connect-integrations (0.50) | Slack install, allowlist, channel defaults in Settings and pan integrations, plus docs. No Slack install is possible without it. |
-| 366 | PAN-6602 | M | medium | ok |  | PAN-6601 | bots (0.50), connect-integrations (0.50) | Slack questions and permission prompts by DM with buttons. New answer path that approves tool use, so needs deep inspection. |
-| 367 | PAN-6604 | S | medium | ok |  | PAN-6601, PAN-6602, PAN-6603 | bots (0.50), connect-integrations (0.50) | Register the Slack app, set Worker secrets, run the live check. Needs operator sign-in and Worker deploy. |
-| 368 | PAN-1766 | S | high | ok |  |  | agent-hooks (0.50), agent-liveness (0.50) | work agents hang on Claude Code settings-file protection when editing .claude/** |
-| 369 | PAN-6573 | S | medium | ok |  |  | reload-deploy (0.50) | Running dashboard ignores a CLI pan account login until restart, so the machine stays out of the overdeck.ai directory. |
-| 370 | PAN-6553 | M | medium | ok |  |  | conversation-runtime (0.50) | 8 unsettled CodeRabbit findings on merged budgets PR #6552 (resume/handoff ordering, budget validation). Fix or close each. |
-| 371 | PAN-4853 | M | low | ok |  |  | deft-sageox (0.50) | SageOx dashboard views (session tab, context trace, project panel); blocked by PAN-4852; session-to-issue mapping is a checkpoint |
-| 372 | PAN-2266 | M | high | ok |  |  |  | feat: add zcode harness and make it the default for glm-5.2 |
-| 373 | PAN-1578 | M | high | ok |  |  | codex-runtime (0.50), github-api (0.50) | GitHub Copilot CLI as a first-class harness (pipeline peer to Claude Code, Pi, Codex) |
-| 374 | PAN-6576 | M | medium | ok |  |  |  | Delivery-metrics follow-ups from PR #6560: capture coverage, verdict durability offline, partial 7-day totals, docs. Unblocked. |
-| 375 | PAN-466 | M | high | ok |  |  | codex-runtime (0.50) | Add QwenCoder CLI as a supported runtime alongside Claude Code and Codex |
-| 376 | PAN-6138 | L | low | ok |  |  | browser-host (0.50) | Browser P8c: bind certificate trust to the cert Chromium received; needs a design, CDP hides the cert before commit. |
-| 377 | PAN-1311 | M | high | needs-refinement |  |  | swarm-strike (0.50) | Swarm: fast-track tier |
-| 378 | PAN-4863 | S | medium | ok |  |  | reload-deploy (0.50), setup-onboarding (0.50) | Manual AC-10 check of Anywhere connect on a real systemd VPS; needs a release shipping `pan connect` and a human-provisioned VPS. |
-| 379 | PAN-1246 | M | high | ok |  |  |  | Perf: projection-cached VCS driver for diff/checkpoint reads (port of t3code #2586) |
-| 380 | PAN-1253 | M | high | needs-refinement |  |  | flywheel (0.50) | Flywheel: respect issue dependencies before autopicking work |
-| 381 | PAN-1357 | M | high | ok |  |  | skills (0.50) | Template conversations: load curated skill bundles into a single conversation |
-| 382 | PAN-6121 | S | medium | needs-refinement |  |  | codex-runtime (0.50), plan-usage (0.50), reload-deploy (0.50) | Duplicate of PAN-6119 (same two PAN-6058 security-review findings, filed twice); close one before work starts. |
-| 383 | PAN-1915 | M | high | ok |  |  |  | enhancement(security): API key at-rest hardening |
-| 384 | PAN-3333 | M | medium | ok |  |  | model-catalog (0.50), plan-usage (0.50) | Model pickers show $/1M, useless under a subscription; show relative plan drain, reading S3's plan-capacity table. |
-| 385 | PAN-4886 | S | medium | ok |  |  | anywhere-account (0.50), remote-fly (0.50) | Live relay check on Fly unrun three times: device codes expire unapproved. Needs an operator present to approve one code. |
-| 386 | PAN-1435 | XS | high | ok |  |  |  | API keys in ~/.panopticon/config.yaml stored as plaintext |
-| 387 | PAN-6605 | L | medium | ok |  |  |  | Rally ids (US100) fail workspace, branch and spec lookups, so no Rally issue can finish the pipeline. Up to 46 files. |
-| 388 | PAN-6071 | M | medium | ok |  |  | browser-host (0.50) | Browser P8b: render profile chip menu, cert interstitial and permission prompt in the stream pane; P2, P3 and P8 have landed. |
-| 389 | PAN-4297 | L | medium | ok |  |  | anywhere-account (0.50), session-vault (0.50) | Hosted encrypted vault on overdeck.ai in tester mode; account service built 2026-10-02, billing no longer a prerequisite |
-| 390 | PAN-2350 | L | high | needs-refinement | ✓ |  |  | Epic rebaselined 2026-09-28; account service and share-service slice 1 built 2026-10-02. Children carry the order. |
-| 391 | PAN-1217 | XS | high | ok |  |  | review-pipeline (0.50) | Requirements reviewer: classify each AC as in_pr_scope vs whole_feature_scope, only !-block in-PR-scope items |
-| 392 | PAN-2079 | M | high | needs-refinement |  |  | costs (0.50), reload-deploy (0.50) | Inbox spine: boot reconciliation (producer #1) is gone; may still be worth pursuing for pending AUQ, cost alerts and other producers |
-| 393 | PAN-4204 | S | medium | ok |  | PAN-4203 | xbrief-planning (0.50) | Sync-main conflict error dumps every file path; show the count, a Replan button, and Open workspace only for few conflicts. |
-| 394 | PAN-1219 | M | high | needs-refinement |  |  | review-pipeline (0.50) | Promote across-cycle review state to first-class data (cycle SHA, prior findings) instead of prompt-derived |
-| 395 | PAN-1451 | M | high | needs-refinement |  |  | xbrief-planning (0.50) | PAN-1124 follow-up: complete planning-on-main pivot (dropped ACs from scope drift) |
-| 396 | PAN-1452 | M | high | ok |  |  | model-catalog (0.50), reload-deploy (0.50), review-pipeline (0.50) | PAN-1381 follow-up: per-reviewer restart with model override (architectural mismatch with PAN-1048) |
-| 397 | PAN-1553 | M | high | ok |  |  | costs (0.50) | Investigate Claude Code Fast mode support (and fast-tier pricing) |
-| 398 | PAN-1479 | M | high | ok |  |  |  | RTK: Add telemetry to measure token savings from bash output compression |
-| 399 | PAN-2720 | M | high | ok |  |  | swarm-strike (0.50) | File-size ratchet counts lines, so it rewards line-packing on the god files it means to improve |
-| 400 | PAN-6310 | M | medium | ok |  |  | browser-host (0.50), desktop-app (0.50) | Native desktop tabs: Electron cancels confirm/alert/prompt; bridge them to the person or agent. P14 (PAN-6050) merged. |
-| 401 | PAN-6280 | XS | low | ok |  |  | browser-host (0.50) | Verify a physical USB FIDO key completes passkey flows in server Chromium; needs real hardware, so operator-run. P10 merged. |
-| 402 | PAN-2358 | M | high | ok |  |  |  | PAN-2145 follow-up: restore PAN-1535 hardening in transformMessageForHarness (rewritten during conversations.ts decomposition) |
-| 403 | PAN-2193 | S | high | ok |  |  | conversation-runtime (0.50), project-home (0.50) | Held issues (objection/parked/vetoed/needs-handoff) are invisible in the Command Deck tree |
-| 404 | PAN-1984 | XS | high | ok |  |  |  | Migrate or delete the 18 dead panopticon.db modules referenced by ~30 test files (#1983 follow-up) |
-| 405 | PAN-1913 | XS | high | ok |  |  |  | Project description: show on click, edit in dashboard, mirror into the project layer (and document what's in .pan and ~/.panopticon) |
-| 406 | PAN-6227 | M | medium | needs-refinement |  |  | bots (0.50) | Tracking log for bot-connection snags; its own fixes moved to PAN-6236 and PAN-6230, so nothing is left to implement here. |
-| 407 | PAN-955 | S | high | ok |  |  | workspace-docker (0.50) | Workspace devcontainer template versioning + re-render on demand |
-| 408 | PAN-807 | L | high | ok |  |  |  | Epic C: Workspace state sanity on spawn |
-| 409 | PAN-471 | M | high | ok |  |  | connect-integrations (0.50), costs (0.50) | Cost reconciler: auto-trigger on agent lifecycle events with debounce |
-| 410 | PAN-2717 | S | medium | ok |  |  |  | conversation permission waits missing from Awareness; strengthen alert pulse |
-| 411 | PAN-3701 | L | high | ok |  |  |  | Four separate first-party LLM client stacks; consolidate onto effect/unstable/ai LanguageModel + ExecutionPlan. PRD written. |
-| 412 | PAN-4552 | M | medium | ok |  |  | setup-onboarding (0.50) | Fresh-host setup errors still say 'edit config'/'run X'; audit each to auto-fix or one click, and find other first-launch dialogs |
-| 413 | PAN-2649 | S | medium | ok |  |  | conversation-list (0.50), conversation-runtime (0.50) | Ctrl+K conversation search indexes Claude transcripts only |
-| 414 | PAN-2572 | M | medium | ok |  |  | setup-onboarding (0.50) | Noisy EBADENGINE + deprecation warnings on npx/npm install make a healthy install look broken |
-| 415 | PAN-2563 | S | medium | ok |  |  | desktop-app (0.50), setup-onboarding (0.50), workspace-docker (0.50) | npm-flavor desktop (npx @overdeck/desktop) lacks node_modules for the server's externalized deps |
-| 416 | PAN-6597 | S | medium | ok |  |  | okf-knowledge (0.50), skills (0.50) | Every /okf command and pan knowledge fail when the first python3 lacks PyYAML; pan install must supply it and pan doctor report it. |
-| 417 | PAN-5867 | S | medium | ok |  |  | conversation-list (0.50) | Palette: return conversationsTotal and show a 'Show N more conversations' row when more than 15 match. |
-| 418 | PAN-5866 | M | medium | ok |  |  |  | Record the sender of each delivered message so conversation search ranks operator words above agent reports. |
-| 419 | PAN-2554 | S | medium | ok |  |  | project-home (0.50) | clicking a project doesn't update the browser URL |
-| 420 | PAN-4303 | S | medium | needs-refinement |  |  | codex-runtime (0.50) | Steer busy Codex app-server turns via turn/steer; verify first whether turn/start already steers. Needs PAN-4292's steerKind. |
-| 421 | PAN-2501 | S | medium | ok |  |  |  | deleteResourceVenvEffect's HttpRouter.schemaParams call fails typecheck under the root tsconfig (masked by src/dashboard/** exclusion) |
-| 422 | PAN-2492 | S | medium | needs-refinement |  |  | github-api (0.50) | pane-detected waits (rate-limit/session-resume) surface as 'needs you' but cannot be answered from the dashboard |
-| 423 | PAN-6030 | S | medium | ok |  |  | costs (0.50) | Costs page shows a 'null' issue row with $14,821; fold string-null cost rows into unattributed and fix the writer. Clear ACs. |
-| 424 | PAN-5865 | M | medium | ok |  |  | ci-workflows (0.50), costs (0.50) | Add a calibrated traced-cost assertion beside Linux pid-net so budget 50 still catches slow leaks; confirm Herdr churn first. |
-| 425 | PAN-2454 | S | medium | ok |  |  |  | ratchet audit fails per-commit on push ranges whose NET baseline delta is zero |
-| 426 | PAN-2428 | XS | medium | ok |  |  | workspace-docker (0.50) | MYN workspace Traefik routing broken post-rebrand |
-| 427 | PAN-2416 | S | medium | ok |  |  | agent-liveness (0.50), codex-runtime (0.50), setup-onboarding (0.50) | codex agents can wedge on the Codex CLI first-run/consent screen |
-| 428 | PAN-4250 | XS | medium | ok |  |  | model-catalog (0.50) | Stale dated CONVERSATION_TITLE_MODEL literal throws UnknownModelError when titleModel config is unset; one-line fix plus audit |
-| 429 | PAN-2287 | S | medium | ok |  |  | terminal-delivery (0.50) | every supervisor.log line written twice |
-| 430 | PAN-5372 | XS | medium | ok |  |  | stage-dock (0.50) | First split in a Stage deck remounts the open pane, silently dropping an unsaved editor draft; fix with a stable key per paneId. |
-| 431 | PAN-3661 | XS | medium | ok |  |  | composer-chat (0.50), review-pipeline (0.50) | Secure review-mode dispatch dropped the HTTP-200 semantic-rejection surface; two frontend tests fail locally while CI stays green. |
-| 432 | PAN-3288 | XS | medium | ok |  |  | workspace-docker (0.50) | Dev-checkout preflight: after a git pull that adds a dep, the CLI dies with ERR_MODULE_NOT_FOUND instead of saying 'run bun install'. |
-| 433 | PAN-3164 | XS | medium | ok |  |  | reload-deploy (0.50), workspace-docker (0.50) | probeUatStack reports readiness from container count, so the UI offers 'Open UAT frontend' while the API is still resolving Maven deps. |
-| 434 | PAN-5436 | L | medium | ok |  |  | composer-chat (0.50) | React Compiler burn-down for components/chat: 44 skips in 30 files, then drop 163 manual memo sites. PAN-4561 has merged. |
-| 435 | PAN-5438 | L | medium | ok |  |  | project-home (0.50), stage-dock (0.50) | React Compiler burn-down for Command Deck, Stage, frame, dock: 56 skips, 237 memo sites. PAN-4561 has merged. |
-| 436 | PAN-5366 | M | medium | ok |  |  | composer-chat (0.50), memory (0.50) | Conversation page cannot show whether per-turn memory injection reaches it; add a state route and a status-line part. |
-| 437 | PAN-3944 | S | medium | needs-refinement |  |  | codex-runtime (0.50), stage-dock (0.50), terminal-delivery (0.50) | Main fix landed (host-backed targets skip Herdr agent.prompt); remaining: buffer bracketed paste in the app-server host, placeholder guard |
-| 438 | PAN-5792 | XS | high | ok |  |  | gitlab-forge (0.50) | Fix on main (bc733bb0b83, 31552d1bdc1); left open until a held-for-UAT GitLab MR is seen staying ready past the gate TTL. |
-| 439 | PAN-3829 | L | medium | ok |  |  | agent-hooks (0.50) | Managed Claude launch home: overlay hooks/settings/plugins/auth without touching native ~/.claude (draft at handoff/20260909/main) |
-| 440 | PAN-2280 | M | medium | ok |  |  | agent-liveness (0.50), conversation-runtime (0.50) | Resumed conversations wedge without writing transcripts when dashboard is black-holed |
-| 441 | PAN-2197 | S | medium | ok |  |  | agent-isolation (0.50), codex-runtime (0.50), github-api (0.50) | work agents skip `pan done` (manual push instead) |
-| 442 | PAN-2069 | XS | medium | ok |  |  | agent-hooks (0.50), review-pipeline (0.50) | caveman: follow-up gaps |
-| 443 | PAN-5921 | M | medium | ok |  |  | resources-page (0.50) | Resources Disk: Remove workspace of a closed issue via the action door, refusing dirty, unpushed, nested or polyrepo worktrees. |
-| 444 | PAN-4208 | M | medium | ok |  |  |  | #4205 follow-ups: Effect-free config read for telemetry to hit <100ms pan --version; CI import test for lazy command targets |
-| 445 | PAN-1846 | S | medium | needs-refinement |  |  | agent-liveness (0.50) | unbounded log growth |
-| 446 | PAN-1830 | S | medium | ok |  |  | github-api (0.50), review-pipeline (0.50) | Reviewer stuck on gpt-5.5 rate-limit modal blocks REVIEWER_READY |
-| 447 | PAN-1816 | S | medium | ok |  |  | review-pipeline (0.50) | Scratch/UAT-lifecycle issues (PAN-18031) enter the real pipeline: kanban, review convoys, agent registry |
-| 448 | PAN-1795 | S | medium | ok |  |  | reload-deploy (0.50), xbrief-planning (0.50) | Codebase map bootstrapped in planning worktree is never promoted to main |
-| 449 | PAN-1755 | S | medium | ok |  |  | reload-deploy (0.50) | uat stuck-assembly cap (30m) kills slow-but-alive assemblies and leaves orphaned conflict agents racing the next generation |
-| 450 | PAN-3516 | XS | medium | ok |  |  | conversation-runtime (0.50), flywheel (0.50), skills (0.50) | Repo .claude/skills holds stale duplicates of pan-handoff, pan-flywheel and okf, so overdeck-dev sessions load outdated skill text. |
-| 451 | PAN-3016 | M | medium | ok |  |  | anywhere-account (0.50) | Operator ask: every view should be URL-addressable; cockpit tabs, stage panes and several drawers are still local state. |
-| 452 | PAN-5919 | XS | medium | ok |  |  | backlog-sequencer (0.50), order-books (0.50) | Backlog page order-book membership reads a promotedIssues Set that only grows; derive it from /api/orders data. |
-| 453 | PAN-7002 | XS | low | ok |  |  | backlog-sequencer (0.50) | Three minor CodeRabbit findings left on PR #6998 (PAN-6981): sort key, unranked filter at zero, Rally issue numbers; fix or close. |
-| 454 | PAN-5862 | M | medium | ok |  |  |  | Stamp started_by on the remaining conversation creation doors and make startOrigin required. PAN-5849 merged; unblocked. |
-| 455 | PAN-3890 | S | medium | ok |  |  | acp-harness (0.50), github-api (0.50) | opencode provider stream errors (rate limit) are invisible in the feed and never retried; first message dies silently |
-| 456 | PAN-5386 | XS | medium | ok |  |  | ci-workflows (0.50) | CodeRabbit follow-up for PAN-5361 (PR #5373): 1 Major finding, baseline burst can hide an idle regression in bare-host smoke |
-| 457 | PAN-1673 | S | medium | ok |  |  | codex-runtime (0.50) | Regression: pi + gpt-5.5 fails with 'No API key for provider: openai-codex' (worked previously) |
-| 458 | PAN-5227 | S | medium | ok |  |  | github-api (0.50), post-merge-closeout (0.50) | Closed-issue reaper re-checks every issue's state every 60 s, spending ~25% of the GitHub App REST bucket while idle. |
-| 459 | PAN-5439 | L | medium | ok |  |  |  | React Compiler burn-down for explorer, God View, conversations, workspace, project: 40 skips, 132 memo sites. |
-| 460 | PAN-1669 | S | medium | ok |  |  | reload-deploy (0.50) | restart-with-model doesn't emit a live event |
-| 461 | PAN-1627 | M | medium | ok |  |  | agent-hooks (0.50), agent-liveness (0.50) | Substrate: Claude Code's native .claude/** settings-edit protection wedges in-scope work agents (un-overridable by PreToolUse auto-appr… |
-| 462 | PAN-1624 | S | medium | ok |  |  | conversation-runtime (0.50) | pan handoff --author external: authored doc is socket_write-ten but never submitted |
-| 463 | PAN-3901 | S | medium | ok |  |  | verification-gates (0.50) | test-skip gate has no audited exemption for opt-in live suites (skipIf on env/binary); allowlist row with justification |
-| 464 | PAN-5437 | M | medium | ok |  |  |  | React Compiler burn-down for components/Settings: 60 skips in 31 files, 27 memo sites. PAN-4561 has merged. |
-| 465 | PAN-3862 | L | medium | needs-refinement |  |  | terminal-delivery (0.50) | /agents-v2 machine session explorer over Herdr + all tmux servers; local first, remote via the PAN-3762 environment model |
-| 466 | PAN-1572 | M | medium | needs-refinement |  |  |  | Settings permission-mode can desync from the resolved mode; body cites the removed DSP flag and a renamed symbol — rewrite first |
-| 467 | PAN-4627 | S | medium | ok |  |  |  | Homebrew Claude Code installs get a copy-only upgrade banner; make the brew plan runnable and auto-upgrade outdated runnable installs. |
-| 468 | PAN-1571 | S | medium | ok |  |  | conversation-runtime (0.50), terminal-delivery (0.50) | Large multi-line pastes (handoff docs) land unsubmitted |
-| 469 | PAN-1565 | S | medium | ok |  |  |  | Defensive mitigation: auto-recover conversations poisoned by Claude Code thinking-block resume 400 (upstream #63147) |
-| 470 | PAN-5312 | S | medium | ok |  |  | verification-gates (0.50) | Quality-gate admission: a head that can never fit alone serializes every gate behind it. |
-| 471 | PAN-5982 | S | medium | ok |  |  | remote-fly (0.50) | Fly remote start dies on a transient exec 408 during machine setup: no step label, no retry, no progress in the spawn log. |
-| 472 | PAN-5241 | L | medium | ok |  |  | remote-fly (0.50) | Spill work agents to linked machines, then Fly, when this machine is full, up to operator caps. |
-| 473 | PAN-1449 | S | medium | ok |  |  | memory (0.50) | Memory extraction still failing; the live symptom PAN-4370 closed and PAN-4374 adds a working provider; layout half remains |
-| 474 | PAN-5180 | M | medium | ok |  |  |  | Tab-open REST burst (~45 requests) delays every client 1.0-1.4 s; uncached prerequisite and status probes. |
-| 475 | PAN-5562 | M | medium | ok |  |  | costs (0.50) | pan cost today/week/month/report read dead per-day files and print $0; budgets never accrue; Costs page Event Count wrong. |
-| 476 | PAN-5576 | S | medium | ok |  |  | tts-voice (0.50) | Moonshine, the default dictation provider, has no sidecar on npm installs; pan install builds only in a source checkout. |
-| 477 | PAN-5264 | M | medium | ok |  |  | github-api (0.50) | Attribute the app-rest GitHub caller (1,422 untraced App REST calls/hour), then cut the largest path. |
-| 478 | PAN-5440 | L | medium | ok |  |  |  | React Compiler burn-down for all remaining components: 78 skips in 42 files, 288 memo sites. Largest group; do last. |
-| 479 | PAN-5557 | S | medium | ok |  |  | desktop-app (0.50) | pan up on Linux treats the overdeck CLI in ~/.local/bin as the desktop app, prints a false launch and skips its own startup path. |
-| 480 | PAN-3616 | S | medium | ok |  |  | reload-deploy (0.50) | Planned deploy restarts show the alarm-toned Reconnecting banner; use the lifecycle signal for calm 'updating' copy. |
-| 481 | PAN-5556 | M | medium | ok |  |  | desktop-app (0.50) | Desktop app tray status, six notification switches, Open Workspace menu and Linux launch-at-login are dead controls; fix or hide. |
-| 482 | PAN-5322 | S | medium | ok |  |  | project-home (0.50) | CodeRabbit follow-up on PR #5319: unguarded identifier.toUpperCase(), modal focus, needs-you rows that open nothing. |
-| 483 | PAN-5317 | S | medium | ok |  |  | codex-runtime (0.50) | CodeRabbit follow-up on PR #5127: route live Codex app-server sends correctly; no replayable mail for keyed sends. |
-| 484 | PAN-5988 | XS | medium | ok |  |  |  | 4 Minor CodeRabbit findings on merged PAN-5974 PR #5984: 2 watchdog.ts (overlap PAN-5987 item 2), 2 docs wording. |
-| 485 | PAN-6166 | XS | medium | ok |  |  | pipeline-state (0.50) | 2 Minor CodeRabbit findings on merged PAN-6144 PR #6163: plan-run name mismatch, journal read failure hiding turn-end item. |
-| 486 | PAN-6216 | XS | medium | ok |  |  |  | 2 Minor CodeRabbit findings on merged PAN-6212 reconciler fix: eventsImported undercount, oversized unterminated last line unreported. |
-| 487 | PAN-6323 | S | medium | ok |  |  |  | 7 Minor CodeRabbit findings on merged PAN-6315 PR #6322: trace coverage may read a different PRD, AC-failure text omits trailers. |
-| 488 | PAN-5565 | XS | medium | ok |  |  |  | CodeRabbit follow-up on merged PAN-5541: close only the answered request; keep seeded queries fresh in a test. |
-| 489 | PAN-5903 | M | medium | ok |  |  | resources-page (0.50) | Resources: close one agentless pane or all idle ones via the action door; bulk close skips unknown-children panes. |
-| 490 | PAN-5560 | S | medium | ok |  |  |  | pan docs reindex ignores docs.* config and, from an npm install, silently overwrites a full index with a partial corpus. |
-| 491 | PAN-2976 | L | medium | ok |  |  | acp-harness (0.50) | Generalize the ACP harness to any capability-passing ACP CLI: named adapters plus a config-declared custom-agent escape hatch. |
-| 492 | PAN-1444 | S | medium | ok |  |  | setup-onboarding (0.50) | Follow-up to PAN-1416: dashboard port lockfile + pan doctor multi-instance check |
-| 493 | PAN-5981 | S | medium | ok |  |  | costs (0.50), remote-fly (0.50), resources-page (0.50) | Resources page prices every Fly Machine 'not measured': priceFlyMachine is still a stub after PAN-5841 added the price table. |
-| 494 | PAN-2469 | S | medium | ok |  |  | connect-integrations (0.50), review-pipeline (0.50), swarm-strike (0.50) | Assembly landed (mergeReadySlots + finalization); remaining: alarm when all slots merged but no review requested. Swarm dormant. |
-| 495 | PAN-5905 | S | medium | ok |  |  | remote-fly (0.50), resources-page (0.50) | Resources paid band: Stop and Destroy a Fly Machine through the existing Fly door; merge-run refusal applies. |
-| 496 | PAN-1433 | S | medium | ok |  |  |  | Conversation agents can leave host main repo in abandoned git rebase state for hours |
-| 497 | PAN-5906 | L | medium | ok |  | PAN-5903, PAN-5905 | resources-page (0.50) | Resources: per-issue Release everything, merge-guarded stack actions, bulk select; also deletes duplicate Stacks and dead row list. |
-| 498 | PAN-1416 | S | medium | ok |  |  |  | Workspace-spawned dashboards must never claim the canonical dashboard port |
-| 499 | PAN-5904 | M | medium | ok |  |  | resources-page (0.50) | Resources System section plus operator-confirmed Kill / Kill tree for unowned host processes, pid bound to start time. |
-| 500 | PAN-5946 | M | medium | ok |  |  |  | CodeRabbit follow-up on merged PAN-5847 (PR #5944): 18 minor findings, incl. compaction dropping appends and stale refresh races. |
-| 501 | PAN-5582 | S | medium | ok |  |  | anywhere-account (0.50) | 11 CodeRabbit doc findings on merged PAN-5500 PR #5581; 1 Major: push-notifications must enable token sign-in before manual Serve. |
-| 502 | PAN-4151 | L | medium | needs-refinement |  |  | conversation-runtime (0.50), gitlab-forge (0.50) | Deferred remainder of PAN-3822/#4067: GitLab MR sync, PR page + search, handoff link copy, diffstat, link-dialog a11y, sync throttle |
-| 503 | PAN-1330 | S | medium | ok |  |  | terminal-delivery (0.50), xbrief-planning (0.50) | CLI cannot address planning-*/specialist-* sessions |
-| 504 | PAN-1173 | S | medium | ok |  |  |  | pan show <bare-number> derives wrong agent ID for PAN-prefixed issues |
-| 505 | PAN-3354 | XS | medium | ok |  |  | conversation-runtime (0.50) | The archive write door accepts kind=main, hiding a project's singleton workspace with no unarchive affordance in the UI. |
-| 506 | PAN-3178 | XL | medium | ok |  |  |  | Make worktrees and diffs first class: +/- badge, dedicated Changes surface, conversation worktrees. PRD and mockup exist. |
-| 507 | PAN-5571 | XS | medium | ok |  |  | conversation-runtime (0.50), project-home (0.50) | Archived (N) expander never renders: list fetch omits includeArchived, so archived workspaces vanish with no UI way back. |
-| 508 | PAN-3017 | S | medium | ok |  |  | reload-deploy (0.50) | The issue-page UAT panel renders only inline actions, so restart/rebuild/stop are unreachable outside the rail's context menu. |
-| 509 | PAN-5174 | XS | medium | ok |  |  | github-api (0.50) | Flaky CI test: share/rate-limit.test.ts flips 201/429 under CI timing; quarantine or make deterministic. |
-| 510 | PAN-3873 | M | medium | ok |  |  | github-api (0.50) | GitHub event delivery: support gh webhook forward alongside smee with guided setup, settings exposure, and docs |
-| 511 | PAN-5346 | S | medium | ok |  |  | reload-deploy (0.50) | Auth docs misstate #overdeck_token delivery, the Origin rule and 401 troubleshooting; PAN-5344 fix has landed. |
-| 512 | PAN-1150 | S | medium | ok |  |  | model-catalog (0.50) | Settings: "Anthropic is not configured" warning persists in Model Routing after claude /login (Provider tab disagrees) |
-| 513 | PAN-1149 | S | medium | ok |  |  | model-catalog (0.50) | v0.9.3 upgraders: stale workhorses.mid: claude-sonnet-4-7 in config.yaml keeps breaking Model Routing saves |
-| 514 | PAN-1129 | S | medium | ok |  |  | review-pipeline (0.50) | Review-request route pushes wrong branch name: 'feature/977' instead of 'feature/pan-977' |
-| 515 | PAN-1128 | S | medium | ok |  |  | mcp-surface (0.50) | Channels: spurious 'no MCP server configured with that name' banner at conversation startup |
-| 516 | PAN-1113 | S | medium | ok |  |  | conversation-list (0.50), review-pipeline (0.50) | Conversations sidebar lets you message review-specialist sessions, which derails them silently |
-| 517 | PAN-1068 | S | medium | ok |  |  |  | PAN-1048 deferred findings: security, correctness, and model validation gaps |
-| 518 | PAN-3938 | M | medium | needs-refinement |  |  | acp-harness (0.50), cliproxy (0.50) | Run Muse Spark under Claude Code via cliproxy — only the paid Zen model is routable; free tier is OpenCode-client gated; needs credit… |
-| 519 | PAN-932 | S | medium | ok |  |  | spanning-members (0.50) | pan done: polyrepo uncommitted changes check + existing MR handling |
-| 520 | PAN-927 | M | medium | ok |  |  | workspace-docker (0.50) | Rewrite containerize route: dead code, orphan processes, no pending-op tracking |
-| 521 | PAN-5497 | S | medium | ok |  |  | skills (0.50) | Follow-up: accept pack groups in pan skills add, add_skills and the Add skills dialog; PAN-5464 and PAN-5465 merged. |
-| 522 | PAN-5894 | M | medium | ok |  |  | costs (0.50), remote-fly (0.50) | Show Fly compute cost on the Costs page and per-issue cost views; mockup first; PAN-5841 (compute cost API) closed. |
-| 523 | PAN-5895 | S | medium | ok |  |  | costs (0.50), remote-fly (0.50) | Find Fly machines Overdeck never started and report them as unattributed compute cost; PAN-5841 closed. |
-| 524 | PAN-3732 | S | medium | ok |  |  | codex-runtime (0.50), conversation-runtime (0.50) | Codex handoff serializes a large rollout twice (~286MB peak RSS on 50MB); serialize once or stream. |
-| 525 | PAN-3700 | M | medium | ok |  |  | acp-harness (0.50) | pan acp serve would let Zed and other ACP clients drive Overdeck conversations through canonical doors. PRD written. |
-| 526 | PAN-5907 | M | medium | ok |  | PAN-5897, PAN-5903, PAN-5904, PAN-5905, PAN-5906 | resources-page (0.50) | Resources Needs-attention section; each entry opens its action's confirmation. Last of the action children. |
-| 527 | PAN-3132 | M | medium | ok |  |  | deft-sageox (0.50), xbrief-planning (0.50) | xBRIEF v0.9 agentic dispatch fields are half-adopted as a behavior accident; make difficulty/filesScope/verifyCommands a contract. |
-| 528 | PAN-3290 | XS | medium | ok |  |  | xbrief-planning (0.50) | xBRIEF items can carry empty metadata.traces, so docs items sit unanchored in the requirement traceability graph. |
-| 529 | PAN-3909 | M | medium | needs-refinement |  |  | agent-liveness (0.50) | One agents read door (operator-directed); the cut deleted the agents table and made liveness.ts canonical — re-scope what remains |
-| 530 | PAN-2659 | S | medium | ok |  |  | xbrief-planning (0.50) | acquireRecordLock survives for the planning auto-start consent lock; an ownerless lock after a crash is never reclaimed. |
-| 531 | PAN-3831 | S | medium | ok |  |  | model-catalog (0.50) | Model picker: gray out models whose provider has no API key or subscription login (per-provider readiness resolver) |
-| 532 | PAN-538 | S | medium | ok |  |  | reload-deploy (0.50) | pan reload freshness guard must also verify the frontend bundle |
-| 533 | PAN-1164 | M | medium | ok |  |  |  | Conversation diff summaries update live over WebSocket (drop 5s polling) |
-| 534 | PAN-3563 | S | medium | needs-refinement |  |  | agent-liveness (0.50) | pan unstick is gone; verify whether a spawned-but-never-briefed role agent can still read as running forever under liveness.ts |
-| 535 | PAN-1041 | M | medium | ok |  |  |  | Audit and consolidate REMOTE/LOCAL gates in work-agent prompt template |
-| 536 | PAN-924 | L | medium | needs-refinement |  |  |  | Spike: evaluate GitNexus for Panopticon integration |
-| 537 | PAN-4568 | XS | medium | ok |  |  | codex-runtime (0.50) | Codex sub-agent turn start shows thread: not sub: label; adoption lands one frame late. PAN-4563 replay test has landed. |
-| 538 | PAN-3530 | S | medium | ok |  |  |  | Four God View components poll on 30s timers instead of the documented /ws/rpc event contract. |
-| 539 | PAN-3131 | L | medium | ok |  |  | xbrief-planning (0.50) | Support xBRIEF planRef sharding so a 1.1MB/227-item plan stops making every finalize failure whole-plan-fatal. |
-| 540 | PAN-3057 | S | medium | needs-refinement |  |  | agent-liveness (0.50) | Compaction tracking is gone; remaining bug = GPT-5.6 context window declared twice (372K vs 150K); verify separately |
-| 541 | PAN-3892 | M | medium | needs-refinement |  |  | review-pipeline (0.50) | Substrate review follow-ups deferred from PAN-3845 (minor findings, config clear-sentinel); split into workable items |
-| 542 | PAN-863 | M | medium | ok |  |  | post-merge-closeout (0.50) | One-shot sweep of stale feature branches and worktrees predating the reaper |
-| 543 | PAN-817 | M | medium | ok |  |  | xbrief-planning (0.50) | Improve planning dialog layout and content fit |
-| 544 | PAN-646 | XS | medium | needs-refinement |  |  | xbrief-planning (0.50) | Cancel no longer clears beads or a record; a Recover workflow now means reopening the tracker issue and re-planning |
-| 545 | PAN-532 | M | medium | ok |  |  | model-catalog (0.50) | Per-project and per-issue model overrides for pipeline roles |
-| 546 | PAN-2626 | M | medium | ok |  |  | composer-chat (0.50), model-catalog (0.50), workspace-docker (0.50) | allow composer model switching within the same model family (e.g. Sonnet → Fable) |
-| 547 | PAN-5231 | S | medium | ok |  |  |  | Explorer: retrying Send through pipeline after a partial failure creates a second issue and branch. |
-| 548 | PAN-5575 | S | medium | ok |  |  | tts-voice (0.50) | TTS Voice Map and Utterance Templates offer 10 event keys nothing emits; mapped voices and templates never apply. |
-| 549 | PAN-5574 | S | medium | ok |  |  | tts-voice (0.50) | Settings TTS Rate is sent to the Qwen3-TTS daemon, which ignores it; fix in the daemon or remove the control. |
-| 550 | PAN-2625 | XS | medium | ok |  |  | setup-onboarding (0.50) | auto-run /pan-new-project on project creation + setup banner, checklist, teaching empty states, and a guided demo issue |
-| 551 | PAN-5577 | S | medium | ok |  |  | tts-voice (0.50) | Settings Voice input device, output device and volume are saved to localStorage but nothing reads them. |
-| 552 | PAN-2582 | M | medium | ok |  |  | lanes (0.50), swarm-strike (0.50), xbrief-planning (0.50) | show slot assignments on the vBRIEF DAG + unify swarm/tiered terminology (Lead/Crew or Trunk/Lanes) |
-| 553 | PAN-2566 | L | medium | ok | ✓ |  |  | Triage list of genuine Traycer capability gaps; a container for child issues, not directly workable. |
-| 554 | PAN-2565 | M | medium | ok |  |  |  | Multi-agent conversations: N agent sessions in one task surface with agent-to-agent messaging |
-| 555 | PAN-3735 | S | medium | ok |  |  | agent-isolation (0.50) | Sandboxed pan CLI reports 'dashboard down, run pan up' when the real cause is no network; sends agents down the wrong path. |
-| 556 | PAN-3054 | M | medium | ok |  |  | costs (0.50) | Benchmark matrix, redesigned 2026-09-29 as E6 of the model-routing PRD; its medians feed PAN-4364 and PAN-4367 |
-| 557 | PAN-2977 | M | medium | ok |  | PAN-2976 | acp-harness (0.50), setup-onboarding (0.50) | Settings surface that detects installed ACP CLIs, renders the capability checklist, and guides login without a manual terminal. |
-| 558 | PAN-2557 | M | medium | ok |  |  | memory (0.50), project-home (0.50), reload-deploy (0.50) | project-level 'Restart All' context action |
-| 559 | PAN-3772 | XS | medium | ok |  |  | composer-chat (0.50) | Conv view renders Claude Code's synthetic 'no visible output' nudge as an operator message; should read as plumbing. |
-| 560 | PAN-3853 | S | medium | needs-refinement |  |  | review-pipeline (0.50) | Review synthesizer self-declared an operator override; that override door was deleted by the cut — verify on the PR-review path |
-| 561 | PAN-3830 | S | medium | ok |  |  | acp-harness (0.50) | OpenCode provider: curate picker models via Settings favorites (OpenRouter pattern) instead of listing every discovered model |
-| 562 | PAN-4924 | S | medium | ok |  |  | model-catalog (0.50) | linked-machines.mdx promises switch model for running conversations; dashboard disables it. Fix docs or add the control. |
-| 563 | PAN-4367 | M | medium | ok |  |  | model-catalog (0.50) | Replace inherited capability scores for Sonnet 5.5, GPT-6 Sol/Luna with measured ones; eval harness has closed |
-| 564 | PAN-2443 | M | medium | ok |  |  | costs (0.50) | OpenTelemetry GenAI semconv |
-| 565 | PAN-2442 | M | medium | ok |  |  | acp-harness (0.50), conversation-runtime (0.50), terminal-delivery (0.50) | Agent Client Protocol (ACP) as Overdeck's structured control plane |
-| 566 | PAN-2409 | M | medium | ok |  |  |  | enforce the workspace boundary |
-| 567 | PAN-5145 | S | medium | ok |  |  | cliproxy (0.50), model-catalog (0.50) | CLIProxy oauth-model-alias hides gpt-6-sol, gpt-5.6-terra and gpt-5.6-luna by their own ids on claude-code. |
-| 568 | PAN-5201 | XL | medium | ok |  |  | tts-voice (0.50) | Speaker-aware STT: diarizing engines (Speechmatics, AssemblyAI, Muse, Voxtral, NeMo) and one VoiceSettings contract. |
-| 569 | PAN-2392 | M | medium | needs-refinement |  |  | costs (0.50) | Standing Crew survives; panel becomes a cost view from cost_events + tier-metrics; verdict/escalation columns need a new source. |
-| 570 | PAN-2335 | XS | medium | ok |  |  | backlog-sequencer (0.50), review-pipeline (0.50) | chore: review the full open backlog for junk/stale/nonsensical issues |
-| 571 | PAN-3767 | S | medium | ok |  |  | model-catalog (0.50) | Model switch could hang at 'Saving…'; onError toast landed, remaining work is reproducing the hang on a healthy server. |
-| 572 | PAN-3615 | S | medium | needs-refinement |  |  | tts-voice (0.50) | TTS silent 9+ days from four stacked failures; three already fixed, only follow-ups remain — rescope to what is left. |
-| 573 | PAN-3558 | S | medium | ok |  |  | conversation-runtime (0.50) | Subagent rail shows no model or provider, so mixed-model orchestration needs a transcript open per row to see what it is running. |
-| 574 | PAN-3058 | M | medium | ok |  |  |  | Ship named crew presets that populate the whole tiered_execution block so operators don't hand-build the crew table. |
-| 575 | PAN-2288 | L | medium | ok |  |  | reload-deploy (0.50), terminal-delivery (0.50) | tmux managed-server: lossless auto-migration of dirty-founded servers + boot-time ensure call |
-| 576 | PAN-4366 | M | medium | ok |  |  | model-catalog (0.50) | Plan the Haiku 4.5 successor and give workhorse:cheap a consumer or drop it; gated on E4 summary-faithfulness |
-| 577 | PAN-5314 | S | medium | ok |  |  | cliproxy (0.50) | CodeRabbit follow-up on PR #5313 (CLIProxy pool): body-read timeout, cache-miss coalescing, reset timestamps. |
-| 578 | PAN-5267 | S | medium | ok |  |  |  | CodeRabbit follow-up on PR #5266: escalation limit and caching transient GraphQL errors as missing issues. |
-| 579 | PAN-2004 | M | medium | ok |  |  | xbrief-planning (0.50) | Resumable Planning node: double-click a planned issue's Planning to resume the planning agent |
-| 580 | PAN-5896 | S | low | ok |  |  | costs (0.50), remote-fly (0.50) | Record Fly Sprite runtime as compute cost events; the Sprites provider (PAN-5838) has merged. |
-| 581 | PAN-5910 | L | medium | ok |  |  | remote-fly (0.50) | Run work agents on Fly Sprites (pan start --remote --machine sprites); split from PAN-5838, which has merged. |
-| 582 | PAN-5912 | M | medium | ok |  |  | remote-fly (0.50) | Dashboard and doctor surfaces for Sprites: add-Sprite dialog, machine picker option, paid band, doctor token row. |
-| 583 | PAN-1967 | M | medium | needs-refinement |  |  | flywheel (0.50) | Flywheel must re-validate (re-plan) pre-cutover plans before implementing them |
-| 584 | PAN-1965 | M | medium | ok |  |  | pipeline-state (0.50) | Project pipeline view: true-state buckets + lens reconciliation (pipeline as exception queue) |
-| 585 | PAN-1937 | M | medium | ok |  |  | costs (0.50) | feat: data export |
-| 586 | PAN-1926 | M | medium | ok |  |  | swarm-strike (0.50) | --big flag to lift strike's precision-only scope guard (operator-authorized larger strikes) |
-| 587 | PAN-1916 | M | medium | ok |  |  |  | configurable web search providers (Exa, Tavily, Brave, Perplexity) |
-| 588 | PAN-1854 | M | medium | ok |  |  | conversation-runtime (0.50) | Define handoff strategy for large conversations: external vs source authoring + tail-biased read |
-| 589 | PAN-1853 | M | medium | ok |  |  | conversation-runtime (0.50) | Surface a transcript-size warning on growing conversations (2 MB warn / 10 MB strong-nudge tiers) |
-| 590 | PAN-1852 | XS | medium | ok |  |  | model-catalog (0.50) | Capability-tiered work-agent model selection: difficulty→capability-floor routing from benchmark-anchored eval data |
-| 591 | PAN-1844 | M | medium | ok |  |  | project-home (0.50) | Deep-linkable Command Deck: reflect selected issue/agent in the browser URL + make activity notifications link to the specific view |
-| 592 | PAN-5202 | XL | medium | ok |  | PAN-5201 | tts-voice (0.50) | Flux: experimental live meeting page capturing open items, ticket proposals and diagrams. Depends on PAN-5201. |
-| 593 | PAN-5141 | M | medium | ok |  |  | anywhere-account (0.50), reload-deploy (0.50), review-pipeline (0.50) | Reviewer pairing code: multi-day, reusable, restart-safe code so app store review can pair unattended. |
-| 594 | PAN-1839 | M | medium | ok |  |  |  | Settings → Providers: show each provider's default harness in the collapsed row (no expand needed) |
-| 595 | PAN-1776 | M | medium | ok |  |  | terminal-delivery (0.50) | Hot-updatable message delivery: version-stamped supervisors + server-side delivery logic |
-| 596 | PAN-4409 | M | medium | ok |  |  | okf-knowledge (0.50) | okf v0.2.0 is vendored (PAN-6596 merged). Left: injector filters and trust tiers, --ingest/--lint/--review, conditional ensureMnemos. |
-| 597 | PAN-4410 | M | medium | needs-refinement |  | PAN-4409 | okf-knowledge (0.50) | Migrate overdeck-knowledge to OKF v0.2; set code_repo before the first migrate or sync stays a no-op. Open: who pushes direct commits. |
-| 598 | PAN-2978 | S | medium | ok |  | PAN-2976, PAN-2977 | acp-harness (0.50), setup-onboarding (0.50) | Opt-in per-agent install recipes for ACP CLIs from the setup UI; deliberately separated for its supply-chain trust decision. |
-| 599 | PAN-4878 | XS | low | ok |  |  |  | Delete dead ox curl installer in prereqs registry; PAN-4852 builds ox from the pinned fork commit, so ~/.local/bin/ox is never used. |
-| 600 | PAN-1754 | M | medium | ok |  |  | model-catalog (0.50) | surface + edit the host claude CLI default model (~/.claude/settings.json) from the Settings page |
-| 601 | PAN-1750 | M | medium | ok |  |  | codex-runtime (0.50), flywheel (0.50) | UAT assembly/conflict agent |
-| 602 | PAN-1748 | M | medium | ok |  |  | reload-deploy (0.50) | reuse uat-assembly conflict resolutions across generations (rerere or resolution replay) |
-| 603 | PAN-1685 | XS | medium | ok |  |  | model-catalog (0.50) | Show model capability icons in conversation dialogs + complete per-model vision (supportsImages) audit |
-| 604 | PAN-1657 | M | medium | ok |  |  | review-pipeline (0.50) | feat: one-off double-check reviews with a user-specified agent/harness + settings-managed default reviewer |
-| 605 | PAN-1656 | M | medium | ok |  |  | review-pipeline (0.50), skills (0.50) | Skills page: make it a full management surface (browse, review, edit, scope, sync status) |
-| 606 | PAN-6420 | S | low | ok |  |  | browser-host (0.50), stage-dock (0.50) | Design Mode Send to throws in a pane window (no DeckNavigationProvider); fix reuses PAN-6404's created-conversation message. |
-| 607 | PAN-1655 | M | medium | ok |  |  | review-pipeline (0.50), skills (0.50) | Skills: scope by audience AND by agent role (conversation/work/review/ship/plan/test), sync accordingly |
-| 608 | PAN-6424 | M | low | ok |  |  | desktop-app (0.50), reload-deploy (0.50), stage-dock (0.50) | Dirty pane window can't follow a dashboard restart to a new origin; carry drafts across or show a clear moved state. |
-| 609 | PAN-1654 | XS | medium | ok |  |  | skills (0.50) | run lint:skills from source via tsx, skip CLI dist build (salvaged from PAN-1615 workspace) |
-| 610 | PAN-1653 | XS | medium | ok |  |  |  | batch local embedding in buildDocsIndex (salvaged from PAN-1617 workspace) |
-| 611 | PAN-5309 | S | low | ok |  |  | flywheel (0.50) | CodeRabbit minor findings on the PAN-5283 Flywheel page redesign; verify each against main before fixing. |
-| 612 | PAN-5308 | S | low | ok |  |  | cliproxy (0.50) | CodeRabbit findings on the PAN-5282 CLIProxy v8 upgrade: config-write ordering, Windows upgrade staging. |
-| 613 | PAN-1545 | XS | medium | ok |  |  | conversation-list (0.50) | New Terminal button |
-| 614 | PAN-1542 | XS | medium | ok |  |  |  | Spawn-refusal modal: render the three-button workflow on dirty-workspace 409 |
-| 615 | PAN-5578 | XS | low | ok |  |  | skills (0.50), tts-voice (0.50) | pan-tts SKILL.md and EXTERNAL-EVENT-STREAM.md cite a private sidecar, port 3000, 2048-dim embeddings, stale catalog. |
-| 616 | PAN-1485 | S | medium | needs-refinement |  |  | conversation-runtime (0.50) | Remaining scope after #4655 auto-settle: day-10 archive + favorite clearing; close-or-keep is an operator call. |
-| 617 | PAN-1443 | M | low | stale |  |  | xbrief-planning (0.50) | Specs live directly under .pan/specs now; only check that no stale legacy files remain under docs/prds/ |
-| 618 | PAN-1442 | M | medium | ok |  |  | tts-voice (0.50) | Follow-up to PAN-829: voice-sampler.html cleanup in pan-tts repo |
-| 619 | PAN-1223 | M | medium | ok |  |  | desktop-app (0.50) | Auto-update for users in the field (npm + desktop binaries) |
-| 620 | PAN-1165 | M | medium | ok |  |  | review-pipeline (0.50) | Lightweight review path for small/trivial PRs |
-| 621 | PAN-1151 | XS | medium | ok |  |  |  | Anthropic Enterprise auth: distinguish from consumer subscription for Pi+Anthropic harness gating |
-| 622 | PAN-4360 | S | medium | ok |  |  | setup-onboarding (0.50) | Add pan claude upgrade and offer the Claude Code upgrade in pan install / pan sync; PAN-4359 has closed |
-| 623 | PAN-5911 | M | medium | needs-refinement |  |  | remote-fly (0.50) | Park idle Sprite links so Sprites pause instead of being destroyed; several design decisions still open in the body. |
-| 624 | PAN-1037 | M | medium | ok |  |  | terminal-delivery (0.50), xbrief-planning (0.50) | Retire 'planning-' tmux prefix |
-| 625 | PAN-3157 | XS | medium | ok |  |  | composer-chat (0.50), flywheel (0.50) | Rescoped: Awareness rail should show conv-flywheel as the Flywheel with its last tick (derive-status.ts) and link to /flywheel. |
-| 626 | PAN-5067 | M | medium | ok |  |  | skills (0.50) | Skill overrides: bad-YAML issue file is overwritten on write (data loss), license detection gaps, Pi ignores --pack silently. |
-| 627 | PAN-4908 | S | low | ok |  |  |  | Other remote-not-enabled messages name no file and the dead verb 'pan remote setup'; reuse PAN-4905's remoteEnabledHint(). |
-| 628 | PAN-5130 | S | medium | ok |  |  |  | pan project add gains --issue-prefix for any tracker; --linear-team becomes a deprecated alias. Follow-up to closed PAN-51. |
-| 629 | PAN-947 | M | medium | ok |  |  | conversation-list (0.50) | feat: project management actions in unified sidebar |
-| 630 | PAN-903 | M | medium | ok |  |  |  | Detect ~/.claude.json corruption on startup and surface it in the dashboard |
-| 631 | PAN-901 | XS | medium | ok |  |  |  | Settings: add Maintenance panel with Claude Code Organizer + Config Editor quick-launch |
-| 632 | PAN-4308 | S | medium | ok |  |  | conversation-runtime (0.50), remote-fly (0.50), session-vault (0.50) | Settle reaped Fly remote transcripts into the Session Vault; PAN-4295 auto-reap landed, still blocked by PAN-2609 (engine). |
-| 633 | PAN-675 | M | medium | needs-refinement |  |  | agent-liveness (0.50), github-api (0.50), reload-deploy (0.50) | Deacon: detect API rate-limit events, surface on dashboard, auto-restart when window resets |
-| 634 | PAN-654 | L | medium | ok |  |  | setup-onboarding (0.50) | Project Setup Wizard |
-| 635 | PAN-649 | M | medium | ok |  |  |  | Render Excalidraw drawings inline in Claude Code conversations |
-| 636 | PAN-637 | XS | medium | ok |  |  | xbrief-planning (0.50) | Direct issue kickoff (skip planning) from dashboard UI |
-| 637 | PAN-613 | M | medium | needs-refinement |  |  |  | Investigate thinking effort levels for agents |
-| 638 | PAN-531 | XS | medium | ok |  |  | desktop-app (0.50) | PAN: Windows Electron support (WSL2 required) |
-| 639 | PAN-452 | M | medium | ok |  |  |  | Conversation input bar |
-| 640 | PAN-450 | M | medium | ok |  |  |  | Adopt remaining Effect patterns |
-| 641 | PAN-5154 | L | low | needs-refinement |  |  | github-api (0.50) | GitHub account, token and host per owner (work accounts, GHES). Not scheduled; needs a PRD first. |
-| 642 | PAN-1066 | M | medium | ok |  |  |  | Complete PAN-1048 R5: retire dispatchParallelReview body and specialists.ts module |
-| 643 | PAN-2936 | M | low | ok |  |  |  | Handle loop.max_steps_exceeded: detect and nudge agents to continue instead of stranding them |
-| 644 | PAN-4373 | M | medium | ok |  |  | memory (0.50) | Optional Jev relevance filter for prompt-time memory injection candidates; both prerequisites have closed |
-| 645 | PAN-2868 | M | low | ok |  |  | desktop-app (0.50) | Desktop window opens at fixed 1400×900 |
-| 646 | PAN-2767 | M | low | ok |  |  | codex-runtime (0.50) | Expose Codex app-server conversation controls in the dashboard |
-| 647 | PAN-2679 | M | low | ok |  |  | codex-runtime (0.50), conversation-runtime (0.50), skills (0.50) | conv-lookup skill: resolve transcripts for codex and pi harness conversations |
-| 648 | PAN-2662 | M | low | ok |  |  | project-home (0.50) | Add project context-menu actions scoped to issues currently in the pipeline |
-| 649 | PAN-2645 | M | low | ok |  |  | composer-chat (0.50) | Add opt-in Observation-first conversation view |
-| 650 | PAN-2635 | XS | low | ok |  |  |  | pay down the 152-error src/dashboard/server typecheck debt |
-| 651 | PAN-5066 | M | medium | ok |  |  | codex-runtime (0.50), skills (0.50) | Project skills in .pan/skills skip the CLI workspace fallback, never refresh, lose to bundled skills, and never reach Codex/Pi. |
-| 652 | PAN-4350 | M | medium | needs-refinement |  |  | swarm-strike (0.50) | Re-dispatch budget for foreman items; issue itself flags an unresolved conflict with the no-stored-state rule |
-| 653 | PAN-4003 | L | medium | ok |  |  |  | Parked: delete the ohmypi/omp harness, keep Pi; obsoletes 10 open ohmypi issues and shrinks PAN-3958's CH-7 scope |
-| 654 | PAN-4368 | S | medium | ok |  |  | model-catalog (0.50) | Operator-run checklist: verify Sonnet 5.5 across switch-model, fork and compaction (model-locked thinking blocks) |
-| 655 | PAN-2622 | M | low | ok |  |  |  | cloister.toml materializes ALL defaults into the user file |
-| 656 | PAN-2600 | XS | low | ok |  |  | codex-runtime (0.50) | Retire the Codex TUI path after app-server burn-in (no-loss audit gate) |
-| 657 | PAN-2533 | XS | low | ok |  |  | workspace-docker (0.50) | UAT workspace magic-link login 502: Traefik picks unreachable panopticon IP for multi-homed fe/api |
-| 658 | PAN-2514 | M | low | ok |  |  |  | Claude Code Traffic Inspector |
-| 659 | PAN-2449 | M | low | ok |  |  | github-api (0.50), xbrief-planning (0.50) | start-planning: GITHUB_REPOS env shadows projects.yaml github_repo; unknown IDs fall through to Linear and plan the wrong issue |
-| 660 | PAN-5608 | S | low | ok |  |  | order-books (0.50) | Orders routes resolve .pan from raw project.path, CLI via issue_routing; latent split for routed projects. Never fired yet. |
-| 661 | PAN-3940 | XL | low | ok | ✓ |  |  | Parked epic: event-driven plugin/hook system on pipeline-notifier + hygiene-scheduler; do not pick up until the journal has soaked |
-| 662 | PAN-2406 | S | low | ok |  |  | post-merge-closeout (0.50) | Remaining scope: findAllWorkspacePaths must also enumerate -strike-wt and named-suffix worktrees; gaps 1 and 3 are moot. |
-| 663 | PAN-4823 | XL | medium | ok | ✓ |  |  | Epic: Capacitor phone client for Anywhere without Tailscale; 15 children filed (#4828-4843); OD-1 settled; PAN-4774 done. |
-| 664 | PAN-2353 | M | low | needs-refinement |  |  | anywhere-account (0.50), remote-fly (0.50) | Overdeck Anywhere P1b: Hermes external-agent bridge (scoped API + Fly 6PN) |
-| 665 | PAN-5518 | S | medium | needs-refinement |  |  |  | roles.<role>.harness validates but no pipeline spawn reads it; CLI help says it is a default. Needs honor-or-retire decision first. |
-| 666 | PAN-3133 | S | low | ok |  |  | xbrief-planning (0.50) | Evaluation spike for TRON encoding of prompt-bound xBRIEF payloads; savings are modest today since agents get a bounded slice. |
-| 667 | PAN-5082 | XL | medium | ok |  |  | mcp-surface (0.50) | Move every MCP surface to SDK v2 for the 2026-07-28 spec while keeping 2025-11-25 clients; time it on PAN-5083 data. |
-| 668 | PAN-2282 | M | low | ok |  |  | composer-chat (0.50), conversation-runtime (0.50) | Conversation view shows no history for ohmypi-harness conversations |
-| 669 | PAN-2091 | XS | low | ok |  |  |  | delete dead IssueCockpitBody cockpit subtree (8 files, superseded by IssueMissionControl) |
-| 670 | PAN-2085 | M | low | ok |  |  | agent-isolation (0.50) | Auto-isolate conversations in a lightweight git worktree (Conductor-style workspaces) |
-| 671 | PAN-2083 | M | low | ok |  | PAN-1592 | composer-chat (0.50), workspace-docker (0.50) | Composer: a failed first send leaves the text in BOTH the composer box and the retry outbox |
-| 672 | PAN-2074 | XS | low | ok |  |  |  | research: evaluate ponytail (DietrichGebert/ponytail) for prompt compression and consider building in-house |
-| 673 | PAN-6976 | XL | medium | needs-refinement | ✓ |  |  | Epic wishlist: zero-setup open models (hardware fit, managed runtimes, every harness and machine); contains PAN-1643/4248/4275/6563. |
-| 674 | PAN-5487 | XS | low | ok |  |  | xbrief-planning (0.50) | pan scope --help says it moves xBRIEF files; the code rewrites status fields in place. Reword 5 descriptions. |
-| 675 | PAN-2006 | M | low | ok |  |  | pipeline-state (0.50) | Pipeline semantics lock-down: Definition of Ready, pickup gates (parked/vetoed/blocks-main), unblock override, and Run definition |
-| 676 | PAN-5550 | XS | low | ok |  |  | reload-deploy (0.50) | pan reload --force is a no-op and help plus core-commands.mdx still claim a deploy-window bypass; remove or define it. |
-| 677 | PAN-2005 | M | low | ok |  |  | backlog-sequencer (0.50), flywheel (0.50), xbrief-planning (0.50) | Backlog Sequencer: Pickup Forecast |
-| 678 | PAN-2002 | XS | low | ok |  |  | desktop-app (0.50) | [HUMAN-ONLY] Sign & notarize the macOS desktop build (Apple Developer ID) |
-| 679 | PAN-1958 | M | low | ok |  |  |  | Source-tagged programmatic delivery into pi conversation agents (extension sendUserMessage + input.source) |
-| 680 | PAN-1907 | M | low | ok |  |  |  | Generalize ToS gate: block ALL non-Claude-Code harnesses from Anthropic-subscription models; gray out + non-selectable + validate every… |
-| 681 | PAN-1782 | M | low | ok |  |  | conversation-runtime (0.50) | Handoff forks stall at "Injecting…" then die on double 300s summary timeout |
-| 682 | PAN-1646 | M | low | ok |  |  |  | Rabbit-hole drift detection and lift-to-new-conversation |
-| 683 | PAN-1643 | M | low | ok |  |  | codex-runtime (0.50), local-models (0.50), model-catalog (0.50) | Extend local Ollama support to Codex + Claude Code harnesses and dashboard model picker |
-| 684 | PAN-1592 | M | low | ok |  |  | composer-chat (0.50), terminal-delivery (0.50), workspace-docker (0.50) | Composer: make ephemeral composer state reload-durable (pasted images + unsent/failed message text) |
-| 685 | PAN-1581 | M | low | ok |  |  | conversation-runtime (0.50), flywheel (0.50), review-pipeline (0.50) | Duplicate skills in picker: code-review collides with official plugin; beads/pan-flywheel/pan-handoff doubled across project+user sync |
-| 686 | PAN-1533 | M | low | ok |  |  |  | Fork-into-worktree from conversation branch chip |
-| 687 | PAN-1483 | XS | low | ok |  |  | skills (0.50) | Distinguish general-use skills from Panopticon-only dev skills in pan sync |
-| 688 | PAN-1482 | M | low | ok |  |  |  | Token spend report should aggregate data from repo, not just local machine |
-| 689 | PAN-1481 | M | low | ok |  |  | costs (0.50) | Add cost-event telemetry for Caveman token savings |
-| 690 | PAN-1356 | M | low | ok |  |  | memory (0.50) | Extend the memory Observation pipeline to ad-hoc conversations |
-| 691 | PAN-1242 | M | low | ok |  |  |  | Create a new issue directly from a kanban column |
-| 692 | PAN-1222 | M | low | ok |  |  |  | Project-templated DB lifecycle: auxiliary databases + seed refresh from prod |
-| 693 | PAN-1208 | M | low | ok |  |  | spanning-members (0.50) | Polyrepo: support non-feature 'main' workspaces alongside feature-* |
-| 694 | PAN-4298 | XL | low | needs-refinement |  |  | anywhere-account (0.50), remote-fly (0.50) | Anywhere paid tier: run agents on hosted Fly capacity; tenant isolation, credentials, metering open; PAN-1676 unbuilt |
-| 695 | PAN-1152 | XS | low | ok |  |  | workspace-docker (0.50) | Remove PANOPTICON_DEV env-var persistence |
-| 696 | PAN-1123 | XS | low | ok |  |  |  | Channels delivery: surface failures, add fallback toggle, route conversations through channels |
-| 697 | PAN-1121 | M | low | ok |  |  |  | Context bloat: agents receive oversized prompts that exceed tool limits and force immediate compaction |
-| 698 | PAN-4248 | L | medium | ok |  |  | local-models (0.50) | List, pull and delete local Ollama models (size, store, in-use) in CLI, dashboard and doctor; PAN-1641 sidecar has merged. |
-| 699 | PAN-1117 | M | low | ok |  |  | memory (0.50) | Memory: pinned docs (long-form doc chunking + retrieval) |
-| 700 | PAN-1116 | M | low | ok |  |  | memory (0.50) | Memory: cross-project search mode |
-| 701 | PAN-1065 | M | low | ok |  |  |  | Validate issueId at every shell-string interpolation site (defense in depth) |
-| 702 | PAN-6563 | M | low | ok |  |  | local-models (0.50) | Basalt (Blackwell local inference) as a provider beside Ollama; live check needs Blackwell hardware the host lacks. |
-| 703 | PAN-3971 | L | low | ok |  |  | backlog-sequencer (0.50) | Overdeck-native artifact pages (pan artifact publish + state door + dashboard listing); body says backlog only, Claude artifacts work today |
-| 704 | PAN-3823 | XS | low | needs-refinement |  |  |  | Image-only report titled "pan sync issue"; needs the command, output text, and expected behavior |
-| 705 | PAN-1049 | M | low | needs-refinement |  |  | desktop-app (0.50) | Spike: evaluate Tauri v2 desktop shell |
-| 706 | PAN-984 | XS | low | needs-refinement |  |  | mcp-surface (0.50) | Evaluate context-mode MCP server as session continuity + search layer |
-| 707 | PAN-5431 | XS | low | ok |  |  |  | CodeRabbit minor follow-up on PR #5429 (PAN-5424): RELEASING.md direct vs transitive deps wording; native path in a test assertion. |
-| 708 | PAN-5629 | XS | low | ok |  |  | order-books (0.50) | 3 Minor CodeRabbit findings on merged PAN-5599 PR #5627: order-book docs wording and a post-backfill detail snapshot. |
-| 709 | PAN-7005 | XS | low | ok |  |  | order-books (0.50) | 1 Minor CodeRabbit finding on merged PAN-6398 PR #6994: orders-add-epic should commit the orders directory the route wrote. |
-| 710 | PAN-6188 | XS | low | ok |  |  | reload-deploy (0.50) | 1 Minor CodeRabbit doc finding on merged PAN-6182 PR #6186: asset-recovery note says blob: failures never reload; fix wording. |
-| 711 | PAN-6408 | XS | low | ok |  |  |  | 1 Minor CodeRabbit finding on merged PAN-6385 PR #6406: ConversationHeader query key needs one failure contract; fix or close. |
-| 712 | PAN-962 | M | low | needs-refinement |  |  | xbrief-planning (0.50) | Post-PAN-946: vBRIEF lifecycle follow-up plan |
-| 713 | PAN-5365 | S | low | needs-refinement |  |  | mcp-surface (0.50) | MCP memory_add gains a source param now that PAN-5360 shipped; the supersedes-on-agent-surface decision is still open. |
-| 714 | PAN-908 | M | low | ok |  |  |  | PAN-908: Make work-agent spawn limits configurable and overridable |
-| 715 | PAN-898 | M | low | ok |  |  |  | Dashboard polling and WebSocket efficiency: remaining audit findings |
-| 716 | PAN-853 | L | low | needs-refinement |  |  |  | Evaluate terminal-bench@2.0 custom agent harnesses for Panopticon integration |
-| 717 | PAN-4347 | S | low | ok |  |  |  | pan done appends continue.json decisions to the PR body so significant decisions outlive the workspace |
-| 718 | PAN-797 | M | low | needs-refinement |  |  | costs (0.50) | Cost display: cache write tokens not shown separately; investigate Claude Code discrepancy |
-| 719 | PAN-6568 | S | low | ok |  |  | okf-knowledge (0.50) | okf viewer "Referenced from" list from references/inbound.yaml; blocked until eltmon/okf#14 defines the file format. |
-| 720 | PAN-4275 | S | low | ok |  |  | local-models (0.50) | Prove a local Ollama model can finish a real work-agent task; gemma4:12b made zero tool calls. PAN-1641 has merged. |
-| 721 | PAN-2836 | M | low | needs-refinement |  |  | okf-knowledge (0.50) | Placement presets now belong on eltmon/okf#4 after the OKF v0.2 redesign; migrate verb collides; re-scope or move upstream |
-| 722 | PAN-790 | L | low | ok |  |  |  | PAN-789: Eliminate remaining TanStack Query polling |
-| 723 | PAN-786 | M | low | ok |  |  | xbrief-planning (0.50) | Post planning Q\&A answers as issue comment |
-| 724 | PAN-773 | XS | low | ok |  |  |  | Design prompt-style overlays with model hierarchy and scoped toggles |
-| 725 | PAN-772 | M | low | stale |  |  | terminal-delivery (0.50) | Auto-resume ladder paths it names are gone; terminal-stack consistency now means the Herdr/tmux contract in TERMINAL-BACKENDS.md |
-| 726 | PAN-769 | M | low | stale |  | PAN-750 | review-pipeline (0.50) | Phase-transition history no longer accumulates in a record; a churn metric would be rebuilt from PR review cycles or the pipeline journal |
-| 727 | PAN-765 | M | low | ok |  |  | costs (0.50) | Preserve trailing zeros in cost displays |
-| 728 | PAN-4425 | M | low | ok |  |  | deft-sageox (0.50) | Deft fork work in eltmon/directive (env off switch, external-orchestrator mode); outside the overdeck pipeline |
-| 729 | PAN-750 | L | low | ok |  |  |  | Complete Metrics Page Redesign |
-| 730 | PAN-735 | M | low | ok |  |  | review-pipeline (0.50) | Settings page: review and configure overridden subagent model files |
-| 731 | PAN-730 | M | low | ok |  |  |  | Add provider account telemetry for credits, balances, and usage |
-| 732 | PAN-701 | XS | low | ok |  |  | model-catalog (0.50) | Quick-Create conversation via keystroke using Conversations-page default model |
-| 733 | PAN-663 | XS | low | ok |  |  | workspace-docker (0.50) | Workspace frontend containers not auto-started for panopticon-cli self-hosted workspaces |
-| 734 | PAN-622 | M | low | ok |  |  |  | YAML workflow DAGs: custom per-project pipeline definitions |
-| 735 | PAN-623 | M | low | ok |  |  | connect-integrations (0.50), github-api (0.50) | Multi-channel workflow triggers: Slack, Discord, Telegram, GitHub webhooks |
-| 736 | PAN-591 | XS | low | ok |  |  |  | Integrate Karpathy LLM guidelines into all Panopticon CLAUDE.md templates |
-| 737 | PAN-568 | M | low | ok |  |  | terminal-delivery (0.50) | Kanban: Show workspace and tmux session counts in stats |
-| 738 | PAN-564 | M | low | needs-refinement |  |  | composer-chat (0.50) | Reopened: cleanup called it fixed on main (menu opens upward, capped), but the verifier was unsure; confirm before work. |
-| 739 | PAN-461 | M | low | ok |  |  | post-merge-closeout (0.50) | Deep-wipe multi-step progress dialog |
-| 740 | PAN-2346 | XS | low | ok |  |  |  | docs: refresh AGENT_TYPES_INDEX.md to the post-Cut taxonomy in ROLES.md (xBRIEF items, foreman, conv-flywheel, worker role). |
-| 741 | PAN-2345 | XS | low | ok |  |  |  | docs: rewrite pan-done.md against done.ts + done-preflight.ts; fix continue path; point MERGE link at MERGE-WORKFLOW.md. |
-| 742 | PAN-2344 | XS | low | needs-refinement |  |  |  | docs: rewrite KANBAN-MODEL.md for the current pipeline; relabeled needs-rescope, so scope must be restated before work. |
-| 743 | PAN-2343 | XS | low | ok |  |  |  | docs: rewrite MISSION-CONTROL.md: state label from deriveStateLabel, membership, liveness.ts; review_status table is gone. |
-| 744 | PAN-2071 | XS | low | ok |  |  | agent-hooks (0.50) | docs: add user-facing page for the Hooks system |
-| 745 | PAN-2068 | XS | low | ok |  |  |  | docs: add user-facing page for Caveman (agent output compression) |
-| 746 | PAN-2067 | XS | low | ok |  |  |  | docs: add user-facing page for RTK (Bash output compression) |
-| 747 | PAN-1684 | XS | low | ok |  |  |  | build full marketing kit + plan (SEO, video list, channels) from MARKETING.md seed |
-| 748 | PAN-1683 | XS | low | ok |  |  | swarm-strike (0.50) | docs: canonical agent session-prefix registry + reconcile role taxonomy (ROLES.md/AGENT_TYPES_INDEX/CLAUDE.md) |
-| 749 | PAN-6953 | M | low | ok |  |  |  | Design exploration (xBRIEF-style theme, clearer conversation tree); the issue asks to wait for an operator design pass. |
-| 750 | PAN-1474 | M | low | ok |  |  |  | Add ACKNOWLEDGEMENTS doc |
-| 751 | PAN-1469 | M | low | ok |  |  | review-pipeline (0.50) | End-to-end review and consolidation of all project documentation |
-| 752 | PAN-674 | XS | low | ok |  |  |  | docs: add glossary of Panopticon domain terms |
-| 753 | PAN-106 | M | high | stale |  |  | costs (0.50) | Cost prediction/estimation for in-progress work |
-| 754 | PAN-262 | M | high | stale |  |  | post-merge-closeout (0.50) | Refactor post-merge lifecycle into composable, idempotent operations |
-| 755 | PAN-176 | M | high | stale |  |  | agent-hooks (0.50) | PAN-176: Hook-enforced delegation guardrails for specialist agents |
-| 756 | PAN-304 | S | medium | stale |  |  |  | closeLinearDirect returns stepOk even when state update never happens |
-| 757 | PAN-244 | S | medium | needs-refinement |  |  | post-merge-closeout (0.50) | Reopened: deep-wipe now removes worktree and branches; only a rare fallback path skips the prune. Narrow scope to that path. |
-| 758 | PAN-4332 | M | low | ok |  |  | conversation-runtime (0.50) | Interop: continue t3code sessions in Overdeck and back via native transcripts; PAN-2609 Phase A has closed |
-| 759 | PAN-113 | S | medium | stale |  |  |  | Dashboard 'Start Agent' returns success before verifying agent actually started |
-| 760 | PAN-49 | XS | medium | stale |  |  |  | Fix CloisterService tests that require real runtime |
-| 761 | PAN-294 | M | medium | stale |  |  |  | Surface module initialization errors as system-level, not per-issue |
-| 762 | PAN-277 | M | medium | stale |  |  |  | Session reasoning capture & collaborative PRD refinement |
-| 763 | PAN-255 | M | medium | stale |  |  | mcp-surface (0.50) | Agents lack awareness of MCP tools |
-| 764 | PAN-252 | XS | medium | stale |  |  |  | Disable Sync with Main button when workspace is up to date |
-| 765 | PAN-243 | M | medium | stale |  |  |  | Audit dashboard actions: ensure all are available via CLI |
-| 766 | PAN-54 | L | medium | stale |  |  |  | e2e command for full workflow integration test |
-| 767 | PAN-37 | M | medium | stale |  |  | merge-door (0.50) | Support external PR selection for merge-agent |
-| 768 | PAN-2775 | S | low | needs-refinement |  |  | agent-liveness (0.50), flywheel (0.50), reload-deploy (0.50) | Stale: targets boot-correlated reaping (boot reconciliation) deleted by the PAN-3917 cut (ca15def); re-triage or close |
-| 769 | PAN-5033 | XS | medium | ok |  |  | agent-hooks (0.50), bots (0.50) | OpenClaw Connect a bot snippet omits hooks.allowConversationAccess, so the needs-you summary stays off with no message. |
-| 770 | PAN-3505 | XS | low | needs-refinement |  |  | flywheel (0.50) | Stale: targets the flywheel state write door deleted by the PAN-3917 cut (ca15def); re-triage or close |
-| 771 | PAN-5065 | L | medium | ok |  |  | agent-isolation (0.50) | Opt-in mode where a project's agents and gates stop seeing ~/.overdeck.env keys the project did not list. |
-| 772 | PAN-3321 | XS | low | stale |  |  |  | Stale: targets pan unstick deleted by the PAN-3917 cut (ca15def); re-triage or close |
-| 773 | PAN-299 | M | low | stale |  |  |  | Granular session state persistence across context compaction |
-| 774 | PAN-298 | M | low | stale |  |  |  | Auto-detect package manager and runtime in workspace setup |
-| 775 | PAN-297 | M | low | stale |  |  | agent-hooks (0.50) | Workspace templates: pre/post tool hooks for auto-format, typecheck, lint |
-| 776 | PAN-271 | M | low | stale |  |  |  | Auto-assign Linear project from project config when creating issues |
-| 777 | PAN-228 | M | low | stale |  |  |  | Shift-left post-edit diagnostics |
-| 778 | PAN-227 | M | low | stale |  |  |  | Phase gate validation |
-| 779 | PAN-198 | M | low | stale |  |  |  | Structured audit trail for agent actions |
-| 780 | PAN-190 | M | low | stale |  |  | review-pipeline (0.50) | PAN-190: Specialized reviewer prompts (industry best-practice checklists) |
-| 781 | PAN-55 | M | low | stale |  |  | costs (0.50) | Track specialist costs with time period filtering |
-| 782 | PAN-44 | M | low | stale |  |  | xbrief-planning (0.50) | Planning should fetch ALL issue context: comments, attachments, linked issues, discussions |
-| 783 | PAN-5908 | XS | low | needs-refinement |  |  |  | Auto-filed CodeRabbit follow-up for PR #5901; same finding as PAN-5909 item 1. Close as duplicate of PAN-5909. |
-| 784 | PAN-2028 | M | low | needs-refinement |  |  | costs (0.50) | Subsumed by PAN-4003 (OMP harness removal): per-provider cost grouping keyed on omp |
-| 785 | PAN-2025 | M | low | needs-refinement |  |  |  | Operator decision drops Oh My Pi harness support (removal tracked in PAN-4003); close this ohmypi follow-up as won't-do. |
-| 786 | PAN-5449 | M | low | ok |  |  | deft-sageox (0.50) | Unblocked: PAN-4590 sast gate merged. A skipped sast scan renders as a green pass; add skipped state + findings list. |
-| 787 | PAN-5434 | M | low | ok |  |  | agent-hooks (0.50), codex-runtime (0.50), workspace-docker (0.50) | Codex apply_patch post-edit Semgrep scan; needs a hooks.json composer shared with SageOx. PAN-4591 merged; live Codex probe first. |
-| 788 | PAN-5453 | M | low | ok |  |  | anywhere-account (0.50) | One-time $3 Creem 'Extra 50 GB relay' product, per-account relayCapBytes and a live entitlement push to connect. Billing landed. |
-| 789 | PAN-5029 | M | medium | needs-refinement |  |  | bots (0.50), mcp-surface (0.50) | Grok Build Tailscale reach can't work: pan mcp serve verifies tokens only against its own machine. Needs a design choice. |
-| 790 | PAN-4851 | S | low | needs-refinement |  |  | deft-sageox (0.50), review-pipeline (0.50) | Open question: opt-in Overdeck reviewer for Deft-pipeline issues; operator says low priority, do not plan or start without them |
-| 791 | PAN-5207 | L | low | needs-refinement |  | PAN-5202 | bots (0.50), tts-voice (0.50) | Parked by the operator: Flux meeting bots for Zoom, Teams, Meet, Slack as a paid integration. Do not start. |
-| 792 | PAN-5456 | M | low | needs-refinement |  | PAN-4297 | anywhere-account (0.50), session-vault (0.50) | +100 GB hosted vault add-on; billing model (Creem per-unit vs variants) undecided; needs hosted vault PAN-4297 first. |
-| 793 | PAN-5444 | XS | low | ok |  |  | agent-hooks (0.50), agent-isolation (0.50), workspace-docker (0.50) | Two Minor CodeRabbit findings left on merged PR #5443: semgrep repo rules resolve from event cwd; hook tests not isolated from Docker. |
-| 794 | PAN-5405 | S | medium | ok |  |  |  | CodeRabbit follow-up on PR #5403: changes-query refetch after turns, Send menu keyboard/scheduling guard, tab-menu focus. |
-| 795 | PAN-2423 | XS | low | stale |  |  | workspace-docker (0.50) | Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close. |
-| 796 | PAN-5467 | XL | low | needs-refinement | ✓ |  |  | Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close. |
-| 797 | PAN-6455 | S | low | ok |  |  | verification-gates (0.50) | Fixed by PAN-6448's PR #6454, now merged to main; close this issue. Do not pick up as separate work. |
+| 59 | PAN-6984 | M | high | ok |  |  | github-api (0.50), spanning-members (0.50) | Read-only search for a ticket key's PRs and branches across every registered project's forge; unblocks PAN-6979. |
+| 60 | PAN-4675 | S | critical | ok |  |  | github-api (0.50), merge-door (0.50), post-merge-closeout (0.50) | One transient gh label timeout aborts post-merge lifecycle; merge door replies Already merged, so the issue can never close. |
+| 61 | PAN-4705 | S | high | ok |  |  | verification-gates (0.50) | quality-gate-admission test leaks a poller past afterEach rmSync; unhandled ENOENT fails unrelated PR CI shards. |
+| 62 | PAN-6205 | S | high | ok |  |  | acp-harness (0.50), conversation-runtime (0.50), costs (0.50) | GPT/Kimi Claude Code cost events lack requestId and dedup on source_file: 1 event kept per transcript, 2,001 undercounted. |
+| 63 | PAN-6093 | S | high | needs-refinement |  |  | agent-isolation (0.50), costs (0.50) | Agent tokens lack read:costs yet get cost fields on /ws/rpc and SSE; policy (allow vs redact) is undecided in the issue |
+| 64 | PAN-6117 | XS | high | ok |  |  | verification-gates (0.50) | Quality-gate log mixes admission wait with run time; record waitMs and runMs separately so queue tuning can be measured. |
+| 65 | PAN-6301 | S | high | ok |  |  | agent-isolation (0.50) | Invert the isolated-token /ws/rpc method restriction to default-deny, matching the HTTP fence, so new RPCs start closed. |
+| 66 | PAN-6302 | XS | high | ok |  |  | agent-isolation (0.50), order-books (0.50) | Pin ORDER_GET_PATH in the isolated-agent fence to the exact order-book read routes so a new /api/orders/<word> GET is not opened. |
+| 67 | PAN-6586 | M | high | ok |  |  |  | Convert 17 sleep-then-assert waits in 12 test files to eventually()/fake timers; each is a CI flake. Needs PAN-6580 helper. |
+| 68 | PAN-6561 | XS | high | ok |  |  | agent-liveness (0.50), verification-gates (0.50) | Flaky admission test misses its 4 s real-time drive budget under load; reddens unrelated PRs' CI shards. Small budget/fake-time fix. |
+| 69 | PAN-6587 | M | high | ok |  |  |  | Move 13 elapsed-time assertions (11 files) out of the 5 s unit run or onto fake time; flake source. Needs PAN-6580 ratchet. |
+| 70 | PAN-6959 | XS | high | ok |  |  | lanes (0.50) | launch-remote.test.ts pins Math.random, so its setup launch collides with a leftover name and reddens a CI shard. |
+| 71 | PAN-4555 | XS | medium | ok |  |  | costs (0.50) | Date gate passed 2026-12-01: raise gemini-4-argon and gemini-4-carbon pricing rows to list rates; costs read at half today. |
+| 72 | PAN-4572 | M | medium | ok |  |  |  | Residual re-render offenders PAN-4560 profiled but left: unmemoized deck rows, App 5 s poll, clock/selector identity bugs. |
+| 73 | PAN-6340 | S | medium | ok |  |  | review-pipeline (0.50) | Superseded review runs leave a review.md with a Verdict line the journal never recorded; mark superseded runs and stamp verdicts. |
+| 74 | PAN-6623 | S | medium | ok |  |  |  | PAN-6621 excluded the left-column divider spec from CI; fix its geometry/pointer flakes over 40 runs and remove the exclusion marker. |
+| 75 | PAN-5962 | S | medium | ok |  |  | session-vault (0.50) | vault-service: a cycle that resumes after stopVaultService recreates and starts a sync loop, which later runs beside the new one. |
+| 76 | PAN-7008 | M | medium | ok |  |  |  | e2e fixture dashboard server dies under heavy CPU load; every later test in that worker fails. Keep its exit output, fix the cause. |
+| 77 | PAN-6961 | S | medium | ok |  |  | order-books (0.50), skills (0.50) | 5 minor CodeRabbit findings on merged PAN-6945 (orders-shared policy owner, pushed SHA, skill override deletion, docs). |
+| 78 | PAN-6972 | S | medium | ok |  |  | connect-integrations (0.60) | 4 minor CodeRabbit findings on merged PAN-6957: Jira routes may clear a newer install's owner cookie; test and docs fixes. |
+| 79 | PAN-4217 | S | critical | ok |  |  | xbrief-planning (0.50) | vbrief-ac gate reads AC statuses nothing writes; plans with nested ACs fail verification and pan done with no verb to clear it |
+| 80 | PAN-4708 | M | high | needs-refinement |  |  |  | docs.json nav is a hot file: concurrent docs PRs conflict, each costing a merge-main and re-review. Pick a fix option first. |
+| 81 | PAN-6124 | M | high | ok |  |  | browser-host (0.50) | Low-severity browser-stream follow-ups after PAN-6038: prompt focus, unbounded input, viewer caps. Item 6 must land before P6 agent access. |
+| 82 | PAN-6288 | M | high | ok |  |  |  | Grouped low-severity hardening: side-effecting GET, usage fan-out as operator, guard path normalising, viewer cookie SameSite. |
+| 83 | PAN-6303 | S | high | ok |  |  | order-books (0.50) | Order-book read tools pass ?project=, so an agent can read any project's order books; scope to the caller or document it. |
+| 84 | PAN-6333 | XS | medium | ok |  |  | anywhere-account (0.50) | Pin that the sign-in confirm endpoint rejects a request with no Origin header; behavior is correct today, only the test is missing. |
+| 85 | PAN-6978 | M | medium | needs-refinement |  |  | connect-integrations (0.60) | Jira app stores account id and name, so Atlassian needs a Personal Data Reporting loop; token source and alternative undecided. |
+| 86 | PAN-3566 | XS | critical | ok |  |  | agent-liveness (0.50), reload-deploy (0.50), review-pipeline (0.50) | Test-role launcher execs claude with no user prompt, so the role boots an idle REPL — the deterministic producer of zombie test agents. |
+| 87 | PAN-3050 | S | high | ok |  |  | post-merge-closeout (0.50) | Reaper's full-stack tier never fires for any project: it JSON-parses Docker's label string, so compose project is always undefined. |
+| 88 | PAN-5537 | M | high | ok |  |  | review-pipeline (0.50) | Nothing emits review.approved, so the test role and browser UAT never run after review approval; re-emit it or retire the step. |
+| 89 | PAN-6064 | S | high | ok |  |  | browser-host (0.50) | Browser host (merged #6061): orphan-Chromium cleanup kills by args substring and the host lock is not atomic. |
+| 90 | PAN-6120 | M | high | ok |  |  | acp-harness (0.50), agent-liveness (0.50), plan-usage (0.50) | PAN-6057 follow-ups: Cancel scope, staggered resumes with PSI check, ACP 429 over-detection, deacon nudge overlap; S4 merged. |
+| 91 | PAN-6119 | S | high | ok |  |  | codex-runtime (0.50), plan-usage (0.50), reload-deploy (0.50) | PAN-6058 review follow-ups: idle-check vs restart race kills a starting turn; Codex login identity falls back to literal 'oauth'. |
+| 92 | PAN-6951 | M | medium | ok |  |  | browser-host (0.60) | When the controlling viewer disconnects, a visible browser pane stays read-only; give the remaining viewer a safe recovery. |
+| 93 | PAN-6952 | S | medium | ok |  |  | browser-host (0.60) | A click on a view-only browser page does nothing and says nothing; explain why input is paused and offer Take control. |
+| 94 | PAN-3524 | M | critical | needs-refinement |  |  | agent-liveness (0.50), review-pipeline (0.50), verification-gates (0.50) | A server-owned --changed verification loop relaunches through deacon freeze, review abort, pause and operator stop; peaked at 78 workers. |
+| 95 | PAN-4166 | S | critical | ok |  |  | backlog-sequencer (0.50) | write-sequence replays every superseded sequence commit and dies on an old one, so the ranked order never reaches origin/main |
+| 96 | PAN-3946 | S | critical | ok |  |  | review-pipeline (0.50) | Review request treats an APPROVED review on an older commit as "already passed"; newer commits ride an old approval |
+| 97 | PAN-5632 | S | high | ok |  |  | verification-gates (0.50) | Verification calls a target-branch merge with extra edits synced, so a pass is adopted for unverified edits; compare merge-tree. |
+| 98 | PAN-2954 | XS | critical | ok |  |  | agent-liveness (0.50), gitlab-forge (0.50), post-merge-closeout (0.50) | postMergeLifecycle refuses GitLab projects |
+| 99 | PAN-6024 | S | high | ok |  |  | conversation-runtime (0.50) | pan conversations archive (and likely other CLI POSTs) fail 'Missing origin'; exempt internal-token requests. Cause verified. |
+| 100 | PAN-6571 | S | high | ok |  |  | backlog-sequencer (0.50) | Backlog sequencer takes process.cwd() as project root, so a dashboard run from a workspace commits sequence.md to its feature branch. |
+| 101 | PAN-6989 | XS | high | ok |  |  | memory (0.60) | pan memory add in a repo that ignores .overdeck/ saves nothing but exits 0 with a hint; agents report the fact as saved. |
+| 102 | PAN-6948 | XS | medium | ok |  |  | mcp-surface (0.60) | MCP send_message 404s on a numeric conversation id that read_conversation accepts; agents read it as a gone conversation. |
+| 103 | PAN-6023 | S | high | ok |  |  | setup-onboarding (0.50) | Fresh install: first Claude Code agent stalls on the first-run trust screen while the dashboard reports ready; prompt never lands. |
+| 104 | PAN-6091 | M | medium | ok |  |  | codex-runtime (0.50), costs (0.50) | events.jsonl has 180,777 byte-identical duplicate rows (~$12.4k phantom); archive append is not idempotent across processes |
+| 105 | PAN-6025 | S | high | ok |  |  | setup-onboarding (0.50) | Fresh install shows a red Linear 'API key not found' error because the built-in default sets trackers.primary to linear. |
+| 106 | PAN-4240 | S | critical | ok |  |  | agent-liveness (0.50), post-merge-closeout (0.50), spanning-members (0.50) | Reaper rm -rf's workspaces of closed issues: unmerged polyrepo branches, and (Nov 4) untracked evidence after a merged MR. |
+| 107 | PAN-3565 | M | critical | ok |  |  | agent-liveness (0.50), review-pipeline (0.50), terminal-delivery (0.50) | Failed review spawn wedges 'starting', and an all-lanes infra failure is synthesized as a real CHANGES REQUESTED verdict. |
+| 108 | PAN-3554 | M | critical | needs-refinement |  |  | ci-workflows (0.50) | Red main has no mechanical owner: it hid for ~5h because the merge gate renders red main as an empty queue, not an alarm. |
+| 109 | PAN-3532 | S | critical | ok |  |  | agent-liveness (0.50), ci-workflows (0.50) | CI runs only a hand-picked slice of the frontend suite, so main stayed red on frontend for hours while every run reported green. |
+| 110 | PAN-6132 | L | high | ok |  |  | agent-isolation (0.50) | Isolation stays off until a sandboxed agent runs plan to merge-main with zero operator prompts; needs an E2E test over SSH remotes. |
+| 111 | PAN-4241 | XS | high | ok |  |  | spanning-members (0.50) | computeWorkspaceRepoRoots joins an absolute repoPath, so polyrepo repos named unlike their path (fe/frontend) are skipped by pan task done. |
+| 112 | PAN-5167 | S | critical | ok |  |  | github-api (0.50), post-merge-closeout (0.50) | Post-merge lifecycle refuses forever on one transient GitHub fetch failure; agent stays running and close-out is blocked. |
+| 113 | PAN-6083 | M | high | ok |  |  | post-merge-closeout (0.50), spanning-members (0.50) | Polyrepo close-out rm -r's the wrapper after git worktree remove fails, leaving stale worktree entries in every member repo. |
+| 114 | PAN-3085 | XS | critical | needs-refinement |  |  | agent-liveness (0.50), review-pipeline (0.50) | Review feedback is written to .overdeck/feedback but agents and the deacon merge gate are pointed at a nonexistent .pan/feedback. |
+| 115 | PAN-3653 | M | critical | ok |  |  | ci-workflows (0.50), swarm-strike (0.50) | A strike blocked on red main has no owner that wakes it when main goes green; the session stays alive so recover refuses it. |
+| 116 | PAN-6082 | M | high | ok |  |  | gitlab-forge (0.50), post-merge-closeout (0.50) | DoD gate never reads a GitLab MR's merge commit, so close-out skips rows 6 (on main) and 8 (deployed) for every GitLab issue. |
+| 117 | PAN-3805 | S | critical | needs-refinement |  |  | codex-runtime (0.50) | Codex idle poke spawns codex exec instead of the app-server door; failed sends still tick the counter and pause healthy agents |
+| 118 | PAN-5139 | M | critical | ok |  |  | reload-deploy (0.50) | pan reload refuses both generations when the pan shim points at the non-live generation; deploys stall. |
+| 119 | PAN-3560 | M | critical | ok |  |  | review-pipeline (0.50), terminal-delivery (0.50) | PTY supervisor overloads under concurrent review convoys; fleet-wide 502 'input echo confirmation failed' kills resumes and feedback. |
+| 120 | PAN-4439 | S | high | ok |  |  | anywhere-account (0.50), ci-workflows (0.50), github-api (0.50) | CI relay has no backstop for webhooks missed during pan reload; red test jobs never reach the agent, PRs stall |
+| 121 | PAN-4392 | XS | high | ok |  |  | xbrief-planning (0.50) | pan task done accepts an Item: trailer from another issue's merged commit (history-wide grep); gate passes with no evidence |
+| 122 | PAN-6987 | XS | medium | needs-refinement |  |  | xbrief-planning (0.50) | Duplicate of PAN-4392 and PAN-6423 (Item: trailer on main satisfies pan task done); fold into one of them. |
+| 123 | PAN-3500 | S | critical | ok |  |  | review-pipeline (0.50) | A review sub-role edited seven tracked files after writing its report and the changes were auto-committed into the feature history. |
+| 124 | PAN-3313 | S | critical | ok |  |  | cliproxy (0.50) | A transient upstream stream error benches CLIProxy's only auth: ~70% of GPT-routed inference 503s with a message that blames credentials. |
+| 125 | PAN-6991 | S | medium | ok |  |  | xbrief-planning (0.60) | pan plan finalize finds no spec in a worktree not named feature-<issue>; accept --issue or plan.id and say why. |
+| 126 | PAN-6955 | XS | medium | ok |  |  | xbrief-planning (0.60) | files_scope lint calls Makefile, Dockerfile and other extensionless files too broad, so finalize fails on real plans. |
+| 127 | PAN-6393 | L | high | ok | ✓ |  |  | Epic: make pickup honour hard dependencies and conflict zones, then rework Backlog/Home. Children #6394-6398 filed with PRD. |
+| 128 | PAN-4391 | S | high | ok |  |  | spanning-members (0.50) | pan worker run fails in polyrepo workspaces because the root is not a git repo; delegation is broken for MYN |
+| 129 | PAN-2706 | M | high | needs-refinement |  |  |  | Ghost test sessions absorb every test dispatch |
+| 130 | PAN-5228 | S | high | ok |  |  | pipeline-state (0.50), review-pipeline (0.50) | Advisory CodeRabbit journal entries land last and hide stalled reviews from recoverStalledReviews and other last-entry readers. |
+| 131 | PAN-5661 | S | high | ok |  |  | flywheel (0.50) | Issue panel says 'Nothing needs you yet' while the Flywheel holds the issue as needs-you; read needsYouIssueIds in StatusNarrative. |
+| 132 | PAN-5823 | S | high | ok |  |  |  | pan hygiene --fix-safe deletes remote branches by name match alone; check tip equals merged headRefOid before deleting. |
+| 133 | PAN-4550 | XS | medium | ok |  |  |  | Two unit tests read host state (DASHSCOPE_BASE_URL, git-ignored .map files), so pan release check reports false reds locally |
+| 134 | PAN-4566 | S | high | ok |  |  | reload-deploy (0.50) | A failed replayEvents leaves the coordinator un-bootstrapped; tab defers live events with no banner. PAN-4559 fallback has landed. |
+| 135 | PAN-5653 | S | high | ok |  |  |  | 3 CodeRabbit findings on merged PAN-5648; 2 Major: stack lock does not fence a stale holder, file-lock release can delete a new lock. |
+| 136 | PAN-6977 | L | medium | ok |  |  | project-home (0.60) | Project home truncates the title, wraps actions and clips stat cards at ~1080 px; use container queries per section. |
+| 137 | PAN-5193 | XS | high | ok |  |  | xbrief-planning (0.50) | PRD-first gate reads a short main stub before the full workspace draft and refuses finalize for epic children. |
+| 138 | PAN-2940 | M | critical | ok |  |  | ci-workflows (0.50) | Three red-mains in one day from direct-push series bypassing PR CI |
+| 139 | PAN-6193 | M | high | ok |  |  | deft-sageox (0.50) | 11 CodeRabbit findings (7 Major) on merged PAN-4593 Semgrep Platform: token leaks to child envs, secret-redaction YAML gaps. |
+| 140 | PAN-3708 | M | critical | ok |  |  | spanning-members (0.50), swarm-strike (0.50) | pan strike dies at git worktree list on a polyrepo wrapper — the urgent-strike escape hatch is unavailable for MYN-class projects. |
+| 141 | PAN-3605 | XS | high | ok |  |  |  | Supply chain: lint-effect-diagnostics npx fell back to the registry and ran a squatted unscoped package; pin the scoped local bin. |
+| 142 | PAN-5133 | M | high | ok |  |  |  | pan pause cannot hold a planned issue whose deferred work-agent start is retried; no operator door to stop it. |
+| 143 | PAN-4792 | S | high | ok |  |  | terminal-delivery (0.50) | Paste guard only knows numbered menus; a failed paste presses Enter into unnumbered selects, silently setting defaultMode=auto. |
+| 144 | PAN-3557 | S | critical | ok |  |  | github-api (0.50), post-merge-closeout (0.50) | Post-merge label writes have no retry; a 403 hides a merged issue from the verify-on-main sweep while lifecycle reports success. |
+| 145 | PAN-3543 | S | critical | ok |  |  | conversation-runtime (0.50) | Completed-handoff agents are unstartable: start, --fresh and reset-session all refuse while the refusal itself recommends --fresh. |
+| 146 | PAN-5808 | M | high | ok |  |  | connect-integrations (0.50) | Follow-ups to the merged #5696 tracker-text trust fix: Linear/Jira author mapping, discussion sync, App identity, titles, docs. |
+| 147 | PAN-3314 | M | critical | ok |  |  |  | One cgroup holds every agent pane, so a single hungry agent inflates the unit and oomd kills the whole fleet — twice now. |
+| 148 | PAN-5996 | M | high | ok |  |  | agent-isolation (0.50) | Isolated agents still read the operator gh token; mint a repo-scoped push credential per agent, then deny the gh config dir. |
+| 149 | PAN-5636 | S | medium | ok |  |  | composer-chat (0.50), conversation-runtime (0.50), workspace-docker (0.50) | UI follow-up to PAN-5633: row state word and composer notice (with Hand off) for failed Codex turns; needs 5633's providerError.kind. |
+| 150 | PAN-6159 | M | medium | ok |  |  | skills (0.50) | Skills page GET/PUT /api/skills/overrides takes 4-74 s on a busy dashboard (threadpool queueing); 230 ms standalone. Cache the catalog. |
+| 151 | PAN-6213 | M | medium | ok |  |  | composer-chat (0.50), stage-dock (0.50), workspace-docker (0.50) | Stage remounts the visible pane on a split; composer loses focus and the last ~300 ms of typing, including on agent browser_open reveals. |
+| 152 | PAN-5997 | M | medium | ok |  |  | agent-isolation (0.50) | Isolated agents can reach any loopback service (CLIProxy, Traefik API); add a port filter that allows only the dashboard port. |
+| 153 | PAN-7001 | S | medium | ok |  |  | xbrief-planning (0.60) | trace-uncovered lint warns on PRD requirements marked Retired, so every revised PRD carries permanent false warnings at finalize. |
+| 154 | PAN-3234 | S | critical | needs-refinement |  |  | agent-liveness (0.50), terminal-delivery (0.50) | Agents freeze indefinitely on blocking choice menus and no health surface notices; the detector is wired only to delivery refusal. |
+| 155 | PAN-5642 | M | medium | ok |  |  | review-pipeline (0.50) | Plan-action endpoints accept approval without matching toolUseId; a stale dialog can approve a plan the operator never reviewed. |
+| 156 | PAN-5998 | S | medium | needs-refinement |  |  | agent-isolation (0.50), anywhere-account (0.50) | Uncredentialed loopback requests relayed by a local proxy are judged by the relay; relay identification rule still undecided. |
+| 157 | PAN-6002 | M | medium | needs-refinement |  |  | agent-isolation (0.50) | Isolated agents can add new top-level files to the shared git dir; a plain deny breaks git, so the fix approach is still open. |
+| 158 | PAN-6490 | S | medium | ok |  |  | agent-isolation (0.50) | Isolation exclude block written to shared info/exclude leaks into a worktree added later; could hide a real .gitmodules from git status. |
+| 159 | PAN-6004 | XL | high | ok | ✓ |  |  | Epic, isolation layer 2: no operator-authority process runs, installs or builds agent-writable files; layer 1 (#5754) merged. |
+| 160 | PAN-5668 | S | medium | needs-refinement |  |  | conversation-runtime (0.50) | Suspected: same-name recreated Codex/ACP/Kimi convs serve old transcript by tmux name; verify, then filter by createdAt |
+| 161 | PAN-3118 | S | critical | needs-refinement |  |  | plan-usage (0.50), xbrief-planning (0.50) | Model-specific quota exhaustion is invisible everywhere but the pane: four planning agents read 'running' at $0.00 with no fallback. |
+| 162 | PAN-3100 | S | critical | ok |  |  | review-pipeline (0.50) | The test role evaluates the dirty working tree, so a live work agent's uncommitted edits are recorded as the issue's test failure. |
+| 163 | PAN-4213 | M | high | ok |  |  | merge-door (0.50), review-pipeline (0.50) | Merge-train follow-ups from #4066 (merged): stamp-vs-pin mismatch, reset --keep can strand agent commits, fetch retry, tests |
+| 164 | PAN-6993 | S | medium | ok |  |  | stage-dock (0.60) | Changes dock refuses uncommitted diffs for a local conversation folder that is not a registered project. |
+| 165 | PAN-5909 | XS | high | ok |  |  | connect-integrations (0.50), review-pipeline (0.50), spanning-members (0.50) | Re-review refusal hint omits the dirty polyrepo member; drop a test-only export. PAN-5881 merged, so unblocked. |
+| 166 | PAN-6102 | S | high | ok |  |  | plan-usage (0.50) | Two plan-usage 401 paths never set httpStatus, so they skip the 6h park and hit providers every 15 min; small fix with tests. |
+| 167 | PAN-3043 | S | critical | needs-refinement |  |  | acp-harness (0.50), plan-usage (0.50) | Provider health is probed only at spawn, so a mid-run 403 quota refusal leaves an agent 'running' for days holding a slot. |
+| 168 | PAN-1824 | S | high | ok |  |  | ci-workflows (0.50) | Fix flaky main CI: fake timers + @slow exclusion for real-timer test family |
+| 169 | PAN-2421 | XS | high | ok |  |  |  | Server route and CLI tests time out under CI load on unrelated PRs; 7 tests now quarantined. Root-cause the contention. |
+| 170 | PAN-2932 | S | high | ok |  | PAN-2337 | agent-liveness (0.50), reload-deploy (0.50) | intermittent dashboard boot wedge between Cloister start and ReadModel bootstrap leaves :3011 unbound (Bad Gateway) after pan reload |
+| 171 | PAN-6572 | S | high | ok |  |  | pipeline-state (0.50) | Pipeline membership rejects projects with only issue_prefixes (Missing issue_prefix), so Linear-routed projects never join the pipeline. |
+| 172 | PAN-5810 | M | high | needs-refinement |  |  | workspace-docker (0.50) | Containerized dashboards still trust every peer on attached networks; needs a decision among 3 options before work. |
+| 173 | PAN-2337 | XS | critical | ok |  |  | reload-deploy (0.50), terminal-delivery (0.50) | Reload/build atomicity: an in-place `npm run build` under a live dashboard breaks new PTY-supervisor spawns until restart |
+| 174 | PAN-6026 | S | medium | ok |  |  | conversation-runtime (0.50) | Create summary fork and Hand off stay on the original conversation, so follow-ups typed during a slow fork land in the wrong one. |
+| 175 | PAN-6158 | S | medium | ok |  |  | flywheel (0.50), project-home (0.50) | Project home Needs-you rows for Flywheel items repeat the bare issue id as title; show needs-you text. Same family as PAN-6118/6130. |
+| 176 | PAN-6293 | XS | medium | ok |  |  | mcp-surface (0.50) | Read ChatGPT's /mcp refusal entry on a live connect; close if it is the version probe, else fix per spec. |
+| 177 | PAN-6384 | XS | medium | ok |  |  |  | Follow-up to merged PAN-6382: measure PRD document-variant open latency (NFR-1) in a browser; lower the limit if 5 s is missed. |
+| 178 | PAN-2957 | XS | high | ok |  | PAN-2337 | reload-deploy (0.50) | npm run build intermittently produces stale frontend bundles |
+| 179 | PAN-2758 | S | critical | needs-refinement |  |  | agent-liveness (0.50) | Provider capacity error silently zombies a spawned agent: willRetry=false, turn reported completed, state stays status=running forever |
+| 180 | PAN-2817 | M | high | needs-refinement |  |  | composer-chat (0.50), review-pipeline (0.50), workspace-docker (0.50) | Idle-at-prompt work/review agents are never redriven: gpt-5.6-sol sessions stop at the composer mid-task and sit for hours |
+| 181 | PAN-5943 | S | high | ok |  |  | remote-fly (0.50) | Sprites exec puts base64 credentials in the WebSocket URL, now on main; move secrets to exec stdin. Needs live stdin-frame check. |
+| 182 | PAN-6103 | S | high | ok |  |  | costs (0.50) | deduplicateEvents can drop cost lines (malformed/partial, no fsync, rename-window appends); simplest fix deletes the unused route. |
+| 183 | PAN-5936 | S | high | ok |  |  | merge-door (0.50), review-pipeline (0.50) | Hardening follow-up to PAN-5814: swap the review-free .pan/ blocklist for an allowlist in the merge door and pre-sync writer. |
+| 184 | PAN-2569 | XS | critical | ok |  |  | conversation-runtime (0.50), xbrief-planning (0.50) | planning finalizes (issue→planned) but work agent does not auto-spawn |
+| 185 | PAN-4269 | M | high | ok |  |  | conversation-runtime (0.50), desktop-app (0.50), memory (0.50) | macOS conversations hang on 'Working…'/'waiting for transcript'; governor ruled out, root cause unknown (delivery or transcript find). |
+| 186 | PAN-3811 | M | high | ok |  |  | swarm-strike (0.50) | The PAN-3809 emergency strike prunes BuildKit unconditionally; inventory, bounded reclaim door and retention floor are still missing |
+| 187 | PAN-2179 | S | high | needs-refinement |  |  | agent-liveness (0.50) | relaunch can leave a zombie agent |
+| 188 | PAN-2169 | S | high | needs-refinement |  |  | acp-harness (0.50), agent-liveness (0.50) | kimi agent silently frozen at 100% ctx (no thrown overflow error) not caught by CONTEXT_OVERFLOW_PATTERNS |
+| 189 | PAN-3697 | XS | high | ok |  |  | reload-deploy (0.50) | Deployed dashboard PATH omits Bun, so verification workers hit 'bun: not found' before the required install gate. |
+| 190 | PAN-3633 | S | high | ok |  |  | swarm-strike (0.50) | Strike workspaces spawn without @types, so the contract's own typecheck gate fails and agents abort reporting a false red main. |
+| 191 | PAN-4420 | S | high | ok |  |  | desktop-app (0.50), setup-onboarding (0.50) | npx @overdeck/core on native Windows serves 404 for every page: static root is built from a URL path |
+| 192 | PAN-4418 | S | high | ok |  |  | desktop-app (0.50), session-vault (0.50) | vault join fails on native Windows: core.autocrlf=true rewrites the VAULT-FORMAT marker; blocks Windows continue flow |
+| 193 | PAN-3040 | S | critical | ok |  |  | spanning-members (0.50), swarm-strike (0.50) | pan strike is monorepo-shaped end to end and fails immediately on polyrepo projects; same defect as PAN-3708. |
+| 194 | PAN-1618 | S | high | ok |  |  | workspace-docker (0.50) | Substrate: work-spawn docker-health gate has no autonomous recovery |
+| 195 | PAN-3916 | M | high | ok |  |  | conversation-runtime (0.50), terminal-delivery (0.50) | Session pointers go stale after rollover + crash recovery; issue view and pan tell confirmation track a dead transcript |
+| 196 | PAN-3900 | S | high | ok |  |  | workspace-docker (0.50) | Docker bridge pool exhausted by orphaned workspace networks; pan start fails; bridge-pool patrol only warns |
+| 197 | PAN-3793 | S | high | ok |  |  | post-merge-closeout (0.50) | resolveIssuePullRequestRef probes only feature/ and strike/ names, so close-out cannot find a merged PR on a descriptive branch |
+| 198 | PAN-2333 | M | high | ok |  |  | agent-liveness (0.50), codex-runtime (0.50), plan-usage (0.50) | feat: handle codex weekly-quota exhaustion gracefully |
+| 199 | PAN-5705 | S | high | ok |  |  | review-pipeline (0.50) | AI status review passes its prompt via exec input, which async exec ignores; every review waits 120 s and falls back to the template. |
+| 200 | PAN-4184 | S | high | needs-refinement |  |  | agent-liveness (0.50), reload-deploy (0.50) | --no-deacon on the host port is refused as a peer after the old server stops, so the escape hatch may leave no dashboard; fix unpicked |
+| 201 | PAN-2763 | S | high | ok |  |  | workspace-docker (0.50) | Workspace node_modules is symlinked to the primary repo, breaking test resolution |
+| 202 | PAN-3579 | M | high | ok |  |  |  | Workspace page Pull/Run/Open and palette activate send no CSRF token, so they 403 now; ~20 more bare-header mutations at risk. |
+| 203 | PAN-4453 | XS | high | ok |  |  | codex-runtime (0.50) | runtimes/codex.ts uses homedir() not OVERDECK_HOME; isolated homes write thread ids into the real ~/.overdeck |
+| 204 | PAN-2106 | S | high | ok |  |  | swarm-strike (0.50) | pan strike workspace setup leaves broken partial workspace + false 'spawned' success (git-lock race) |
+| 205 | PAN-6396 | L | medium | ok |  |  | backlog-sequencer (0.60) | Backlog page redesign (mockup first): extends the shared view from PAN-6397 with pickup reasons, a focus graph and dependency edits. |
+| 206 | PAN-2680 | M | high | ok |  |  | post-merge-closeout (0.50), workspace-docker (0.50) | pan close: Docker teardown silently skips a running stack in multi-repo projects (MYN), aborting close-out |
+| 207 | PAN-4419 | S | high | ok |  | PAN-4418 | desktop-app (0.50), session-vault (0.50) | pan vault resume cannot spawn claude on native Windows (ENOENT, needs shell/.cmd resolution); --no-launch works |
+| 208 | PAN-3734 | S | high | ok |  |  | spanning-members (0.50), swarm-strike (0.50) | Completed swarm slot reuse can start a new item from a stale polyrepo branch — silent wrong-parent work. |
+| 209 | PAN-3621 | M | high | ok |  |  | reload-deploy (0.50) | pan start intermittently dies resolving a chunk graph spliced across two builds — importer from primary dist, path in the live generation. |
+| 210 | PAN-3555 | S | high | ok |  |  |  | pan start without --fresh silently abandoned an intact 7.5MB warm session, violating the warm-by-default contract. |
+| 211 | PAN-6072 | M | medium | needs-refinement |  |  | lanes (0.50), pipeline-state (0.50), xbrief-planning (0.50) | deriveState calls a live planner or planning-only commits 'working', filling Work lane and in-flight slots; contract decision needed. |
+| 212 | PAN-6027 | S | medium | ok |  |  | conversation-runtime (0.50) | Handoff document records the installed package dir as the source cwd instead of the conversation's project directory. |
+| 213 | PAN-3498 | S | high | ok |  |  | backlog-sequencer (0.50) | write-sequence pins in-pipeline ranks without renumbering, so the persisted sequence carries duplicate ranks and gaps. |
+| 214 | PAN-3496 | XS | high | ok |  |  | review-pipeline (0.50) | A review convoy member blocked on an operator AskUserQuestion about review depth; review agents must decide and record, not ask. |
+| 215 | PAN-3081 | S | high | ok |  |  |  | The agent git guard is PATH-based and an agent stripped it unprompted to get past a false block; a control the agent can remove isn't one. |
+| 216 | PAN-2627 | S | high | ok |  |  | connect-integrations (0.50) | Linear poller is blind after cycle rollover |
+| 217 | PAN-6348 | S | medium | ok |  |  | conversation-runtime (0.50) | Handoff mode refuses non-git cwds though summary fork works there, and the 400 is neither logged nor shown in the dashboard. |
+| 218 | PAN-2165 | XS | high | ok |  |  | post-merge-closeout (0.50), xbrief-planning (0.50) | pan close: close-issue phase reports success but leaves issue OPEN / wrong labels (remove-label aborts on absent label; no-vBRIEF trans… |
+| 219 | PAN-2905 | S | high | ok |  |  |  | Dashboard steady-state CPU ~50% keeps API responses at 0.5-1.5s |
+| 220 | PAN-2379 | S | high | ok |  |  | swarm-strike (0.50), verification-gates (0.50), workspace-docker (0.50) | dependency install is warn-only + 60s timeout → false verify failures against empty node_modules (blocks swarm convergence) |
+| 221 | PAN-6582 | L | medium | ok |  |  |  | Burn down src/dashboard/server wall-clock waits (82 files, 202 lines) to eventually()/fake timers. After PAN-6580. |
+| 222 | PAN-6583 | L | medium | ok |  |  |  | Burn down src/lib wall-clock waits (81 files, 209 lines) to eventually()/fake timers; lowers CI flake risk. After PAN-6580. |
+| 223 | PAN-6584 | L | medium | ok |  |  |  | Burn down tests/ wall-clock waits (90 files, 190 lines) to eventually()/fake timers. After PAN-6580. |
+| 224 | PAN-4302 | M | high | ok |  |  | github-api (0.50) | ~19 files exec gh directly, bypassing runGh: spend is unattributed and keeps hitting GitHub during quota pause. Follow-up to PAN-4291 |
+| 225 | PAN-2080 | M | high | needs-refinement |  | PAN-2079 | tts-voice (0.50) | External transports (email/Slack/push/TTS) still plausible; its stated dependency on the PAN-2079 Inbox spine is undercut by boot… |
+| 226 | PAN-6588 | M | medium | ok |  |  | ci-workflows (0.50) | Triage tests the CI headroom reporter flags at ratio >=0.40; waits for PAN-6580 merge plus ten main CI runs of data. |
+| 227 | PAN-1436 | S | high | ok |  |  | agent-liveness (0.50) | PAN-1419 follow-up: stale stopped-agent zombies still pollute dashboard list |
+| 228 | PAN-3535 | S | high | ok |  |  | reload-deploy (0.50) | The drain/resume hold is re-derived from the caller's env each boot, so any restart from a clean shell silently drops it. |
+| 229 | PAN-6589 | S | medium | ok |  |  | ci-workflows (0.50) | Decide CI shard maxWorkers and tmpfs temp dirs from PSI data; waits for PAN-6580 merge plus ten main CI runs. |
+| 230 | PAN-6585 | M | medium | ok |  |  |  | Replace wall-clock budgets in 4 browser e2e/playwright specs (60 lines) or mark them wall-clock-ok. After PAN-6580. |
+| 231 | PAN-3325 | S | high | ok |  |  | workspace-docker (0.50) | A fresh workspace ships an empty-but-present node_modules, so tooling silently resolves the parent repo's deps and gates go false-green. |
+| 232 | PAN-3270 | S | high | ok |  |  | workspace-docker (0.50) | New workspaces arrive with empty node_modules and bun off the agent shell PATH, so the documented bun install remedy fails. |
+| 233 | PAN-4487 | XS | high | ok |  |  | swarm-strike (0.50) | cleanAgentState whitelist drops foreman, modelSpawnKey, workspaceId on every state.json write; add fields + round-trip test |
+| 234 | PAN-3257 | S | high | ok |  |  | terminal-delivery (0.50) | Crash-resume leaves a stale PTY socket and drops supervisorEnabled from state.json, so every supervisor delivery fails afterwards. |
+| 235 | PAN-3129 | M | high | ok |  |  |  | No symlink/TOCTOU containment on canonical writes under agent-controlled paths; a planted symlink redirects a server-side write. |
+| 236 | PAN-4349 | S | high | ok |  |  | github-api (0.50) | Agent-side GitHub reads prefer REST over GraphQL gh --json until PAN-4302 meters callers; protects the hourly quota |
+| 237 | PAN-3062 | M | high | ok |  |  |  | The shared primary main worktree stacks several sessions' commits, so whoever pushes next ships everyone else's unverified work. |
+| 238 | PAN-3048 | XS | high | needs-refinement |  |  |  | Pipeline auto-commit lands Overdeck's own .pan/drafts PRD into product feature branches; the exclusion list is duplicated and has drifted. |
+| 239 | PAN-3032 | S | high | ok |  |  | reload-deploy (0.50), workspace-docker (0.50) | Rebuild composes under overdeck-feature- while Traefik labels name myn-feature- devnet, and traefik attaches are runtime-only. |
+| 240 | PAN-3902 | S | high | ok |  |  | reload-deploy (0.50), verification-gates (0.50) | Verification gates inherit OVERDECK_* env from the dashboard, so host boot state (e.g. OVERDECK_NO_RESUME) can red any branch |
+| 241 | PAN-4629 | M | high | ok |  |  | github-api (0.50), setup-onboarding (0.50) | Fresh npx machine cannot pan start: no gh auth token fallback for the GitHub tracker, and registration derives the wrong issue prefix. |
+| 242 | PAN-4577 | M | high | ok |  |  | memory (0.50) | Operator's facts didn't follow them to a new Mac: no importer for Claude auto-memory. PAN-3957 merged, so W9-W11 are unblocked. |
+| 243 | PAN-3307 | XS | high | ok |  |  |  | commitlint scope-enum lists 11 scopes, 14 real ones are missing, and it still names the removed beads scope — trains everyone to ignore it. |
+| 244 | PAN-2642 | XL | high | ok | ✓ |  |  | Cost strategy: waste detection over budget policing |
+| 245 | PAN-1868 | XS | high | ok |  |  | costs (0.50) | Cost-bleed circuit breaker: progress-aware, always-on guard against runaway agent spend |
+| 246 | PAN-4847 | S | high | ok |  |  | review-pipeline (0.50) | Remote reap silently skips review request when a background writer dirties a tracked file; pipeline stalls at PR-open. |
+| 247 | PAN-1042 | S | high | ok |  |  | costs (0.50) | cost_events retention: 14 months of granular rows accumulating with ad-hoc partial deletions |
+| 248 | PAN-4844 | S | medium | ok |  |  | costs (0.50) | Claude Code parser prices glm-*/qwen3* as Sonnet 4, ohmypi prices DashScope at $0; route both to custom rows. |
+| 249 | PAN-3775 | S | high | ok |  |  |  | makeDbLive opens overdeck.db unmigrated; zero-table db poisons a vitest worker home and breaks later read-only audits. |
+| 250 | PAN-3652 | XS | high | ok |  |  | ci-workflows (0.50) | No workflow_dispatch on ci.yml / state-plane-branches.yml, so an unverified main tip can never be verified and DoD row 6 blocks close-out. |
+| 251 | PAN-3463 | S | high | ok |  |  | agent-liveness (0.50), swarm-strike (0.50) | A legitimate empty-diff slot outcome can never pass item verify, so the slot wedges and blocks dispatch of remaining items forever. |
+| 252 | PAN-3460 | S | high | ok |  |  | swarm-strike (0.50), verification-gates (0.50) | Per-item verify_commands that run the whole root suite make slot merge gates load-fragile and hold a patrol in flight for ~17 minutes. |
+| 253 | PAN-3454 | M | high | ok |  |  | agent-hooks (0.50), costs (0.50), review-pipeline (0.50) | Cost hook rescans fork-copied parent history from byte 0 under the reviewer's id — fabricated cache-miss warnings and double-billed spend. |
+| 254 | PAN-3306 | S | high | ok |  |  | swarm-strike (0.50) | Three layers disagree on how a strike rebases: the prompt instructs it, the launcher guard blocks it, sync-main resolves the wrong worktree. |
+| 255 | PAN-3297 | S | high | ok |  |  | agent-liveness (0.50), reload-deploy (0.50), terminal-delivery (0.50) | After a dashboard restart, delivery calls a healthy agent a zombie while resume calls it healthy; both classifiers can't be right. |
+| 256 | PAN-3274 | S | high | needs-refinement |  |  | agent-liveness (0.50), review-pipeline (0.50) | A test-role agent spawned and never ran a turn, holding an approved CI-green issue out of the merge gate behind a stale failed verdict. |
+| 257 | PAN-5488 | S | high | ok |  |  | xbrief-planning (0.50) | Plan dialog header Stop completes planning while footer Stop aborts to Todo; same label, opposite outcomes. |
+| 258 | PAN-5544 | S | high | ok |  |  | flywheel (0.50) | Flywheel author/assignee rail hardcodes login eltmon in skill, role and vision; non-maintainer installs skip or ungate issues. |
+| 259 | PAN-5548 | XS | high | ok |  |  | flywheel (0.50) | CodeRabbit follow-up issues hard-code assignee eltmon; other operators' Flywheel gate never passes them. Sibling of PAN-5544. |
+| 260 | PAN-4342 | M | medium | ok |  |  | deft-sageox (0.50), lanes (0.50), review-pipeline (0.50) | Re-review rounds resume every lane on its own round-1 findings; give each round one fresh critic lane (Deft method) |
+| 261 | PAN-3174 | S | high | ok |  |  | spanning-members (0.50), workspace-docker (0.50) | Polyrepo UAT stacks 504: Traefik labels carry the old myn- prefix, Traefik isn't on the overdeck-* devnet, and the fe port is wrong. |
+| 262 | PAN-5674 | S | medium | ok |  |  | composer-chat (0.50) | Chat renderer skips inlineCode, so backtick file paths never become chips; link inline code whose whole text is an existing path. |
+| 263 | PAN-6268 | M | medium | ok |  |  |  | 10 Major CodeRabbit findings on merged PAN-6041 P5 annotations: notes lost on Stop/Resume or scheduled sends, Send hijacks Enter. |
+| 264 | PAN-6547 | M | medium | ok |  |  | anywhere-account (0.50) | 15 CodeRabbit findings (6 Major) on merged PAN-6149 Linear replies: questions lost on failed delivery, wrong model, relay settlement. |
+| 265 | PAN-6184 | M | medium | ok |  |  |  | 10 minor CodeRabbit findings on merged PAN-6174 PR #6183; failed bulk pane read reports live agents exited, git errors fail agent list. |
+| 266 | PAN-6355 | S | medium | ok |  |  | agent-liveness (0.50), anywhere-account (0.50) | 4 minor CodeRabbit findings on the account-switch banner: a failed liveness or sign-in read can clear failures or drop queued moves. |
+| 267 | PAN-6411 | M | medium | ok |  |  | skills (0.50) | 17 CodeRabbit findings (6 Major) on merged PAN-6390 wiki skill: secret redaction gaps across chunks and raw/ copies, scaffold overwrite. |
+| 268 | PAN-6559 | S | medium | ok |  |  |  | CodeRabbit follow-up on merged PAN-6522: 2 Major findings (cache keys, feedback store migration on project key change). |
+| 269 | PAN-7012 | XS | medium | ok |  |  |  | 1 Major CodeRabbit finding on merged PAN-7000 PR #7010: SettingsPage autosave can write stale form values; fix or close. |
+| 270 | PAN-6641 | S | medium | ok |  |  | conversation-runtime (0.50) | Memory compression, session metadata and enrichment readers still count api-request-blob copies of past turns; skip them. |
+| 271 | PAN-6175 | S | medium | ok |  |  |  | 9 CodeRabbit findings on merged PAN-6151 PR #6167; 1 Major: a failed checkpoint batch diff makes every retained turn look unchanged. |
+| 272 | PAN-6234 | S | medium | ok |  |  |  | CodeRabbit follow-up for merged PAN-6219 (PR #6229): 5 Minor findings in the browser dashboard hand-off; fix or close each. |
+| 273 | PAN-6274 | M | medium | ok |  |  | skills (0.50) | 18 Minor CodeRabbit findings on merged PAN-6239 Skills panel (PR #6273): issue-scope writes, ownership check, stale skill state. |
+| 274 | PAN-6089 | S | medium | needs-refinement |  |  | workspace-docker (0.50) | 4 minor CodeRabbit findings on merged PR #6085; items 1 and 2 overlap PAN-6088 (slot reset race, Docker-read docs). Dedupe first. |
+| 275 | PAN-6277 | S | medium | ok |  |  | browser-host (0.50), stage-dock (0.50) | 10 Minor CodeRabbit findings on merged PAN-6049 DevTools dock (PR #6275): Design Mode key capture, stale caches, Inspect expiry. |
+| 276 | PAN-4365 | S | medium | ok |  |  | flywheel (0.50), model-catalog (0.50) | Stale defaults: workhorses.expensive is Opus 4.8 and the flywheel role is a literal that ignores the slot; evals now unblocked |
+| 277 | PAN-5922 | M | medium | ok |  |  | resources-page (0.50) | Disk vital and Needs-you alert share 85%/95% thresholds and the Disk breakdown as one measurer; alert missed a 98%-full disk. |
+| 278 | PAN-5897 | M | medium | ok |  |  | resources-page (0.50) | Resources Capacity strip: five tiles, 'unavailable' not 0, spawn gate 'N more agents'; fixes gate never showing SOFT/BLOCKED. |
+| 279 | PAN-6180 | S | medium | ok |  |  | composer-chat (0.50), workspace-docker (0.50) | 3 CodeRabbit findings on merged PAN-6168 PR #6179; 1 Major: Home composer card can misplace slash and mention menus. |
+| 280 | PAN-6376 | S | medium | ok |  |  | bots (0.50) | Bots page and Connect a bot show 'Grok through the xAI API' as a run-now option; both blockers (PAN-6367, PAN-6365) merged. |
+| 281 | PAN-3508 | S | high | ok |  |  | reload-deploy (0.50) | pan reload deletes the generation the global pan link points at, so the CLI vanishes mid-deploy for anyone invoking from elsewhere. |
+| 282 | PAN-3303 | S | high | ok |  |  | project-home (0.50) | An empty registered-projects 200 is treated as authoritative, latching Command Deck at 'Unknown project' until a manual page reload. |
+| 283 | PAN-4364 | S | medium | ok |  |  | model-catalog (0.50) | GPT-6 catalog: gpt-6-sol misclassed frontier and OpenAI tierModels still remap to GPT-5.6; prerequisites have closed |
+| 284 | PAN-3196 | S | high | ok |  |  | post-merge-closeout (0.50), workspace-docker (0.50) | Root-owned container residue makes close-out die on EACCES after passing every DoD row; same family as PAN-3570. |
+| 285 | PAN-3186 | XS | high | ok |  |  | pipeline-state (0.50) | One configured non-git member (auricle/infra) blanks pipeline membership for the whole project the resolver claims it can answer. |
+| 286 | PAN-6377 | S | medium | ok |  |  | bots (0.50) | Live bot-task checks (scheduled runs, large file fetch, Grok Bot posts a video) on the operator's screen; PAN-6366 merged. |
+| 287 | PAN-5517 | M | medium | ok |  |  | terminal-delivery (0.50) | Tiered Execution settings save supervisor, call-out and replay options nothing acts on; PlanCard toggle hits a route deleted in PAN-3917. |
+| 288 | PAN-3179 | M | high | ok |  |  | merge-door (0.50) | A UAT promote is complete at merge time with no production-reach check, so members read shipped while prod serves the old build. |
+| 289 | PAN-3130 | S | high | ok |  |  |  | Identifier-joined write paths have no containment assertion, so a crafted issue or agent id could redirect a canonical write. |
+| 290 | PAN-3047 | XS | high | ok |  |  | post-merge-closeout (0.50), swarm-strike (0.50) | Strike-branch teardown uses --is-ancestor, which cannot see a squash merge, so all 96 strike/* branches survive as residue. |
+| 291 | PAN-3046 | XS | high | ok |  |  | conversation-runtime (0.50) | pan exits with ERR_UNHANDLED_REJECTION when the PostHog shutdown flush times out, so callers read a successful merge handoff as failure. |
+| 292 | PAN-1711 | S | high | ok |  |  |  | Dashboard event-loop stalls under load force watchdog restarts; the root cause behind the PAN-3522 churn and the 0.5-1.5s API latencies. |
+| 293 | PAN-7003 | M | medium | ok |  |  | review-pipeline (0.60) | Review dispatch assumes feature/<id> in the standard workspace; let pan review request target an existing worktree or branch. |
+| 294 | PAN-3667 | M | high | ok |  |  | agent-liveness (0.50), cliproxy (0.50), model-catalog (0.50) | CLIProxy has no cross-family remap, so every Anthropic-pinned subagent dies at spawn in a proxied session; stopgap is hand-written. |
+| 295 | PAN-5435 | M | medium | ok |  |  | agent-hooks (0.50) | React Compiler burn-down for app shell, pages, hooks, lib: 67 skips, 100 memo sites. Do first; hooks feed all groups. Unblocked. |
+| 296 | PAN-5532 | S | medium | ok |  |  | conversation-list (0.50) | Six dashboard UI bugs where text or filters disagree with code: Experimental copy, Cycle filter, No PR chip, Merging label, palette. |
+| 297 | PAN-6019 | S | medium | ok |  |  | composer-chat (0.50), workspace-docker (0.50) | Sonner Toaster ignores dashboard theme and permission toasts cover the composer and fire for the on-screen conversation. |
+| 298 | PAN-5551 | S | medium | ok |  |  | agent-liveness (0.50), flywheel (0.50) | Emergency stop writes a flywheel pause nothing reads and its toast names a missing control; no CLI clears the Deacon freeze. |
+| 299 | PAN-5555 | S | medium | ok |  |  | spanning-members (0.50) | add-repo parses repo-groups.yaml by regex: block lists and hyphenated groups fail; auto-detect needs workspaces_dir. |
+| 300 | PAN-4575 | S | high | ok |  |  | acp-harness (0.50) | Kimi ACP cancel is sent with id:"" and rejected, so interrupts never stop Kimi; late chunks land after turn_completed. Unblocked. |
+| 301 | PAN-5552 | S | medium | ok |  |  |  | pan docs disable/enable: default session scope does nothing and project scope acts global; DOCS-RAG.md names wrong keys. |
+| 302 | PAN-5454 | S | medium | ok |  |  | anywhere-account (0.50) | Clients read welcome.tier and gate on capabilities; Account card and pan account status show the paid plan. PAN-4294 merged. |
+| 303 | PAN-5553 | M | medium | ok |  |  |  | pan artifacts share is a stub, printed /s/ wrapper URL has no route, and the briefing names an invalid command. |
+| 304 | PAN-5116 | S | high | ok |  |  | acp-harness (0.50), reload-deploy (0.50) | restart-all closes the pane but the launcher ignores SIGHUP, so the old ACP host and agent child keep running; stop runtime first. |
+| 305 | PAN-5549 | XS | medium | ok |  |  |  | pan restore never restores the agents folder that pan sync backs up; backups list it but restore skips it. |
+| 306 | PAN-6021 | S | medium | ok |  |  | review-pipeline (0.50) | Re-review follow-ups to PAN-6014 inline permission cards: wrapped commands, no-description prompts, trailing ellipsis, dismiss key. |
+| 307 | PAN-3510 | S | high | ok |  |  | workspace-docker (0.50) | Agent stop leaves detached docker-run test containers alive for hours, contending with other agents' quality gates. |
+| 308 | PAN-4616 | S | medium | ok |  |  | github-api (0.50), merge-door (0.50) | After PAN-4614 lands, check whether GitHub mergeable honors merge=union; if not, plan a merge-gate fallback |
+| 309 | PAN-4747 | S | high | ok |  |  | reload-deploy (0.50) | Two pan reloads built into the same generation slot 12s apart; restart lock taken over early, first build died on TS6053. |
+| 310 | PAN-3355 | XS | high | ok |  |  | agent-liveness (0.50), terminal-delivery (0.50) | sessionExists collapses 'no such session' and 'could not ask' into false, so callers read not-running when liveness is unknown. |
+| 311 | PAN-4348 | S | medium | ok |  |  | xbrief-planning (0.50) | Verification emits warn-first evidence of changed files outside every item's files_scope, so scope creep is visible |
+| 312 | PAN-3218 | S | high | ok |  |  |  | No release-drift signal: an install-breaking fix sat merged and unpublished for ~9 hours with nothing surfacing it. |
+| 313 | PAN-6429 | S | high | ok |  |  | review-pipeline (0.50) | release.yml publishes packages serially; npm review holds stack past the 45-min wait, so v0.96.1 needed a manual rerun. |
+| 314 | PAN-3210 | XS | high | ok |  |  | post-merge-closeout (0.50), workspace-docker (0.50) | Close-out teardown scopes by compose project while the guard scopes by working_dir, so an unprefixed dead init container blocks it. |
+| 315 | PAN-5848 | XL | medium | ok | ✓ |  |  | Epic: Resources page overhaul. Layout approved (PAN-5857); linked machines: local page plus strip, no switcher. Container only. |
+| 316 | PAN-3108 | XS | high | ok |  |  | costs (0.50) | dashboard.log reached 867MB with no rotation — disk cost and un-greppable incident logs exactly when they're needed. |
+| 317 | PAN-3094 | XS | high | ok |  |  |  | pan done's merge fallback still force-pushes a fast-forwardable branch, so a rejected push leaves completion half-done. |
+| 318 | PAN-3012 | M | high | ok |  |  | conversation-runtime (0.50) | Archiving preserves the pointer, not the data: harnesses delete session JSONL on their own schedule and the conversation is unrecoverable. |
+| 319 | PAN-3627 | XS | high | ok |  |  | backlog-sequencer (0.50), connect-integrations (0.50) | backlog-auto-trigger throws on a legitimately empty manifest, so a plain npx @overdeck/core in a non-project dir prints a stack trace. |
+| 320 | PAN-4346 | S | medium | ok |  |  |  | Byte ratchet on the always-loaded rules bundle (40 KB, no ceiling); seeded at current size, growth forbidden |
+| 321 | PAN-3235 | S | high | ok |  |  | terminal-delivery (0.50) | Render and answer agent pane-choice menus on the decision card; PAN-3228 shipped the core and CLI, the dashboard UX remains. |
+| 322 | PAN-4203 | L | high | ok |  |  | conversation-runtime (0.50), xbrief-planning (0.50) | Operator-requested pan replan + right-click Replan: API-archive stale branch, verify, reset, comment, auto-replan from main. |
+| 323 | PAN-3789 | L | medium | needs-refinement |  |  | mcp-surface (0.50) | MCP servers configured in standalone Codex never reach Overdeck conversations; no setup, auth or lifecycle story across harnesses |
+| 324 | PAN-3175 | M | high | ok |  |  | merge-door (0.50) | Merge-train ordering derives conflicts from file overlap alone, so semantically dependent members batch in any order and break the schema. |
+| 325 | PAN-6075 | M | medium | ok |  |  | gitlab-forge (0.50), merge-door (0.50) | Single-repo GitLab MRs auto-merge only with a server-recorded approval at the reviewed head; split from PAN-6070. |
+| 326 | PAN-3332 | S | high | ok |  |  |  | A detached slash-command spawn died in 150ms while the UI kept saying 'running in the background'; the activity must own its outcome. |
+| 327 | PAN-4426 | M | medium | ok |  |  | deft-sageox (0.50) | Dashboard controls for Deft Directive detection and managed mode over the PAN-3943 library; blocker has closed |
+| 328 | PAN-4345 | XS | medium | ok |  |  |  | Terse gate-integrity rule (fix the work, never the gate) plus a Rule Authority note in rule authoring |
+| 329 | PAN-3013 | XS | high | ok |  |  | agent-hooks (0.50), mcp-surface (0.50) | Role-spawn wrote 26 session-scoped hook paths into the durable ~/.claude/settings.json; they fail on every Linear tool call forever. |
+| 330 | PAN-4530 | XS | medium | ok |  |  | flywheel (0.50), skills (0.50) | Flywheel skill: define 'pipeline clear', go idle with conversation open, and never stop on a stuck pipeline |
+| 331 | PAN-3533 | L | high | ok |  |  | agent-isolation (0.50) | No per-project resource partitioning, so one project's docker stacks and installs starve another project's pipeline and the dashboard. |
+| 332 | PAN-3107 | S | high | ok |  |  |  | OOM spikes are unattributable after the fact; productize the machine-local memory-attribution census stopgap. |
+| 333 | PAN-4512 | M | medium | needs-refinement |  |  | connect-integrations (0.50) | Tier escalation config is shown but nothing fires it since the Cut; choose a trigger, persist tierOverrides, re-dispatch |
+| 334 | PAN-4510 | S | medium | ok |  |  | stage-dock (0.50) | Show effort on issue-view agent rows, conversation rows and Agents-page conversation entries; split from closed PAN-4259 |
+| 335 | PAN-2190 | L | high | ok |  |  | stage-dock (0.50), workspace-docker (0.50) | Decompose routes/workspaces/merge-ops.ts (1,925 lines) |
+| 336 | PAN-2233 | L | high | ok |  |  | merge-door (0.50), workspace-docker (0.50) | decompose merge-agent.ts (1,414 lines) into focused modules |
+| 337 | PAN-2186 | S | high | ok |  |  | flywheel (0.50), post-merge-closeout (0.50), review-pipeline (0.50) | Rescoped: after a merge the pending auto-merge row must clear and tracker labels must match the merged PR. Label-retry half is PAN-3557. |
+| 338 | PAN-4632 | S | medium | ok |  |  |  | Markdown chip 'Open in File Manager' xdg-opens the file in its MIME app and sticks as the left-click default; drop it, repair stored pref. |
+| 339 | PAN-2242 | S | high | ok |  |  | xbrief-planning (0.50) | Unidentified duplicate caller fires complete-planning in pairs every ~2 minutes (perpetual loop while session survives) |
+| 340 | PAN-2240 | S | high | ok |  |  | terminal-delivery (0.50) | pan tell contradicts itself on dead ohmypi sessions |
+| 341 | PAN-4926 | XS | medium | ok |  |  | github-api (0.50) | pan down SIGTERMs the smee pidfile PID without verifying it is smee; a reused PID kills an unrelated process. XS guard + test. |
+| 342 | PAN-2243 | S | high | ok |  |  | xbrief-planning (0.50) | pan plan finalize: CLI aborts complete-planning at 90s while the server handler legitimately finishes later (false ✖ Failed) |
+| 343 | PAN-2202 | S | high | ok |  |  | xbrief-planning (0.50) | complete-planning silently skips spec promotion on a dead session's unanswered AskUserQuestion |
+| 344 | PAN-2237 | S | high | ok |  |  | xbrief-planning (0.50) | pan plan done swallows vbrief quality lint details |
+| 345 | PAN-4811 | M | medium | ok |  |  | lanes (0.50), remote-fly (0.50) | Lanes on a new Fly VM plus gauntlet.fly.max_vms cap; PAN-4743 landed the Fly target door, so this is now unblocked. |
+| 346 | PAN-5079 | S | high | ok |  |  | xbrief-planning (0.50) | pan task claim/cancel/done write any id, so a typo leaves a stray row in the committed continue file an agent can't remove. |
+| 347 | PAN-6139 | XL | medium | ok | ✓ |  |  | Slack and Linear umbrella under PAN-6505. Shared intakes are done; Slack is now split across PAN-6141 and PAN-6601 to PAN-6604. |
+| 348 | PAN-5446 | S | medium | ok |  |  |  | 7 CodeRabbit findings on merged PAN-4590 sast gate; 2 Major: dirty scans not bound to tree, incomplete scans reported as scanned |
+| 349 | PAN-6569 | M | medium | ok |  |  | connect-integrations (0.50) | Delegated Linear starts read the issue with the personal Linear key, so a second Linear workspace on one machine cannot start work. |
+| 350 | PAN-4778 | S | medium | ok |  |  | ci-workflows (0.50), remote-fly (0.50) | Workspace-image CI never published: wrong Fly app, fly not on PATH, no FLY_API_TOKEN (operator). Fly VMs run a June image. |
+| 351 | PAN-6570 | XS | medium | ok |  |  | connect-integrations (0.50) | Linear start-failure text says "delegate again", which opens no new session; point users at an @Overdeck mention instead. |
+| 352 | PAN-2211 | M | high | ok |  |  | swarm-strike (0.50) | writeSwarmSlotCompletion has no production caller; pan done in a slot workspace must record it. Swarm is dormant (Cut D11). |
+| 353 | PAN-570 | XS | medium | needs-refinement |  |  | costs (0.50) | PLAN badge on plan-covered costs; PAN-6056 (#6107) shipped a PLAN badge in the Usage page, so verify and likely close. |
+| 354 | PAN-2210 | M | high | ok |  |  | connect-integrations (0.50), review-pipeline (0.50), swarm-strike (0.50) | Rewritten pan done has no slot handling: a slot agent takes the issue-level PR/review path. Must record slot completion only. |
+| 355 | PAN-6574 | XS | medium | ok |  |  | bots (0.50), connect-integrations (0.50) | Linear integration member list returns app users (Linear bot, Overdeck app); filter app and deactivated users from the picker. |
+| 356 | PAN-6619 | S | medium | ok |  |  | connect-integrations (0.50) | Open Linear app installs beyond its owner workspace; verify a second workspace on a suitable machine and independent revocation. |
+| 357 | PAN-2754 | S | high | ok |  |  | swarm-strike (0.50) | `always` is inert |
+| 358 | PAN-6638 | M | medium | ok |  |  | connect-integrations (0.50) | 8 CodeRabbit findings (2 Major) on merged Jira delegation PR #6637: unverified stop state, completion needs intermediate state. |
+| 359 | PAN-2809 | M | high | ok |  |  | terminal-delivery (0.50), workspace-docker (0.50) | Live-terminal Playwright UAT blocked in containerized workspaces (node-pty musl/glibc mismatch + Vite/Traefik WS Origin 403) |
+| 360 | PAN-6636 | M | medium | ok |  |  | bots (0.50), connect-integrations (0.50) | 8 CodeRabbit findings (1 Major) on merged Slack bot PR #6634: failed account registration leaves an active Slack install. |
+| 361 | PAN-6601 | L | medium | ok |  |  | bots (0.50), connect-integrations (0.50) | Slack machine handler: a mention starts an issue or conversation; the PR and answer return to the thread. |
+| 362 | PAN-6632 | S | medium | ok |  |  | anywhere-account (0.50), connect-integrations (0.50) | Add-trigger dialog can't create Jira triggers yet; UI follow-up to PAN-6508, now merged, so it can start. Mockup first. |
+| 363 | PAN-6603 | M | medium | ok |  | PAN-6601 | bots (0.50), connect-integrations (0.50) | Slack install, allowlist, channel defaults in Settings and pan integrations, plus docs. No Slack install is possible without it. |
+| 364 | PAN-6602 | M | medium | ok |  | PAN-6601 | bots (0.50), connect-integrations (0.50) | Slack questions and permission prompts by DM with buttons. New answer path that approves tool use, so needs deep inspection. |
+| 365 | PAN-6604 | S | medium | ok |  | PAN-6601, PAN-6602, PAN-6603 | bots (0.50), connect-integrations (0.50) | Register the Slack app, set Worker secrets, run the live check. Needs operator sign-in and Worker deploy. |
+| 366 | PAN-1766 | S | high | ok |  |  | agent-hooks (0.50), agent-liveness (0.50) | work agents hang on Claude Code settings-file protection when editing .claude/** |
+| 367 | PAN-6573 | S | medium | ok |  |  | reload-deploy (0.50) | Running dashboard ignores a CLI pan account login until restart, so the machine stays out of the overdeck.ai directory. |
+| 368 | PAN-6553 | M | medium | ok |  |  | conversation-runtime (0.50) | 8 unsettled CodeRabbit findings on merged budgets PR #6552 (resume/handoff ordering, budget validation). Fix or close each. |
+| 369 | PAN-4853 | M | low | ok |  |  | deft-sageox (0.50) | SageOx dashboard views (session tab, context trace, project panel); blocked by PAN-4852; session-to-issue mapping is a checkpoint |
+| 370 | PAN-2266 | M | high | ok |  |  |  | feat: add zcode harness and make it the default for glm-5.2 |
+| 371 | PAN-1578 | M | high | ok |  |  | codex-runtime (0.50), github-api (0.50) | GitHub Copilot CLI as a first-class harness (pipeline peer to Claude Code, Pi, Codex) |
+| 372 | PAN-6576 | M | medium | ok |  |  |  | Delivery-metrics follow-ups from PR #6560: capture coverage, verdict durability offline, partial 7-day totals, docs. Unblocked. |
+| 373 | PAN-466 | M | high | ok |  |  | codex-runtime (0.50) | Add QwenCoder CLI as a supported runtime alongside Claude Code and Codex |
+| 374 | PAN-6138 | L | low | ok |  |  | browser-host (0.50) | Browser P8c: bind certificate trust to the cert Chromium received; needs a design, CDP hides the cert before commit. |
+| 375 | PAN-1311 | M | high | needs-refinement |  |  | swarm-strike (0.50) | Swarm: fast-track tier |
+| 376 | PAN-4863 | S | medium | ok |  |  | reload-deploy (0.50), setup-onboarding (0.50) | Manual AC-10 check of Anywhere connect on a real systemd VPS; needs a release shipping `pan connect` and a human-provisioned VPS. |
+| 377 | PAN-1246 | M | high | ok |  |  |  | Perf: projection-cached VCS driver for diff/checkpoint reads (port of t3code #2586) |
+| 378 | PAN-1253 | M | high | needs-refinement |  |  | flywheel (0.50) | Flywheel: respect issue dependencies before autopicking work |
+| 379 | PAN-1357 | M | high | ok |  |  | skills (0.50) | Template conversations: load curated skill bundles into a single conversation |
+| 380 | PAN-6121 | S | medium | needs-refinement |  |  | codex-runtime (0.50), plan-usage (0.50), reload-deploy (0.50) | Duplicate of PAN-6119 (same two PAN-6058 security-review findings, filed twice); close one before work starts. |
+| 381 | PAN-1915 | M | high | ok |  |  |  | enhancement(security): API key at-rest hardening |
+| 382 | PAN-3333 | M | medium | ok |  |  | model-catalog (0.50), plan-usage (0.50) | Model pickers show $/1M, useless under a subscription; show relative plan drain, reading S3's plan-capacity table. |
+| 383 | PAN-4886 | S | medium | ok |  |  | anywhere-account (0.50), remote-fly (0.50) | Live relay check on Fly unrun three times: device codes expire unapproved. Needs an operator present to approve one code. |
+| 384 | PAN-1435 | XS | high | ok |  |  |  | API keys in ~/.panopticon/config.yaml stored as plaintext |
+| 385 | PAN-6605 | L | medium | ok |  |  |  | Rally ids (US100) fail workspace, branch and spec lookups, so no Rally issue can finish the pipeline. Up to 46 files. |
+| 386 | PAN-6071 | M | medium | ok |  |  | browser-host (0.50) | Browser P8b: render profile chip menu, cert interstitial and permission prompt in the stream pane; P2, P3 and P8 have landed. |
+| 387 | PAN-4297 | L | medium | ok |  |  | anywhere-account (0.50), session-vault (0.50) | Hosted encrypted vault on overdeck.ai in tester mode; account service built 2026-10-02, billing no longer a prerequisite |
+| 388 | PAN-2350 | L | high | needs-refinement | ✓ |  |  | Epic rebaselined 2026-09-28; account service and share-service slice 1 built 2026-10-02. Children carry the order. |
+| 389 | PAN-1217 | XS | high | ok |  |  | review-pipeline (0.50) | Requirements reviewer: classify each AC as in_pr_scope vs whole_feature_scope, only !-block in-PR-scope items |
+| 390 | PAN-2079 | M | high | needs-refinement |  |  | costs (0.50), reload-deploy (0.50) | Inbox spine: boot reconciliation (producer #1) is gone; may still be worth pursuing for pending AUQ, cost alerts and other producers |
+| 391 | PAN-4204 | S | medium | ok |  | PAN-4203 | xbrief-planning (0.50) | Sync-main conflict error dumps every file path; show the count, a Replan button, and Open workspace only for few conflicts. |
+| 392 | PAN-1219 | M | high | needs-refinement |  |  | review-pipeline (0.50) | Promote across-cycle review state to first-class data (cycle SHA, prior findings) instead of prompt-derived |
+| 393 | PAN-1451 | M | high | needs-refinement |  |  | xbrief-planning (0.50) | PAN-1124 follow-up: complete planning-on-main pivot (dropped ACs from scope drift) |
+| 394 | PAN-1452 | M | high | ok |  |  | model-catalog (0.50), reload-deploy (0.50), review-pipeline (0.50) | PAN-1381 follow-up: per-reviewer restart with model override (architectural mismatch with PAN-1048) |
+| 395 | PAN-1553 | M | high | ok |  |  | costs (0.50) | Investigate Claude Code Fast mode support (and fast-tier pricing) |
+| 396 | PAN-1479 | M | high | ok |  |  |  | RTK: Add telemetry to measure token savings from bash output compression |
+| 397 | PAN-2720 | M | high | ok |  |  | swarm-strike (0.50) | File-size ratchet counts lines, so it rewards line-packing on the god files it means to improve |
+| 398 | PAN-6310 | M | medium | ok |  |  | browser-host (0.50), desktop-app (0.50) | Native desktop tabs: Electron cancels confirm/alert/prompt; bridge them to the person or agent. P14 (PAN-6050) merged. |
+| 399 | PAN-6280 | XS | low | ok |  |  | browser-host (0.50) | Verify a physical USB FIDO key completes passkey flows in server Chromium; needs real hardware, so operator-run. P10 merged. |
+| 400 | PAN-2358 | M | high | ok |  |  |  | PAN-2145 follow-up: restore PAN-1535 hardening in transformMessageForHarness (rewritten during conversations.ts decomposition) |
+| 401 | PAN-2193 | S | high | ok |  |  | conversation-runtime (0.50), project-home (0.50) | Held issues (objection/parked/vetoed/needs-handoff) are invisible in the Command Deck tree |
+| 402 | PAN-1984 | XS | high | ok |  |  |  | Migrate or delete the 18 dead panopticon.db modules referenced by ~30 test files (#1983 follow-up) |
+| 403 | PAN-1913 | XS | high | ok |  |  |  | Project description: show on click, edit in dashboard, mirror into the project layer (and document what's in .pan and ~/.panopticon) |
+| 404 | PAN-6227 | M | medium | needs-refinement |  |  | bots (0.50) | Tracking log for bot-connection snags; its own fixes moved to PAN-6236 and PAN-6230, so nothing is left to implement here. |
+| 405 | PAN-955 | S | high | ok |  |  | workspace-docker (0.50) | Workspace devcontainer template versioning + re-render on demand |
+| 406 | PAN-807 | L | high | ok |  |  |  | Epic C: Workspace state sanity on spawn |
+| 407 | PAN-471 | M | high | ok |  |  | connect-integrations (0.50), costs (0.50) | Cost reconciler: auto-trigger on agent lifecycle events with debounce |
+| 408 | PAN-2717 | S | medium | ok |  |  |  | conversation permission waits missing from Awareness; strengthen alert pulse |
+| 409 | PAN-3701 | L | high | ok |  |  |  | Four separate first-party LLM client stacks; consolidate onto effect/unstable/ai LanguageModel + ExecutionPlan. PRD written. |
+| 410 | PAN-4552 | M | medium | ok |  |  | setup-onboarding (0.50) | Fresh-host setup errors still say 'edit config'/'run X'; audit each to auto-fix or one click, and find other first-launch dialogs |
+| 411 | PAN-2649 | S | medium | ok |  |  | conversation-list (0.50), conversation-runtime (0.50) | Ctrl+K conversation search indexes Claude transcripts only |
+| 412 | PAN-2572 | M | medium | ok |  |  | setup-onboarding (0.50) | Noisy EBADENGINE + deprecation warnings on npx/npm install make a healthy install look broken |
+| 413 | PAN-2563 | S | medium | ok |  |  | desktop-app (0.50), setup-onboarding (0.50), workspace-docker (0.50) | npm-flavor desktop (npx @overdeck/desktop) lacks node_modules for the server's externalized deps |
+| 414 | PAN-6597 | S | medium | ok |  |  | okf-knowledge (0.50), skills (0.50) | Every /okf command and pan knowledge fail when the first python3 lacks PyYAML; pan install must supply it and pan doctor report it. |
+| 415 | PAN-5867 | S | medium | ok |  |  | conversation-list (0.50) | Palette: return conversationsTotal and show a 'Show N more conversations' row when more than 15 match. |
+| 416 | PAN-5866 | M | medium | ok |  |  |  | Record the sender of each delivered message so conversation search ranks operator words above agent reports. |
+| 417 | PAN-2554 | S | medium | ok |  |  | project-home (0.50) | clicking a project doesn't update the browser URL |
+| 418 | PAN-4303 | S | medium | needs-refinement |  |  | codex-runtime (0.50) | Steer busy Codex app-server turns via turn/steer; verify first whether turn/start already steers. Needs PAN-4292's steerKind. |
+| 419 | PAN-2501 | S | medium | ok |  |  |  | deleteResourceVenvEffect's HttpRouter.schemaParams call fails typecheck under the root tsconfig (masked by src/dashboard/** exclusion) |
+| 420 | PAN-2492 | S | medium | needs-refinement |  |  | github-api (0.50) | pane-detected waits (rate-limit/session-resume) surface as 'needs you' but cannot be answered from the dashboard |
+| 421 | PAN-6030 | S | medium | ok |  |  | costs (0.50) | Costs page shows a 'null' issue row with $14,821; fold string-null cost rows into unattributed and fix the writer. Clear ACs. |
+| 422 | PAN-5865 | M | medium | ok |  |  | ci-workflows (0.50), costs (0.50) | Add a calibrated traced-cost assertion beside Linux pid-net so budget 50 still catches slow leaks; confirm Herdr churn first. |
+| 423 | PAN-2454 | S | medium | ok |  |  |  | ratchet audit fails per-commit on push ranges whose NET baseline delta is zero |
+| 424 | PAN-2428 | XS | medium | ok |  |  | workspace-docker (0.50) | MYN workspace Traefik routing broken post-rebrand |
+| 425 | PAN-2416 | S | medium | ok |  |  | agent-liveness (0.50), codex-runtime (0.50), setup-onboarding (0.50) | codex agents can wedge on the Codex CLI first-run/consent screen |
+| 426 | PAN-4250 | XS | medium | ok |  |  | model-catalog (0.50) | Stale dated CONVERSATION_TITLE_MODEL literal throws UnknownModelError when titleModel config is unset; one-line fix plus audit |
+| 427 | PAN-2287 | S | medium | ok |  |  | terminal-delivery (0.50) | every supervisor.log line written twice |
+| 428 | PAN-5372 | XS | medium | ok |  |  | stage-dock (0.50) | First split in a Stage deck remounts the open pane, silently dropping an unsaved editor draft; fix with a stable key per paneId. |
+| 429 | PAN-3661 | XS | medium | ok |  |  | composer-chat (0.50), review-pipeline (0.50) | Secure review-mode dispatch dropped the HTTP-200 semantic-rejection surface; two frontend tests fail locally while CI stays green. |
+| 430 | PAN-3288 | XS | medium | ok |  |  | workspace-docker (0.50) | Dev-checkout preflight: after a git pull that adds a dep, the CLI dies with ERR_MODULE_NOT_FOUND instead of saying 'run bun install'. |
+| 431 | PAN-3164 | XS | medium | ok |  |  | reload-deploy (0.50), workspace-docker (0.50) | probeUatStack reports readiness from container count, so the UI offers 'Open UAT frontend' while the API is still resolving Maven deps. |
+| 432 | PAN-5436 | L | medium | ok |  |  | composer-chat (0.50) | React Compiler burn-down for components/chat: 44 skips in 30 files, then drop 163 manual memo sites. PAN-4561 has merged. |
+| 433 | PAN-5438 | L | medium | ok |  |  | project-home (0.50), stage-dock (0.50) | React Compiler burn-down for Command Deck, Stage, frame, dock: 56 skips, 237 memo sites. PAN-4561 has merged. |
+| 434 | PAN-5366 | M | medium | ok |  |  | composer-chat (0.50), memory (0.50) | Conversation page cannot show whether per-turn memory injection reaches it; add a state route and a status-line part. |
+| 435 | PAN-3944 | S | medium | needs-refinement |  |  | codex-runtime (0.50), stage-dock (0.50), terminal-delivery (0.50) | Main fix landed (host-backed targets skip Herdr agent.prompt); remaining: buffer bracketed paste in the app-server host, placeholder guard |
+| 436 | PAN-5792 | XS | high | ok |  |  | gitlab-forge (0.50) | Fix on main (bc733bb0b83, 31552d1bdc1); left open until a held-for-UAT GitLab MR is seen staying ready past the gate TTL. |
+| 437 | PAN-3829 | L | medium | ok |  |  | agent-hooks (0.50) | Managed Claude launch home: overlay hooks/settings/plugins/auth without touching native ~/.claude (draft at handoff/20260909/main) |
+| 438 | PAN-2280 | M | medium | ok |  |  | agent-liveness (0.50), conversation-runtime (0.50) | Resumed conversations wedge without writing transcripts when dashboard is black-holed |
+| 439 | PAN-2197 | S | medium | ok |  |  | agent-isolation (0.50), codex-runtime (0.50), github-api (0.50) | work agents skip `pan done` (manual push instead) |
+| 440 | PAN-2069 | XS | medium | ok |  |  | agent-hooks (0.50), review-pipeline (0.50) | caveman: follow-up gaps |
+| 441 | PAN-5921 | M | medium | ok |  |  | resources-page (0.50) | Resources Disk: Remove workspace of a closed issue via the action door, refusing dirty, unpushed, nested or polyrepo worktrees. |
+| 442 | PAN-4208 | M | medium | ok |  |  |  | #4205 follow-ups: Effect-free config read for telemetry to hit <100ms pan --version; CI import test for lazy command targets |
+| 443 | PAN-1846 | S | medium | needs-refinement |  |  | agent-liveness (0.50) | unbounded log growth |
+| 444 | PAN-1830 | S | medium | ok |  |  | github-api (0.50), review-pipeline (0.50) | Reviewer stuck on gpt-5.5 rate-limit modal blocks REVIEWER_READY |
+| 445 | PAN-1816 | S | medium | ok |  |  | review-pipeline (0.50) | Scratch/UAT-lifecycle issues (PAN-18031) enter the real pipeline: kanban, review convoys, agent registry |
+| 446 | PAN-1795 | S | medium | ok |  |  | reload-deploy (0.50), xbrief-planning (0.50) | Codebase map bootstrapped in planning worktree is never promoted to main |
+| 447 | PAN-1755 | S | medium | ok |  |  | reload-deploy (0.50) | uat stuck-assembly cap (30m) kills slow-but-alive assemblies and leaves orphaned conflict agents racing the next generation |
+| 448 | PAN-3516 | XS | medium | ok |  |  | conversation-runtime (0.50), flywheel (0.50), skills (0.50) | Repo .claude/skills holds stale duplicates of pan-handoff, pan-flywheel and okf, so overdeck-dev sessions load outdated skill text. |
+| 449 | PAN-3016 | M | medium | ok |  |  | anywhere-account (0.50) | Operator ask: every view should be URL-addressable; cockpit tabs, stage panes and several drawers are still local state. |
+| 450 | PAN-5919 | XS | medium | ok |  |  | backlog-sequencer (0.50), order-books (0.50) | Backlog page order-book membership reads a promotedIssues Set that only grows; derive it from /api/orders data. |
+| 451 | PAN-7002 | XS | low | ok |  |  | backlog-sequencer (0.50) | Three minor CodeRabbit findings left on PR #6998 (PAN-6981): sort key, unranked filter at zero, Rally issue numbers; fix or close. |
+| 452 | PAN-5862 | M | medium | ok |  |  |  | Stamp started_by on the remaining conversation creation doors and make startOrigin required. PAN-5849 merged; unblocked. |
+| 453 | PAN-3890 | S | medium | ok |  |  | acp-harness (0.50), github-api (0.50) | opencode provider stream errors (rate limit) are invisible in the feed and never retried; first message dies silently |
+| 454 | PAN-5386 | XS | medium | ok |  |  | ci-workflows (0.50) | CodeRabbit follow-up for PAN-5361 (PR #5373): 1 Major finding, baseline burst can hide an idle regression in bare-host smoke |
+| 455 | PAN-1673 | S | medium | ok |  |  | codex-runtime (0.50) | Regression: pi + gpt-5.5 fails with 'No API key for provider: openai-codex' (worked previously) |
+| 456 | PAN-5227 | S | medium | ok |  |  | github-api (0.50), post-merge-closeout (0.50) | Closed-issue reaper re-checks every issue's state every 60 s, spending ~25% of the GitHub App REST bucket while idle. |
+| 457 | PAN-5439 | L | medium | ok |  |  |  | React Compiler burn-down for explorer, God View, conversations, workspace, project: 40 skips, 132 memo sites. |
+| 458 | PAN-1669 | S | medium | ok |  |  | reload-deploy (0.50) | restart-with-model doesn't emit a live event |
+| 459 | PAN-1627 | M | medium | ok |  |  | agent-hooks (0.50), agent-liveness (0.50) | Substrate: Claude Code's native .claude/** settings-edit protection wedges in-scope work agents (un-overridable by PreToolUse auto-appr… |
+| 460 | PAN-1624 | S | medium | ok |  |  | conversation-runtime (0.50) | pan handoff --author external: authored doc is socket_write-ten but never submitted |
+| 461 | PAN-3901 | S | medium | ok |  |  | verification-gates (0.50) | test-skip gate has no audited exemption for opt-in live suites (skipIf on env/binary); allowlist row with justification |
+| 462 | PAN-5437 | M | medium | ok |  |  |  | React Compiler burn-down for components/Settings: 60 skips in 31 files, 27 memo sites. PAN-4561 has merged. |
+| 463 | PAN-3862 | L | medium | needs-refinement |  |  | terminal-delivery (0.50) | /agents-v2 machine session explorer over Herdr + all tmux servers; local first, remote via the PAN-3762 environment model |
+| 464 | PAN-1572 | M | medium | needs-refinement |  |  |  | Settings permission-mode can desync from the resolved mode; body cites the removed DSP flag and a renamed symbol — rewrite first |
+| 465 | PAN-4627 | S | medium | ok |  |  |  | Homebrew Claude Code installs get a copy-only upgrade banner; make the brew plan runnable and auto-upgrade outdated runnable installs. |
+| 466 | PAN-1571 | S | medium | ok |  |  | conversation-runtime (0.50), terminal-delivery (0.50) | Large multi-line pastes (handoff docs) land unsubmitted |
+| 467 | PAN-1565 | S | medium | ok |  |  |  | Defensive mitigation: auto-recover conversations poisoned by Claude Code thinking-block resume 400 (upstream #63147) |
+| 468 | PAN-5312 | S | medium | ok |  |  | verification-gates (0.50) | Quality-gate admission: a head that can never fit alone serializes every gate behind it. |
+| 469 | PAN-5982 | S | medium | ok |  |  | remote-fly (0.50) | Fly remote start dies on a transient exec 408 during machine setup: no step label, no retry, no progress in the spawn log. |
+| 470 | PAN-5241 | L | medium | ok |  |  | remote-fly (0.50) | Spill work agents to linked machines, then Fly, when this machine is full, up to operator caps. |
+| 471 | PAN-1449 | S | medium | ok |  |  | memory (0.50) | Memory extraction still failing; the live symptom PAN-4370 closed and PAN-4374 adds a working provider; layout half remains |
+| 472 | PAN-5180 | M | medium | ok |  |  |  | Tab-open REST burst (~45 requests) delays every client 1.0-1.4 s; uncached prerequisite and status probes. |
+| 473 | PAN-5562 | M | medium | ok |  |  | costs (0.50) | pan cost today/week/month/report read dead per-day files and print $0; budgets never accrue; Costs page Event Count wrong. |
+| 474 | PAN-5576 | S | medium | ok |  |  | tts-voice (0.50) | Moonshine, the default dictation provider, has no sidecar on npm installs; pan install builds only in a source checkout. |
+| 475 | PAN-5264 | M | medium | ok |  |  | github-api (0.50) | Attribute the app-rest GitHub caller (1,422 untraced App REST calls/hour), then cut the largest path. |
+| 476 | PAN-5440 | L | medium | ok |  |  |  | React Compiler burn-down for all remaining components: 78 skips in 42 files, 288 memo sites. Largest group; do last. |
+| 477 | PAN-5557 | S | medium | ok |  |  | desktop-app (0.50) | pan up on Linux treats the overdeck CLI in ~/.local/bin as the desktop app, prints a false launch and skips its own startup path. |
+| 478 | PAN-3616 | S | medium | ok |  |  | reload-deploy (0.50) | Planned deploy restarts show the alarm-toned Reconnecting banner; use the lifecycle signal for calm 'updating' copy. |
+| 479 | PAN-5556 | M | medium | ok |  |  | desktop-app (0.50) | Desktop app tray status, six notification switches, Open Workspace menu and Linux launch-at-login are dead controls; fix or hide. |
+| 480 | PAN-5322 | S | medium | ok |  |  | project-home (0.50) | CodeRabbit follow-up on PR #5319: unguarded identifier.toUpperCase(), modal focus, needs-you rows that open nothing. |
+| 481 | PAN-5317 | S | medium | ok |  |  | codex-runtime (0.50) | CodeRabbit follow-up on PR #5127: route live Codex app-server sends correctly; no replayable mail for keyed sends. |
+| 482 | PAN-5988 | XS | medium | ok |  |  |  | 4 Minor CodeRabbit findings on merged PAN-5974 PR #5984: 2 watchdog.ts (overlap PAN-5987 item 2), 2 docs wording. |
+| 483 | PAN-6166 | XS | medium | ok |  |  | pipeline-state (0.50) | 2 Minor CodeRabbit findings on merged PAN-6144 PR #6163: plan-run name mismatch, journal read failure hiding turn-end item. |
+| 484 | PAN-6216 | XS | medium | ok |  |  |  | 2 Minor CodeRabbit findings on merged PAN-6212 reconciler fix: eventsImported undercount, oversized unterminated last line unreported. |
+| 485 | PAN-6323 | S | medium | ok |  |  |  | 7 Minor CodeRabbit findings on merged PAN-6315 PR #6322: trace coverage may read a different PRD, AC-failure text omits trailers. |
+| 486 | PAN-5565 | XS | medium | ok |  |  |  | CodeRabbit follow-up on merged PAN-5541: close only the answered request; keep seeded queries fresh in a test. |
+| 487 | PAN-5903 | M | medium | ok |  |  | resources-page (0.50) | Resources: close one agentless pane or all idle ones via the action door; bulk close skips unknown-children panes. |
+| 488 | PAN-5560 | S | medium | ok |  |  |  | pan docs reindex ignores docs.* config and, from an npm install, silently overwrites a full index with a partial corpus. |
+| 489 | PAN-2976 | L | medium | ok |  |  | acp-harness (0.50) | Generalize the ACP harness to any capability-passing ACP CLI: named adapters plus a config-declared custom-agent escape hatch. |
+| 490 | PAN-1444 | S | medium | ok |  |  | setup-onboarding (0.50) | Follow-up to PAN-1416: dashboard port lockfile + pan doctor multi-instance check |
+| 491 | PAN-5981 | S | medium | ok |  |  | costs (0.50), remote-fly (0.50), resources-page (0.50) | Resources page prices every Fly Machine 'not measured': priceFlyMachine is still a stub after PAN-5841 added the price table. |
+| 492 | PAN-2469 | S | medium | ok |  |  | connect-integrations (0.50), review-pipeline (0.50), swarm-strike (0.50) | Assembly landed (mergeReadySlots + finalization); remaining: alarm when all slots merged but no review requested. Swarm dormant. |
+| 493 | PAN-5905 | S | medium | ok |  |  | remote-fly (0.50), resources-page (0.50) | Resources paid band: Stop and Destroy a Fly Machine through the existing Fly door; merge-run refusal applies. |
+| 494 | PAN-1433 | S | medium | ok |  |  |  | Conversation agents can leave host main repo in abandoned git rebase state for hours |
+| 495 | PAN-5906 | L | medium | ok |  | PAN-5903, PAN-5905 | resources-page (0.50) | Resources: per-issue Release everything, merge-guarded stack actions, bulk select; also deletes duplicate Stacks and dead row list. |
+| 496 | PAN-1416 | S | medium | ok |  |  |  | Workspace-spawned dashboards must never claim the canonical dashboard port |
+| 497 | PAN-5904 | M | medium | ok |  |  | resources-page (0.50) | Resources System section plus operator-confirmed Kill / Kill tree for unowned host processes, pid bound to start time. |
+| 498 | PAN-5946 | M | medium | ok |  |  |  | CodeRabbit follow-up on merged PAN-5847 (PR #5944): 18 minor findings, incl. compaction dropping appends and stale refresh races. |
+| 499 | PAN-5582 | S | medium | ok |  |  | anywhere-account (0.50) | 11 CodeRabbit doc findings on merged PAN-5500 PR #5581; 1 Major: push-notifications must enable token sign-in before manual Serve. |
+| 500 | PAN-4151 | L | medium | needs-refinement |  |  | conversation-runtime (0.50), gitlab-forge (0.50) | Deferred remainder of PAN-3822/#4067: GitLab MR sync, PR page + search, handoff link copy, diffstat, link-dialog a11y, sync throttle |
+| 501 | PAN-1330 | S | medium | ok |  |  | terminal-delivery (0.50), xbrief-planning (0.50) | CLI cannot address planning-*/specialist-* sessions |
+| 502 | PAN-1173 | S | medium | ok |  |  |  | pan show <bare-number> derives wrong agent ID for PAN-prefixed issues |
+| 503 | PAN-3354 | XS | medium | ok |  |  | conversation-runtime (0.50) | The archive write door accepts kind=main, hiding a project's singleton workspace with no unarchive affordance in the UI. |
+| 504 | PAN-3178 | XL | medium | ok |  |  |  | Make worktrees and diffs first class: +/- badge, dedicated Changes surface, conversation worktrees. PRD and mockup exist. |
+| 505 | PAN-5571 | XS | medium | ok |  |  | conversation-runtime (0.50), project-home (0.50) | Archived (N) expander never renders: list fetch omits includeArchived, so archived workspaces vanish with no UI way back. |
+| 506 | PAN-3017 | S | medium | ok |  |  | reload-deploy (0.50) | The issue-page UAT panel renders only inline actions, so restart/rebuild/stop are unreachable outside the rail's context menu. |
+| 507 | PAN-5174 | XS | medium | ok |  |  | github-api (0.50) | Flaky CI test: share/rate-limit.test.ts flips 201/429 under CI timing; quarantine or make deterministic. |
+| 508 | PAN-3873 | M | medium | ok |  |  | github-api (0.50) | GitHub event delivery: support gh webhook forward alongside smee with guided setup, settings exposure, and docs |
+| 509 | PAN-5346 | S | medium | ok |  |  | reload-deploy (0.50) | Auth docs misstate #overdeck_token delivery, the Origin rule and 401 troubleshooting; PAN-5344 fix has landed. |
+| 510 | PAN-1150 | S | medium | ok |  |  | model-catalog (0.50) | Settings: "Anthropic is not configured" warning persists in Model Routing after claude /login (Provider tab disagrees) |
+| 511 | PAN-1149 | S | medium | ok |  |  | model-catalog (0.50) | v0.9.3 upgraders: stale workhorses.mid: claude-sonnet-4-7 in config.yaml keeps breaking Model Routing saves |
+| 512 | PAN-1129 | S | medium | ok |  |  | review-pipeline (0.50) | Review-request route pushes wrong branch name: 'feature/977' instead of 'feature/pan-977' |
+| 513 | PAN-1128 | S | medium | ok |  |  | mcp-surface (0.50) | Channels: spurious 'no MCP server configured with that name' banner at conversation startup |
+| 514 | PAN-1113 | S | medium | ok |  |  | conversation-list (0.50), review-pipeline (0.50) | Conversations sidebar lets you message review-specialist sessions, which derails them silently |
+| 515 | PAN-1068 | S | medium | ok |  |  |  | PAN-1048 deferred findings: security, correctness, and model validation gaps |
+| 516 | PAN-3938 | M | medium | needs-refinement |  |  | acp-harness (0.50), cliproxy (0.50) | Run Muse Spark under Claude Code via cliproxy — only the paid Zen model is routable; free tier is OpenCode-client gated; needs credit… |
+| 517 | PAN-932 | S | medium | ok |  |  | spanning-members (0.50) | pan done: polyrepo uncommitted changes check + existing MR handling |
+| 518 | PAN-927 | M | medium | ok |  |  | workspace-docker (0.50) | Rewrite containerize route: dead code, orphan processes, no pending-op tracking |
+| 519 | PAN-5497 | S | medium | ok |  |  | skills (0.50) | Follow-up: accept pack groups in pan skills add, add_skills and the Add skills dialog; PAN-5464 and PAN-5465 merged. |
+| 520 | PAN-5894 | M | medium | ok |  |  | costs (0.50), remote-fly (0.50) | Show Fly compute cost on the Costs page and per-issue cost views; mockup first; PAN-5841 (compute cost API) closed. |
+| 521 | PAN-5895 | S | medium | ok |  |  | costs (0.50), remote-fly (0.50) | Find Fly machines Overdeck never started and report them as unattributed compute cost; PAN-5841 closed. |
+| 522 | PAN-3732 | S | medium | ok |  |  | codex-runtime (0.50), conversation-runtime (0.50) | Codex handoff serializes a large rollout twice (~286MB peak RSS on 50MB); serialize once or stream. |
+| 523 | PAN-3700 | M | medium | ok |  |  | acp-harness (0.50) | pan acp serve would let Zed and other ACP clients drive Overdeck conversations through canonical doors. PRD written. |
+| 524 | PAN-5907 | M | medium | ok |  | PAN-5897, PAN-5903, PAN-5904, PAN-5905, PAN-5906 | resources-page (0.50) | Resources Needs-attention section; each entry opens its action's confirmation. Last of the action children. |
+| 525 | PAN-3132 | M | medium | ok |  |  | deft-sageox (0.50), xbrief-planning (0.50) | xBRIEF v0.9 agentic dispatch fields are half-adopted as a behavior accident; make difficulty/filesScope/verifyCommands a contract. |
+| 526 | PAN-3290 | XS | medium | ok |  |  | xbrief-planning (0.50) | xBRIEF items can carry empty metadata.traces, so docs items sit unanchored in the requirement traceability graph. |
+| 527 | PAN-3909 | M | medium | needs-refinement |  |  | agent-liveness (0.50) | One agents read door (operator-directed); the cut deleted the agents table and made liveness.ts canonical — re-scope what remains |
+| 528 | PAN-2659 | S | medium | ok |  |  | xbrief-planning (0.50) | acquireRecordLock survives for the planning auto-start consent lock; an ownerless lock after a crash is never reclaimed. |
+| 529 | PAN-3831 | S | medium | ok |  |  | model-catalog (0.50) | Model picker: gray out models whose provider has no API key or subscription login (per-provider readiness resolver) |
+| 530 | PAN-538 | S | medium | ok |  |  | reload-deploy (0.50) | pan reload freshness guard must also verify the frontend bundle |
+| 531 | PAN-1164 | M | medium | ok |  |  |  | Conversation diff summaries update live over WebSocket (drop 5s polling) |
+| 532 | PAN-3563 | S | medium | needs-refinement |  |  | agent-liveness (0.50) | pan unstick is gone; verify whether a spawned-but-never-briefed role agent can still read as running forever under liveness.ts |
+| 533 | PAN-1041 | M | medium | ok |  |  |  | Audit and consolidate REMOTE/LOCAL gates in work-agent prompt template |
+| 534 | PAN-924 | L | medium | needs-refinement |  |  |  | Spike: evaluate GitNexus for Panopticon integration |
+| 535 | PAN-4568 | XS | medium | ok |  |  | codex-runtime (0.50) | Codex sub-agent turn start shows thread: not sub: label; adoption lands one frame late. PAN-4563 replay test has landed. |
+| 536 | PAN-3530 | S | medium | ok |  |  |  | Four God View components poll on 30s timers instead of the documented /ws/rpc event contract. |
+| 537 | PAN-3131 | L | medium | ok |  |  | xbrief-planning (0.50) | Support xBRIEF planRef sharding so a 1.1MB/227-item plan stops making every finalize failure whole-plan-fatal. |
+| 538 | PAN-3057 | S | medium | needs-refinement |  |  | agent-liveness (0.50) | Compaction tracking is gone; remaining bug = GPT-5.6 context window declared twice (372K vs 150K); verify separately |
+| 539 | PAN-3892 | M | medium | needs-refinement |  |  | review-pipeline (0.50) | Substrate review follow-ups deferred from PAN-3845 (minor findings, config clear-sentinel); split into workable items |
+| 540 | PAN-863 | M | medium | ok |  |  | post-merge-closeout (0.50) | One-shot sweep of stale feature branches and worktrees predating the reaper |
+| 541 | PAN-817 | M | medium | ok |  |  | xbrief-planning (0.50) | Improve planning dialog layout and content fit |
+| 542 | PAN-646 | XS | medium | needs-refinement |  |  | xbrief-planning (0.50) | Cancel no longer clears beads or a record; a Recover workflow now means reopening the tracker issue and re-planning |
+| 543 | PAN-532 | M | medium | ok |  |  | model-catalog (0.50) | Per-project and per-issue model overrides for pipeline roles |
+| 544 | PAN-2626 | M | medium | ok |  |  | composer-chat (0.50), model-catalog (0.50), workspace-docker (0.50) | allow composer model switching within the same model family (e.g. Sonnet → Fable) |
+| 545 | PAN-5231 | S | medium | ok |  |  |  | Explorer: retrying Send through pipeline after a partial failure creates a second issue and branch. |
+| 546 | PAN-5575 | S | medium | ok |  |  | tts-voice (0.50) | TTS Voice Map and Utterance Templates offer 10 event keys nothing emits; mapped voices and templates never apply. |
+| 547 | PAN-5574 | S | medium | ok |  |  | tts-voice (0.50) | Settings TTS Rate is sent to the Qwen3-TTS daemon, which ignores it; fix in the daemon or remove the control. |
+| 548 | PAN-2625 | XS | medium | ok |  |  | setup-onboarding (0.50) | auto-run /pan-new-project on project creation + setup banner, checklist, teaching empty states, and a guided demo issue |
+| 549 | PAN-5577 | S | medium | ok |  |  | tts-voice (0.50) | Settings Voice input device, output device and volume are saved to localStorage but nothing reads them. |
+| 550 | PAN-2582 | M | medium | ok |  |  | lanes (0.50), swarm-strike (0.50), xbrief-planning (0.50) | show slot assignments on the vBRIEF DAG + unify swarm/tiered terminology (Lead/Crew or Trunk/Lanes) |
+| 551 | PAN-2566 | L | medium | ok | ✓ |  |  | Triage list of genuine Traycer capability gaps; a container for child issues, not directly workable. |
+| 552 | PAN-2565 | M | medium | ok |  |  |  | Multi-agent conversations: N agent sessions in one task surface with agent-to-agent messaging |
+| 553 | PAN-3735 | S | medium | ok |  |  | agent-isolation (0.50) | Sandboxed pan CLI reports 'dashboard down, run pan up' when the real cause is no network; sends agents down the wrong path. |
+| 554 | PAN-3054 | M | medium | ok |  |  | costs (0.50) | Benchmark matrix, redesigned 2026-09-29 as E6 of the model-routing PRD; its medians feed PAN-4364 and PAN-4367 |
+| 555 | PAN-2977 | M | medium | ok |  | PAN-2976 | acp-harness (0.50), setup-onboarding (0.50) | Settings surface that detects installed ACP CLIs, renders the capability checklist, and guides login without a manual terminal. |
+| 556 | PAN-2557 | M | medium | ok |  |  | memory (0.50), project-home (0.50), reload-deploy (0.50) | project-level 'Restart All' context action |
+| 557 | PAN-3772 | XS | medium | ok |  |  | composer-chat (0.50) | Conv view renders Claude Code's synthetic 'no visible output' nudge as an operator message; should read as plumbing. |
+| 558 | PAN-3853 | S | medium | needs-refinement |  |  | review-pipeline (0.50) | Review synthesizer self-declared an operator override; that override door was deleted by the cut — verify on the PR-review path |
+| 559 | PAN-3830 | S | medium | ok |  |  | acp-harness (0.50) | OpenCode provider: curate picker models via Settings favorites (OpenRouter pattern) instead of listing every discovered model |
+| 560 | PAN-4924 | S | medium | ok |  |  | model-catalog (0.50) | linked-machines.mdx promises switch model for running conversations; dashboard disables it. Fix docs or add the control. |
+| 561 | PAN-4367 | M | medium | ok |  |  | model-catalog (0.50) | Replace inherited capability scores for Sonnet 5.5, GPT-6 Sol/Luna with measured ones; eval harness has closed |
+| 562 | PAN-2443 | M | medium | ok |  |  | costs (0.50) | OpenTelemetry GenAI semconv |
+| 563 | PAN-2442 | M | medium | ok |  |  | acp-harness (0.50), conversation-runtime (0.50), terminal-delivery (0.50) | Agent Client Protocol (ACP) as Overdeck's structured control plane |
+| 564 | PAN-2409 | M | medium | ok |  |  |  | enforce the workspace boundary |
+| 565 | PAN-5145 | S | medium | ok |  |  | cliproxy (0.50), model-catalog (0.50) | CLIProxy oauth-model-alias hides gpt-6-sol, gpt-5.6-terra and gpt-5.6-luna by their own ids on claude-code. |
+| 566 | PAN-5201 | XL | medium | ok |  |  | tts-voice (0.50) | Speaker-aware STT: diarizing engines (Speechmatics, AssemblyAI, Muse, Voxtral, NeMo) and one VoiceSettings contract. |
+| 567 | PAN-2392 | M | medium | needs-refinement |  |  | costs (0.50) | Standing Crew survives; panel becomes a cost view from cost_events + tier-metrics; verdict/escalation columns need a new source. |
+| 568 | PAN-2335 | XS | medium | ok |  |  | backlog-sequencer (0.50), review-pipeline (0.50) | chore: review the full open backlog for junk/stale/nonsensical issues |
+| 569 | PAN-3767 | S | medium | ok |  |  | model-catalog (0.50) | Model switch could hang at 'Saving…'; onError toast landed, remaining work is reproducing the hang on a healthy server. |
+| 570 | PAN-3615 | S | medium | needs-refinement |  |  | tts-voice (0.50) | TTS silent 9+ days from four stacked failures; three already fixed, only follow-ups remain — rescope to what is left. |
+| 571 | PAN-3558 | S | medium | ok |  |  | conversation-runtime (0.50) | Subagent rail shows no model or provider, so mixed-model orchestration needs a transcript open per row to see what it is running. |
+| 572 | PAN-3058 | M | medium | ok |  |  |  | Ship named crew presets that populate the whole tiered_execution block so operators don't hand-build the crew table. |
+| 573 | PAN-2288 | L | medium | ok |  |  | reload-deploy (0.50), terminal-delivery (0.50) | tmux managed-server: lossless auto-migration of dirty-founded servers + boot-time ensure call |
+| 574 | PAN-4366 | M | medium | ok |  |  | model-catalog (0.50) | Plan the Haiku 4.5 successor and give workhorse:cheap a consumer or drop it; gated on E4 summary-faithfulness |
+| 575 | PAN-5314 | S | medium | ok |  |  | cliproxy (0.50) | CodeRabbit follow-up on PR #5313 (CLIProxy pool): body-read timeout, cache-miss coalescing, reset timestamps. |
+| 576 | PAN-5267 | S | medium | ok |  |  |  | CodeRabbit follow-up on PR #5266: escalation limit and caching transient GraphQL errors as missing issues. |
+| 577 | PAN-2004 | M | medium | ok |  |  | xbrief-planning (0.50) | Resumable Planning node: double-click a planned issue's Planning to resume the planning agent |
+| 578 | PAN-5896 | S | low | ok |  |  | costs (0.50), remote-fly (0.50) | Record Fly Sprite runtime as compute cost events; the Sprites provider (PAN-5838) has merged. |
+| 579 | PAN-5910 | L | medium | ok |  |  | remote-fly (0.50) | Run work agents on Fly Sprites (pan start --remote --machine sprites); split from PAN-5838, which has merged. |
+| 580 | PAN-5912 | M | medium | ok |  |  | remote-fly (0.50) | Dashboard and doctor surfaces for Sprites: add-Sprite dialog, machine picker option, paid band, doctor token row. |
+| 581 | PAN-1967 | M | medium | needs-refinement |  |  | flywheel (0.50) | Flywheel must re-validate (re-plan) pre-cutover plans before implementing them |
+| 582 | PAN-1965 | M | medium | ok |  |  | pipeline-state (0.50) | Project pipeline view: true-state buckets + lens reconciliation (pipeline as exception queue) |
+| 583 | PAN-1937 | M | medium | ok |  |  | costs (0.50) | feat: data export |
+| 584 | PAN-1926 | M | medium | ok |  |  | swarm-strike (0.50) | --big flag to lift strike's precision-only scope guard (operator-authorized larger strikes) |
+| 585 | PAN-1916 | M | medium | ok |  |  |  | configurable web search providers (Exa, Tavily, Brave, Perplexity) |
+| 586 | PAN-1854 | M | medium | ok |  |  | conversation-runtime (0.50) | Define handoff strategy for large conversations: external vs source authoring + tail-biased read |
+| 587 | PAN-1853 | M | medium | ok |  |  | conversation-runtime (0.50) | Surface a transcript-size warning on growing conversations (2 MB warn / 10 MB strong-nudge tiers) |
+| 588 | PAN-1852 | XS | medium | ok |  |  | model-catalog (0.50) | Capability-tiered work-agent model selection: difficulty→capability-floor routing from benchmark-anchored eval data |
+| 589 | PAN-1844 | M | medium | ok |  |  | project-home (0.50) | Deep-linkable Command Deck: reflect selected issue/agent in the browser URL + make activity notifications link to the specific view |
+| 590 | PAN-5202 | XL | medium | ok |  | PAN-5201 | tts-voice (0.50) | Flux: experimental live meeting page capturing open items, ticket proposals and diagrams. Depends on PAN-5201. |
+| 591 | PAN-5141 | M | medium | ok |  |  | anywhere-account (0.50), reload-deploy (0.50), review-pipeline (0.50) | Reviewer pairing code: multi-day, reusable, restart-safe code so app store review can pair unattended. |
+| 592 | PAN-1839 | M | medium | ok |  |  |  | Settings → Providers: show each provider's default harness in the collapsed row (no expand needed) |
+| 593 | PAN-1776 | M | medium | ok |  |  | terminal-delivery (0.50) | Hot-updatable message delivery: version-stamped supervisors + server-side delivery logic |
+| 594 | PAN-4409 | M | medium | ok |  |  | okf-knowledge (0.50) | okf v0.2.0 is vendored (PAN-6596 merged). Left: injector filters and trust tiers, --ingest/--lint/--review, conditional ensureMnemos. |
+| 595 | PAN-4410 | M | medium | needs-refinement |  | PAN-4409 | okf-knowledge (0.50) | Migrate overdeck-knowledge to OKF v0.2; set code_repo before the first migrate or sync stays a no-op. Open: who pushes direct commits. |
+| 596 | PAN-2978 | S | medium | ok |  | PAN-2976, PAN-2977 | acp-harness (0.50), setup-onboarding (0.50) | Opt-in per-agent install recipes for ACP CLIs from the setup UI; deliberately separated for its supply-chain trust decision. |
+| 597 | PAN-4878 | XS | low | ok |  |  |  | Delete dead ox curl installer in prereqs registry; PAN-4852 builds ox from the pinned fork commit, so ~/.local/bin/ox is never used. |
+| 598 | PAN-1754 | M | medium | ok |  |  | model-catalog (0.50) | surface + edit the host claude CLI default model (~/.claude/settings.json) from the Settings page |
+| 599 | PAN-1750 | M | medium | ok |  |  | codex-runtime (0.50), flywheel (0.50) | UAT assembly/conflict agent |
+| 600 | PAN-1748 | M | medium | ok |  |  | reload-deploy (0.50) | reuse uat-assembly conflict resolutions across generations (rerere or resolution replay) |
+| 601 | PAN-1685 | XS | medium | ok |  |  | model-catalog (0.50) | Show model capability icons in conversation dialogs + complete per-model vision (supportsImages) audit |
+| 602 | PAN-1657 | M | medium | ok |  |  | review-pipeline (0.50) | feat: one-off double-check reviews with a user-specified agent/harness + settings-managed default reviewer |
+| 603 | PAN-1656 | M | medium | ok |  |  | review-pipeline (0.50), skills (0.50) | Skills page: make it a full management surface (browse, review, edit, scope, sync status) |
+| 604 | PAN-6420 | S | low | ok |  |  | browser-host (0.50), stage-dock (0.50) | Design Mode Send to throws in a pane window (no DeckNavigationProvider); fix reuses PAN-6404's created-conversation message. |
+| 605 | PAN-1655 | M | medium | ok |  |  | review-pipeline (0.50), skills (0.50) | Skills: scope by audience AND by agent role (conversation/work/review/ship/plan/test), sync accordingly |
+| 606 | PAN-6424 | M | low | ok |  |  | desktop-app (0.50), reload-deploy (0.50), stage-dock (0.50) | Dirty pane window can't follow a dashboard restart to a new origin; carry drafts across or show a clear moved state. |
+| 607 | PAN-1654 | XS | medium | ok |  |  | skills (0.50) | run lint:skills from source via tsx, skip CLI dist build (salvaged from PAN-1615 workspace) |
+| 608 | PAN-1653 | XS | medium | ok |  |  |  | batch local embedding in buildDocsIndex (salvaged from PAN-1617 workspace) |
+| 609 | PAN-5309 | S | low | ok |  |  | flywheel (0.50) | CodeRabbit minor findings on the PAN-5283 Flywheel page redesign; verify each against main before fixing. |
+| 610 | PAN-5308 | S | low | ok |  |  | cliproxy (0.50) | CodeRabbit findings on the PAN-5282 CLIProxy v8 upgrade: config-write ordering, Windows upgrade staging. |
+| 611 | PAN-1545 | XS | medium | ok |  |  | conversation-list (0.50) | New Terminal button |
+| 612 | PAN-1542 | XS | medium | ok |  |  |  | Spawn-refusal modal: render the three-button workflow on dirty-workspace 409 |
+| 613 | PAN-5578 | XS | low | ok |  |  | skills (0.50), tts-voice (0.50) | pan-tts SKILL.md and EXTERNAL-EVENT-STREAM.md cite a private sidecar, port 3000, 2048-dim embeddings, stale catalog. |
+| 614 | PAN-1485 | S | medium | needs-refinement |  |  | conversation-runtime (0.50) | Remaining scope after #4655 auto-settle: day-10 archive + favorite clearing; close-or-keep is an operator call. |
+| 615 | PAN-1443 | M | low | stale |  |  | xbrief-planning (0.50) | Specs live directly under .pan/specs now; only check that no stale legacy files remain under docs/prds/ |
+| 616 | PAN-1442 | M | medium | ok |  |  | tts-voice (0.50) | Follow-up to PAN-829: voice-sampler.html cleanup in pan-tts repo |
+| 617 | PAN-1223 | M | medium | ok |  |  | desktop-app (0.50) | Auto-update for users in the field (npm + desktop binaries) |
+| 618 | PAN-1165 | M | medium | ok |  |  | review-pipeline (0.50) | Lightweight review path for small/trivial PRs |
+| 619 | PAN-1151 | XS | medium | ok |  |  |  | Anthropic Enterprise auth: distinguish from consumer subscription for Pi+Anthropic harness gating |
+| 620 | PAN-4360 | S | medium | ok |  |  | setup-onboarding (0.50) | Add pan claude upgrade and offer the Claude Code upgrade in pan install / pan sync; PAN-4359 has closed |
+| 621 | PAN-5911 | M | medium | needs-refinement |  |  | remote-fly (0.50) | Park idle Sprite links so Sprites pause instead of being destroyed; several design decisions still open in the body. |
+| 622 | PAN-1037 | M | medium | ok |  |  | terminal-delivery (0.50), xbrief-planning (0.50) | Retire 'planning-' tmux prefix |
+| 623 | PAN-3157 | XS | medium | ok |  |  | composer-chat (0.50), flywheel (0.50) | Rescoped: Awareness rail should show conv-flywheel as the Flywheel with its last tick (derive-status.ts) and link to /flywheel. |
+| 624 | PAN-5067 | M | medium | ok |  |  | skills (0.50) | Skill overrides: bad-YAML issue file is overwritten on write (data loss), license detection gaps, Pi ignores --pack silently. |
+| 625 | PAN-4908 | S | low | ok |  |  |  | Other remote-not-enabled messages name no file and the dead verb 'pan remote setup'; reuse PAN-4905's remoteEnabledHint(). |
+| 626 | PAN-5130 | S | medium | ok |  |  |  | pan project add gains --issue-prefix for any tracker; --linear-team becomes a deprecated alias. Follow-up to closed PAN-51. |
+| 627 | PAN-947 | M | medium | ok |  |  | conversation-list (0.50) | feat: project management actions in unified sidebar |
+| 628 | PAN-903 | M | medium | ok |  |  |  | Detect ~/.claude.json corruption on startup and surface it in the dashboard |
+| 629 | PAN-901 | XS | medium | ok |  |  |  | Settings: add Maintenance panel with Claude Code Organizer + Config Editor quick-launch |
+| 630 | PAN-4308 | S | medium | ok |  |  | conversation-runtime (0.50), remote-fly (0.50), session-vault (0.50) | Settle reaped Fly remote transcripts into the Session Vault; PAN-4295 auto-reap landed, still blocked by PAN-2609 (engine). |
+| 631 | PAN-675 | M | medium | needs-refinement |  |  | agent-liveness (0.50), github-api (0.50), reload-deploy (0.50) | Deacon: detect API rate-limit events, surface on dashboard, auto-restart when window resets |
+| 632 | PAN-654 | L | medium | ok |  |  | setup-onboarding (0.50) | Project Setup Wizard |
+| 633 | PAN-649 | M | medium | ok |  |  |  | Render Excalidraw drawings inline in Claude Code conversations |
+| 634 | PAN-637 | XS | medium | ok |  |  | xbrief-planning (0.50) | Direct issue kickoff (skip planning) from dashboard UI |
+| 635 | PAN-613 | M | medium | needs-refinement |  |  |  | Investigate thinking effort levels for agents |
+| 636 | PAN-531 | XS | medium | ok |  |  | desktop-app (0.50) | PAN: Windows Electron support (WSL2 required) |
+| 637 | PAN-452 | M | medium | ok |  |  |  | Conversation input bar |
+| 638 | PAN-450 | M | medium | ok |  |  |  | Adopt remaining Effect patterns |
+| 639 | PAN-5154 | L | low | needs-refinement |  |  | github-api (0.50) | GitHub account, token and host per owner (work accounts, GHES). Not scheduled; needs a PRD first. |
+| 640 | PAN-1066 | M | medium | ok |  |  |  | Complete PAN-1048 R5: retire dispatchParallelReview body and specialists.ts module |
+| 641 | PAN-2936 | M | low | ok |  |  |  | Handle loop.max_steps_exceeded: detect and nudge agents to continue instead of stranding them |
+| 642 | PAN-4373 | M | medium | ok |  |  | memory (0.50) | Optional Jev relevance filter for prompt-time memory injection candidates; both prerequisites have closed |
+| 643 | PAN-2868 | M | low | ok |  |  | desktop-app (0.50) | Desktop window opens at fixed 1400×900 |
+| 644 | PAN-2767 | M | low | ok |  |  | codex-runtime (0.50) | Expose Codex app-server conversation controls in the dashboard |
+| 645 | PAN-2679 | M | low | ok |  |  | codex-runtime (0.50), conversation-runtime (0.50), skills (0.50) | conv-lookup skill: resolve transcripts for codex and pi harness conversations |
+| 646 | PAN-2662 | M | low | ok |  |  | project-home (0.50) | Add project context-menu actions scoped to issues currently in the pipeline |
+| 647 | PAN-2645 | M | low | ok |  |  | composer-chat (0.50) | Add opt-in Observation-first conversation view |
+| 648 | PAN-2635 | XS | low | ok |  |  |  | pay down the 152-error src/dashboard/server typecheck debt |
+| 649 | PAN-5066 | M | medium | ok |  |  | codex-runtime (0.50), skills (0.50) | Project skills in .pan/skills skip the CLI workspace fallback, never refresh, lose to bundled skills, and never reach Codex/Pi. |
+| 650 | PAN-4350 | M | medium | needs-refinement |  |  | swarm-strike (0.50) | Re-dispatch budget for foreman items; issue itself flags an unresolved conflict with the no-stored-state rule |
+| 651 | PAN-4003 | L | medium | ok |  |  |  | Parked: delete the ohmypi/omp harness, keep Pi; obsoletes 10 open ohmypi issues and shrinks PAN-3958's CH-7 scope |
+| 652 | PAN-4368 | S | medium | ok |  |  | model-catalog (0.50) | Operator-run checklist: verify Sonnet 5.5 across switch-model, fork and compaction (model-locked thinking blocks) |
+| 653 | PAN-2622 | M | low | ok |  |  |  | cloister.toml materializes ALL defaults into the user file |
+| 654 | PAN-2600 | XS | low | ok |  |  | codex-runtime (0.50) | Retire the Codex TUI path after app-server burn-in (no-loss audit gate) |
+| 655 | PAN-2533 | XS | low | ok |  |  | workspace-docker (0.50) | UAT workspace magic-link login 502: Traefik picks unreachable panopticon IP for multi-homed fe/api |
+| 656 | PAN-2514 | M | low | ok |  |  |  | Claude Code Traffic Inspector |
+| 657 | PAN-2449 | M | low | ok |  |  | github-api (0.50), xbrief-planning (0.50) | start-planning: GITHUB_REPOS env shadows projects.yaml github_repo; unknown IDs fall through to Linear and plan the wrong issue |
+| 658 | PAN-5608 | S | low | ok |  |  | order-books (0.50) | Orders routes resolve .pan from raw project.path, CLI via issue_routing; latent split for routed projects. Never fired yet. |
+| 659 | PAN-3940 | XL | low | ok | ✓ |  |  | Parked epic: event-driven plugin/hook system on pipeline-notifier + hygiene-scheduler; do not pick up until the journal has soaked |
+| 660 | PAN-2406 | S | low | ok |  |  | post-merge-closeout (0.50) | Remaining scope: findAllWorkspacePaths must also enumerate -strike-wt and named-suffix worktrees; gaps 1 and 3 are moot. |
+| 661 | PAN-4823 | XL | medium | ok | ✓ |  |  | Epic: Capacitor phone client for Anywhere without Tailscale; 15 children filed (#4828-4843); OD-1 settled; PAN-4774 done. |
+| 662 | PAN-2353 | M | low | needs-refinement |  |  | anywhere-account (0.50), remote-fly (0.50) | Overdeck Anywhere P1b: Hermes external-agent bridge (scoped API + Fly 6PN) |
+| 663 | PAN-5518 | S | medium | needs-refinement |  |  |  | roles.<role>.harness validates but no pipeline spawn reads it; CLI help says it is a default. Needs honor-or-retire decision first. |
+| 664 | PAN-3133 | S | low | ok |  |  | xbrief-planning (0.50) | Evaluation spike for TRON encoding of prompt-bound xBRIEF payloads; savings are modest today since agents get a bounded slice. |
+| 665 | PAN-5082 | XL | medium | ok |  |  | mcp-surface (0.50) | Move every MCP surface to SDK v2 for the 2026-07-28 spec while keeping 2025-11-25 clients; time it on PAN-5083 data. |
+| 666 | PAN-2282 | M | low | ok |  |  | composer-chat (0.50), conversation-runtime (0.50) | Conversation view shows no history for ohmypi-harness conversations |
+| 667 | PAN-2091 | XS | low | ok |  |  |  | delete dead IssueCockpitBody cockpit subtree (8 files, superseded by IssueMissionControl) |
+| 668 | PAN-2085 | M | low | ok |  |  | agent-isolation (0.50) | Auto-isolate conversations in a lightweight git worktree (Conductor-style workspaces) |
+| 669 | PAN-2083 | M | low | ok |  | PAN-1592 | composer-chat (0.50), workspace-docker (0.50) | Composer: a failed first send leaves the text in BOTH the composer box and the retry outbox |
+| 670 | PAN-2074 | XS | low | ok |  |  |  | research: evaluate ponytail (DietrichGebert/ponytail) for prompt compression and consider building in-house |
+| 671 | PAN-6976 | XL | medium | needs-refinement | ✓ |  |  | Epic wishlist: zero-setup open models (hardware fit, managed runtimes, every harness and machine); contains PAN-1643/4248/4275/6563. |
+| 672 | PAN-5487 | XS | low | ok |  |  | xbrief-planning (0.50) | pan scope --help says it moves xBRIEF files; the code rewrites status fields in place. Reword 5 descriptions. |
+| 673 | PAN-2006 | M | low | ok |  |  | pipeline-state (0.50) | Pipeline semantics lock-down: Definition of Ready, pickup gates (parked/vetoed/blocks-main), unblock override, and Run definition |
+| 674 | PAN-5550 | XS | low | ok |  |  | reload-deploy (0.50) | pan reload --force is a no-op and help plus core-commands.mdx still claim a deploy-window bypass; remove or define it. |
+| 675 | PAN-2005 | M | low | ok |  |  | backlog-sequencer (0.50), flywheel (0.50), xbrief-planning (0.50) | Backlog Sequencer: Pickup Forecast |
+| 676 | PAN-2002 | XS | low | ok |  |  | desktop-app (0.50) | [HUMAN-ONLY] Sign & notarize the macOS desktop build (Apple Developer ID) |
+| 677 | PAN-1958 | M | low | ok |  |  |  | Source-tagged programmatic delivery into pi conversation agents (extension sendUserMessage + input.source) |
+| 678 | PAN-1907 | M | low | ok |  |  |  | Generalize ToS gate: block ALL non-Claude-Code harnesses from Anthropic-subscription models; gray out + non-selectable + validate every… |
+| 679 | PAN-1782 | M | low | ok |  |  | conversation-runtime (0.50) | Handoff forks stall at "Injecting…" then die on double 300s summary timeout |
+| 680 | PAN-1646 | M | low | ok |  |  |  | Rabbit-hole drift detection and lift-to-new-conversation |
+| 681 | PAN-1643 | M | low | ok |  |  | codex-runtime (0.50), local-models (0.50), model-catalog (0.50) | Extend local Ollama support to Codex + Claude Code harnesses and dashboard model picker |
+| 682 | PAN-1592 | M | low | ok |  |  | composer-chat (0.50), terminal-delivery (0.50), workspace-docker (0.50) | Composer: make ephemeral composer state reload-durable (pasted images + unsent/failed message text) |
+| 683 | PAN-1581 | M | low | ok |  |  | conversation-runtime (0.50), flywheel (0.50), review-pipeline (0.50) | Duplicate skills in picker: code-review collides with official plugin; beads/pan-flywheel/pan-handoff doubled across project+user sync |
+| 684 | PAN-1533 | M | low | ok |  |  |  | Fork-into-worktree from conversation branch chip |
+| 685 | PAN-1483 | XS | low | ok |  |  | skills (0.50) | Distinguish general-use skills from Panopticon-only dev skills in pan sync |
+| 686 | PAN-1482 | M | low | ok |  |  |  | Token spend report should aggregate data from repo, not just local machine |
+| 687 | PAN-1481 | M | low | ok |  |  | costs (0.50) | Add cost-event telemetry for Caveman token savings |
+| 688 | PAN-1356 | M | low | ok |  |  | memory (0.50) | Extend the memory Observation pipeline to ad-hoc conversations |
+| 689 | PAN-1242 | M | low | ok |  |  |  | Create a new issue directly from a kanban column |
+| 690 | PAN-1222 | M | low | ok |  |  |  | Project-templated DB lifecycle: auxiliary databases + seed refresh from prod |
+| 691 | PAN-1208 | M | low | ok |  |  | spanning-members (0.50) | Polyrepo: support non-feature 'main' workspaces alongside feature-* |
+| 692 | PAN-4298 | XL | low | needs-refinement |  |  | anywhere-account (0.50), remote-fly (0.50) | Anywhere paid tier: run agents on hosted Fly capacity; tenant isolation, credentials, metering open; PAN-1676 unbuilt |
+| 693 | PAN-1152 | XS | low | ok |  |  | workspace-docker (0.50) | Remove PANOPTICON_DEV env-var persistence |
+| 694 | PAN-1123 | XS | low | ok |  |  |  | Channels delivery: surface failures, add fallback toggle, route conversations through channels |
+| 695 | PAN-1121 | M | low | ok |  |  |  | Context bloat: agents receive oversized prompts that exceed tool limits and force immediate compaction |
+| 696 | PAN-4248 | L | medium | ok |  |  | local-models (0.50) | List, pull and delete local Ollama models (size, store, in-use) in CLI, dashboard and doctor; PAN-1641 sidecar has merged. |
+| 697 | PAN-1117 | M | low | ok |  |  | memory (0.50) | Memory: pinned docs (long-form doc chunking + retrieval) |
+| 698 | PAN-1116 | M | low | ok |  |  | memory (0.50) | Memory: cross-project search mode |
+| 699 | PAN-1065 | M | low | ok |  |  |  | Validate issueId at every shell-string interpolation site (defense in depth) |
+| 700 | PAN-6563 | M | low | ok |  |  | local-models (0.50) | Basalt (Blackwell local inference) as a provider beside Ollama; live check needs Blackwell hardware the host lacks. |
+| 701 | PAN-3971 | L | low | ok |  |  | backlog-sequencer (0.50) | Overdeck-native artifact pages (pan artifact publish + state door + dashboard listing); body says backlog only, Claude artifacts work today |
+| 702 | PAN-3823 | XS | low | needs-refinement |  |  |  | Image-only report titled "pan sync issue"; needs the command, output text, and expected behavior |
+| 703 | PAN-1049 | M | low | needs-refinement |  |  | desktop-app (0.50) | Spike: evaluate Tauri v2 desktop shell |
+| 704 | PAN-984 | XS | low | needs-refinement |  |  | mcp-surface (0.50) | Evaluate context-mode MCP server as session continuity + search layer |
+| 705 | PAN-5431 | XS | low | ok |  |  |  | CodeRabbit minor follow-up on PR #5429 (PAN-5424): RELEASING.md direct vs transitive deps wording; native path in a test assertion. |
+| 706 | PAN-5629 | XS | low | ok |  |  | order-books (0.50) | 3 Minor CodeRabbit findings on merged PAN-5599 PR #5627: order-book docs wording and a post-backfill detail snapshot. |
+| 707 | PAN-7005 | XS | low | ok |  |  | order-books (0.50) | 1 Minor CodeRabbit finding on merged PAN-6398 PR #6994: orders-add-epic should commit the orders directory the route wrote. |
+| 708 | PAN-6188 | XS | low | ok |  |  | reload-deploy (0.50) | 1 Minor CodeRabbit doc finding on merged PAN-6182 PR #6186: asset-recovery note says blob: failures never reload; fix wording. |
+| 709 | PAN-6408 | XS | low | ok |  |  |  | 1 Minor CodeRabbit finding on merged PAN-6385 PR #6406: ConversationHeader query key needs one failure contract; fix or close. |
+| 710 | PAN-962 | M | low | needs-refinement |  |  | xbrief-planning (0.50) | Post-PAN-946: vBRIEF lifecycle follow-up plan |
+| 711 | PAN-5365 | S | low | needs-refinement |  |  | mcp-surface (0.50) | MCP memory_add gains a source param now that PAN-5360 shipped; the supersedes-on-agent-surface decision is still open. |
+| 712 | PAN-908 | M | low | ok |  |  |  | PAN-908: Make work-agent spawn limits configurable and overridable |
+| 713 | PAN-898 | M | low | ok |  |  |  | Dashboard polling and WebSocket efficiency: remaining audit findings |
+| 714 | PAN-853 | L | low | needs-refinement |  |  |  | Evaluate terminal-bench@2.0 custom agent harnesses for Panopticon integration |
+| 715 | PAN-4347 | S | low | ok |  |  |  | pan done appends continue.json decisions to the PR body so significant decisions outlive the workspace |
+| 716 | PAN-797 | M | low | needs-refinement |  |  | costs (0.50) | Cost display: cache write tokens not shown separately; investigate Claude Code discrepancy |
+| 717 | PAN-6568 | S | low | ok |  |  | okf-knowledge (0.50) | okf viewer "Referenced from" list from references/inbound.yaml; blocked until eltmon/okf#14 defines the file format. |
+| 718 | PAN-4275 | S | low | ok |  |  | local-models (0.50) | Prove a local Ollama model can finish a real work-agent task; gemma4:12b made zero tool calls. PAN-1641 has merged. |
+| 719 | PAN-2836 | M | low | needs-refinement |  |  | okf-knowledge (0.50) | Placement presets now belong on eltmon/okf#4 after the OKF v0.2 redesign; migrate verb collides; re-scope or move upstream |
+| 720 | PAN-790 | L | low | ok |  |  |  | PAN-789: Eliminate remaining TanStack Query polling |
+| 721 | PAN-786 | M | low | ok |  |  | xbrief-planning (0.50) | Post planning Q\&A answers as issue comment |
+| 722 | PAN-773 | XS | low | ok |  |  |  | Design prompt-style overlays with model hierarchy and scoped toggles |
+| 723 | PAN-772 | M | low | stale |  |  | terminal-delivery (0.50) | Auto-resume ladder paths it names are gone; terminal-stack consistency now means the Herdr/tmux contract in TERMINAL-BACKENDS.md |
+| 724 | PAN-769 | M | low | stale |  | PAN-750 | review-pipeline (0.50) | Phase-transition history no longer accumulates in a record; a churn metric would be rebuilt from PR review cycles or the pipeline journal |
+| 725 | PAN-765 | M | low | ok |  |  | costs (0.50) | Preserve trailing zeros in cost displays |
+| 726 | PAN-4425 | M | low | ok |  |  | deft-sageox (0.50) | Deft fork work in eltmon/directive (env off switch, external-orchestrator mode); outside the overdeck pipeline |
+| 727 | PAN-750 | L | low | ok |  |  |  | Complete Metrics Page Redesign |
+| 728 | PAN-735 | M | low | ok |  |  | review-pipeline (0.50) | Settings page: review and configure overridden subagent model files |
+| 729 | PAN-730 | M | low | ok |  |  |  | Add provider account telemetry for credits, balances, and usage |
+| 730 | PAN-701 | XS | low | ok |  |  | model-catalog (0.50) | Quick-Create conversation via keystroke using Conversations-page default model |
+| 731 | PAN-663 | XS | low | ok |  |  | workspace-docker (0.50) | Workspace frontend containers not auto-started for panopticon-cli self-hosted workspaces |
+| 732 | PAN-622 | M | low | ok |  |  |  | YAML workflow DAGs: custom per-project pipeline definitions |
+| 733 | PAN-623 | M | low | ok |  |  | connect-integrations (0.50), github-api (0.50) | Multi-channel workflow triggers: Slack, Discord, Telegram, GitHub webhooks |
+| 734 | PAN-591 | XS | low | ok |  |  |  | Integrate Karpathy LLM guidelines into all Panopticon CLAUDE.md templates |
+| 735 | PAN-568 | M | low | ok |  |  | terminal-delivery (0.50) | Kanban: Show workspace and tmux session counts in stats |
+| 736 | PAN-564 | M | low | needs-refinement |  |  | composer-chat (0.50) | Reopened: cleanup called it fixed on main (menu opens upward, capped), but the verifier was unsure; confirm before work. |
+| 737 | PAN-461 | M | low | ok |  |  | post-merge-closeout (0.50) | Deep-wipe multi-step progress dialog |
+| 738 | PAN-2346 | XS | low | ok |  |  |  | docs: refresh AGENT_TYPES_INDEX.md to the post-Cut taxonomy in ROLES.md (xBRIEF items, foreman, conv-flywheel, worker role). |
+| 739 | PAN-2345 | XS | low | ok |  |  |  | docs: rewrite pan-done.md against done.ts + done-preflight.ts; fix continue path; point MERGE link at MERGE-WORKFLOW.md. |
+| 740 | PAN-2344 | XS | low | needs-refinement |  |  |  | docs: rewrite KANBAN-MODEL.md for the current pipeline; relabeled needs-rescope, so scope must be restated before work. |
+| 741 | PAN-2343 | XS | low | ok |  |  |  | docs: rewrite MISSION-CONTROL.md: state label from deriveStateLabel, membership, liveness.ts; review_status table is gone. |
+| 742 | PAN-2071 | XS | low | ok |  |  | agent-hooks (0.50) | docs: add user-facing page for the Hooks system |
+| 743 | PAN-2068 | XS | low | ok |  |  |  | docs: add user-facing page for Caveman (agent output compression) |
+| 744 | PAN-2067 | XS | low | ok |  |  |  | docs: add user-facing page for RTK (Bash output compression) |
+| 745 | PAN-1684 | XS | low | ok |  |  |  | build full marketing kit + plan (SEO, video list, channels) from MARKETING.md seed |
+| 746 | PAN-1683 | XS | low | ok |  |  | swarm-strike (0.50) | docs: canonical agent session-prefix registry + reconcile role taxonomy (ROLES.md/AGENT_TYPES_INDEX/CLAUDE.md) |
+| 747 | PAN-6953 | M | low | ok |  |  |  | Design exploration (xBRIEF-style theme, clearer conversation tree); the issue asks to wait for an operator design pass. |
+| 748 | PAN-1474 | M | low | ok |  |  |  | Add ACKNOWLEDGEMENTS doc |
+| 749 | PAN-1469 | M | low | ok |  |  | review-pipeline (0.50) | End-to-end review and consolidation of all project documentation |
+| 750 | PAN-674 | XS | low | ok |  |  |  | docs: add glossary of Panopticon domain terms |
+| 751 | PAN-106 | M | high | stale |  |  | costs (0.50) | Cost prediction/estimation for in-progress work |
+| 752 | PAN-262 | M | high | stale |  |  | post-merge-closeout (0.50) | Refactor post-merge lifecycle into composable, idempotent operations |
+| 753 | PAN-176 | M | high | stale |  |  | agent-hooks (0.50) | PAN-176: Hook-enforced delegation guardrails for specialist agents |
+| 754 | PAN-304 | S | medium | stale |  |  |  | closeLinearDirect returns stepOk even when state update never happens |
+| 755 | PAN-244 | S | medium | needs-refinement |  |  | post-merge-closeout (0.50) | Reopened: deep-wipe now removes worktree and branches; only a rare fallback path skips the prune. Narrow scope to that path. |
+| 756 | PAN-4332 | M | low | ok |  |  | conversation-runtime (0.50) | Interop: continue t3code sessions in Overdeck and back via native transcripts; PAN-2609 Phase A has closed |
+| 757 | PAN-113 | S | medium | stale |  |  |  | Dashboard 'Start Agent' returns success before verifying agent actually started |
+| 758 | PAN-49 | XS | medium | stale |  |  |  | Fix CloisterService tests that require real runtime |
+| 759 | PAN-294 | M | medium | stale |  |  |  | Surface module initialization errors as system-level, not per-issue |
+| 760 | PAN-277 | M | medium | stale |  |  |  | Session reasoning capture & collaborative PRD refinement |
+| 761 | PAN-255 | M | medium | stale |  |  | mcp-surface (0.50) | Agents lack awareness of MCP tools |
+| 762 | PAN-252 | XS | medium | stale |  |  |  | Disable Sync with Main button when workspace is up to date |
+| 763 | PAN-243 | M | medium | stale |  |  |  | Audit dashboard actions: ensure all are available via CLI |
+| 764 | PAN-54 | L | medium | stale |  |  |  | e2e command for full workflow integration test |
+| 765 | PAN-37 | M | medium | stale |  |  | merge-door (0.50) | Support external PR selection for merge-agent |
+| 766 | PAN-2775 | S | low | needs-refinement |  |  | agent-liveness (0.50), flywheel (0.50), reload-deploy (0.50) | Stale: targets boot-correlated reaping (boot reconciliation) deleted by the PAN-3917 cut (ca15def); re-triage or close |
+| 767 | PAN-5033 | XS | medium | ok |  |  | agent-hooks (0.50), bots (0.50) | OpenClaw Connect a bot snippet omits hooks.allowConversationAccess, so the needs-you summary stays off with no message. |
+| 768 | PAN-3505 | XS | low | needs-refinement |  |  | flywheel (0.50) | Stale: targets the flywheel state write door deleted by the PAN-3917 cut (ca15def); re-triage or close |
+| 769 | PAN-5065 | L | medium | ok |  |  | agent-isolation (0.50) | Opt-in mode where a project's agents and gates stop seeing ~/.overdeck.env keys the project did not list. |
+| 770 | PAN-3321 | XS | low | stale |  |  |  | Stale: targets pan unstick deleted by the PAN-3917 cut (ca15def); re-triage or close |
+| 771 | PAN-299 | M | low | stale |  |  |  | Granular session state persistence across context compaction |
+| 772 | PAN-298 | M | low | stale |  |  |  | Auto-detect package manager and runtime in workspace setup |
+| 773 | PAN-297 | M | low | stale |  |  | agent-hooks (0.50) | Workspace templates: pre/post tool hooks for auto-format, typecheck, lint |
+| 774 | PAN-271 | M | low | stale |  |  |  | Auto-assign Linear project from project config when creating issues |
+| 775 | PAN-228 | M | low | stale |  |  |  | Shift-left post-edit diagnostics |
+| 776 | PAN-227 | M | low | stale |  |  |  | Phase gate validation |
+| 777 | PAN-198 | M | low | stale |  |  |  | Structured audit trail for agent actions |
+| 778 | PAN-190 | M | low | stale |  |  | review-pipeline (0.50) | PAN-190: Specialized reviewer prompts (industry best-practice checklists) |
+| 779 | PAN-55 | M | low | stale |  |  | costs (0.50) | Track specialist costs with time period filtering |
+| 780 | PAN-44 | M | low | stale |  |  | xbrief-planning (0.50) | Planning should fetch ALL issue context: comments, attachments, linked issues, discussions |
+| 781 | PAN-5908 | XS | low | needs-refinement |  |  |  | Auto-filed CodeRabbit follow-up for PR #5901; same finding as PAN-5909 item 1. Close as duplicate of PAN-5909. |
+| 782 | PAN-2028 | M | low | needs-refinement |  |  | costs (0.50) | Subsumed by PAN-4003 (OMP harness removal): per-provider cost grouping keyed on omp |
+| 783 | PAN-2025 | M | low | needs-refinement |  |  |  | Operator decision drops Oh My Pi harness support (removal tracked in PAN-4003); close this ohmypi follow-up as won't-do. |
+| 784 | PAN-5449 | M | low | ok |  |  | deft-sageox (0.50) | Unblocked: PAN-4590 sast gate merged. A skipped sast scan renders as a green pass; add skipped state + findings list. |
+| 785 | PAN-5434 | M | low | ok |  |  | agent-hooks (0.50), codex-runtime (0.50), workspace-docker (0.50) | Codex apply_patch post-edit Semgrep scan; needs a hooks.json composer shared with SageOx. PAN-4591 merged; live Codex probe first. |
+| 786 | PAN-5453 | M | low | ok |  |  | anywhere-account (0.50) | One-time $3 Creem 'Extra 50 GB relay' product, per-account relayCapBytes and a live entitlement push to connect. Billing landed. |
+| 787 | PAN-5029 | M | medium | needs-refinement |  |  | bots (0.50), mcp-surface (0.50) | Grok Build Tailscale reach can't work: pan mcp serve verifies tokens only against its own machine. Needs a design choice. |
+| 788 | PAN-4851 | S | low | needs-refinement |  |  | deft-sageox (0.50), review-pipeline (0.50) | Open question: opt-in Overdeck reviewer for Deft-pipeline issues; operator says low priority, do not plan or start without them |
+| 789 | PAN-5207 | L | low | needs-refinement |  | PAN-5202 | bots (0.50), tts-voice (0.50) | Parked by the operator: Flux meeting bots for Zoom, Teams, Meet, Slack as a paid integration. Do not start. |
+| 790 | PAN-5456 | M | low | needs-refinement |  | PAN-4297 | anywhere-account (0.50), session-vault (0.50) | +100 GB hosted vault add-on; billing model (Creem per-unit vs variants) undecided; needs hosted vault PAN-4297 first. |
+| 791 | PAN-5444 | XS | low | ok |  |  | agent-hooks (0.50), agent-isolation (0.50), workspace-docker (0.50) | Two Minor CodeRabbit findings left on merged PR #5443: semgrep repo rules resolve from event cwd; hook tests not isolated from Docker. |
+| 792 | PAN-5405 | S | medium | ok |  |  |  | CodeRabbit follow-up on PR #5403: changes-query refetch after turns, Send menu keyboard/scheduling guard, tab-menu focus. |
+| 793 | PAN-2423 | XS | low | stale |  |  | workspace-docker (0.50) | Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close. |
+| 794 | PAN-5467 | XL | low | needs-refinement | ✓ |  |  | Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close. |
+| 795 | PAN-6455 | S | low | ok |  |  | verification-gates (0.50) | Fixed by PAN-6448's PR #6454, now merged to main; close this issue. Do not pick up as separate work. |
 
 ## Rationale detail
 
@@ -1037,93 +1035,93 @@ New auto-filed follow-up to the PAN-6461 cost-archive fix, which merged before i
 
 New CodeRabbit follow-up on the merged PAN-6483 git-storm fix. Most findings concern the new git-dir-fs fast path, where a fingerprint that misses upstream or remote refs can serve stale branch data, so it sits with the other substrate follow-ups such as PAN-6494.
 
-### PAN-6983 (rank 59)
-
-Blocker PAN-6980 (spanning-issue gate removal) closed, so the PR adoption door is no longer held back; rank kept.
-
-### PAN-6984 (rank 60)
+### PAN-6984 (rank 59)
 
 New split of PAN-6979 with a decided design; read-only and independent, and the in-pipeline PAN-6979 waits on it.
 
-### PAN-4675 (rank 61)
+### PAN-4675 (rank 60)
 
 New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network timeout becomes a defect that skips pausing agents and stopping the stack, and the merge door then refuses re-runs with Already merged. PAN-4299 is stuck half-closed right now, and pan close refuses on DoD row 5. Substrate bug with clear AC, so it slots into the free rank 19 beside the other merge and close-out fixes; it overlaps PAN-3557 (label retry), and fixing either should consult the other.
 
-### PAN-4705 (rank 62)
+### PAN-4705 (rank 61)
 
 New since the prior pass. A latent race in the PAN-4546 admission test fails whole CI shards with an unhandled ENOENT on PRs that never touch it (seen on #4703), costing verification attempts pipeline-wide. It sits beside PAN-4680, the sibling flake fix, because both keep CI verification honest; the fix is small and scoped to one test file or publishExclusive.
 
-### PAN-6205 (rank 63)
+### PAN-6205 (rank 62)
 
 New issue. Spend for every non-Anthropic Claude Code transcript collapses to one event, so cost totals and the PAN-6086 public report undercount; it sits beside PAN-6094 (unpriced usage dropped) at the same data-loss severity, with a clear per-entry synthetic key fix.
 
-### PAN-6093 (rank 64)
+### PAN-6093 (rank 63)
 
 New substrate scope-leak issue: the read:costs restriction is bypassed by cost fields on the event stream, and PAN-832 (#6092) adds another. The fix is small once the policy is chosen, but the issue leaves allow-vs-redact open, so it stays needs-refinement and sits just below the PAN-6077 token-scope follow-up.
 
-### PAN-6117 (rank 65)
+### PAN-6117 (rank 64)
 
 New substrate issue: tiny observability change that makes admission-queue cost measurable for PAN-6115 and PAN-6116 follow-up tuning.
 
-### PAN-6301 (rank 66)
+### PAN-6301 (rank 65)
 
 New PAN-6231 follow-up with a substrate label, so the high floor applies. It is explicitly non-blocking and isolation is off by default, so it sits in the small-hardening band at 24 rather than beside the audit findings at 20.
 
-### PAN-6302 (rank 67)
+### PAN-6302 (rank 66)
 
 New PAN-6231 follow-up with a substrate label; a one-pattern tightening that is non-blocking, so it joins the small-hardening band at 24.
 
-### PAN-6586 (rank 68)
+### PAN-6586 (rank 67)
 
 Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the dependsOn link was removed. New follow-up of PAN-6580. Sleep-then-assert waits pass only when the sleep is long enough, so they are the direct cause of the CI flakes that redden unrelated PRs; ranked beside PAN-6561, the same flake class. Needs the eventually() helper and wall-clock ratchet PAN-6580 adds.
 
-### PAN-6561 (rank 69)
+### PAN-6561 (rank 68)
 
 New issue. A flaky CI test fails unrelated PRs (seen on #6555 shard 2/4), which stalls the merge pipeline, so it ranks with the other quality-gate-admission test hardening (PAN-4705) near the top; the fix is a small change to the drive budget or to fake-time-only admission in one test file.
 
-### PAN-6587 (rank 70)
+### PAN-6587 (rank 69)
 
 Rank unchanged; its dependency PAN-6580 merged (PR #6590) on 2026-12-14, so the dependsOn link was removed. New follow-up of PAN-6580. Assertions on real elapsed time fail under shard load, so they share the flake class of PAN-6561; ranked beside it. Needs the wall-clock lint baseline PAN-6580 adds.
 
-### PAN-6959 (rank 71)
+### PAN-6959 (rank 70)
 
 New CI flake that failed an unrelated PR's shard; ranked beside the other admission and timing flakes.
 
-### PAN-4555 (rank 72)
+### PAN-4555 (rank 71)
 
 Promoted from the tail because its date gate (start on or after 2026-12-01) has now passed. Until the pricing rows change, cost tracking reports Gemini 4 Argon usage at half its real cost, and the body lists the exact rows and values, so this is an XS, ready change.
 
-### PAN-4572 (rank 73)
+### PAN-4572 (rank 72)
 
 PAN-4560 merged (closed completed 2026-10-20), so this follow-up is now unblocked; rank held at 19 near the top tier because its offenders are already measured and file-referenced.
 
-### PAN-6340 (rank 74)
+### PAN-6340 (rank 73)
 
 New: misleading review artifacts caused no bad merge, but readers and tools misread them as approvals; small, well-specified fix, so medium priority among pipeline hygiene items.
 
-### PAN-6985 (rank 75)
-
-New split of PAN-6979 with a decided design; it runs independently of the other two splits.
-
-### PAN-6623 (rank 76)
+### PAN-6623 (rank 74)
 
 PAN-6621 closed 2026-12-15, so the dependency is gone and the spec repair is unblocked; rank held with other CI-test repairs.
 
-### PAN-5962 (rank 77)
+### PAN-5962 (rank 75)
 
 New, reproduced race found while planning PAN-5953: a leaked loop runs duplicate vault syncs after a restart. Small fix with a ready regression test, but no label and limited blast radius, so medium.
 
-### PAN-7008 (rank 78)
+### PAN-7008 (rank 76)
 
 PAN-7000 closed, so its suggested ordering edge is dropped; the fixture server still exits mid-spec under heavy CPU load, so it keeps its rank beside PAN-6623.
 
-### PAN-6961 (rank 79)
+### PAN-6961 (rank 77)
 
 New CodeRabbit follow-up on a merged PR, all minor, ranked with the other advisory follow-ups.
 
-### PAN-6972 (rank 80)
+### PAN-6972 (rank 78)
 
 New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touches install ownership.
+
+### PAN-4217 (rank 79)
+
+New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done preflight both count acceptance-criterion sub-items, but updateSubItemStatus has no production caller and the feedback names a nonexistent 'pan task close' verb, so every plan with nested ACs fails verification until an agent hand-writes a script. It blocks the pipeline's verification step directly, so it ranks critical in the free slot right after the other in-pipeline pickup blockers.
+
+### PAN-4708 (rank 80)
+
+New substrate-improvement issue, the second hot-file conflict source after in-pipeline PAN-4697; on 2026-11-01 it forced merge-main cycles and fresh head reviews on three PRs. It takes the free rank 27 beside its sibling so no other node moves, and it stays needs-refinement because the body asks for a decision among three fixes (frontmatter-generated nav, per-group fragments, JSON merge driver) before work starts.
 
 
 <!-- machine-readable; do not hand-edit below this line -->
@@ -1132,10 +1130,10 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
 {
   "version": 2,
   "project": "overdeck",
-  "generatedAt": "2026-12-21T22:51:43.000Z",
+  "generatedAt": "2026-12-21T23:21:28.000Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 797,
+  "openCount": 795,
   "zones": [
     {
       "id": "acp-harness",
@@ -1635,7 +1633,6 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
       "score": 68,
       "condition": "ok",
       "dependsOn": [
-        "PAN-6983",
         "PAN-6984"
       ],
       "zones": [
@@ -2845,33 +2842,8 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
       "planning": "auto"
     },
     {
-      "issue": "PAN-6983",
-      "rank": 59,
-      "size": "L",
-      "importance": "high",
-      "score": 70,
-      "condition": "ok",
-      "dependsOn": [],
-      "zones": [
-        {
-          "zone": "merge-door",
-          "source": "ai-inferred",
-          "confidence": 0.5
-        },
-        {
-          "zone": "spanning-members",
-          "source": "ai-inferred",
-          "confidence": 0.8
-        }
-      ],
-      "why": "Adopt hand-opened PRs on any branch as spanning-issue members; per-member source branch replaces ~10 feature/<issue> sites.",
-      "rationale": "Blocker PAN-6980 (spanning-issue gate removal) closed, so the PR adoption door is no longer held back; rank kept.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-6984",
-      "rank": 60,
+      "rank": 59,
       "size": "M",
       "importance": "high",
       "score": 68,
@@ -2896,7 +2868,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4675",
-      "rank": 61,
+      "rank": 60,
       "size": "S",
       "importance": "critical",
       "score": 84,
@@ -2926,7 +2898,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4705",
-      "rank": 62,
+      "rank": 61,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -2946,7 +2918,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6205",
-      "rank": 63,
+      "rank": 62,
       "size": "S",
       "importance": "high",
       "score": 68,
@@ -2976,7 +2948,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6093",
-      "rank": 64,
+      "rank": 63,
       "size": "S",
       "importance": "high",
       "score": 64,
@@ -3001,7 +2973,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6117",
-      "rank": 65,
+      "rank": 64,
       "size": "XS",
       "importance": "high",
       "score": 64,
@@ -3021,7 +2993,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6301",
-      "rank": 66,
+      "rank": 65,
       "size": "S",
       "importance": "high",
       "score": 62,
@@ -3041,7 +3013,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6302",
-      "rank": 67,
+      "rank": 66,
       "size": "XS",
       "importance": "high",
       "score": 60,
@@ -3066,7 +3038,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6586",
-      "rank": 68,
+      "rank": 67,
       "size": "M",
       "importance": "high",
       "score": 64,
@@ -3080,7 +3052,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6561",
-      "rank": 69,
+      "rank": 68,
       "size": "XS",
       "importance": "high",
       "score": 62,
@@ -3105,7 +3077,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6587",
-      "rank": 70,
+      "rank": 69,
       "size": "M",
       "importance": "high",
       "score": 62,
@@ -3119,7 +3091,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6959",
-      "rank": 71,
+      "rank": 70,
       "size": "XS",
       "importance": "high",
       "score": 62,
@@ -3139,7 +3111,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4555",
-      "rank": 72,
+      "rank": 71,
       "size": "XS",
       "importance": "medium",
       "score": 70,
@@ -3159,7 +3131,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4572",
-      "rank": 73,
+      "rank": 72,
       "size": "M",
       "importance": "medium",
       "score": 58,
@@ -3173,7 +3145,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6340",
-      "rank": 74,
+      "rank": 73,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -3192,33 +3164,8 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
       "planning": "auto"
     },
     {
-      "issue": "PAN-6985",
-      "rank": 75,
-      "size": "M",
-      "importance": "medium",
-      "score": 62,
-      "condition": "ok",
-      "dependsOn": [],
-      "zones": [
-        {
-          "zone": "conversation-runtime",
-          "source": "ai-inferred",
-          "confidence": 0.5
-        },
-        {
-          "zone": "spanning-members",
-          "source": "ai-inferred",
-          "confidence": 0.5
-        }
-      ],
-      "why": "PATCH /api/conversations/:name/issue plus a Link to ticket action, so past conversations can be gathered on an issue page.",
-      "rationale": "New split of PAN-6979 with a decided design; it runs independently of the other two splits.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-6623",
-      "rank": 76,
+      "rank": 74,
       "size": "S",
       "importance": "medium",
       "score": 60,
@@ -3232,7 +3179,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5962",
-      "rank": 77,
+      "rank": 75,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -3252,7 +3199,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-7008",
-      "rank": 78,
+      "rank": 76,
       "size": "M",
       "importance": "medium",
       "score": 58,
@@ -3266,7 +3213,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6961",
-      "rank": 79,
+      "rank": 77,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -3291,7 +3238,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6972",
-      "rank": 80,
+      "rank": 78,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -3311,7 +3258,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4217",
-      "rank": 81,
+      "rank": 79,
       "size": "S",
       "importance": "critical",
       "score": 87,
@@ -3331,7 +3278,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4708",
-      "rank": 82,
+      "rank": 80,
       "size": "M",
       "importance": "high",
       "score": 74,
@@ -3345,7 +3292,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6124",
-      "rank": 83,
+      "rank": 81,
       "size": "M",
       "importance": "high",
       "score": 60,
@@ -3365,7 +3312,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6288",
-      "rank": 84,
+      "rank": 82,
       "size": "M",
       "importance": "high",
       "score": 52,
@@ -3379,7 +3326,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6303",
-      "rank": 85,
+      "rank": 83,
       "size": "S",
       "importance": "high",
       "score": 52,
@@ -3399,7 +3346,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6333",
-      "rank": 86,
+      "rank": 84,
       "size": "XS",
       "importance": "medium",
       "score": 48,
@@ -3419,7 +3366,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6978",
-      "rank": 87,
+      "rank": 85,
       "size": "M",
       "importance": "medium",
       "score": 64,
@@ -3439,7 +3386,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3566",
-      "rank": 88,
+      "rank": 86,
       "size": "XS",
       "importance": "critical",
       "score": 92,
@@ -3469,7 +3416,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3050",
-      "rank": 89,
+      "rank": 87,
       "size": "S",
       "importance": "high",
       "score": 78,
@@ -3489,7 +3436,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5537",
-      "rank": 90,
+      "rank": 88,
       "size": "M",
       "importance": "high",
       "score": 78,
@@ -3509,7 +3456,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6064",
-      "rank": 91,
+      "rank": 89,
       "size": "S",
       "importance": "high",
       "score": 60,
@@ -3529,7 +3476,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6120",
-      "rank": 92,
+      "rank": 90,
       "size": "M",
       "importance": "high",
       "score": 60,
@@ -3559,7 +3506,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6119",
-      "rank": 93,
+      "rank": 91,
       "size": "S",
       "importance": "high",
       "score": 58,
@@ -3589,7 +3536,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6951",
-      "rank": 94,
+      "rank": 92,
       "size": "M",
       "importance": "medium",
       "score": 60,
@@ -3609,7 +3556,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6952",
-      "rank": 95,
+      "rank": 93,
       "size": "S",
       "importance": "medium",
       "score": 56,
@@ -3629,7 +3576,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3524",
-      "rank": 96,
+      "rank": 94,
       "size": "M",
       "importance": "critical",
       "score": 90,
@@ -3659,7 +3606,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4166",
-      "rank": 97,
+      "rank": 95,
       "size": "S",
       "importance": "critical",
       "score": 84,
@@ -3679,7 +3626,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3946",
-      "rank": 98,
+      "rank": 96,
       "size": "S",
       "importance": "critical",
       "score": 84,
@@ -3699,7 +3646,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5632",
-      "rank": 99,
+      "rank": 97,
       "size": "S",
       "importance": "high",
       "score": 78,
@@ -3719,7 +3666,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2954",
-      "rank": 100,
+      "rank": 98,
       "size": "XS",
       "importance": "critical",
       "score": 90,
@@ -3749,7 +3696,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6024",
-      "rank": 101,
+      "rank": 99,
       "size": "S",
       "importance": "high",
       "score": 74,
@@ -3769,7 +3716,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6571",
-      "rank": 102,
+      "rank": 100,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -3789,7 +3736,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6989",
-      "rank": 103,
+      "rank": 101,
       "size": "XS",
       "importance": "high",
       "score": 64,
@@ -3809,7 +3756,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6948",
-      "rank": 104,
+      "rank": 102,
       "size": "XS",
       "importance": "medium",
       "score": 60,
@@ -3829,7 +3776,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6023",
-      "rank": 105,
+      "rank": 103,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -3849,7 +3796,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6091",
-      "rank": 106,
+      "rank": 104,
       "size": "M",
       "importance": "medium",
       "score": 62,
@@ -3874,7 +3821,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6025",
-      "rank": 107,
+      "rank": 105,
       "size": "S",
       "importance": "high",
       "score": 70,
@@ -3894,7 +3841,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4240",
-      "rank": 108,
+      "rank": 106,
       "size": "S",
       "importance": "critical",
       "score": 88,
@@ -3924,7 +3871,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3565",
-      "rank": 109,
+      "rank": 107,
       "size": "M",
       "importance": "critical",
       "score": 88,
@@ -3954,7 +3901,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3554",
-      "rank": 110,
+      "rank": 108,
       "size": "M",
       "importance": "critical",
       "score": 88,
@@ -3974,7 +3921,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3532",
-      "rank": 111,
+      "rank": 109,
       "size": "S",
       "importance": "critical",
       "score": 88,
@@ -3999,7 +3946,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6132",
-      "rank": 112,
+      "rank": 110,
       "size": "L",
       "importance": "high",
       "score": 62,
@@ -4019,7 +3966,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4241",
-      "rank": 113,
+      "rank": 111,
       "size": "XS",
       "importance": "high",
       "score": 80,
@@ -4039,7 +3986,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5167",
-      "rank": 114,
+      "rank": 112,
       "size": "S",
       "importance": "critical",
       "score": 88,
@@ -4064,7 +4011,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6083",
-      "rank": 115,
+      "rank": 113,
       "size": "M",
       "importance": "high",
       "score": 76,
@@ -4089,7 +4036,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3085",
-      "rank": 116,
+      "rank": 114,
       "size": "XS",
       "importance": "critical",
       "score": 88,
@@ -4114,7 +4061,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3653",
-      "rank": 117,
+      "rank": 115,
       "size": "M",
       "importance": "critical",
       "score": 86,
@@ -4139,7 +4086,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6082",
-      "rank": 118,
+      "rank": 116,
       "size": "M",
       "importance": "high",
       "score": 72,
@@ -4164,7 +4111,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3805",
-      "rank": 119,
+      "rank": 117,
       "size": "S",
       "importance": "critical",
       "score": 86,
@@ -4184,7 +4131,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5139",
-      "rank": 120,
+      "rank": 118,
       "size": "M",
       "importance": "critical",
       "score": 86,
@@ -4204,7 +4151,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3560",
-      "rank": 121,
+      "rank": 119,
       "size": "M",
       "importance": "critical",
       "score": 86,
@@ -4229,7 +4176,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4439",
-      "rank": 122,
+      "rank": 120,
       "size": "S",
       "importance": "high",
       "score": 84,
@@ -4259,7 +4206,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4392",
-      "rank": 123,
+      "rank": 121,
       "size": "XS",
       "importance": "high",
       "score": 82,
@@ -4279,7 +4226,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6987",
-      "rank": 124,
+      "rank": 122,
       "size": "XS",
       "importance": "medium",
       "score": 40,
@@ -4299,7 +4246,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3500",
-      "rank": 125,
+      "rank": 123,
       "size": "S",
       "importance": "critical",
       "score": 86,
@@ -4319,7 +4266,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3313",
-      "rank": 126,
+      "rank": 124,
       "size": "S",
       "importance": "critical",
       "score": 86,
@@ -4339,7 +4286,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6991",
-      "rank": 127,
+      "rank": 125,
       "size": "S",
       "importance": "medium",
       "score": 56,
@@ -4359,7 +4306,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6955",
-      "rank": 128,
+      "rank": 126,
       "size": "XS",
       "importance": "medium",
       "score": 54,
@@ -4379,7 +4326,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6393",
-      "rank": 129,
+      "rank": 127,
       "size": "L",
       "importance": "high",
       "score": 68,
@@ -4394,7 +4341,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4391",
-      "rank": 130,
+      "rank": 128,
       "size": "S",
       "importance": "high",
       "score": 80,
@@ -4414,7 +4361,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2706",
-      "rank": 131,
+      "rank": 129,
       "size": "M",
       "importance": "high",
       "score": 84,
@@ -4428,7 +4375,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5228",
-      "rank": 132,
+      "rank": 130,
       "size": "S",
       "importance": "high",
       "score": 82,
@@ -4453,7 +4400,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5661",
-      "rank": 133,
+      "rank": 131,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -4473,7 +4420,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5823",
-      "rank": 134,
+      "rank": 132,
       "size": "S",
       "importance": "high",
       "score": 70,
@@ -4487,7 +4434,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4550",
-      "rank": 135,
+      "rank": 133,
       "size": "XS",
       "importance": "medium",
       "score": 64,
@@ -4501,7 +4448,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4566",
-      "rank": 136,
+      "rank": 134,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -4521,7 +4468,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5653",
-      "rank": 137,
+      "rank": 135,
       "size": "S",
       "importance": "high",
       "score": 62,
@@ -4535,7 +4482,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6977",
-      "rank": 138,
+      "rank": 136,
       "size": "L",
       "importance": "medium",
       "score": 56,
@@ -4555,7 +4502,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5193",
-      "rank": 139,
+      "rank": 137,
       "size": "XS",
       "importance": "high",
       "score": 80,
@@ -4575,7 +4522,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2940",
-      "rank": 140,
+      "rank": 138,
       "size": "M",
       "importance": "critical",
       "score": 92,
@@ -4595,7 +4542,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6193",
-      "rank": 141,
+      "rank": 139,
       "size": "M",
       "importance": "high",
       "score": 60,
@@ -4615,7 +4562,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3708",
-      "rank": 142,
+      "rank": 140,
       "size": "M",
       "importance": "critical",
       "score": 84,
@@ -4640,7 +4587,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3605",
-      "rank": 143,
+      "rank": 141,
       "size": "XS",
       "importance": "high",
       "score": 84,
@@ -4654,7 +4601,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5133",
-      "rank": 144,
+      "rank": 142,
       "size": "M",
       "importance": "high",
       "score": 78,
@@ -4668,7 +4615,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4792",
-      "rank": 145,
+      "rank": 143,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -4688,7 +4635,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3557",
-      "rank": 146,
+      "rank": 144,
       "size": "S",
       "importance": "critical",
       "score": 84,
@@ -4713,7 +4660,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3543",
-      "rank": 147,
+      "rank": 145,
       "size": "S",
       "importance": "critical",
       "score": 84,
@@ -4733,7 +4680,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5808",
-      "rank": 148,
+      "rank": 146,
       "size": "M",
       "importance": "high",
       "score": 68,
@@ -4753,7 +4700,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3314",
-      "rank": 149,
+      "rank": 147,
       "size": "M",
       "importance": "critical",
       "score": 84,
@@ -4767,7 +4714,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5996",
-      "rank": 150,
+      "rank": 148,
       "size": "M",
       "importance": "high",
       "score": 66,
@@ -4787,7 +4734,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5636",
-      "rank": 151,
+      "rank": 149,
       "size": "S",
       "importance": "medium",
       "score": 62,
@@ -4817,7 +4764,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6159",
-      "rank": 152,
+      "rank": 150,
       "size": "M",
       "importance": "medium",
       "score": 62,
@@ -4837,7 +4784,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6213",
-      "rank": 153,
+      "rank": 151,
       "size": "M",
       "importance": "medium",
       "score": 62,
@@ -4867,7 +4814,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5997",
-      "rank": 154,
+      "rank": 152,
       "size": "M",
       "importance": "medium",
       "score": 58,
@@ -4887,7 +4834,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-7001",
-      "rank": 155,
+      "rank": 153,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -4907,7 +4854,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3234",
-      "rank": 156,
+      "rank": 154,
       "size": "S",
       "importance": "critical",
       "score": 84,
@@ -4932,7 +4879,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5642",
-      "rank": 157,
+      "rank": 155,
       "size": "M",
       "importance": "medium",
       "score": 64,
@@ -4952,7 +4899,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5998",
-      "rank": 158,
+      "rank": 156,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -4977,7 +4924,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6002",
-      "rank": 159,
+      "rank": 157,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -4997,7 +4944,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6490",
-      "rank": 160,
+      "rank": 158,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -5017,7 +4964,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6004",
-      "rank": 161,
+      "rank": 159,
       "size": "XL",
       "importance": "high",
       "score": 64,
@@ -5032,7 +4979,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5668",
-      "rank": 162,
+      "rank": 160,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -5052,7 +4999,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3118",
-      "rank": 163,
+      "rank": 161,
       "size": "S",
       "importance": "critical",
       "score": 84,
@@ -5077,7 +5024,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3100",
-      "rank": 164,
+      "rank": 162,
       "size": "S",
       "importance": "critical",
       "score": 84,
@@ -5097,7 +5044,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4213",
-      "rank": 165,
+      "rank": 163,
       "size": "M",
       "importance": "high",
       "score": 80,
@@ -5122,7 +5069,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6993",
-      "rank": 166,
+      "rank": 164,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -5142,7 +5089,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5909",
-      "rank": 167,
+      "rank": 165,
       "size": "XS",
       "importance": "high",
       "score": 60,
@@ -5172,7 +5119,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6102",
-      "rank": 168,
+      "rank": 166,
       "size": "S",
       "importance": "high",
       "score": 60,
@@ -5192,7 +5139,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3043",
-      "rank": 169,
+      "rank": 167,
       "size": "S",
       "importance": "critical",
       "score": 84,
@@ -5217,7 +5164,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1824",
-      "rank": 170,
+      "rank": 168,
       "size": "S",
       "importance": "high",
       "score": 84,
@@ -5237,7 +5184,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2421",
-      "rank": 171,
+      "rank": 169,
       "size": "XS",
       "importance": "high",
       "score": 81,
@@ -5251,7 +5198,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2932",
-      "rank": 172,
+      "rank": 170,
       "size": "S",
       "importance": "high",
       "score": 83,
@@ -5278,7 +5225,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6572",
-      "rank": 173,
+      "rank": 171,
       "size": "S",
       "importance": "high",
       "score": 64,
@@ -5298,7 +5245,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5810",
-      "rank": 174,
+      "rank": 172,
       "size": "M",
       "importance": "high",
       "score": 62,
@@ -5318,7 +5265,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2337",
-      "rank": 175,
+      "rank": 173,
       "size": "XS",
       "importance": "critical",
       "score": 90,
@@ -5343,7 +5290,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6026",
-      "rank": 176,
+      "rank": 174,
       "size": "S",
       "importance": "medium",
       "score": 60,
@@ -5363,7 +5310,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6158",
-      "rank": 177,
+      "rank": 175,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -5388,7 +5335,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6293",
-      "rank": 178,
+      "rank": 176,
       "size": "XS",
       "importance": "medium",
       "score": 44,
@@ -5408,7 +5355,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6384",
-      "rank": 179,
+      "rank": 177,
       "size": "XS",
       "importance": "medium",
       "score": 44,
@@ -5422,7 +5369,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2957",
-      "rank": 180,
+      "rank": 178,
       "size": "XS",
       "importance": "high",
       "score": 83,
@@ -5444,7 +5391,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2758",
-      "rank": 181,
+      "rank": 179,
       "size": "S",
       "importance": "critical",
       "score": 90,
@@ -5464,7 +5411,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2817",
-      "rank": 182,
+      "rank": 180,
       "size": "M",
       "importance": "high",
       "score": 83,
@@ -5494,7 +5441,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5943",
-      "rank": 183,
+      "rank": 181,
       "size": "S",
       "importance": "high",
       "score": 55,
@@ -5514,7 +5461,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6103",
-      "rank": 184,
+      "rank": 182,
       "size": "S",
       "importance": "high",
       "score": 58,
@@ -5534,7 +5481,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5936",
-      "rank": 185,
+      "rank": 183,
       "size": "S",
       "importance": "high",
       "score": 56,
@@ -5559,7 +5506,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2569",
-      "rank": 186,
+      "rank": 184,
       "size": "XS",
       "importance": "critical",
       "score": 88,
@@ -5584,7 +5531,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4269",
-      "rank": 187,
+      "rank": 185,
       "size": "M",
       "importance": "high",
       "score": 76,
@@ -5614,7 +5561,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3811",
-      "rank": 188,
+      "rank": 186,
       "size": "M",
       "importance": "high",
       "score": 78,
@@ -5634,7 +5581,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2179",
-      "rank": 189,
+      "rank": 187,
       "size": "S",
       "importance": "high",
       "score": 82,
@@ -5654,7 +5601,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2169",
-      "rank": 190,
+      "rank": 188,
       "size": "S",
       "importance": "high",
       "score": 82,
@@ -5679,7 +5626,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3697",
-      "rank": 191,
+      "rank": 189,
       "size": "XS",
       "importance": "high",
       "score": 82,
@@ -5698,7 +5645,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3633",
-      "rank": 192,
+      "rank": 190,
       "size": "S",
       "importance": "high",
       "score": 82,
@@ -5717,7 +5664,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4420",
-      "rank": 193,
+      "rank": 191,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -5741,7 +5688,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4418",
-      "rank": 194,
+      "rank": 192,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -5765,7 +5712,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3040",
-      "rank": 195,
+      "rank": 193,
       "size": "S",
       "importance": "critical",
       "score": 82,
@@ -5789,7 +5736,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1618",
-      "rank": 196,
+      "rank": 194,
       "size": "S",
       "importance": "high",
       "score": 81,
@@ -5809,7 +5756,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3916",
-      "rank": 197,
+      "rank": 195,
       "size": "M",
       "importance": "high",
       "score": 78,
@@ -5834,7 +5781,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3900",
-      "rank": 198,
+      "rank": 196,
       "size": "S",
       "importance": "high",
       "score": 78,
@@ -5854,7 +5801,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3793",
-      "rank": 199,
+      "rank": 197,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -5874,7 +5821,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2333",
-      "rank": 200,
+      "rank": 198,
       "size": "M",
       "importance": "high",
       "score": 81,
@@ -5904,7 +5851,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5705",
-      "rank": 201,
+      "rank": 199,
       "size": "S",
       "importance": "high",
       "score": 62,
@@ -5924,7 +5871,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4184",
-      "rank": 202,
+      "rank": 200,
       "size": "S",
       "importance": "high",
       "score": 81,
@@ -5949,7 +5896,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2763",
-      "rank": 203,
+      "rank": 201,
       "size": "S",
       "importance": "high",
       "score": 80,
@@ -5969,7 +5916,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3579",
-      "rank": 204,
+      "rank": 202,
       "size": "M",
       "importance": "high",
       "score": 80,
@@ -5983,7 +5930,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4453",
-      "rank": 205,
+      "rank": 203,
       "size": "XS",
       "importance": "high",
       "score": 72,
@@ -6002,7 +5949,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2106",
-      "rank": 206,
+      "rank": 204,
       "size": "S",
       "importance": "high",
       "score": 80,
@@ -6022,7 +5969,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6396",
-      "rank": 207,
+      "rank": 205,
       "size": "L",
       "importance": "medium",
       "score": 54,
@@ -6042,7 +5989,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2680",
-      "rank": 208,
+      "rank": 206,
       "size": "M",
       "importance": "high",
       "score": 80,
@@ -6067,7 +6014,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4419",
-      "rank": 209,
+      "rank": 207,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -6093,7 +6040,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3734",
-      "rank": 210,
+      "rank": 208,
       "size": "S",
       "importance": "high",
       "score": 80,
@@ -6117,7 +6064,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3621",
-      "rank": 211,
+      "rank": 209,
       "size": "M",
       "importance": "high",
       "score": 80,
@@ -6136,7 +6083,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3555",
-      "rank": 212,
+      "rank": 210,
       "size": "S",
       "importance": "high",
       "score": 80,
@@ -6149,7 +6096,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6072",
-      "rank": 213,
+      "rank": 211,
       "size": "M",
       "importance": "medium",
       "score": 55,
@@ -6179,7 +6126,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6027",
-      "rank": 214,
+      "rank": 212,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -6199,7 +6146,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3498",
-      "rank": 215,
+      "rank": 213,
       "size": "S",
       "importance": "high",
       "score": 80,
@@ -6218,7 +6165,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3496",
-      "rank": 216,
+      "rank": 214,
       "size": "XS",
       "importance": "high",
       "score": 80,
@@ -6237,7 +6184,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3081",
-      "rank": 217,
+      "rank": 215,
       "size": "S",
       "importance": "high",
       "score": 80,
@@ -6250,7 +6197,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2627",
-      "rank": 218,
+      "rank": 216,
       "size": "S",
       "importance": "high",
       "score": 79,
@@ -6270,7 +6217,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6348",
-      "rank": 219,
+      "rank": 217,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -6290,7 +6237,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2165",
-      "rank": 220,
+      "rank": 218,
       "size": "XS",
       "importance": "high",
       "score": 79,
@@ -6315,7 +6262,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2905",
-      "rank": 221,
+      "rank": 219,
       "size": "S",
       "importance": "high",
       "score": 79,
@@ -6329,7 +6276,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2379",
-      "rank": 222,
+      "rank": 220,
       "size": "S",
       "importance": "high",
       "score": 79,
@@ -6359,7 +6306,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6582",
-      "rank": 223,
+      "rank": 221,
       "size": "L",
       "importance": "medium",
       "score": 54,
@@ -6373,7 +6320,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6583",
-      "rank": 224,
+      "rank": 222,
       "size": "L",
       "importance": "medium",
       "score": 54,
@@ -6387,7 +6334,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6584",
-      "rank": 225,
+      "rank": 223,
       "size": "L",
       "importance": "medium",
       "score": 52,
@@ -6401,7 +6348,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4302",
-      "rank": 226,
+      "rank": 224,
       "size": "M",
       "importance": "high",
       "score": 72,
@@ -6421,7 +6368,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2080",
-      "rank": 227,
+      "rank": 225,
       "size": "M",
       "importance": "high",
       "score": 78,
@@ -6443,7 +6390,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6588",
-      "rank": 228,
+      "rank": 226,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -6463,7 +6410,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1436",
-      "rank": 229,
+      "rank": 227,
       "size": "S",
       "importance": "high",
       "score": 78,
@@ -6483,7 +6430,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3535",
-      "rank": 230,
+      "rank": 228,
       "size": "S",
       "importance": "high",
       "score": 78,
@@ -6502,7 +6449,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6589",
-      "rank": 231,
+      "rank": 229,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -6522,7 +6469,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6585",
-      "rank": 232,
+      "rank": 230,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -6536,7 +6483,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3325",
-      "rank": 233,
+      "rank": 231,
       "size": "S",
       "importance": "high",
       "score": 78,
@@ -6555,7 +6502,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3270",
-      "rank": 234,
+      "rank": 232,
       "size": "S",
       "importance": "high",
       "score": 78,
@@ -6574,7 +6521,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4487",
-      "rank": 235,
+      "rank": 233,
       "size": "XS",
       "importance": "high",
       "score": 74,
@@ -6594,7 +6541,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3257",
-      "rank": 236,
+      "rank": 234,
       "size": "S",
       "importance": "high",
       "score": 78,
@@ -6613,7 +6560,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3129",
-      "rank": 237,
+      "rank": 235,
       "size": "M",
       "importance": "high",
       "score": 78,
@@ -6626,7 +6573,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4349",
-      "rank": 238,
+      "rank": 236,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -6645,7 +6592,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3062",
-      "rank": 239,
+      "rank": 237,
       "size": "M",
       "importance": "high",
       "score": 78,
@@ -6658,7 +6605,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3048",
-      "rank": 240,
+      "rank": 238,
       "size": "XS",
       "importance": "high",
       "score": 78,
@@ -6672,7 +6619,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3032",
-      "rank": 241,
+      "rank": 239,
       "size": "S",
       "importance": "high",
       "score": 78,
@@ -6696,7 +6643,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3902",
-      "rank": 242,
+      "rank": 240,
       "size": "S",
       "importance": "high",
       "score": 74,
@@ -6721,7 +6668,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4629",
-      "rank": 243,
+      "rank": 241,
       "size": "M",
       "importance": "high",
       "score": 72,
@@ -6746,7 +6693,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4577",
-      "rank": 244,
+      "rank": 242,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -6766,7 +6713,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3307",
-      "rank": 245,
+      "rank": 243,
       "size": "XS",
       "importance": "high",
       "score": 62,
@@ -6780,7 +6727,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2642",
-      "rank": 246,
+      "rank": 244,
       "size": "XL",
       "importance": "high",
       "score": 77,
@@ -6795,7 +6742,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1868",
-      "rank": 247,
+      "rank": 245,
       "size": "XS",
       "importance": "high",
       "score": 77,
@@ -6815,7 +6762,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4847",
-      "rank": 248,
+      "rank": 246,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -6835,7 +6782,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1042",
-      "rank": 249,
+      "rank": 247,
       "size": "S",
       "importance": "high",
       "score": 77,
@@ -6855,7 +6802,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4844",
-      "rank": 250,
+      "rank": 248,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -6875,7 +6822,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3775",
-      "rank": 251,
+      "rank": 249,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -6888,7 +6835,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3652",
-      "rank": 252,
+      "rank": 250,
       "size": "XS",
       "importance": "high",
       "score": 76,
@@ -6907,7 +6854,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3463",
-      "rank": 253,
+      "rank": 251,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -6931,7 +6878,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3460",
-      "rank": 254,
+      "rank": 252,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -6955,7 +6902,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3454",
-      "rank": 255,
+      "rank": 253,
       "size": "M",
       "importance": "high",
       "score": 76,
@@ -6984,7 +6931,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3306",
-      "rank": 256,
+      "rank": 254,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -7003,7 +6950,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3297",
-      "rank": 257,
+      "rank": 255,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -7032,7 +6979,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3274",
-      "rank": 258,
+      "rank": 256,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -7057,7 +7004,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5488",
-      "rank": 259,
+      "rank": 257,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -7077,7 +7024,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5544",
-      "rank": 260,
+      "rank": 258,
       "size": "S",
       "importance": "high",
       "score": 68,
@@ -7097,7 +7044,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5548",
-      "rank": 261,
+      "rank": 259,
       "size": "XS",
       "importance": "high",
       "score": 66,
@@ -7117,7 +7064,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4342",
-      "rank": 262,
+      "rank": 260,
       "size": "M",
       "importance": "medium",
       "score": 64,
@@ -7146,7 +7093,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3174",
-      "rank": 263,
+      "rank": 261,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -7170,7 +7117,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5674",
-      "rank": 264,
+      "rank": 262,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -7190,7 +7137,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6268",
-      "rank": 265,
+      "rank": 263,
       "size": "M",
       "importance": "medium",
       "score": 54,
@@ -7204,7 +7151,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6547",
-      "rank": 266,
+      "rank": 264,
       "size": "M",
       "importance": "medium",
       "score": 54,
@@ -7224,7 +7171,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6184",
-      "rank": 267,
+      "rank": 265,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -7238,7 +7185,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6355",
-      "rank": 268,
+      "rank": 266,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -7263,7 +7210,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6411",
-      "rank": 269,
+      "rank": 267,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -7283,7 +7230,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6559",
-      "rank": 270,
+      "rank": 268,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -7297,7 +7244,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-7012",
-      "rank": 271,
+      "rank": 269,
       "size": "XS",
       "importance": "medium",
       "score": 50,
@@ -7311,7 +7258,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6641",
-      "rank": 272,
+      "rank": 270,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -7331,7 +7278,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6175",
-      "rank": 273,
+      "rank": 271,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -7345,7 +7292,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6234",
-      "rank": 274,
+      "rank": 272,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -7359,7 +7306,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6274",
-      "rank": 275,
+      "rank": 273,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -7379,7 +7326,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6089",
-      "rank": 276,
+      "rank": 274,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -7399,7 +7346,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6277",
-      "rank": 277,
+      "rank": 275,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -7424,7 +7371,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4365",
-      "rank": 278,
+      "rank": 276,
       "size": "S",
       "importance": "medium",
       "score": 64,
@@ -7448,7 +7395,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5922",
-      "rank": 279,
+      "rank": 277,
       "size": "M",
       "importance": "medium",
       "score": 60,
@@ -7468,7 +7415,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5897",
-      "rank": 280,
+      "rank": 278,
       "size": "M",
       "importance": "medium",
       "score": 58,
@@ -7488,7 +7435,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6180",
-      "rank": 281,
+      "rank": 279,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -7513,7 +7460,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6376",
-      "rank": 282,
+      "rank": 280,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -7533,7 +7480,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3508",
-      "rank": 283,
+      "rank": 281,
       "size": "S",
       "importance": "high",
       "score": 74,
@@ -7552,7 +7499,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3303",
-      "rank": 284,
+      "rank": 282,
       "size": "S",
       "importance": "high",
       "score": 74,
@@ -7571,7 +7518,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4364",
-      "rank": 285,
+      "rank": 283,
       "size": "S",
       "importance": "medium",
       "score": 62,
@@ -7590,7 +7537,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3196",
-      "rank": 286,
+      "rank": 284,
       "size": "S",
       "importance": "high",
       "score": 74,
@@ -7614,7 +7561,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3186",
-      "rank": 287,
+      "rank": 285,
       "size": "XS",
       "importance": "high",
       "score": 74,
@@ -7633,7 +7580,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6377",
-      "rank": 288,
+      "rank": 286,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -7653,7 +7600,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5517",
-      "rank": 289,
+      "rank": 287,
       "size": "M",
       "importance": "medium",
       "score": 56,
@@ -7673,7 +7620,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3179",
-      "rank": 290,
+      "rank": 288,
       "size": "M",
       "importance": "high",
       "score": 74,
@@ -7692,7 +7639,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3130",
-      "rank": 291,
+      "rank": 289,
       "size": "S",
       "importance": "high",
       "score": 74,
@@ -7705,7 +7652,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3047",
-      "rank": 292,
+      "rank": 290,
       "size": "XS",
       "importance": "high",
       "score": 74,
@@ -7730,7 +7677,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3046",
-      "rank": 293,
+      "rank": 291,
       "size": "XS",
       "importance": "high",
       "score": 74,
@@ -7749,7 +7696,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1711",
-      "rank": 294,
+      "rank": 292,
       "size": "S",
       "importance": "high",
       "score": 74,
@@ -7763,7 +7710,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-7003",
-      "rank": 295,
+      "rank": 293,
       "size": "M",
       "importance": "medium",
       "score": 55,
@@ -7783,7 +7730,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3667",
-      "rank": 296,
+      "rank": 294,
       "size": "M",
       "importance": "high",
       "score": 72,
@@ -7812,7 +7759,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5435",
-      "rank": 297,
+      "rank": 295,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -7832,7 +7779,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5532",
-      "rank": 298,
+      "rank": 296,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -7852,7 +7799,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6019",
-      "rank": 299,
+      "rank": 297,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -7877,7 +7824,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5551",
-      "rank": 300,
+      "rank": 298,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -7902,7 +7849,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5555",
-      "rank": 301,
+      "rank": 299,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -7922,7 +7869,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4575",
-      "rank": 302,
+      "rank": 300,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -7942,7 +7889,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5552",
-      "rank": 303,
+      "rank": 301,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -7956,7 +7903,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5454",
-      "rank": 304,
+      "rank": 302,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -7976,7 +7923,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5553",
-      "rank": 305,
+      "rank": 303,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -7990,7 +7937,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5116",
-      "rank": 306,
+      "rank": 304,
       "size": "S",
       "importance": "high",
       "score": 68,
@@ -8015,7 +7962,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5549",
-      "rank": 307,
+      "rank": 305,
       "size": "XS",
       "importance": "medium",
       "score": 48,
@@ -8029,7 +7976,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6021",
-      "rank": 308,
+      "rank": 306,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -8049,7 +7996,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3510",
-      "rank": 309,
+      "rank": 307,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -8068,7 +8015,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4616",
-      "rank": 310,
+      "rank": 308,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -8093,7 +8040,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4747",
-      "rank": 311,
+      "rank": 309,
       "size": "S",
       "importance": "high",
       "score": 62,
@@ -8113,7 +8060,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3355",
-      "rank": 312,
+      "rank": 310,
       "size": "XS",
       "importance": "high",
       "score": 72,
@@ -8137,7 +8084,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4348",
-      "rank": 313,
+      "rank": 311,
       "size": "S",
       "importance": "medium",
       "score": 60,
@@ -8156,7 +8103,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3218",
-      "rank": 314,
+      "rank": 312,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -8169,7 +8116,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6429",
-      "rank": 315,
+      "rank": 313,
       "size": "S",
       "importance": "high",
       "score": 70,
@@ -8189,7 +8136,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3210",
-      "rank": 316,
+      "rank": 314,
       "size": "XS",
       "importance": "high",
       "score": 72,
@@ -8213,7 +8160,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5848",
-      "rank": 317,
+      "rank": 315,
       "size": "XL",
       "importance": "medium",
       "score": 58,
@@ -8228,7 +8175,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3108",
-      "rank": 318,
+      "rank": 316,
       "size": "XS",
       "importance": "high",
       "score": 72,
@@ -8247,7 +8194,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3094",
-      "rank": 319,
+      "rank": 317,
       "size": "XS",
       "importance": "high",
       "score": 72,
@@ -8260,7 +8207,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3012",
-      "rank": 320,
+      "rank": 318,
       "size": "M",
       "importance": "high",
       "score": 72,
@@ -8279,7 +8226,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3627",
-      "rank": 321,
+      "rank": 319,
       "size": "XS",
       "importance": "high",
       "score": 70,
@@ -8303,7 +8250,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4346",
-      "rank": 322,
+      "rank": 320,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -8316,7 +8263,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3235",
-      "rank": 323,
+      "rank": 321,
       "size": "S",
       "importance": "high",
       "score": 70,
@@ -8335,7 +8282,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4203",
-      "rank": 324,
+      "rank": 322,
       "size": "L",
       "importance": "high",
       "score": 62,
@@ -8360,7 +8307,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3789",
-      "rank": 325,
+      "rank": 323,
       "size": "L",
       "importance": "medium",
       "score": 58,
@@ -8380,7 +8327,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3175",
-      "rank": 326,
+      "rank": 324,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -8399,7 +8346,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6075",
-      "rank": 327,
+      "rank": 325,
       "size": "M",
       "importance": "medium",
       "score": 58,
@@ -8424,7 +8371,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3332",
-      "rank": 328,
+      "rank": 326,
       "size": "S",
       "importance": "high",
       "score": 68,
@@ -8437,7 +8384,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4426",
-      "rank": 329,
+      "rank": 327,
       "size": "M",
       "importance": "medium",
       "score": 58,
@@ -8456,7 +8403,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4345",
-      "rank": 330,
+      "rank": 328,
       "size": "XS",
       "importance": "medium",
       "score": 54,
@@ -8469,7 +8416,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3013",
-      "rank": 331,
+      "rank": 329,
       "size": "XS",
       "importance": "high",
       "score": 68,
@@ -8493,7 +8440,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4530",
-      "rank": 332,
+      "rank": 330,
       "size": "XS",
       "importance": "medium",
       "score": 58,
@@ -8518,7 +8465,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3533",
-      "rank": 333,
+      "rank": 331,
       "size": "L",
       "importance": "high",
       "score": 66,
@@ -8537,7 +8484,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3107",
-      "rank": 334,
+      "rank": 332,
       "size": "S",
       "importance": "high",
       "score": 66,
@@ -8550,7 +8497,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4512",
-      "rank": 335,
+      "rank": 333,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -8570,7 +8517,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4510",
-      "rank": 336,
+      "rank": 334,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -8590,7 +8537,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2190",
-      "rank": 337,
+      "rank": 335,
       "size": "L",
       "importance": "high",
       "score": 76,
@@ -8615,7 +8562,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2233",
-      "rank": 338,
+      "rank": 336,
       "size": "L",
       "importance": "high",
       "score": 76,
@@ -8640,7 +8587,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2186",
-      "rank": 339,
+      "rank": 337,
       "size": "S",
       "importance": "high",
       "score": 68,
@@ -8670,7 +8617,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4632",
-      "rank": 340,
+      "rank": 338,
       "size": "S",
       "importance": "medium",
       "score": 56,
@@ -8684,7 +8631,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2242",
-      "rank": 341,
+      "rank": 339,
       "size": "S",
       "importance": "high",
       "score": 75,
@@ -8703,7 +8650,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2240",
-      "rank": 342,
+      "rank": 340,
       "size": "S",
       "importance": "high",
       "score": 75,
@@ -8722,7 +8669,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4926",
-      "rank": 343,
+      "rank": 341,
       "size": "XS",
       "importance": "medium",
       "score": 64,
@@ -8742,7 +8689,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2243",
-      "rank": 344,
+      "rank": 342,
       "size": "S",
       "importance": "high",
       "score": 75,
@@ -8761,7 +8708,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2202",
-      "rank": 345,
+      "rank": 343,
       "size": "S",
       "importance": "high",
       "score": 74,
@@ -8780,7 +8727,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2237",
-      "rank": 346,
+      "rank": 344,
       "size": "S",
       "importance": "high",
       "score": 74,
@@ -8799,7 +8746,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4811",
-      "rank": 347,
+      "rank": 345,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -8824,7 +8771,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5079",
-      "rank": 348,
+      "rank": 346,
       "size": "S",
       "importance": "high",
       "score": 68,
@@ -8844,7 +8791,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6139",
-      "rank": 349,
+      "rank": 347,
       "size": "XL",
       "importance": "medium",
       "score": 58,
@@ -8859,7 +8806,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5446",
-      "rank": 350,
+      "rank": 348,
       "size": "S",
       "importance": "medium",
       "score": 56,
@@ -8873,7 +8820,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6569",
-      "rank": 351,
+      "rank": 349,
       "size": "M",
       "importance": "medium",
       "score": 56,
@@ -8893,7 +8840,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4778",
-      "rank": 352,
+      "rank": 350,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -8918,7 +8865,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6570",
-      "rank": 353,
+      "rank": 351,
       "size": "XS",
       "importance": "medium",
       "score": 50,
@@ -8938,7 +8885,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2211",
-      "rank": 354,
+      "rank": 352,
       "size": "M",
       "importance": "high",
       "score": 74,
@@ -8958,7 +8905,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-570",
-      "rank": 355,
+      "rank": 353,
       "size": "XS",
       "importance": "medium",
       "score": 50,
@@ -8978,7 +8925,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2210",
-      "rank": 356,
+      "rank": 354,
       "size": "M",
       "importance": "high",
       "score": 74,
@@ -9008,7 +8955,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6574",
-      "rank": 357,
+      "rank": 355,
       "size": "XS",
       "importance": "medium",
       "score": 44,
@@ -9033,7 +8980,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6619",
-      "rank": 358,
+      "rank": 356,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -9053,7 +9000,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2754",
-      "rank": 359,
+      "rank": 357,
       "size": "S",
       "importance": "high",
       "score": 73,
@@ -9072,7 +9019,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6638",
-      "rank": 360,
+      "rank": 358,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -9092,7 +9039,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2809",
-      "rank": 361,
+      "rank": 359,
       "size": "M",
       "importance": "high",
       "score": 73,
@@ -9116,7 +9063,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6636",
-      "rank": 362,
+      "rank": 360,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -9141,7 +9088,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6601",
-      "rank": 363,
+      "rank": 361,
       "size": "L",
       "importance": "medium",
       "score": 52,
@@ -9166,7 +9113,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6632",
-      "rank": 364,
+      "rank": 362,
       "size": "S",
       "importance": "medium",
       "score": 40,
@@ -9191,7 +9138,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6603",
-      "rank": 365,
+      "rank": 363,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -9218,7 +9165,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6602",
-      "rank": 366,
+      "rank": 364,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -9245,7 +9192,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6604",
-      "rank": 367,
+      "rank": 365,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -9274,7 +9221,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1766",
-      "rank": 368,
+      "rank": 366,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -9298,7 +9245,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6573",
-      "rank": 369,
+      "rank": 367,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -9318,7 +9265,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6553",
-      "rank": 370,
+      "rank": 368,
       "size": "M",
       "importance": "medium",
       "score": 45,
@@ -9338,7 +9285,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4853",
-      "rank": 371,
+      "rank": 369,
       "size": "M",
       "importance": "low",
       "score": 40,
@@ -9358,7 +9305,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2266",
-      "rank": 372,
+      "rank": 370,
       "size": "M",
       "importance": "high",
       "score": 71,
@@ -9371,7 +9318,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1578",
-      "rank": 373,
+      "rank": 371,
       "size": "M",
       "importance": "high",
       "score": 71,
@@ -9395,7 +9342,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6576",
-      "rank": 374,
+      "rank": 372,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -9409,7 +9356,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-466",
-      "rank": 375,
+      "rank": 373,
       "size": "M",
       "importance": "high",
       "score": 71,
@@ -9428,7 +9375,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6138",
-      "rank": 376,
+      "rank": 374,
       "size": "L",
       "importance": "low",
       "score": 36,
@@ -9448,7 +9395,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1311",
-      "rank": 377,
+      "rank": 375,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -9467,7 +9414,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4863",
-      "rank": 378,
+      "rank": 376,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -9492,7 +9439,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1246",
-      "rank": 379,
+      "rank": 377,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -9505,7 +9452,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1253",
-      "rank": 380,
+      "rank": 378,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -9525,7 +9472,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1357",
-      "rank": 381,
+      "rank": 379,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -9544,7 +9491,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6121",
-      "rank": 382,
+      "rank": 380,
       "size": "S",
       "importance": "medium",
       "score": 30,
@@ -9574,7 +9521,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1915",
-      "rank": 383,
+      "rank": 381,
       "size": "M",
       "importance": "high",
       "score": 69,
@@ -9587,7 +9534,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3333",
-      "rank": 384,
+      "rank": 382,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -9612,7 +9559,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4886",
-      "rank": 385,
+      "rank": 383,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -9637,7 +9584,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1435",
-      "rank": 386,
+      "rank": 384,
       "size": "XS",
       "importance": "high",
       "score": 69,
@@ -9650,7 +9597,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6605",
-      "rank": 387,
+      "rank": 385,
       "size": "L",
       "importance": "medium",
       "score": 46,
@@ -9664,7 +9611,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6071",
-      "rank": 388,
+      "rank": 386,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -9684,7 +9631,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4297",
-      "rank": 389,
+      "rank": 387,
       "size": "L",
       "importance": "medium",
       "score": 62,
@@ -9709,7 +9656,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2350",
-      "rank": 390,
+      "rank": 388,
       "size": "L",
       "importance": "high",
       "score": 69,
@@ -9724,7 +9671,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1217",
-      "rank": 391,
+      "rank": 389,
       "size": "XS",
       "importance": "high",
       "score": 69,
@@ -9743,7 +9690,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2079",
-      "rank": 392,
+      "rank": 390,
       "size": "M",
       "importance": "high",
       "score": 60,
@@ -9768,7 +9715,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4204",
-      "rank": 393,
+      "rank": 391,
       "size": "S",
       "importance": "medium",
       "score": 55,
@@ -9790,7 +9737,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1219",
-      "rank": 394,
+      "rank": 392,
       "size": "M",
       "importance": "high",
       "score": 69,
@@ -9810,7 +9757,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1451",
-      "rank": 395,
+      "rank": 393,
       "size": "M",
       "importance": "high",
       "score": 68,
@@ -9830,7 +9777,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1452",
-      "rank": 396,
+      "rank": 394,
       "size": "M",
       "importance": "high",
       "score": 68,
@@ -9859,7 +9806,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1553",
-      "rank": 397,
+      "rank": 395,
       "size": "M",
       "importance": "high",
       "score": 68,
@@ -9878,7 +9825,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1479",
-      "rank": 398,
+      "rank": 396,
       "size": "M",
       "importance": "high",
       "score": 68,
@@ -9891,7 +9838,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2720",
-      "rank": 399,
+      "rank": 397,
       "size": "M",
       "importance": "high",
       "score": 67,
@@ -9910,7 +9857,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6310",
-      "rank": 400,
+      "rank": 398,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -9935,7 +9882,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6280",
-      "rank": 401,
+      "rank": 399,
       "size": "XS",
       "importance": "low",
       "score": 30,
@@ -9955,7 +9902,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2358",
-      "rank": 402,
+      "rank": 400,
       "size": "M",
       "importance": "high",
       "score": 67,
@@ -9968,7 +9915,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2193",
-      "rank": 403,
+      "rank": 401,
       "size": "S",
       "importance": "high",
       "score": 66,
@@ -9992,7 +9939,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1984",
-      "rank": 404,
+      "rank": 402,
       "size": "XS",
       "importance": "high",
       "score": 66,
@@ -10006,7 +9953,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1913",
-      "rank": 405,
+      "rank": 403,
       "size": "XS",
       "importance": "high",
       "score": 66,
@@ -10019,7 +9966,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6227",
-      "rank": 406,
+      "rank": 404,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -10039,7 +9986,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-955",
-      "rank": 407,
+      "rank": 405,
       "size": "S",
       "importance": "high",
       "score": 66,
@@ -10058,7 +10005,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-807",
-      "rank": 408,
+      "rank": 406,
       "size": "L",
       "importance": "high",
       "score": 66,
@@ -10071,7 +10018,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-471",
-      "rank": 409,
+      "rank": 407,
       "size": "M",
       "importance": "high",
       "score": 65,
@@ -10095,7 +10042,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2717",
-      "rank": 410,
+      "rank": 408,
       "size": "S",
       "importance": "medium",
       "score": 62,
@@ -10108,7 +10055,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3701",
-      "rank": 411,
+      "rank": 409,
       "size": "L",
       "importance": "high",
       "score": 62,
@@ -10121,7 +10068,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4552",
-      "rank": 412,
+      "rank": 410,
       "size": "M",
       "importance": "medium",
       "score": 61,
@@ -10141,7 +10088,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2649",
-      "rank": 413,
+      "rank": 411,
       "size": "S",
       "importance": "medium",
       "score": 61,
@@ -10165,7 +10112,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2572",
-      "rank": 414,
+      "rank": 412,
       "size": "M",
       "importance": "medium",
       "score": 61,
@@ -10184,7 +10131,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2563",
-      "rank": 415,
+      "rank": 413,
       "size": "S",
       "importance": "medium",
       "score": 60,
@@ -10213,7 +10160,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6597",
-      "rank": 416,
+      "rank": 414,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -10238,7 +10185,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5867",
-      "rank": 417,
+      "rank": 415,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -10258,7 +10205,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5866",
-      "rank": 418,
+      "rank": 416,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -10272,7 +10219,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2554",
-      "rank": 419,
+      "rank": 417,
       "size": "S",
       "importance": "medium",
       "score": 60,
@@ -10291,7 +10238,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4303",
-      "rank": 420,
+      "rank": 418,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -10311,7 +10258,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2501",
-      "rank": 421,
+      "rank": 419,
       "size": "S",
       "importance": "medium",
       "score": 59,
@@ -10324,7 +10271,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2492",
-      "rank": 422,
+      "rank": 420,
       "size": "S",
       "importance": "medium",
       "score": 59,
@@ -10344,7 +10291,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6030",
-      "rank": 423,
+      "rank": 421,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -10364,7 +10311,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5865",
-      "rank": 424,
+      "rank": 422,
       "size": "M",
       "importance": "medium",
       "score": 50,
@@ -10389,7 +10336,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2454",
-      "rank": 425,
+      "rank": 423,
       "size": "S",
       "importance": "medium",
       "score": 59,
@@ -10402,7 +10349,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2428",
-      "rank": 426,
+      "rank": 424,
       "size": "XS",
       "importance": "medium",
       "score": 58,
@@ -10421,7 +10368,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2416",
-      "rank": 427,
+      "rank": 425,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -10450,7 +10397,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4250",
-      "rank": 428,
+      "rank": 426,
       "size": "XS",
       "importance": "medium",
       "score": 58,
@@ -10469,7 +10416,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2287",
-      "rank": 429,
+      "rank": 427,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -10488,7 +10435,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5372",
-      "rank": 430,
+      "rank": 428,
       "size": "XS",
       "importance": "medium",
       "score": 58,
@@ -10508,7 +10455,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3661",
-      "rank": 431,
+      "rank": 429,
       "size": "XS",
       "importance": "medium",
       "score": 58,
@@ -10532,7 +10479,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3288",
-      "rank": 432,
+      "rank": 430,
       "size": "XS",
       "importance": "medium",
       "score": 58,
@@ -10551,7 +10498,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3164",
-      "rank": 433,
+      "rank": 431,
       "size": "XS",
       "importance": "medium",
       "score": 58,
@@ -10575,7 +10522,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5436",
-      "rank": 434,
+      "rank": 432,
       "size": "L",
       "importance": "medium",
       "score": 48,
@@ -10595,7 +10542,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5438",
-      "rank": 435,
+      "rank": 433,
       "size": "L",
       "importance": "medium",
       "score": 48,
@@ -10620,7 +10567,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5366",
-      "rank": 436,
+      "rank": 434,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -10645,7 +10592,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3944",
-      "rank": 437,
+      "rank": 435,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -10675,7 +10622,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5792",
-      "rank": 438,
+      "rank": 436,
       "size": "XS",
       "importance": "high",
       "score": 45,
@@ -10695,7 +10642,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3829",
-      "rank": 439,
+      "rank": 437,
       "size": "L",
       "importance": "medium",
       "score": 58,
@@ -10715,7 +10662,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2280",
-      "rank": 440,
+      "rank": 438,
       "size": "M",
       "importance": "medium",
       "score": 57,
@@ -10739,7 +10686,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2197",
-      "rank": 441,
+      "rank": 439,
       "size": "S",
       "importance": "medium",
       "score": 57,
@@ -10768,7 +10715,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2069",
-      "rank": 442,
+      "rank": 440,
       "size": "XS",
       "importance": "medium",
       "score": 57,
@@ -10792,7 +10739,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5921",
-      "rank": 443,
+      "rank": 441,
       "size": "M",
       "importance": "medium",
       "score": 50,
@@ -10812,7 +10759,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4208",
-      "rank": 444,
+      "rank": 442,
       "size": "M",
       "importance": "medium",
       "score": 58,
@@ -10826,7 +10773,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1846",
-      "rank": 445,
+      "rank": 443,
       "size": "S",
       "importance": "medium",
       "score": 57,
@@ -10846,7 +10793,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1830",
-      "rank": 446,
+      "rank": 444,
       "size": "S",
       "importance": "medium",
       "score": 57,
@@ -10870,7 +10817,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1816",
-      "rank": 447,
+      "rank": 445,
       "size": "S",
       "importance": "medium",
       "score": 56,
@@ -10889,7 +10836,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1795",
-      "rank": 448,
+      "rank": 446,
       "size": "S",
       "importance": "medium",
       "score": 56,
@@ -10913,7 +10860,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1755",
-      "rank": 449,
+      "rank": 447,
       "size": "S",
       "importance": "medium",
       "score": 56,
@@ -10932,7 +10879,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3516",
-      "rank": 450,
+      "rank": 448,
       "size": "XS",
       "importance": "medium",
       "score": 56,
@@ -10961,7 +10908,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3016",
-      "rank": 451,
+      "rank": 449,
       "size": "M",
       "importance": "medium",
       "score": 56,
@@ -10980,7 +10927,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5919",
-      "rank": 452,
+      "rank": 450,
       "size": "XS",
       "importance": "medium",
       "score": 48,
@@ -11005,7 +10952,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-7002",
-      "rank": 453,
+      "rank": 451,
       "size": "XS",
       "importance": "low",
       "score": 40,
@@ -11025,7 +10972,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5862",
-      "rank": 454,
+      "rank": 452,
       "size": "M",
       "importance": "medium",
       "score": 45,
@@ -11039,7 +10986,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3890",
-      "rank": 455,
+      "rank": 453,
       "size": "S",
       "importance": "medium",
       "score": 56,
@@ -11064,7 +11011,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5386",
-      "rank": 456,
+      "rank": 454,
       "size": "XS",
       "importance": "medium",
       "score": 46,
@@ -11083,7 +11030,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1673",
-      "rank": 457,
+      "rank": 455,
       "size": "S",
       "importance": "medium",
       "score": 55,
@@ -11102,7 +11049,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5227",
-      "rank": 458,
+      "rank": 456,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -11126,7 +11073,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5439",
-      "rank": 459,
+      "rank": 457,
       "size": "L",
       "importance": "medium",
       "score": 46,
@@ -11140,7 +11087,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1669",
-      "rank": 460,
+      "rank": 458,
       "size": "S",
       "importance": "medium",
       "score": 55,
@@ -11159,7 +11106,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1627",
-      "rank": 461,
+      "rank": 459,
       "size": "M",
       "importance": "medium",
       "score": 55,
@@ -11183,7 +11130,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1624",
-      "rank": 462,
+      "rank": 460,
       "size": "S",
       "importance": "medium",
       "score": 55,
@@ -11202,7 +11149,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3901",
-      "rank": 463,
+      "rank": 461,
       "size": "S",
       "importance": "medium",
       "score": 55,
@@ -11222,7 +11169,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5437",
-      "rank": 464,
+      "rank": 462,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -11236,7 +11183,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3862",
-      "rank": 465,
+      "rank": 463,
       "size": "L",
       "importance": "medium",
       "score": 55,
@@ -11256,7 +11203,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1572",
-      "rank": 466,
+      "rank": 464,
       "size": "M",
       "importance": "medium",
       "score": 54,
@@ -11270,7 +11217,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4627",
-      "rank": 467,
+      "rank": 465,
       "size": "S",
       "importance": "medium",
       "score": 55,
@@ -11284,7 +11231,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1571",
-      "rank": 468,
+      "rank": 466,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -11308,7 +11255,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1565",
-      "rank": 469,
+      "rank": 467,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -11321,7 +11268,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5312",
-      "rank": 470,
+      "rank": 468,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -11340,7 +11287,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5982",
-      "rank": 471,
+      "rank": 469,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -11360,7 +11307,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5241",
-      "rank": 472,
+      "rank": 470,
       "size": "L",
       "importance": "medium",
       "score": 54,
@@ -11379,7 +11326,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1449",
-      "rank": 473,
+      "rank": 471,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -11398,7 +11345,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5180",
-      "rank": 474,
+      "rank": 472,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -11411,7 +11358,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5562",
-      "rank": 475,
+      "rank": 473,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -11431,7 +11378,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5576",
-      "rank": 476,
+      "rank": 474,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -11451,7 +11398,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5264",
-      "rank": 477,
+      "rank": 475,
       "size": "M",
       "importance": "medium",
       "score": 50,
@@ -11470,7 +11417,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5440",
-      "rank": 478,
+      "rank": 476,
       "size": "L",
       "importance": "medium",
       "score": 44,
@@ -11484,7 +11431,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5557",
-      "rank": 479,
+      "rank": 477,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -11504,7 +11451,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3616",
-      "rank": 480,
+      "rank": 478,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -11523,7 +11470,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5556",
-      "rank": 481,
+      "rank": 479,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -11543,7 +11490,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5322",
-      "rank": 482,
+      "rank": 480,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -11562,7 +11509,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5317",
-      "rank": 483,
+      "rank": 481,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -11581,7 +11528,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5988",
-      "rank": 484,
+      "rank": 482,
       "size": "XS",
       "importance": "medium",
       "score": 48,
@@ -11595,7 +11542,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6166",
-      "rank": 485,
+      "rank": 483,
       "size": "XS",
       "importance": "medium",
       "score": 46,
@@ -11615,7 +11562,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6216",
-      "rank": 486,
+      "rank": 484,
       "size": "XS",
       "importance": "medium",
       "score": 46,
@@ -11629,7 +11576,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6323",
-      "rank": 487,
+      "rank": 485,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -11643,7 +11590,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5565",
-      "rank": 488,
+      "rank": 486,
       "size": "XS",
       "importance": "medium",
       "score": 44,
@@ -11656,7 +11603,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5903",
-      "rank": 489,
+      "rank": 487,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -11676,7 +11623,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5560",
-      "rank": 490,
+      "rank": 488,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -11690,7 +11637,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2976",
-      "rank": 491,
+      "rank": 489,
       "size": "L",
       "importance": "medium",
       "score": 54,
@@ -11709,7 +11656,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1444",
-      "rank": 492,
+      "rank": 490,
       "size": "S",
       "importance": "medium",
       "score": 53,
@@ -11728,7 +11675,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5981",
-      "rank": 493,
+      "rank": 491,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -11758,7 +11705,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2469",
-      "rank": 494,
+      "rank": 492,
       "size": "S",
       "importance": "medium",
       "score": 53,
@@ -11788,7 +11735,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5905",
-      "rank": 495,
+      "rank": 493,
       "size": "S",
       "importance": "medium",
       "score": 47,
@@ -11813,7 +11760,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1433",
-      "rank": 496,
+      "rank": 494,
       "size": "S",
       "importance": "medium",
       "score": 53,
@@ -11826,7 +11773,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5906",
-      "rank": 497,
+      "rank": 495,
       "size": "L",
       "importance": "medium",
       "score": 50,
@@ -11849,7 +11796,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1416",
-      "rank": 498,
+      "rank": 496,
       "size": "S",
       "importance": "medium",
       "score": 53,
@@ -11862,7 +11809,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5904",
-      "rank": 499,
+      "rank": 497,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -11882,7 +11829,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5946",
-      "rank": 500,
+      "rank": 498,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -11896,7 +11843,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5582",
-      "rank": 501,
+      "rank": 499,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -11916,7 +11863,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4151",
-      "rank": 502,
+      "rank": 500,
       "size": "L",
       "importance": "medium",
       "score": 46,
@@ -11941,7 +11888,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1330",
-      "rank": 503,
+      "rank": 501,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -11965,7 +11912,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1173",
-      "rank": 504,
+      "rank": 502,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -11978,7 +11925,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3354",
-      "rank": 505,
+      "rank": 503,
       "size": "XS",
       "importance": "medium",
       "score": 52,
@@ -11997,7 +11944,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3178",
-      "rank": 506,
+      "rank": 504,
       "size": "XL",
       "importance": "medium",
       "score": 52,
@@ -12011,7 +11958,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5571",
-      "rank": 507,
+      "rank": 505,
       "size": "XS",
       "importance": "medium",
       "score": 50,
@@ -12036,7 +11983,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3017",
-      "rank": 508,
+      "rank": 506,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -12055,7 +12002,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5174",
-      "rank": 509,
+      "rank": 507,
       "size": "XS",
       "importance": "medium",
       "score": 56,
@@ -12074,7 +12021,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3873",
-      "rank": 510,
+      "rank": 508,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -12094,7 +12041,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5346",
-      "rank": 511,
+      "rank": 509,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -12114,7 +12061,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1150",
-      "rank": 512,
+      "rank": 510,
       "size": "S",
       "importance": "medium",
       "score": 51,
@@ -12133,7 +12080,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1149",
-      "rank": 513,
+      "rank": 511,
       "size": "S",
       "importance": "medium",
       "score": 51,
@@ -12152,7 +12099,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1129",
-      "rank": 514,
+      "rank": 512,
       "size": "S",
       "importance": "medium",
       "score": 51,
@@ -12171,7 +12118,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1128",
-      "rank": 515,
+      "rank": 513,
       "size": "S",
       "importance": "medium",
       "score": 51,
@@ -12190,7 +12137,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1113",
-      "rank": 516,
+      "rank": 514,
       "size": "S",
       "importance": "medium",
       "score": 51,
@@ -12214,7 +12161,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1068",
-      "rank": 517,
+      "rank": 515,
       "size": "S",
       "importance": "medium",
       "score": 51,
@@ -12227,7 +12174,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3938",
-      "rank": 518,
+      "rank": 516,
       "size": "M",
       "importance": "medium",
       "score": 45,
@@ -12252,7 +12199,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-932",
-      "rank": 519,
+      "rank": 517,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -12271,7 +12218,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-927",
-      "rank": 520,
+      "rank": 518,
       "size": "M",
       "importance": "medium",
       "score": 50,
@@ -12290,7 +12237,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5497",
-      "rank": 521,
+      "rank": 519,
       "size": "S",
       "importance": "medium",
       "score": 40,
@@ -12310,7 +12257,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5894",
-      "rank": 522,
+      "rank": 520,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -12335,7 +12282,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5895",
-      "rank": 523,
+      "rank": 521,
       "size": "S",
       "importance": "medium",
       "score": 42,
@@ -12360,7 +12307,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3732",
-      "rank": 524,
+      "rank": 522,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -12384,7 +12331,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3700",
-      "rank": 525,
+      "rank": 523,
       "size": "M",
       "importance": "medium",
       "score": 50,
@@ -12403,7 +12350,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5907",
-      "rank": 526,
+      "rank": 524,
       "size": "M",
       "importance": "medium",
       "score": 42,
@@ -12429,7 +12376,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3132",
-      "rank": 527,
+      "rank": 525,
       "size": "M",
       "importance": "medium",
       "score": 50,
@@ -12453,7 +12400,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3290",
-      "rank": 528,
+      "rank": 526,
       "size": "XS",
       "importance": "medium",
       "score": 50,
@@ -12472,7 +12419,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3909",
-      "rank": 529,
+      "rank": 527,
       "size": "M",
       "importance": "medium",
       "score": 50,
@@ -12492,7 +12439,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2659",
-      "rank": 530,
+      "rank": 528,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -12512,7 +12459,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3831",
-      "rank": 531,
+      "rank": 529,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -12532,7 +12479,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-538",
-      "rank": 532,
+      "rank": 530,
       "size": "S",
       "importance": "medium",
       "score": 49,
@@ -12551,7 +12498,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1164",
-      "rank": 533,
+      "rank": 531,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -12564,7 +12511,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3563",
-      "rank": 534,
+      "rank": 532,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -12584,7 +12531,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1041",
-      "rank": 535,
+      "rank": 533,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -12597,7 +12544,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-924",
-      "rank": 536,
+      "rank": 534,
       "size": "L",
       "importance": "medium",
       "score": 48,
@@ -12610,7 +12557,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4568",
-      "rank": 537,
+      "rank": 535,
       "size": "XS",
       "importance": "medium",
       "score": 46,
@@ -12630,7 +12577,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3530",
-      "rank": 538,
+      "rank": 536,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -12643,7 +12590,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3131",
-      "rank": 539,
+      "rank": 537,
       "size": "L",
       "importance": "medium",
       "score": 48,
@@ -12662,7 +12609,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3057",
-      "rank": 540,
+      "rank": 538,
       "size": "S",
       "importance": "medium",
       "score": 40,
@@ -12682,7 +12629,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3892",
-      "rank": 541,
+      "rank": 539,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -12702,7 +12649,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-863",
-      "rank": 542,
+      "rank": 540,
       "size": "M",
       "importance": "medium",
       "score": 47,
@@ -12721,7 +12668,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-817",
-      "rank": 543,
+      "rank": 541,
       "size": "M",
       "importance": "medium",
       "score": 47,
@@ -12740,7 +12687,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-646",
-      "rank": 544,
+      "rank": 542,
       "size": "XS",
       "importance": "medium",
       "score": 47,
@@ -12760,7 +12707,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-532",
-      "rank": 545,
+      "rank": 543,
       "size": "M",
       "importance": "medium",
       "score": 47,
@@ -12779,7 +12726,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2626",
-      "rank": 546,
+      "rank": 544,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -12808,7 +12755,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5231",
-      "rank": 547,
+      "rank": 545,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -12821,7 +12768,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5575",
-      "rank": 548,
+      "rank": 546,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -12841,7 +12788,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5574",
-      "rank": 549,
+      "rank": 547,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -12861,7 +12808,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2625",
-      "rank": 550,
+      "rank": 548,
       "size": "XS",
       "importance": "medium",
       "score": 46,
@@ -12880,7 +12827,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5577",
-      "rank": 551,
+      "rank": 549,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -12900,7 +12847,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2582",
-      "rank": 552,
+      "rank": 550,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -12929,7 +12876,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2566",
-      "rank": 553,
+      "rank": 551,
       "size": "L",
       "importance": "medium",
       "score": 46,
@@ -12944,7 +12891,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2565",
-      "rank": 554,
+      "rank": 552,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -12958,7 +12905,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3735",
-      "rank": 555,
+      "rank": 553,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -12977,7 +12924,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3054",
-      "rank": 556,
+      "rank": 554,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -12996,7 +12943,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2977",
-      "rank": 557,
+      "rank": 555,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -13022,7 +12969,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2557",
-      "rank": 558,
+      "rank": 556,
       "size": "M",
       "importance": "medium",
       "score": 45,
@@ -13051,7 +12998,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3772",
-      "rank": 559,
+      "rank": 557,
       "size": "XS",
       "importance": "medium",
       "score": 45,
@@ -13070,7 +13017,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3853",
-      "rank": 560,
+      "rank": 558,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -13090,7 +13037,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3830",
-      "rank": 561,
+      "rank": 559,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -13110,7 +13057,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4924",
-      "rank": 562,
+      "rank": 560,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -13130,7 +13077,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4367",
-      "rank": 563,
+      "rank": 561,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -13149,7 +13096,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2443",
-      "rank": 564,
+      "rank": 562,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -13168,7 +13115,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2442",
-      "rank": 565,
+      "rank": 563,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -13197,7 +13144,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2409",
-      "rank": 566,
+      "rank": 564,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -13210,7 +13157,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5145",
-      "rank": 567,
+      "rank": 565,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -13234,7 +13181,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5201",
-      "rank": 568,
+      "rank": 566,
       "size": "XL",
       "importance": "medium",
       "score": 44,
@@ -13253,7 +13200,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2392",
-      "rank": 569,
+      "rank": 567,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -13273,7 +13220,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2335",
-      "rank": 570,
+      "rank": 568,
       "size": "XS",
       "importance": "medium",
       "score": 44,
@@ -13297,7 +13244,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3767",
-      "rank": 571,
+      "rank": 569,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -13316,7 +13263,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3615",
-      "rank": 572,
+      "rank": 570,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -13335,7 +13282,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3558",
-      "rank": 573,
+      "rank": 571,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -13354,7 +13301,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3058",
-      "rank": 574,
+      "rank": 572,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -13367,7 +13314,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2288",
-      "rank": 575,
+      "rank": 573,
       "size": "L",
       "importance": "medium",
       "score": 43,
@@ -13391,7 +13338,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4366",
-      "rank": 576,
+      "rank": 574,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -13410,7 +13357,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5314",
-      "rank": 577,
+      "rank": 575,
       "size": "S",
       "importance": "medium",
       "score": 42,
@@ -13429,7 +13376,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5267",
-      "rank": 578,
+      "rank": 576,
       "size": "S",
       "importance": "medium",
       "score": 42,
@@ -13442,7 +13389,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2004",
-      "rank": 579,
+      "rank": 577,
       "size": "M",
       "importance": "medium",
       "score": 42,
@@ -13461,7 +13408,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5896",
-      "rank": 580,
+      "rank": 578,
       "size": "S",
       "importance": "low",
       "score": 36,
@@ -13486,7 +13433,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5910",
-      "rank": 581,
+      "rank": 579,
       "size": "L",
       "importance": "medium",
       "score": 40,
@@ -13506,7 +13453,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5912",
-      "rank": 582,
+      "rank": 580,
       "size": "M",
       "importance": "medium",
       "score": 38,
@@ -13526,7 +13473,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1967",
-      "rank": 583,
+      "rank": 581,
       "size": "M",
       "importance": "medium",
       "score": 41,
@@ -13546,7 +13493,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1965",
-      "rank": 584,
+      "rank": 582,
       "size": "M",
       "importance": "medium",
       "score": 41,
@@ -13565,7 +13512,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1937",
-      "rank": 585,
+      "rank": 583,
       "size": "M",
       "importance": "medium",
       "score": 41,
@@ -13584,7 +13531,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1926",
-      "rank": 586,
+      "rank": 584,
       "size": "M",
       "importance": "medium",
       "score": 41,
@@ -13603,7 +13550,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1916",
-      "rank": 587,
+      "rank": 585,
       "size": "M",
       "importance": "medium",
       "score": 41,
@@ -13616,7 +13563,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1854",
-      "rank": 588,
+      "rank": 586,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -13635,7 +13582,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1853",
-      "rank": 589,
+      "rank": 587,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -13654,7 +13601,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1852",
-      "rank": 590,
+      "rank": 588,
       "size": "XS",
       "importance": "medium",
       "score": 40,
@@ -13673,7 +13620,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1844",
-      "rank": 591,
+      "rank": 589,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -13692,7 +13639,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5202",
-      "rank": 592,
+      "rank": 590,
       "size": "XL",
       "importance": "medium",
       "score": 40,
@@ -13713,7 +13660,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5141",
-      "rank": 593,
+      "rank": 591,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -13742,7 +13689,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1839",
-      "rank": 594,
+      "rank": 592,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -13755,7 +13702,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1776",
-      "rank": 595,
+      "rank": 593,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -13774,7 +13721,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4409",
-      "rank": 596,
+      "rank": 594,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -13794,7 +13741,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4410",
-      "rank": 597,
+      "rank": 595,
       "size": "M",
       "importance": "medium",
       "score": 42,
@@ -13816,7 +13763,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2978",
-      "rank": 598,
+      "rank": 596,
       "size": "S",
       "importance": "medium",
       "score": 40,
@@ -13843,7 +13790,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4878",
-      "rank": 599,
+      "rank": 597,
       "size": "XS",
       "importance": "low",
       "score": 30,
@@ -13857,7 +13804,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1754",
-      "rank": 600,
+      "rank": 598,
       "size": "M",
       "importance": "medium",
       "score": 39,
@@ -13876,7 +13823,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1750",
-      "rank": 601,
+      "rank": 599,
       "size": "M",
       "importance": "medium",
       "score": 39,
@@ -13900,7 +13847,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1748",
-      "rank": 602,
+      "rank": 600,
       "size": "M",
       "importance": "medium",
       "score": 39,
@@ -13919,7 +13866,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1685",
-      "rank": 603,
+      "rank": 601,
       "size": "XS",
       "importance": "medium",
       "score": 39,
@@ -13938,7 +13885,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1657",
-      "rank": 604,
+      "rank": 602,
       "size": "M",
       "importance": "medium",
       "score": 38,
@@ -13957,7 +13904,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1656",
-      "rank": 605,
+      "rank": 603,
       "size": "M",
       "importance": "medium",
       "score": 38,
@@ -13981,7 +13928,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6420",
-      "rank": 606,
+      "rank": 604,
       "size": "S",
       "importance": "low",
       "score": 30,
@@ -14006,7 +13953,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1655",
-      "rank": 607,
+      "rank": 605,
       "size": "M",
       "importance": "medium",
       "score": 38,
@@ -14030,7 +13977,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6424",
-      "rank": 608,
+      "rank": 606,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -14060,7 +14007,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1654",
-      "rank": 609,
+      "rank": 607,
       "size": "XS",
       "importance": "medium",
       "score": 38,
@@ -14079,7 +14026,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1653",
-      "rank": 610,
+      "rank": 608,
       "size": "XS",
       "importance": "medium",
       "score": 38,
@@ -14092,7 +14039,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5309",
-      "rank": 611,
+      "rank": 609,
       "size": "S",
       "importance": "low",
       "score": 36,
@@ -14111,7 +14058,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5308",
-      "rank": 612,
+      "rank": 610,
       "size": "S",
       "importance": "low",
       "score": 36,
@@ -14130,7 +14077,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1545",
-      "rank": 613,
+      "rank": 611,
       "size": "XS",
       "importance": "medium",
       "score": 37,
@@ -14149,7 +14096,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1542",
-      "rank": 614,
+      "rank": 612,
       "size": "XS",
       "importance": "medium",
       "score": 37,
@@ -14162,7 +14109,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5578",
-      "rank": 615,
+      "rank": 613,
       "size": "XS",
       "importance": "low",
       "score": 38,
@@ -14187,7 +14134,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1485",
-      "rank": 616,
+      "rank": 614,
       "size": "S",
       "importance": "medium",
       "score": 32,
@@ -14207,7 +14154,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1443",
-      "rank": 617,
+      "rank": 615,
       "size": "M",
       "importance": "low",
       "score": 15,
@@ -14227,7 +14174,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1442",
-      "rank": 618,
+      "rank": 616,
       "size": "M",
       "importance": "medium",
       "score": 36,
@@ -14246,7 +14193,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1223",
-      "rank": 619,
+      "rank": 617,
       "size": "M",
       "importance": "medium",
       "score": 36,
@@ -14265,7 +14212,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1165",
-      "rank": 620,
+      "rank": 618,
       "size": "M",
       "importance": "medium",
       "score": 36,
@@ -14284,7 +14231,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1151",
-      "rank": 621,
+      "rank": 619,
       "size": "XS",
       "importance": "medium",
       "score": 35,
@@ -14297,7 +14244,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4360",
-      "rank": 622,
+      "rank": 620,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -14316,7 +14263,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5911",
-      "rank": 623,
+      "rank": 621,
       "size": "M",
       "importance": "medium",
       "score": 34,
@@ -14336,7 +14283,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1037",
-      "rank": 624,
+      "rank": 622,
       "size": "M",
       "importance": "medium",
       "score": 35,
@@ -14360,7 +14307,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3157",
-      "rank": 625,
+      "rank": 623,
       "size": "XS",
       "importance": "medium",
       "score": 42,
@@ -14385,7 +14332,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5067",
-      "rank": 626,
+      "rank": 624,
       "size": "M",
       "importance": "medium",
       "score": 54,
@@ -14404,7 +14351,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4908",
-      "rank": 627,
+      "rank": 625,
       "size": "S",
       "importance": "low",
       "score": 34,
@@ -14418,7 +14365,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5130",
-      "rank": 628,
+      "rank": 626,
       "size": "S",
       "importance": "medium",
       "score": 36,
@@ -14432,7 +14379,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-947",
-      "rank": 629,
+      "rank": 627,
       "size": "M",
       "importance": "medium",
       "score": 35,
@@ -14451,7 +14398,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-903",
-      "rank": 630,
+      "rank": 628,
       "size": "M",
       "importance": "medium",
       "score": 34,
@@ -14464,7 +14411,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-901",
-      "rank": 631,
+      "rank": 629,
       "size": "XS",
       "importance": "medium",
       "score": 34,
@@ -14477,7 +14424,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4308",
-      "rank": 632,
+      "rank": 630,
       "size": "S",
       "importance": "medium",
       "score": 38,
@@ -14507,7 +14454,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-675",
-      "rank": 633,
+      "rank": 631,
       "size": "M",
       "importance": "medium",
       "score": 33,
@@ -14537,7 +14484,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-654",
-      "rank": 634,
+      "rank": 632,
       "size": "L",
       "importance": "medium",
       "score": 33,
@@ -14556,7 +14503,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-649",
-      "rank": 635,
+      "rank": 633,
       "size": "M",
       "importance": "medium",
       "score": 33,
@@ -14569,7 +14516,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-637",
-      "rank": 636,
+      "rank": 634,
       "size": "XS",
       "importance": "medium",
       "score": 33,
@@ -14588,7 +14535,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-613",
-      "rank": 637,
+      "rank": 635,
       "size": "M",
       "importance": "medium",
       "score": 33,
@@ -14601,7 +14548,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-531",
-      "rank": 638,
+      "rank": 636,
       "size": "XS",
       "importance": "medium",
       "score": 32,
@@ -14620,7 +14567,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-452",
-      "rank": 639,
+      "rank": 637,
       "size": "M",
       "importance": "medium",
       "score": 32,
@@ -14633,7 +14580,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-450",
-      "rank": 640,
+      "rank": 638,
       "size": "M",
       "importance": "medium",
       "score": 32,
@@ -14646,7 +14593,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5154",
-      "rank": 641,
+      "rank": 639,
       "size": "L",
       "importance": "low",
       "score": 30,
@@ -14665,7 +14612,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1066",
-      "rank": 642,
+      "rank": 640,
       "size": "M",
       "importance": "medium",
       "score": 30,
@@ -14678,7 +14625,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2936",
-      "rank": 643,
+      "rank": 641,
       "size": "M",
       "importance": "low",
       "score": 29,
@@ -14691,7 +14638,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4373",
-      "rank": 644,
+      "rank": 642,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -14710,7 +14657,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2868",
-      "rank": 645,
+      "rank": 643,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -14729,7 +14676,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2767",
-      "rank": 646,
+      "rank": 644,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -14748,7 +14695,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2679",
-      "rank": 647,
+      "rank": 645,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -14777,7 +14724,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2662",
-      "rank": 648,
+      "rank": 646,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -14796,7 +14743,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2645",
-      "rank": 649,
+      "rank": 647,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -14815,7 +14762,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2635",
-      "rank": 650,
+      "rank": 648,
       "size": "XS",
       "importance": "low",
       "score": 28,
@@ -14828,7 +14775,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5066",
-      "rank": 651,
+      "rank": 649,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -14852,7 +14799,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4350",
-      "rank": 652,
+      "rank": 650,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -14871,7 +14818,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4003",
-      "rank": 653,
+      "rank": 651,
       "size": "L",
       "importance": "medium",
       "score": 30,
@@ -14885,7 +14832,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4368",
-      "rank": 654,
+      "rank": 652,
       "size": "S",
       "importance": "medium",
       "score": 40,
@@ -14904,7 +14851,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2622",
-      "rank": 655,
+      "rank": 653,
       "size": "M",
       "importance": "low",
       "score": 27,
@@ -14917,7 +14864,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2600",
-      "rank": 656,
+      "rank": 654,
       "size": "XS",
       "importance": "low",
       "score": 27,
@@ -14936,7 +14883,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2533",
-      "rank": 657,
+      "rank": 655,
       "size": "XS",
       "importance": "low",
       "score": 27,
@@ -14955,7 +14902,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2514",
-      "rank": 658,
+      "rank": 656,
       "size": "M",
       "importance": "low",
       "score": 27,
@@ -14968,7 +14915,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2449",
-      "rank": 659,
+      "rank": 657,
       "size": "M",
       "importance": "low",
       "score": 26,
@@ -14992,7 +14939,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5608",
-      "rank": 660,
+      "rank": 658,
       "size": "S",
       "importance": "low",
       "score": 35,
@@ -15012,7 +14959,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3940",
-      "rank": 661,
+      "rank": 659,
       "size": "XL",
       "importance": "low",
       "score": 30,
@@ -15027,7 +14974,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2406",
-      "rank": 662,
+      "rank": 660,
       "size": "S",
       "importance": "low",
       "score": 26,
@@ -15047,7 +14994,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4823",
-      "rank": 663,
+      "rank": 661,
       "size": "XL",
       "importance": "medium",
       "score": 32,
@@ -15062,7 +15009,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2353",
-      "rank": 664,
+      "rank": 662,
       "size": "M",
       "importance": "low",
       "score": 26,
@@ -15087,7 +15034,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5518",
-      "rank": 665,
+      "rank": 663,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -15101,7 +15048,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3133",
-      "rank": 666,
+      "rank": 664,
       "size": "S",
       "importance": "low",
       "score": 26,
@@ -15120,7 +15067,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5082",
-      "rank": 667,
+      "rank": 665,
       "size": "XL",
       "importance": "medium",
       "score": 50,
@@ -15139,7 +15086,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2282",
-      "rank": 668,
+      "rank": 666,
       "size": "M",
       "importance": "low",
       "score": 25,
@@ -15163,7 +15110,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2091",
-      "rank": 669,
+      "rank": 667,
       "size": "XS",
       "importance": "low",
       "score": 25,
@@ -15176,7 +15123,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2085",
-      "rank": 670,
+      "rank": 668,
       "size": "M",
       "importance": "low",
       "score": 25,
@@ -15195,7 +15142,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2083",
-      "rank": 671,
+      "rank": 669,
       "size": "M",
       "importance": "low",
       "score": 25,
@@ -15222,7 +15169,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2074",
-      "rank": 672,
+      "rank": 670,
       "size": "XS",
       "importance": "low",
       "score": 25,
@@ -15235,7 +15182,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6976",
-      "rank": 673,
+      "rank": 671,
       "size": "XL",
       "importance": "medium",
       "score": 40,
@@ -15250,7 +15197,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5487",
-      "rank": 674,
+      "rank": 672,
       "size": "XS",
       "importance": "low",
       "score": 28,
@@ -15270,7 +15217,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2006",
-      "rank": 675,
+      "rank": 673,
       "size": "M",
       "importance": "low",
       "score": 25,
@@ -15289,7 +15236,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5550",
-      "rank": 676,
+      "rank": 674,
       "size": "XS",
       "importance": "low",
       "score": 34,
@@ -15309,7 +15256,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2005",
-      "rank": 677,
+      "rank": 675,
       "size": "M",
       "importance": "low",
       "score": 24,
@@ -15338,7 +15285,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2002",
-      "rank": 678,
+      "rank": 676,
       "size": "XS",
       "importance": "low",
       "score": 24,
@@ -15357,7 +15304,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1958",
-      "rank": 679,
+      "rank": 677,
       "size": "M",
       "importance": "low",
       "score": 24,
@@ -15370,7 +15317,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1907",
-      "rank": 680,
+      "rank": 678,
       "size": "M",
       "importance": "low",
       "score": 23,
@@ -15383,7 +15330,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1782",
-      "rank": 681,
+      "rank": 679,
       "size": "M",
       "importance": "low",
       "score": 23,
@@ -15402,7 +15349,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1646",
-      "rank": 682,
+      "rank": 680,
       "size": "M",
       "importance": "low",
       "score": 23,
@@ -15415,7 +15362,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1643",
-      "rank": 683,
+      "rank": 681,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -15444,7 +15391,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1592",
-      "rank": 684,
+      "rank": 682,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -15473,7 +15420,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1581",
-      "rank": 685,
+      "rank": 683,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -15502,7 +15449,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1533",
-      "rank": 686,
+      "rank": 684,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -15515,7 +15462,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1483",
-      "rank": 687,
+      "rank": 685,
       "size": "XS",
       "importance": "low",
       "score": 22,
@@ -15534,7 +15481,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1482",
-      "rank": 688,
+      "rank": 686,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -15547,7 +15494,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1481",
-      "rank": 689,
+      "rank": 687,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -15566,7 +15513,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1356",
-      "rank": 690,
+      "rank": 688,
       "size": "M",
       "importance": "low",
       "score": 21,
@@ -15585,7 +15532,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1242",
-      "rank": 691,
+      "rank": 689,
       "size": "M",
       "importance": "low",
       "score": 21,
@@ -15598,7 +15545,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1222",
-      "rank": 692,
+      "rank": 690,
       "size": "M",
       "importance": "low",
       "score": 21,
@@ -15611,7 +15558,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1208",
-      "rank": 693,
+      "rank": 691,
       "size": "M",
       "importance": "low",
       "score": 21,
@@ -15630,7 +15577,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4298",
-      "rank": 694,
+      "rank": 692,
       "size": "XL",
       "importance": "low",
       "score": 20,
@@ -15655,7 +15602,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1152",
-      "rank": 695,
+      "rank": 693,
       "size": "XS",
       "importance": "low",
       "score": 21,
@@ -15674,7 +15621,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1123",
-      "rank": 696,
+      "rank": 694,
       "size": "XS",
       "importance": "low",
       "score": 20,
@@ -15687,7 +15634,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1121",
-      "rank": 697,
+      "rank": 695,
       "size": "M",
       "importance": "low",
       "score": 20,
@@ -15700,7 +15647,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4248",
-      "rank": 698,
+      "rank": 696,
       "size": "L",
       "importance": "medium",
       "score": 24,
@@ -15720,7 +15667,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1117",
-      "rank": 699,
+      "rank": 697,
       "size": "M",
       "importance": "low",
       "score": 20,
@@ -15739,7 +15686,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1116",
-      "rank": 700,
+      "rank": 698,
       "size": "M",
       "importance": "low",
       "score": 20,
@@ -15758,7 +15705,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1065",
-      "rank": 701,
+      "rank": 699,
       "size": "M",
       "importance": "low",
       "score": 20,
@@ -15771,7 +15718,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6563",
-      "rank": 702,
+      "rank": 700,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -15791,7 +15738,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3971",
-      "rank": 703,
+      "rank": 701,
       "size": "L",
       "importance": "low",
       "score": 20,
@@ -15810,7 +15757,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3823",
-      "rank": 704,
+      "rank": 702,
       "size": "XS",
       "importance": "low",
       "score": 20,
@@ -15824,7 +15771,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1049",
-      "rank": 705,
+      "rank": 703,
       "size": "M",
       "importance": "low",
       "score": 19,
@@ -15843,7 +15790,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-984",
-      "rank": 706,
+      "rank": 704,
       "size": "XS",
       "importance": "low",
       "score": 19,
@@ -15862,7 +15809,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5431",
-      "rank": 707,
+      "rank": 705,
       "size": "XS",
       "importance": "low",
       "score": 36,
@@ -15876,7 +15823,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5629",
-      "rank": 708,
+      "rank": 706,
       "size": "XS",
       "importance": "low",
       "score": 36,
@@ -15896,7 +15843,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-7005",
-      "rank": 709,
+      "rank": 707,
       "size": "XS",
       "importance": "low",
       "score": 34,
@@ -15915,7 +15862,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6188",
-      "rank": 710,
+      "rank": 708,
       "size": "XS",
       "importance": "low",
       "score": 34,
@@ -15935,7 +15882,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6408",
-      "rank": 711,
+      "rank": 709,
       "size": "XS",
       "importance": "low",
       "score": 34,
@@ -15949,7 +15896,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-962",
-      "rank": 712,
+      "rank": 710,
       "size": "M",
       "importance": "low",
       "score": 19,
@@ -15969,7 +15916,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5365",
-      "rank": 713,
+      "rank": 711,
       "size": "S",
       "importance": "low",
       "score": 40,
@@ -15989,7 +15936,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-908",
-      "rank": 714,
+      "rank": 712,
       "size": "M",
       "importance": "low",
       "score": 19,
@@ -16002,7 +15949,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-898",
-      "rank": 715,
+      "rank": 713,
       "size": "M",
       "importance": "low",
       "score": 19,
@@ -16015,7 +15962,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-853",
-      "rank": 716,
+      "rank": 714,
       "size": "L",
       "importance": "low",
       "score": 19,
@@ -16028,7 +15975,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4347",
-      "rank": 717,
+      "rank": 715,
       "size": "S",
       "importance": "low",
       "score": 30,
@@ -16041,7 +15988,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-797",
-      "rank": 718,
+      "rank": 716,
       "size": "M",
       "importance": "low",
       "score": 18,
@@ -16060,7 +16007,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6568",
-      "rank": 719,
+      "rank": 717,
       "size": "S",
       "importance": "low",
       "score": 30,
@@ -16080,7 +16027,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4275",
-      "rank": 720,
+      "rank": 718,
       "size": "S",
       "importance": "low",
       "score": 20,
@@ -16100,7 +16047,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2836",
-      "rank": 721,
+      "rank": 719,
       "size": "M",
       "importance": "low",
       "score": 24,
@@ -16120,7 +16067,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-790",
-      "rank": 722,
+      "rank": 720,
       "size": "L",
       "importance": "low",
       "score": 18,
@@ -16133,7 +16080,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-786",
-      "rank": 723,
+      "rank": 721,
       "size": "M",
       "importance": "low",
       "score": 18,
@@ -16152,7 +16099,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-773",
-      "rank": 724,
+      "rank": 722,
       "size": "XS",
       "importance": "low",
       "score": 17,
@@ -16165,7 +16112,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-772",
-      "rank": 725,
+      "rank": 723,
       "size": "M",
       "importance": "low",
       "score": 17,
@@ -16185,7 +16132,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-769",
-      "rank": 726,
+      "rank": 724,
       "size": "M",
       "importance": "low",
       "score": 17,
@@ -16207,7 +16154,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-765",
-      "rank": 727,
+      "rank": 725,
       "size": "M",
       "importance": "low",
       "score": 17,
@@ -16226,7 +16173,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4425",
-      "rank": 728,
+      "rank": 726,
       "size": "M",
       "importance": "low",
       "score": 26,
@@ -16245,7 +16192,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-750",
-      "rank": 729,
+      "rank": 727,
       "size": "L",
       "importance": "low",
       "score": 16,
@@ -16259,7 +16206,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-735",
-      "rank": 730,
+      "rank": 728,
       "size": "M",
       "importance": "low",
       "score": 16,
@@ -16278,7 +16225,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-730",
-      "rank": 731,
+      "rank": 729,
       "size": "M",
       "importance": "low",
       "score": 16,
@@ -16291,7 +16238,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-701",
-      "rank": 732,
+      "rank": 730,
       "size": "XS",
       "importance": "low",
       "score": 15,
@@ -16310,7 +16257,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-663",
-      "rank": 733,
+      "rank": 731,
       "size": "XS",
       "importance": "low",
       "score": 15,
@@ -16329,7 +16276,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-622",
-      "rank": 734,
+      "rank": 732,
       "size": "M",
       "importance": "low",
       "score": 15,
@@ -16342,7 +16289,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-623",
-      "rank": 735,
+      "rank": 733,
       "size": "M",
       "importance": "low",
       "score": 15,
@@ -16366,7 +16313,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-591",
-      "rank": 736,
+      "rank": 734,
       "size": "XS",
       "importance": "low",
       "score": 14,
@@ -16379,7 +16326,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-568",
-      "rank": 737,
+      "rank": 735,
       "size": "M",
       "importance": "low",
       "score": 14,
@@ -16398,7 +16345,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-564",
-      "rank": 738,
+      "rank": 736,
       "size": "M",
       "importance": "low",
       "score": 14,
@@ -16418,7 +16365,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-461",
-      "rank": 739,
+      "rank": 737,
       "size": "M",
       "importance": "low",
       "score": 13,
@@ -16437,7 +16384,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2346",
-      "rank": 740,
+      "rank": 738,
       "size": "XS",
       "importance": "low",
       "score": 10,
@@ -16451,7 +16398,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2345",
-      "rank": 741,
+      "rank": 739,
       "size": "XS",
       "importance": "low",
       "score": 10,
@@ -16465,7 +16412,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2344",
-      "rank": 742,
+      "rank": 740,
       "size": "XS",
       "importance": "low",
       "score": 10,
@@ -16479,7 +16426,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2343",
-      "rank": 743,
+      "rank": 741,
       "size": "XS",
       "importance": "low",
       "score": 10,
@@ -16493,7 +16440,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2071",
-      "rank": 744,
+      "rank": 742,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -16512,7 +16459,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2068",
-      "rank": 745,
+      "rank": 743,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -16525,7 +16472,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2067",
-      "rank": 746,
+      "rank": 744,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -16538,7 +16485,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1684",
-      "rank": 747,
+      "rank": 745,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -16551,7 +16498,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1683",
-      "rank": 748,
+      "rank": 746,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -16570,7 +16517,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6953",
-      "rank": 749,
+      "rank": 747,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -16584,7 +16531,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1474",
-      "rank": 750,
+      "rank": 748,
       "size": "M",
       "importance": "low",
       "score": 9,
@@ -16597,7 +16544,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-1469",
-      "rank": 751,
+      "rank": 749,
       "size": "M",
       "importance": "low",
       "score": 9,
@@ -16616,7 +16563,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-674",
-      "rank": 752,
+      "rank": 750,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -16629,7 +16576,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-106",
-      "rank": 753,
+      "rank": 751,
       "size": "M",
       "importance": "high",
       "score": 77,
@@ -16649,7 +16596,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-262",
-      "rank": 754,
+      "rank": 752,
       "size": "M",
       "importance": "high",
       "score": 65,
@@ -16668,7 +16615,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-176",
-      "rank": 755,
+      "rank": 753,
       "size": "M",
       "importance": "high",
       "score": 65,
@@ -16687,7 +16634,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-304",
-      "rank": 756,
+      "rank": 754,
       "size": "S",
       "importance": "medium",
       "score": 49,
@@ -16700,7 +16647,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-244",
-      "rank": 757,
+      "rank": 755,
       "size": "S",
       "importance": "medium",
       "score": 49,
@@ -16720,7 +16667,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4332",
-      "rank": 758,
+      "rank": 756,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -16739,7 +16686,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-113",
-      "rank": 759,
+      "rank": 757,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -16752,7 +16699,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-49",
-      "rank": 760,
+      "rank": 758,
       "size": "XS",
       "importance": "medium",
       "score": 48,
@@ -16765,7 +16712,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-294",
-      "rank": 761,
+      "rank": 759,
       "size": "M",
       "importance": "medium",
       "score": 32,
@@ -16778,7 +16725,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-277",
-      "rank": 762,
+      "rank": 760,
       "size": "M",
       "importance": "medium",
       "score": 31,
@@ -16791,7 +16738,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-255",
-      "rank": 763,
+      "rank": 761,
       "size": "M",
       "importance": "medium",
       "score": 31,
@@ -16810,7 +16757,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-252",
-      "rank": 764,
+      "rank": 762,
       "size": "XS",
       "importance": "medium",
       "score": 31,
@@ -16823,7 +16770,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-243",
-      "rank": 765,
+      "rank": 763,
       "size": "M",
       "importance": "medium",
       "score": 31,
@@ -16836,7 +16783,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-54",
-      "rank": 766,
+      "rank": 764,
       "size": "L",
       "importance": "medium",
       "score": 31,
@@ -16849,7 +16796,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-37",
-      "rank": 767,
+      "rank": 765,
       "size": "M",
       "importance": "medium",
       "score": 30,
@@ -16869,7 +16816,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2775",
-      "rank": 768,
+      "rank": 766,
       "size": "S",
       "importance": "low",
       "score": 20,
@@ -16899,7 +16846,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5033",
-      "rank": 769,
+      "rank": 767,
       "size": "XS",
       "importance": "medium",
       "score": 46,
@@ -16923,7 +16870,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3505",
-      "rank": 770,
+      "rank": 768,
       "size": "XS",
       "importance": "low",
       "score": 20,
@@ -16943,7 +16890,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5065",
-      "rank": 771,
+      "rank": 769,
       "size": "L",
       "importance": "medium",
       "score": 44,
@@ -16962,7 +16909,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-3321",
-      "rank": 772,
+      "rank": 770,
       "size": "XS",
       "importance": "low",
       "score": 20,
@@ -16976,7 +16923,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-299",
-      "rank": 773,
+      "rank": 771,
       "size": "M",
       "importance": "low",
       "score": 13,
@@ -16989,7 +16936,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-298",
-      "rank": 774,
+      "rank": 772,
       "size": "M",
       "importance": "low",
       "score": 13,
@@ -17002,7 +16949,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-297",
-      "rank": 775,
+      "rank": 773,
       "size": "M",
       "importance": "low",
       "score": 12,
@@ -17021,7 +16968,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-271",
-      "rank": 776,
+      "rank": 774,
       "size": "M",
       "importance": "low",
       "score": 12,
@@ -17034,7 +16981,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-228",
-      "rank": 777,
+      "rank": 775,
       "size": "M",
       "importance": "low",
       "score": 12,
@@ -17047,7 +16994,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-227",
-      "rank": 778,
+      "rank": 776,
       "size": "M",
       "importance": "low",
       "score": 12,
@@ -17060,7 +17007,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-198",
-      "rank": 779,
+      "rank": 777,
       "size": "M",
       "importance": "low",
       "score": 12,
@@ -17073,7 +17020,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-190",
-      "rank": 780,
+      "rank": 778,
       "size": "M",
       "importance": "low",
       "score": 12,
@@ -17092,7 +17039,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-55",
-      "rank": 781,
+      "rank": 779,
       "size": "M",
       "importance": "low",
       "score": 11,
@@ -17111,7 +17058,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-44",
-      "rank": 782,
+      "rank": 780,
       "size": "M",
       "importance": "low",
       "score": 10,
@@ -17130,7 +17077,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5908",
-      "rank": 783,
+      "rank": 781,
       "size": "XS",
       "importance": "low",
       "score": 15,
@@ -17144,7 +17091,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2028",
-      "rank": 784,
+      "rank": 782,
       "size": "M",
       "importance": "low",
       "score": 8,
@@ -17164,7 +17111,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2025",
-      "rank": 785,
+      "rank": 783,
       "size": "M",
       "importance": "low",
       "score": 15,
@@ -17177,7 +17124,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5449",
-      "rank": 786,
+      "rank": 784,
       "size": "M",
       "importance": "low",
       "score": 36,
@@ -17197,7 +17144,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5434",
-      "rank": 787,
+      "rank": 785,
       "size": "M",
       "importance": "low",
       "score": 32,
@@ -17227,7 +17174,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5453",
-      "rank": 788,
+      "rank": 786,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -17247,7 +17194,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5029",
-      "rank": 789,
+      "rank": 787,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -17271,7 +17218,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-4851",
-      "rank": 790,
+      "rank": 788,
       "size": "S",
       "importance": "low",
       "score": 15,
@@ -17296,7 +17243,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5207",
-      "rank": 791,
+      "rank": 789,
       "size": "L",
       "importance": "low",
       "score": 15,
@@ -17322,7 +17269,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5456",
-      "rank": 792,
+      "rank": 790,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -17349,7 +17296,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5444",
-      "rank": 793,
+      "rank": 791,
       "size": "XS",
       "importance": "low",
       "score": 36,
@@ -17379,7 +17326,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5405",
-      "rank": 794,
+      "rank": 792,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -17393,7 +17340,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-2423",
-      "rank": 795,
+      "rank": 793,
       "size": "XS",
       "importance": "low",
       "score": 15,
@@ -17413,7 +17360,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-5467",
-      "rank": 796,
+      "rank": 794,
       "size": "XL",
       "importance": "low",
       "score": 20,
@@ -17427,7 +17374,7 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
     },
     {
       "issue": "PAN-6455",
-      "rank": 797,
+      "rank": 795,
       "size": "S",
       "importance": "low",
       "score": 10,
@@ -17878,13 +17825,6 @@ New CodeRabbit follow-up on the Jira connect routes; minor, but one finding touc
       "from": "PAN-6976",
       "to": "PAN-6563",
       "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6983",
-      "to": "PAN-6979",
-      "type": "unblocks",
       "source": "github-ref",
       "confidence": 1
     },
