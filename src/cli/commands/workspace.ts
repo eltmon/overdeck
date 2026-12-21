@@ -1,7 +1,7 @@
 import { Command } from 'commander';
 import { createCommand } from './workspace-create.js';
 import { destroyCommand, listCommand } from './workspace-list.js';
-import { addRepoCommand, updateCommand, useConfigCommand } from './workspace-maintenance.js';
+import { addRepoCommand, removeRepoCommand, updateCommand, useConfigCommand } from './workspace-maintenance.js';
 import {
   migrateCommand,
   sshCommand,
@@ -225,4 +225,10 @@ export function registerWorkspaceCommands(program: Command): void {
     .option('--new <gitUrl>', 'Register a repository that was created during this issue')
     .option('--project <key>', 'Project key: with repo names, --group or --new, overrides the home project; alone, attaches that registered project as a member worktree')
     .action(addRepoCommand);
+
+  workspace
+    .command('remove-repo <workspaceId>')
+    .description('Remove a clean, unused member project worktree from an issue (operator only)')
+    .requiredOption('--project <key>', 'The member project to remove; never the issue\'s home')
+    .action(removeRepoCommand);
 }
