@@ -94,7 +94,7 @@ const SLACK_SECRETS = {
   INTEGRATION_TOKEN_KEYS: `k1:${Buffer.alloc(32, 1).toString('base64')}`,
 };
 
-function setup(options: { linear?: boolean; slack?: boolean } = {}) {
+function setup(options: { linear?: boolean; slack?: boolean; ownerCheck?: boolean } = {}) {
   const db = new DatabaseSync(':memory:');
   const sql = sqlShim(db);
   for (const statement of SCHEMA) sql.exec(statement);
@@ -158,6 +158,8 @@ function setup(options: { linear?: boolean; slack?: boolean } = {}) {
     // the alarm and the held-event times stay the thing under test. Re-check timing is covered by
     // device-recheck.test.ts and the device-recheck-alarm integration test.
     DEVICE_RECHECK_MS: '0',
+    // PAN-6957: the owner check's account origin; without it no install can start.
+    ...(options.ownerCheck === false ? {} : { ACCOUNT_BASE_URL: 'https://account.test' }),
     ...(options.linear === false ? {} : LINEAR_SECRETS),
     ...(options.slack === true ? SLACK_SECRETS : {}),
   } as unknown as Env;
@@ -215,6 +217,17 @@ async function indexInstall(t: Setup, workspaceId: string, environmentId = ENV_1
     provider: 'linear', workspaceId, workspaceName: `Workspace ${workspaceId}`, environmentId, installedAt: NOW,
   });
   expect(res.status).toBe(200);
+}
+
+/** PAN-6957: the owner-cookie hashes of two browsers. */
+const BROWSER = 'b1'.repeat(32);
+const OTHER_BROWSER = 'c2'.repeat(32);
+
+/** PAN-6957: binds a state to `browserHash` and passes the owner check, as /install and /owner do. */
+async function own(t: Setup, nonceHash: string, provider?: string, browserHash = BROWSER): Promise<void> {
+  const named = provider === undefined ? {} : { provider };
+  expect((await t.internal(INTERNAL.integrationState, { op: 'owner-begin', nonceHash, browserHash, ...named })).status).toBe(200);
+  expect((await t.internal(INTERNAL.integrationState, { op: 'owner-verify', nonceHash, browserHash, ...named })).status).toBe(200);
 }
 
 /** The nonce of an install URL's state: `<doId>.<nonce>`. */
@@ -296,13 +309,15 @@ describe('integration install states (PAN-6140 WI-7)', () => {
     const url = String(answer?.['url']);
     expect(url).toMatch(new RegExp(`^https://connect\\.test/i/linear/install\\?state=${DO_ID}\\.[0-9a-f]{32}$`));
     const nonceHash = await sha256Hex(nonceOf(url));
+    await own(t, nonceHash);
 
-    expect((await t.internal(INTERNAL.integrationState, { op: 'peek', nonceHash, stage: 'new' })).status).toBe(200);
-    expect((await t.internal(INTERNAL.integrationState, { op: 'peek', nonceHash, stage: 'identified' })).status).toBe(404);
+    expect((await t.internal(INTERNAL.integrationState, { op: 'peek', nonceHash, browserHash: BROWSER, stage: 'new' })).status).toBe(200);
+    expect((await t.internal(INTERNAL.integrationState, { op: 'peek', nonceHash, browserHash: BROWSER, stage: 'identified' })).status).toBe(404);
     t.clock.now = NOW + INTEGRATION_STATE_TTL_MS - 1;
-    expect((await t.internal(INTERNAL.integrationState, { op: 'peek', nonceHash, stage: 'new' })).status).toBe(200);
+    expect((await t.internal(INTERNAL.integrationState, { op: 'peek', nonceHash, browserHash: BROWSER, stage: 'new' })).status).toBe(200);
     t.clock.now = NOW + INTEGRATION_STATE_TTL_MS;
-    expect(await t.internal(INTERNAL.integrationState, { op: 'peek', nonceHash, stage: 'new' })).toEqual({ status: 404, body: { error: 'unknown_state' } });
+    expect(await t.internal(INTERNAL.integrationState, { op: 'peek', nonceHash, browserHash: BROWSER, stage: 'new' })).toEqual({ status: 404, body: { error: 'unknown_state' } });
+    expect(t.db.prepare('SELECT COUNT(*) AS n FROM integration_state_owners').get()).toEqual({ n: 0 });
   });
 
   it('stores only the nonce hash', async () => {
@@ -322,16 +337,17 @@ describe('integration install states (PAN-6140 WI-7)', () => {
     const [doId, nonce] = String(created.body['state']).split('.');
     expect(doId).toBe(DO_ID);
     const nonceHash = await sha256Hex(nonce ?? '');
-    const identify = { op: 'identify', nonceHash, installer: { id: 'user-1', name: 'Ada' }, workspaceId: 'org-1', workspaceName: 'Acme' };
+    await own(t, nonceHash);
+    const identify = { op: 'identify', nonceHash, browserHash: BROWSER, installer: { id: 'user-1', name: 'Ada' }, workspaceId: 'org-1', workspaceName: 'Acme' };
     expect((await t.internal(INTERNAL.integrationState, identify)).status).toBe(200);
     expect((await t.internal(INTERNAL.integrationState, identify)).status).toBe(404);
-    expect((await t.internal(INTERNAL.integrationState, { op: 'peek', nonceHash, stage: 'identified' })).status).toBe(200);
+    expect((await t.internal(INTERNAL.integrationState, { op: 'peek', nonceHash, browserHash: BROWSER, stage: 'identified' })).status).toBe(200);
 
-    expect(await t.internal(INTERNAL.integrationState, { op: 'consume', nonceHash })).toEqual({
+    expect(await t.internal(INTERNAL.integrationState, { op: 'consume', nonceHash, browserHash: BROWSER })).toEqual({
       status: 200,
       body: { ok: true, environmentId: ENV_2, installer: { id: 'user-1', name: 'Ada' }, workspaceId: 'org-1', workspaceName: 'Acme' },
     });
-    expect((await t.internal(INTERNAL.integrationState, { op: 'consume', nonceHash })).status).toBe(404);
+    expect((await t.internal(INTERNAL.integrationState, { op: 'consume', nonceHash, browserHash: BROWSER })).status).toBe(404);
   });
 
   it('answers 400 to a malformed internal body', async () => {
@@ -340,6 +356,116 @@ describe('integration install states (PAN-6140 WI-7)', () => {
       expect((await t.internal(INTERNAL.integrationState, body)).status, JSON.stringify(body)).toBe(400);
     }
     expect((await t.internal(INTERNAL.integrationInstalled, { provider: 'linear', workspaceId: 'org-1' })).status).toBe(400);
+  });
+});
+
+describe('install state owners (PAN-6957 D-6, D-7, D-10)', () => {
+  async function created(t: Setup, provider = 'slack'): Promise<string> {
+    const res = await t.internal(INTERNAL.integrationState, { op: 'create', provider, environmentId: ENV_1 });
+    expect(res.status).toBe(200);
+    return sha256Hex(String(res.body['state']).split('.')[1] ?? '');
+  }
+  const op = (t: Setup, body: Record<string, unknown>) => t.internal(INTERNAL.integrationState, { provider: 'slack', ...body });
+  const owners = (t: Setup) => t.db.prepare('SELECT * FROM integration_state_owners').all();
+
+  it('begin, verify and consume with one browser return the state and remove both rows', async () => {
+    const t = setup({ slack: true });
+    const nonceHash = await created(t);
+    await own(t, nonceHash, 'slack');
+    expect(owners(t)).toEqual([{ nonce_hash: nonceHash, browser_hash: BROWSER, verified: 1 }]);
+    expect(await op(t, { op: 'consume', nonceHash, browserHash: BROWSER })).toEqual({
+      status: 200,
+      body: { ok: true, environmentId: ENV_1, installer: null, workspaceId: null, workspaceName: null },
+    });
+    expect(t.db.prepare('SELECT COUNT(*) AS n FROM integration_states').get()).toEqual({ n: 0 });
+    expect(owners(t)).toEqual([]);
+  });
+
+  it.each(['consume', 'peek'])('a %s from another browser answers 403 not_owner and spends the state', async (name) => {
+    const t = setup({ slack: true });
+    const nonceHash = await created(t);
+    await own(t, nonceHash, 'slack');
+    expect(await op(t, { op: name, nonceHash, browserHash: OTHER_BROWSER, stage: 'new' })).toEqual({ status: 403, body: { error: 'not_owner' } });
+    expect(await op(t, { op: 'consume', nonceHash, browserHash: BROWSER })).toEqual({ status: 404, body: { error: 'unknown_state' } });
+    expect(owners(t)).toEqual([]);
+  });
+
+  it.each([
+    ['peek', { op: 'peek', stage: 'new' }],
+    ['identify', { op: 'identify', installer: { id: 'user-1', name: 'Ada' }, workspaceId: 'org-1', workspaceName: 'Acme' }],
+    ['consume', { op: 'consume' }],
+  ])('a %s before owner-verify answers 403 not_owner and spends the state', async (_name, body) => {
+    const t = setup({ slack: true });
+    const nonceHash = await created(t);
+    expect((await op(t, { op: 'owner-begin', nonceHash, browserHash: BROWSER })).status).toBe(200);
+    expect(await op(t, { ...body, nonceHash, browserHash: BROWSER })).toEqual({ status: 403, body: { error: 'not_owner' } });
+    expect((await op(t, { op: 'owner-verify', nonceHash, browserHash: BROWSER })).status).toBe(404);
+    expect(t.db.prepare('SELECT COUNT(*) AS n FROM integration_states').get()).toEqual({ n: 0 });
+  });
+
+  it('a state with no owner row fails closed: peek answers 403 and spends it', async () => {
+    const t = setup({ slack: true });
+    const nonceHash = await created(t);
+    expect(await op(t, { op: 'peek', nonceHash, browserHash: BROWSER, stage: 'new' })).toEqual({ status: 403, body: { error: 'not_owner' } });
+    expect(await op(t, { op: 'peek', nonceHash, browserHash: BROWSER, stage: 'new' })).toEqual({ status: 404, body: { error: 'unknown_state' } });
+  });
+
+  it.each(['owner-begin', 'owner-verify', 'peek', 'identify', 'consume'])('%s without a valid browserHash answers 400 and keeps the state', async (name) => {
+    const t = setup({ slack: true });
+    const nonceHash = await created(t);
+    const extra = { stage: 'new', installer: { id: 'user-1', name: 'Ada' }, workspaceId: 'org-1', workspaceName: 'Acme' };
+    expect((await op(t, { op: name, nonceHash, ...extra })).status).toBe(400);
+    expect((await op(t, { op: name, nonceHash, browserHash: 'B1'.repeat(32), ...extra })).status).toBe(400);
+    expect(t.db.prepare('SELECT COUNT(*) AS n FROM integration_states').get()).toEqual({ n: 1 });
+  });
+
+  it('a second owner-begin replaces the browser, so the first browser then gets not_owner', async () => {
+    const t = setup({ slack: true });
+    const nonceHash = await created(t);
+    await own(t, nonceHash, 'slack');
+    expect((await op(t, { op: 'owner-begin', nonceHash, browserHash: OTHER_BROWSER })).status).toBe(200);
+    expect(owners(t)).toEqual([{ nonce_hash: nonceHash, browser_hash: OTHER_BROWSER, verified: 0 }]);
+    expect(await op(t, { op: 'owner-verify', nonceHash, browserHash: BROWSER })).toEqual({ status: 403, body: { error: 'not_owner' } });
+    expect(await op(t, { op: 'owner-verify', nonceHash, browserHash: OTHER_BROWSER })).toEqual({ status: 404, body: { error: 'unknown_state' } });
+  });
+
+  it('a re-begin after verify lets the newest browser verify and finish', async () => {
+    const t = setup({ slack: true });
+    const nonceHash = await created(t);
+    await own(t, nonceHash, 'slack');
+    await own(t, nonceHash, 'slack', OTHER_BROWSER);
+    expect((await op(t, { op: 'consume', nonceHash, browserHash: OTHER_BROWSER })).status).toBe(200);
+  });
+
+  it('owner-begin and owner-verify refuse a state past new; verify spends it', async () => {
+    const t = setup();
+    const nonceHash = await created(t, 'linear');
+    await own(t, nonceHash);
+    const identify = { op: 'identify', nonceHash, browserHash: BROWSER, installer: { id: 'user-1', name: 'Ada' }, workspaceId: 'org-1', workspaceName: 'Acme' };
+    expect((await t.internal(INTERNAL.integrationState, identify)).status).toBe(200);
+    expect((await t.internal(INTERNAL.integrationState, { op: 'owner-begin', nonceHash, browserHash: OTHER_BROWSER })).status).toBe(404);
+    expect(await t.internal(INTERNAL.integrationState, { op: 'owner-verify', nonceHash, browserHash: BROWSER })).toEqual({ status: 403, body: { error: 'not_owner' } });
+    expect(t.db.prepare('SELECT COUNT(*) AS n FROM integration_states').get()).toEqual({ n: 0 });
+  });
+
+  it('spend deletes the state and its owner row once; an unknown state answers 404', async () => {
+    const t = setup({ slack: true });
+    const nonceHash = await created(t);
+    expect((await op(t, { op: 'owner-begin', nonceHash, browserHash: BROWSER })).status).toBe(200);
+    expect(await op(t, { op: 'spend', nonceHash })).toEqual({ status: 200, body: { ok: true } });
+    expect(owners(t)).toEqual([]);
+    expect(await op(t, { op: 'spend', nonceHash })).toEqual({ status: 404, body: { error: 'unknown_state' } });
+    expect((await op(t, { op: 'owner-begin', nonceHash: 'a'.repeat(64), browserHash: BROWSER })).status).toBe(404);
+    expect((await op(t, { op: 'owner-verify', nonceHash: 'a'.repeat(64), browserHash: BROWSER })).status).toBe(404);
+  });
+
+  it('an owner row goes with its state at expiry', async () => {
+    const t = setup({ slack: true });
+    const nonceHash = await created(t);
+    await own(t, nonceHash, 'slack');
+    t.clock.now = NOW + INTEGRATION_STATE_TTL_MS;
+    expect((await op(t, { op: 'spend', nonceHash })).status).toBe(404);
+    expect(owners(t)).toEqual([]);
   });
 });
 
@@ -481,6 +607,22 @@ describe('integrations without Linear secrets (PAN-6140 D-6140-19)', () => {
     }
     expect(t.installCalls).toEqual([]);
     expect(t.db.prepare('SELECT * FROM integration_states').all()).toEqual([]);
+  });
+});
+
+describe('integrations without the owner check (PAN-6957 D-12)', () => {
+  it('answers integration_not_configured to install-start while list and token still work', async () => {
+    const t = setup({ ownerCheck: false, slack: true });
+    for (const provider of ['linear', 'slack']) {
+      expect(await t.request(t.machine(ENV_1), { type: 'integration-install-start', requestId: 'r1', provider })).toMatchObject({
+        type: 'error', code: 'integration_not_configured', requestId: 'r1',
+      });
+    }
+    expect(t.db.prepare('SELECT * FROM integration_states').all()).toEqual([]);
+    await indexInstall(t, 'org-1');
+    expect(await t.request(t.machine(ENV_1), { type: 'integration-list', requestId: 'r2' })).toEqual({ type: 'integration-installs', requestId: 'r2', installs: [view('org-1')] });
+    expect(await t.request(t.machine(ENV_1), { type: 'integration-token', requestId: 'r3', provider: 'linear', workspaceId: 'org-1', forceRefresh: false }))
+      .toMatchObject({ type: 'integration-token-result', requestId: 'r3' });
   });
 });
 
@@ -661,9 +803,11 @@ describe('integration teardown (PAN-6140 WI-8, D-6140-14, FR-12)', () => {
     expect(t.db.prepare('SELECT workspace_id FROM integration_installs').all()).toEqual([{ workspace_id: 'org-2' }]);
   });
 
-  it('/delete-account uninstalls every install, ignoring a failure, and empties the three tables', async () => {
+  it('/delete-account uninstalls every install, ignoring a failure, and empties the four tables', async () => {
     const t = await withInstalls();
-    await t.internal(INTERNAL.integrationState, { op: 'create', provider: 'linear', environmentId: ENV_1 });
+    const created = await t.internal(INTERNAL.integrationState, { op: 'create', provider: 'linear', environmentId: ENV_1 });
+    const nonceHash = await sha256Hex(String(created.body['state']).split('.')[1] ?? '');
+    expect((await t.internal(INTERNAL.integrationState, { op: 'owner-begin', nonceHash, browserHash: BROWSER })).status).toBe(200);
     t.installAnswer['/uninstall'] = (call) => (call.name === 'linear:org-1' ? jsonAnswer({ error: 'boom' }, 500) : jsonAnswer({ ok: true, removed: true }));
     const res = await t.host.fetch(new Request(`https://directory${ACCOUNT_PATHS.deleteAccount}`, { method: 'POST' }));
     expect(res.status).toBe(200);
@@ -671,7 +815,7 @@ describe('integration teardown (PAN-6140 WI-8, D-6140-14, FR-12)', () => {
       ['linear:org-1', '/uninstall', { environmentId: null, revoke: true }],
       ['linear:org-2', '/uninstall', { environmentId: null, revoke: true }],
     ]);
-    for (const table of ['integration_installs', 'integration_states', 'integration_events']) {
+    for (const table of ['integration_installs', 'integration_states', 'integration_state_owners', 'integration_events']) {
       expect(t.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get(), table).toEqual({ n: 0 });
     }
   });
@@ -825,30 +969,33 @@ describe('Slack beside Linear (PAN-6141 WI-7)', () => {
     const created = await t.internal(INTERNAL.integrationState, { op: 'create', provider: 'slack', environmentId: ENV_1 });
     expect(created.status).toBe(200);
     const nonceHash = await sha256Hex(String(created.body['state']).split('.')[1] ?? '');
+    await own(t, nonceHash, 'slack');
 
-    // The Linear routes send no provider: they must not see the Slack state, and it must survive.
-    expect(await t.internal(INTERNAL.integrationState, { op: 'peek', nonceHash, stage: 'new' })).toEqual({ status: 404, body: { error: 'unknown_state' } });
-    expect((await t.internal(INTERNAL.integrationState, { op: 'peek', nonceHash, stage: 'new', provider: 'linear' })).status).toBe(404);
+    // A state op without a provider means Linear: it must not see the Slack state, and the state must survive.
+    expect(await t.internal(INTERNAL.integrationState, { op: 'peek', nonceHash, browserHash: BROWSER, stage: 'new' })).toEqual({ status: 404, body: { error: 'unknown_state' } });
+    expect((await t.internal(INTERNAL.integrationState, { op: 'peek', nonceHash, browserHash: BROWSER, stage: 'new', provider: 'linear' })).status).toBe(404);
     expect((await t.internal(INTERNAL.integrationState, {
-      op: 'identify', nonceHash, installer: { id: 'user-1', name: 'Ada' }, workspaceId: 'org-1', workspaceName: 'Acme',
+      op: 'identify', nonceHash, browserHash: BROWSER, installer: { id: 'user-1', name: 'Ada' }, workspaceId: 'org-1', workspaceName: 'Acme',
     })).status).toBe(404);
-    expect(await t.internal(INTERNAL.integrationState, { op: 'consume', nonceHash })).toEqual({ status: 404, body: { error: 'unknown_state' } });
+    expect(await t.internal(INTERNAL.integrationState, { op: 'consume', nonceHash, browserHash: BROWSER })).toEqual({ status: 404, body: { error: 'unknown_state' } });
+    expect((await t.internal(INTERNAL.integrationState, { op: 'spend', nonceHash, provider: 'linear' })).status).toBe(404);
     expect(t.db.prepare('SELECT stage FROM integration_states').all()).toEqual([{ stage: 'new' }]);
 
-    expect((await t.internal(INTERNAL.integrationState, { op: 'peek', nonceHash, stage: 'new', provider: 'slack' })).status).toBe(200);
-    expect(await t.internal(INTERNAL.integrationState, { op: 'consume', nonceHash, provider: 'slack' })).toEqual({
+    expect((await t.internal(INTERNAL.integrationState, { op: 'peek', nonceHash, browserHash: BROWSER, stage: 'new', provider: 'slack' })).status).toBe(200);
+    expect(await t.internal(INTERNAL.integrationState, { op: 'consume', nonceHash, browserHash: BROWSER, provider: 'slack' })).toEqual({
       status: 200,
       body: { ok: true, environmentId: ENV_1, installer: null, workspaceId: null, workspaceName: null },
     });
-    expect((await t.internal(INTERNAL.integrationState, { op: 'consume', nonceHash, provider: 'slack' })).status).toBe(404);
+    expect((await t.internal(INTERNAL.integrationState, { op: 'consume', nonceHash, browserHash: BROWSER, provider: 'slack' })).status).toBe(404);
   });
 
   it('a Slack op cannot complete a Linear state', async () => {
     const t = setup({ slack: true });
     const created = await t.internal(INTERNAL.integrationState, { op: 'create', provider: 'linear', environmentId: ENV_1 });
     const nonceHash = await sha256Hex(String(created.body['state']).split('.')[1] ?? '');
-    expect((await t.internal(INTERNAL.integrationState, { op: 'consume', nonceHash, provider: 'slack' })).status).toBe(404);
-    expect((await t.internal(INTERNAL.integrationState, { op: 'consume', nonceHash })).status).toBe(200);
+    await own(t, nonceHash);
+    expect((await t.internal(INTERNAL.integrationState, { op: 'consume', nonceHash, browserHash: BROWSER, provider: 'slack' })).status).toBe(404);
+    expect((await t.internal(INTERNAL.integrationState, { op: 'consume', nonceHash, browserHash: BROWSER })).status).toBe(200);
   });
 
   it('accepts slack on the internal install and removal paths and refuses an unknown provider', async () => {

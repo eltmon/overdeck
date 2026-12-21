@@ -1,0 +1,5 @@
+plan-digest: edd799db254813519b4ffec69f0c0f3be9711d5b7269981b49b362bde194922b
+
+## sharpens-framing: Exercise the PKCE handshake across Workers
+
+The proposed connect tests use an `ACCOUNT.redeemConnectCode` stub (`.pan/drafts/PAN-6957.md`, lines 281 and 308); the Miniflare stub accepts any `odci_` code. The account tests use their own verifier and challenge (lines 356–357). As a result, all listed tests can pass if `/i/<provider>/install` builds a challenge that `redeemConnectCode` cannot verify against its cookie. The real account redemption checks `s256Challenge(verifier)` (`services/account/src/mcp-gateway-identity.ts`, lines 43–52), while the new connect helper must independently construct that challenge (PRD line 267). Add one contract test that starts at connect `/install`, takes its cookie and challenge through the real account start, mint and redeem functions, then reaches `/owner`; also assert that a changed verifier is rejected. This directly proves the cross-service handshake on which every provider depends.

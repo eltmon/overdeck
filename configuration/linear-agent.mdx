@@ -17,7 +17,9 @@ Install Overdeck's Linear app from **Settings → Anywhere → Integrations → 
 pan integrations install
 ```
 
-The panel opens Linear's install page in a new tab; the command prints a link to open in a browser. The link works once and expires after 15 minutes. This machine must be signed in to overdeck.ai (`pan account login`).
+The panel opens the install link in a new tab; the command prints a link to open in a browser. The link works once and expires after 15 minutes. This machine must be signed in to overdeck.ai (`pan account login`).
+
+The link first checks, through overdeck.ai and GitHub, that the browser belongs to the same overdeck.ai account as this machine (sign in to GitHub if it asks), and then opens Linear's install page. Finish the install in that same browser. A link opened by another overdeck.ai account connects nothing.
 
 The machine you install from receives the workspace's events. Other machines of your account list the installation and can manage its allowlist, but only that machine runs delegated issues.
 
