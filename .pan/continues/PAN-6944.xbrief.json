@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6944",
   "created": "2026-12-21T03:02:35.236Z",
-  "updated": "2026-12-21T05:55:52.514Z",
+  "updated": "2026-12-21T05:56:40.373Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -558,9 +558,26 @@
       "doneAt": "2026-12-21T05:50:28.597Z"
     },
     "harness-add-dirs": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "conv-20261221-9858",
-      "claimedAt": "2026-12-21T05:55:52.514Z"
+      "claimedAt": "2026-12-21T05:55:52.514Z",
+      "doneAt": "2026-12-21T05:56:40.372Z"
+    },
+    "harness-add-dirs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:56:40.372Z"
+    },
+    "harness-add-dirs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:56:40.372Z"
+    },
+    "harness-add-dirs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:56:40.372Z"
+    },
+    "harness-add-dirs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:56:40.372Z"
     }
   }
 }
