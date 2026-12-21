@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6964",
   "created": "2026-12-21T05:54:50.234Z",
-  "updated": "2026-12-21T06:16:04.986Z",
+  "updated": "2026-12-21T06:16:11.282Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -80,6 +80,11 @@
     "live-checkpoint.ac3": {
       "status": "completed",
       "doneAt": "2026-12-21T06:16:04.985Z"
+    },
+    "docs-user": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6964",
+      "claimedAt": "2026-12-21T06:16:11.281Z"
     }
   }
 }
