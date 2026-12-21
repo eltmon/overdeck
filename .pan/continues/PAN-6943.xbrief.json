@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6943",
+  "created": "2026-12-21T01:49:05.898Z",
+  "updated": "2026-12-21T01:49:05.898Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "work-plan-dir": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6943",
+      "claimedAt": "2026-12-21T01:49:05.898Z"
+    }
+  }
+}
