@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7000",
   "created": "2026-12-21T17:23:52.513Z",
-  "updated": "2026-12-21T18:31:25.320Z",
+  "updated": "2026-12-21T18:36:31.459Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -68,9 +68,26 @@
       "doneAt": "2026-12-21T18:31:20.595Z"
     },
     "spec-seed-snapshot-and-wait-ready": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7000",
-      "claimedAt": "2026-12-21T18:31:25.319Z"
+      "claimedAt": "2026-12-21T18:31:25.319Z",
+      "doneAt": "2026-12-21T18:36:31.458Z"
+    },
+    "spec-seed-snapshot-and-wait-ready.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T18:36:31.458Z"
+    },
+    "spec-seed-snapshot-and-wait-ready.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T18:36:31.458Z"
+    },
+    "spec-seed-snapshot-and-wait-ready.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T18:36:31.458Z"
+    },
+    "spec-seed-snapshot-and-wait-ready.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T18:36:31.458Z"
     }
   }
 }
