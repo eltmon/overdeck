@@ -168,6 +168,7 @@ async function searchSource(
 
   const keptNonCrossHeads = new Set(matches.filter((m) => !m.isCrossRepository).map((m) => m.headRef));
   const branchesWithoutPr = matchingCapped.filter((b) => !keptNonCrossHeads.has(b));
+  matches.sort((a, b) => b.number - a.number);
 
   return {
     prs: matches,

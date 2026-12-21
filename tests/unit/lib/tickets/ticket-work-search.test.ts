@@ -244,6 +244,15 @@ describe('findTicketWork', () => {
       projects: async () => [],
     });
     expect(result.home).toEqual({ error: 'No registered project owns the prefix ABC' });
+
+    const sharedResult = await findTicketWork('ABC-123', {
+      sources: async () => [],
+      projects: async () => [
+        { key: 'widgets', config: { issue_prefix: 'ABC' } },
+        { key: 'gadgets', config: { issue_prefixes: ['ABC'] } },
+      ],
+    });
+    expect(sharedResult.home).toEqual({ error: 'The prefix ABC is claimed by widgets, gadgets' });
   });
 
   it('drops body and commit messages from the result', async () => {
@@ -262,5 +271,25 @@ describe('findTicketWork', () => {
     expect(result.projects[0]!.prs[0]).not.toHaveProperty('body');
     expect(result.projects[0]!.prs[0]).not.toHaveProperty('commitMessages');
     expect(result.projects[0]!.prs[0]).not.toHaveProperty('commitsTruncated');
+  });
+
+  it('sorts each row\'s prs by number descending', async () => {
+    const source = buildSource({
+      projectKey: 'proj-a',
+      repoKey: 'proj-a',
+      forge: 'github',
+      candidatePullRequests: async () => ({
+        prs: [
+          pr({ number: 3, title: 'ABC-123 third' }),
+          pr({ number: 10, title: 'ABC-123 tenth' }),
+          pr({ number: 7, title: 'ABC-123 seventh' }),
+        ],
+        truncated: false,
+      }),
+    });
+
+    const result = await findTicketWork('ABC-123', { sources: async () => [source], projects: async () => [] });
+
+    expect(result.projects[0]!.prs.map((p) => p.number)).toEqual([10, 7, 3]);
   });
 });

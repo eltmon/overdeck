@@ -14,8 +14,8 @@ export interface BuildTicketWorkSourcesDeps {
   gitlabSlug?: (repoPath: string) => Promise<string | null>;
 }
 
-function failedGitHubSource(projectKey: string, repo: ReadySetRepo): TicketWorkSource {
-  const message = `Cannot read the GitHub repository from the origin remote of ${repo.repoPath}`;
+function failedGitHubSource(projectKey: string, repo: ReadySetRepo, detail?: string | null): TicketWorkSource {
+  const message = `Cannot read the GitHub repository from the origin remote of ${repo.repoPath}${detail ? `: ${detail}` : ''}`;
   const reject = (): Promise<never> => Promise.reject(new Error(message));
   return {
     projectKey,
@@ -26,6 +26,12 @@ function failedGitHubSource(projectKey: string, repo: ReadySetRepo): TicketWorkS
     pullRequestsForBranches: reject,
     remoteBranches: reject,
   };
+}
+
+/** The first non-empty line of a rejection's message, so a multi-line git failure stays terse. */
+function firstErrorLine(error: unknown): string {
+  const raw = error instanceof Error ? error.message : String(error);
+  return raw.split('\n').find((line) => line.trim().length > 0) ?? raw;
 }
 
 export async function buildTicketWorkSources(deps: BuildTicketWorkSourcesDeps = {}): Promise<TicketWorkSource[]> {
@@ -48,19 +54,39 @@ export async function buildTicketWorkSources(deps: BuildTicketWorkSourcesDeps = 
 
     for (const repo of repos) {
       if (repo.forge === 'github') {
-        const slug =
-          config.workspace?.type !== 'polyrepo' && config.github_repo ? config.github_repo : await githubSlugFn(repo.repoPath);
+        let slug: string | null;
+        let slugError: string | null = null;
+        if (config.workspace?.type !== 'polyrepo' && config.github_repo) {
+          slug = config.github_repo;
+        } else {
+          try {
+            slug = await githubSlugFn(repo.repoPath);
+          } catch (error) {
+            // FR-6/D-12: a slug lookup that rejects (missing, corrupt or slow checkout) is
+            // treated like a null slug, so it never takes down every other source's search.
+            slug = null;
+            slugError = firstErrorLine(error);
+          }
+        }
         const dedupeKey = slug ? `github:${slug.toLowerCase()}` : null;
         if (dedupeKey && seen.has(dedupeKey)) continue;
         if (dedupeKey) seen.add(dedupeKey);
         sources.push(
           slug
             ? createGitHubTicketSource({ projectKey, repoKey: repo.repoKey, repoPath: repo.repoPath, repository: slug })
-            : failedGitHubSource(projectKey, repo),
+            : failedGitHubSource(projectKey, repo, slugError),
         );
       } else if (repo.forge === 'gitlab') {
-        const slug =
-          config.workspace?.type !== 'polyrepo' && config.gitlab_repo ? config.gitlab_repo : await gitlabSlugFn(repo.repoPath);
+        let slug: string | null;
+        if (config.workspace?.type !== 'polyrepo' && config.gitlab_repo) {
+          slug = config.gitlab_repo;
+        } else {
+          try {
+            slug = await gitlabSlugFn(repo.repoPath);
+          } catch {
+            slug = null;
+          }
+        }
         const dedupeKey = slug ? `gitlab:${slug.toLowerCase()}` : `gitlab-path:${repo.repoPath}`;
         if (seen.has(dedupeKey)) continue;
         seen.add(dedupeKey);

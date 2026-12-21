@@ -85,6 +85,35 @@ describe('buildTicketWorkSources', () => {
     await expect(sources[0]!.candidatePullRequests('ABC-123', { timeoutMs: 1000 })).rejects.toThrow(/\/repos\/proj\/fe/);
   });
 
+  it('builds a failed GitHub source when a GitHub member slug lookup rejects, and still builds the other members', async () => {
+    const config: ProjectConfig = {
+      name: 'proj',
+      path: '/repos/proj',
+      github_repo: 'acme/proj',
+      workspace: {
+        type: 'polyrepo',
+        repos: [
+          { name: 'broken', path: 'broken', forge: 'github' },
+          { name: 'fe', path: 'fe', forge: 'github' },
+        ],
+      },
+    };
+
+    const sources = await buildTicketWorkSources({
+      projects: async () => [{ key: 'proj', config }],
+      githubSlug: async (repoPath) => {
+        if (repoPath.endsWith('/broken')) throw new Error("fatal: not a git repository\nextra detail");
+        return 'acme/fe';
+      },
+    });
+
+    expect(sources).toHaveLength(2);
+    const broken = sources.find((s) => s.repoKey === 'broken')!;
+    expect(broken.repository).toBe('broken');
+    await expect(broken.candidatePullRequests('ABC-123', { timeoutMs: 1000 })).rejects.toThrow(/not a git repository/);
+    expect(sources.find((s) => s.repoKey === 'fe')!.repository).toBe('acme/fe');
+  });
+
   it('builds a working GitLab source named by its repoKey when a GitLab member slug resolves to null', async () => {
     const config: ProjectConfig = {
       name: 'proj',

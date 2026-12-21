@@ -47,9 +47,9 @@ describe('createGitHubTicketSource', () => {
     expect(page.prs.map((pr) => pr.state)).toEqual(['open', 'merged']);
   });
 
-  it('passes a branch named --evil only as "b0=--evil" after -f, and keeps it out of the query text', async () => {
+  it('passes branches named --evil and @file only as raw -f fields, and keeps both out of the query text', async () => {
     const runGh = vi.fn().mockResolvedValue({
-      stdout: JSON.stringify({ data: { repository: { b0: { nodes: [] } } } }),
+      stdout: JSON.stringify({ data: { repository: { b0: { nodes: [] }, b1: { nodes: [] } } } }),
     });
 
     const source = createGitHubTicketSource(
@@ -57,17 +57,18 @@ describe('createGitHubTicketSource', () => {
       { runGh },
     );
 
-    await source.pullRequestsForBranches(['--evil'], { timeoutMs: 5000 });
+    await source.pullRequestsForBranches(['--evil', '@file'], { timeoutMs: 5000 });
 
     const args: string[] = runGh.mock.calls[0]![0];
     const queryArg = args.find((a) => a.startsWith('query='))!;
     expect(queryArg).not.toContain('--evil');
+    expect(queryArg).not.toContain('@file');
 
-    const fIndex = args.indexOf('-f');
-    const b0Index = args.indexOf('b0=--evil');
-    expect(b0Index).toBeGreaterThan(-1);
-    expect(args[b0Index - 1]).toBe('-f');
-    expect(fIndex).toBeGreaterThan(-1);
+    for (const fieldArg of ['b0=--evil', 'b1=@file']) {
+      const index = args.indexOf(fieldArg);
+      expect(index).toBeGreaterThan(-1);
+      expect(args[index - 1]).toBe('-f');
+    }
   });
 
   it('chunks 25 branches into two runGh calls and returns a Map keyed by the original branch names', async () => {
