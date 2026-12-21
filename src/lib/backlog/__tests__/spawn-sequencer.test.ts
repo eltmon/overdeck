@@ -177,10 +177,11 @@ describe('spawnSequencerAgent', () => {
     expect(collectOpenBacklog).toHaveBeenCalled();
     const prompt = (spawnRun as ReturnType<typeof vi.fn>).mock.calls[0][2].prompt as string;
     // PAN-1866: the backlog is written to .pan/backlog/manifest.json and the
-    // prompt references it by count + instructs reading bodies via `gh issue view`,
-    // rather than inlining issue IDs/titles into the prompt.
+    // prompt references it by count, rather than inlining issue IDs/titles.
+    // PAN-1999: bodies come from bodies/<ID>.md files, never `gh issue view`.
     expect(prompt).toContain('Backlog manifest (1 open issue');
-    expect(prompt).toContain('gh issue view');
+    expect(prompt).toContain('/tmp/proj/.pan/backlog/bodies/');
+    expect(prompt).not.toContain('gh issue view');
   });
 
   it('passes provided issues to collectOpenBacklog instead of an empty array', async () => {
