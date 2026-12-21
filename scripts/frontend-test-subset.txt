@@ -719,6 +719,7 @@ src/components/home/__tests__/homeSendPlan.test.ts
 src/components/home/__tests__/homeSkills.test.ts
 src/components/home/__tests__/pendingTerminal.test.ts
 src/components/home/__tests__/useTypeToFocus.test.tsx
+src/components/issue-detail/AddMemberRepository.test.tsx
 src/components/issue-detail/IssueDetail.test.tsx
 src/components/issue-detail/IssueDetailSections.test.tsx
 src/components/issue-detail/IssueDetailTabBodies.test.tsx
