@@ -1,6 +1,6 @@
 ---
 name: pan-conversations
-description: "pan conversations scan/search/list/show/current/cost/enrich/embed/move/link-pr/schedule/pull/reclaim/resume/archive/unarchive: discover, index, search, reassign, link PRs to, schedule prompts in, resume, archive, and pull conversations between machines in Claude Code session history"
+description: "pan conversations scan/search/list/show/current/tree/cost/enrich/embed/move/link-pr/schedule/pull/reclaim/resume/archive/unarchive: discover, index, search, reassign, link PRs to, schedule prompts in, resume, archive, and pull conversations between machines in Claude Code session history"
 triggers:
   - pan conversations
   - pan conv
@@ -14,6 +14,7 @@ triggers:
   - conv resume
   - conv archive
   - conv unarchive
+  - conv tree
 allowed-tools:
   - Bash
   - Read
@@ -52,6 +53,7 @@ pan conversations resume <name> [--no-message] [--json]
 pan conversations archive <name> [--json]
 pan conversations unarchive <name> [--json]
 pan conversations current [--json]
+pan conversations tree [conv] [--json]
 pan conversations cost [--since <time>] [--workspace <path>] [--by <field>] [--json]
 pan conversations embed [ids...] [--regenerate] [--status] [--provider <name>] [--model <name>] [--max-parallel <n>]
 pan conversations enrich [ids...] [--tier <n>] [--deep] [--full] [--upgrade] [--with <model>] [--prompt <text>] [--limit <n>] [--workspace <path>] [--since <time>] [--ids <ids>] [--max-parallel <n>] [--yes]
@@ -168,3 +170,4 @@ pan conversations enrich [ids...] [--tier <n>] [--deep] [--full] [--upgrade] [--
   `folder outside project (<path>)` when it applies, or `—` with no effective
   project) and `--json` adds a top-level `project` field (the same shape, or
   `null`).
+- **`tree [conv]`** prints the conversation (default: the one you are in) and everything it started — child conversations through `/clear`, handoff, parent, critic and starter links, workers, linked-machine entries, issues and pull requests. Read-only; `/pan-catch-up` builds on it.

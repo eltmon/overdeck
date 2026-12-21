@@ -405,7 +405,7 @@ export async function workerReportCommand(
   }
 }
 
-function livenessLabel(verdict: LivenessVerdict): string {
+export function livenessLabel(verdict: LivenessVerdict): string {
   if (verdict.alive) return 'running';
   return isConfirmedDead(verdict) ? 'stopped' : 'unknown';
 }
