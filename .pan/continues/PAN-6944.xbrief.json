@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6944",
   "created": "2026-12-21T03:02:35.236Z",
-  "updated": "2026-12-21T06:54:23.124Z",
+  "updated": "2026-12-21T07:11:45.570Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -740,6 +740,11 @@
     "release-dispatch-evidence.ac3": {
       "status": "completed",
       "doneAt": "2026-12-21T06:54:23.123Z"
+    },
+    "release-task-gates": {
+      "status": "in_progress",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T07:11:45.569Z"
     }
   }
 }
