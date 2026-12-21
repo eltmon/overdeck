@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6395",
   "created": "2026-12-21T10:25:44.221Z",
-  "updated": "2026-12-21T10:31:44.754Z",
+  "updated": "2026-12-21T10:31:48.278Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -22,9 +22,10 @@
       "doneAt": "2026-12-21T10:31:44.754Z"
     },
     "pickup-constraints": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "conv-20261221-49d0",
-      "claimedAt": "2026-12-21T10:28:49.110Z"
+      "claimedAt": "2026-12-21T10:28:49.110Z",
+      "doneAt": "2026-12-21T10:31:48.278Z"
     },
     "scopes-overlap.ac1": {
       "status": "completed",
@@ -49,6 +50,26 @@
     "pr-listing-peek.ac3": {
       "status": "completed",
       "doneAt": "2026-12-21T10:31:44.754Z"
+    },
+    "pickup-constraints.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:31:48.278Z"
+    },
+    "pickup-constraints.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:31:48.278Z"
+    },
+    "pickup-constraints.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:31:48.278Z"
+    },
+    "pickup-constraints.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:31:48.278Z"
+    },
+    "pickup-constraints.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T10:31:48.278Z"
     }
   }
 }
