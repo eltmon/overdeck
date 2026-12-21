@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6928",
   "created": "2026-12-21T10:08:13.775Z",
-  "updated": "2026-12-21T10:18:45.126Z",
+  "updated": "2026-12-21T10:18:58.618Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "preflight.ac4": {
       "status": "completed",
       "doneAt": "2026-12-21T10:18:45.126Z"
+    },
+    "test-identities": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6928",
+      "claimedAt": "2026-12-21T10:18:58.618Z"
     }
   }
 }
