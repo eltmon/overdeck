@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6944",
   "created": "2026-12-21T03:02:35.236Z",
-  "updated": "2026-12-21T07:30:56.357Z",
+  "updated": "2026-12-21T07:39:43.984Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -812,6 +812,11 @@
     "docs-skills.ac3": {
       "status": "completed",
       "doneAt": "2026-12-21T07:30:56.355Z"
+    },
+    "merge-door-members": {
+      "status": "in_progress",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T07:39:43.983Z"
     }
   }
 }
