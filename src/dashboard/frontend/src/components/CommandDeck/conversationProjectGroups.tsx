@@ -5,10 +5,13 @@
  * In the All projects deck the Inbox rows render under one header per
  * project: the project mark, its name and, right-aligned, "N working" or
  * "idle". Groups sort by name, case-insensitive; conversations under no
- * registered project come last under "No project". A handoff tree groups
- * under its root conversation's project. The headers do not collapse. A real
- * project's header opens that project's deck when the list is given
- * `onOpenProject` (PAN-5883); "No project" has no page and stays inert.
+ * registered project come last under "No project". A row groups under its
+ * own project: the list cuts tree links across projects (PAN-6990), so a
+ * cross-project successor lists in its own group. The No project header
+ * shows a visible dashed outline mark, not a grey-on-grey one. The headers
+ * do not collapse. A real project's header opens that project's deck when
+ * the list is given `onOpenProject` (PAN-5883); "No project" has no page and
+ * stays inert.
  */
 import { ProjectMark } from '../frame/ProjectMark';
 import { isRealProjectKey, NO_PROJECT_KEY, type ConversationProjectRef } from './projectsData';

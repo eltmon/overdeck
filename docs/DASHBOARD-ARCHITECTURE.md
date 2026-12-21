@@ -4151,6 +4151,15 @@ the differences below.
   calls `selectProject(projectDeckKey(project))`, because the header carries the
   registry key (`od-registry`) while the deck key is the project's name
   (`overdeck`). The **No project** header has no button.
+- PAN-6990: `conversationProjectRef` (`projectsData.ts`) is the one resolver
+  for the list group, `describeConversationProject` (header) and
+  `isUnscopedConversation` (pane chip). In the All projects list
+  `ConversationList` and `ConversationsSection`'s count build the tree with
+  `sameGroupLinks`, so a parent link across projects is cut and the child
+  lists in its own group with `orphanOf` set; `findGroupMismatches`
+  (`conversation-tree.ts`) states the invariant. The No project header's mark
+  is `ProjectMark noProject` (dashed outline) and every group header has a
+  top border.
 
 ### Home-less decks in `panesStore`
 
