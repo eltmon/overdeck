@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7014",
   "created": "2026-12-21T22:06:49.741Z",
-  "updated": "2026-12-21T22:23:21.112Z",
+  "updated": "2026-12-21T22:23:25.938Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -76,6 +76,11 @@
     "after-run.ac2": {
       "status": "completed",
       "doneAt": "2026-12-21T22:23:21.112Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7014",
+      "claimedAt": "2026-12-21T22:23:25.937Z"
     }
   }
 }
