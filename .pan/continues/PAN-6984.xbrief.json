@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6984",
   "created": "2026-12-21T18:54:54.050Z",
-  "updated": "2026-12-21T19:56:13.143Z",
+  "updated": "2026-12-21T20:17:24.980Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -94,9 +94,26 @@
       "doneAt": "2026-12-21T19:56:00.803Z"
     },
     "gitlab-ticket-source": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6984",
-      "claimedAt": "2026-12-21T19:56:13.139Z"
+      "claimedAt": "2026-12-21T19:56:13.139Z",
+      "doneAt": "2026-12-21T20:17:24.979Z"
+    },
+    "gitlab-ticket-source.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T20:17:24.979Z"
+    },
+    "gitlab-ticket-source.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T20:17:24.979Z"
+    },
+    "gitlab-ticket-source.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T20:17:24.979Z"
+    },
+    "gitlab-ticket-source.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T20:17:24.979Z"
     }
   }
 }
