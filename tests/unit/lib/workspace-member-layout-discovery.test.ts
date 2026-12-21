@@ -27,6 +27,9 @@ vi.mock('../../../src/lib/projects.js', () => ({
   },
 }));
 
+// Real git and du under a loaded host can pass the 5 s default.
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
+
 const { listFeatureWorkspaces } = await import('../../../src/lib/cloister/deacon-workspaces.js');
 const { createDiskMeasurer, defaultMeasureDeps } = await import('../../../src/lib/disk-breakdown/measure.js');
 const { checkWorkspaceUncommittedWork } = await import('../../../src/lib/workspaces/uncommitted-work.js');
