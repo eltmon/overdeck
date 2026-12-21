@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6944",
   "created": "2026-12-21T03:02:35.236Z",
-  "updated": "2026-12-21T04:27:48.170Z",
+  "updated": "2026-12-21T04:28:30.727Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -184,7 +184,7 @@
     "xbrief-member-fields": {
       "status": "in_progress",
       "claimedBy": "conv-20261221-9858",
-      "claimedAt": "2026-12-21T04:22:58.804Z"
+      "claimedAt": "2026-12-21T04:28:30.727Z"
     },
     "layout-exclude": {
       "status": "in_progress",
