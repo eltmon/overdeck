@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6944",
   "created": "2026-12-21T03:02:35.236Z",
-  "updated": "2026-12-21T09:16:33.721Z",
+  "updated": "2026-12-21T09:17:05.760Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -1050,6 +1050,11 @@
     "member-changes-ui.ac4": {
       "status": "completed",
       "doneAt": "2026-12-21T09:16:33.720Z"
+    },
+    "e2e-registered-project": {
+      "status": "in_progress",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T09:17:05.760Z"
     }
   }
 }
