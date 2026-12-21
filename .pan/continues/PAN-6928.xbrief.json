@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6928",
   "created": "2026-12-21T10:08:13.775Z",
-  "updated": "2026-12-21T14:04:01.213Z",
+  "updated": "2026-12-21T14:04:27.737Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -113,6 +113,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6928",
       "claimedAt": "2026-12-21T14:04:01.213Z"
+    },
+    "submit-review": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6928",
+      "claimedAt": "2026-12-21T14:04:27.737Z"
     }
   }
 }
