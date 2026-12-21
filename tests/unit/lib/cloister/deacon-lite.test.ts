@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => ({
   recoverNeverStartedWorkAgents: vi.fn(async (_now?: number, _overrides?: Record<string, unknown>) => [] as string[]),
   settleDeadAgentStates: vi.fn(async (_now?: number, _overrides?: Record<string, unknown>) => [] as string[]),
   watchFlywheelLoop: vi.fn(async () => [] as string[]),
+  watchStartableOrderItems: vi.fn(async () => [] as string[]),
   surfaceVerificationDeferrals: vi.fn(async () => [] as string[]),
   surfaceVerificationFailures: vi.fn(async () => [] as string[]),
   logDeaconEvent: vi.fn(),
@@ -146,6 +147,9 @@ vi.mock('../../../../src/lib/cloister/deferred-verification-patrol.js', async (i
 }));
 vi.mock('../../../../src/lib/cloister/flywheel-watchdog.js', () => ({
   watchFlywheelLoop: mocks.watchFlywheelLoop,
+}));
+vi.mock('../../../../src/lib/cloister/flywheel-startable-watch.js', () => ({
+  watchStartableOrderItems: mocks.watchStartableOrderItems,
 }));
 
 vi.mock('../../../../src/lib/persistent-logger.js', () => ({
@@ -819,6 +823,7 @@ describe('deacon-lite', () => {
       expect(mocks.recoverAdvisoryFollowups).not.toHaveBeenCalled();
       expect(mocks.resumeCrashedWorkAgents).not.toHaveBeenCalled();
       expect(mocks.watchFlywheelLoop).not.toHaveBeenCalled();
+      expect(mocks.watchStartableOrderItems).not.toHaveBeenCalled();
       expect(mocks.surfaceVerificationDeferrals).not.toHaveBeenCalled();
       expect(mocks.surfaceVerificationFailures).not.toHaveBeenCalled();
     });
@@ -834,6 +839,19 @@ describe('deacon-lite', () => {
       expect(mocks.watchFlywheelLoop.mock.invocationCallOrder[0])
         .toBeLessThan(mocks.listAgentStates.mock.invocationCallOrder[0]!);
       expect(mocks.logDeaconEvent).toHaveBeenCalledWith('[deacon-lite] watchFlywheelLoop: sent /pan-flywheel to conv-flywheel');
+    });
+
+    it('runs the startable-item watch right after the Flywheel watchdog and logs its lines (PAN-6956)', async () => {
+      mocks.listAgentStates.mockReturnValue([]);
+      mocks.liveAgentInventory.mockResolvedValue(inventory([]));
+      mocks.watchStartableOrderItems.mockResolvedValueOnce(['watchStartableOrderItems: told the Flywheel to start PAN-1']);
+
+      await runDeaconLite();
+
+      expect(mocks.watchStartableOrderItems).toHaveBeenCalledTimes(1);
+      expect(mocks.watchFlywheelLoop.mock.invocationCallOrder[0])
+        .toBeLessThan(mocks.watchStartableOrderItems.mock.invocationCallOrder[0]!);
+      expect(mocks.logDeaconEvent).toHaveBeenCalledWith('[deacon-lite] watchStartableOrderItems: told the Flywheel to start PAN-1');
     });
 
     it('runs the remote reap once, last, after retryDeferredHandoffs (PAN-4295)', async () => {

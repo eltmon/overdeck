@@ -1,0 +1,196 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-21T02:40:45Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6947: CodeRabbit follow-up for PAN-6943 (PR #6946): 1 unsettled finding(s)",
+    "updated": "2026-12-21T02:42:10.915Z"
+  },
+  "plan": {
+    "id": "pan-6947",
+    "title": "CodeRabbit follow-up for PAN-6943 (PR #6946): 1 unsettled finding(s)",
+    "status": "running",
+    "uid": "c665dc93-d3b9-4524-8cc0-f8e63ed170a8",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-21T02:40:45Z",
+    "updated": "2026-12-21T02:42:10.915Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6947",
+        "label": "PAN-6947",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/6946#discussion_r4996367051",
+        "label": "CodeRabbit finding",
+        "type": "review"
+      }
+    ],
+    "tags": [
+      "orders",
+      "coderabbit-followup",
+      "bugfix"
+    ],
+    "narratives": {
+      "Problem": "nonEmptyFileNames in src/lib/orders/validate.ts guards only against a missing path. existsSync is true for a regular file, so readdirSync throws ENOTDIR (or EACCES for an unreadable directory). prdLookupForDir lists drafts, .pan/drafts, specs and .pan/specs eagerly before checking any name, so one bad subdirectory throws out of the whole PRD lookup even when a valid draft exists beside it. The throw escapes validateBookForStart and the order routes (buildOrdersReadSnapshot, enrichBook) as HTTP 500. PAN-6943 deleted hasOrderIssuePrd, which checked draft paths first, so detail and start regressed; the list route already threw before PAN-6943. PAN-6943 also added the work project's plan directory as a second searched directory.",
+      "Proposal": "Wrap readdirSync inside nonEmptyFileNames in a try/catch that returns [] for that one subdirectory, so the other subdirectories and the other searched directory still count. An unlistable path counts as empty; no new finding, no log, no route change. Add four unit tests that build the unlistable path as a regular file named specs/drafts/.pan, and a changelog.d entry.",
+      "NonGoals": "- No new finding code, log line or warning for an unlistable directory.\n- No change to missingPrdMessage, orderPrdDirs, createOrderPrdLookup's lazy cache, prdLookupForDir, or src/dashboard/server/routes/orders.ts.\n- No conversion of the PRD check to async fs.\n- No change to readdirSync in src/lib/orders/io.ts (it lists the orders directory, a different concern).\n- No chmod-based permission test (it passes as root).\n- No change to configuration/order-books.mdx; its statement that the missing-PRD problem names each searched directory stays true."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Catch inside nonEmptyFileNames, per subdirectory, returning [].",
+        "rationale": "Only a per-listing catch keeps a valid drafts match when specs is bad; a catch around prdLookupForDir or lookupFor would drop it because all four listings run before any name is checked."
+      },
+      {
+        "summary": "An unlistable subdirectory counts as empty, with no new finding code or log.",
+        "rationale": "Matches hasNonEmptyFile, which already turns stat failures into false; the worst outcome is the existing missing-prd block that names every searched directory, which is actionable, where an HTTP 500 is not."
+      },
+      {
+        "summary": "Test with a regular file in place of the directory (ENOTDIR), never chmod.",
+        "rationale": "chmod-based tests pass when CI runs as root, so they cannot prove the fix."
+      },
+      {
+        "summary": "Add changelog.d/pan-6947.md and leave configuration/order-books.mdx unchanged.",
+        "rationale": "The list-route failure shipped to users, so the fix is user-visible; the docs page's existing text stays accurate."
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-21-PAN-6947-coderabbit-follow-up-for-pan-6943-pr-6946-1-unsettled-finding-s.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "guard-subdir-listing",
+        "title": "nonEmptyFileNames treats an unlistable subdirectory as empty",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T02:40:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6947",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/orders/validate.ts",
+            "tests/unit/lib/orders/orders-validate.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/orders/orders-validate.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "orders-validate.test.ts passes, including the four new PAN-6947 cases and all existing PAN-6315 and PAN-6943 cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 in .pan/drafts/PAN-6947.md. In src/lib/orders/validate.ts, function nonEmptyFileNames (grep: 'function nonEmptyFileNames(directory: string): string[] {'), keep the existsSync guard, then wrap readdirSync(directory) in try/catch and return [] from the catch; filter the names with hasNonEmptyFile as before. Add the one-line PAN-6947 JSDoc from the PRD. Change nothing else in validate.ts and do not touch the routes. In tests/unit/lib/orders/orders-validate.test.ts add the four cases from the PRD, building each unlistable path with writeFileSync(join(root, '<name>'), 'x\\n', 'utf8'). Run case 1 before the fix to see it throw ENOTDIR, then after the fix to see it pass. Do not add .skip/.only/skipIf and do not read source files in tests."
+        },
+        "items": [
+          {
+            "id": "guard-subdir-listing.ac1",
+            "title": "Given drafts/pan-1.md with content and specs as a regular file, when createOrderPrdLookup(root)('PAN-1') runs, then it returns true and does not throw.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guard-subdir-listing.ac2",
+            "title": "Given drafts as a regular file and .pan/specs/2026-12-20-PAN-2-x.xbrief.json with content, when createOrderPrdLookup(root)('PAN-2') runs, then it returns true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guard-subdir-listing.ac3",
+            "title": "Given rootA's drafts, specs and .pan all regular files and rootB/drafts/gotu-10.md, when createOrderPrdLookup(rootA, sourcesToB(id => id === 'GOTU-10', rootB))('GOTU-10') runs, then it returns true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guard-subdir-listing.ac4",
+            "title": "Given no PRD and specs as a regular file, when validateBookForStart runs on a book with lane B item PAN-3 (open), then it returns blocks equal to exactly one missing-prd finding with the message 'PAN-3 has no draft PRD or canonical spec. Overdeck looked for drafts/pan-3.md and a spec named for PAN-3 in <root>.' and does not throw.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guard-subdir-listing.ac5",
+            "title": "npx vitest run tests/unit/lib/orders/orders-validate.test.ts exits 0 with the existing PAN-6315 and PAN-6943 cases unchanged, and git diff shows no change to src/dashboard/server/routes/orders.ts or to any exported signature in validate.ts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "changelog-entry",
+        "title": "changelog.d entry for the unreadable plan folder fix",
+        "status": "pending",
+        "priority": "low",
+        "created": "2026-12-21T02:40:45Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6947",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "changelog.d/pan-6947.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0 with changelog.d/pan-6947.md present"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 in .pan/drafts/PAN-6947.md. Create changelog.d/pan-6947.md with exactly the content given there: a '#### Fixed' heading and one bullet with the bold lead 'Order books open when a plan folder cannot be read:' that links [#6947](https://github.com/eltmon/overdeck/issues/6947). Do not edit changelog.mdx or configuration/order-books.mdx."
+        },
+        "items": [
+          {
+            "id": "changelog-entry.ac1",
+            "title": "changelog.d/pan-6947.md exists with one '#### Fixed' heading and one bullet stating that an order book no longer fails to load or start when a drafts or specs path is a file or cannot be read, linking #6947.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "changelog-entry.ac2",
+            "title": "npm run lint:docs exits 0 with the new file present, and changelog.mdx is unchanged in git diff.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "active"
+}

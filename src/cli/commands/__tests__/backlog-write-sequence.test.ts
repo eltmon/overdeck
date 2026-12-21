@@ -23,6 +23,14 @@ vi.mock('../../../lib/overdeck/plan-artifact-commit.js', async () => {
   return { ...actual, pushPlanArtifacts: vi.fn().mockResolvedValue({ pushed: false, skipped: true, reason: 'nothing ahead' }) };
 });
 
+const mockDecideProjectArtifactCommit = vi.hoisted(() => vi.fn());
+vi.mock('../../../lib/overdeck/project-artifact-policy.js', async () => {
+  const actual = await vi.importActual<typeof import('../../../lib/overdeck/project-artifact-policy.js')>(
+    '../../../lib/overdeck/project-artifact-policy.js',
+  );
+  return { ...actual, decideProjectArtifactCommit: mockDecideProjectArtifactCommit };
+});
+
 import { backlogWriteSequenceCommand } from '../backlog-write-sequence.js';
 import { writeSequenceMd, sequenceResultPath } from '../../../lib/backlog/sequence-io.js';
 import type { SequenceDoc } from '../../../lib/backlog/types.js';
@@ -69,6 +77,7 @@ describe('backlogWriteSequenceCommand', () => {
     writeFileSync(join(tmp, 'README.md'), 'seed\n', 'utf-8');
     git('add', '-A');
     git('commit', '-q', '-m', 'chore: seed');
+    mockDecideProjectArtifactCommit.mockReset().mockResolvedValue({ commit: true, basis: 'config', branch: 'main' });
   });
 
   afterEach(() => {
@@ -233,5 +242,22 @@ describe('backlogWriteSequenceCommand', () => {
     await backlogWriteSequenceCommand(docFile, { projectRoot: tmp });
 
     expect(existsSync(docFile)).toBe(true);
+  });
+
+  it('PAN-6945: a kept-local decision writes the sequence but adds no commit', async () => {
+    mockDecideProjectArtifactCommit.mockResolvedValue({ commit: false, basis: 'upstream', reason: 'main has no upstream' });
+    const docFile = join(docsDir, 'doc.json');
+    writeDocFile(docFile, SAMPLE_DOC);
+    const countBefore = commitCount();
+    const logSpy = vi.spyOn(console, 'log');
+    const errorSpy = vi.spyOn(console, 'error');
+
+    await backlogWriteSequenceCommand(docFile, { projectRoot: tmp });
+
+    expect(existsSync(join(tmp, '.pan/backlog/sequence.md'))).toBe(true);
+    expect(commitCount()).toBe(countBefore);
+    expect(logSpy.mock.calls.flat().join('\n')).toContain('Wrote .pan/backlog/sequence.md');
+    expect(errorSpy.mock.calls.flat().join('\n')).toContain('Backlog sequence saved in');
+    expect(errorSpy.mock.calls.flat().join('\n')).toContain('not committed: main has no upstream');
   });
 });

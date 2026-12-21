@@ -9,7 +9,7 @@
  * Conflict handling:
  *   - `.pan/*` and legacy `.planning/*` files: auto-resolved to the feature
  *     commit's copy, so the branch's planning edits survive (PAN-6007).
- *   - Project-level `.pan/` paths (`TARGET_OWNED_PAN_PATHS`), which are
+ *   - Project-level `.pan/` paths (`PROJECT_LEVEL_PAN_PATHS`), which are
  *     committed on the target branch: auto-resolved to the target's copy.
  *   - Any other conflicts: abort rebase, surface error, agent resolves manually.
  *
@@ -35,6 +35,7 @@ import { promisify } from 'node:util';
 import { memberWorkspaceRoot, mergeSetLayout, type MergeSet, type MergeSetRepoState } from './merge-set.js';
 import { mergeInPrivateWorktree, moveWorkspace, readHead, withPrivateWorktree, type PrivateWorktree } from './git/private-worktree.js';
 import { trustedGitEnv, workspaceRootGitEnv } from './git/trusted-git-env.js';
+import { PROJECT_LEVEL_PAN_PATHS } from './pan-dir/types.js';
 
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile); // PAN-5702 (F-15): conflicted file names as argv, never through a shell
@@ -218,9 +219,6 @@ async function rebaseTree(tree: PrivateWorktree, target: string, sourceBranch: s
   return { outcome: 'conflict', message: `Merge conflicts: ${merge.files.join(', ')}`, conflictFiles: merge.files };
 }
 
-/** Plan artifacts committed directly on the target branch (docs/XBRIEF.md, "Canonical plan state"). */
-const TARGET_OWNED_PAN_PATHS = ['.pan/orders/', '.pan/notes/', '.pan/backlog/', '.pan/flywheel/', '.pan/skill-overrides/', '.pan/parked.md'];
-
 /**
  * Auto-resolve rebase conflicts if they are limited to planning artifacts in
  * `.pan/*` or legacy `.planning/*`, one whole side per file (line merging would
@@ -259,7 +257,7 @@ async function tryResolvePlanningConflicts(
     }
 
     for (const { status, file } of conflicts) {
-      const keepTarget = TARGET_OWNED_PAN_PATHS.some((path) => file.startsWith(path));
+      const keepTarget = PROJECT_LEVEL_PAN_PATHS.some((path) => file.startsWith(path));
       // DU: the target deleted the file; UD: the feature commit did. A deleted side has no copy to check out.
       if (status === (keepTarget ? 'DU' : 'UD')) {
         await execFileAsync('git', ['rm', '--quiet', '--', file], { cwd: repoPath, encoding: 'utf-8', timeout: 10000, env: gitEnv });

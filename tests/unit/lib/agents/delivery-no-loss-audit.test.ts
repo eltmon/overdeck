@@ -81,6 +81,11 @@ const KNOWN_CALL_SITES = new Set([
   // failed delivery is logged to the activity feed and deacon.log, and the same
   // stall is nudged again 20 minutes later.
   'lib/cloister/flywheel-watchdog.ts|const delivery = await deliverAgentMessage(FLYWHEEL_CONVERSATION_SESSION, FLYWHEEL_SKILL_COMMAND, CALLER);',
+  // PAN-6956: the startable-item watch tells a ticking Flywheel loop about an
+  // order-book item it left unstarted for 30 minutes. A failed delivery is
+  // logged to deacon.log and not retried; the next tick's miss raises a
+  // needs-you row instead.
+  'lib/cloister/flywheel-startable-watch.ts|const delivery = await deliverAgentMessage(FLYWHEEL_CONVERSATION_SESSION, message, CALLER);',
   'lib/cloister/deacon-swarm-completion.ts|await messageAgent(',
   'lib/cloister/deacon-swarm.ts|sendStallEvent: (agentId, message) => messageAgent(agentId, message, \'deacon:swarm-stall\'),',
   'lib/cloister/feedback-target.ts|const result = await resumeAgent(agentId);',

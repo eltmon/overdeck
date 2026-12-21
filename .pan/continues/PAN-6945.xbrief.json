@@ -1,0 +1,139 @@
+{
+  "version": "1",
+  "issueId": "PAN-6945",
+  "created": "2026-12-21T02:45:28.905Z",
+  "updated": "2026-12-21T03:52:46.272Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "shared-paths": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6945",
+      "claimedAt": "2026-12-21T02:45:28.904Z",
+      "doneAt": "2026-12-21T02:51:10.623Z"
+    },
+    "shared-paths.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T02:51:10.623Z"
+    },
+    "shared-paths.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T02:51:10.623Z"
+    },
+    "commit-decision": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6945",
+      "claimedAt": "2026-12-21T02:51:16.825Z",
+      "doneAt": "2026-12-21T03:07:59.743Z"
+    },
+    "commit-decision.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:07:59.743Z"
+    },
+    "commit-decision.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:07:59.743Z"
+    },
+    "commit-decision.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:07:59.743Z"
+    },
+    "commit-decision.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:07:59.743Z"
+    },
+    "commit-decision.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:07:59.743Z"
+    },
+    "orders-gate": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6945",
+      "claimedAt": "2026-12-21T03:08:04.564Z",
+      "doneAt": "2026-12-21T03:29:34.719Z"
+    },
+    "orders-gate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:29:34.719Z"
+    },
+    "orders-gate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:29:34.719Z"
+    },
+    "orders-gate.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:29:34.719Z"
+    },
+    "backlog-gate": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6945",
+      "claimedAt": "2026-12-21T03:29:49.129Z",
+      "doneAt": "2026-12-21T03:38:32.352Z"
+    },
+    "backlog-gate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:38:32.352Z"
+    },
+    "backlog-gate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:38:32.352Z"
+    },
+    "scope-gate": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6945",
+      "claimedAt": "2026-12-21T03:38:36.160Z",
+      "doneAt": "2026-12-21T03:41:19.102Z"
+    },
+    "scope-gate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:41:19.102Z"
+    },
+    "scope-gate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:41:19.102Z"
+    },
+    "skill-overrides-gate": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6945",
+      "claimedAt": "2026-12-21T03:41:23.347Z",
+      "doneAt": "2026-12-21T03:48:36.356Z"
+    },
+    "skill-overrides-gate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:48:36.356Z"
+    },
+    "skill-overrides-gate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:48:36.356Z"
+    },
+    "skill-overrides-gate.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:48:36.356Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6945",
+      "claimedAt": "2026-12-21T03:48:40.153Z",
+      "doneAt": "2026-12-21T03:52:46.272Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:52:46.272Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:52:46.272Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:52:46.272Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:52:46.272Z"
+    }
+  }
+}
