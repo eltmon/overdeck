@@ -1053,10 +1053,46 @@ types the text with `pane.send_text` in bracketed paste, waits until the compose
 `[Pasted text #N` placeholder) plus the usual 600 ms–3 s settle, presses Enter with `pane.send_keys`,
 then watches the composer for up to 2 s and presses Enter once more only when the payload is still
 there, the agent is not `blocked`, and no choice menu or permission prompt is on screen. The routine
-lives in `src/lib/terminal-backends/herdr-submit.ts` (`pasteAndSubmitHerdrPane`); its resubmit and
-held-for-menu cases log a single `console.warn` line prefixed `[herdr-submit]`. Every other
+lives in `src/lib/terminal-backends/herdr-submit.ts` (`pasteAndSubmitHerdrPane`). Every other
 Herdr-detected harness, and any Claude Code prompt that carries `options.wait`, still goes through
 `agent.prompt` unchanged.
+
+**Submit confirmation (PAN-7006).** A submit counts as confirmed only on positive evidence: the
+composer was seen holding the payload (or Claude Code's `[Pasted text #N` placeholder) and then seen
+without it, or Herdr reports the agent `working` when it was not `working` just before the Enter (a
+mid-turn agent's status proves nothing). A composer that never showed the payload and reads
+empty proves nothing, so that delivery is `unconfirmed`, never `submitted`. The one resubmit is
+confirmed the same way. The outcomes and what `prompt` returns for each:
+
+| Outcome | Meaning | `prompt` returns |
+| --- | --- | --- |
+| `submitted` | Cleared after the first Enter, or the agent started working | delivered |
+| `resubmitted` | Cleared, or started working, after the one resubmit | delivered |
+| `unconfirmed` | The screen never proved either way; no second Enter is pressed blind | delivered |
+| `unsubmitted` | Still in the composer after Enter twice | refused, `message_unsubmitted` |
+| `held` | Still in the composer, and a menu or `blocked` agent appeared after Enter | refused, `agent_blocked_after_paste` |
+| `blocked` | A menu or `blocked` agent before Enter; nothing pressed | refused, `agent_blocked_after_paste` |
+| `menu-before-paste` | A menu before the paste; nothing typed | refused, `agent_blocked` |
+
+The text is never pasted a second time. `textLeftInComposer` (`agent-pane-io.ts`) is true for `message_unsubmitted` and
+`agent_blocked_after_paste`, and `refusedBeforeTyping` is false for them. The two redelivery loops
+in `src/lib/agents/delivery.ts` (`deliverMessageWithTranscriptConfirmation`,
+`deliverInitialPromptWithRetry`) stop on such a failure, so nothing redelivers text that is
+already in the composer.
+Every outcome logs one line prefixed `[herdr-submit] <pane>: <outcome>` (`console.log` for the two
+delivered outcomes, `console.warn` for the rest), so a lost Enter can be traced in `dashboard.log`.
+
+A new conversation's first message also leaves a fact behind. `startConversationRuntime` logs the
+delivery result and writes `<agents>/<conv-session>/first-message.json` (`at`, `sessionId`, `ok`,
+`path`, `failure`); a failed delivery is not thrown, because the session is alive and one Enter can send
+the text. The conversation list and the conversation read derive `firstMessageUnsent` from it
+(`src/lib/overdeck/conversation-first-message-delivery.ts`). The flag is true for a live Claude Code
+conversation that has no transcript yet, whose Claude session id matches the record's (a `/clear`
+successor shares the terminal session but not the id), when the delivery failed or was made at
+least 30 s ago (`FIRST_MESSAGE_START_GRACE_MS`). Claude Code writes the transcript when a turn starts, so the
+flag clears itself, even when the operator presses Enter by hand. The row then shows the `unsent`
+status, "First message not sent: open the terminal", instead of Idle, and
+`list_conversations` returns the field.
 
 Message text is sanitized before it reaches a pane on either backend (`sanitizePanePasteText` in
 `src/lib/terminal-backends/pane-paste-text.ts`, PAN-6231): `\r\n` and a lone `\r` become `\n`, and
@@ -1727,7 +1763,7 @@ ran on their own isolated Herdr session.
 | Caller | With `''` (before PAN-5232) | With real text (after) |
 |--------|-------------------------------|----------------------------|
 | `waitForClaudeReady` (`src/lib/overdeck/claude-readiness.ts`) | Never saw `❯`, waited the full 30 s, then logged a timeout and continued. The startup-dialog error and the early-exit throw could never fire. | Returns as soon as the prompt shows (751 ms and 5824 ms, above). A blocking startup dialog or an early harness exit now throws a spawn error. |
-| `pasteAndSubmitHerdrPane` (`src/lib/terminal-backends/herdr-submit.ts`) | Composer never parsed; every delivery polled, pressed Enter, polled again, and returned `unconfirmed`. The menu guard was blind; only `agent_status === 'blocked'` protected it, and a visible paste used to skip even that check. | Returns `submitted` once the composer clears, and never presses a keystroke while the agent is `blocked` or a menu is on screen, paste seen or not. |
+| `pasteAndSubmitHerdrPane` (`src/lib/terminal-backends/herdr-submit.ts`) | Composer never parsed; every delivery polled, pressed Enter, polled again, and returned `unconfirmed`. The menu guard was blind; only `agent_status === 'blocked'` protected it, and a visible paste used to skip even that check. | Returns `submitted` once the composer is seen holding the payload and then clearing, or the agent starts working (PAN-7006); never presses a keystroke while the agent is `blocked` or a menu is on screen, paste seen or not. |
 | `prepareAutonomousAgentResumePane` (`src/lib/agents/resume-pane-choice.ts`) | `paneChoiceFromText('')` found no menu and returned `{ready: true, action: 'clear'}`, typing the continuation into whatever screen was there, including the resume-summary gate. A permission menu the card parser drops was invisible. | Detects the resume-summary gate and selects it; a guard-mode menu (permission, multi-select) the card parser drops now returns `ready: false` instead of being typed into. |
 | `ensureMainInputTarget` (`src/lib/agents/input-target.ts`) | Empty state, `rows.length === 0`, returned `{ok: true, check: 'no-selector'}`. The selector check never ran. | Parses Claude Code's agent selector and may press keys to move input back to `main`, or refuse delivery when the prompt holds unsent text. |
 | `progressFingerprint` (`src/lib/cloister/service-crash.ts`) | `!pane.trim()` → `null` (unknown) on every check; pane-based progress detection never contributed. | A real fingerprint; an unchanged pane can now count toward the stall tiers. |

@@ -6,7 +6,7 @@ import { ForkModal } from './ForkModal';
 import { ConversationRow } from './ConversationRow';
 import { VirtualConversationRows, type ConversationFlatRow } from './VirtualConversationRows';
 import { HiddenMachinesFooter } from './LinkedConversationRow';
-import { buildConversationTree, groupSummary, preferredSuccessorId, sameGroupLinks, type ConversationTreeNode } from './conversation-tree';
+import { buildConversationTree, conversationNeedsYou, groupSummary, preferredSuccessorId, sameGroupLinks, type ConversationTreeNode } from './conversation-tree';
 import { partitionConversationSections, SECTION_ORDER, snoozePresets, type ConversationSectionId } from './conversation-triage';
 import { countConversations, originEmptyText, splitTreeByOrigin } from './conversation-origin';
 import { ConversationOriginNotice } from './ConversationOriginNotice';
@@ -135,6 +135,9 @@ export interface Conversation extends LinkedRowFields {
   /** True when the live session is parked on a boot-blocking TUI screen (Claude
    *  first-run onboarding, trust dialog) that only the terminal can answer. */
   needsTerminal?: boolean;
+  /** PAN-7006: the first message was delivered but no turn started (no transcript
+   *  after the grace period); the text may sit unsent in the composer. */
+  firstMessageUnsent?: boolean;
   /** PAN-4223: legacy id of the launching (lane) or source (successor) conversation. Null = root. */
   parentConversationId?: number | null;
   parentConversationName?: string | null;
@@ -611,7 +614,7 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
   const isGroupCollapsed = useCallback((node: ConversationTreeNode<Conversation>) => {
     if (collapsedGroups.has(node.conv.name)) return true;
     if (expandedGroups.has(node.conv.name)) return false;
-    return !node.descendants.some((child) => (child.conv.pendingInputCount ?? 0) > 0);
+    return !node.descendants.some((child) => conversationNeedsYou(child.conv));
   }, [collapsedGroups, expandedGroups]);
   const toggleGroup = useCallback((node: ConversationTreeNode<Conversation>) => {
     const name = node.conv.name;

@@ -24,6 +24,8 @@ export interface TreeConversation {
   forkStatus?: string | null;
   isWorking?: boolean;
   pendingInputCount?: number;
+  /** PAN-7006: the first message was delivered but never started a turn. */
+  firstMessageUnsent?: boolean;
   parentConversationId?: number | null;
   criticOfConversationId?: number | null;
   laneKey?: string | null;
@@ -166,6 +168,11 @@ export function findGroupMismatches<C extends TreeConversation>(
   return mismatches;
 }
 
+/** A row that needs the operator: pending input, or an unsent first message (PAN-7006). */
+export function conversationNeedsYou(conv: TreeConversation): boolean {
+  return (conv.pendingInputCount ?? 0) > 0 || conv.firstMessageUnsent === true;
+}
+
 export function groupSummary(node: ConversationTreeNode): ConversationGroupSummary {
   const summary: ConversationGroupSummary = { lanes: 0, successors: 0, working: 0, needsYou: 0, reported: 0 };
   for (const { conv } of node.descendants) {
@@ -176,7 +183,7 @@ export function groupSummary(node: ConversationTreeNode): ConversationGroupSumma
       summary.successors += 1;
     }
     if (conv.isWorking) summary.working += 1;
-    if ((conv.pendingInputCount ?? 0) > 0) summary.needsYou += 1;
+    if (conversationNeedsYou(conv)) summary.needsYou += 1;
   }
   return summary;
 }
