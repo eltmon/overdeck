@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6947",
   "created": "2026-12-21T02:42:28.034Z",
-  "updated": "2026-12-21T02:42:28.034Z",
+  "updated": "2026-12-21T02:49:04.125Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "guard-subdir-listing": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6947",
-      "claimedAt": "2026-12-21T02:42:28.034Z"
+      "claimedAt": "2026-12-21T02:42:28.034Z",
+      "doneAt": "2026-12-21T02:49:04.125Z"
+    },
+    "guard-subdir-listing.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T02:49:04.125Z"
+    },
+    "guard-subdir-listing.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T02:49:04.125Z"
+    },
+    "guard-subdir-listing.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T02:49:04.125Z"
+    },
+    "guard-subdir-listing.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T02:49:04.125Z"
+    },
+    "guard-subdir-listing.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T02:49:04.125Z"
     }
   }
 }
