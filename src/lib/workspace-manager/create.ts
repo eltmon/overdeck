@@ -68,9 +68,26 @@ const execAsync = promisify(exec);
 export async function createWorkspace(options: WorkspaceCreateOptions): Promise<WorkspaceCreateResult> {
   const hold = { release: async () => {} };
   try {
-    return await createWorkspaceHoldingReservation(options, hold);
+    const result = await createWorkspaceHoldingReservation(options, hold);
+    if (result.success && options.memberProjects?.length) await attachCreateMembers(options, result);
+    return result;
   } finally {
     await hold.release();
+  }
+}
+
+/**
+ * PAN-6944: attach the requested member projects after the home exists (a dry
+ * run lists them). A failure names the member and leaves the home intact.
+ */
+async function attachCreateMembers(options: WorkspaceCreateOptions, result: WorkspaceCreateResult): Promise<void> {
+  const { attachIssueMembers } = await import('./member-attach.js');
+  try {
+    const attached = await attachIssueMembers(options.featureName.toUpperCase(), options.memberProjects!, { dryRun: options.dryRun });
+    result.steps.push(...attached.steps.map((step) => (options.dryRun ? `[DRY RUN] ${step}` : step)));
+  } catch (error) {
+    result.success = false;
+    result.errors.push(error instanceof Error ? error.message : String(error));
   }
 }
 

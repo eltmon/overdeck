@@ -1,0 +1,298 @@
+/**
+ * Attach registered member projects to an issue workspace (PAN-6944).
+ *
+ * Ownership. This module is the one door that creates member worktrees. The
+ * CLI (`pan workspace create --member-project`, `pan workspace add-repo
+ * --project`), the dashboard route and book pickup all call
+ * `attachIssueMembers`. It never edits the project registry and never creates
+ * a second discoverable issue workspace: members live beside the home at
+ * `<home-parent>/.members/<key>/feature-<issue>`.
+ *
+ * Sequence. Resolve the pinned home and every key, then reserve the whole
+ * intended set as `preparing` in the host record, then add each worktree from
+ * a strict fetch of the member's own default branch (no offline fallback),
+ * verify its branch and ownership, and mark it `ready` with the fetched base
+ * commit. One attach lock per issue serializes the whole operation, so two
+ * racing attaches create one worktree.
+ *
+ * Failure behavior. A failure stops at the failing key and names it. Existing
+ * checkouts are preserved and the entry stays `preparing`, so the same
+ * command resumes only the unfinished entries. A dry run reads only local and
+ * configured data and writes nothing.
+ */
+import { execFile } from 'node:child_process';
+import { existsSync, realpathSync } from 'node:fs';
+import { mkdir } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { promisify } from 'node:util';
+import type { ProjectConfig } from '../projects.js';
+import { memberWorktreePath } from '../project-repos.js';
+import { withFileLock } from '../vault/file-lock.js';
+import {
+  assertRegisteredMembersEnabled,
+  isSafeMemberKey,
+  issueMembersDir,
+  issueMembersPath,
+  memberRepositoryIdentity,
+  readIssueMembersSync,
+  requireMemberConfig,
+  reserveIssueMembers,
+  resolveIssueHome,
+  setIssueMemberEntry,
+  type IssueMemberEntry,
+} from './issue-members.js';
+import { createWorktree } from './worktree-ops.js';
+
+const execFileAsync = promisify(execFile);
+
+/** One member as an attach reports it. */
+export interface AttachedMember {
+  key: string;
+  isHome: boolean;
+  /** Absolute worktree path (the home workspace for the home). */
+  path: string;
+  branch: string;
+  /** Null in a dry run that could not read a configured or cached default branch. */
+  defaultBranch: string | null;
+  targetBranch: string | null;
+  state: 'planned' | 'preparing' | 'ready';
+  baseSha?: string;
+  /** Set when the default branch needs remote discovery (dry run only). */
+  note?: string;
+}
+
+export interface AttachResult {
+  issueId: string;
+  home: string;
+  dryRun: boolean;
+  members: AttachedMember[];
+  steps: string[];
+}
+
+export interface AttachOptions {
+  dryRun?: boolean;
+  /** An explicit home from the caller; refused when it differs from the pinned or resolved home. */
+  homeOverride?: string;
+}
+
+/** A refusal or failure that names the member key it concerns. */
+export class MemberAttachError extends Error {
+  constructor(readonly key: string, reason: string) {
+    super(`Cannot attach ${key}: ${reason}`);
+    this.name = 'MemberAttachError';
+  }
+}
+
+async function git(cwd: string, args: readonly string[]): Promise<string> {
+  return (await execFileAsync('git', [...args], { cwd, encoding: 'utf8' })).stdout.trim();
+}
+
+/** The home workspace path the issue's workspace is created at. */
+export function homeWorkspacePath(homeConfig: ProjectConfig, issueId: string): string {
+  return join(homeConfig.path, homeConfig.workspace?.workspaces_dir || 'workspaces', `feature-${issueId.toLowerCase()}`);
+}
+
+/**
+ * The member's default branch: `workspace.default_branch`, else the remote HEAD
+ * symref. A dry run never contacts the remote: it falls back to the cached
+ * `refs/remotes/origin/HEAD` and returns null when that is absent too.
+ */
+async function resolveDefaultBranch(key: string, config: ProjectConfig, dryRun: boolean): Promise<string | null> {
+  if (config.workspace?.default_branch) return config.workspace.default_branch;
+  if (dryRun) {
+    const cached = await git(config.path, ['symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD']).catch(() => '');
+    return cached.replace(/^refs\/remotes\/origin\//, '') || null;
+  }
+  const listing = await git(config.path, ['ls-remote', '--symref', 'origin', 'HEAD']).catch((error: Error) => {
+    throw new MemberAttachError(key, `could not read the remote default branch: ${error.message}`);
+  });
+  const match = /^ref:\s+refs\/heads\/(\S+)\s+HEAD$/m.exec(listing);
+  if (!match) throw new MemberAttachError(key, 'the remote does not advertise a default branch; set workspace.default_branch for this project');
+  return match[1]!;
+}
+
+async function originUrl(config: ProjectConfig): Promise<string> {
+  return git(config.path, ['remote', 'get-url', 'origin']).catch(() => '');
+}
+
+/** True when `dir` is a worktree of `checkout` on `branch`. */
+async function isMatchingWorktree(dir: string, checkout: string, branch: string): Promise<boolean> {
+  try {
+    const [common, expected, head] = await Promise.all([
+      git(dir, ['rev-parse', '--path-format=absolute', '--git-common-dir']),
+      git(checkout, ['rev-parse', '--path-format=absolute', '--git-common-dir']),
+      git(dir, ['symbolic-ref', '--quiet', '--short', 'HEAD']),
+    ]);
+    return realpathSync(common) === realpathSync(expected) && head === branch;
+  } catch {
+    return false;
+  }
+}
+
+function attachLockPath(issueId: string): string {
+  return `${issueMembersPath(issueId)}.attach.lock`;
+}
+
+/** Attach one registered project to the issue. See {@link attachIssueMembers}. */
+export async function attachIssueMember(issueId: string, key: string, options: AttachOptions = {}): Promise<AttachResult> {
+  return attachIssueMembers(issueId, [key], options);
+}
+
+/**
+ * Attach `keys` (in request order) to the issue's workspace, or resume the
+ * unfinished entries of an earlier attach. The home workspace must exist,
+ * except in a dry run. Repeating a finished attach changes nothing.
+ */
+export async function attachIssueMembers(issueId: string, keys: readonly string[], options: AttachOptions = {}): Promise<AttachResult> {
+  const dryRun = options.dryRun === true;
+  assertRegisteredMembersEnabled();
+  const home = resolveIssueHome(issueId);
+  if (options.homeOverride && options.homeOverride !== home.key) {
+    throw new MemberAttachError(options.homeOverride, `the issue's home is ${home.key}, so ${options.homeOverride} cannot be its home`);
+  }
+  const requested: string[] = [];
+  for (const key of keys) {
+    if (!isSafeMemberKey(key)) throw new MemberAttachError(key, 'it is not a safe project key');
+    requireMemberConfig(key, issueId);
+    if (key !== home.key && !requested.includes(key)) requested.push(key);
+  }
+  const homeWs = homeWorkspacePath(home.config, issueId);
+  const branch = `feature/${issueId.toLowerCase()}`;
+  if (dryRun) return planAttach(issueId, home, homeWs, branch, requested);
+  if (!existsSync(homeWs)) throw new MemberAttachError(home.key, `the home workspace ${homeWs} does not exist yet; create it first`);
+
+  await mkdir(issueMembersDir(), { recursive: true });
+  return withFileLock(attachLockPath(issueId), () => runAttach(issueId, home, homeWs, branch, requested), {
+    label: 'issue member attach',
+    // A strict fetch and worktree add can take minutes; never reclaim a live attach as stale.
+    staleMs: 30 * 60_000,
+    timeoutMs: 30 * 60_000,
+    retryMs: 200,
+  });
+}
+
+async function planAttach(
+  issueId: string,
+  home: { key: string; config: ProjectConfig },
+  homeWs: string,
+  branch: string,
+  requested: readonly string[],
+): Promise<AttachResult> {
+  const record = readIssueMembersSync(issueId);
+  const keys = [home.key, ...(record?.members.slice(1).map((member) => member.key) ?? []).filter((key) => !requested.includes(key)), ...requested];
+  const members: AttachedMember[] = [];
+  for (const [index, key] of keys.entries()) {
+    const config = index === 0 ? home.config : requireMemberConfig(key, issueId);
+    const recorded = record?.members.find((member) => member.key === key);
+    const defaultBranch = recorded?.defaultBranch ?? await resolveDefaultBranch(key, config, true);
+    members.push({
+      key,
+      isHome: index === 0,
+      path: index === 0 ? homeWs : memberWorktreePath(homeWs, key, issueId),
+      branch,
+      defaultBranch,
+      targetBranch: recorded?.targetBranch ?? config.workspace?.pr_target ?? defaultBranch,
+      state: recorded?.state ?? 'planned',
+      ...(recorded?.baseSha ? { baseSha: recorded.baseSha } : {}),
+      ...(defaultBranch ? {} : { note: 'needs remote discovery of the default branch' }),
+    });
+  }
+  return { issueId, home: home.key, dryRun: true, members, steps: members.map(describe) };
+}
+
+function describe(member: AttachedMember): string {
+  const target = member.targetBranch ?? '(remote discovery required)';
+  const base = member.defaultBranch ?? '(remote discovery required)';
+  return `${member.isHome ? 'home' : 'member'} ${member.key}: ${member.path} on ${member.branch} from origin/${base}, PR target ${target}${member.state === 'ready' ? ' (ready)' : ''}`;
+}
+
+async function homeEntry(issueId: string, home: { key: string; config: ProjectConfig }, homeWs: string): Promise<IssueMemberEntry> {
+  const defaultBranch = home.config.workspace?.default_branch || 'main';
+  const baseSha = await git(home.config.path, ['rev-parse', '--verify', `refs/remotes/origin/${defaultBranch}^{commit}`])
+    .catch(() => git(homeWs, ['rev-parse', '--verify', 'HEAD^{commit}']))
+    .catch((error: Error) => {
+      throw new MemberAttachError(home.key, `could not read the home base commit: ${error.message}`);
+    });
+  return {
+    key: home.key,
+    repository: memberRepositoryIdentity(home.config, await originUrl(home.config)),
+    defaultBranch,
+    baseSha,
+    targetBranch: home.config.workspace?.pr_target || defaultBranch,
+    state: 'ready',
+  };
+}
+
+async function runAttach(
+  issueId: string,
+  home: { key: string; config: ProjectConfig },
+  homeWs: string,
+  branch: string,
+  requested: readonly string[],
+): Promise<AttachResult> {
+  const steps: string[] = [];
+  const existing = readIssueMembersSync(issueId);
+  const pending: IssueMemberEntry[] = [];
+  for (const key of requested) {
+    if (existing?.members.some((member) => member.key === key)) continue;
+    const config = requireMemberConfig(key, issueId);
+    const defaultBranch = (await resolveDefaultBranch(key, config, false))!;
+    pending.push({
+      key,
+      repository: memberRepositoryIdentity(config, await originUrl(config)),
+      defaultBranch,
+      targetBranch: config.workspace?.pr_target || defaultBranch,
+      state: 'preparing',
+    });
+  }
+  const record = await reserveIssueMembers(issueId, existing?.members[0] ?? await homeEntry(issueId, home, homeWs), pending);
+  if (pending.length > 0) steps.push(`Reserved ${pending.map((entry) => entry.key).join(', ')} as preparing`);
+
+  const members: AttachedMember[] = [];
+  for (const [index, entry] of record.members.entries()) {
+    if (index === 0) {
+      members.push({ key: entry.key, isHome: true, path: homeWs, branch, defaultBranch: entry.defaultBranch, targetBranch: entry.targetBranch, state: 'ready', baseSha: entry.baseSha });
+      continue;
+    }
+    const config = requireMemberConfig(entry.key, issueId);
+    const path = memberWorktreePath(homeWs, entry.key, issueId);
+    const ready = await prepareMember(issueId, entry, config, path, branch, steps);
+    members.push({ key: entry.key, isHome: false, path, branch, defaultBranch: ready.defaultBranch, targetBranch: ready.targetBranch, state: 'ready', baseSha: ready.baseSha });
+  }
+  return { issueId, home: home.key, dryRun: false, members, steps: [...steps, ...members.map(describe)] };
+}
+
+/** Bring one member to `ready`: reuse a matching worktree or add it from a strict fetch. */
+async function prepareMember(
+  issueId: string,
+  entry: IssueMemberEntry,
+  config: ProjectConfig,
+  path: string,
+  branch: string,
+  steps: string[],
+): Promise<IssueMemberEntry> {
+  if (existsSync(path)) {
+    if (!(await isMatchingWorktree(path, config.path, branch))) {
+      throw new MemberAttachError(entry.key, `${path} exists but is not a ${branch} worktree of ${config.path}; it was left untouched`);
+    }
+    if (entry.state === 'ready') return entry;
+    const baseSha = entry.baseSha ?? await git(config.path, ['rev-parse', '--verify', `refs/remotes/origin/${entry.defaultBranch}^{commit}`])
+      .catch((error: Error) => { throw new MemberAttachError(entry.key, `could not read origin/${entry.defaultBranch}: ${error.message}`); });
+    steps.push(`Reused worktree ${path}`);
+    return markReady(issueId, { ...entry, baseSha });
+  }
+  await mkdir(dirname(path), { recursive: true });
+  const created = await createWorktree(config.path, path, branch, entry.defaultBranch, { strictFetch: true });
+  if (!created.success || !created.baseSha) throw new MemberAttachError(entry.key, created.message);
+  if (!(await isMatchingWorktree(path, config.path, branch))) {
+    throw new MemberAttachError(entry.key, `the new worktree ${path} is not on ${branch}`);
+  }
+  steps.push(`Created worktree ${path} on ${branch} from origin/${entry.defaultBranch}`);
+  return markReady(issueId, { ...entry, baseSha: created.baseSha });
+}
+
+async function markReady(issueId: string, entry: IssueMemberEntry): Promise<IssueMemberEntry> {
+  const ready: IssueMemberEntry = { ...entry, state: 'ready' };
+  await setIssueMemberEntry(issueId, ready);
+  return ready;
+}
