@@ -4,6 +4,7 @@ import type {
   OrderBookLane,
   OrderBookSettings,
   OrderBookStatus,
+  ReleasePrereq,
 } from '@overdeck/contracts';
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
@@ -13,7 +14,15 @@ import { previewBrief } from '../../../lib/orders/brief.js';
 import { backlogCandidates, computeBookProgress, getBookAsync, listBooks, liveOrderIssueLookup, lookUpOrderIssues, normalizeOrderIssueId, orderIssueStoreStatus } from '../../../lib/orders/resolver.js';
 import { deriveBookPhases, type OrderBookPhaseView } from '../../../lib/orders/phase.js';
 import type { OrderIssueLookup, OrderIssueState } from '../../../lib/orders/types.js';
-import { createOrderPrdLookup, orderPinnedHomes, type OrderPinnedHomes, validateBookForStart } from '../../../lib/orders/validate.js';
+import {
+  assertNoReleaseCycle,
+  assertOrderItemLists,
+  createOrderPrdLookup,
+  orderPinnedHomes,
+  type OrderPinnedHomes,
+  proposedBook,
+  validateBookForStart,
+} from '../../../lib/orders/validate.js';
 import { createOrderIssueSources } from '../services/order-issue-sources.js';
 import {
   addItems,
@@ -210,6 +219,29 @@ function stringArray(value: unknown, field: string): string[] {
   return value.map((entry) => entry.trim().toUpperCase());
 }
 
+/** PAN-6944: an optional list of non-empty strings, case kept (member project keys). */
+function optionalKeyArray(value: unknown, field: string): string[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.some((entry) => typeof entry !== 'string' || !entry.trim())) {
+    throw new Error(`${field} must be an array of non-empty strings`);
+  }
+  return value.map((entry) => entry.trim());
+}
+
+/** PAN-6944: an optional list of `{ project, issue, tag }` release waits; `assertOrderItemLists` checks each. */
+function optionalReleaseArray(value: unknown, field: string): ReleasePrereq[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) throw new Error(`${field} must be an array of { project, issue, tag }`);
+  return value.map((entry, index) => {
+    const raw = record(entry, `${field}[${index}]`);
+    return {
+      project: requireString(raw['project'], `${field}[${index}].project`).trim(),
+      issue: requireString(raw['issue'], `${field}[${index}].issue`).trim().toUpperCase(),
+      tag: requireString(raw['tag'], `${field}[${index}].tag`).trim(),
+    };
+  });
+}
+
 function record(value: unknown, field: string): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error(`${field} must be an object`);
@@ -401,6 +433,8 @@ function parseItems(book: OrderBook, value: unknown): NewOrderBookItem[] {
     const nextOrder = (laneCounts.get(itemLane) ?? 0) + 1;
     laneCounts.set(itemLane, nextOrder);
     const planAtPickup = optionalBoolean(raw['planAtPickup'], 'planAtPickup');
+    const memberProjects = optionalKeyArray(raw['memberProjects'], 'memberProjects');
+    const releasePrereqs = optionalReleaseArray(raw['releasePrereqs'], 'releasePrereqs');
     return {
       issue: requireString(raw['issue'], 'issue').toUpperCase(),
       lane: itemLane,
@@ -408,6 +442,8 @@ function parseItems(book: OrderBook, value: unknown): NewOrderBookItem[] {
       prereqs: stringArray(raw['prereqs'], 'prereqs'),
       reVerify: optionalBoolean(raw['reVerify'], 'reVerify') ?? false,
       ...(planAtPickup === undefined ? {} : { planAtPickup }),
+      ...(memberProjects?.length ? { memberProjects } : {}),
+      ...(releasePrereqs?.length ? { releasePrereqs } : {}),
     };
   });
 }
@@ -557,6 +593,9 @@ export async function postOrderItemsPayload(
     if (input === undefined) throw new Error('items is required');
     const actor = (deps.actor ?? (() => 'dashboard'))();
     const items = parseItems(book, input);
+    // PAN-6944: the same refusals as `pan orders add`, before anything is written.
+    for (const item of items) assertOrderItemLists(normalizeOrderIssueId(stateRoot, item.issue).toUpperCase(), item);
+    assertNoReleaseCycle(proposedBook(stateRoot, book, items), listBooks(stateRoot));
     const updated = await addItems(stateRoot, bookId, items, actor);
     const addedIds = items.map((item) => normalizeOrderIssueId(stateRoot, item.issue).toUpperCase());
     // PAN-6923 NFR-1: one sources object for both the added-issue lookup and this book's validation.

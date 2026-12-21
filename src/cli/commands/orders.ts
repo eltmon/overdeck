@@ -11,6 +11,7 @@ import {
   normalizeOrderIssueId,
 } from '../../lib/orders/resolver.js';
 import type { OrderIssueLookup } from '../../lib/orders/types.js';
+import { assertNoReleaseCycle, assertOrderItemLists, proposedBook } from '../../lib/orders/validate.js';
 import {
   addItems,
   assertRestorable,
@@ -25,9 +26,12 @@ import { getDashboardApiUrl } from '../../lib/config.js';
 import { cliHeadroomWarnings } from '../../lib/plan-usage/headroom.js';
 import { listProjectsSync, resolveProjectPath, type ProjectConfig } from '../../lib/projects.js';
 import {
+  collectValues,
   commandAction,
   commitOrders,
   formatBook,
+  type ItemListFlags,
+  itemListsFromFlags,
   type OrdersCommandDeps,
   panDirFor,
   requireBook,
@@ -46,7 +50,7 @@ export interface OrdersListing {
   phases: Map<string, OrderBookPhaseView>;
 }
 
-interface OrdersAddOptions {
+interface OrdersAddOptions extends ItemListFlags {
   lane?: OrderBookLane;
   after?: string;
   reverify?: boolean;
@@ -260,6 +264,7 @@ export async function runOrdersAdd(
     .map((prereq) => prereq.trim())
     .filter((prereq) => prereq.length > 0)
     .map((prereq) => prereq.toUpperCase());
+  const { memberProjects, releasePrereqs } = itemListsFromFlags(options);
   const additions: NewOrderBookItem[] = issueIds.map((issue, index) => ({
     issue: issue.toUpperCase(),
     lane: targetLane,
@@ -267,7 +272,12 @@ export async function runOrdersAdd(
     prereqs,
     reVerify: options.reverify ?? false,
     ...(options.planAtPickup ? { planAtPickup: true } : {}),
+    ...(memberProjects?.length ? { memberProjects } : {}),
+    ...(releasePrereqs?.length ? { releasePrereqs } : {}),
   }));
+  // PAN-6944: refuse bad member and release lists, and release cycles, before anything is written.
+  for (const item of additions) assertOrderItemLists(normalizeOrderIssueId(panDir, item.issue).toUpperCase(), item);
+  assertNoReleaseCycle(proposedBook(panDir, book, additions), listBooks(panDir));
   let updated = await addItems(panDir, bookId, additions, actor);
   if (options.after) {
     for (const [index, issue] of issueIds.entries()) {
@@ -406,6 +416,8 @@ export function createOrdersCommand(): Command {
     .option('--reverify', 'Require PRD re-verification before pickup')
     .option('--prereqs <issues>', 'Comma-separated issues that must land first')
     .option('--plan-at-pickup', 'Write the plan when the issue starts')
+    .option('--wait-for-release <project:issue:tag>', 'Wait until an exact tag in another project contains that issue\'s merge (repeatable; needs OVERDECK_REGISTERED_MEMBERS=1)', collectValues)
+    .option('--member-project <key>', 'Attach a registered member project at pickup (repeatable; needs OVERDECK_REGISTERED_MEMBERS=1)', collectValues)
     .option('--project <key>', 'Resolve the order book in another registered project')
     .action((id: string, issues: string[], options: OrdersAddOptions) => commandAction(async () => {
       console.log(formatBook(await runOrdersAdd(id, issues, options, { projectKey: options.project })));

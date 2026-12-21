@@ -1,13 +1,19 @@
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import type { OrderBook } from '@overdeck/contracts';
+import type { OrderBook, OrderBookItem, ReleasePrereq } from '@overdeck/contracts';
 import { getProjectPanPaths } from '../pan-dir/paths.js';
-import { getProjectSync } from '../projects.js';
-import { hasRegisteredMembers, IncompleteMembershipError, readIssueMembersSync } from '../workspace-manager/issue-members.js';
+import { getProjectSync, resolveProjectFromIssueSync } from '../projects.js';
+import {
+  assertRegisteredMembersEnabled,
+  hasRegisteredMembers,
+  IncompleteMembershipError,
+  isSafeMemberKey,
+  readIssueMembersSync,
+} from '../workspace-manager/issue-members.js';
 import { homeWorkspacePath } from '../workspace-manager/member-attach.js';
 import { emptyBookTrackerFinding, foreignProjectFindings, trackerFindings, unresolvedIssueMessage } from './issue-sources.js';
 import type { OrderIssueSources, OrderProjectRef } from './issue-sources.js';
-import { listBooks, orderIssueStoreStatus } from './resolver.js';
+import { listBooks, normalizeOrderIssueId, orderIssueStoreStatus } from './resolver.js';
 import { liveOrderIssueLookup } from './resolver.js';
 import type {
   OrderBookFinding,
@@ -211,14 +217,35 @@ function missingPrdMessage(issueId: string, dirs: readonly OrderPrdDir[]): strin
   return `${issueId} has no draft PRD or canonical spec. Overdeck looked for drafts/${issueId.toLowerCase()}.md and a spec named for ${issueId} in ${places.join(' and ')}.`;
 }
 
-function findCycle(book: OrderBook): string[] | null {
+type CycleItem = Pick<OrderBookItem, 'issue' | 'prereqs' | 'releasePrereqs'>;
+
+/**
+ * PAN-6944: the dependency edges of `book` and of every other active (non-complete) book in
+ * `books`, keyed by upper-case consumer. Ordinary prerequisites and release waits (consumer →
+ * producer issue) are both edges; `withReleases: false` keeps only the ordinary ones. The given
+ * `book` replaces its stored copy, so a proposed edit is checked against the other books as stored.
+ */
+function dependencyEdges(book: OrderBook, books: readonly OrderBook[], withReleases: boolean): Map<string, Set<string>> {
+  const edges = new Map<string, Set<string>>();
+  const addItem = (item: CycleItem) => {
+    const issue = item.issue.toUpperCase();
+    const targets = edges.get(issue) ?? new Set<string>();
+    for (const prereq of item.prereqs) targets.add(prereq.toUpperCase());
+    if (withReleases) for (const release of item.releasePrereqs ?? []) targets.add(release.issue.toUpperCase());
+    edges.set(issue, targets);
+  };
+  for (const other of books) {
+    if (other.id === book.id || other.status === 'complete') continue;
+    other.items.forEach(addItem);
+  }
+  book.items.forEach(addItem);
+  return edges;
+}
+
+/** A dependency cycle reachable from `book`'s issues, as `[a, b, …, a]`, else null. */
+function findCycle(book: OrderBook, books: readonly OrderBook[] = [], withReleases = true): string[] | null {
   const issues = new Set(book.items.map((item) => item.issue.toUpperCase()));
-  const edges = new Map(
-    book.items.map((item) => [
-      item.issue.toUpperCase(),
-      item.prereqs.map((prereq) => prereq.toUpperCase()).filter((prereq) => issues.has(prereq)),
-    ]),
-  );
+  const edges = dependencyEdges(book, books, withReleases);
   const visiting = new Set<string>();
   const visited = new Set<string>();
   const path: string[] = [];
@@ -246,6 +273,115 @@ function findCycle(book: OrderBook): string[] | null {
     if (cycle) return cycle;
   }
   return null;
+}
+
+/**
+ * PAN-6944: why `tag` is not one exact Git tag name, else null. It must be a valid
+ * `refs/tags/<tag>` component by `git check-ref-format`, and not a glob, a full ref
+ * or a version range. A tag that does not exist yet is fine: the item waits for it.
+ */
+export function exactTagError(tag: string): string | null {
+  if (!tag) return 'it is empty';
+  if ([...tag].some((char) => char.charCodeAt(0) <= 0x20 || char.charCodeAt(0) === 0x7f)) return 'it contains whitespace or a control character';
+  if (/[*?[]/.test(tag)) return 'it is a pattern (*, ? or [), not one tag';
+  if (/^refs\//i.test(tag)) return 'it is a full ref; give only the tag name after refs/tags/';
+  if (/^[<>=~^]/.test(tag) || /\d\.[xX](?:\.|$)/.test(tag)) return 'it is a version range, not one tag';
+  if (/[~^:\\]/.test(tag)) return 'it contains ~, ^, : or \\';
+  if (tag.includes('..') || tag.includes('@{') || tag === '@') return 'it contains .., @{ or is @';
+  if (tag.startsWith('-')) return 'it starts with -';
+  if (tag.endsWith('/') || tag.endsWith('.')) return 'it ends with / or .';
+  const parts = tag.split('/');
+  if (parts.some((part) => part === '')) return 'it has an empty path component';
+  if (parts.some((part) => part.startsWith('.') || part.endsWith('.lock'))) return 'a path component starts with . or ends with .lock';
+  return null;
+}
+
+/**
+ * PAN-6944: one `--wait-for-release <project>:<issue>:<tag>` value. The text splits on its first
+ * two colons; the issue is upper-cased. Throws on a malformed value; `assertOrderItemLists` checks
+ * the tag, after the flag, so a host with the flag off always hears about the flag first.
+ */
+export function parseReleasePrereq(value: string): ReleasePrereq {
+  const first = value.indexOf(':');
+  const second = first < 0 ? -1 : value.indexOf(':', first + 1);
+  if (first < 1 || second < 0) {
+    throw new Error(`--wait-for-release ${JSON.stringify(value)} must be <project>:<issue>:<tag>, for example library:LIB-7:v2.4.0`);
+  }
+  const release = {
+    project: value.slice(0, first).trim(),
+    issue: value.slice(first + 1, second).trim().toUpperCase(),
+    tag: value.slice(second + 1).trim(),
+  };
+  if (!release.issue) throw new Error(`--wait-for-release ${JSON.stringify(value)} names no issue`);
+  return release;
+}
+
+function exactTagMessage(tag: string, reason: string): string {
+  return `Release tag ${JSON.stringify(tag)} is not an exact tag: ${reason}. Give one exact Git tag name, for example v2.4.0.`;
+}
+
+/**
+ * PAN-6944: refuse an item's member projects and release waits before any write. Non-empty lists
+ * need OVERDECK_REGISTERED_MEMBERS=1 (empty lists clear and are always allowed). Each member key
+ * must be a safe registered project key. Each release must name a registered producer project, an
+ * issue that belongs to it, an exact tag, and an issue other than `issue` itself. `issue` is the
+ * item's canonical upper-case ID.
+ */
+export function assertOrderItemLists(
+  issue: string,
+  lists: Pick<OrderBookItem, 'memberProjects' | 'releasePrereqs'>,
+): void {
+  const members = lists.memberProjects ?? [];
+  const releases = lists.releasePrereqs ?? [];
+  if (members.length > 0) assertRegisteredMembersEnabled('Adding member projects to an order-book item');
+  if (releases.length > 0) assertRegisteredMembersEnabled('Adding release waits to an order-book item');
+  for (const key of members) {
+    if (!isSafeMemberKey(key)) throw new Error(`Member project ${JSON.stringify(key)} is not a safe project key`);
+    if (!getProjectSync(key)) throw new Error(`Member project ${key} is not a registered project on this host`);
+  }
+  for (const release of releases) {
+    const tagError = exactTagError(release.tag);
+    if (tagError) throw new Error(exactTagMessage(release.tag, tagError));
+    if (!isSafeMemberKey(release.project) || !getProjectSync(release.project)) {
+      throw new Error(`Release producer project ${release.project} is not a registered project on this host`);
+    }
+    const producer = release.issue.toUpperCase();
+    const owner = resolveProjectFromIssueSync(producer)?.projectKey;
+    if (!owner) throw new Error(`Release issue ${producer} does not resolve to a registered project`);
+    if (owner !== release.project) {
+      throw new Error(`Release issue ${producer} belongs to project ${owner}, not ${release.project}`);
+    }
+    if (producer === issue.toUpperCase()) {
+      throw new Error(`${producer} cannot wait for its own release: an issue cannot merge until all its work is done`);
+    }
+  }
+}
+
+/**
+ * PAN-6944: refuse a book state in which release waits close a dependency cycle across the active
+ * books. A cycle of ordinary prerequisites alone stays a `prerequisite-cycle` start block, as before.
+ */
+export function assertNoReleaseCycle(book: OrderBook, books: readonly OrderBook[]): void {
+  const hasRelease = (candidate: OrderBook) => candidate.items.some((item) => (item.releasePrereqs ?? []).length > 0);
+  if (!hasRelease(book) && !books.some((other) => other.status !== 'complete' && other.id !== book.id && hasRelease(other))) return;
+  const cycle = findCycle(book, books);
+  if (!cycle || findCycle(book, books, false)) return;
+  throw new Error(`Release wait creates a dependency cycle: ${cycle.join(' → ')}`);
+}
+
+/**
+ * PAN-6944: `book` as it would be after the write door adds or edits `items` (new or merged
+ * items, by canonical issue), for `assertNoReleaseCycle` to check before anything is written.
+ */
+export function proposedBook(panDir: string, book: OrderBook, items: readonly CycleItem[]): OrderBook {
+  const canonical = (issueId: string) => normalizeOrderIssueId(panDir, issueId).toUpperCase();
+  const next = new Map(book.items.map((item) => [canonical(item.issue), item]));
+  for (const item of items) {
+    const issue = canonical(item.issue);
+    const base = next.get(issue) ?? { lane: 'A', order: 0, reVerify: false, addedAt: '', addedBy: '' };
+    next.set(issue, { ...base, ...item, issue, prereqs: item.prereqs.map(canonical) } as OrderBookItem);
+  }
+  return { ...book, items: [...next.values()] };
 }
 
 export function validateBookForStart(
@@ -346,7 +482,8 @@ export function validateBookForStart(
     }
   }
 
-  for (const other of options.books ?? listBooks(stateRoot)) {
+  const books = options.books ?? listBooks(stateRoot);
+  for (const other of books) {
     if (other.id === book.id || other.status === 'complete') continue;
     for (const item of other.items) {
       const issue = item.issue.toUpperCase();
@@ -374,7 +511,8 @@ export function validateBookForStart(
     }
   }
 
-  const cycle = findCycle(book);
+  // PAN-6944: ordinary and release edges, across the active books.
+  const cycle = findCycle(book, books);
   if (cycle) {
     blocks.push({
       code: 'prerequisite-cycle',
