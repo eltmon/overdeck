@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6944",
   "created": "2026-12-21T03:02:35.236Z",
-  "updated": "2026-12-21T07:14:22.470Z",
+  "updated": "2026-12-21T07:28:32.723Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -776,6 +776,11 @@
     "merge-scheduler-members.ac3": {
       "status": "completed",
       "doneAt": "2026-12-21T07:14:22.469Z"
+    },
+    "detach-member": {
+      "status": "in_progress",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T07:28:32.723Z"
     }
   }
 }
