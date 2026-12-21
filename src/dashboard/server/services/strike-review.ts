@@ -353,7 +353,7 @@ export async function dispatchStrikeReviews(deps: DispatchStrikeReviewsDeps = {}
         if (outcome.started) {
           started += 1;
           log(`[strike-review] dispatched the expedited review of ${issueId} at ${outcome.headSha.slice(0, 8)}`);
-        } else if (outcome.reason === 'dispatch-failed' || outcome.reason === 'workspace-head-mismatch') {
+        } else if (outcome.reason === 'dispatch-failed' || outcome.reason === 'workspace-head-mismatch' || outcome.reason === 'member-projects') {
           log(`[strike-review] ${issueId} not reviewed: ${outcome.reason}${outcome.detail ? ` (${outcome.detail})` : ''}`);
         }
       } catch (error) {

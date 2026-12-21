@@ -119,7 +119,7 @@ export function adoptionRefusalFix(reason: AdoptionRefusal, ctx: AdoptionFixCont
     case 'polyrepo':
       return `Overdeck does not adopt polyrepo branches automatically. Run \`pan workspace create ${id}\`, then \`pan review request ${id}\`.`;
     case 'member-projects':
-      return `${id} has attached member projects, so Overdeck does not adopt its PRs one at a time. Run \`pan review request ${id}\` to review its whole merge set.`;
+      return `${id} has attached member projects, so Overdeck does not adopt its PRs one at a time.`;
     case 'head-unknown':
       return `The webhook did not carry the PR head commit. Run \`pan review request ${id}\`.`;
     case 'no-project':
