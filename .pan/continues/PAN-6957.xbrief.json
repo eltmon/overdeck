@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6957",
   "created": "2026-12-21T04:39:01.283Z",
-  "updated": "2026-12-21T05:43:16.775Z",
+  "updated": "2026-12-21T06:08:27.900Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -72,9 +72,34 @@
       "doneAt": "2026-12-21T05:43:12.638Z"
     },
     "connect-state-owner-binding": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6957",
-      "claimedAt": "2026-12-21T05:43:16.775Z"
+      "claimedAt": "2026-12-21T05:43:16.775Z",
+      "doneAt": "2026-12-21T06:08:27.899Z"
+    },
+    "connect-state-owner-binding.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:08:27.899Z"
+    },
+    "connect-state-owner-binding.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:08:27.899Z"
+    },
+    "connect-state-owner-binding.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:08:27.899Z"
+    },
+    "connect-state-owner-binding.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:08:27.899Z"
+    },
+    "connect-state-owner-binding.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:08:27.899Z"
+    },
+    "connect-state-owner-binding.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-21T06:08:27.899Z"
     }
   }
 }
