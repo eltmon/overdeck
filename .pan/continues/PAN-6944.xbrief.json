@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6944",
   "created": "2026-12-21T03:02:35.236Z",
-  "updated": "2026-12-21T08:06:32.233Z",
+  "updated": "2026-12-21T08:07:07.492Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -884,6 +884,11 @@
     "teardown-members.ac3": {
       "status": "completed",
       "doneAt": "2026-12-21T08:06:32.232Z"
+    },
+    "orders-progress-spanning": {
+      "status": "in_progress",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T08:07:07.492Z"
     }
   }
 }
