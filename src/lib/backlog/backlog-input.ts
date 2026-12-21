@@ -89,6 +89,19 @@ export function normalizeBacklogIssues(
   return out;
 }
 
+/** The issue prefix a sequencing pass ranks. PAN-1999 replaces it with one sequencer per project. */
+export const SEQUENCER_ISSUE_PREFIX = 'PAN-';
+
+/** The read-model issues a sequencing pass ranks: normalized, in the sequencer's prefix scope. */
+export function sequencerScopedIssues(raw: ReadonlyArray<Record<string, unknown>>): Issue[] {
+  return normalizeBacklogIssues(raw).filter((issue) => issue.ref.toUpperCase().startsWith(SEQUENCER_ISSUE_PREFIX));
+}
+
+/** The open ones: the set the next pass would rank (same CLOSED_STATES rule as collectOpenBacklog). */
+export function openSequencerIssues(raw: ReadonlyArray<Record<string, unknown>>): Issue[] {
+  return sequencerScopedIssues(raw).filter((issue) => !CLOSED_STATES.has(issue.state));
+}
+
 const EPIC_TITLE_RE = /^\s*\[EPIC\]/i;
 
 /** An issue is an epic if its title is prefixed `[EPIC]` or it carries the `epic` label. */

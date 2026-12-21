@@ -19,7 +19,7 @@ import {
   waitForPaneGone,
 } from '../agents/warm-idle-reap.js';
 import { closeAgentPane } from '../terminal-backends/launch.js';
-import { collectOpenBacklog, normalizeBacklogIssues } from './backlog-input.js';
+import { collectOpenBacklog, sequencerScopedIssues } from './backlog-input.js';
 import type { PassMode } from './types.js';
 import type { BacklogManifestEntry, CollectOpenBacklogResult } from './backlog-input.js';
 
@@ -230,12 +230,11 @@ export async function spawnSequencerAgent(
   // Dashboard read-model issues key the human ref as `identifier` (not `ref`)
   // and carry canonical statuses; normalize to tracker `Issue` objects so the
   // backlog ranking pipeline can read `issue.ref`/`issue.state` (PAN-1866 fix).
-  const allIssues = normalizeBacklogIssues(rawIssues);
   // Scope to Overdeck (PAN-*) issues only for now. The sequencer is a single
   // global runner; ranking every connected project's open issues (MIN/KRUX/TIN/…)
   // bloats the manifest and isn't meaningful for an overdeck-only sequence.
   // PAN-1999 generalizes this to one sequencer per project — drop the filter then.
-  const issues = allIssues.filter((issue) => issue.ref.toUpperCase().startsWith('PAN-'));
+  const issues = sequencerScopedIssues(rawIssues);
   const input = await collectOpenBacklog(projectRoot, issues);
 
   // Refuse to spawn a pass over an empty manifest. On 2026-07-29 a transient

@@ -4,17 +4,17 @@
     "created": "2026-12-21T14:27:15Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6981: Backlog list: show every open issue (not only the last sequencing pass) and add a visible 'Newest issue first' sort",
-    "updated": "2026-12-21T14:34:13.458Z"
+    "updated": "2026-12-21T14:35:57.016Z"
   },
   "plan": {
     "id": "pan-6981",
     "title": "Backlog list: show every open issue (not only the last sequencing pass) and add a visible 'Newest issue first' sort",
-    "status": "proposed",
+    "status": "running",
     "uid": "d1e37949-2269-4e68-bc27-9eccfa6ffd03",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-21T14:27:15Z",
-    "updated": "2026-12-21T14:34:13.458Z",
+    "updated": "2026-12-21T14:35:57.016Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6981",
@@ -654,5 +654,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }

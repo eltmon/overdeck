@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Issue } from '../../tracker/interface.js';
 
-import { collectOpenBacklog } from '../backlog-input.js';
+import { collectOpenBacklog, openSequencerIssues } from '../backlog-input.js';
 
 const BASE_ISSUE: Issue = {
   id: '1',
@@ -157,5 +157,18 @@ describe('collectOpenBacklog', () => {
   it('returns priorSequence=null when no sequence.md exists', async () => {
     const result = await collectOpenBacklog(tmpDir, [makeIssue({ ref: 'PAN-1' })]);
     expect(result.priorSequence).toBeNull();
+  });
+});
+
+describe('openSequencerIssues (PAN-6981)', () => {
+  it('keeps an open PAN- issue, drops a closed one, a non-PAN- one, and one with no identifier', () => {
+    const raw = [
+      { identifier: 'PAN-12', title: 'Open overdeck issue', canonicalStatus: 'open' },
+      { identifier: 'PAN-13', title: 'Done overdeck issue', canonicalStatus: 'done' },
+      { identifier: 'MIN-5', title: 'Open non-overdeck issue', canonicalStatus: 'open' },
+      { title: 'No identifier at all', canonicalStatus: 'open' },
+    ];
+    const result = openSequencerIssues(raw);
+    expect(result.map((issue) => issue.ref)).toEqual(['PAN-12']);
   });
 });
