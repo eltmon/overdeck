@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6395",
   "created": "2026-12-21T10:25:44.221Z",
-  "updated": "2026-12-21T10:47:17.877Z",
+  "updated": "2026-12-21T10:47:21.899Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -244,6 +244,11 @@
     "issue-state-constraint.ac3": {
       "status": "completed",
       "doneAt": "2026-12-21T10:47:17.876Z"
+    },
+    "cli-backlog-next": {
+      "status": "in_progress",
+      "claimedBy": "conv-20261221-49d0",
+      "claimedAt": "2026-12-21T10:47:21.899Z"
     }
   }
 }
