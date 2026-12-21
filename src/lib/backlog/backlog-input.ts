@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { getProjectPanPaths } from '../pan-dir/paths.js';
+import { resolveProjectFromIssueSync } from '../projects.js';
 import type { Issue, IssueState, TrackerType } from '../tracker/interface.js';
 import { parseSequenceMd, sequenceMdPath } from './sequence-io.js';
 import type { SequenceDoc } from './types.js';
@@ -86,6 +87,24 @@ export function normalizeBacklogIssues(
     });
   }
   return out;
+}
+
+/**
+ * The read-model issues whose project resolves to `projectKey` — the same
+ * rule a PAN-1999 sequencing pass uses to scope its own project
+ * (`resolveProjectFromIssueSync(issue.ref, issue.labels)?.projectKey`), so a
+ * backlog view's "not yet ranked" set always matches what the next pass for
+ * that project would rank.
+ */
+export function projectScopedIssues(raw: ReadonlyArray<Record<string, unknown>>, projectKey: string | null): Issue[] {
+  return normalizeBacklogIssues(raw).filter(
+    (issue) => resolveProjectFromIssueSync(issue.ref, issue.labels)?.projectKey === projectKey,
+  );
+}
+
+/** The open ones: the set the next pass for `projectKey` would rank (same CLOSED_STATES rule as collectOpenBacklog). */
+export function openProjectIssues(raw: ReadonlyArray<Record<string, unknown>>, projectKey: string | null): Issue[] {
+  return projectScopedIssues(raw, projectKey).filter((issue) => !CLOSED_STATES.has(issue.state));
 }
 
 const EPIC_TITLE_RE = /^\s*\[EPIC\]/i;

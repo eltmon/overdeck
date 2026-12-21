@@ -30,6 +30,8 @@ import { listProjectsSync, resolveProjectFromIssue, resolveProjectFromIssueSync,
 import { isFlywheelAutoPickupBacklog } from '../../../lib/overdeck/control-settings.js';
 import { activeOrderBookIssues } from '../../../lib/cloister/flywheel.js';
 import { sequencerAgentIdFor } from '@overdeck/contracts';
+import { detectIsEpic, openProjectIssues } from '../../../lib/backlog/backlog-input.js';
+import { getSharedIssueService } from '../services/issue-service-singleton.js';
 import { resolvePiSessionPath } from './jsonl-resolver.js';
 import { resolveBacklogProject, resolveBacklogProjectForIssue } from './backlog-project.js';
 import { manifestTotal, sequencerProcessedIds } from './backlog-sequencer-progress.js';
@@ -108,10 +110,28 @@ const getBacklogSequenceRoute = HttpRouter.add(
         // empty sequence — never a stale cached ranking.
         const { nodes: cachedNodes, edges, zones } = await readBacklogSequence(projectRoot);
 
-        if (cachedNodes.length === 0) {
+        // Join issue titles from the in-memory read-model issue service so the
+        // detail panel can show the title (the sequence cache stores only the id),
+        // and derive the open issues the sequence has not ranked yet (PAN-6981).
+        // getIssues() is the hot in-memory path — no disk I/O per request.
+        let rawIssues: Array<Record<string, unknown>> = [];
+        try {
+          rawIssues = getSharedIssueService().getIssues() as Array<Record<string, unknown>>;
+        } catch { /* issue service not ready */ }
+        const titleByIssue = new Map<string, string>();
+        for (const issue of rawIssues) {
+          const id = typeof issue['identifier'] === 'string' ? issue['identifier'].toUpperCase() : '';
+          const title = typeof issue['title'] === 'string' ? issue['title'] : '';
+          if (id && title) titleByIssue.set(id, title);
+        }
+
+        const rankedIds = new Set(cachedNodes.map((node) => node.issueId.toUpperCase()));
+        const openUnranked = openProjectIssues(rawIssues, key).filter((issue) => !rankedIds.has(issue.ref.toUpperCase()));
+
+        if (cachedNodes.length === 0 && openUnranked.length === 0) {
           // The catalog can be non-empty even with zero nodes; only an absent
           // or invalid file gives readBacklogSequence an empty zones array.
-          return jsonResponse({ nodes: [], edges: [], zones, autoPickupBacklog: isFlywheelAutoPickupBacklog(), project: key });
+          return jsonResponse({ nodes: [], edges: [], zones, unranked: [], autoPickupBacklog: isFlywheelAutoPickupBacklog(), project: key });
         }
 
         // Enrich cached rows with live per-issue status (not stored in the cache).
@@ -123,20 +143,6 @@ const getBacklogSequenceRoute = HttpRouter.add(
         );
 
         // issuesWithTasks precomputed above in generator scope.
-
-        // Join issue titles from the in-memory read-model issue service so the
-        // detail panel can show the title (the sequence cache stores only the id).
-        // getIssues() is the hot in-memory path — no disk I/O per request.
-        const titleByIssue = new Map<string, string>();
-        try {
-          // eslint-disable-next-line @typescript-eslint/no-require-imports
-          const { getSharedIssueService } = require('../services/issue-service-singleton.js') as typeof import('../services/issue-service-singleton.js');
-          for (const issue of getSharedIssueService().getIssues() as Array<Record<string, unknown>>) {
-            const id = typeof issue['identifier'] === 'string' ? issue['identifier'].toUpperCase() : '';
-            const title = typeof issue['title'] === 'string' ? issue['title'] : '';
-            if (id && title) titleByIssue.set(id, title);
-          }
-        } catch { /* issue service not ready — titles are optional */ }
 
         // Per-issue pipeline state from the shared classifier (single source of truth)
         // so the editor drawer can read/toggle ready / parked / vetoed / blocks-main.
@@ -179,7 +185,26 @@ const getBacklogSequenceRoute = HttpRouter.add(
           };
         });
 
-        return jsonResponse({ nodes, edges, zones, autoPickupBacklog: isFlywheelAutoPickupBacklog(), project: key });
+        // PAN-6981: open issues the sequence has not ranked yet, newest first.
+        const issueNumber = (id: string): number => Number(id.slice(id.lastIndexOf('-') + 1)) || 0;
+        const unranked = openUnranked
+          .map((issue) => {
+            const issueUpper = issue.ref.toUpperCase();
+            const isEpic = detectIsEpic(issue.title, issue.labels);
+            const state = classifyIssue({ issue: issue.ref, gate: 'auto', isEpic } as unknown as Parameters<typeof classifyIssue>[0], lookups);
+            return {
+              issueId: issue.ref,
+              ...(issue.title ? { title: issue.title } : {}),
+              isEpic,
+              inPipeline: state.inPipeline,
+              hasPrd: prdFiles.has(issueUpper),
+              ready: state.planned,
+              state,
+            };
+          })
+          .sort((a, b) => issueNumber(b.issueId) - issueNumber(a.issueId));
+
+        return jsonResponse({ nodes, edges, zones, unranked, autoPickupBacklog: isFlywheelAutoPickupBacklog(), project: key });
       },
       catch: (err) => new Error(String(err)),
     });

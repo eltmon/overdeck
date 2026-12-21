@@ -11,7 +11,10 @@ import { pickupStageFor, pickupStatus, type PickupStatus, type PickupStatusKey }
 import { useDashboardStore } from '../lib/store';
 import { BacklogRowContextMenu } from '../components/backlog/BacklogRowContextMenu';
 import { SortableHeader } from '../components/backlog/SortableHeader';
-import { DEFAULT_BACKLOG_SORT, nextSort, sortBacklogNodes, type BacklogSort } from '../components/backlog/backlogTableSort';
+import { nextSort, sortBacklogNodes, type BacklogSortKey } from '../components/backlog/backlogTableSort';
+import { BacklogSortControl } from '../components/backlog/BacklogSortControl';
+import { useStoredBacklogSort } from '../components/backlog/useStoredBacklogSort';
+import { mergeUnrankedNodes, type UnrankedIssue } from '../components/backlog/unrankedNodes';
 import { addWarningText } from '../components/orders/orderBookApi';
 import { ContextMenuRoot, ContextMenuTrigger } from '../components/shared/ContextMenu';
 import { dashboardMutationJsonHeaders } from '../lib/wsTransport';
@@ -28,8 +31,23 @@ interface SequenceResponse {
   edges: SequenceEdge[];
   /** PAN-6327: the Flywheel auto-pickup setting; it counts as released. */
   autoPickupBacklog?: boolean;
+  /** PAN-6981: open issues the sequence has not ranked yet. */
+  unranked?: UnrankedIssue[];
   /** PAN-1999: the project this sequence belongs to; null when the dashboard directory is not registered. */
   project?: string | null;
+}
+
+/**
+ * PAN-6981: merges unranked rows into `nodes`, as a React Query `select` — not
+ * a render-body call — so this page's `data` stays the plain, stable value its
+ * `useMemo` chain was written against. A render-body merge call here defeats
+ * oxc's manual-memoization preservation for `filteredNodes` (one more skipped
+ * scope; verified via `reactCompilerCoverage.ts --check`), while `select`
+ * keeps the shared `['backlog-sequence']` cache entry (and `useProjectBacklog`'s
+ * read of it) on the raw, unmerged nodes.
+ */
+function selectMergedSequence(data: SequenceResponse): SequenceResponse {
+  return { ...data, nodes: mergeUnrankedNodes(data.nodes, data.unranked ?? []) };
 }
 
 type View = 'list' | 'dag' | 'forecast';
@@ -104,6 +122,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
   const [spawnError, setSpawnError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [hasPrdOnly, setHasPrdOnly] = useState(false);
+  const [unrankedOnly, setUnrankedOnly] = useState(false);
   const [pickupFilter, setPickupFilter] = useState<PickupFilter>('all');
   const [selectedNode, setSelectedNode] = useState<SequenceNode | null>(null);
   const [promotionIssueId, setPromotionIssueId] = useState<string | null>(null);
@@ -122,13 +141,18 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  const { data, isLoading, error, refetch } = useQuery<SequenceResponse>({
+  const { data, isLoading, error, refetch } = useQuery<SequenceResponse, Error, SequenceResponse>({
     queryKey: ['backlog-sequence', project],
     queryFn: async () => {
       const res = await fetch(`/api/backlog/sequence${projectQuery}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res.json() as Promise<SequenceResponse>;
     },
+    // PAN-6981: merge unranked rows into `nodes` in `select`, per-observer and
+    // outside the component body, so `data` stays the stable input this page's
+    // useMemo chain expects. The shared cache entry itself is untouched —
+    // useProjectBacklog and other `['backlog-sequence']` readers keep raw nodes.
+    select: selectMergedSequence,
     refetchInterval: 60_000,
   });
   // PAN-1999: the picked project's order books, so "+ Order book" adds to that project's book.
@@ -184,6 +208,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
   const seqElapsed = seqStatus?.startedAt ? Math.max(0, Math.floor((nowTs - new Date(seqStatus.startedAt).getTime()) / 1000)) : 0;
 
   const allNodes = data?.nodes ?? [];
+  const unrankedCount = allNodes.filter((n) => n.unranked).length;
   const autoPickupBacklog = data?.autoPickupBacklog ?? false;
   // PAN-6327: every node's pickup status, computed once per render. The Pickup
   // column, the status chips, their counts and the forecast all read this map.
@@ -197,7 +222,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
     const derived = derivedById[node.issueId] ?? derivedById[id];
     pickupById.set(id, pickupStatus({ ...node.state, epic: node.isEpic === true || node.state.epic === true }, {
       stage: pickupStageFor(derived?.state),
-      rank: node.rank,
+      rank: node.unranked ? null : node.rank,
       autoPickupBacklog,
       activeBookMember: bookByIssue.has(id) || promotedIssues.has(id),
     }));
@@ -218,14 +243,15 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
       // promote gate. (The old check compared gate==='ready', so it filtered nothing.)
       if (readyOnly && !(n.state?.ready ?? false)) return false;
       if (hasPrdOnly && !n.hasPrd) return false;
+      if (unrankedOnly && !n.unranked) return false;
       if (pickupFilter !== 'all' && pickupById.get(n.issueId.toUpperCase())?.key !== pickupFilter) return false;
       if (searchQuery) {
         const q = searchQuery.toLowerCase();
-        if (!n.issueId.toLowerCase().includes(q) && !n.why.toLowerCase().includes(q)) return false;
+        if (!n.issueId.toLowerCase().includes(q) && !n.why.toLowerCase().includes(q) && !(n.title ?? '').toLowerCase().includes(q)) return false;
       }
       return true;
     });
-  }, [allNodes, importanceFilter, conditionFilter, inPipelineOnly, readyOnly, hasPrdOnly, pickupFilter, pickupById, searchQuery]);
+  }, [allNodes, importanceFilter, conditionFilter, inPipelineOnly, readyOnly, hasPrdOnly, unrankedOnly, pickupFilter, pickupById, searchQuery]);
 
   // Counts per pickup status; "Pickable" counts both of its labels (one key).
   const pickupCounts: Record<PickupFilter, number> = {
@@ -233,41 +259,47 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
   };
   for (const status of pickupById.values()) pickupCounts[status.key] += 1;
 
-  const [sort, setSort] = useState<BacklogSort>(DEFAULT_BACKLOG_SORT);
+  // PAN-1999: keyed by the picked project (synchronous from ?project=), not data.project —
+  // it is known before the fetch resolves and matches what BacklogProjectPicker shows.
+  const [sort, setSort] = useStoredBacklogSort(project);
+  const onHeaderSort = (key: BacklogSortKey) => setSort(nextSort(sort, key));
   const sortedListNodes = sortBacklogNodes(filteredNodes, sort);
   const [contextIssueId, setContextIssueId] = useState<string | null>(null);
 
   // For DAG view: top 10% by rank + neighbors + in-pipeline when too large
   const dagData = useMemo((): SequenceResponse => {
     if (!data) return { nodes: [], edges: [] };
+    // PAN-6981: unranked issues are never drawn in the DAG (D-10).
+    const rankedFiltered = filteredNodes.filter((n) => !n.unranked);
     // PAN-6394 FR-31: a dismissed edge is not drawn, here or in the neighbor walk below.
     const edges = data.edges.filter((e) => !e.dismissed);
-    const total = filteredNodes.length;
+    const total = rankedFiltered.length;
     if (total <= DAG_NODE_BUDGET) {
-      const visible = new Set(filteredNodes.map((n) => n.issueId));
+      const visible = new Set(rankedFiltered.map((n) => n.issueId));
       return {
-        nodes: filteredNodes,
+        nodes: rankedFiltered,
         edges: edges.filter((e) => visible.has(e.from) && visible.has(e.to)),
       };
     }
     // Top 10% + in-pipeline + neighbors via dependsOn
     const topN = Math.max(Math.floor(total * 0.1), 20);
-    const topSet = new Set(filteredNodes.slice(0, topN).map((n) => n.issueId));
-    filteredNodes.filter((n) => n.inPipeline).forEach((n) => topSet.add(n.issueId));
+    const topSet = new Set(rankedFiltered.slice(0, topN).map((n) => n.issueId));
+    rankedFiltered.filter((n) => n.inPipeline).forEach((n) => topSet.add(n.issueId));
     // Add dependency neighbors
     const withNeighbors = new Set(topSet);
     for (const edge of edges) {
       if (topSet.has(edge.from)) withNeighbors.add(edge.to);
       if (topSet.has(edge.to)) withNeighbors.add(edge.from);
     }
-    const dagNodes = filteredNodes.filter((n) => withNeighbors.has(n.issueId));
+    const dagNodes = rankedFiltered.filter((n) => withNeighbors.has(n.issueId));
     const dagEdges = edges.filter(
       (e) => withNeighbors.has(e.from) && withNeighbors.has(e.to),
     );
     return { nodes: dagNodes, edges: dagEdges };
   }, [data, filteredNodes]);
 
-  const collapsedCount = filteredNodes.length - dagData.nodes.length;
+  const rankedFilteredCount = filteredNodes.filter((n) => !n.unranked).length;
+  const collapsedCount = rankedFilteredCount - dagData.nodes.length;
 
   async function handleRunPass(pass: SpawnPass) {
     if (spawning) return;
@@ -434,6 +466,8 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
           <Filter className="w-3 h-3" />
           Filters {filteredNodes.length !== allNodes.length && `(${filteredNodes.length})`}
         </button>
+
+        {view === 'list' && <BacklogSortControl sort={sort} onChange={setSort} />}
 
         {/* Stale toggle */}
         {staleNodes.length > 0 && (
@@ -606,6 +640,17 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
           <span className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-xs text-muted-foreground">
             <b className="text-foreground font-medium font-mono">{allNodes.length}</b> open issues
           </span>
+          {unrankedCount > 0 && (
+            <button
+              type="button"
+              data-testid="backlog-unranked-filter"
+              aria-pressed={unrankedOnly}
+              onClick={() => setUnrankedOnly((p) => !p)}
+              className={`${CHIP_BASE} ${unrankedOnly ? CHIP_ON.neutral : CHIP_OFF}`}
+            >
+              Not ranked yet <b className="font-mono font-medium text-foreground">{unrankedCount}</b>
+            </button>
+          )}
           <button
             onClick={() => setInPipelineOnly((p) => !p)}
             className={`${CHIP_BASE} ${inPipelineOnly ? CHIP_ON.info : CHIP_OFF}`}
@@ -707,7 +752,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
                       label="#"
                       sortKey="rank"
                       sort={sort}
-                      onSort={(key) => setSort((current) => nextSort(current, key))}
+                      onSort={onHeaderSort}
                       className="text-right px-3 py-2 font-medium w-8 cursor-help"
                       title="Pickup rank — lower means the Flywheel works it sooner"
                     />
@@ -716,7 +761,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
                       label="Issue"
                       sortKey="issue"
                       sort={sort}
-                      onSort={(key) => setSort((current) => nextSort(current, key))}
+                      onSort={onHeaderSort}
                       className="text-left px-2 py-2 font-medium w-28 cursor-help"
                       title="Issue ID. Markers: in pipeline · needs refinement · has PRD · planned (spec + tasks)"
                     />
@@ -724,7 +769,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
                       label="Why"
                       sortKey="why"
                       sort={sort}
-                      onSort={(key) => setSort((current) => nextSort(current, key))}
+                      onSort={onHeaderSort}
                       className="text-left px-2 py-2 font-medium cursor-help"
                       title="One-line rationale for this ranking (from the sequencer)"
                     />
@@ -732,7 +777,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
                       label="Size"
                       sortKey="size"
                       sort={sort}
-                      onSort={(key) => setSort((current) => nextSort(current, key))}
+                      onSort={onHeaderSort}
                       className="text-center px-2 py-2 font-medium w-14 cursor-help"
                       title="Estimated effort: XS / S / M / L / XL"
                     />
@@ -740,7 +785,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
                       label="Condition"
                       sortKey="condition"
                       sort={sort}
-                      onSort={(key) => setSort((current) => nextSort(current, key))}
+                      onSort={onHeaderSort}
                       className="text-center px-2 py-2 font-medium w-24 cursor-help"
                       title="AI condition: ok · needs-refinement (vague spec) · stale (likely close)"
                     />
@@ -748,7 +793,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
                       label="Score"
                       sortKey="score"
                       sort={sort}
-                      onSort={(key) => setSort((current) => nextSort(current, key))}
+                      onSort={onHeaderSort}
                       className="text-center px-2 py-2 font-medium w-14 cursor-help"
                       title="Impact score (0–100) the sequencer assigned"
                     />
@@ -756,7 +801,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
                       label="Pickup"
                       sortKey="ready"
                       sort={sort}
-                      onSort={(key) => setSort((current) => nextSort(current, key))}
+                      onSort={onHeaderSort}
                       className="text-left px-2 py-2 font-medium w-36 cursor-help"
                       title="Where the issue stands with pickup: the same words the issue view uses"
                     />
@@ -790,15 +835,17 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
                         }`}
                       >
                         <td className={`text-right px-3 py-2 text-muted-foreground tabular-nums border-l-2 ${node.inPipeline ? 'border-l-[var(--info)]' : 'border-l-transparent'}`}>
-                          {node.rank}
+                          {node.unranked ? <span title="Not ranked yet" aria-label="Not ranked yet">–</span> : node.rank}
                         </td>
                         <td className="px-2 py-2">
-                          <span
-                            className={`inline-block w-1.5 h-1.5 rounded-full ${IMPORTANCE_DOT[node.importance] ?? 'bg-muted-foreground'}`}
-                            title={`Importance: ${node.importance}`}
-                          />
+                          {!node.unranked && (
+                            <span
+                              className={`inline-block w-1.5 h-1.5 rounded-full ${IMPORTANCE_DOT[node.importance] ?? 'bg-muted-foreground'}`}
+                              title={`Importance: ${node.importance}`}
+                            />
+                          )}
                         </td>
-                        <td className="px-2 py-2 font-mono text-primary">
+                        <td className="px-2 py-2 font-mono text-primary" title={node.title}>
                           {node.issueId}
                           {node.inPipeline && (
                             <span className="ml-1 inline-flex align-top text-[var(--info-foreground)]" title="In pipeline — active work / review / test"><Play aria-hidden className="h-[10px] w-[10px]" /></span>
@@ -814,21 +861,28 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
                           )}
                         </td>
                         <td className={`px-2 py-2 text-foreground max-w-xs truncate ${isStale ? 'line-through' : ''}`}>
-                          {node.why}
+                          {node.unranked ? (
+                            <>
+                              <span data-testid="backlog-not-ranked" className="mr-1.5 rounded border border-border px-1 py-0.5 text-[10px] text-muted-foreground">Not ranked yet</span>
+                              <span className="text-muted-foreground">{node.title}</span>
+                            </>
+                          ) : node.why}
                         </td>
                         <td className="px-2 py-2 text-center text-muted-foreground">
-                          {node.size}
+                          {!node.unranked && node.size}
                         </td>
                         <td className="px-2 py-2 text-center">
-                          <span
-                            className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${conditionBadge(node.condition)}`}
-                            title={node.condition === 'needs-refinement' ? 'Needs refinement — vague/underspecified' : node.condition === 'stale' ? 'Stale — likely a candidate to close' : 'OK — well-specified'}
-                          >
-                            {node.condition === 'needs-refinement' ? 'refine' : node.condition === 'stale' ? 'stale' : node.condition}
-                          </span>
+                          {!node.unranked && (
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${conditionBadge(node.condition)}`}
+                              title={node.condition === 'needs-refinement' ? 'Needs refinement — vague/underspecified' : node.condition === 'stale' ? 'Stale — likely a candidate to close' : 'OK — well-specified'}
+                            >
+                              {node.condition === 'needs-refinement' ? 'refine' : node.condition === 'stale' ? 'stale' : node.condition}
+                            </span>
+                          )}
                         </td>
                         <td className="px-2 py-2 text-center text-muted-foreground tabular-nums">
-                          {node.score}
+                          {!node.unranked && node.score}
                         </td>
                         <td className="px-2 py-2">
                           <BacklogPickupCell status={pickupById.get(node.issueId.toUpperCase())} blocksMain={node.state?.blocksMain === true} />
@@ -878,7 +932,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
             <div className="flex-1 flex flex-col min-h-0">
               {collapsedCount > 0 && (
                 <div className="shrink-0 text-xs text-center py-1 bg-card border-b border-border text-muted-foreground">
-                  Showing {dagData.nodes.length} of {filteredNodes.length} issues (top 10% by rank + neighbors); {collapsedCount} collapsed
+                  Showing {dagData.nodes.length} of {rankedFilteredCount} issues (top 10% by rank + neighbors); {collapsedCount} collapsed
                 </div>
               )}
               <div className="flex-1 min-h-0">

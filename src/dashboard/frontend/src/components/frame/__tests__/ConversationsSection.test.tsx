@@ -171,6 +171,17 @@ describe('ConversationsSection deck switch (PAN-5343 H-D2)', () => {
     expect(screen.getByTestId('conversation-scope-all')).toHaveTextContent('All 5');
   });
 
+  it('keeps an agent-started cross-project successor shown under Mine, and the All N count matches (PAN-6990)', () => {
+    renderSection('__all-projects__', [], {
+      extraRows: [
+        conv(6, 'root-op', { startedBy: 'operator' }),
+        conv(7, 'succ-agent', { cwd: '/p/beta', parentConversationId: 6, startedBy: 'agent' }),
+      ],
+    });
+    expect(screen.getByTitle('succ-agent')).toBeInTheDocument();
+    expect(screen.getByTestId('conversation-scope-all')).toHaveTextContent('All 7');
+  });
+
   it('a project header opens the project by its deck key, not its registry key (PAN-5883)', () => {
     renderSection('__all-projects__', [], {
       extraRegisteredProjects: [{ key: 'gamma-key', name: 'gamma', path: '/p/gamma' }],

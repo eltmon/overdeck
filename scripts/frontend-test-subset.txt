@@ -77,7 +77,9 @@ src/components/CommandDeck/__tests__/DeckEmptyState.test.tsx
 src/components/CommandDeck/__tests__/ForkModal.test.tsx
 src/components/CommandDeck/__tests__/TriageMenuItems.test.tsx
 src/components/CommandDeck/__tests__/UnscopedConversationChip.test.tsx
+src/components/CommandDeck/__tests__/conversation-origin.cutLinks.test.ts
 src/components/CommandDeck/__tests__/conversation-origin.test.ts
+src/components/CommandDeck/__tests__/conversation-tree.groupLinks.test.ts
 src/components/CommandDeck/__tests__/conversation-tree.test.ts
 src/components/CommandDeck/__tests__/conversation-triage.test.ts
 src/components/CommandDeck/__tests__/conversationMeta.test.ts
@@ -85,6 +87,8 @@ src/components/CommandDeck/__tests__/conversationStatus.test.ts
 src/components/CommandDeck/__tests__/handoffComposerArgs.test.ts
 src/components/CommandDeck/__tests__/modelLabels.test.ts
 src/components/CommandDeck/__tests__/pipeline-helpers.test.ts
+src/components/CommandDeck/__tests__/ProjectGroupHeader.test.tsx
+src/components/CommandDeck/__tests__/projectsData.conversationProjectRef.test.ts
 src/components/CommandDeck/__tests__/projectsData.isRealProjectKey.test.ts
 src/components/CommandDeck/__tests__/projectsData.origin.test.ts
 src/components/CommandDeck/__tests__/useConversationMutations.archive.test.tsx
@@ -470,9 +474,12 @@ src/components/backlog/__tests__/BacklogForecast.render.test.tsx
 src/components/backlog/__tests__/BacklogIssueActions.test.tsx
 src/components/backlog/__tests__/BacklogPickupCell.test.tsx
 src/components/backlog/__tests__/PickupGateControls.test.tsx
+src/components/backlog/__tests__/SortableHeader.test.tsx
 src/components/backlog/__tests__/backlogTableSort.test.ts
 src/components/backlog/__tests__/pickupStatus.test.ts
+src/components/backlog/__tests__/unrankedNodes.test.ts
 src/components/backlog/__tests__/usePickupState.test.tsx
+src/components/backlog/__tests__/useStoredBacklogSort.test.tsx
 src/components/bots/__tests__/BotConnectDialog.test.tsx
 src/components/bots/__tests__/BotRow.test.tsx
 src/components/bots/__tests__/BotTaskDialog.test.tsx

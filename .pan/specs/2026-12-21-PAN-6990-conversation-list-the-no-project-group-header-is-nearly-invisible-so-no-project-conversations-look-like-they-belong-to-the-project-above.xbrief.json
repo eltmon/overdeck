@@ -1,0 +1,711 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-21T15:10:11Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6990: Conversation list: the 'No project' group header is nearly invisible, so no-project conversations look like they belong to the project above",
+    "updated": "2026-12-21T15:16:23.897Z"
+  },
+  "plan": {
+    "id": "pan-6990",
+    "title": "Conversation list: the 'No project' group header is nearly invisible, so no-project conversations look like they belong to the project above",
+    "status": "running",
+    "uid": "8c2094e8-8b7d-4767-ad1a-d5b8d703327c",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-21T15:10:11Z",
+    "updated": "2026-12-21T15:16:23.897Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6990",
+        "label": "PAN-6990",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6990.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "frontend",
+      "conversation-list",
+      "all-projects",
+      "ux"
+    ],
+    "narratives": {
+      "Problem": "In the All projects conversation list the No project group header is nearly invisible (a grey-on-grey '–' mark, no separator, a different structure from project headers), so no-project conversations look like part of the project above. Separately, the list groups a whole handoff tree under its root's project, so a cross-project successor (live: conversation 3251, own project t2o-osdp, listed under papers-please) sits in a group that is not the project its own header shows. The list group, the header project line and the pane chip each derive the project separately.",
+      "Proposal": "Add conversationProjectRef as the one resolver for the list group, describeConversationProject and isUnscopedConversation. Give buildConversationTree a keepLink predicate and build the All projects list and its count with sameGroupLinks, so cross-project links are cut and every row lists in its own project's group, while splitTreeByOrigin keeps a cut successor shown whenever its source is shown; findGroupMismatches states the invariant and is run once against live data. Add a ProjectMark noProject dashed-outline variant, give the No project header the project header's structure, and add a top border to every group header. Prove it with unit tests, a CI Playwright spec with 1440 px light/dark screenshots, docs and a changelog entry.",
+      "NonGoals": "- Other No project surfaces (project switcher menu, Stage tab, Home header) keep the muted mark\n- The phone conversation list (components/mobile/conversationGroups.ts) is unchanged\n- The server's projectName field (conversation-list-merged.ts stampProjectNames) and RestartRecoveryDialog are unchanged\n- ConversationHeaderMenu's Open in Work and Delivery metrics project choice is unchanged\n- The This project deck's list is unchanged (it already splits trees through includeIds)\n- No runtime mismatch warning, telemetry, dev overlay, flag or setting is added; findGroupMismatches is called only by tests and the one-off live audit\n- No change to group order or to the No project group's inertness (it opens nothing)\n- No row is raised in scripts/file-size-allowlist.txt and no new useMemo/useCallback/memo is added\n- A /clear or handoff successor with no projectKey and a cwd outside every project root lists under No project, because its own header shows No project; it does not inherit its parent's project\n- The Mine/Agents keep rule for cut successors runs one extra pass: in a chain of two cut links whose middle row is hidden by the filter, the last row stays hidden"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Cut parent links across projects in the All projects list (cross-project successors list in their own project's group with their Continued from caption) instead of keeping them under the root's group with a different mark",
+        "rationale": "The issue's invariant requires every row's group to equal its own header project, and the This project deck already splits such trees through includeIds; same-project successors stay nested, which satisfies issue item 3. Partially reverses PAN-5343 H-D3's 'tree groups under its root' rule."
+      },
+      {
+        "summary": "Implement the cut inside buildConversationTree via an optional keepLink predicate",
+        "rationale": "The list, shift-click range, splitTreeByOrigin, row marks and listedCount all read the tree; cutting at build time keeps them consistent, and ConversationList.tsx (994/1000 lines) can only grow by a line or two."
+      },
+      {
+        "summary": "Add a new ProjectMark noProject variant (dashed neutral outline) used only by the conversation list's group header and row mark",
+        "rationale": "muted has six call sites across other surfaces; the issue scopes the fix to the list, and a dashed outline is the issue's own suggested mark and fits the style guide's neutral, no-decorative-color rule."
+      },
+      {
+        "summary": "Leave the server's projectName field and the phone list out of scope",
+        "rationale": "projectName names only the explicit projectKey by design (PAN-6230 FR-3) and feeds only RestartRecoveryDialog; the phone list groups flat rows with Combine off on purpose (PAN-5045). Neither feeds the desktop list or header."
+      },
+      {
+        "summary": "Make the Playwright spec a CI spec that asserts computed styles and also writes the PR screenshots",
+        "rationale": "The style change lives in a CSS module that Vitest mocks, so only a browser test can prove visibility in both themes; pan-6825-left-column-origin.spec.ts is the in-repo model."
+      },
+      {
+        "summary": "Run the live audit as an implementation checkpoint with a plain-JS fallback and report results by id and project key only",
+        "rationale": "The repository is public; titles and paths of the operator's conversations must not reach the PR."
+      },
+      {
+        "summary": "Keep a cut successor visible under Mine/Agents whenever its source row is shown (two-pass splitTreeByOrigin)",
+        "rationale": "Row 3251 is agent-started with a Mine source; without this the cut would drop it from the default Mine view, breaking the documented promise that a handoff never hides the group."
+      },
+      {
+        "summary": "Separator uses padding-top 8px plus a 1px border-top, never margin; header estimate 28 -> 34",
+        "rationale": "The virtual list measures each row's wrapper div; a child's margin-top collapses outside it and would overlap the previous row."
+      },
+      {
+        "summary": "Commit the screenshots under docs/screenshots/pan-6990/ and record the live audit in the PRD and commit body",
+        "rationale": "gh cannot attach images to a PR and pan done opens the PR after every item closes; docs/screenshots is tracked and PAN-6898 uses the same env-var pattern."
+      }
+    ],
+    "items": [
+      {
+        "id": "project-ref",
+        "title": "Add conversationProjectRef as the one resolver for list group, header line and pane chip",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T15:10:11Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6990",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/projectsData.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/conversationProjectGroups.tsx",
+            "src/dashboard/frontend/src/components/frame/ConversationsSection.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/projectsData.conversationProjectRef.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/CommandDeck/__tests__/projectsData.conversationProjectRef.test.ts src/dashboard/frontend/src/components/CommandDeck/projectsData.test.ts src/dashboard/frontend/src/components/frame/__tests__/ConversationsSection.test.tsx",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "projectsData.conversationProjectRef.test.ts passes",
+            "projectsData.test.ts and ConversationsSection.test.tsx pass",
+            "lint:changed and typecheck report no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-5"
+          ],
+          "foundationFor": [
+            "list-cut",
+            "group-header"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1 (.pan/drafts/PAN-6990.md). In projectsData.ts add ConversationProjectRef (moved from conversationProjectGroups.tsx, which re-exports the type) and conversationProjectRef(conv, registeredProjects, fleet = fleetProjectIndex) returning {key, label: name || key} or {NO_PROJECT_KEY, 'No project'}. Rewrite describeConversationProject and isUnscopedConversation to derive from it (both gain an optional fleet parameter; isUnscoped's parameter type gains origin/gitOrigin). Replace ConversationsSection's groupByProject body with conversationProjectRef(conv, registeredProjects), keeping the existing useCallback. New test file covers cases (a) explicit key, (b) null projectKey with cwd under a root, (c) cwd /home/u/Projects outside every root, (d) linked row with gitOrigin under Combine on and off, (e) empty project name. Also case (f): /clear and handoff successors resolve by their own projectKey/cwd, never their parent's."
+        },
+        "items": [
+          {
+            "id": "project-ref.ac1",
+            "title": "Given cases (a)-(e) in projectsData.conversationProjectRef.test.ts, when conversationProjectRef, describeConversationProject and isUnscopedConversation run on the same row, then they return the same project key (describe returns null and isUnscoped returns true exactly when the ref key is NO_PROJECT_KEY)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-ref.ac2",
+            "title": "Given a linked row with gitOrigin 'GitHub.com/Acme/Alpha' and projectKey 'remote-key', when Combine maps that origin to 'alpha', then conversationProjectRef returns key 'alpha'; with Combine off it returns NO_PROJECT_KEY",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-ref.ac3",
+            "title": "Given a registered project whose name is the empty string, when conversationProjectRef and describeConversationProject run, then both return the project key as the label/name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-ref.ac4",
+            "title": "Given a successor with projectKey null and cwd outside every root whose parent has projectKey 'alpha', when conversationProjectRef runs, then it returns NO_PROJECT_KEY; with cwd under the alpha root it returns 'alpha'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-ref.ac5",
+            "title": "ConversationsSection.tsx's groupByProject callback returns conversationProjectRef(conv, registeredProjects) and the file no longer defines NO_PROJECT_REF or calls resolveEffectiveProjectKey",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tree-links",
+        "title": "Add keepLink cutting, sameGroupLinks and findGroupMismatches to the conversation tree",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T15:10:11Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6990",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/conversation-tree.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/conversation-tree.groupLinks.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/CommandDeck/__tests__/conversation-tree.groupLinks.test.ts src/dashboard/frontend/src/components/CommandDeck/__tests__/conversation-tree.test.ts",
+            "npm run lint:changed",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "conversation-tree.groupLinks.test.ts passes",
+            "existing conversation-tree.test.ts still passes",
+            "typecheck reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-5"
+          ],
+          "foundationFor": [
+            "list-cut"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. buildConversationTree gains an optional keepLink(child, parent) parameter; one helper nestsUnder decides nesting in both the children loop and the top-level loop, so a refused link reads as a parent outside rows and the child becomes top-level with orphanOf = parent id. Export sameGroupLinks(groupKeyOf) and findGroupMismatches(tree, groupKeyOf) returning {id, listedKey, ownKey} for every descendant whose key differs from its top-level node's key. New test file with the five-row fixture from the PRD."
+        },
+        "items": [
+          {
+            "id": "tree-links.ac1",
+            "title": "Given the PRD fixture (root 1 papers; 2 osdp child of 1; 3 osdp child of 2; 4 papers child of 1; 5 osdp lane of 1), when the tree is built without keepLink, then findGroupMismatches returns ids [2, 3, 5] with listedKey 'papers' and ownKey 'osdp'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tree-links.ac2",
+            "title": "Given the same fixture, when the tree is built with sameGroupLinks, then findGroupMismatches returns [], node 1 has descendants [4], node 2 is top-level with orphanOf 1 and descendants [3], and node 5 is top-level with orphanOf 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tree-links.ac3",
+            "title": "Given any rows, when buildConversationTree runs with no predicate and with () => true, then the two outputs are deeply equal",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "origin-keep",
+        "title": "Keep a cut successor visible under the Mine/Agents filter while its source is shown",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T15:10:11Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6990",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/conversation-origin.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/conversation-origin.cutLinks.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/CommandDeck/__tests__/conversation-origin.cutLinks.test.ts src/dashboard/frontend/src/components/CommandDeck/__tests__/conversation-origin.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "conversation-origin.cutLinks.test.ts passes",
+            "existing conversation-origin.test.ts still passes",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2b. In splitTreeByOrigin decide keep in two passes: pass 1 is today's rule; pass 2 keeps a dropped node whose orphanOf is the id of a row inside a node pass 1 kept. Order is preserved. Update the module header. New test file builds trees with buildConversationTree(rows, sameGroupLinks(...))."
+        },
+        "items": [
+          {
+            "id": "origin-keep.ac1",
+            "title": "Given an operator-started root in project a and its agent-started successor in project b, when the tree is built with sameGroupLinks and split under 'mine', then both nodes are in shown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "origin-keep.ac2",
+            "title": "Given the same rows with the root also agent-started, when split under 'mine', then both nodes are in hidden",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "origin-keep.ac3",
+            "title": "Given an agent-started row whose parentConversationId 99 is not in the rows, when split under 'mine', then it is in hidden (today's behavior preserved)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "list-cut",
+        "title": "Build the All projects list and its count with sameGroupLinks, then run the live audit",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T15:10:11Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6990",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationList.tsx",
+            "src/dashboard/frontend/src/components/frame/ConversationsSection.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationList.test.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/ConversationsSection.test.tsx",
+            ".pan/drafts/PAN-6990.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationList.test.tsx src/dashboard/frontend/src/components/frame/__tests__/ConversationsSection.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ConversationList.test.tsx passes including the new cross-project successor test",
+            "ConversationsSection.test.tsx passes including the new count test",
+            "lint:changed reports no errors (file-size guard and manual-memo included)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-8",
+            "NFR-1",
+            "NFR-2",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In ConversationList's existing sections useMemo pass keepLink = groupByProject ? sameGroupLinks(c => groupByProject(c).key) : undefined to buildConversationTree and add groupByProject to that memo's deps (net +1 line; file stays <= 1000 lines), and change the project-group row estimate from 28 to 34. In ConversationsSection move the registered-projects query and groupByProject above listedCount and build the count's tree with the same keepLink when allProjects. Add the grouped-list test and the count test. Then run the live audit (PRD WI-3 step 5, implementation checkpoint with a .cjs fallback) against http://localhost:3011 and record before/after mismatches (ids and project keys only) in a '## Live audit (implementation)' section appended to .pan/drafts/PAN-6990.md and in this item's commit body (pan done opens the PR later)."
+        },
+        "items": [
+          {
+            "id": "list-cut.ac1",
+            "title": "Given the grouped list with alpha-root (/p/alpha), its successor beta-successor (/p/beta) and its successor alpha-successor (/p/alpha), when the alpha-root group is expanded, then beta-successor renders after the beta header and before the No project header, and alpha-successor renders after the alpha header and before the beta header",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-cut.ac2",
+            "title": "Given the All projects deck under the Mine filter with an operator-started root and its agent-started cross-project successor, when ConversationsSection renders, then the successor row renders and the conversation-scope-all button reads 'All <N>' where N is the number of rows shown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-cut.ac3",
+            "title": "ConversationList.tsx contains at most 1000 lines, its project-group row estimate is 34, and the diff adds no new useMemo, useCallback or memo call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-cut.ac4",
+            "title": "Given the live audit run, when it finishes, then .pan/drafts/PAN-6990.md contains a '## Live audit (implementation)' section and the item's commit body contains the same lines: rows checked, each pre-fix mismatch as 'id · listed key → own key', and 0 mismatches after the fix, with no conversation titles or paths",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mark-variant",
+        "title": "Add the ProjectMark noProject dashed-outline variant and data-mark attributes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T15:10:11Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6990",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/frame/ProjectMark.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/ProjectMark.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/frame/__tests__/ProjectMark.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ProjectMark.test.tsx passes with the new noProject cases",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Add prop noProject to ProjectMark, checked before muted/glyph: an aria-hidden span with data-mark=\"no-project\" and classes 'border border-dashed border-muted-foreground bg-transparent text-muted-foreground' plus the size classes, text '–'. Add data-mark=\"muted\" to the muted/glyph span and data-mark=\"project\" to the colored span. No Tailwind opacity modifiers."
+        },
+        "items": [
+          {
+            "id": "mark-variant.ac1",
+            "title": "Given <ProjectMark size=\"sm\" name=\"No project\" noProject />, when rendered, then the span has data-mark=\"no-project\", classes border-dashed and border-muted-foreground, no bg-muted class, aria-hidden=\"true\" and text '–'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mark-variant.ac2",
+            "title": "Given a colored mark and a muted mark, when rendered, then they carry data-mark=\"project\" and data-mark=\"muted\" respectively and their existing tests still pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "group-header",
+        "title": "Render the No project group header with the project header's structure, mark and separator",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T15:10:11Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6990",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/conversationProjectGroups.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/command-deck.module.css",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationRow.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ProjectGroupHeader.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/CommandDeck/__tests__/ProjectGroupHeader.test.tsx src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationList.test.tsx src/dashboard/frontend/src/components/CommandDeck/__tests__/conversationProjectGroups.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "ProjectGroupHeader.test.tsx passes",
+            "ConversationList.test.tsx and conversationProjectGroups.test.ts still pass",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. ProjectGroupHeader passes noProject={projectKey === NO_PROJECT_KEY} to ProjectMark; the inert branch wraps mark and name in <span className={styles.convProjectGroupInert} data-group-label=\"\">; the project button also gets data-group-label=\"\". CSS: .convProjectGroupHeader gains padding-top 8px and border-top 1px solid var(--border) (padding only: a child margin collapses outside the virtual row wrapper); new .convProjectGroupInert copies .convProjectGroupOpen's box (flex, flex 1, center, gap 6px, min-width 0, margin -2px -4px, padding 2px 4px). ConversationRow line 545 uses noProject instead of muted. New ProjectGroupHeader.test.tsx renders a project header followed by the No project header."
+        },
+        "items": [
+          {
+            "id": "group-header.ac1",
+            "title": "Given a project header (alpha) followed by the No project header, when rendered, then both have role heading, aria-level 3, the same className and exactly one [data-group-label] child containing a [data-mark] element and the label text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "group-header.ac2",
+            "title": "Given the same render, when the marks are read, then the alpha mark has data-mark=\"project\" and the No project mark has data-mark=\"no-project\" with class border-dashed, and the No project label element is not a button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "group-header.ac3",
+            "title": "Given ProjectGroupHeader.test.tsx, when it runs, then it asserts the data-group-label and data-mark attributes this issue adds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "group-header.ac4",
+            "title": "command-deck.module.css .convProjectGroupHeader contains 'border-top: 1px solid var(--border)' and 'padding-top: 8px' and no margin-top, and ConversationRow passes noProject (not muted) for NO_PROJECT_KEY marks",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "playwright",
+        "title": "Add the PAN-6990 Playwright spec asserting header styles and writing 1440 px light and dark screenshots",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T15:10:11Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6990",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6990-no-project-group-header.spec.ts",
+            "docs/screenshots/pan-6990/left-list-1440-light.png",
+            "docs/screenshots/pan-6990/left-list-1440-dark.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && PAN6990_SCREENSHOT_DIR=$(git rev-parse --show-toplevel)/docs/screenshots/pan-6990 npx playwright test tests/pan-6990-no-project-group-header.spec.ts",
+            "npx vitest run tests/unit/scripts/run-playwright-ci.test.ts"
+          ],
+          "expected_outputs": [
+            "pan-6990-no-project-group-header.spec.ts passes for light and dark",
+            "docs/screenshots/pan-6990/left-list-1440-light.png and left-list-1440-dark.png are written",
+            "run-playwright-ci.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-7",
+            "FR-8",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. New CI spec (no exclude marker) modeled on tests/pan-6825-left-column-origin.spec.ts: isolated dashboard, routed /api/registered-projects (alpha, beta under /workspaces) and /api/conversations (synthetic rows: alpha rows, an alpha root with a beta successor, beta rows, three rows at /workspaces, one No project row with pendingInputCount 1), theme via localStorage 'overdeck.ui.theme', origin filter 'all', viewport 1440x900, URL /command-deck/__all-projects__. Per theme assert computed styles only (no geometry, PAN-6621) and DOM order, then screenshot [data-testid=\"left-conversations\"] into PAN6990_SCREENSHOT_DIR or the test output path. Commit both PNGs under docs/screenshots/pan-6990/, open them and confirm the No project boundary reads clearly; say so in the commit body."
+        },
+        "items": [
+          {
+            "id": "playwright.ac1",
+            "title": "Given the All projects list at 1440 px in light and in dark theme, when the spec reads the No project mark's computed style, then border-top-style is dashed, border-top-width is 1px and border-top-color is neither transparent nor the header's background color",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "playwright.ac2",
+            "title": "Given the same page, when the spec reads the alpha header and the No project header, then both have a 1px solid top border and equal computed padding-top, and the Needs you No project row's mark has data-mark=\"no-project\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "playwright.ac3",
+            "title": "Given the fixture's cross-project successor, when the list renders, then that row lies after the beta header and before the No project header in DOM order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "playwright.ac4",
+            "title": "Given a passing run with PAN6990_SCREENSHOT_DIR set, when it finishes, then docs/screenshots/pan-6990/left-list-1440-light.png and left-list-1440-dark.png are committed and the commit body records that the agent opened both and the No project boundary shows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the No project header and cross-project successor placement, and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T15:10:11Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6990",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/mission-control.mdx",
+            "features/conversations.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "src/dashboard/frontend/src/components/CommandDeck/conversationProjectGroups.tsx",
+            "changelog.d/pan-6990.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "lint:docs reports no errors for changelog.d/pan-6990.md and the edited pages",
+            "lint:changed reports no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-6",
+            "FR-7",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Edit features/mission-control.mdx line 46 ('**The list.**' paragraph), features/conversations.mdx '### Organizing successors', the PAN-5883 bullet in docs/DASHBOARD-ARCHITECTURE.md, and the module header of conversationProjectGroups.tsx (replace 'A handoff tree groups under its root conversation's project.'), using the exact statements in the PRD. Add changelog.d/pan-6990.md with the PRD's '#### Fixed' entry. Also add to features/conversations.mdx's Started by paragraph: a successor listed in another project's group still shows whenever its source does."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "features/mission-control.mdx contains the statements that a conversation always appears in the group of the project its own header names, that a successor moved to another project appears in that project's group with its Continued from link, and that the No project header shows a dashed outline mark with a divider line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "features/conversations.mdx contains, under 'Organizing successors', that in the All projects list a successor in a different project appears in its own project's group, and in the Started by paragraph that such a successor still shows whenever its source does",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains the names conversationProjectRef, sameGroupLinks and findGroupMismatches, and conversationProjectGroups.tsx's header no longer contains 'A handoff tree groups under its root conversation's project'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "Given changelog.d/pan-6990.md with a '#### Fixed' bullet linking issue #6990, when npm run lint:docs runs, then it exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "project-ref",
+        "to": "list-cut",
+        "type": "blocks"
+      },
+      {
+        "from": "tree-links",
+        "to": "list-cut",
+        "type": "blocks"
+      },
+      {
+        "from": "project-ref",
+        "to": "group-header",
+        "type": "blocks"
+      },
+      {
+        "from": "mark-variant",
+        "to": "group-header",
+        "type": "blocks"
+      },
+      {
+        "from": "list-cut",
+        "to": "playwright",
+        "type": "blocks"
+      },
+      {
+        "from": "group-header",
+        "to": "playwright",
+        "type": "blocks"
+      },
+      {
+        "from": "list-cut",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "group-header",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "origin-keep",
+        "to": "list-cut",
+        "type": "blocks"
+      },
+      {
+        "from": "tree-links",
+        "to": "origin-keep",
+        "type": "blocks"
+      },
+      {
+        "from": "project-ref",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One frontend fix: every code and test change sits under src/dashboard (the conversation list, its tree builder and the project mark). The other 'subsystems' are the lint's first-two-segment count of individual doc files (features/mission-control.mdx, features/conversations.mdx, docs/DASHBOARD-ARCHITECTURE.md), the committed screenshots (docs/screenshots), the changelog entry and the PRD's live-audit section. Splitting the docs or screenshots into a sibling issue would ship the behavior change undocumented, which the PRD rule forbids.",
+      "canonicalFilename": "2026-12-21-PAN-6990-conversation-list-the-no-project-group-header-is-nearly-invisible-so-no-project-conversations-look-like-they-belong-to-the-project-above.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}
