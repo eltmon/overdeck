@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6944",
   "created": "2026-12-21T03:02:35.236Z",
-  "updated": "2026-12-21T03:58:49.680Z",
+  "updated": "2026-12-21T03:59:34.674Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -108,9 +108,30 @@
       "doneAt": "2026-12-21T03:50:59.397Z"
     },
     "attach-preflight": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "conv-20261221-9858",
-      "claimedAt": "2026-12-21T03:58:49.679Z"
+      "claimedAt": "2026-12-21T03:58:49.679Z",
+      "doneAt": "2026-12-21T03:59:34.674Z"
+    },
+    "attach-preflight.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:59:34.674Z"
+    },
+    "attach-preflight.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:59:34.674Z"
+    },
+    "attach-preflight.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:59:34.674Z"
+    },
+    "attach-preflight.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:59:34.674Z"
+    },
+    "attach-preflight.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T03:59:34.674Z"
     }
   }
 }
