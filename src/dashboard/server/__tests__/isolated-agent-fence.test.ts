@@ -358,6 +358,7 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   'PATCH /api/orders/:id': 'fenced',
   'POST /api/orders/:id/start': 'fenced',
   'POST /api/orders/:id/items': 'fenced',
+  'POST /api/orders/from-epic': 'fenced',
   'PATCH /api/orders/:id/items/:issue': 'fenced',
   'DELETE /api/orders/:id/items/:issue': 'fenced',
   'POST /api/skills/packs/preview': 'fenced',

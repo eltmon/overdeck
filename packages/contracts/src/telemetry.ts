@@ -451,6 +451,7 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/orders/:id/preview-brief",
   "/api/orders/:id/start",
   "/api/orders/backlog-candidates",
+  "/api/orders/from-epic",
   "/api/palette/search",
   "/api/phones/self",
   "/api/phones/self/notification-preferences",

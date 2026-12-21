@@ -437,6 +437,7 @@ const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
   'PATCH /api/orders/:id': 'refused',
   'POST /api/orders/:id/start': 'refused',
   'POST /api/orders/:id/items': 'refused',
+  'POST /api/orders/from-epic': 'refused',
   'PATCH /api/orders/:id/items/:issue': 'refused',
   'DELETE /api/orders/:id/items/:issue': 'refused',
   'POST /api/skills/packs/preview': 'refused',

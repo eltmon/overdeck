@@ -1446,6 +1446,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'GET /api/orders/:id',                        kind: 'http', disposition: 'READ',       door: 'OrdersResolver.get' },
   { surface: 'PATCH /api/orders/:id',                      kind: 'http', disposition: 'WRITE',      door: 'OrdersWriter.update' },
   { surface: 'POST /api/orders/:id/items',                 kind: 'http', disposition: 'WRITE',      door: 'OrdersWriter.addItem' },
+  { surface: 'POST /api/orders/from-epic',                 kind: 'http', disposition: 'WRITE',      door: 'OrdersWriter.create + OrdersWriter.addItem via planBookFromEpic (PAN-6398)' },
   { surface: 'DELETE /api/orders/:id/items/:issue',        kind: 'http', disposition: 'WRITE',      door: 'OrdersWriter.removeItem' },
   { surface: 'PATCH /api/orders/:id/items/:issue',         kind: 'http', disposition: 'WRITE',      door: 'OrdersWriter.updateItem' },
   { surface: 'POST /api/orders/:id/start',                 kind: 'http', disposition: 'WRITE',      door: 'OrdersWriter.start' },

@@ -48,6 +48,7 @@ describe('order-book route scopes (PAN-5598 AC-1)', () => {
     expect(requiredScopeFor('GET', '/api/orders')).toBe('read:state');
     expect(requiredScopeFor('PATCH', '/api/orders/b')).toBe('operate');
     expect(requiredScopeFor('POST', '/api/orders')).toBe('operate');
+    expect(requiredScopeFor('POST', '/api/orders/from-epic')).toBe('operate');
     expect(requiredScopeFor('GET', '/api/orders/b')).toBe('read:state');
     expect(requiredScopeFor('GET', '/api/orders/b/preview-brief')).toBe('read:state');
     expect(requiredScopeFor('POST', '/api/orders/b/start')).toBe('operate');

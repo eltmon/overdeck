@@ -244,6 +244,7 @@ import { linearMcpAuthRouteLayer } from './routes/linear-mcp-auth.js';
 import { terminalsRouteLayer } from './routes/terminals.js';
 import { discoveredSessionsRouteLayer } from './routes/discovered-sessions.js';
 import { ordersRouteLayer } from './routes/orders.js';
+import { ordersFromEpicRouteLayer } from './routes/orders-from-epic.js';
 import { artifactsRouteLayer } from './routes/artifacts.js';
 import { backlogRouteLayer } from './routes/backlog.js';
 import { featureRegistryRouteLayer } from './routes/feature-registry.js';
@@ -630,6 +631,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   terminalsRouteLayer,
   discoveredSessionsRouteLayer,
   ordersRouteLayer,
+  ordersFromEpicRouteLayer,
   artifactsRouteLayer,
   featureRegistryRouteLayer,
   fsRouteLayer,

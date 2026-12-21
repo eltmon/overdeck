@@ -46,7 +46,7 @@ import { type DashboardCredential, rejectUnsafeDashboardMutationRequest, resolve
 import { httpHandler } from './http-handler.js';
 import { flywheelHeadroomWarnings } from './flywheel.js';
 
-interface RouteResult {
+export interface RouteResult {
   status: number;
   body: unknown;
 }
@@ -115,7 +115,7 @@ function projectKeyForConfig(config: ProjectConfig): string | undefined {
  * Order books live under the project's plan directory (PAN-3917 FR-2), the
  * same `.pan/` the repo tracks. `stateRoot` here is that `panDir`.
  */
-function resolveOrdersStateRoot(deps: OrdersRouteDeps, projectKey?: string): OrdersStateRoot {
+export function resolveOrdersStateRoot(deps: OrdersRouteDeps, projectKey?: string): OrdersStateRoot {
   if (deps.stateRoot) return { stateRoot: deps.stateRoot() };
   if (projectKey !== undefined) {
     const project = getProjectSync(projectKey);
@@ -174,7 +174,7 @@ function errorResult(error: unknown): RouteResult {
   return { status: 500, body: { error: message } };
 }
 
-async function routeResult(action: () => Promise<unknown>): Promise<RouteResult> {
+export async function routeResult(action: () => Promise<unknown>): Promise<RouteResult> {
   try {
     return { status: 200, body: await action() };
   } catch (error) {
@@ -182,7 +182,7 @@ async function routeResult(action: () => Promise<unknown>): Promise<RouteResult>
   }
 }
 
-function resultResponse(result: RouteResult) {
+export function resultResponse(result: RouteResult) {
   return jsonResponse(result.body, { status: result.status });
 }
 
@@ -287,7 +287,7 @@ function slugify(value: string): string {
   return slug || 'order-book';
 }
 
-async function nextBookId(stateRoot: string, name: string, now: Date): Promise<string> {
+export async function nextBookId(stateRoot: string, name: string, now: Date): Promise<string> {
   const base = `${now.toISOString().slice(0, 10)}-${slugify(name)}`;
   if (!await getBookAsync(stateRoot, base)) return base;
   let suffix = 2;
@@ -784,7 +784,7 @@ export async function getPreviewBriefPayload(
   });
 }
 
-const readJsonBody = Effect.gen(function* () {
+export const readJsonBody = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
   const text = yield* request.text;
   if (!text) return { ok: true, body: {} } satisfies JsonBodyResult;
@@ -799,11 +799,11 @@ const readJsonBody = Effect.gen(function* () {
   }
 });
 
-function mutationAuth(request: HttpServerRequest.HttpServerRequest) {
+export function mutationAuth(request: HttpServerRequest.HttpServerRequest) {
   return rejectUnsafeDashboardMutationRequest(request);
 }
 
-function projectParam(request: HttpServerRequest.HttpServerRequest): string | undefined {
+export function projectParam(request: HttpServerRequest.HttpServerRequest): string | undefined {
   const url = HttpServerRequest.toURL(request);
   return url._tag === 'Some' ? (url.value.searchParams.get('project') ?? undefined) : undefined;
 }
