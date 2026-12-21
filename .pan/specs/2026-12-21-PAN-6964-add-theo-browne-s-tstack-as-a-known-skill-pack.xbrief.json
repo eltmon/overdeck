@@ -4,17 +4,17 @@
     "created": "2026-12-21T05:48:21Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6964: Add Theo Browne's tstack as a known skill pack",
-    "updated": "2026-12-21T05:51:51.346Z"
+    "updated": "2026-12-21T05:53:29.118Z"
   },
   "plan": {
     "id": "pan-6964",
     "title": "Add Theo Browne's tstack as a known skill pack",
-    "status": "proposed",
+    "status": "running",
     "uid": "e624bd8b-3d5e-4767-b285-2c0258e509b9",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-21T05:48:21Z",
-    "updated": "2026-12-21T05:51:51.346Z",
+    "updated": "2026-12-21T05:53:29.118Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6964",
@@ -400,5 +400,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
