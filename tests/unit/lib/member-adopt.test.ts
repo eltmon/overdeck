@@ -4,7 +4,10 @@
  * project with `refs/pull/<n>/head`, and a registered clone); the forge read
  * is a fixture. Adoption keeps each PR's branch and head, refuses a diverged
  * local branch, a missing home pick and two PRs for one project with nothing
- * changed, and every member site reads the adopted branch.
+ * changed, resumes after a failure part way, and every member site reads the
+ * adopted branch. The last test is the integration: three adopted members on
+ * branches that are not `feature/<issue>`, merged on their forges outside
+ * Overdeck, close the issue exactly once through the out-of-band sweep.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { execFile } from 'node:child_process';
@@ -18,7 +21,12 @@ const execFileAsync = promisify(execFile);
 
 type Project = { name: string; path: string; issue_prefix?: string; github_repo?: string; workspace?: { default_branch?: string } };
 
-const state = vi.hoisted(() => ({ projects: {} as Record<string, Project> }));
+const state = vi.hoisted(() => ({
+  projects: {} as Record<string, Project>,
+  /** `owner/repo:branch` of every PR merged on its forge (the closure test). */
+  merged: new Set<string>(),
+  lookups: [] as string[],
+}));
 
 vi.mock('../../../src/lib/projects.js', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -32,6 +40,22 @@ vi.mock('../../../src/lib/projects.js', async (importOriginal) => ({
     return entry ? { projectKey: entry[0], projectName: entry[1].name, projectPath: entry[1].path } : null;
   },
 }));
+vi.mock('../../../src/lib/forge.js', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  getForgeAdapter: () => ({
+    forge: 'github',
+    findMergedArtifact: async (input: { sourceBranch: string; repository?: string; targetBranch?: string }) => {
+      const key = `${input.repository}:${input.sourceBranch}`;
+      state.lookups.push(key);
+      if (!state.merged.has(key)) return null;
+      const number = { 'acme/service': 11, 'acme/deploy': 22, 'acme/billing': 33 }[input.repository ?? ''] ?? 0;
+      return {
+        forge: 'github', created: false, url: `https://github.com/${input.repository}/pull/${number}`, id: String(number),
+        headSha: 'c'.repeat(40), baseRefName: input.targetBranch, isCrossRepository: false,
+      };
+    },
+  }),
+}));
 vi.mock('../../../src/lib/overdeck/merge-sync.js', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   isMergeTrainEnabledForProject: () => false,
@@ -44,6 +68,14 @@ const { resolveProjectReposForIssue, resolveWorkspaceRepoRoots } = await import(
 const { getMergeSet } = await import('../../../src/lib/merge-set.js');
 const { spanningMemberRepos } = await import('../../../src/lib/overdeck/spanning-issues.js');
 const { rebaseAndPushRepos } = await import('../../../src/lib/rebase-helper.js');
+const { issueMembersView } = await import('../../../src/dashboard/server/routes/issue-members.js');
+const { loadMemberMergeAggregate } = await import('../../../src/lib/overdeck/derived-member-state.js');
+const { cleanupClosedIssueWorkspaces } = await import('../../../src/lib/workspaces/closed-issue-workspaces.js');
+const { resolveIssueHome, resolveIssueMembers } = await import('../../../src/lib/workspace-manager/issue-members.js');
+const { tickOutOfBandMerges, __resetOutOfBandMergeStateForTests } = await import('../../../src/lib/cloister/out-of-band-merge-sweep.js');
+const { runSpanningClosure } = await import('../../../src/lib/cloister/member-closure.js');
+const { getWorkspaceForIssue } = await import('../../../src/lib/workspaces/resolver.js');
+const { readPipelineJournal } = await import('../../../src/lib/cloister/pipeline-journal.js');
 
 let odb: OverdeckTestDb;
 let root: string;
@@ -116,10 +148,12 @@ beforeEach(async () => {
     billing: { name: 'billing', path: join(root, 'billing'), issue_prefix: 'BIL', github_repo: 'acme/billing', workspace: { default_branch: 'main' } },
   };
   prs.clear();
+  state.merged.clear();
+  state.lookups = [];
+  __resetOutOfBandMergeStateForTests();
   await project('service', 'SVC-42-add-login', 11);
   await project('deploy', 'feature/SVC-42-deploy-login', 22);
   await project('billing', 'svc-42-bill', 33);
-  odb.raw().prepare("INSERT OR IGNORE INTO issues (id, stage, updated_at) VALUES (?, 'open', ?)").run('SVC-42', Date.now());
 });
 
 afterEach(() => {
@@ -248,6 +282,100 @@ describe('adoptIssueMemberPrs (PAN-6983)', () => {
 
     expect(result.members.find((member) => member.key === 'deploy')?.pr.state).toBe('merged');
     expect(await git(memberWs('deploy'), 'rev-parse', 'HEAD')).toBe(prs.get('deploy#22')!.headSha);
+  });
+
+  it('resumes after a worktree add fails part way: a repeat of the same picks finishes and links every member', async () => {
+    let failOnce = true;
+    const flaky = async (cwd: string, args: readonly string[]) => {
+      if (failOnce && cwd === state.projects.deploy!.path && args[0] === 'worktree' && args[1] === 'add') {
+        failOnce = false;
+        throw new Error('disk full');
+      }
+      return doorGit(cwd, args);
+    };
+    const picks = [{ project: 'service', pr: 11 }, { project: 'deploy', pr: 22 }];
+    await expect(adoptIssueMemberPrs('SVC-42', picks, { deps: deps({ git: flaky }) })).rejects.toThrow('disk full');
+    // The home finished and is recorded; deploy is not.
+    expect(readIssueMembersSync('SVC-42')!.members.map((entry) => entry.key)).toEqual(['service']);
+    expect(existsSync(homeWs())).toBe(true);
+    expect(await git(join(root, 'deploy'), 'for-each-ref', 'refs/overdeck')).toBe('');
+
+    const resumed = await adoptIssueMemberPrs('SVC-42', picks, { deps: deps({ git: flaky }) });
+    expect(resumed.members.map((member) => [member.key, member.state])).toEqual([['service', 'already-adopted'], ['deploy', 'adopted']]);
+    expect(getMergeSet('SVC-42')!.repos.map((repo) => repo.artifactUrl)).toEqual([
+      'https://github.com/acme/service/pull/11',
+      'https://github.com/acme/deploy/pull/22',
+    ]);
+    // The home workspace is registered and its journal records the adoption.
+    expect(getWorkspaceForIssue('SVC-42')?.path).toBe(homeWs());
+    const journaled = readPipelineJournal(homeWs()).filter((entry) => entry.type === 'members.adopted');
+    expect(journaled.map((entry) => (entry.data as { members: Array<{ key: string }> }).members.map((member) => member.key))).toEqual([['service', 'deploy']]);
+  });
+
+  it('the GET view, the derived member state and closed-issue cleanup read the adopted branch', async () => {
+    await adoptIssueMemberPrs('SVC-42', [{ project: 'service', pr: 11 }, { project: 'deploy', pr: 22 }], { deps: deps() });
+    const branches = ['SVC-42-add-login', 'feature/SVC-42-deploy-login'];
+
+    const view = await issueMembersView('SVC-42', {
+      resolveMembers: resolveIssueMembers, resolveHome: resolveIssueHome, mergeSet: getMergeSet, readHead: async () => null,
+    } as never);
+    expect(view.members.map((member) => member.branch)).toEqual(branches);
+
+    const asked: string[] = [];
+    await loadMemberMergeAggregate('SVC-42', {
+      github: async () => [],
+      gitlab: async () => [],
+      choose: (_rows, branch) => { asked.push(branch); return null; },
+    });
+    expect(asked).toEqual(branches);
+
+    const isMerged = vi.fn(async () => 'merged' as const);
+    const destroy = vi.fn(async () => {});
+    await cleanupClosedIssueWorkspaces({
+      listProjects: () => [{ key: 'service', config: state.projects.service! }],
+      isClosed: async () => true,
+      dirSize: async () => 0,
+      isTrackerPaused: () => false,
+      now: () => new Date(),
+      isDirty: async () => false,
+      isMerged,
+      destroy,
+    });
+    expect(isMerged.mock.calls.map((call) => (call as unknown[])[2])).toEqual(branches);
+    expect(destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it('integration: three adopted members merged out of band close the issue exactly once', async () => {
+    await adoptIssueMemberPrs('SVC-42', [{ project: 'service', pr: 11 }, { project: 'deploy', pr: 22 }, { project: 'billing', pr: 33 }], { deps: deps() });
+    let trackerOpen = true;
+    const transition = vi.fn(async () => { trackerOpen = false; });
+    const closures: boolean[] = [];
+    // The sweep's own workspace listing, workspace path and journal: only the tracker and the lifecycle body are stand-ins.
+    const tick = () => tickOutOfBandMerges({
+      isGitHubTracked: () => true,
+      runLifecycle: async (issueId) => { closures.push(await runSpanningClosure(issueId, transition, async () => ({ open: trackerOpen }))); },
+      log: () => {},
+    });
+
+    // A merged PR from feature/svc-42 does not stand in for an adopted member's PR.
+    state.merged.add('acme/service:SVC-42-add-login');
+    state.merged.add('acme/deploy:feature/SVC-42-deploy-login');
+    state.merged.add('acme/billing:feature/svc-42');
+    expect(await tick()).toEqual([]);
+    expect(state.lookups).toContain('acme/billing:svc-42-bill');
+    expect(state.lookups.some((lookup) => lookup.endsWith(':feature/svc-42'))).toBe(false);
+    expect(transition).not.toHaveBeenCalled();
+
+    state.merged.add('acme/billing:svc-42-bill');
+    const handed = await tick();
+    expect(handed).toHaveLength(1);
+    expect(handed[0]).toContain('SVC-42: merged outside Overdeck (Every member PR is merged (3 of 3)');
+    expect(closures).toEqual([true]);
+
+    // Later ticks and a racing closure (a webhook for the same merge) never repeat the transition.
+    expect(await tick()).toEqual([]);
+    expect(await runSpanningClosure('SVC-42', transition, async () => ({ open: trackerOpen }))).toBe(false);
+    expect(transition).toHaveBeenCalledTimes(1);
   });
 
   it('a dry run reads the PRs and changes nothing', async () => {

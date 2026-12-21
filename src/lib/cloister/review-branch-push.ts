@@ -8,6 +8,7 @@ import {
   rootLayout,
   type WorkspaceRepoRoot,
 } from '../project-repos.js';
+import { isAdoptedMember } from '../workspace-manager/issue-members.js';
 
 const execFileAsync = promisify(execFile);
 const REVIEW_PUSH_TIMEOUT_MS = 30_000;
@@ -59,6 +60,8 @@ export async function pushLocalReviewBranches(
     // PAN-6944: a member runs through its registered checkout's git dir, and its branch is always
     // pushed: a member without its feature branch fails the push instead of being skipped.
     if (rootLayout(root) === 'members') {
+      // PAN-6983: an adopted PR's branch is never pushed; its forge head is what the review reads.
+      if (isAdoptedMember(issueId, root.repoKey)) continue;
       const env = await (dependencies.memberGitEnv ?? workspaceRootGitEnv)(issueId, root);
       await runGit(['push', 'origin', root.sourceBranch], reviewGitOptions(root.dir, env));
       continue;

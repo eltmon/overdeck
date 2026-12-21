@@ -406,7 +406,8 @@ async function spanningMembers(issueId: string, workspacePath: string, repoKeys:
     gates.set(repoKey, {
       dir: root.dir,
       gates: selectLocalVerificationGates(config.quality_gates ?? {}, resolveVerificationTestsModeDecision(config).mode).gates,
-      placeholders: buildVerificationPlaceholders(root.dir, config, `origin/${root.targetBranch}`),
+      // PAN-6983: BRANCH_NAME is the member's own source branch (an adopted PR keeps its branch).
+      placeholders: { ...buildVerificationPlaceholders(root.dir, config, `origin/${root.targetBranch}`), BRANCH_NAME: root.sourceBranch },
       workspaceEnv: loadWorkspaceEnvForProject(config, root.dir),
     });
   }

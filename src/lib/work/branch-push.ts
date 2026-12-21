@@ -29,6 +29,7 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
 import { pinnedGitEnv } from '../git/host-git-dir.js';
+import { isAdoptedBranch } from '../workspace-manager/issue-members.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -152,7 +153,9 @@ async function pushOne(issueId: string, repo: BranchPushRepo, git: BranchPushGit
     return { ...base, branch: null, ok: false, message: (error as Error).message };
   }
   const branch = await currentBranch(gitDir, env, git);
-  const refusal = branchPushRefusal(branch, issueId, repo);
+  const refusal = branchPushRefusal(branch, issueId, repo)
+    // PAN-6983: Overdeck never pushes an adopted PR's branch.
+    ?? (branch !== null && isAdoptedBranch(issueId, branch) ? `${branch} is an adopted PR's branch; Overdeck never pushes it` : null);
   if (refusal !== null) return { ...base, branch, ok: false, message: refusal };
   const ref = `refs/heads/${branch}`;
   try {

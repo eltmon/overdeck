@@ -52,6 +52,19 @@ describe('assertWorkStartAllowed', () => {
     )).not.toThrow();
   });
 
+  it('refuses every role but knowledge, slots included, for an issue that tracks adopted PRs on their own branches (PAN-6983)', () => {
+    const refusal = 'PAN-1 tracks adopted PRs on their own branches; Overdeck agents do not work on them.';
+    const deps = { readPlan: featurePlan, readAgentState: noPriorAgent, adoptedRefusal: () => refusal };
+    for (const input of [
+      { issueId: 'PAN-1', role: 'work' as const, workspace: '/ws', startedBy: 'operator:dashboard' },
+      { issueId: 'PAN-1', role: 'work' as const, workspace: '/ws', slotItemId: 'item-1' },
+      { issueId: 'PAN-1', role: 'strike' as const, workspace: '/ws' },
+    ]) {
+      expect(() => assertWorkStartAllowed(input, deps)).toThrow(new Error(refusal));
+    }
+    expect(() => assertWorkStartAllowed({ issueId: 'PAN-1', role: 'knowledge', workspace: '/ws' }, deps)).not.toThrow();
+  });
+
   it('never reads the plan for a slot spawn or the strike and knowledge roles', () => {
     const readPlan = vi.fn(featurePlan);
     const readAgentState = vi.fn(noPriorAgent);

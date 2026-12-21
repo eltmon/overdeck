@@ -22,9 +22,12 @@
  * anything change: the local branch is prepared with the rules PR workspace
  * adoption uses (`preparePrLocalBranch`), `git worktree add <path> <branch>`
  * adds the worktree (the canonical home workspace path for the home,
- * `.members/<key>/feature-<issue>` for a member), the record entry is written
- * (`targetBranch` = the PR base, `state: ready`, `branch`, `adopted`), and
- * last the PR links go into the merge set (`recordMemberArtifact`).
+ * `.members/<key>/feature-<issue>` for a member), and that pick's record entry
+ * is written at once (`targetBranch` = the PR base, `state: ready`, `branch`,
+ * `adopted`). Last the PR links go into the merge set (`recordMemberArtifact`),
+ * a home workspace the door created gets its workspaces-table row, and the
+ * home's pipeline journal gets `members.adopted`, which the out-of-band merge
+ * sweep accepts in place of `review.requested`.
  *
  * The home rule. The home is the project that owns the key's prefix
  * (`resolveIssueHome`). When its workspace does not exist yet, one pick must be
@@ -40,8 +43,10 @@
  * an automatic merge of the set still needs `pan review request`.
  *
  * Retry. A pick whose project is already a member adopted from the same PR is
- * skipped, so repeating a request that failed part way finishes it. A pick for
- * a project that is already a member any other way is refused.
+ * not adopted again, only linked again, so repeating a request that failed
+ * part way finishes it. A pick for a project that is already a member any
+ * other way is refused. A refusal deletes the door's own fetch refs
+ * (`refs/overdeck/adopt/<issue>/<n>`).
  */
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -51,13 +56,18 @@ import { promisify } from 'node:util';
 
 import { getAgentState } from '../agents/agent-state-read.js';
 import { preparePrLocalBranch } from '../git/pr-branch-prepare.js';
+import { appendPipelineEntry } from '../cloister/pipeline-journal.js';
 import { memberWorkspaceRoot, recordMemberArtifact } from '../merge-set.js';
 import { findBranchWorktree } from '../overdeck/pr-outside-pipeline.js';
 import { memberWorktreePath } from '../project-repos.js';
 import type { ProjectConfig } from '../projects.js';
+import { getProjectByPath, getWorkspaceForIssue } from '../workspaces/resolver.js';
+import { createWorkspace as createWorkspaceRow, upsertProjectFromConfig } from '../workspaces/writer.js';
 import {
+  defaultMemberBranch,
   homeWorkspacePath,
   isPlainBranchName,
+  memberSourceBranch,
   isSafeMemberKey,
   originMatchesRepository,
   readIssueMembersSync,
@@ -166,17 +176,32 @@ async function defaultGit(cwd: string, args: readonly string[]): Promise<string>
   return stdout.trim();
 }
 
-/** GitHub: the REST pull, which names the head and base repositories, through the GitHub App. */
-async function readGitHubPr(repository: string, number: number): Promise<AdoptablePrFacts> {
-  const [{ githubApi }, { withDefaultGitHubCaller }] = await Promise.all([
-    import('../github-app.js'),
-    import('../github-quota/caller-context.js'),
-  ]);
-  const pull = await withDefaultGitHubCaller('merge', () => githubApi<{
-    number?: number; html_url?: string; state?: string; merged?: boolean; merged_at?: string | null;
-    head?: { ref?: string; sha?: string; repo?: { full_name?: string } | null };
-    base?: { ref?: string; repo?: { full_name?: string } | null };
-  }>(`/repos/${repository}/pulls/${number}`));
+interface GitHubPull {
+  number?: number; html_url?: string; state?: string; merged?: boolean; merged_at?: string | null;
+  head?: { ref?: string; sha?: string; repo?: { full_name?: string } | null };
+  base?: { ref?: string; repo?: { full_name?: string } | null };
+}
+
+/**
+ * GitHub: the REST pull, which names the head and base repositories, through
+ * the GitHub App when it covers the repository, else through `gh api` (as
+ * `findMergedGitHubArtifact` does for an uncovered repository).
+ */
+async function readGitHubPr(repository: string, number: number, checkout: string): Promise<AdoptablePrFacts> {
+  const [owner, name] = repository.split('/') as [string, string];
+  const { appCoversRepo } = await import('../github-app-installations.js');
+  let pull: GitHubPull;
+  if (await appCoversRepo(owner, name)) {
+    const [{ githubApi }, { withDefaultGitHubCaller }] = await Promise.all([
+      import('../github-app.js'),
+      import('../github-quota/caller-context.js'),
+    ]);
+    pull = await withDefaultGitHubCaller('merge', () => githubApi<GitHubPull>(`/repos/${repository}/pulls/${number}`));
+  } else {
+    const { runGh } = await import('../github-quota/run-gh.js');
+    const { stdout } = await runGh(['api', `repos/${repository}/pulls/${number}`], { caller: 'merge', cwd: checkout, timeout: GIT_TIMEOUT_MS });
+    pull = JSON.parse(stdout) as GitHubPull;
+  }
   const base = (pull.base?.repo?.full_name ?? repository).toLowerCase();
   const head = pull.head?.repo?.full_name?.toLowerCase();
   return {
@@ -216,9 +241,12 @@ async function readGitLabMr(repository: string, number: number, checkout: string
 }
 
 const defaultDeps: MemberAdoptDeps = {
-  readPr: (forge, repository, number, checkout) => (forge === 'github' ? readGitHubPr(repository, number) : readGitLabMr(repository, number, checkout)),
+  readPr: (forge, repository, number, checkout) => (forge === 'github' ? readGitHubPr(repository, number, checkout) : readGitLabMr(repository, number, checkout)),
   git: defaultGit,
-  workAgentRunning: (issueId) => getAgentState(`agent-${issueId.toLowerCase()}`)?.status === 'running',
+  workAgentRunning: (issueId) => {
+    const status = getAgentState(`agent-${issueId.toLowerCase()}`)?.status;
+    return status === 'running' || status === 'starting';
+  },
   now: () => new Date(),
 };
 
@@ -281,11 +309,18 @@ export async function adoptIssueMemberPrs(issueId: string, picks: readonly Adopt
     if (deps.workAgentRunning(id)) throw new MemberAdoptError(home.key, `a work agent for ${id} is running; stop it before adopting PRs`);
     const steps: string[] = [];
     const checked: CheckedPick[] = [];
-    for (const pick of again.toAdopt) {
-      const read = await readPick(id, pick, home.key, homeWs, deps);
-      checked.push(await checkLocal(id, read, deps, steps));
+    try {
+      for (const pick of again.toAdopt) {
+        const read = await readPick(id, pick, home.key, homeWs, deps);
+        checked.push(await checkLocal(id, read, deps, steps));
+      }
+    } catch (error) {
+      // A refusal leaves none of the door's own fetch refs behind.
+      const fetched = again.toAdopt.map((pick) => ({ checkout: requireMemberConfig(pick.project, id).path, ref: fetchRef(id, pick.pr) }));
+      await Promise.all(fetched.map(({ checkout, ref }) => deps.git(checkout, ['update-ref', '-d', ref]).catch(() => undefined)));
+      throw error;
     }
-    const adopted = await writeAdoption(id, home, homeWs, current, checked, deps, steps);
+    const adopted = await writeAdoption(id, home, homeWs, current, checked, again.retried, deps, steps);
     const report = [...again.retried.map((entry) => retriedMember(id, entry, home.key, homeWs)), ...adopted];
     return { issueId: id, home: home.key, dryRun: false, members: report, steps: [...steps, ...report.map(describe)] };
   });
@@ -366,7 +401,7 @@ async function readPick(issueId: string, pick: AdoptPick, homeKey: string, homeW
     repository: identity,
     forge,
     facts: { ...facts, headSha: facts.headSha.toLowerCase() },
-    fetchedRef: `refs/overdeck/adopt/${issueId.toLowerCase()}/${pick.pr}`,
+    fetchedRef: fetchRef(issueId, pick.pr),
     baseSha: '',
     defaultBranch: config.workspace?.default_branch || facts.baseRef,
     reuse: false,
@@ -421,23 +456,45 @@ async function checkLocal(issueId: string, pick: CheckedPick, deps: MemberAdoptD
   return { ...pick, baseSha: baseSha.toLowerCase(), reuse };
 }
 
+/** The door's own ref for a fetched PR head; deleted once the branch is prepared or the pick refused. */
+function fetchRef(issueId: string, pr: number): string {
+  return `refs/overdeck/adopt/${issueId.toLowerCase()}/${pr}`;
+}
+
 function divergedRefusal(pick: CheckedPick, localSha: string): string {
   const { facts } = pick;
   return `local branch ${facts.headRef} (${localSha.slice(0, 7)}) in ${pick.config.path} has commits that are not in PR #${facts.number}, and they may be unpushed work; it was left unchanged. `
     + `Inspect them with \`git -C ${pick.config.path} log ${facts.headSha.slice(0, 12)}..${facts.headRef}\`, then push them to the PR or move them to another branch, and adopt again.`;
 }
 
-/** Phase two: branches, worktrees, record entries, then PR links. Stops at the first failure, naming the project. */
+/**
+ * Phase two, per pick and home first: branch, worktree, then its record entry,
+ * so a failure part way leaves every finished pick recorded and a repeat of
+ * the request resumes. Last the PR links of every adopted member of the
+ * request (repeated picks included, so a link a failure missed is written),
+ * the home's workspace row and the journal entry. Stops at the first failure,
+ * naming the project.
+ */
 async function writeAdoption(
   issueId: string,
   home: { key: string; config: ProjectConfig },
   homeWs: string,
   current: IssueMembers | null,
   picks: readonly CheckedPick[],
+  retried: readonly IssueMemberEntry[],
   deps: MemberAdoptDeps,
   steps: string[],
 ): Promise<AdoptedMember[]> {
   const homeExisted = existsSync(homeWs);
+  let homeRecord: IssueMemberEntry | null = current?.members[0] ?? null;
+  if (!homeRecord && homeExisted) {
+    // A home workspace Overdeck made on `feature/<issue>`; any other branch is not one homeEntry can describe.
+    const branch = await deps.git(homeWs, ['symbolic-ref', '--quiet', '--short', 'HEAD']).catch(() => '');
+    if (branch !== defaultMemberBranch(issueId)) {
+      throw new MemberAdoptError(home.key, `the home workspace ${homeWs} is on ${branch || 'a detached HEAD'}, not ${defaultMemberBranch(issueId)}, and has no membership record; inspect it, then remove it or create it again with pan workspace create`);
+    }
+    homeRecord = await homeEntry(issueId, home, homeWs);
+  }
   for (const pick of picks) {
     const git = (args: readonly string[]) => deps.git(pick.config.path, args);
     try {
@@ -458,22 +515,58 @@ async function writeAdoption(
     } finally {
       await git(['update-ref', '-d', pick.fetchedRef]).catch(() => undefined);
     }
+    const entry = adoptedEntry(pick, deps.now());
+    if (pick.isHome) homeRecord = entry;
+    await reserveIssueMembers(issueId, homeRecord!, pick.isHome ? [] : [entry]);
+    steps.push(`Recorded ${pick.key} as an adopted ${pick.isHome ? 'home' : 'member'} of ${issueId}`);
   }
 
-  const entries = picks.map((pick) => adoptedEntry(pick, deps.now()));
-  const homeAdopted = entries.find((entry) => entry.key === home.key);
-  const homeRecord = current?.members[0] ?? homeAdopted ?? await homeEntry(issueId, home, homeWs);
-  await reserveIssueMembers(issueId, homeRecord, entries.filter((entry) => entry.key !== home.key));
-  steps.push(`Recorded ${entries.map((entry) => entry.key).join(', ')} as adopted members of ${issueId}`);
+  // A home this door created (now or in a run that failed part way) has no workspaces-table row yet.
+  await registerHomeWorkspace(issueId, home, homeWs, homeRecord!, steps);
   if (homeExisted) await invalidateFinishedPlan(homeWs, steps);
 
-  for (const pick of picks) {
+  const linked = [
+    ...retried.map((entry) => ({ key: entry.key, url: entry.adopted!.url, number: entry.adopted!.number, branch: memberSourceBranch(issueId, entry), headSha: entry.adopted!.headSha })),
+    ...picks.map((pick) => ({ key: pick.key, url: pick.facts.url, number: pick.facts.number, branch: pick.facts.headRef, headSha: pick.facts.headSha })),
+  ];
+  for (const link of linked) {
     // The home is root 0 of the members layout, at the home workspace path; a member is found by its exact key.
-    const root = memberWorkspaceRoot(issueId, homeWs, pick.key);
-    await recordMemberArtifact(issueId, root, { url: pick.facts.url, id: String(pick.facts.number) });
-    steps.push(`Linked ${pick.key} to ${pick.facts.url}`);
+    await recordMemberArtifact(issueId, memberWorkspaceRoot(issueId, homeWs, link.key), { url: link.url, id: String(link.number) });
+    steps.push(`Linked ${link.key} to ${link.url}`);
+  }
+  // Every member this request adopted or linked again, so a retry that only relinks still journals one.
+  if (linked.length > 0) {
+    appendPipelineEntry(homeWs, {
+      type: 'members.adopted',
+      issueId,
+      source: 'member-adopt',
+      data: { members: linked.map((link) => ({ key: link.key, prNumber: link.number, branch: link.branch, headSha: link.headSha })) },
+    });
   }
   return picks.map((pick) => reportMember(pick, 'adopted'));
+}
+
+/** The workspaces-table row of a home workspace the door created, as `createWorkspace` writes it. */
+async function registerHomeWorkspace(
+  issueId: string,
+  home: { key: string; config: ProjectConfig },
+  homeWs: string,
+  entry: IssueMemberEntry,
+  steps: string[],
+): Promise<void> {
+  if (getWorkspaceForIssue(issueId)) return;
+  if (!getProjectByPath(home.config.path)) upsertProjectFromConfig(home.key, home.config);
+  const project = getProjectByPath(home.config.path);
+  if (!project) throw new MemberAdoptError(home.key, `project ${home.key} could not be registered for the workspace row of ${issueId}`);
+  await createWorkspaceRow({
+    projectId: project.id,
+    kind: 'issue',
+    name: `feature-${issueId.toLowerCase()}`,
+    path: homeWs,
+    branchName: memberSourceBranch(issueId, entry),
+    issueId,
+  });
+  steps.push(`Registered the home workspace ${homeWs}`);
 }
 
 function adoptedEntry(pick: CheckedPick, now: Date): IssueMemberEntry {
