@@ -22,8 +22,9 @@
  *   member proof for it too; a failed membership read is reported, never closed;
  * - it resolves to a registered project;
  * - its journal shows the work reached review in this workspace
- *   (`review.requested`), so a freshly recreated workspace of a reopened issue
- *   is never mistaken for the old merge;
+ *   (`review.requested`), or (PAN-6983) that existing PRs were adopted as its
+ *   members here (`members.adopted`), so a freshly recreated workspace of a
+ *   reopened issue is never mistaken for the old merge;
  * - its journal has no `merge.completed`;
  * - this process has not already handed it to the lifecycle;
  * - no writable GitLab member repo lists an open MR on its branch (PAN-6908).
@@ -128,7 +129,7 @@ export async function tickOutOfBandMerges(deps: OutOfBandMergeDeps = {}): Promis
       const journalPath = workspacePath(issueId);
       if (!journalPath || !existsSync(journalPath)) continue;
       const entries = readJournal(journalPath);
-      if (!entries.some((entry) => entry.type === 'review.requested')) continue;
+      if (!entries.some((entry) => entry.type === 'review.requested' || entry.type === 'members.adopted')) continue;
       if (entries.some((entry) => entry.type === 'merge.completed')) continue;
       if (await hasOpenMember(issueId)) continue;
 

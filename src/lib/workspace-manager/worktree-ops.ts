@@ -225,7 +225,9 @@ export async function createWorktree(
 export async function removeWorktree(
   repoPath: string,
   targetPath: string,
-  branchName: string
+  branchName: string,
+  /** PAN-6983: `keepBranch` keeps the local branch (an adopted PR's branch). */
+  options: { keepBranch?: boolean } = {},
 ): Promise<{ success: boolean; message: string }> {
   try {
     // CWE-78: path and branch travel as argv elements — double quotes stop a
@@ -233,7 +235,7 @@ export async function removeWorktree(
     await execFileAsync('git', ['worktree', 'remove', targetPath, '--force'], { cwd: repoPath }).catch(() => {});
 
     // Optionally delete the branch (never `git branch -D`: it replaces the shared config, PAN-6734)
-    await deleteLocalBranch(repoPath, branchName, { force: true }).catch(() => {});
+    if (!options.keepBranch) await deleteLocalBranch(repoPath, branchName, { force: true }).catch(() => {});
 
     return { success: true, message: `Removed worktree at ${targetPath}` };
   } catch (error) {

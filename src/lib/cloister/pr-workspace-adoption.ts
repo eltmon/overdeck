@@ -38,6 +38,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 
 import { hostGitEnv } from '../git/folder-git.js';
+import { preparePrLocalBranch } from '../git/pr-branch-prepare.js';
 import { findBranchWorktree, pipelineBranchFor, prOutsidePipelineFix } from '../overdeck/pr-outside-pipeline.js';
 import { findProjectByPath, resolveProjectFromIssueSync } from '../projects.js';
 import { appendPipelineEntry } from './pipeline-journal.js';
@@ -292,18 +293,12 @@ export async function adoptPrWorkspace(pr: AdoptablePr, deps: Partial<AdoptionDe
     const remote = await git(['rev-parse', `refs/remotes/origin/${branch}`], projectPath);
     if (remote !== headSha) return refuse('head-moved', `origin/${branch} is at ${remote}, PR #${pr.number} reports ${headSha}`);
 
-    const localSha = await git(['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], projectPath).catch(() => null);
-    if (!localSha) {
-      // PAN-6734: `--no-track`; `--track` replaces the shared config file. createWorkspace below
-      // sets the same upstream in place (configureFeatureBranchUpstream).
-      await git(['branch', '--no-track', branch, `refs/remotes/origin/${branch}`], projectPath);
-    } else if (localSha !== headSha) {
-      const isAncestor = await git(['merge-base', '--is-ancestor', localSha, headSha], projectPath).then(() => true, () => false);
-      if (!isAncestor) {
-        return refuse('local-branch-diverged', `local ${branch} at ${localSha} is not an ancestor of ${headSha}`, { localSha });
-      }
-      // Compare-and-swap: only moves the ref if it is still at localSha.
-      await git(['update-ref', `refs/heads/${branch}`, headSha, localSha], projectPath);
+    // Shared with member adoption (PAN-6983). createWorkspace below sets the branch's upstream in
+    // place (configureFeatureBranchUpstream).
+    const prepared = await preparePrLocalBranch((args) => git(args, projectPath), branch, headSha, `refs/remotes/origin/${branch}`);
+    if (prepared.kind === 'diverged') {
+      const { localSha } = prepared;
+      return refuse('local-branch-diverged', `local ${branch} at ${localSha} is not an ancestor of ${headSha}`, { localSha });
     }
 
     const created = await createWorkspace(issueId, { name: project.projectName, path: projectPath });

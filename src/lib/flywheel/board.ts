@@ -81,6 +81,7 @@ export const JOURNAL_ACTIVITY_LABELS: Record<PipelineJournalEntryType, string> =
   'workspace.adopted': 'workspace adopted',
   'workspace.adoption-failed': 'workspace adoption failed',
   'workspace.synced-to-pr-head': 'workspace synced to the PR head',
+  'members.adopted': 'adopted existing pull requests as members',
   'operator.decision-requested': 'asked you a question',
   'operator.decision-answered': 'your answer received',
   'operator.decision-withdrawn': 'question withdrawn',

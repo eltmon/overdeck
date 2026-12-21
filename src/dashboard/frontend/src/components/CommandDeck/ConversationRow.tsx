@@ -20,6 +20,7 @@ import { chipMachineLabel, isOfflineLinked, LinkedMachineChip, LinkedOfflineMeta
 import { isLinkedConversation } from '../../lib/linkedConversation';
 import { PullRequestMenuItems } from './PullRequestMenuItems';
 import { ScheduleMenuItem } from '../chat/ConversationScheduleDialog';
+import { LinkIssueMenuItem } from '../chat/LinkIssueDialog';
 import { TriageMenuItems } from './TriageMenuItems';
 import { formatLocalWhen, formatSnoozeWake, isSnoozed } from './conversation-triage';
 import { PullRequestBadge } from '../primitives/PullRequestBadge';
@@ -820,6 +821,7 @@ export function ConversationRow({
           {!isNested && <TriageMenuItems conversation={conv} mutations={mutations} onClose={() => setMenuOpen(false)} />}
           <PullRequestMenuItems conversation={conv} mutations={mutations} onClose={() => setMenuOpen(false)} />
           <ScheduleMenuItem conversation={conv} onClose={() => setMenuOpen(false)} />
+          <LinkIssueMenuItem conversation={conv} onClose={() => setMenuOpen(false)} />
           {conv.claudeSessionId && !conv.forkStatus && (
             <MenuItemButton
               onClick={() => { mutations.openForkModal(conv, { mode: 'handoff' }); setMenuOpen(false); }}

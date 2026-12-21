@@ -24,6 +24,14 @@
  * intent?: 'attach' | 'create' | 'remove' }`. Attach and create call the same
  * door, which needs the home workspace except in a dry run.
  *
+ * `intent: 'adopt'` (PAN-6983) adopts PRs that already exist, on any branch,
+ * through the one adopt door, `adoptIssueMemberPrs`. Body: `{ intent: 'adopt',
+ * picks: [{ project, pr }], dryRun?: boolean }`. Only the operator, or a
+ * project-bound conversation of the issue's home, may adopt: the Flywheel and
+ * every isolated agent token get 403. A malformed pick or an unregistered key
+ * is 400; the door's refusals (one PR per project, the home rule, a running
+ * work agent, a PR that fails its checks) are 409.
+ *
  * `intent: 'remove'` (`pan workspace remove-repo <id> --project <key>`) is
  * operator only: after the caller policy every other caller gets 403, then a
  * body that is not exactly one registered key (or that sets `dryRun`) is 400,
@@ -69,12 +77,14 @@ import { getProjectSync, type ProjectConfig } from '../../../lib/projects.js';
 import {
   IncompleteMembershipError,
   isSafeMemberKey,
+  memberSourceBranch,
   resolveIssueHome,
   resolveIssueMembers,
   type IssueMemberState,
   type ResolvedIssueMember,
 } from '../../../lib/workspace-manager/issue-members.js';
 import { attachIssueMembers, detachIssueMember, homeWorkspacePath, MemberAttachError, type DetachBooks, type DetachResult } from '../../../lib/workspace-manager/member-attach.js';
+import { adoptIssueMemberPrs, type AdoptPick } from '../../../lib/workspace-manager/member-adopt.js';
 import { activeOrderBookIndex } from '../../../lib/cloister/flywheel.js';
 import { setItemRequirements } from '../../../lib/orders/writer.js';
 import { jsonResponse } from '../http-helpers.js';
@@ -124,6 +134,7 @@ export interface IssueMembersRouteDeps {
   mergeSet(issueId: string): MergeSet | null;
   readHead(issueId: string, key: string, dir: string): Promise<string | null>;
   attach: typeof attachIssueMembers;
+  adopt: typeof adoptIssueMemberPrs;
   detach(issueId: string, key: string, options: { caller: 'operator' }): Promise<DetachResult>;
   /** The issue of an agent, or of a conversation, a token speaks for. */
   callerIssue(agentId: string, agentKind: 'agent' | 'conversation'): string | null;
@@ -177,6 +188,7 @@ const defaultDeps: IssueMembersRouteDeps = {
   mergeSet: getMergeSet,
   readHead: readMemberHead,
   attach: attachIssueMembers,
+  adopt: adoptIssueMemberPrs,
   detach: (issueId, key, options) => detachIssueMember(issueId, key, { ...options, books: currentOrderBooks }),
   callerIssue: (agentId, agentKind) => (agentKind === 'agent'
     ? getAgentState(agentId)?.issueId || null
@@ -258,14 +270,13 @@ export async function issueMembersView(issueId: string, deps: IssueMembersRouteD
   const homeWs = homeWorkspacePath(home.config, issueId);
   const mergeSet = deps.mergeSet(issueId);
   const prs = new Map((mergeSet?.repos ?? []).map((repo) => [repo.repoKey, repo.artifactUrl ?? null] as const));
-  const branch = `feature/${issueId.toLowerCase()}`;
   const members = await Promise.all(resolved.map(async (member): Promise<IssueMemberView> => {
     const path = member.isHome ? homeWs : memberWorktreePath(homeWs, member.key, issueId);
     return {
       key: member.key,
       isHome: member.isHome,
       path,
-      branch,
+      branch: memberSourceBranch(issueId, member.entry),
       defaultBranch: member.entry.defaultBranch,
       targetBranch: member.entry.targetBranch,
       baseSha: member.entry.baseSha ?? null,
@@ -319,6 +330,7 @@ export async function postIssueMembers(
   const caller = membersMutationCaller(credential, deps);
   if (caller.kind === 'refused') return jsonResponse({ error: caller.reason }, { status: caller.status });
   if (body?.['intent'] === 'remove') return postRemoveMember(issueId, caller, body, deps);
+  if (body?.['intent'] === 'adopt') return postAdoptMembers(issueId, caller, body, deps);
 
   const keys = stringList(body?.['projects']);
   if (body === null || keys === null || keys.length === 0) {
@@ -326,7 +338,7 @@ export async function postIssueMembers(
   }
   const intent = body['intent'] ?? 'attach';
   if (intent !== 'attach' && intent !== 'create') {
-    return jsonResponse({ error: 'intent must be attach, create or remove' }, { status: 400 });
+    return jsonResponse({ error: 'intent must be attach, create, adopt or remove' }, { status: 400 });
   }
   if (body['dryRun'] !== undefined && typeof body['dryRun'] !== 'boolean') {
     return jsonResponse({ error: 'dryRun must be a boolean' }, { status: 400 });
@@ -347,6 +359,59 @@ export async function postIssueMembers(
 
   try {
     const result = await deps.attach(issueId, keys, {
+      dryRun: body['dryRun'] === true,
+      authorize: (key) => callerMayUse(caller, key, home, issueId, deps),
+    });
+    if (body['dryRun'] !== true) deps.refresh?.(issueId);
+    return jsonResponse(result);
+  } catch (error) {
+    return refusalOf(error);
+  }
+}
+
+function adoptPicks(value: unknown): AdoptPick[] | null {
+  if (!Array.isArray(value) || value.length === 0) return null;
+  const picks: AdoptPick[] = [];
+  for (const entry of value) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
+    const { project, pr } = entry as Record<string, unknown>;
+    if (typeof project !== 'string' || typeof pr !== 'number' || !Number.isInteger(pr) || pr <= 0) return null;
+    picks.push({ project, pr });
+  }
+  return picks;
+}
+
+/** `intent: 'adopt'` (PAN-6983): the operator or the home's conversation only (see the module header). */
+async function postAdoptMembers(
+  issueId: string,
+  caller: MembersCaller,
+  body: Record<string, unknown>,
+  deps: IssueMembersRouteDeps,
+): Promise<HttpServerResponse.HttpServerResponse> {
+  if (caller.kind === 'flywheel') {
+    return jsonResponse({ error: 'the Flywheel cannot adopt PRs; ask the operator or the home project conversation' }, { status: 403 });
+  }
+  const picks = adoptPicks(body['picks']);
+  if (picks === null) {
+    return jsonResponse({ error: 'adopt takes picks: a non-empty array of { project, pr } with a registered project key and a PR number' }, { status: 400 });
+  }
+  if (body['dryRun'] !== undefined && typeof body['dryRun'] !== 'boolean') {
+    return jsonResponse({ error: 'dryRun must be a boolean' }, { status: 400 });
+  }
+  for (const { project } of picks) {
+    if (!isSafeMemberKey(project) || deps.projectConfig(project) === null) {
+      return jsonResponse({ error: `${JSON.stringify(project)} is not a registered project key`, key: project }, { status: 400 });
+    }
+  }
+  let home: { key: string; config: ProjectConfig };
+  try { home = deps.resolveHome(issueId); } catch (error) { return refusalOf(error); }
+  for (const key of [home.key, ...picks.map((pick) => pick.project)]) {
+    if (!callerMayUse(caller, key, home, issueId, deps)) {
+      return jsonResponse({ error: `the caller has no permission for project ${key}`, key }, { status: 403 });
+    }
+  }
+  try {
+    const result = await deps.adopt(issueId, picks, {
       dryRun: body['dryRun'] === true,
       authorize: (key) => callerMayUse(caller, key, home, issueId, deps),
     });

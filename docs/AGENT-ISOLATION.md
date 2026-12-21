@@ -418,6 +418,9 @@ per request — a stdio server serves one caller for its whole life.
   `GET /api/issues/:id/members` (PAN-6944) passes only for the caller's own issue, and every other method on that
   path is fenced: an isolated agent never attaches or detaches member projects. An issue that spans registered
   projects also refuses to launch any agent with isolation on, so the sandbox write paths never widen to a member.
+  `PATCH /api/conversations/:name/issue` (PAN-6985) is fenced for every target, the caller itself included, and its
+  handler refuses an isolated agent token even with isolation off, because a conversation linked to an issue may
+  reach that issue's agents. The link fence refuses it for a linked machine's agent actor.
 - **Git guard.** `applyGitRepoExecGuard` (`src/lib/git-repo-exec-guard.ts`), applied by the side-effect module
   `src/dashboard/server/path-env.ts` (the first import of `main.ts`), adds
   `core.hooksPath=/dev/null`, `core.fsmonitor=false`, `diff.ignoreSubmodules=dirty` and `submodule.recurse=false`

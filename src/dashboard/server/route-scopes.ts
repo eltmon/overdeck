@@ -124,6 +124,8 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/agents/:id/send-now', scope: 'tell' },
   { method: 'GET', path: '/api/conversations/:name/kickoff', scope: 'read:conversations' },
   { method: 'POST', path: '/api/conversations/:name/kickoff', scope: 'tell' },
+  // PAN-6985: link a conversation to a ticket; the handler refuses every isolated agent token.
+  { method: 'PATCH', path: '/api/conversations/:name/issue', scope: 'operate' },
   { method: 'GET', path: '/api/conversations/:name/bookmarks', scope: 'read:conversations' },
   { method: 'GET', path: '/api/conversations/:name/scheduled-messages', scope: 'read:conversations' },
   { method: 'POST', path: '/api/conversations/:name/scheduled-messages', scope: 'tell' },

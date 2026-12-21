@@ -87,6 +87,7 @@ import { getEventStore } from '../../dashboard/server/event-store.js';
 import { markRespawnPending } from '../../dashboard/server/services/pending-respawn.js';
 import { cleanupConversationAttachments, cleanupUnreferencedConversationAttachments } from '../../dashboard/server/services/conversation-attachments.js';
 import { prepareFirstMessage } from './conversation-first-message.js';
+import { noteFirstMessageDelivery, type recordFirstMessageDelivery } from './conversation-first-message-delivery.js';
 import { readLauncherPinnedSessionId, resolveCodexRolloutPath } from '../agents/transcript-resolver.js';
 import { closeCompanionTerminalForOwner } from './companion-terminal/index.js';
 import { sendConversationControlCommand, isPiControlChannelHarness, resolveConversationDeliveryMethod } from './conversation-delivery.js';
@@ -997,6 +998,7 @@ export interface StartConversationRuntimeDeps {
   deliver?: typeof deliverAgentMessage;
   stop?: typeof stopConversationRuntime;
   captureTurnBegin?: (conv: { tmuxSession: string; cwd: string }) => Promise<unknown>;
+  recordFirstMessage?: typeof recordFirstMessageDelivery;
 }
 /**
  * PAN-4223 D16: the one launch path shared by `POST /api/conversations` and the
@@ -1035,6 +1037,7 @@ export async function startConversationRuntime(
             { kimiContext: { workspace: cwd } },
           )
         : await deliver(tmuxSession, message, 'conversation-message', method);
+      await noteFirstMessageDelivery(tmuxSession, claudeSessionId, delivery, deps.recordFirstMessage); // PAN-7006: never thrown
       if (caps.initialPromptMustLand && !delivery.ok) {
         throw new Error(`${getHarnessBehavior(harness).displayName} initial prompt did not land: ${delivery.failure ?? 'unknown failure'}`);
       }

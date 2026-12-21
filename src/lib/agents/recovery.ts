@@ -67,6 +67,7 @@ import { stopAgent } from './termination.js';
 import { admitWorkLaunch, isBudgetedWorkAgent, isBudgetRefusal } from '../cloister/factory-limits-gate.js';
 import { createFreshSessionIdentity } from '../session-history.js';
 import { kimiHomeDefault } from '../runtimes/storage/kimi-code.js';
+import { adoptedRelaunchRefusal } from '../workspace-manager/issue-members.js';
 
 /**
  * The model a fresh spawn of `role` for `issueId` is staffed with when no
@@ -225,6 +226,9 @@ export async function restartAgent(
     logLifecycle(normalizedId, `restartAgent BLOCKED: ${reason}`);
     return { success: false, error: reason };
   }
+  // PAN-6983: no agent works on an adopted PR's own branch.
+  const adopted = adoptedRelaunchRefusal(agentState);
+  if (adopted) return { success: false, error: adopted };
   const checkPendingDecision = async (): Promise<RestartAgentResult | null> => {
     if (force) return null;
     const pendingDecision = await detectPendingDecision(normalizedId);

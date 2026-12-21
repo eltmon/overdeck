@@ -156,6 +156,26 @@ describe('startConversationRuntime (PAN-4223 WI-2)', () => {
     expect(emitOnlyMock).toHaveBeenCalledWith(expect.objectContaining({ type: 'conversation.created', payload: { conversationName: 'rt-start-fail' } }));
   });
 
+  it('records an unsubmitted first message without marking the spawn failed (PAN-7006)', async () => {
+    const { readFirstMessageDelivery } = await import('../conversation-first-message-delivery.js');
+    const conv = createConversation({ name: 'rt-start-unsent', tmuxSession: 'conv-rt-start-unsent', cwd: TEST_HOME, harness: 'claude-code', workspaceId: null });
+    const deps = fakes();
+    deps.deliver.mockResolvedValueOnce({ ok: false, path: 'herdr', failure: 'refused: message_unsubmitted' } as never);
+    const error = vi.mocked(console.error);
+
+    await startConversationRuntime({
+      conv, tmuxSession: 'conv-rt-start-unsent', cwd: TEST_HOME, claudeSessionId: 'sess-unsent',
+      harness: 'claude-code', launchContext: { bareContext: false, skipClaudeMd: false }, message: 'a long brief',
+    }, deps as never);
+
+    expect(deps.deliver).toHaveBeenCalledTimes(1);
+    expect(await readFirstMessageDelivery('conv-rt-start-unsent')).toEqual(expect.objectContaining({
+      sessionId: 'sess-unsent', ok: false, path: 'herdr', failure: 'refused: message_unsubmitted',
+    }));
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('first message to conv-rt-start-unsent was not submitted'));
+    expect(getConversationByName('rt-start-unsent')?.spawnError).toBeNull();
+  });
+
   it('does not tear down claude-code on a spawn failure but still records the error', async () => {
     const conv = createConversation({ name: 'rt-start-fail-cc', tmuxSession: 'conv-rt-start-fail-cc', cwd: TEST_HOME, harness: 'claude-code', workspaceId: null });
     const deps = fakes();

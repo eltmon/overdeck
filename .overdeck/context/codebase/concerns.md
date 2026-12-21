@@ -1206,4 +1206,13 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   class silently greys `text-destructive`. Vitest applies no module CSS, so `toHaveClass('text-destructive')`
   passes with the bug; prove a colour with a computed-style check in Playwright.
 
+- **A route with no snapshot unmounts on one missed health probe** (found planning PAN-7000) —
+  `showFirstLoadScreen` (`src/dashboard/frontend/src/lib/connectionState.ts`) is true when
+  `hasSnapshot` is false and the server reads unreachable (one `/api/health` probe over 3 s, or two
+  failed `/api/version` polls). `BackendConnectionBoundary` then replaces the whole route. An e2e spec
+  that closes `/ws/rpc` without seeding `pan-snapshot-cache-v1` loses its located elements under CPU
+  load; 17 other specs had that exposure on 2026-12-21. `SettingsPage` also swaps the whole page to "Error: …" when a
+  background refetch fails after it loaded (PAN-7000 now keeps a loaded page mounted). Once, "Missing queryFn: '[\"settings\"]'" appeared after
+  a full refresh while Settings was unmounted. Its cause is not confirmed.
+
 <!-- last-verified: 2026-11-04 -->

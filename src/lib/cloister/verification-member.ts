@@ -250,7 +250,8 @@ export async function verifyMember(
   } else {
     const { gates, testsMode } = selectVerificationGates(config, root.dir, logPrefix);
     testsOnCi = testsMode === 'ci';
-    const placeholders = buildVerificationPlaceholders(root.dir, config, base);
+    // PAN-6983: BRANCH_NAME is the member's own source branch (an adopted PR keeps its branch).
+    const placeholders = { ...buildVerificationPlaceholders(root.dir, config, base), BRANCH_NAME: root.sourceBranch };
     if (!ctx.workspaceInfo.isRemote && existsSync(join(root.dir, 'package.json'))) {
       await installWorkspaceDependencies(root.dir, config, logPrefix);
     }
