@@ -410,6 +410,14 @@ export async function doneCommand(id: string, options: DoneOptions = {}): Promis
     return exitCli(1);
   }
 
+  // PAN-6944: no submit while an item waits on a release, directly or through its blockers. --force does not skip this.
+  const { doneReleaseRefusal } = await import('../../lib/orders/release-task-evidence.js');
+  const releaseRefusal = await doneReleaseRefusal(issueId, workspacePath);
+  if (releaseRefusal) {
+    console.error(chalk.red(`\n✖ ${releaseRefusal}\n`));
+    return exitCli(1);
+  }
+
   // PAN-6702: every git step below runs through the git dir the registered checkout records for
   // each repository, never the workspace's `.git` file. --force does not skip this.
   let gitRoots: TrustedWorkspaceRepoRoot[];

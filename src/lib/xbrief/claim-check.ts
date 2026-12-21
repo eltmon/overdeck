@@ -19,6 +19,7 @@
 import { isAlive, isConfirmedDead, type LivenessVerdict } from '../agents/liveness.js';
 import { hasFileOverlap } from './dag.js';
 import { claimItem, readContinueState, type ContinueItemsMap, type ContinueItemState } from './continue-state.js';
+import { NO_RELEASE_EVIDENCE, releaseWaitForTask, type TaskReleaseEvidence } from './release-waits.js';
 import type { XBriefItem } from './types.js';
 
 export type HolderLiveness = 'alive' | 'dead' | 'indeterminate';
@@ -244,7 +245,9 @@ export class ClaimRefused extends Error {
 
 /**
  * Read → probe holders (parallel) → check → claimItem. Throws `ClaimRefused`
- * when the check refuses. The caller holds the task-state lock across this
+ * when the check refuses. PAN-6944: first throws `ReleaseWaitRefused` (which
+ * `--steal` cannot override) when the item's release prerequisites lack
+ * verified evidence in `releases` (default none); the item stays pending. The caller holds the task-state lock across this
  * whole call (and its own `commitContinue`), so the read and the eventual
  * write are not racing another `pan task` process.
  */
@@ -257,8 +260,11 @@ export async function claimItemChecked(
     items: readonly XBriefItem[];
     probe?: (holder: string) => Promise<HolderLiveness>;
     steal?: boolean;
+    releases?: TaskReleaseEvidence;
   },
 ): Promise<{ state: ContinueItemState; overridden: ClaimRefusal[] }> {
+  const wait = releaseWaitForTask(options.items, itemId, options.releases ?? NO_RELEASE_EVIDENCE);
+  if (wait) throw wait;
   const probe = options.probe ?? probeHolder;
   const claims = readContinueState(planHome, issueId)?.items ?? {};
   const holders = holdersToProbe(claims, claimant);
