@@ -136,6 +136,16 @@ export function normalizeRepoPath(value: string): string {
   return text.replace(/\.git$/i, '').replace(/^\/+|\/+$/g, '').toLowerCase();
 }
 
+/** The identity to record for a member: its registry identity, else `git:<normalized origin URL>`. */
+export function memberRepositoryIdentity(config: Pick<ProjectConfig, 'github_repo' | 'gitlab_repo'>, originUrl: string): string {
+  return registryRepositoryIdentity(config) ?? `git:${normalizeRepoPath(originUrl)}`;
+}
+
+/** True when `originUrl` points at the recorded `repository` (any host; the repository path decides). */
+export function originMatchesRepository(originUrl: string, repository: string): boolean {
+  return normalizeRepoPath(originUrl) === repository.slice(repository.indexOf(':') + 1);
+}
+
 function canonical(path: string): string {
   try {
     return realpathSync(path);

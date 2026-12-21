@@ -4,8 +4,9 @@ import {
 } from './overdeck/merge-sync.js';
 import type { ForgeType } from './forge.js';
 import { resolveProjectFromIssueSync } from './projects.js';
-import { resolveProjectReposFromResolvedIssue } from './project-repos.js';
+import { reposLayout, resolveProjectReposFromResolvedIssue, type WorkspaceLayout } from './project-repos.js';
 import { resolveIssueId } from './issue-id.js';
+import { hasRegisteredMembers } from './workspace-manager/issue-members.js';
 
 export type MergeSetStatus = 'draft' | 'reviewing' | 'ready' | 'merging' | 'merged' | 'failed';
 export type MergeSetGateStatus = 'pending' | 'running' | 'passed' | 'failed' | 'blocked' | 'skipped';
@@ -33,7 +34,10 @@ export interface MergeSet {
   issueId: string;
   projectKey: string;
   projectPath: string;
+  /** `polyrepo` only for an umbrella project (`wrapper` layout); a members set stores `monorepo`. */
   workspaceType: 'monorepo' | 'polyrepo';
+  /** PAN-6944: explicit layout; absent on sets built before it, read it with {@link mergeSetLayout}. */
+  layout?: WorkspaceLayout;
   status: MergeSetStatus;
   createdAt: string;
   updatedAt: string;
@@ -44,9 +48,23 @@ export function upsertMergeSet(mergeSet: MergeSet): void {
   upsertMergeSetRow({ ...mergeSet, issueId: resolveIssueId(mergeSet.issueId) });
 }
 
-/** Fetch a merge-set by issue id; throws on a merge-set DB failure. */
+/** PAN-6944: the layout of a set, inferring sets built before the field from their workspace type. */
+export function mergeSetLayout(mergeSet: Pick<MergeSet, 'layout' | 'workspaceType'>): WorkspaceLayout {
+  return mergeSet.layout ?? (mergeSet.workspaceType === 'polyrepo' ? 'wrapper' : 'single');
+}
+
+/**
+ * Fetch a merge-set by issue id; throws on a merge-set DB failure. PAN-6944: a
+ * row stored without a members layout is rehydrated from the host membership
+ * record first, then its stored type; a set that says members while the host
+ * has no record throws (fail closed).
+ */
 export function getMergeSet(issueId: string): MergeSet | null {
-  return getMergeSetFromDb(resolveIssueId(issueId));
+  const stored = getMergeSetFromDb(resolveIssueId(issueId));
+  if (!stored) return null;
+  const layout = mergeSetLayout(stored);
+  if (hasRegisteredMembers(stored.issueId, { mergeSetLayout: layout })) return { ...stored, layout: 'members' };
+  return { ...stored, layout };
 }
 
 export function buildMergeSetForIssue(issueId: string, labels: string[] = []): MergeSet | null {
@@ -57,11 +75,13 @@ export function buildMergeSetForIssue(issueId: string, labels: string[] = []): M
   if (!repos) return null;
 
   const now = new Date().toISOString();
+  const layout = reposLayout(repos);
   return {
     issueId,
     projectKey: resolved.projectKey,
     projectPath: resolved.projectPath,
-    workspaceType: repos.length > 1 ? 'polyrepo' : 'monorepo',
+    workspaceType: layout === 'wrapper' ? 'polyrepo' : 'monorepo',
+    layout,
     status: 'draft',
     createdAt: now,
     updatedAt: now,
@@ -96,9 +116,11 @@ function withConfiguredRepos(issueId: string, existing: MergeSet, labels: string
   const missing = configured.repos.filter(repo => !known.has(repo.repoKey));
   if (missing.length === 0) return existing;
   const repos = [...existing.repos, ...missing];
+  const members = configured.layout === 'members';
   const updated: MergeSet = {
     ...existing,
-    workspaceType: repos.length > 1 ? 'polyrepo' : existing.workspaceType,
+    workspaceType: members ? 'monorepo' : repos.length > 1 ? 'polyrepo' : existing.workspaceType,
+    layout: members ? 'members' : existing.layout,
     updatedAt: new Date().toISOString(),
     repos,
   };
