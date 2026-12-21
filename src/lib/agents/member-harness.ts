@@ -30,7 +30,7 @@ import { getHarnessBehavior } from '../runtimes/behavior.js';
 import type { RuntimeName } from '../runtimes/types.js';
 import { shellQuote } from '../shell-quote.js';
 import { hasRegisteredMembers, resolveIssueHome } from '../workspace-manager/issue-members.js';
-import { homeWorkspacePath } from '../workspace-manager/member-attach.js';
+import { homeWorkspacePath } from '../workspace-manager/issue-members.js';
 import { getAgentState } from './agent-state-read.js';
 
 /** Harnesses that can be given the member worktrees of a spanning issue. */

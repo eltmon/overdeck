@@ -11,7 +11,7 @@ import ora from 'ora';
 import { resolve, sep } from 'node:path';
 import { getDashboardApiUrl } from '../../lib/config.js';
 import { resolveIssueHome } from '../../lib/workspace-manager/issue-members.js';
-import { homeWorkspacePath } from '../../lib/workspace-manager/member-attach.js';
+import { homeWorkspacePath } from '../../lib/workspace-manager/issue-members.js';
 
 const DASHBOARD_URL = getDashboardApiUrl();
 

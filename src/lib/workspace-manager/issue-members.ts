@@ -106,6 +106,11 @@ export function assertRegisteredMembersEnabled(action = 'Attaching member projec
   if (!registeredMembersEnabled()) throw new RegisteredMembersDisabledError(action);
 }
 
+/** The home workspace path an issue's workspace is created at (`createWorkspace`'s rule). */
+export function homeWorkspacePath(homeConfig: Pick<ProjectConfig, 'path' | 'workspace'>, issueId: string): string {
+  return join(homeConfig.path, homeConfig.workspace?.workspaces_dir || 'workspaces', `feature-${issueId.toLowerCase()}`);
+}
+
 export function issueMembersDir(): string {
   return join(getOverdeckHome(), 'issue-members');
 }

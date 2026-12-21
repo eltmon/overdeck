@@ -57,7 +57,7 @@ import {
 import { writeLauncherScriptAtomic } from '../agents/launcher-write.js';
 import { buildTrackerTextEnvelope, droppedCommentsNotice, partitionTrustedComments } from '../tracker/untrusted-text.js';
 import { hasRegisteredMembers, resolveIssueHome, resolveIssueMembers } from '../workspace-manager/issue-members.js';
-import { homeWorkspacePath } from '../workspace-manager/member-attach.js';
+import { homeWorkspacePath } from '../workspace-manager/issue-members.js';
 import { resolveWorkspaceRepoRoots } from '../project-repos.js';
 export {
   autoSpawnOnFinalizeFlagPath,

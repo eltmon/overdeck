@@ -28,7 +28,7 @@ import { reviewAcceptanceCriteria } from '../../lib/jev/acceptance-criteria.js';
 import { readAutoSpawnOnFinalizeFlagAsync } from '../../lib/planning/auto-spawn-consent.js';
 import { resolvePlanningDraftPath } from '../../lib/pan-dir/drafts.js';
 import { hasRegisteredMembers, resolveIssueHome, resolveIssueMembers } from '../../lib/workspace-manager/issue-members.js';
-import { homeWorkspacePath } from '../../lib/workspace-manager/member-attach.js';
+import { homeWorkspacePath } from '../../lib/workspace-manager/issue-members.js';
 
 interface PlanFinalizeOptions {
   workspace?: string;

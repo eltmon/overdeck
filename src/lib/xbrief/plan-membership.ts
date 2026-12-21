@@ -16,7 +16,7 @@ import {
   resolveIssueHome,
   resolveIssueMembers,
 } from '../workspace-manager/issue-members.js';
-import { homeWorkspacePath } from '../workspace-manager/member-attach.js';
+import { homeWorkspacePath } from '../workspace-manager/issue-members.js';
 import type { PlanMembershipContext } from './quality-lint.js';
 import type { XBriefDocument } from './types.js';
 

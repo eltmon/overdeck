@@ -63,6 +63,7 @@ import {
   reserveIssueMembers,
   resolveIssueHome,
   setIssueMemberEntry,
+  homeWorkspacePath,
   type IssueMemberEntry,
 } from './issue-members.js';
 import { createWorktree } from './worktree-ops.js';
@@ -138,10 +139,7 @@ async function git(cwd: string, args: readonly string[]): Promise<string> {
   return (await execFileAsync('git', [...args], { cwd, encoding: 'utf8' })).stdout.trim();
 }
 
-/** The home workspace path the issue's workspace is created at. */
-export function homeWorkspacePath(homeConfig: ProjectConfig, issueId: string): string {
-  return join(homeConfig.path, homeConfig.workspace?.workspaces_dir || 'workspaces', `feature-${issueId.toLowerCase()}`);
-}
+export { homeWorkspacePath } from './issue-members.js';
 
 /**
  * The member's default branch: `workspace.default_branch`, else the remote HEAD

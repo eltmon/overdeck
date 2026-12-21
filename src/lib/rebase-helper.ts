@@ -32,7 +32,7 @@ import { existsSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { memberWorkspaceRoot, mergeSetLayout, type MergeSet, type MergeSetRepoState } from './merge-set.js';
+import { memberWorkspaceRoot, type MergeSet, type MergeSetRepoState } from './merge-set.js';
 import { mergeInPrivateWorktree, moveWorkspace, readHead, withPrivateWorktree, type PrivateWorktree } from './git/private-worktree.js';
 import { trustedGitEnv, workspaceRootGitEnv } from './git/trusted-git-env.js';
 import { PROJECT_LEVEL_PAN_PATHS } from './pan-dir/types.js';
@@ -70,7 +70,8 @@ export async function rebaseAndPushRepos(
 ): Promise<RebaseAllResult> {
   const results: RebaseResult[] = [];
 
-  const members = mergeSetLayout(mergeSet) === 'members';
+  // getMergeSet and ensureMergeSetForIssue always set the layout of a stored set.
+  const members = mergeSet.layout === 'members';
   for (const repo of mergeSet.repos) {
     let repoPath = mergeSet.workspaceType === 'polyrepo'
       ? join(workspacePath, repo.repoKey)

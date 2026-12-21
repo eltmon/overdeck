@@ -22,7 +22,7 @@ import { Command } from 'commander';
 import { resolvePlanHome } from '../../lib/pan-dir/paths.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../../lib/projects.js';
 import { computeWorkspaceRepoRoots, resolveProjectReposForIssue, type WorkspaceRepoRoot } from '../../lib/project-repos.js';
-import { homeWorkspacePath } from '../../lib/workspace-manager/member-attach.js';
+import { homeWorkspacePath } from '../../lib/workspace-manager/issue-members.js';
 import { hasRegisteredMembers } from '../../lib/workspace-manager/issue-members.js';
 import { repoForTaskId, type XBriefDocument } from '../../lib/xbrief/types.js';
 import { getDispatchableItems } from '../../lib/xbrief/dag.js';
@@ -46,8 +46,18 @@ import { commitPlanArtifacts, planArtifactCommitMessage } from '../../lib/overde
 import { formatBlockerRef, parseBlockerRefs } from '../../lib/cloister/blocker-refs.js';
 import { appendPipelineEntry } from '../../lib/cloister/pipeline-journal.js';
 import { resolveGitHubIssue } from '../../lib/tracker-utils.js';
-import { resolveTaskReleaseEvidence } from '../../lib/orders/release-task-evidence.js';
-import { releaseItemForTaskId, releaseWaitForTask } from '../../lib/xbrief/release-waits.js';
+import type { resolveTaskReleaseEvidence as ResolveTaskReleaseEvidence } from '../../lib/orders/release-task-evidence.js';
+import { isOpenItem, NO_RELEASE_EVIDENCE, releaseItemForTaskId, releaseWaitForTask } from '../../lib/xbrief/release-waits.js';
+
+/**
+ * Release evidence for task claims and completion. Loaded lazily: it pulls in the order-book and git
+ * reading modules, which a task command that touches no release wait never needs.
+ */
+async function resolveTaskReleaseEvidence(...args: Parameters<typeof ResolveTaskReleaseEvidence>): ReturnType<typeof ResolveTaskReleaseEvidence> {
+  const [, doc] = args;
+  if (!doc.plan.items.some((item) => isOpenItem(item) && (item.releasePrereqs?.length ?? 0) > 0)) return NO_RELEASE_EVIDENCE;
+  return (await import('../../lib/orders/release-task-evidence.js')).resolveTaskReleaseEvidence(...args);
+}
 
 interface TaskOptions {
   json?: boolean;

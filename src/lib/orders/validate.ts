@@ -10,7 +10,7 @@ import {
   isSafeMemberKey,
   readIssueMembersSync,
 } from '../workspace-manager/issue-members.js';
-import { homeWorkspacePath } from '../workspace-manager/member-attach.js';
+import { homeWorkspacePath } from '../workspace-manager/issue-members.js';
 import { emptyBookTrackerFinding, foreignProjectFindings, trackerFindings, unresolvedIssueMessage } from './issue-sources.js';
 import type { OrderIssueSources, OrderProjectRef } from './issue-sources.js';
 import { listBooks, normalizeOrderIssueId, orderIssueStoreStatus } from './resolver.js';

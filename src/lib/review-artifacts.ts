@@ -10,7 +10,6 @@ import { extractNumber } from './issue-id.js';
 import {
   ensureMergeSetForIssue,
   memberWorkspaceRoot,
-  mergeSetLayout,
   upsertMergeSet,
   withRepoArtifactUrl,
   withRepoState,
@@ -117,7 +116,8 @@ export async function createReviewArtifactsForIssue(
   const artifacts: ReviewArtifactCreationResult['artifacts'] = [];
   const refusals: unknown[] = [];
 
-  const members = mergeSetLayout(mergeSet) === 'members';
+  // getMergeSet and ensureMergeSetForIssue always set the layout of a stored set.
+  const members = mergeSet.layout === 'members';
   for (const repo of mergeSet.repos) {
     let repoWorkspacePath = getRepoWorkspacePath(workspacePath, mergeSet, repo);
     // PAN-6850: git and the forge CLI run through the registered git dir. A checkout that has none
