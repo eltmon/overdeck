@@ -4,17 +4,17 @@
     "created": "2026-12-21T10:30:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6928: Jira sign-in: register Overdeck's Atlassian app, deploy, and run the external-account check",
-    "updated": "2026-12-21T10:07:42.249Z"
+    "updated": "2026-12-21T10:08:05.154Z"
   },
   "plan": {
     "id": "pan-6928",
     "title": "Jira sign-in: register Overdeck's Atlassian app, deploy, and run the external-account check",
-    "status": "proposed",
+    "status": "running",
     "uid": "2a128689-57e4-45f2-9b98-80adbe670212",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-21T10:30:00Z",
-    "updated": "2026-12-21T10:07:42.249Z",
+    "updated": "2026-12-21T10:08:05.154Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6928",
@@ -1035,5 +1035,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
