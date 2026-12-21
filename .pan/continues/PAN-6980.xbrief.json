@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6980",
   "created": "2026-12-21T14:33:00.216Z",
-  "updated": "2026-12-21T14:56:26.225Z",
+  "updated": "2026-12-21T14:56:40.429Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "order-lists-no-flag.ac4": {
       "status": "completed",
       "doneAt": "2026-12-21T14:56:26.225Z"
+    },
+    "members-route-picker-always-on": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6980",
+      "claimedAt": "2026-12-21T14:56:40.429Z"
     }
   }
 }
