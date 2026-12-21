@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6944",
   "created": "2026-12-21T03:02:35.236Z",
-  "updated": "2026-12-21T03:42:18.191Z",
+  "updated": "2026-12-21T03:44:29.200Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -66,6 +66,11 @@
     "members-layout.ac4": {
       "status": "completed",
       "doneAt": "2026-12-21T03:42:18.191Z"
+    },
+    "merge-ops-extract": {
+      "status": "in_progress",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T03:44:29.200Z"
     }
   }
 }
