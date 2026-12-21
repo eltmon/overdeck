@@ -452,9 +452,14 @@ fi
 if [ "$run_mode" = wait ]; then
   # D-3: each package's record (written by the --mode publish step) tells
   # the wait step what the publish step already knows and this step never
-  # re-checks: an unpublished package is skipped entirely, a staged one
-  # keeps the E409 wording on timeout, and a listed one starts already
-  # seen (PAN-6425's "never forget a pre-publish listing").
+  # re-checks: an unpublished, failed or unconfirmed package is skipped
+  # entirely (PAN-6997), a staged one keeps the E409 wording on timeout,
+  # and a listed one starts already seen (PAN-6425's "never forget a
+  # pre-publish listing").
+  not_published_lines=()
+  not_published_who=()
+  not_confirmed_lines=()
+  not_confirmed_who=()
   for p in "${pkgs[@]}"; do
     read_identity "$p"
     rec_status=""
@@ -465,6 +470,20 @@ if [ "$run_mode" = wait ]; then
     fi
     if [ "$rec_status" = unpublished ]; then
       echo "Skipping the wait for ${name}@${version}: the publish step skipped it because ${name} is not on npm yet."
+      not_published_lines+=("- \`${name}@${version}\` was not published: ${name} is not on npm yet (its one-time bootstrap publish has not been done).")
+      not_published_who+=("${name}@${version}")
+      continue
+    fi
+    if [ "$rec_status" = failed ]; then
+      echo "Skipping the wait for ${name}@${version}: npm refused its publish (${rec_url})."
+      not_published_lines+=("- \`${name}@${version}\` was not published: npm refused the publish with ${rec_url} (no Trusted Publisher for this workflow).")
+      not_published_who+=("${name}@${version}")
+      continue
+    fi
+    if [ "$rec_status" = unconfirmed ]; then
+      echo "Skipping the wait for ${name}@${version}: npm did not confirm its publish (${rec_url})."
+      not_confirmed_lines+=("- \`${name}@${version}\`: npm failed with ${rec_url}, so this release cannot confirm it is on npm. Check https://www.npmjs.com/package/${name}?activeTab=versions.")
+      not_confirmed_who+=("${name}@${version}")
       continue
     fi
     w_name+=("$name")
@@ -483,6 +502,53 @@ if [ "$run_mode" = wait ]; then
     fi
     w_done+=(0)
   done
+
+  # PAN-6997 FR-6: report every skipped package before polling the rest.
+  for who in "${not_published_who[@]}"; do
+    echo "::warning::${who} was not published to npm in this release."
+  done
+  for who in "${not_confirmed_who[@]}"; do
+    echo "::warning::npm did not confirm ${who} in this release."
+  done
+
+  if [ "${#not_published_lines[@]}" -gt 0 ] || [ "${#not_confirmed_lines[@]}" -gt 0 ]; then
+    if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+      {
+        if [ "${#not_published_lines[@]}" -gt 0 ]; then
+          echo "### npm packages not published"
+          echo
+          printf '%s\n' "${not_published_lines[@]}"
+          echo
+          echo 'Recovery: for a refused publish, docs/RELEASING.md "A secondary package was not published". For a package not on npm yet, docs/RELEASING.md "One-time setup per new package".'
+          echo
+        fi
+        if [ "${#not_confirmed_lines[@]}" -gt 0 ]; then
+          echo "### npm publishes not confirmed"
+          echo
+          printf '%s\n' "${not_confirmed_lines[@]}"
+          echo
+          echo 'Recovery: docs/RELEASING.md "A secondary package was not published".'
+        fi
+      } >> "$GITHUB_STEP_SUMMARY"
+    fi
+    if [ -n "${GITHUB_OUTPUT:-}" ]; then
+      {
+        echo "not_published_notes<<NOT_PUBLISHED_NOTES_EOF"
+        if [ "${#not_published_lines[@]}" -gt 0 ]; then
+          echo "## Not published to npm"
+          echo
+          printf '%s\n' "${not_published_lines[@]}"
+          echo
+        fi
+        if [ "${#not_confirmed_lines[@]}" -gt 0 ]; then
+          echo "## npm publish not confirmed"
+          echo
+          printf '%s\n' "${not_confirmed_lines[@]}"
+        fi
+        echo "NOT_PUBLISHED_NOTES_EOF"
+      } >> "$GITHUB_OUTPUT"
+    fi
+  fi
 else
   # Carry over the pre-publish check_registry result (PAN-6425 review): a
   # version already seen listed before the publish step must not be
