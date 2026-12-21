@@ -187,7 +187,7 @@ describe('pan orders commands', () => {
       expect(child.options.map((option) => option.long)).toContain('--project');
     }
     const add = command.commands.find((child) => child.name() === 'add')!;
-    expect(add.options.map((option) => option.long)).toEqual(['--lane', '--after', '--reverify', '--prereqs', '--plan-at-pickup', '--project']);
+    expect(add.options.map((option) => option.long)).toEqual(['--lane', '--after', '--reverify', '--prereqs', '--plan-at-pickup', '--wait-for-release', '--member-project', '--project']);
     const move = command.commands.find((child) => child.name() === 'move')!;
     expect(move.options.map((option) => option.long)).toEqual(['--lane', '--order', '--project']);
     const list = command.commands.find((child) => child.name() === 'list')!;
