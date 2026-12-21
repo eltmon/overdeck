@@ -550,6 +550,8 @@ export interface BookStartDeps {
   readEvidence?: (prereq: ReleasePrereq, options: ReadReleaseEvidenceOptions) => Promise<ReleaseEvidenceResult>;
   /** Whether a work agent was already launched for the issue (its relaunch is not a new start). */
   started?: (issueId: string) => boolean;
+  /** Where book-level release receipts are read and pinned; defaults to the issue's home workspace. */
+  receipts?: ReleaseReceiptDeps;
 }
 
 function defaultStarted(issueId: string): boolean {
@@ -638,7 +640,14 @@ export async function bookStartRefusal(
     }
     const progress = computeBookProgress(book, lookup);
     const parked = (issue: string): boolean => state.get(issue.toUpperCase())?.parked ?? false;
-    const releaseStates = await releaseStatesFor(item.releasePrereqs ?? [], parked, deps.readEvidence ?? ((prereq, opts) => readReleaseEvidence(prereq, opts)));
+    // A book wait is pinned on the consumer's first work start (below); a tag that moved since then refuses.
+    const bookReceipt = bookReceiptKey(owner, book.id, item.releasePrereqs ?? []);
+    const pinned = bookReceipt ? readPinnedReceipt(id, bookReceipt, deps.receipts) : null;
+    const readEvidence = deps.readEvidence ?? ((prereq, opts) => readReleaseEvidence(prereq, opts));
+    const releaseStates = await releaseStatesFor(item.releasePrereqs ?? [], parked, (prereq, opts) => {
+      const pin = pinnedEvidenceFor(pinned, prereq);
+      return readEvidence(prereq, pin ? { ...opts, pinned: pin } : opts);
+    });
     const eligibility = evaluateOrderDispatchEligibility({
       book,
       progress,
@@ -647,12 +656,38 @@ export async function bookStartRefusal(
       prerequisiteTerminal: new Map([...state].map(([issue, entry]) => [issue, !entry.open || entry.parked])),
       releaseStates,
     });
-    if (eligibility.eligible) return null;
+    if (eligibility.eligible) {
+      if (bookReceipt && options.role !== 'plan') pinBookReceipt(id, bookReceipt, releaseStates, deps.receipts);
+      return null;
+    }
     if (options.role === 'plan' && eligibility.code === 'reverify-required') return null;
     return `${eligibility.message ?? `Order book ${book.id} holds ${id}.`} (order book ${book.id} of ${owner})`;
   } catch (error) {
     return `Cannot start ${id}: its order-book eligibility cannot be read: ${errorText(error)}`;
   }
+}
+
+/** The receipt key of a book-level release wait (no item ID), or null when the item has none. */
+function bookReceiptKey(owner: string, bookId: string, prereqs: readonly ReleasePrereq[]): ReleaseReceiptKey | null {
+  return prereqs.length > 0 ? { revision: `book:${owner}/${bookId}`, prereqs } : null;
+}
+
+/**
+ * Pin the verified evidence of a book-level wait in the consumer's receipt once its home worktree
+ * exists (the `spawnRun` admission, before control reaches the worker). Before the worktree exists
+ * (`pan start` before setup) there is nothing to pin yet. A pin failure throws, so the start refuses.
+ */
+function pinBookReceipt(
+  issueId: string,
+  key: ReleaseReceiptKey,
+  states: ReadonlyMap<string, OrderReleaseState>,
+  receiptDeps: ReleaseReceiptDeps = defaultReceiptDeps,
+): void {
+  const home = receiptDeps.workspacePath(issueId);
+  if (!home || !existsSync(home)) return;
+  const evidence = [...states.values()].flatMap((entry) => ('evidence' in entry && entry.evidence ? [entry.evidence as ReleaseEvidence] : []));
+  if (evidence.length !== key.prereqs.length) return;
+  pinReleaseReceipt(issueId, { version: 1, issue: issueId, revision: key.revision, evidence }, {}, receiptDeps);
 }
 
 /** Throws `BookStartRefusedError` when the book that holds `issueId` refuses to start it now. */

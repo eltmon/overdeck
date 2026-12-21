@@ -3,8 +3,9 @@
  * dependency. For each open plan item whose release prerequisites all have
  * evidence pinned in this issue's release receipt, it prints the producer
  * project, tag, tag object and commit, the update instruction and the package
- * retry rule. A plan with no `releasePrereqs` returns '' without reading the
- * journal, so an ordinary prompt stays byte-identical.
+ * retry rule. An order-book wait, pinned at the work start without an item
+ * ID, is printed the same way. With no task wait and no book receipt the
+ * section is '', so an ordinary prompt stays byte-identical.
  *
  * The receipt comes from the home workspace's pipeline journal, which is
  * never authority: this section only informs the agent. Claims, `pan done`
@@ -47,14 +48,29 @@ function versionOf(tag: string): string | null {
 export function buildReleaseConsumeContext(issueId: string, homeWorkspacePath: string, plan: Pick<XBriefPlan, 'items'>): string {
   const waiting = plan.items.filter((item) => (item.releasePrereqs?.length ?? 0) > 0
     && item.status !== 'completed' && item.status !== 'cancelled');
-  if (waiting.length === 0) return '';
   const receipts = (tryReadPipelineJournal(homeWorkspacePath) ?? [])
     .filter((entry) => entry.type === RELEASE_ACCEPTED)
     .map((entry) => entry.data?.receipt as ReleaseReceipt | undefined)
     .filter((receipt): receipt is ReleaseReceipt => receipt?.version === 1 && Array.isArray(receipt.evidence)
       && receipt.issue.toUpperCase() === issueId.toUpperCase());
 
+  // A book-level wait (the order book item's releasePrereqs) is pinned at the work start without an item ID.
+  const bookReceipt = [...receipts].reverse().find((receipt) => receipt.itemId === undefined && receipt.revision.startsWith('book:'));
+  if (waiting.length === 0 && !bookReceipt) return '';
+
   const sections: string[] = [];
+  if (bookReceipt) {
+    sections.push(
+      `### Order book release wait (${bookReceipt.revision.slice('book:'.length)})`,
+      '',
+      ...bookReceipt.evidence.map((e) => {
+        const version = versionOf(e.tag);
+        return `- \`${e.project}\` tag \`${e.tag}\` (from ${e.issue}): tag object \`${e.object}\`, commit \`${e.commit}\``
+          + (version ? `, version \`${version}\`` : '');
+      }),
+      '',
+    );
+  }
   for (const item of waiting) {
     const evidence = evidenceForItem(receipts, item.releasePrereqs!);
     if (!evidence) continue;
@@ -75,7 +91,7 @@ export function buildReleaseConsumeContext(issueId: string, homeWorkspacePath: s
   return [
     '## Released Dependencies',
     '',
-    'These tasks waited for a release. Overdeck verified each tag on the producer\'s origin and pinned it in this issue\'s release receipt.',
+    'This work waited for a release. Overdeck verified each tag on the producer\'s origin and pinned it in this issue\'s release receipt.',
     '',
     ...sections,
     '**What to do:**',

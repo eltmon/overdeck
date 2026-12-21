@@ -7,7 +7,7 @@
  * the autonomous work decision) run for real; the mock of `release-prereqs.js` only routes their
  * calls to the real door with the stubbed reads.
  */
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -202,6 +202,25 @@ describe('bookStartRefusal', () => {
   it('passes once the tag holds the merged change', async () => {
     readEvidence.mockResolvedValue(SATISFIED);
     expect(await bookStartRefusal('SVC-42')).toBeNull();
+  });
+
+  it('pins a book wait at the work start once the home exists, and refuses a tag that moved since', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'book-receipt-'));
+    try {
+      useWorld(indexOf(held(libraryBook())), { receipts: { workspacePath: () => home } });
+      readEvidence.mockResolvedValue(SATISFIED);
+      expect(await bookStartRefusal('SVC-42', { role: 'work' })).toBeNull();
+      const pinned = readFileSync(join(home, '.overdeck', 'pipeline.jsonl'), 'utf-8').trim().split('\n').map((line) => JSON.parse(line));
+      expect(pinned.filter((entry) => entry.type === 'release.accepted').map((entry) => entry.data.receipt)).toEqual([
+        { version: 1, issue: 'SVC-42', revision: 'book:library/library-rollout', evidence: [SATISFIED.state === 'satisfied' ? SATISFIED.evidence : null] },
+      ]);
+
+      readEvidence.mockImplementation(async (_prereq, opts) => (opts.pinned ? { state: 'refused', reason: `tag v2.4.0 moved from ${opts.pinned.object}` } : SATISFIED));
+      const reason = await bookStartRefusal('SVC-42', { role: 'work' });
+      expect(reason).toContain('tag v2.4.0 moved from ' + 'a'.repeat(40));
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 
   it('refuses an unmet ordinary prerequisite, from fresh issue states', async () => {

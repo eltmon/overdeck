@@ -134,6 +134,22 @@ describe('work prompt for a satisfied release wait', () => {
   }, 60_000);
 });
 
+describe('work prompt for an order book release wait', () => {
+  it('prints the book receipt pinned at the work start, for a plan with no task waits', async () => {
+    mocks.readWorkspacePlan.mockReturnValue(Effect.succeed(plan([item('first')])));
+    pinReleaseReceipt('SVC-42', {
+      version: 1,
+      issue: 'SVC-42',
+      revision: 'book:library/library-rollout',
+      evidence: [{ ...LIBRARY, object: OBJECT, commit: COMMIT }],
+    }, {}, { workspacePath: () => homeWs });
+    const text = await prompt();
+    expect(text).toContain('### Order book release wait (library/library-rollout)');
+    expect(text).toContain(`- \`library\` tag \`v2.4.0\` (from LIB-7): tag object \`${OBJECT}\`, commit \`${COMMIT}\`, version \`2.4.0\``);
+    expect(text).toContain(RETRY_RULE);
+  });
+});
+
 describe('work prompt for a plan without release prerequisites', () => {
   it('release-consume.ac2: contains no release section and the slice block is unchanged', async () => {
     const doc = plan([item('one'), item('two')]);
