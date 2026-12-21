@@ -1037,7 +1037,7 @@ export async function startConversationRuntime(
             { kimiContext: { workspace: cwd } },
           )
         : await deliver(tmuxSession, message, 'conversation-message', method);
-      await noteFirstMessageDelivery(tmuxSession, delivery, deps.recordFirstMessage); // PAN-7006: never thrown
+      await noteFirstMessageDelivery(tmuxSession, claudeSessionId, delivery, deps.recordFirstMessage); // PAN-7006: never thrown
       if (caps.initialPromptMustLand && !delivery.ok) {
         throw new Error(`${getHarnessBehavior(harness).displayName} initial prompt did not land: ${delivery.failure ?? 'unknown failure'}`);
       }

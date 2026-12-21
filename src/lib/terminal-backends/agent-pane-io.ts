@@ -191,16 +191,21 @@ export function blockedDialogExcerpt(screen: string): string {
 }
 
 /**
+ * PAN-7006: true when a failed Herdr delivery left its text unsent in the
+ * composer (`HERDR_BLOCKED_AFTER_PASTE`, `HERDR_UNSUBMITTED`). Redelivering
+ * would paste it a second time; only Enter, or the operator, can send it.
+ */
+export function textLeftInComposer(failure: string | undefined): boolean {
+  return failure !== undefined
+    && (failure.startsWith(`refused: ${HERDR_BLOCKED_AFTER_PASTE}`) || failure.startsWith(`refused: ${HERDR_UNSUBMITTED}`));
+}
+
+/**
  * PAN-4242: true when a failed delivery was refused before any byte was typed,
- * so sending the same text again later cannot duplicate it. A Herdr refusal
- * after the paste (`HERDR_BLOCKED_AFTER_PASTE`, `HERDR_UNSUBMITTED`) left the
- * text in the composer.
+ * so sending the same text again later cannot duplicate it.
  */
 export function refusedBeforeTyping(failure: string | undefined): boolean {
-  return failure !== undefined
-    && failure.startsWith('refused:')
-    && !failure.startsWith(`refused: ${HERDR_BLOCKED_AFTER_PASTE}`)
-    && !failure.startsWith(`refused: ${HERDR_UNSUBMITTED}`);
+  return failure !== undefined && failure.startsWith('refused:') && !textLeftInComposer(failure);
 }
 
 /**

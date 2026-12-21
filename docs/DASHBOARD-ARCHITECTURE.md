@@ -1192,7 +1192,10 @@ door that does not exist; a real record read door would be a separate change.
   `<pasted_content>` too — a known, accepted side effect, not something delivery works
   around. On Herdr a Claude Code composer send is submit-verified: Overdeck presses
   Enter itself after the paste shows in the composer and resends Enter once if the
-  message is still there (PAN-4492).
+  message is still there (PAN-4492). The send counts only when the composer is seen
+  holding the message and then clearing, or the agent starts working; a message still
+  there after the resend is refused as `message_unsubmitted` and never pasted again
+  (PAN-7006, docs/TERMINAL-BACKENDS.md).
 - Composer attachments (PAN-4493): `POST /api/conversations/:name/upload-image` stores
   a file in `~/.overdeck/conversation-attachments/<name>/`. `GET
   /api/conversations/:name/attachments/:file` (`routes/conversation-attachments.ts`)

@@ -5,8 +5,10 @@
  * been told it started.
  *
  * The launch path records one fact here at the moment it delivers the first
- * message: when it did and what the delivery reported
- * (`<agents>/<conv-session>/first-message.json`). Whether the message started
+ * message: when it did, to which Claude session, and what the delivery
+ * reported (`<agents>/<conv-session>/first-message.json`). A `/clear` successor
+ * shares the terminal session but not the Claude session id, so its record
+ * never matches it. Whether the message started
  * a turn is never stored. It is derived on every read: a live Claude Code
  * conversation whose first message was delivered, but which still has no
  * transcript, did not submit it (Claude Code writes the transcript when a turn
@@ -27,6 +29,8 @@ const RECORD_FILE = 'first-message.json';
 export interface FirstMessageDeliveryRecord {
   /** ISO time the delivery returned. */
   readonly at: string;
+  /** The conversation's Claude session id when the message was delivered. */
+  readonly sessionId: string;
   readonly ok: boolean;
   /** The delivery tier that answered (`herdr`, `supervisor`, `tmux`, …). */
   readonly path: string;
@@ -39,11 +43,13 @@ function recordPath(tmuxSession: string): string {
 
 export async function recordFirstMessageDelivery(
   tmuxSession: string,
+  sessionId: string,
   delivery: { ok: boolean; path: string; failure?: string },
   now: () => Date = () => new Date(),
 ): Promise<void> {
   const record: FirstMessageDeliveryRecord = {
     at: now().toISOString(),
+    sessionId,
     ok: delivery.ok,
     path: delivery.path,
     ...(delivery.failure ? { failure: delivery.failure } : {}),
@@ -59,12 +65,13 @@ export async function recordFirstMessageDelivery(
  */
 export async function noteFirstMessageDelivery(
   tmuxSession: string,
+  sessionId: string,
   delivery: { ok: boolean; path: string; failure?: string },
   record: typeof recordFirstMessageDelivery = recordFirstMessageDelivery,
 ): Promise<void> {
   if (delivery.ok) console.log(`[conversations] first message delivered to ${tmuxSession} via ${delivery.path}`);
   else console.error(`[conversations] first message to ${tmuxSession} was not submitted (${delivery.path}): ${delivery.failure ?? 'unknown failure'}`);
-  await record(tmuxSession, delivery).catch((error: unknown) => {
+  await record(tmuxSession, sessionId, delivery).catch((error: unknown) => {
     console.warn(`[conversations] could not record the first-message delivery for ${tmuxSession}: ${error instanceof Error ? error.message : String(error)}`);
   });
 }
@@ -72,7 +79,7 @@ export async function noteFirstMessageDelivery(
 export async function readFirstMessageDelivery(tmuxSession: string): Promise<FirstMessageDeliveryRecord | null> {
   try {
     const parsed = JSON.parse(await readFile(recordPath(tmuxSession), 'utf-8')) as Partial<FirstMessageDeliveryRecord>;
-    if (typeof parsed.at !== 'string' || typeof parsed.ok !== 'boolean') return null;
+    if (typeof parsed.at !== 'string' || typeof parsed.ok !== 'boolean' || typeof parsed.sessionId !== 'string') return null;
     return parsed as FirstMessageDeliveryRecord;
   } catch {
     return null;
@@ -81,11 +88,11 @@ export async function readFirstMessageDelivery(tmuxSession: string): Promise<Fir
 
 /**
  * True when a live Claude Code conversation's first message was delivered (or
- * failed to deliver) and no turn has started: no transcript after the grace
- * period, or a delivery that reported failure.
+ * failed to deliver) to its current Claude session and no turn has started: no
+ * transcript after the grace period, or a delivery that reported failure.
  */
 export async function conversationFirstMessageUnsent(
-  conv: { tmuxSession: string; harness?: string | null },
+  conv: { tmuxSession: string; claudeSessionId?: string | null; harness?: string | null },
   sessionAlive: boolean,
   sessionFile: string | null,
   deps: { read?: typeof readFirstMessageDelivery; nowMs?: () => number } = {},
@@ -94,7 +101,7 @@ export async function conversationFirstMessageUnsent(
   if ((conv.harness ?? 'claude-code') !== 'claude-code') return false;
   if (sessionFile && existsSync(sessionFile)) return false;
   const record = await (deps.read ?? readFirstMessageDelivery)(conv.tmuxSession);
-  if (!record) return false;
+  if (!record || record.sessionId !== conv.claudeSessionId) return false;
   if (!record.ok) return true;
   const deliveredMs = Date.parse(record.at);
   return Number.isFinite(deliveredMs) && (deps.nowMs ?? Date.now)() - deliveredMs >= FIRST_MESSAGE_START_GRACE_MS;

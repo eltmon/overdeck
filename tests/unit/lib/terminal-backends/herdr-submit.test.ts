@@ -172,6 +172,20 @@ describe('pasteAndSubmitHerdrPane', () => {
     expect(log.filter((c) => c.method === 'pane.send_keys')).toHaveLength(1);
   });
 
+  it('does not take a mid-turn agent\'s working status as proof of the submit (PAN-7006)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { api, log } = fakeApi(({ method }) => {
+      if (method === 'pane.read') return { type: 'pane_read', read: { text: emptyComposer } };
+      if (method === 'agent.get') return { agent: { agent_status: 'working' } };
+      return {};
+    });
+
+    const outcome = await settle(pasteAndSubmitHerdrPane(api, 'w1:p2', 'send this message'));
+
+    expect(outcome).toBe('unconfirmed');
+    expect(log.filter((c) => c.method === 'pane.send_keys')).toHaveLength(1);
+  });
+
   it('counts a cleared placeholder as submitted: Claude Code collapses a long paste (PAN-7006)', async () => {
     const text = Array.from({ length: 21 }, (_, i) => `brief line ${i + 1}`).join('\n');
     let enters = 0;

@@ -22,7 +22,7 @@ import {
 import { isPaneDead, sendKeys, sessionExists } from '../tmux.js';
 import { checkPrompt, senderFromEnv, tokensFromLaunchMetadata } from '../terminal-backends/prompt-guard.js';
 import { selectTerminalBackend } from '../terminal-backends/select.js';
-import { describeHerdrRefusal } from '../terminal-backends/agent-pane-io.js';
+import { describeHerdrRefusal, textLeftInComposer } from '../terminal-backends/agent-pane-io.js';
 import { isPromptDropped, isPromptRefused, isUnsupported } from '../terminal-backends/types.js';
 import { completeKeyedSubmit, sendKeysDedup } from '../tmux-dedup.js';
 import { BRIDGE_TOKEN_HEADER, readBridgeToken } from '../bridge-token.js';
@@ -395,7 +395,6 @@ export async function deliverAgentMessage(
     ? sendKeys(normalizedId, message, undefined, { submit: 'steer' })
     : sendKeys(normalizedId, message));
   const steeredResult = steer ? { steered: true } : {};
-
 
   let channelsEnabled = false;
   let resolvedMethod = deliveryMethod;
@@ -908,6 +907,7 @@ export async function deliverMessageWithTranscriptConfirmation(args: {
     lastDelivery = args.submit
       ? await deliver(args.agentId, args.message, args.caller, args.deliveryMethod, { submit: args.submit })
       : await deliver(args.agentId, args.message, args.caller, args.deliveryMethod);
+    if (textLeftInComposer(lastDelivery.failure)) return { delivered: false, attempts: attempt, landing, lastDelivery }; // PAN-7006: never paste twice
     if (lastDelivery.ok) {
       landing = await waitForTranscriptMessageLanding(
         args.workspace,
@@ -1092,6 +1092,7 @@ export async function deliverInitialPromptWithRetry(
         lastFailure = 'kickoff-not-confirmed';
       } else {
         lastFailure = result.failure ?? `delivery returned ok=false via ${result.path}`;
+        if (textLeftInComposer(result.failure)) return result; // PAN-7006: the kickoff sits unsent in the composer; never paste it twice
       }
     } catch (err) {
       lastFailure = err instanceof Error ? err.message : String(err);

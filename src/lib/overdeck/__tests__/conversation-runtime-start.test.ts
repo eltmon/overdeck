@@ -170,7 +170,7 @@ describe('startConversationRuntime (PAN-4223 WI-2)', () => {
 
     expect(deps.deliver).toHaveBeenCalledTimes(1);
     expect(await readFirstMessageDelivery('conv-rt-start-unsent')).toEqual(expect.objectContaining({
-      ok: false, path: 'herdr', failure: 'refused: message_unsubmitted',
+      sessionId: 'sess-unsent', ok: false, path: 'herdr', failure: 'refused: message_unsubmitted',
     }));
     expect(error).toHaveBeenCalledWith(expect.stringContaining('first message to conv-rt-start-unsent was not submitted'));
     expect(getConversationByName('rt-start-unsent')?.spawnError).toBeNull();

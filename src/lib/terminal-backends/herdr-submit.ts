@@ -14,7 +14,8 @@
  *
  * PAN-7006: a submit counts as confirmed only on positive evidence — the
  * composer was seen holding the payload and then seen without it, or Herdr
- * reports the agent `working`. A composer that never showed the payload and
+ * reports the agent `working` when it was not working before the Enter (a
+ * mid-turn agent's `working` proves nothing). A composer that never showed the payload and
  * reads empty proves nothing, so it is `unconfirmed`, never `submitted`. The
  * resubmit is confirmed the same way; a payload still in the composer after it
  * is `unsubmitted`. The Enter is resent only when the composer provably holds
@@ -178,7 +179,9 @@ export async function pasteAndSubmitHerdrPane(
   if (settleRemaining > 0) await sleep(settleRemaining);
 
   // Step 3: a blocked agent or a visible menu withholds the keystroke, seen paste or not (PAN-5232).
-  if (await blocked() || paneHasBlockingChoiceMenu(lastScreen)) {
+  const statusBeforeSubmit = await agentStatus();
+  const startedWorking = async (): Promise<boolean> => statusBeforeSubmit !== 'working' && (await agentStatus()) === 'working';
+  if (statusBeforeSubmit === 'blocked' || paneHasBlockingChoiceMenu(lastScreen)) {
     return report('blocked', `the agent is blocked or a menu is on screen; not pressing ${label} (PAN-4492)`);
   }
 
@@ -189,7 +192,7 @@ export async function pasteAndSubmitHerdrPane(
   let after = await confirmCleared();
   if (after === 'cleared') return report('submitted', `composer cleared after ${label}; paste seen before it: ${seenBeforeSubmit}`);
   // An empty or unreadable composer is not proof; Herdr seeing the agent work is.
-  if (after !== 'present' && (await agentStatus()) === 'working') {
+  if (after !== 'present' && await startedWorking()) {
     return report('submitted', `agent working; composer ${after}`);
   }
 
@@ -208,9 +211,9 @@ export async function pasteAndSubmitHerdrPane(
   // Step 7: confirm the resubmit the same way; never a third keystroke, never a second paste.
   after = await confirmCleared();
   if (after === 'cleared') return report('resubmitted', 'composer cleared after the resubmit');
-  if ((await agentStatus()) === 'working') return report('resubmitted', `agent working; composer ${after}`);
   if (after === 'present') {
     return report('unsubmitted', `message still in the composer after ${label} twice; not resending (PAN-7006)`);
   }
+  if (await startedWorking()) return report('resubmitted', `agent working; composer ${after}`);
   return report('unconfirmed', `composer ${after} after the resubmit`);
 }

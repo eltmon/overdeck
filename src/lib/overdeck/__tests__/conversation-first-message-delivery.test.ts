@@ -21,8 +21,8 @@ const DELIVERED_AT = Date.parse('2026-12-21T14:07:48.000Z');
 
 afterAll(() => rmSync(DIR, { recursive: true, force: true }));
 
-const conv = { tmuxSession: 'conv-20261221-3004', harness: 'claude-code' };
-const delivered: FirstMessageDeliveryRecord = { at: new Date(DELIVERED_AT).toISOString(), ok: true, path: 'herdr' };
+const conv = { tmuxSession: 'conv-20261221-3004', claudeSessionId: 'sess-1', harness: 'claude-code' };
+const delivered: FirstMessageDeliveryRecord = { at: new Date(DELIVERED_AT).toISOString(), sessionId: 'sess-1', ok: true, path: 'herdr' };
 const deps = (record: FirstMessageDeliveryRecord | null, elapsedMs: number) => ({
   read: async () => record,
   nowMs: () => DELIVERED_AT + elapsedMs,
@@ -46,6 +46,11 @@ describe('conversationFirstMessageUnsent', () => {
     const transcript = join(DIR, 'started.jsonl');
     writeFileSync(transcript, '{"type":"user"}\n');
     expect(await conversationFirstMessageUnsent(conv, true, transcript, deps(delivered, 3_600_000))).toBe(false);
+  });
+
+  it('never flags a /clear successor: it shares the terminal session, not the Claude session', async () => {
+    const successor = { ...conv, claudeSessionId: 'sess-after-clear' };
+    expect(await conversationFirstMessageUnsent(successor, true, MISSING_TRANSCRIPT, deps(delivered, 3_600_000))).toBe(false);
   });
 
   it('never flags a conversation that got no first message, an ended session, or another harness', async () => {
