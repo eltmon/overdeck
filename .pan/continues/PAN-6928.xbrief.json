@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6928",
   "created": "2026-12-21T10:08:13.775Z",
-  "updated": "2026-12-21T12:37:14.123Z",
+  "updated": "2026-12-21T12:37:14.810Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -65,6 +65,9 @@
       "status": "cancelled"
     },
     "connect-test-site": {
+      "status": "cancelled"
+    },
+    "external-check": {
       "status": "cancelled"
     }
   }
