@@ -563,6 +563,7 @@ import { resolvePanStartSpawnModel } from './start-spawn-model.js';
 import { bookStartRefusal } from '../../lib/orders/release-prereqs.js';
 import { ensureOrderIssueStore } from '../../lib/orders/resolver.js';
 import { startConstraintWarning } from './start-constraint-warning.js';
+import { adoptedBranchWorkRefusal } from '../../lib/workspace-manager/issue-members.js';
 
 export async function issueCommand(id: string, options: IssueOptions): Promise<void> {
   // PAN-4734 FR-2: `--machine fly` starts a work agent on a new Fly machine, the same as --remote.
@@ -586,6 +587,17 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
     return exitCli(1);
   }
   if (!(await confirmHostOverride(options))) {
+    return exitCli(1);
+  }
+  // PAN-6983: an issue that tracks adopted PRs on their own branches gets no work agent.
+  try {
+    const adopted = adoptedBranchWorkRefusal(id);
+    if (adopted) {
+      process.stderr.write(`${adopted}\n`);
+      return exitCli(1);
+    }
+  } catch (err) {
+    process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
     return exitCli(1);
   }
 

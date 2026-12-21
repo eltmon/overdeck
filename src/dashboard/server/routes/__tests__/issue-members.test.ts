@@ -5,6 +5,7 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import type { ProjectConfig } from '../../../../lib/projects.js';
 import { IncompleteMembershipError, type ResolvedIssueMember } from '../../../../lib/workspace-manager/issue-members.js';
 import { MemberAttachError, type AttachResult } from '../../../../lib/workspace-manager/member-attach.js';
+import { MemberAdoptError, missingHomePickRefusal, type AdoptResult } from '../../../../lib/workspace-manager/member-adopt.js';
 import { ISOLATED_FENCED, isolatedAgentFence, type IsolatedFenceDeps } from '../../isolated-agent-fence.js';
 import { requiredScopeFor } from '../../route-scopes.js';
 import type { DashboardCredential } from '../dashboard-auth.js';
@@ -30,7 +31,9 @@ function member(key: string, isHome: boolean, extra: Partial<ResolvedIssueMember
 
 const attachResult: AttachResult = { issueId: 'WEB-1', home: 'web', dryRun: false, members: [], steps: ['attached service'] };
 
-function fakeDeps(overrides: Partial<IssueMembersRouteDeps> = {}): IssueMembersRouteDeps & { attach: ReturnType<typeof vi.fn> } {
+const adoptResult: AdoptResult = { issueId: 'WEB-1', home: 'web', dryRun: false, members: [], steps: ['adopted service'] };
+
+function fakeDeps(overrides: Partial<IssueMembersRouteDeps> = {}): IssueMembersRouteDeps & { attach: ReturnType<typeof vi.fn>; adopt: ReturnType<typeof vi.fn> } {
   const deps: IssueMembersRouteDeps = {
     credential: (request) => {
       const raw = request.headers[CREDENTIAL_HEADER];
@@ -43,13 +46,14 @@ function fakeDeps(overrides: Partial<IssueMembersRouteDeps> = {}): IssueMembersR
     mergeSet: () => ({ repos: [{ repoKey: 'web', artifactUrl: 'https://github.com/acme/web/pull/7' }] }) as never,
     readHead: async (_issueId, key) => (key === 'web' ? 'head-web' : null),
     attach: vi.fn(async () => attachResult),
+    adopt: vi.fn(async () => adoptResult),
     detach: vi.fn(async () => ({ issueId: 'WEB-1', home: 'web', removed: 'service', steps: [] })),
     callerIssue: (agentId) => (agentId === 'agent-web-1' ? 'WEB-1' : agentId === 'agent-web-2' ? 'WEB-2' : null),
     conversationProject: (name) => (name === 'web-chat' ? 'web' : name === 'deploy-chat' ? 'deploy' : null),
     bookMemberKeys: () => new Set(['service']),
     ...overrides,
   };
-  return deps as IssueMembersRouteDeps & { attach: ReturnType<typeof vi.fn> };
+  return deps as IssueMembersRouteDeps & { attach: ReturnType<typeof vi.fn>; adopt: ReturnType<typeof vi.fn> };
 }
 
 const operator: DashboardCredential = { kind: 'internal-token' };
@@ -74,6 +78,48 @@ async function call(deps: IssueMembersRouteDeps, method: string, path: string, c
   const text = responseBody?.body ? new TextDecoder().decode(responseBody.body) : '{}';
   return { status: response.status, body: JSON.parse(text) as Record<string, unknown> };
 }
+
+describe('POST /api/issues/:id/members intent adopt (PAN-6983)', () => {
+  const picks = [{ project: 'web', pr: 7 }, { project: 'service', pr: 12 }];
+
+  it('lets the operator and the home conversation adopt, and passes the picks to the door', async () => {
+    const deps = fakeDeps();
+    expect(await call(deps, 'POST', '/api/issues/web-1/members', operator, { intent: 'adopt', picks, dryRun: true })).toEqual({ status: 200, body: adoptResult });
+    const [issueId, passed, options] = deps.adopt.mock.calls[0]! as [string, unknown, { dryRun: boolean; authorize: (key: string) => boolean }];
+    expect(issueId).toBe('WEB-1');
+    expect(passed).toEqual(picks);
+    expect(options.dryRun).toBe(true);
+    expect(options.authorize('deploy')).toBe(true);
+
+    expect((await call(deps, 'POST', '/api/issues/WEB-1/members', token('web-chat', 'conversation', 'conversation'), { intent: 'adopt', picks })).status).toBe(200);
+    expect(deps.attach).not.toHaveBeenCalled();
+  });
+
+  it('refuses the Flywheel, an isolated agent and another project\'s conversation before the door', async () => {
+    const deps = fakeDeps();
+    const flywheel = await call(deps, 'POST', '/api/issues/WEB-1/members', token('flywheel', 'conversation', 'flywheel'), { intent: 'adopt', picks });
+    expect(flywheel.status).toBe(403);
+    expect(String(flywheel.body.error)).toContain('Flywheel');
+    expect((await call(deps, 'POST', '/api/issues/WEB-1/members', workAgent, { intent: 'adopt', picks })).status).toBe(403);
+    expect((await call(deps, 'POST', '/api/issues/WEB-1/members', token('deploy-chat', 'conversation', 'conversation'), { intent: 'adopt', picks })).status).toBe(403);
+    expect(deps.adopt).not.toHaveBeenCalled();
+  });
+
+  it('answers 400 for a malformed pick or an unregistered key and 409 for a door refusal', async () => {
+    const deps = fakeDeps({ adopt: vi.fn(async () => { throw new MemberAdoptError('web', missingHomePickRefusal('WEB-1', 'web')); }) });
+    for (const bad of [[], [{ project: 'web' }], [{ project: 'web', pr: 0 }], [{ project: 'web', pr: '7' }], 'web#7']) {
+      expect((await call(deps, 'POST', '/api/issues/WEB-1/members', operator, { intent: 'adopt', picks: bad })).status).toBe(400);
+    }
+    expect((await call(deps, 'POST', '/api/issues/WEB-1/members', operator, { intent: 'adopt', picks: [{ project: 'nope', pr: 1 }] })).status).toBe(400);
+    expect((await call(deps, 'POST', '/api/issues/WEB-1/members', operator, { intent: 'adopt', picks, dryRun: 'yes' })).status).toBe(400);
+    expect(deps.adopt).not.toHaveBeenCalled();
+
+    const refused = await call(deps, 'POST', '/api/issues/WEB-1/members', operator, { intent: 'adopt', picks: [{ project: 'service', pr: 12 }] });
+    expect(refused.status).toBe(409);
+    expect(refused.body).toMatchObject({ key: 'web' });
+    expect(String(refused.body.error)).toContain("WEB-1's home project web has no PR picked. Overdeck needs the home to deliver a PR: pick the home's PR, or open one in web first.");
+  });
+});
 
 describe('POST /api/issues/:id/members (PAN-6944)', () => {
   it('unauthorized key rejected', async () => {

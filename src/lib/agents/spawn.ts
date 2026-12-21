@@ -111,6 +111,7 @@ import { requireManagedKimiDelivery } from './managed-kimi-delivery.js';
 import { resolveEffort } from './resolve-effort.js';
 import { assertSpawnAdmitted } from './spawn-admission.js';
 import { admitWorkLaunch } from '../cloister/factory-limits-gate.js';
+import { adoptedBranchWorkRefusal } from '../workspace-manager/issue-members.js';
 const execAsync = promisify(exec);
 
 export async function spawnRun(issueId: string, role: Role, options: SpawnRunOptions): Promise<AgentState> {
@@ -664,6 +665,9 @@ async function spawnAgentWithoutConsentClaim(
 
 async function spawnClaimedAgent(options: SpawnOptions, role: 'work' | 'strike' | 'knowledge', agentId: string, startClaim: StartClaim, acceptConsent?: AcceptAutoSpawnConsent): Promise<AgentState> {
   if (await agentPaneExists(agentId)) throw new AgentAlreadyRunningError(agentId, 'running'); // exact pane name, slot suffix included
+  // PAN-6983: no agent works on an adopted PR's own branch; refuse before any workspace write.
+  const adopted = role === 'knowledge' ? null : adoptedBranchWorkRefusal(options.issueId);
+  if (adopted) throw new Error(adopted);
 
   await prepareWorkspaceForAgentSpawn(options.issueId, role, options.allowHost, options.workspace);
 

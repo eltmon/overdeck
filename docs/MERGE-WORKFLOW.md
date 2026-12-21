@@ -937,6 +937,16 @@ membership record refuses the merge.
 - **Automatic merges** need every member project's normal auto-merge policy
   and `auto_merge_polyrepo: true` on each. Merge trains and UAT batch
   promotion refuse spanning issues.
+- **Adopted members (PAN-6983).** A member adopted from an existing PR (see
+  [WORKSPACES-AND-PROJECTS.md](WORKSPACES-AND-PROJECTS.md#adopting-existing-prs-pan-6983))
+  merges from its own branch: its merge-set row, the ready set, the
+  candidate listing and the closure proof all read `memberSourceBranch`, so a
+  PR on `feature/<issue>` in that repository never stands in for it. The
+  merge door never pushes an adopted branch: a member that is behind its
+  target, or has unpushed commits, refuses the merge with "adopted PR …
+  Overdeck never pushes an adopted PR's branch". Bring the PR up to date on
+  its forge and request review again. An automatic merge still needs a review
+  run; merging every PR on its forge by hand closes the issue once.
 - **Teardown.** Worktrees are removed only after the full merge proof and a
   cleanliness check of every member (local changes, untracked files, an
   operation in progress, commits outside the merged change). Members go
