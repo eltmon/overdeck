@@ -35,8 +35,6 @@ export interface PlanMembershipContext {
   home: string | null;
   /** How many members the host record lists; null when there is no record. */
   recordedMembers: number | null;
-  /** `OVERDECK_REGISTERED_MEMBERS` is on. */
-  flagEnabled: boolean;
 }
 
 export interface QualityLintOptions {
@@ -434,17 +432,6 @@ export function lintPlanMembers(doc: XBriefDocument, options: QualityLintOptions
     return issues;
   }
 
-  let flagRefused = false;
-  if (!ctx.flagEnabled) {
-    if (declared.length > 1 && (ctx.recordedMembers ?? 0) < declared.length) {
-      flagRefused = true;
-      issues.push(issue(null, 'members-flag-off', `plan.memberProjects lists ${keyList(declared)}, but the host record does not back them and OVERDECK_REGISTERED_MEMBERS is off. Attach members with the flag on before planning them.`));
-    }
-    if (hasReleases && ctx.recordedMembers === null) {
-      issues.push(issue(null, 'release-flag-off', 'The plan adds item releasePrereqs, but OVERDECK_REGISTERED_MEMBERS is off and no host record backs them.'));
-    }
-  }
-
   if (ctx.readyKeys) {
     const ready = ctx.readyKeys;
     if (declared.length !== ready.length || declared.some((key, index) => key !== ready[index])) {
@@ -465,7 +452,7 @@ export function lintPlanMembers(doc: XBriefDocument, options: QualityLintOptions
     return issues;
   }
 
-  if (declared.length > 1 && !flagRefused) {
+  if (declared.length > 1) {
     issues.push(issue(null, 'member-projects-unbacked', `plan.memberProjects lists ${keyList(declared)}, but ${issueId} has no host record with those members. Attach them to the issue first; plan text never attaches a project.`));
   } else if (declared.length === 1 && declared[0] !== ctx.home) {
     issues.push(issue(null, 'member-projects-mismatch', `plan.memberProjects for a single-project issue may list only its home ${ctx.home ?? '(unresolved)'}. Got: ${keyList(declared)}.`));
