@@ -143,8 +143,8 @@ The file goes at `.overdeck/spec.vbrief.json` in the workspace root and MUST con
 | `items[].metadata.foundationFor` | Required non-empty `string[]` when `requiresInspection` is `true`: the downstream item IDs that build on this one. `quality-lint.ts` rejects `requiresInspection: true` with an empty or missing list. |
 | nested `items` with `metadata.kind: "acceptance_criterion"` | Each item must have at least one acceptance-criterion child item. |
 | `plan.memberProjects` | Only for an issue that spans registered projects: exactly the issue's ready member project keys, home first, in host-record order. Omit it for an ordinary issue. See "Issues that span registered projects" below. |
-| `items[].repo` | The member project key the item works in. Absent means the home project. Child acceptance criteria inherit the parent's `repo`; do not set it on them. |
-| `items[].releasePrereqs` | Optional `[{ "project": "<key>", "issue": "<ISSUE-ID>", "tag": "<exact tag>" }]`: the item waits until that exact tag in that project contains the issue's merge. Never name this plan's own issue; use a `blocks` edge instead. |
+| `items[].repo` | On the item itself, not under `metadata`. The member project key the item works in. Absent means the home project. Child acceptance criteria inherit the parent's `repo`; do not set it on them. |
+| `items[].releasePrereqs` | On the item itself, not under `metadata`. Optional `[{ "project": "<key>", "issue": "<ISSUE-ID>", "tag": "<exact tag>" }]`: the item waits until that exact tag in that project contains the issue's merge. Never name this plan's own issue; use a `blocks` edge instead. |
 
 ### Issues that span registered projects
 
