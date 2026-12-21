@@ -91,8 +91,7 @@ pan workspace list [--kind <main|issue|scratch>] [--archived] [--json] [--all]
 
 The older issue lifecycle also attaches a second registered project to an issue.
 The issue keeps its home workspace, and each member project gets its own
-`feature/<issue>` worktree beside it. These verbs need
-`OVERDECK_REGISTERED_MEMBERS=1` on the dashboard host.
+`feature/<issue>` worktree beside it.
 
 ```bash
 pan workspace create <issue> --member-project <key>   # repeatable; local only, no --docker
