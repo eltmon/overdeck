@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6980",
   "created": "2026-12-21T14:33:00.216Z",
-  "updated": "2026-12-21T14:33:00.216Z",
+  "updated": "2026-12-21T14:46:24.217Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "plan-lint-no-flag": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6980",
-      "claimedAt": "2026-12-21T14:33:00.216Z"
+      "claimedAt": "2026-12-21T14:33:00.216Z",
+      "doneAt": "2026-12-21T14:46:24.216Z"
+    },
+    "plan-lint-no-flag.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:46:24.216Z"
+    },
+    "plan-lint-no-flag.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:46:24.216Z"
+    },
+    "plan-lint-no-flag.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:46:24.216Z"
+    },
+    "plan-lint-no-flag.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:46:24.216Z"
+    },
+    "plan-lint-no-flag.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:46:24.216Z"
     }
   }
 }
