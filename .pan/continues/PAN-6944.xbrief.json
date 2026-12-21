@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6944",
   "created": "2026-12-21T03:02:35.236Z",
-  "updated": "2026-12-21T05:25:07.838Z",
+  "updated": "2026-12-21T05:41:19.318Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -462,6 +462,11 @@
     "members-route.ac4": {
       "status": "completed",
       "doneAt": "2026-12-21T05:25:07.837Z"
+    },
+    "layout-roots-start": {
+      "status": "in_progress",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T05:41:19.318Z"
     }
   }
 }
