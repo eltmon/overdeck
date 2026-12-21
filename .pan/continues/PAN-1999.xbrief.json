@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-1999",
+  "created": "2026-12-21T12:49:16.945Z",
+  "updated": "2026-12-21T12:49:16.945Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "contracts-sequencer-ids": {
+      "status": "in_progress",
+      "claimedBy": "conv-20261221-74fc",
+      "claimedAt": "2026-12-21T12:49:16.945Z"
+    }
+  }
+}
