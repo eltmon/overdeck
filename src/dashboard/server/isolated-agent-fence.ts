@@ -271,6 +271,8 @@ const AGENT_CONVERSATION_READ_PATH = /^\/api\/agents\/[^/]+\/conversation(?:\/.*
 const LANE_STOP_PATH = /^\/api\/lanes\/[^/]+\/stop$/;
 /** `GET /api/lanes/<name>` (lane_status): a read of one lane, held to the caller's own lanes. */
 const LANE_READ_PATH = /^\/api\/lanes\/[^/]+$/;
+/** `/api/issues/<id>/members` (PAN-6944): a read held to the caller's own issue; the attach write is fenced. */
+const ISSUE_MEMBERS_PATH = /^\/api\/issues\/[^/]+\/members\/?$/;
 /**
  * Cross-conversation read feeds (PAN-6231): each returns content or needs-you text drawn from
  * every conversation, so it cannot be scoped by a path segment. An isolated agent has no need to
@@ -388,6 +390,14 @@ export function isolatedAgentFence(
   if (LANE_READ_PATH.test(lower)) {
     const target = decodeSegment(pathname.split('/')[3] ?? '');
     return target !== null && isolatedTargetAllowed(caller, target, deps) ? null : ISOLATED_FENCED;
+  }
+
+  // PAN-6944: an isolated agent reads the member projects of its own issue only and never attaches one.
+  if (ISSUE_MEMBERS_PATH.test(lower)) {
+    if (method !== 'GET' && method !== 'HEAD') return ISOLATED_FENCED;
+    const target = decodeSegment(pathname.split('/')[3] ?? '');
+    const own = caller.agentKind === 'agent' ? deps.agent(caller.agentId)?.issueId : deps.conversation(caller.agentId)?.issueId;
+    return target !== null && same(own, target) ? null : ISOLATED_FENCED;
   }
 
   // PAN-6231: every other read is denied by default. An isolated agent may GET only the routes its
