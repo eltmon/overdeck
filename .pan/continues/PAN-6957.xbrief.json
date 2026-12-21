@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6957",
   "created": "2026-12-21T04:39:01.283Z",
-  "updated": "2026-12-21T05:28:36.275Z",
+  "updated": "2026-12-21T05:43:12.639Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -54,9 +54,22 @@
       "doneAt": "2026-12-21T05:28:35.075Z"
     },
     "connect-integration-route-refactor": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6957",
-      "claimedAt": "2026-12-21T05:28:36.275Z"
+      "claimedAt": "2026-12-21T05:28:36.275Z",
+      "doneAt": "2026-12-21T05:43:12.638Z"
+    },
+    "connect-integration-route-refactor.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:43:12.638Z"
+    },
+    "connect-integration-route-refactor.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:43:12.638Z"
+    },
+    "connect-integration-route-refactor.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:43:12.638Z"
     }
   }
 }
