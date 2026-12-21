@@ -537,6 +537,20 @@ describe('ProjectHome', () => {
     act(() => useDashboardStore.getState().closeIssue())
   })
 
+  it('with agentDataPending no Home text reads stalled or no agent (PAN-6397 FR-15)', () => {
+    const stalled = feature('PAN-1', { resourceDetails: { branchAheadOfMain: true } as ProjectFeature['resourceDetails'] })
+    render(<ProjectHome projectName="Overdeck" projectKey="overdeck" features={[stalled]} onSelectFeature={vi.fn()} agentDataPending api={api()} />)
+    const pipeline = screen.getByRole('region', { name: 'Pipeline' })
+    expect(pipeline.textContent).not.toMatch(/stalled|no agent/i)
+    expect(document.querySelector('[data-phase-group="stalled"]')).toBeNull()
+  })
+
+  it('without agentDataPending the same issue sits in the Stalled lane', () => {
+    const stalled = feature('PAN-1', { resourceDetails: { branchAheadOfMain: true } as ProjectFeature['resourceDetails'] })
+    render(<ProjectHome projectName="Overdeck" projectKey="overdeck" features={[stalled]} onSelectFeature={vi.fn()} api={api()} />)
+    expect(document.querySelector('[data-phase-group="stalled"]')).not.toBeNull()
+  })
+
   it("tags a feature's pipeline row needs-you from a Flywheel item's issueId (PAN-5684)", () => {
     mocks.useNeedsYouByProject.mockReturnValue({ outside: 0, here: [
       { key: 'flywheel:decide-pan-1', kind: 'flywheel', title: 'PAN-1', ask: 'decide the merge order', open: vi.fn(), issueId: 'PAN-1' },

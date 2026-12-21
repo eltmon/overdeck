@@ -66,6 +66,8 @@ export interface ProjectHomeProps {
   onOpenNeedsYou?: (item: NeedsYouItem) => void
   /** Open the knowledge card's wiki; absent = open its tab in this deck's store. A pane window opens it through `api`. */
   onOpenWiki?: (wiki: WikiRef) => void
+  /** PAN-6397 FR-15: the session trees have not answered, so no row may read stalled or no agent. */
+  agentDataPending?: boolean
   api: StageApi
 }
 
@@ -117,6 +119,7 @@ export function ProjectHome({
   onNewConversation,
   onOpenNeedsYou,
   onOpenWiki,
+  agentDataPending = false,
   api,
 }: ProjectHomeProps) {
   const needsYouRef = useRef<HTMLElement>(null)
@@ -151,8 +154,8 @@ export function ProjectHome({
       const derived = derivedForFeature(derivedByIssueId, feature.issueId)
       return { feature, derived, phase: bucketFeaturePhase(feature, derived) }
     })
-    return groupPipelineEntries(entries).find((group) => group.key === 'review')?.entries ?? []
-  }, [features, derivedByIssueId])
+    return groupPipelineEntries(entries, { agentsPending: agentDataPending }).find((group) => group.key === 'review')?.entries ?? []
+  }, [features, derivedByIssueId, agentDataPending])
 
   const title = registered?.name ?? projectName
   // PAN-6397 D-11: the Pipeline card renders once features have loaded, even
@@ -260,6 +263,7 @@ export function ProjectHome({
               needsYouIssueIds={needsYouIssueIds}
               inReviewRef={inReviewRef}
               issuePrefixes={issuePrefixes}
+              agentsPending={agentDataPending}
               onStartIssue={projectKey ? () => openStartIssueDialog({ projectKey }) : undefined}
             />
           )}
