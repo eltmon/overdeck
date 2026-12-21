@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6944",
   "created": "2026-12-21T03:02:35.236Z",
-  "updated": "2026-12-21T03:59:34.674Z",
+  "updated": "2026-12-21T04:10:37.914Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -132,6 +132,11 @@
     "attach-preflight.ac5": {
       "status": "completed",
       "doneAt": "2026-12-21T03:59:34.674Z"
+    },
+    "layout-roots-workspace": {
+      "status": "in_progress",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T04:10:37.914Z"
     }
   }
 }
