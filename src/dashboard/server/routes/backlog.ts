@@ -31,10 +31,11 @@ import { getProjectPanPaths } from '../../../lib/pan-dir/paths.js';
 import { listProjectsSync, resolveProjectFromIssue, resolveProjectPath } from '../../../lib/projects.js';
 import { isFlywheelAutoPickupBacklog } from '../../../lib/overdeck/control-settings.js';
 import { activeOrderBookIssues } from '../../../lib/cloister/flywheel.js';
-import { SEQUENCER_AGENT_ID } from '../../../lib/backlog/sequencer-agent.js';
+import { sequencerAgentIdFor } from '@overdeck/contracts';
 import { resolvePiSessionPath } from './jsonl-resolver.js';
 import {
   getSequencerRunStatus,
+  sequencerProjectKeyForRoot,
   spawnSequencerAgent,
 } from '../../../lib/backlog/sequencer-agent.js';
 import type { PassMode } from '../../../lib/backlog/types.js';
@@ -793,14 +794,15 @@ const getSequencerStatusRoute = HttpRouter.add(
       // The one-shot sequencer session lingers after it finishes, so "alive" alone
       // would falsely read as running. A pass is done once it writes a fresh
       // sequence.md (mtime >= startedAt) or its runtime is idle.
-      const { running, startedAt } = await getSequencerRunStatus(projectRoot);
+      const agentId = sequencerAgentIdFor(await sequencerProjectKeyForRoot(projectRoot));
+      const { running, startedAt } = await getSequencerRunStatus(projectRoot, agentId);
 
       const total = await manifestTotal(join(projectRoot, '.pan', 'backlog', 'manifest.json'));
 
       let processed = 0;
       if (running) {
         try {
-          const tx = await resolvePiSessionPath(SEQUENCER_AGENT_ID);
+          const tx = await resolvePiSessionPath(agentId);
           if (tx) {
             // Overlapping polls share one read, set before any await, so no byte range is read twice.
             sequencerRead ??= sequencerProcessedIds(tx).finally(() => { sequencerRead = null; });

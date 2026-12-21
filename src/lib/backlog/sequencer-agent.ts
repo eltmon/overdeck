@@ -1,8 +1,9 @@
 import { existsSync, statSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { join, dirname } from 'node:path';
+import { dirname } from 'node:path';
 import type { AgentState } from '../agents.js';
 import { Effect } from 'effect';
+import { sequencerAgentIdFor } from '@overdeck/contracts';
 import {
   spawnRun,
   determineModel,
@@ -19,7 +20,14 @@ import {
   waitForPaneGone,
 } from '../agents/warm-idle-reap.js';
 import { closeAgentPane } from '../terminal-backends/launch.js';
+import {
+  getProjectSync,
+  resolveProjectFromIssueSync,
+  resolveProjectKeyForCwdAsync,
+  resolveProjectPath,
+} from '../projects.js';
 import { collectOpenBacklog, normalizeBacklogIssues } from './backlog-input.js';
+import { examinedManifestPathFor, manifestPathFor, sequenceMdPath } from './sequence-io.js';
 import type { PassMode } from './types.js';
 import type { BacklogManifestEntry, CollectOpenBacklogResult } from './backlog-input.js';
 
@@ -53,7 +61,36 @@ export function manifestKeyFromText(text: string): string | null {
   }
 }
 
-export const SEQUENCER_AGENT_ID = 'sequencer-runner';
+/**
+ * The single global sequencer id before PAN-1999. Nothing spawns it any more;
+ * it stays a recognized singleton so a run left over from before the upgrade
+ * stays addressable, and a finished one is reaped before each spawn (D-2).
+ */
+export const LEGACY_SEQUENCER_AGENT_ID = 'sequencer-runner';
+
+/**
+ * PAN-1999: an empty backlog is normal for a project, not a read-model fault.
+ * The regenerate route answers 422 for it; the auto-trigger logs it quietly.
+ */
+export class EmptyBacklogError extends Error {
+  readonly projectKey: string;
+  constructor(projectKey: string, rawIssueCount: number) {
+    super(`Project ${projectKey} has no open issues to rank (${rawIssueCount} raw read-model issues).`);
+    this.name = 'EmptyBacklogError';
+    this.projectKey = projectKey;
+  }
+}
+
+/** The registered project key whose checkout contains `projectRoot`; throws for an unregistered root. */
+export async function sequencerProjectKeyForRoot(projectRoot: string): Promise<string> {
+  const key = await resolveProjectKeyForCwdAsync(projectRoot);
+  if (!key) throw new Error(`${projectRoot} is not inside a registered project.`);
+  return key;
+}
+
+async function sequencerAgentIdForRoot(projectRoot: string, agentId: string | undefined): Promise<string> {
+  return agentId ?? sequencerAgentIdFor(await sequencerProjectKeyForRoot(projectRoot));
+}
 
 export type SequencerRunStatus = {
   alive: boolean;
@@ -84,17 +121,22 @@ export type SpawnSequencerOptions = {
   skipWhenUnchanged?: boolean;
 };
 
-export async function getSequencerRunStatus(projectRoot: string): Promise<SequencerRunStatus> {
+/**
+ * The run status of one project's sequencer. `agentId` defaults to
+ * `sequencer-<key>` for the project that contains `projectRoot` (PAN-1999).
+ */
+export async function getSequencerRunStatus(projectRoot: string, agentIdArg?: string): Promise<SequencerRunStatus> {
+  const agentId = await sequencerAgentIdForRoot(projectRoot, agentIdArg);
   // Liveness comes from the one backend-aware oracle. The tmux census used
   // here before never listed a Herdr pane, so a finished Herdr run read as
   // "gone" while `spawnRun`'s own pane check still saw it — every retry was
   // refused as "already running" and nothing ever reaped it (749 refusals in
   // the dashboard log before this was traced).
-  const verdict = await isAlive(SEQUENCER_AGENT_ID);
+  const verdict = await isAlive(agentId);
   // A pane whose harness has exited is still a pane `spawnRun` refuses over.
   const paneDead = !verdict.alive && verdict.reason === 'pane-dead';
   const alive = verdict.alive || paneDead;
-  const run = alive ? getAgentState(SEQUENCER_AGENT_ID) ?? undefined : undefined;
+  const run = alive ? getAgentState(agentId) ?? undefined : undefined;
   const startedAt = alive ? (run?.startedAt ?? null) : null;
   // PAN-6394: examined-manifest.json's mtime, not sequence.md's — writeSequenceMd
   // touches it only on the sequencer's own write (recordExaminedManifest is
@@ -102,7 +144,7 @@ export async function getSequencerRunStatus(projectRoot: string): Promise<Sequen
   // planning, dependency, zone-membership or zone-catalog) made while this
   // pass is still working can no longer be mistaken for the pass finishing
   // and reaped mid-work.
-  const examinedManifestPath = join(projectRoot, '.pan', 'backlog', 'examined-manifest.json');
+  const examinedManifestPath = examinedManifestPathFor(projectRoot);
 
   let freshSequence = false;
   if (alive && startedAt && existsSync(examinedManifestPath)) {
@@ -120,18 +162,18 @@ export async function getSequencerRunStatus(projectRoot: string): Promise<Sequen
   // second probe in clearFinishedSequencerRun. A Herdr `unknown` or `working`
   // wins over the mirror. The mirror is empty after a dashboard restart, and a
   // pass that failed before writing leaves no fresh sequence; Herdr still knows.
-  const runtimeState = alive ? getAgentRuntimeStateSync(SEQUENCER_AGENT_ID)?.state ?? null : null;
+  const runtimeState = alive ? getAgentRuntimeStateSync(agentId)?.state ?? null : null;
   const mirrorIdle = runtimeState === 'idle' || runtimeState === 'stopped' || runtimeState === 'suspended';
   const mirrorHinted = verdict.alive && verdict.backendState === undefined && mirrorIdle;
   // A pane Herdr does not track (codex, kimi, pi, ACP) reads `unknown`; its
   // transcript's turn-complete marker stands in for the label (#4169).
   const turnFinished = run !== undefined && needsTurnSignal(verdict, run)
-    ? await roleRunTurnFinished(SEQUENCER_AGENT_ID, run).catch(() => false)
+    ? await roleRunTurnFinished(agentId, run).catch(() => false)
     : false;
   const finished = verdict.alive && isFinishedRoleRun(
     mirrorHinted ? { ...verdict, backendState: 'idle' } : verdict,
     run,
-    idleAgeMs(SEQUENCER_AGENT_ID),
+    idleAgeMs(agentId),
     turnFinished,
   );
   const doneReason = paneDead
@@ -154,22 +196,31 @@ export async function getSequencerRunStatus(projectRoot: string): Promise<Sequen
  * Herdr pane needs an explicit close), then wait — bounded — for the backend
  * to stop reporting it, since Herdr drops the record asynchronously.
  */
-async function stopSequencerRun(): Promise<void> {
-  await Effect.runPromise(stopAgent(SEQUENCER_AGENT_ID)).catch(() => {});
-  await closeAgentPane(SEQUENCER_AGENT_ID);
-  await waitForPaneGone(SEQUENCER_AGENT_ID);
+async function stopSequencerRun(agentId: string): Promise<void> {
+  await Effect.runPromise(stopAgent(agentId)).catch(() => {});
+  await closeAgentPane(agentId);
+  await waitForPaneGone(agentId);
 }
+
+export type ClearFinishedSequencerRunOptions = {
+  /** Defaults to `sequencer-<key>` for the project that contains `projectRoot`. */
+  agentId?: string;
+  /** Test seam; production callers pass nothing. */
+  stop?: () => Promise<void>;
+};
 
 export async function clearFinishedSequencerRun(
   projectRoot: string,
-  stop: () => Promise<void> = stopSequencerRun,
+  opts: ClearFinishedSequencerRunOptions = {},
 ): Promise<SequencerRunStatus> {
-  const status = await getSequencerRunStatus(projectRoot);
+  const agentId = await sequencerAgentIdForRoot(projectRoot, opts.agentId);
+  const stop = opts.stop ?? (() => stopSequencerRun(agentId));
+  const status = await getSequencerRunStatus(projectRoot, agentId);
   if (!status.done) return status;
   if (status.doneReason === 'pane-finished' || status.doneReason === 'idle') {
     // An idle label must hold on a second probe before it kills the pane.
     await new Promise((resolve) => setTimeout(resolve, FINISHED_REPROBE_DELAY_MS));
-    const again = await getSequencerRunStatus(projectRoot);
+    const again = await getSequencerRunStatus(projectRoot, agentId);
     if (!again.done) return again;
   }
   await stop();
@@ -188,18 +239,20 @@ export async function spawnSequencerAgent(
   pass: PassMode | 'auto',
   opts: SpawnSequencerOptions = {},
 ): Promise<AgentState | null> {
+  // PAN-1999: one sequencer per project. The key comes from the caller or from
+  // the registry entry that contains the root; there is no default key (NFR-1).
+  const projectRoot = opts.projectRoot ?? (opts.projectKey ? registeredProjectRoot(opts.projectKey) : process.cwd());
+  const projectKey = opts.projectKey ?? await sequencerProjectKeyForRoot(projectRoot);
+  const agentId = sequencerAgentIdFor(projectKey);
   const assertUnpaused = () => {
-    if (getAgentState(SEQUENCER_AGENT_ID)?.paused) {
-      throw new Error('Sequencer is paused. Run pan unpause sequencer-runner before starting it again.');
+    if (getAgentState(agentId)?.paused) {
+      throw new Error(`Sequencer is paused. Run pan unpause ${agentId} before starting it again.`);
     }
   };
   assertUnpaused();
-  const projectRoot = opts.projectRoot ?? process.cwd();
-  const projectKey = opts.projectKey ?? 'overdeck';
   const batchSize = opts.batchSize ?? 20;
 
-  const seqPath = join(projectRoot, '.pan', 'backlog', 'sequence.md');
-  const hasPriorSequence = existsSync(seqPath);
+  const hasPriorSequence = existsSync(sequenceMdPath(projectRoot));
   // An incremental pass without a prior sequence.md is meaningless (there is
   // nothing to preserve ranks against) — downgrade it to a creation pass. The
   // auto-trigger always requests 'incremental', so this is the path a project's
@@ -231,11 +284,11 @@ export async function spawnSequencerAgent(
   // and carry canonical statuses; normalize to tracker `Issue` objects so the
   // backlog ranking pipeline can read `issue.ref`/`issue.state` (PAN-1866 fix).
   const allIssues = normalizeBacklogIssues(rawIssues);
-  // Scope to Overdeck (PAN-*) issues only for now. The sequencer is a single
-  // global runner; ranking every connected project's open issues (MIN/KRUX/TIN/…)
-  // bloats the manifest and isn't meaningful for an overdeck-only sequence.
-  // PAN-1999 generalizes this to one sequencer per project — drop the filter then.
-  const issues = allIssues.filter((issue) => issue.ref.toUpperCase().startsWith('PAN-'));
+  // PAN-1999 D-3: the manifest holds only the issues whose prefix resolves to
+  // this project (issue_prefix, issue_prefixes, or the key-derived fallback).
+  const issues = allIssues.filter(
+    (issue) => resolveProjectFromIssueSync(issue.ref, issue.labels)?.projectKey === projectKey,
+  );
   const input = await collectOpenBacklog(projectRoot, issues);
 
   // Refuse to spawn a pass over an empty manifest. On 2026-07-29 a transient
@@ -246,19 +299,15 @@ export async function spawnSequencerAgent(
   // sequencer pass has nothing to do. Guarding BEFORE the manifest write also
   // preserves the previous good manifest on disk.
   if (input.manifest.length === 0) {
-    throw new Error(
-      `Sequencer refusing to spawn: backlog manifest is empty (0 open ${projectKey} issues from ` +
-        `${rawIssues.length} raw read-model issues). An empty manifest usually means the issue ` +
-        'read model was unavailable or empty at spawn time, not an empty backlog.',
-    );
+    throw new EmptyBacklogError(projectKey, rawIssues.length);
   }
 
   // Write the manifest to a file and reference it from the prompt instead of
   // inlining hundreds of KB of JSON. Inlining produced a single multi-hundred-KB
   // chat message that froze the dashboard conversation panel and blew past
   // small-context models (PAN-1866). The agent reads the file with the Read tool.
-  const manifestPath = join(projectRoot, '.pan', 'backlog', 'manifest.json');
-  const examinedPath = join(projectRoot, '.pan', 'backlog', 'examined-manifest.json');
+  const manifestPath = manifestPathFor(projectRoot);
+  const examinedPath = examinedManifestPathFor(projectRoot);
   // PAN-5357 FR-5: the auto-trigger skips spawning when nothing has changed
   // since the last pass that actually submitted a ranking. Never compare
   // against manifest.json itself — it is written at spawn time, so a pass
@@ -272,22 +321,33 @@ export async function spawnSequencerAgent(
       return null;
     }
   }
+
+  // PAN-1999 D-2: a finished run of the old global sequencer is reaped too,
+  // judged against its own recorded workspace — never this project's root, so
+  // another project's fresh examined manifest cannot read as it finishing. A
+  // running legacy pass is left to finish on its own.
+  const legacyRoot = getAgentState(LEGACY_SEQUENCER_AGENT_ID)?.workspace;
+  if (legacyRoot) {
+    await clearFinishedSequencerRun(legacyRoot, { agentId: LEGACY_SEQUENCER_AGENT_ID }).catch(() => undefined);
+  }
+  // Each project's sequencer is a singleton one-shot: the previous pass's pane
+  // lingers after it finishes, and `spawnRun` refuses over any live pane. Reap
+  // a finished run here so the auto-trigger path benefits, not only the route.
+  // A pass still running is refused before any scratch file is written (FR-6).
+  const status = await clearFinishedSequencerRun(projectRoot, { agentId, stop: opts.stopFinishedRun });
+  if (status.running) throw new Error(`Sequencer ${agentId} is already running.`);
+
   const priorManifestText = await readFile(manifestPath, 'utf-8').catch(() => null);
   await mkdir(dirname(manifestPath), { recursive: true });
   await writeFile(manifestPath, JSON.stringify(input.manifest, null, 2), 'utf-8');
   try {
-    const model = determineModel({ role: 'sequencer', model: opts.model, spawnKey: 'sequencer:global' });
+    const model = determineModel({ role: 'sequencer', model: opts.model, spawnKey: `sequencer:${projectKey}` });
     const prompt = buildSequencerPrompt(resolvedPass, { projectRoot, projectKey, input, batchSize });
-
-    // The sequencer is a singleton one-shot: the previous pass's pane lingers
-    // after it finishes, and `spawnRun` refuses over any live pane. Reap a
-    // finished run here so the auto-trigger path benefits, not only the route.
-    await clearFinishedSequencerRun(projectRoot, opts.stopFinishedRun);
 
     // Backlog collection and manifest writes yield; an operator may pause meanwhile.
     assertUnpaused();
-    return await spawnRun(SEQUENCER_AGENT_ID, 'sequencer', {
-      agentId: SEQUENCER_AGENT_ID,
+    return await spawnRun(agentId, 'sequencer', {
+      agentId,
       workspace: opts.workspace ?? projectRoot,
       prompt,
       model,
@@ -301,6 +361,12 @@ export async function spawnSequencerAgent(
     else await writeFile(manifestPath, priorManifestText, 'utf-8').catch(() => {});
     throw err;
   }
+}
+
+function registeredProjectRoot(projectKey: string): string {
+  const config = getProjectSync(projectKey);
+  if (!config) throw new Error(`Project ${projectKey} is not registered.`);
+  return resolveProjectPath(config);
 }
 
 export type SequencerPromptInput = {

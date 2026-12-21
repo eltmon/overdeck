@@ -35,7 +35,8 @@ vi.mock('../../../../src/dashboard/server/services/issue-service-singleton.js', 
   getSharedIssueService: () => ({ getIssues: () => [] }),
 }));
 vi.mock('../../../../src/lib/backlog/sequencer-agent.js', () => ({
-  SEQUENCER_AGENT_ID: 'sequencer-runner',
+  LEGACY_SEQUENCER_AGENT_ID: 'sequencer-runner',
+  sequencerProjectKeyForRoot: vi.fn(async () => 'overdeck'),
   getSequencerRunStatus: vi.fn(async () => ({ running: true, startedAt: '2026-12-12T00:00:00.000Z' })),
   spawnSequencerAgent: vi.fn(),
 }));
