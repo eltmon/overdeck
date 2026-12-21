@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7000",
   "created": "2026-12-21T17:23:52.513Z",
-  "updated": "2026-12-21T18:36:31.459Z",
+  "updated": "2026-12-21T18:36:44.498Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -88,6 +88,11 @@
     "spec-seed-snapshot-and-wait-ready.ac4": {
       "status": "completed",
       "doneAt": "2026-12-21T18:36:31.458Z"
+    },
+    "verify-under-load": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7000",
+      "claimedAt": "2026-12-21T18:36:44.498Z"
     }
   }
 }
