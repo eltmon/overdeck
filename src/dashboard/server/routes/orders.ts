@@ -13,6 +13,7 @@ import { addedIssueWarnings, type OrderIssueSources } from '../../../lib/orders/
 import { previewBrief } from '../../../lib/orders/brief.js';
 import { backlogCandidates, computeBookProgress, getBookAsync, listBooks, liveOrderIssueLookup, lookUpOrderIssues, normalizeOrderIssueId, orderIssueLanding, orderIssueStoreStatus, readBookSpanningLandings, type SpanningLandingDeps } from '../../../lib/orders/resolver.js';
 import { deriveBookPhases, type OrderBookPhaseView } from '../../../lib/orders/phase.js';
+import { peekBookReleaseStates, releaseEvidenceCache, type ReleaseEvidenceCache } from '../../../lib/orders/release-evidence-cache.js';
 import type { OrderIssueLookup, OrderIssueState, SpanningLandings } from '../../../lib/orders/types.js';
 import {
   assertNoReleaseCycle,
@@ -74,6 +75,8 @@ export interface OrdersRouteDeps {
   readScope?: (credential: DashboardCredential | null) => OrderReadScope | null;
   /** PAN-6944: merge-proof seams for tracker-closed spanning issues. */
   spanning?: SpanningLandingDeps;
+  /** PAN-6944: cached release evidence. Without it, an injected `issueLookup` means no release reads. */
+  releaseEvidence?: Pick<ReleaseEvidenceCache, 'peek'>;
 }
 
 interface OrdersReadSnapshot {
@@ -296,7 +299,8 @@ function buildOrdersReadSnapshot(deps: OrdersRouteDeps, projectKey: string | und
   const resolved = resolveOrdersStateRoot(deps, projectKey);
   const { stateRoot, project, projectConfig } = resolved;
   const books = listBooks(stateRoot);
-  const issueIds = [...new Set(books.flatMap((book) => book.items.flatMap((item) => [item.issue, ...item.prereqs])))];
+  const issueIds = [...new Set(books.flatMap((book) => book.items.flatMap((item) =>
+    [item.issue, ...item.prereqs, ...(item.releasePrereqs ?? []).map((prereq) => prereq.issue)])))];
   const issueState = (deps.issueLookup ?? liveOrderIssueLookup)(issueIds);
   const pinnedHomes = orderPinnedHomes(books.flatMap((book) => book.items.map((item) => item.issue)));
   const issueLookup: OrderIssueLookup = (requested) => new Map(requested.flatMap((issueId) => {
@@ -391,6 +395,9 @@ function enrichBook(
   const landings = snapshot?.landings ?? readLandings;
   const phaseMap = phases ?? bookPhases(snapshot?.books ?? listBooks(stateRoot), issueLookup, landings);
   const storeStarted = snapshot?.storeStarted ?? storeStartedFor(deps);
+  // PAN-6944: cached release evidence only; a read never waits on git or the forge.
+  const releaseCache = deps.releaseEvidence ?? (deps.issueLookup ? undefined : releaseEvidenceCache);
+  const releaseStates = releaseCache ? peekBookReleaseStates(book, issueLookup ?? liveOrderIssueLookup, releaseCache) : {};
   return {
     ...book,
     ...(resolved.project !== undefined ? { project: resolved.project } : {}),
@@ -410,6 +417,7 @@ function enrichBook(
       // PAN-6944: the book-progress landing rule, so an early-closed spanning prerequisite stays unmet.
       return [issue, state ? orderIssueLanding(issue, state, landings).terminal : false];
     })),
+    ...(Object.keys(releaseStates).length > 0 ? { releaseStates } : {}),
   };
 }
 

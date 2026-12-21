@@ -19,7 +19,7 @@
 import type { OrderBook, OrderBookItem } from '@overdeck/contracts';
 
 import { getAgentState } from '../../lib/agents/agent-state-read.js';
-import { evaluateOrderDispatchEligibility } from '../../lib/orders/eligibility.js';
+import { evaluateOrderDispatchEligibility, releasePrereqKey, type OrderReleaseState } from '../../lib/orders/eligibility.js';
 import { orderWorkProjectOf } from '../../lib/orders/issue-sources.js';
 import type { OrderBookFinding, OrderBookProgress } from '../../lib/orders/types.js';
 import { orderHomeRefs, orderPinnedHomes } from '../../lib/orders/validate.js';
@@ -117,6 +117,15 @@ interface ScopableBook {
   validation: { blocks: OrderBookFinding[]; warns: OrderBookFinding[] };
   itemReadiness: Record<string, unknown>;
   prerequisiteTerminal: Record<string, boolean>;
+  /** PAN-6944: cached release evidence by `releasePrereqKey`, present only when an item waits on a release. */
+  releaseStates?: Record<string, OrderReleaseState>;
+}
+
+/** A release state without the reader's own words, which can carry git stderr or a checkout path. */
+function boundedReleaseState(state: OrderReleaseState): OrderReleaseState {
+  if (state.state === 'error') return { state: 'error', reason: 'the read failed' };
+  if (state.state === 'refused') return { state: 'refused', reason: 'the evidence is not trusted' };
+  return state.state === 'waiting' ? { state: 'waiting' } : state;
 }
 
 /** Why an open hidden item is not starting, from the same rule dispatch uses; null when nothing holds it. */
@@ -129,6 +138,7 @@ function waitingReasonOf(book: ScopableBook & OrderBook, item: OrderBookItem): s
     issueId: item.issue,
     inFlightIssues: new Set(),
     prerequisiteTerminal: new Map(Object.entries(book.prerequisiteTerminal)),
+    releaseStates: new Map(Object.entries(book.releaseStates ?? {}).map(([key, state]) => [key, boundedReleaseState(state)])),
   });
   return eligibility.eligible ? null : eligibility.message ?? null;
 }
@@ -161,6 +171,8 @@ export function scopeOrderBookRead<T extends ScopableBook & OrderBook>(
   const visibleItems = book.items.filter((item) => !isHidden(item.issue));
   // A visible item's prerequisite that is hidden still shows as terminal or not, nothing more.
   const visiblePrereqs = new Set(visibleItems.flatMap((item) => item.prereqs.map((prereq) => prereq.toUpperCase())));
+  // Release evidence only for triples a visible item waits on: a hidden item's producer, tag and read error stay hidden.
+  const visibleReleases = new Set(visibleItems.flatMap((item) => (item.releasePrereqs ?? []).map(releasePrereqKey)));
   return {
     ...book,
     items: book.items.map((item) => (isHidden(item.issue) ? summaryOf(book, item) : item)),
@@ -172,6 +184,9 @@ export function scopeOrderBookRead<T extends ScopableBook & OrderBook>(
     },
     itemReadiness: Object.fromEntries(Object.entries(book.itemReadiness).filter(([issue]) => !isHidden(issue))),
     prerequisiteTerminal: Object.fromEntries(Object.entries(book.prerequisiteTerminal).filter(([issue]) => visiblePrereqs.has(issue.toUpperCase()))),
+    ...(book.releaseStates
+      ? { releaseStates: Object.fromEntries(Object.entries(book.releaseStates).filter(([key]) => visibleReleases.has(key))) }
+      : {}),
   };
 }
 
