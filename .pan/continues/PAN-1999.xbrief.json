@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-1999",
   "created": "2026-12-21T12:49:16.945Z",
-  "updated": "2026-12-21T12:57:18.430Z",
+  "updated": "2026-12-21T12:57:21.715Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -62,6 +62,11 @@
     "backlog-dir-resolver.ac3": {
       "status": "completed",
       "doneAt": "2026-12-21T12:57:18.429Z"
+    },
+    "spawn-per-project": {
+      "status": "in_progress",
+      "claimedBy": "conv-20261221-74fc",
+      "claimedAt": "2026-12-21T12:57:21.715Z"
     }
   }
 }
