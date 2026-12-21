@@ -36,6 +36,7 @@ const CONVERSATION_KEYS = [
   'isWorking',
   'lastActivityAt',
   'pendingInputCount',
+  'firstMessageUnsent',
   'environmentId',
   'machineLabel',
   'machineState',

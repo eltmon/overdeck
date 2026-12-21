@@ -127,6 +127,13 @@ function StatusGlyph({ conv, status, limitEntry, variant, onReopenInput, onSelec
           }}
         />
       );
+    case 'unsent':
+      // PAN-7006: the first message sits unsent; the terminal is where one Enter sends it.
+      return (
+        <span title={status.label} style={{ display: 'contents' }}>
+          <TriangleAlert size={size} className={styles.conversationPermissionAlert} aria-label={`${status.label}: ${conv.name}`} />
+        </span>
+      );
     case 'usage-limit':
       return limitEntry ? <UsageLimitMark entry={limitEntry} size={size} /> : null;
     case 'stalled':

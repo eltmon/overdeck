@@ -135,6 +135,9 @@ export interface Conversation extends LinkedRowFields {
   /** True when the live session is parked on a boot-blocking TUI screen (Claude
    *  first-run onboarding, trust dialog) that only the terminal can answer. */
   needsTerminal?: boolean;
+  /** PAN-7006: the first message was delivered but no turn started (no transcript
+   *  after the grace period); the text may sit unsent in the composer. */
+  firstMessageUnsent?: boolean;
   /** PAN-4223: legacy id of the launching (lane) or source (successor) conversation. Null = root. */
   parentConversationId?: number | null;
   parentConversationName?: string | null;

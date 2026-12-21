@@ -1053,10 +1053,41 @@ types the text with `pane.send_text` in bracketed paste, waits until the compose
 `[Pasted text #N` placeholder) plus the usual 600 ms–3 s settle, presses Enter with `pane.send_keys`,
 then watches the composer for up to 2 s and presses Enter once more only when the payload is still
 there, the agent is not `blocked`, and no choice menu or permission prompt is on screen. The routine
-lives in `src/lib/terminal-backends/herdr-submit.ts` (`pasteAndSubmitHerdrPane`); its resubmit and
-held-for-menu cases log a single `console.warn` line prefixed `[herdr-submit]`. Every other
+lives in `src/lib/terminal-backends/herdr-submit.ts` (`pasteAndSubmitHerdrPane`). Every other
 Herdr-detected harness, and any Claude Code prompt that carries `options.wait`, still goes through
 `agent.prompt` unchanged.
+
+**Submit confirmation (PAN-7006).** A submit counts as confirmed only on positive evidence: the
+composer was seen holding the payload (or Claude Code's `[Pasted text #N` placeholder) and then seen
+without it, or Herdr reports the agent `working`. A composer that never showed the payload and reads
+empty proves nothing, so that delivery is `unconfirmed`, never `submitted`. The one resubmit is
+confirmed the same way. The outcomes and what `prompt` returns for each:
+
+| Outcome | Meaning | `prompt` returns |
+| --- | --- | --- |
+| `submitted` | Cleared after the first Enter, or the agent is working | delivered |
+| `resubmitted` | Cleared, or working, after the one resubmit | delivered |
+| `unconfirmed` | The screen never proved either way; no second Enter is pressed blind | delivered |
+| `unsubmitted` | Still in the composer after Enter twice | refused, `message_unsubmitted` |
+| `held` | Still in the composer, and a menu or `blocked` agent appeared after Enter | refused, `agent_blocked_after_paste` |
+| `blocked` | A menu or `blocked` agent before Enter; nothing pressed | refused, `agent_blocked_after_paste` |
+| `menu-before-paste` | A menu before the paste; nothing typed | refused, `agent_blocked` |
+
+The text is never pasted a second time. `refusedBeforeTyping` is false for `message_unsubmitted`
+and `agent_blocked_after_paste`, so no caller redelivers text that is already in the composer.
+Every outcome logs one line prefixed `[herdr-submit] <pane>: <outcome>` (`console.log` for the two
+delivered outcomes, `console.warn` for the rest), so a lost Enter can be traced in `dashboard.log`.
+
+A new conversation's first message also leaves a fact behind. `startConversationRuntime` logs the
+delivery result and writes `<agents>/<conv-session>/first-message.json` (`at`, `ok`, `path`,
+`failure`); a failed delivery is not thrown, because the session is alive and one Enter can send
+the text. The conversation list and the conversation read derive `firstMessageUnsent` from it
+(`src/lib/overdeck/conversation-first-message-delivery.ts`). The flag is true for a live Claude Code
+conversation that has no transcript yet, when the delivery failed or was made at least 30 s ago
+(`FIRST_MESSAGE_START_GRACE_MS`). Claude Code writes the transcript when a turn starts, so the
+flag clears itself, even when the operator presses Enter by hand. The row then shows the `unsent`
+status, "First message not sent: open the terminal and press Enter", instead of Idle, and
+`list_conversations` returns the field.
 
 Message text is sanitized before it reaches a pane on either backend (`sanitizePanePasteText` in
 `src/lib/terminal-backends/pane-paste-text.ts`, PAN-6231): `\r\n` and a lone `\r` become `\n`, and

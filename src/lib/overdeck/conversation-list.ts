@@ -43,6 +43,7 @@ import {
   conversationTranscriptMissing,
   resolveSessionFile,
 } from './conversation-reads.js';
+import { conversationFirstMessageUnsent } from './conversation-first-message-delivery.js';
 
 const CONVERSATION_LIST_ENRICHMENT_CONCURRENCY = 8;
 
@@ -402,6 +403,7 @@ async function enrichConversationList(limit: number, offset: number): Promise<re
         pendingAskUserQuestion,
         transcriptMissing: conversationTranscriptMissing(row, sessionAlive, convSf),
         needsTerminal: await conversationNeedsTerminal(row, sessionAlive, convSf),
+        firstMessageUnsent: await conversationFirstMessageUnsent(row, sessionAlive, convSf), // PAN-7006
         ...(triage.get(row.name) ?? EMPTY_CONVERSATION_TRIAGE),
         ...(schedules.get(row.name) ?? EMPTY_SCHEDULE_SUMMARY),
         ...(row.laneKey ? lanes.get(row.name) ?? {} : {}),
