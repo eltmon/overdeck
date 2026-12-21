@@ -25,6 +25,9 @@ import { resolvePlanCritic } from '../../lib/planning/plan-critic-model.js';
 import { dispatchPlanCritic } from '../../lib/planning/plan-critic-dispatch.js';
 import { reviewAcceptanceCriteria } from '../../lib/jev/acceptance-criteria.js';
 import { readAutoSpawnOnFinalizeFlagAsync } from '../../lib/planning/auto-spawn-consent.js';
+import { resolvePlanningDraftPath } from '../../lib/pan-dir/drafts.js';
+import { hasRegisteredMembers, resolveIssueHome, resolveIssueMembers } from '../../lib/workspace-manager/issue-members.js';
+import { homeWorkspacePath } from '../../lib/workspace-manager/member-attach.js';
 
 interface PlanFinalizeOptions {
   workspace?: string;
@@ -154,8 +157,35 @@ function findWorkspaceRoot(start: string): string | null {
   }
 }
 
-/** The workspace PRD text for the trace-coverage lint: `pan-123.md` (canonical) or legacy `PAN-123.md`. */
+/**
+ * PAN-6944: the pinned home workspace and home project a spanning issue
+ * finalizes in, or null for an ordinary issue. Throws when `workspacePath` is
+ * not the home workspace, so a plan or draft in a member never finalizes.
+ */
+export function resolveFinalizeHome(workspacePath: string, issueId: string): { workspacePath: string; projectRoot: string } | null {
+  if (!hasRegisteredMembers(issueId)) return null;
+  const home = resolveIssueHome(issueId);
+  const homeWs = homeWorkspacePath(home.config, issueId);
+  if (resolve(homeWs) !== resolve(workspacePath)) {
+    throw new Error(`${issueId} spans registered projects, so it finalizes in its home workspace ${homeWs}, not ${workspacePath}`);
+  }
+  return { workspacePath: homeWs, projectRoot: home.config.path };
+}
+
+/**
+ * The workspace PRD text for the trace-coverage lint: `pan-123.md` (canonical) or legacy `PAN-123.md`.
+ * A spanning issue reads the home workspace's draft, then the home plan home's (PAN-6944).
+ */
 export function readPrdDraftText(workspacePath: string, issueId: string): string | undefined {
+  const home = resolveFinalizeHome(workspacePath, issueId);
+  if (home) {
+    const path = resolvePlanningDraftPath(home.workspacePath, home.projectRoot, issueId);
+    try {
+      return path ? readFileSync(path, 'utf-8') : undefined;
+    } catch {
+      return undefined;
+    }
+  }
   const draftsDir = join(workspacePath, PAN_DIRNAME, 'drafts');
   for (const name of [`${issueId.toLowerCase()}.md`, `${issueId.toUpperCase()}.md`]) {
     const path = join(draftsDir, name);
@@ -303,7 +333,16 @@ export async function planFinalizeCommand(options: PlanFinalizeOptions = {}): Pr
   // draft. The prompt in roles/plan.md has always required this; this is the
   // mechanical enforcement. --no-prd bypasses loudly (and propagates noPrd to
   // the complete-planning endpoint so the server doesn't 422 the same run).
-  const projectRootHint = findProjectByPath(workspacePath)?.path ?? null;
+  let finalizeHome: ReturnType<typeof resolveFinalizeHome>;
+  try {
+    finalizeHome = resolveFinalizeHome(workspacePath, issueId);
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    if (options.json) console.log(JSON.stringify({ success: false, error: msg }));
+    else console.error(chalk.red('✗ ' + msg));
+    return exitCli(1);
+  }
+  const projectRootHint = finalizeHome?.projectRoot ?? findProjectByPath(workspacePath)?.path ?? null;
   if (options.prd === false) {
     if (!options.json) console.error(chalk.yellow('⚠ PRD gate SKIPPED (--no-prd)'));
   } else {
@@ -612,6 +651,13 @@ const promoteFailure = (error: string): PromotePlanningResult => ({
 });
 
 export async function promotePlanning(issueId: string, opts: { noPrd?: boolean; critic?: boolean } = {}): Promise<PromotePlanningResult> {
+  // PAN-6944: the server promotes into the issue's home; a spanning issue whose
+  // pinned home no longer resolves is refused before the request.
+  try {
+    if (hasRegisteredMembers(issueId)) resolveIssueMembers(issueId);
+  } catch (error) {
+    return promoteFailure(error instanceof Error ? error.message : String(error));
+  }
   const url = `${getDashboardApiUrl()}/api/issues/${issueId}/complete-planning`;
   let lastError = 'complete-planning failed';
 
