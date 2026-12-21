@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6398",
   "created": "2026-12-21T13:45:56.851Z",
-  "updated": "2026-12-21T14:52:53.949Z",
+  "updated": "2026-12-21T14:58:08.077Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -102,9 +102,30 @@
       "doneAt": "2026-12-21T14:52:48.066Z"
     },
     "add-epic-cli": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6398",
-      "claimedAt": "2026-12-21T14:52:53.949Z"
+      "claimedAt": "2026-12-21T14:52:53.949Z",
+      "doneAt": "2026-12-21T14:58:08.077Z"
+    },
+    "add-epic-cli.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:58:08.077Z"
+    },
+    "add-epic-cli.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:58:08.077Z"
+    },
+    "add-epic-cli.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:58:08.077Z"
+    },
+    "add-epic-cli.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:58:08.077Z"
+    },
+    "add-epic-cli.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-21T14:58:08.077Z"
     }
   }
 }
