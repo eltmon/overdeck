@@ -269,6 +269,20 @@ describe('planBookFromEpic', () => {
     expect(result.message).toBe('dependency cycle: PAN-2 \u2192 PAN-3 \u2192 PAN-2');
   });
 
+  it('matches lower-case sequence ids against an upper-case epic', () => {
+    const doc: PickupDoc = {
+      zones: [],
+      nodes: [node('pan-1', 1, { isEpic: true }), node('pan-2', 2), node('pan-3', 3)],
+      edges: [contains('pan-1', 'pan-2'), contains('pan-1', 'pan-3'), unblocks('pan-2', 'pan-3')],
+    };
+    const result = ok(plan(doc, { epic: 'PAN-1' }));
+    expect(result.hasChildren).toBe(true);
+    expect(table(result)).toEqual([
+      [1, 'PAN-2', []],
+      [2, 'PAN-3', ['PAN-2: dependency']],
+    ]);
+  });
+
   it('reports hasChildren false for an issue with no contains edges', () => {
     const doc: PickupDoc = { zones: [], nodes: [node('PAN-1', 1)], edges: [] };
     const result = ok(plan(doc, { epic: 'PAN-1' }));

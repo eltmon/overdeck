@@ -120,6 +120,19 @@ function sharedTitles(ids: readonly string[]): ReadonlyMap<string, string> {
   return titles;
 }
 
+/** The new draft book as it will be, before `createBook` writes it, for the release-cycle check. */
+function draftStandIn(name: string): OrderBook {
+  return {
+    id: 'new-draft-book',
+    name,
+    status: 'draft',
+    settings: { laneAConcurrency: 1, posture: 'open' },
+    items: [],
+    createdAt: '',
+    updatedAt: '',
+  };
+}
+
 async function existingTarget(stateRoot: string, bookId: string): Promise<OrderBook> {
   const book = await getBookAsync(stateRoot, bookId);
   if (!book) throw new EpicBookError(404, `Order book not found: ${bookId}`);
@@ -185,13 +198,6 @@ export async function postOrderFromEpicPayload(
       written: false,
       bookId: book?.id ?? null,
     };
-    if (request.dryRun) return preview;
-
-    // D-5: refuse before anything is written.
-    if (preview.items.length === 0) {
-      const reasons = plan.skipped.map((entry) => entry.sentence).join(' ');
-      throw new EpicBookError(409, `Nothing to add from ${epic}: ${reasons}`.trimEnd());
-    }
 
     const items: NewOrderBookItem[] = preview.items.map((item) => ({
       issue: item.issue,
@@ -200,21 +206,37 @@ export async function postOrderFromEpicPayload(
       prereqs: item.prereqs.map((prereq) => prereq.issue),
       reVerify: false,
     }));
+    // D-19: the same release-cycle refusal as `postOrderItemsPayload`, against the
+    // proposed book in memory, so the dry run refuses too and no draft is created.
+    try {
+      assertNoReleaseCycle(proposedBook(stateRoot, book ?? draftStandIn(name), items), listBooks(stateRoot));
+    } catch (error) {
+      throw new EpicBookError(409, error instanceof Error ? error.message : String(error));
+    }
+    if (request.dryRun) return preview;
+
+    // D-5: refuse before anything is written.
+    if (preview.items.length === 0) {
+      const reasons = plan.skipped.map((entry) => entry.sentence).join(' ');
+      throw new EpicBookError(409, `Nothing to add from ${epic}: ${reasons}`.trimEnd());
+    }
+
     const actor = (deps.actor ?? (() => 'dashboard'))();
     const target = book ?? await createBook(stateRoot, {
       id: await nextBookId(stateRoot, name, (deps.now ?? (() => new Date()))()),
       name,
     });
     try {
-      // D-19: the same release-cycle refusal as `postOrderItemsPayload`.
-      assertNoReleaseCycle(proposedBook(stateRoot, target, items), listBooks(stateRoot));
       await addItems(stateRoot, target.id, items, actor);
     } catch (error) {
       if (book) throw error;
+      // Name the draft as empty only when it is: a failure after the items were stored keeps the server error.
+      const stored = await getBookAsync(stateRoot, target.id).catch(() => null);
+      if (!stored || stored.items.length > 0) throw error;
       const message = error instanceof Error ? error.message : String(error);
       throw new EpicBookError(
         409,
-        `${message} The new draft book ${target.id} is empty; delete it on the Orders page or reuse it with --book ${target.id}.`,
+        `${message} The new draft book ${target.id} is empty; archive it on the Orders page or reuse it with --book ${target.id}.`,
       );
     }
     return { ...preview, laneAConcurrency: target.settings.laneAConcurrency, written: true, bookId: target.id };

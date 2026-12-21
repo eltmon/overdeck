@@ -87,9 +87,20 @@ function rotateLoop(loop: readonly string[]): string[] {
   return [...rotated, rotated[0]!];
 }
 
+/** The sequence with every node and edge id upper-cased, so every join below compares the same spelling. */
+function upperCaseDoc(doc: PickupDoc): PickupDoc {
+  return {
+    ...doc,
+    nodes: doc.nodes.map((node) => ({ ...node, issue: node.issue.toUpperCase() })),
+    edges: doc.edges.map((edge) => ({ ...edge, from: edge.from.toUpperCase(), to: edge.to.toUpperCase() })),
+  };
+}
+
 export function planBookFromEpic(input: EpicBookPlanInput): EpicBookPlan {
-  const { epic, doc, lk, bookOf, targetBookId } = input;
-  const nodes = new Map<string, SequenceNode>(doc.nodes.map((node) => [node.issue.toUpperCase(), node]));
+  const { lk, bookOf, targetBookId } = input;
+  const epic = input.epic.toUpperCase();
+  const doc = upperCaseDoc(input.doc);
+  const nodes = new Map<string, SequenceNode>(doc.nodes.map((node) => [node.issue, node]));
 
   // Step 1: members, bucketed.
   const members = new Set(epicMembers(doc.edges).get(epic) ?? []);

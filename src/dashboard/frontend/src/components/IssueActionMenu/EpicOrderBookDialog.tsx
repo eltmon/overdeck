@@ -85,7 +85,7 @@ export function EpicOrderBookDialog({ epicId, epicTitle, target, onClose, onAddA
       await alert({ message: cause instanceof Error ? cause.message : String(cause), variant: 'error' });
       return;
     }
-    setSubmitting(false);
+    // Confirm stays disabled until the dialog closes, so a slow refetch cannot let a second click write again.
     await queryClient.invalidateQueries({ queryKey: ['order-books'] });
     toast.success(`Added ${written.items.length} issues from ${epicId} to ${written.target.name}`);
     onClose();
