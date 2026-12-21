@@ -7,6 +7,7 @@
 
 import { extractPrefix } from '../../../lib/issue-id.js';
 import type { OrderIssueSources, OrderIssueTracker, OrderProjectRef } from '../../../lib/orders/issue-sources.js';
+import { getProjectPanPaths } from '../../../lib/pan-dir/paths.js';
 import { getProjectSync, resolveProjectFromIssueSync, type ProjectConfig } from '../../../lib/projects.js';
 import { projectIssuePrefixes } from '../../../lib/project-tracker-type.js';
 import { resolveGitHubIssue as liveResolveGitHubIssue } from '../../../lib/tracker-utils.js';
@@ -21,6 +22,8 @@ export interface OrderIssueSourcesDeps {
   missingIssueFailureKind: typeof liveMissingIssueFailureKind;
   /** The tracker a project's new issues would go to — used only for the M-1 label on a `tracker-auth` failure. */
   projectTrackerType: typeof liveProjectTrackerType;
+  /** The project's `.pan/` directory (PAN-6943), used by `workPlanDirOf`. */
+  projectPanDir: (config: ProjectConfig) => string;
 }
 
 const liveDeps: OrderIssueSourcesDeps = {
@@ -30,6 +33,7 @@ const liveDeps: OrderIssueSourcesDeps = {
   resolveGitHubIssue: liveResolveGitHubIssue,
   missingIssueFailureKind: liveMissingIssueFailureKind,
   projectTrackerType: liveProjectTrackerType,
+  projectPanDir: (config) => getProjectPanPaths(config.path).panDir,
 };
 
 function projectRef(key: string, config: ProjectConfig): OrderProjectRef {
@@ -87,6 +91,25 @@ export function createOrderIssueSources(
     return resolved ? { key: resolved.projectKey, name: resolved.projectName } : null;
   }
 
+  const planDirByProject = new Map<string, string | null>();
+
+  function workPlanDirOf(issueId: string): string | null {
+    const project = workProjectOf(issueId);
+    if (!project) return null;
+    if (planDirByProject.has(project.key)) return planDirByProject.get(project.key) ?? null;
+    const config = configFor(project);
+    let dir: string | null = null;
+    try {
+      dir = config ? d.projectPanDir(config) : null;
+    } catch {
+      // PAN-6943: a broken pan_records.repo in another project (resolveInfraRepo throws)
+      // must not fail this book's read; the search falls back to the book's own directory.
+      dir = null;
+    }
+    planDirByProject.set(project.key, dir);
+    return dir;
+  }
+
   function ownerOf(issueId: string): OrderProjectRef | null {
     const prefix = extractPrefix(issueId);
     if (book && prefix && projectIssuePrefixes(book.key, book.config).includes(prefix)) {
@@ -116,6 +139,7 @@ export function createOrderIssueSources(
     bookTracker: () => (book ? trackerForOwner(projectRef(book.key, book.config)) : null),
     ownerOf,
     workProjectOf,
+    workPlanDirOf,
     trackerOf,
     lookupFailure: (issueId) => d.missingIssueFailureKind(issueId),
   };

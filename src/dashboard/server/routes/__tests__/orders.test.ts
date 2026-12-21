@@ -11,6 +11,7 @@ import type { OrderIssueSources } from '../../../../lib/orders/issue-sources.js'
 import type { OrderIssueLookup, OrderIssueState } from '../../../../lib/orders/types.js';
 import { setStatus } from '../../../../lib/orders/writer.js';
 import type { ProjectConfig } from '../../../../lib/projects.js';
+import { createOrderIssueSources } from '../../services/order-issue-sources.js';
 import { makeOrdersRouteLayer } from '../orders.js';
 
 const {
@@ -817,6 +818,7 @@ describe('/api/orders routes', () => {
         bookTracker: () => null,
         ownerOf: () => ({ key: 'gotu', name: 'Gotu' }),
         workProjectOf: () => ({ key: 'gotu', name: 'Gotu' }),
+        workPlanDirOf: () => null,
         trackerOf: () => ({ status: 'connected', tracker: 'linear', project: { key: 'gotu', name: 'Gotu' } }),
         lookupFailure: () => null,
         ...overrides,
@@ -1029,6 +1031,145 @@ describe('/api/orders routes', () => {
 
       expect(result.status).toBe(200);
       expect(result.body['warnings']).toEqual([{ code: 'issue-not-open', issue: 'PAN-1', message: 'PAN-1 is not open' }]);
+    });
+  });
+
+  describe('PAN-6943: PRDs in the work project', () => {
+    it('route-cross-project-prd.ac1-ac3: list, single-book and start agree, and removing the work project\'s PRD blocks only that issue', async () => {
+      const rootA = gitFixture();
+      const rootB = mkdtempSync(join(tmpdir(), 'pan-orders-prd-b-'));
+      roots.push(rootB);
+      const gotu = { name: 'Gotu', path: rootA } as ProjectConfig;
+      mockGetProjectSync.mockImplementation((key: string) => (key === 'gotu' ? gotu : null));
+      mockGetProjectPanPaths.mockReturnValue(panPaths(rootA));
+
+      mkdirSync(join(rootA, 'drafts'), { recursive: true });
+      writeFileSync(join(rootA, 'drafts', 'gotu-1.md'), '# PRD\n', 'utf8');
+      writeFileSync(join(rootA, 'drafts', 'gotu-2.md'), '# PRD\n', 'utf8');
+      mkdirSync(join(rootB, 'drafts'), { recursive: true });
+      writeFileSync(join(rootB, 'drafts', 'gotu-3.md'), '# PRD\n', 'utf8');
+
+      const BEE = { key: 'bee', name: 'Bee' };
+      const sources: OrderIssueSources = {
+        bookProject: { key: 'gotu', name: 'Gotu' },
+        bookTracker: () => null,
+        ownerOf: () => ({ key: 'gotu', name: 'Gotu' }),
+        workProjectOf: (issueId) => (issueId === 'GOTU-3' ? BEE : { key: 'gotu', name: 'Gotu' }),
+        workPlanDirOf: (issueId) => (issueId === 'GOTU-3' ? rootB : null),
+        trackerOf: () => ({ status: 'connected', tracker: 'linear', project: { key: 'gotu', name: 'Gotu' } }),
+        lookupFailure: () => null,
+      };
+      const states = new Map<string, OrderIssueState>([
+        ['GOTU-1', { issue: 'GOTU-1', open: true, parked: false }],
+        ['GOTU-2', { issue: 'GOTU-2', open: true, parked: false }],
+        ['GOTU-3', { issue: 'GOTU-3', open: true, parked: false }],
+      ]);
+      const startOrderBook = vi.fn(async () => ({ runId: 'RUN-6943' }));
+      const layer = makeOrdersRouteLayer({ issueLookup: issueLookup(states), issueSources: () => sources, startOrderBook });
+
+      const bookId = '2026-12-21-cross-project';
+      await requestOrdersRoute(layer, '/api/orders?project=gotu', mutation('POST', { id: bookId, name: 'Cross project' }));
+      await requestOrdersRoute(layer, `/api/orders/${bookId}/items?project=gotu`, mutation('POST', {
+        items: [{ issue: 'GOTU-1', lane: 'B' }, { issue: 'GOTU-2', lane: 'B' }, { issue: 'GOTU-3', lane: 'B' }],
+      }));
+
+      const list = await requestOrdersRoute(layer, '/api/orders?project=gotu');
+      const listBook = (list.body['books'] as Array<Record<string, unknown>>).find((candidate) => candidate['id'] === bookId);
+      const single = await requestOrdersRoute(layer, `/api/orders/${bookId}?project=gotu`);
+
+      // ac1
+      expect(listBook?.['itemReadiness']).toEqual({
+        'GOTU-1': { hasPrd: true },
+        'GOTU-2': { hasPrd: true },
+        'GOTU-3': { hasPrd: true },
+      });
+      expect((listBook?.['validation'] as { blocks: Array<{ code: string }> }).blocks.map((f) => f.code)).not.toContain('missing-prd');
+
+      // ac2
+      expect(single.body['itemReadiness']).toEqual(listBook?.['itemReadiness']);
+      expect(single.body['validation']).toEqual(listBook?.['validation']);
+      const start = await requestOrdersRoute(layer, `/api/orders/${bookId}/start?project=gotu`, mutation('POST'));
+      expect(start.status).toBe(200);
+
+      // ac3
+      rmSync(join(rootB, 'drafts', 'gotu-3.md'));
+      const afterRemoval = await requestOrdersRoute(layer, `/api/orders/${bookId}?project=gotu`);
+      const validation = afterRemoval.body['validation'] as { blocks: Array<{ code: string; issue: string; message: string }> };
+      const missingPrd = validation.blocks.filter((finding) => finding.code === 'missing-prd');
+      expect(missingPrd).toHaveLength(1);
+      expect(missingPrd[0]!.issue).toBe('GOTU-3');
+      expect(missingPrd[0]!.message).toContain(rootA);
+      expect(missingPrd[0]!.message).toContain(rootB);
+    });
+
+    it('route-cross-project-prd.ac4: server-sources.ac5 still holds with the cross-project wiring in place', async () => {
+      const root = gitFixture();
+      const gotu = { name: 'Gotu', path: root } as ProjectConfig;
+      mockGetProjectSync.mockImplementation((key: string) => (key === 'gotu' ? gotu : null));
+      mockGetProjectPanPaths.mockReturnValue(panPaths(root));
+
+      const sources: OrderIssueSources = {
+        bookProject: { key: 'gotu', name: 'Gotu' },
+        bookTracker: () => null,
+        ownerOf: () => ({ key: 'gotu', name: 'Gotu' }),
+        workProjectOf: () => ({ key: 'gotu', name: 'Gotu' }),
+        workPlanDirOf: () => null,
+        trackerOf: () => ({ status: 'connected', tracker: 'linear', project: { key: 'gotu', name: 'Gotu' } }),
+        lookupFailure: () => null,
+      };
+      const issueSources = vi.fn(() => sources);
+      const layer = makeOrdersRouteLayer({ issueSources });
+      const bookId = '2026-12-21-sources-once';
+      await requestOrdersRoute(layer, '/api/orders?project=gotu', mutation('POST', { id: bookId, name: 'Sources once' }));
+
+      issueSources.mockClear();
+      await requestOrdersRoute(layer, `/api/orders/${bookId}?project=gotu`);
+      expect(issueSources).toHaveBeenCalledTimes(1);
+    });
+
+    it('route-cross-project-prd.ac5: the real createOrderIssueSources finds the work project\'s PRD', async () => {
+      const rootA = gitFixture();
+      const repoB = mkdtempSync(join(tmpdir(), 'pan-orders-prd-repo-b-'));
+      const panB = mkdtempSync(join(tmpdir(), 'pan-orders-prd-pan-b-'));
+      roots.push(repoB, panB);
+      const gotu = { name: 'Gotu', path: rootA } as ProjectConfig;
+      const bee = { name: 'Bee', path: repoB } as ProjectConfig;
+      mockGetProjectSync.mockImplementation((key: string) => (key === 'gotu' ? gotu : key === 'bee' ? bee : null));
+      mockGetProjectPanPaths.mockImplementation((path: string) => panPaths(path === repoB ? panB : rootA));
+
+      mkdirSync(join(rootA, 'drafts'), { recursive: true });
+      writeFileSync(join(rootA, 'drafts', 'gotu-1.md'), '# PRD\n', 'utf8');
+      mkdirSync(join(panB, 'drafts'), { recursive: true });
+      writeFileSync(join(panB, 'drafts', 'bee-3.md'), '# PRD\n', 'utf8');
+
+      const resolveProjectFromIssueSync = (issueId: string) => (issueId.startsWith('BEE')
+        ? { projectKey: 'bee', projectName: 'Bee', projectPath: repoB, linearTeam: null }
+        : { projectKey: 'gotu', projectName: 'Gotu', projectPath: rootA, linearTeam: null });
+
+      const states = new Map<string, OrderIssueState>([
+        ['GOTU-1', { issue: 'GOTU-1', open: true, parked: false }],
+        ['BEE-3', { issue: 'BEE-3', open: true, parked: false }],
+      ]);
+      const layer = makeOrdersRouteLayer({
+        issueLookup: issueLookup(states),
+        issueSources: (book) => createOrderIssueSources(book, { resolveProjectFromIssueSync, getProjectSync: mockGetProjectSync }),
+      });
+
+      const bookId = '2026-12-21-real-wiring';
+      await requestOrdersRoute(layer, '/api/orders?project=gotu', mutation('POST', { id: bookId, name: 'Real wiring' }));
+      await requestOrdersRoute(layer, `/api/orders/${bookId}/items?project=gotu`, mutation('POST', {
+        items: [{ issue: 'GOTU-1', lane: 'B' }, { issue: 'BEE-3', lane: 'B' }],
+      }));
+
+      const single = await requestOrdersRoute(layer, `/api/orders/${bookId}?project=gotu`);
+
+      expect((single.body['itemReadiness'] as Record<string, { hasPrd: boolean }>)['BEE-3']?.hasPrd).toBe(true);
+      const validation = single.body['validation'] as {
+        blocks: Array<{ code: string }>;
+        warns: Array<{ code: string; issue: string }>;
+      };
+      expect(validation.blocks.map((finding) => finding.code)).not.toContain('missing-prd');
+      expect(validation.warns.some((warning) => warning.code === 'foreign-project' && warning.issue === 'BEE-3')).toBe(true);
     });
   });
 });

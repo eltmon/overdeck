@@ -13,7 +13,7 @@ import { previewBrief } from '../../../lib/orders/brief.js';
 import { backlogCandidates, computeBookProgress, getBookAsync, listBooks, liveOrderIssueLookup, lookUpOrderIssues, normalizeOrderIssueId, orderIssueStoreStatus } from '../../../lib/orders/resolver.js';
 import { deriveBookPhases, type OrderBookPhaseView } from '../../../lib/orders/phase.js';
 import type { OrderIssueLookup, OrderIssueState } from '../../../lib/orders/types.js';
-import { createOrderPrdLookup, hasOrderIssuePrd, validateBookForStart } from '../../../lib/orders/validate.js';
+import { createOrderPrdLookup, validateBookForStart } from '../../../lib/orders/validate.js';
 import { createOrderIssueSources } from '../services/order-issue-sources.js';
 import {
   addItems,
@@ -268,7 +268,7 @@ function buildOrdersReadSnapshot(deps: OrdersRouteDeps, projectKey: string | und
     books,
     issueState,
     issueLookup,
-    hasPrd: deps.hasPrd ?? createOrderPrdLookup(stateRoot),
+    hasPrd: deps.hasPrd ?? createOrderPrdLookup(stateRoot, sources),
     storeStarted: storeStartedFor(deps),
     issueSources: sources,
   };
@@ -336,15 +336,15 @@ function enrichBook(
 ) {
   const resolved = snapshot ?? resolveOrdersStateRoot(deps, projectKey);
   const stateRoot = resolved.stateRoot;
-  const hasPrd = snapshot?.hasPrd ?? deps.hasPrd ?? ((issueId: string) => hasOrderIssuePrd(stateRoot, issueId));
+  // PAN-6923: reuse an already-built sources object (NFR-1) — only build one when neither a
+  // snapshot nor an explicit `sources` was handed in.
+  const issueSources = sources ?? snapshot?.issueSources ?? issueSourcesFor(deps, bookRefFrom(resolved));
+  const hasPrd = snapshot?.hasPrd ?? deps.hasPrd ?? createOrderPrdLookup(stateRoot, issueSources);
   const issueLookup = snapshot?.issueLookup ?? deps.issueLookup;
   const prerequisiteIds = [...new Set(book.items.flatMap((item) => item.prereqs.map((prereq) => prereq.toUpperCase())))];
   const prerequisiteState = snapshot?.issueState ?? issueLookup?.(prerequisiteIds) ?? new Map();
   const phaseMap = phases ?? bookPhases(snapshot?.books ?? listBooks(stateRoot), issueLookup);
   const storeStarted = snapshot?.storeStarted ?? storeStartedFor(deps);
-  // PAN-6923: reuse an already-built sources object (NFR-1) — only build one when neither a
-  // snapshot nor an explicit `sources` was handed in.
-  const issueSources = sources ?? snapshot?.issueSources ?? issueSourcesFor(deps, bookRefFrom(resolved));
   return {
     ...book,
     ...(resolved.project !== undefined ? { project: resolved.project } : {}),

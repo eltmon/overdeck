@@ -1,8 +1,8 @@
 import { existsSync, readdirSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import type { OrderBook } from '@overdeck/contracts';
 import { emptyBookTrackerFinding, foreignProjectFindings, trackerFindings, unresolvedIssueMessage } from './issue-sources.js';
-import type { OrderIssueSources } from './issue-sources.js';
+import type { OrderIssueSources, OrderProjectRef } from './issue-sources.js';
 import { listBooks, orderIssueStoreStatus } from './resolver.js';
 import { liveOrderIssueLookup } from './resolver.js';
 import type {
@@ -10,6 +10,12 @@ import type {
   OrderBookValidationResult,
   OrderIssueLookup,
 } from './types.js';
+
+/**
+ * PAN-6943: the missing-PRD check (below) searches the book's own plan
+ * directory, then the plan directory of the project that runs the issue's
+ * work (`OrderIssueSources.workPlanDirOf`), when that is a different path.
+ */
 
 function hasNonEmptyFile(path: string): boolean {
   try {
@@ -29,14 +35,14 @@ function nonEmptyFileNames(directory: string): string[] {
   return readdirSync(directory).filter((name) => hasNonEmptyFile(join(directory, name)));
 }
 
-export function createOrderPrdLookup(stateRoot: string): (issueId: string) => boolean {
+function prdLookupForDir(dir: string): (issueId: string) => boolean {
   const draftNames = new Set([
-    ...nonEmptyFileNames(join(stateRoot, 'drafts')),
-    ...nonEmptyFileNames(join(stateRoot, '.pan', 'drafts')),
+    ...nonEmptyFileNames(join(dir, 'drafts')),
+    ...nonEmptyFileNames(join(dir, '.pan', 'drafts')),
   ].map((name) => name.toLowerCase()));
   const specNames = [
-    ...nonEmptyFileNames(join(stateRoot, 'specs')),
-    ...nonEmptyFileNames(join(stateRoot, '.pan', 'specs')),
+    ...nonEmptyFileNames(join(dir, 'specs')),
+    ...nonEmptyFileNames(join(dir, '.pan', 'specs')),
   ];
   return (issueId: string) => {
     const lower = issueId.toLowerCase();
@@ -46,25 +52,39 @@ export function createOrderPrdLookup(stateRoot: string): (issueId: string) => bo
   };
 }
 
-export function hasOrderIssuePrd(stateRoot: string, issueId: string): boolean {
-  const lower = issueId.toLowerCase();
-  const upper = issueId.toUpperCase();
-  const draftPaths = [
-    join(stateRoot, 'drafts', `${lower}.md`),
-    join(stateRoot, '.pan', 'drafts', `${lower}.md`),
-    join(stateRoot, 'drafts', `${upper}.md`),
-    join(stateRoot, '.pan', 'drafts', `${upper}.md`),
-  ];
-  if (draftPaths.some(hasNonEmptyFile)) return true;
+export interface OrderPrdDir {
+  dir: string;
+  project: OrderProjectRef | null;
+}
 
-  for (const specsDir of [join(stateRoot, 'specs'), join(stateRoot, '.pan', 'specs')]) {
-    if (!existsSync(specsDir)) continue;
-    const pattern = issuePattern(issueId);
-    if (readdirSync(specsDir).some((name) => pattern.test(name) && hasNonEmptyFile(join(specsDir, name)))) {
-      return true;
-    }
+/** PAN-6943: the book's plan directory, then the work project's when it is another path. */
+export function orderPrdDirs(stateRoot: string, issueId: string, sources?: OrderIssueSources): OrderPrdDir[] {
+  const dirs: OrderPrdDir[] = [{ dir: stateRoot, project: sources?.bookProject ?? null }];
+  const workDir = sources?.workPlanDirOf(issueId) ?? null;
+  if (workDir && resolve(workDir) !== resolve(stateRoot)) {
+    dirs.push({ dir: workDir, project: sources?.workProjectOf(issueId) ?? null });
   }
-  return false;
+  return dirs;
+}
+
+/** Each directory in `orderPrdDirs(stateRoot, issueId, sources)` is listed lazily, on its first use. */
+export function createOrderPrdLookup(stateRoot: string, sources?: OrderIssueSources): (issueId: string) => boolean {
+  const byDir = new Map<string, (issueId: string) => boolean>();
+  const lookupFor = (dir: string) => {
+    let lookup = byDir.get(dir);
+    if (!lookup) {
+      lookup = prdLookupForDir(dir);
+      byDir.set(dir, lookup);
+    }
+    return lookup;
+  };
+  return (issueId: string) => orderPrdDirs(stateRoot, issueId, sources).some(({ dir }) => lookupFor(dir)(issueId));
+}
+
+/** M-14: names every directory the PRD check looked in. */
+function missingPrdMessage(issueId: string, dirs: readonly OrderPrdDir[]): string {
+  const places = dirs.map(({ dir, project }) => (project ? `${dir} (project ${project.name})` : dir));
+  return `${issueId} has no draft PRD or canonical spec. Overdeck looked for drafts/${issueId.toLowerCase()}.md and a spec named for ${issueId} in ${places.join(' and ')}.`;
 }
 
 function findCycle(book: OrderBook): string[] | null {
@@ -230,13 +250,15 @@ export function validateBookForStart(
     });
   }
 
-  const hasPrd = options.hasPrd ?? ((issueId: string) => hasOrderIssuePrd(stateRoot, issueId));
+  // PAN-6943 D-5: the PRD search reads projects.yaml, never a tracker, so an archived book uses the sources too.
+  const prdSources = options.issueSources;
+  const hasPrd = options.hasPrd ?? createOrderPrdLookup(stateRoot, prdSources);
   for (const item of book.items) {
     if (item.lane !== 'B' || hasPrd(item.issue)) continue;
     const finding: OrderBookFinding = {
       code: 'missing-prd',
       issue: item.issue,
-      message: `${item.issue} has no draft PRD or canonical spec`,
+      message: missingPrdMessage(item.issue, orderPrdDirs(stateRoot, item.issue, prdSources)),
     };
     if (item.planAtPickup) warns.push(finding);
     else blocks.push(finding);

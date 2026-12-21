@@ -32,6 +32,8 @@ export interface OrderIssueSources {
   ownerOf(issueId: string): OrderProjectRef | null;
   /** The registered project `pan start` and dispatch run the issue in: the first to claim its prefix (PAN-6935). */
   workProjectOf(issueId: string): OrderProjectRef | null;
+  /** The `.pan/` directory of `workProjectOf(issueId)`, or null when no registered project runs the issue (PAN-6943). */
+  workPlanDirOf(issueId: string): string | null;
   trackerOf(issueId: string): OrderIssueTracker;
   lookupFailure(issueId: string): 'not-found' | 'unavailable' | null;
 }
