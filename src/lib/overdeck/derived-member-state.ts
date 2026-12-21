@@ -41,7 +41,9 @@ export interface MemberMergeAggregate {
   /**
    * The issue's PR for display: the first unmerged member PR in record order,
    * else the last one. Its `merged` is the issue's (`prMerged`), so no reader
-   * of `pr.merged` takes one landed member for the issue shipping.
+   * of `pr.merged` takes one landed member for the issue shipping; a landed PR
+   * shown while the issue is not merged reports unknown mergeability, so it
+   * never derives `ready`.
    */
   readonly primaryPr: LoadedPr | null;
 }
@@ -78,7 +80,7 @@ export function aggregateMemberPrs(facts: readonly MemberPrFact[]): MemberMergeA
     prMerged,
     landedCount,
     requiredCount: facts.length,
-    primaryPr: primary && primary.merged !== prMerged ? { ...primary, merged: prMerged } : primary,
+    primaryPr: primary && primary.merged && !prMerged ? { ...primary, merged: false, mergeable: null } : primary,
   };
 }
 

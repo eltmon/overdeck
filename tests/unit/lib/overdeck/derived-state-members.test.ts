@@ -133,6 +133,17 @@ describe('derived state of an issue spanning registered projects (PAN-6944)', ()
     }
   });
 
+  it('never derives ready from a landed PR shown while a member has no PR or an unread listing', async () => {
+    for (const deploy of [[], null]) {
+      listings = { '/repos/service': [{ ...merged(7, SERVICE_PR), mergeable: 'MERGEABLE', reviewDecision: 'APPROVED' }], '/repos/deploy': deploy };
+      for (const derived of [await getDerivedIssueState('SVC-42', offline), await batch()]) {
+        expect(derived.state).not.toBe('ready');
+        expect(derived.state).not.toBe('merged');
+        expect(derived.pr).toMatchObject({ number: 7, mergeable: null });
+      }
+    }
+  });
+
   it("counts a member whose listing holds no PR as landed only on the merge set's merged record", async () => {
     listings = { '/repos/service': [merged(7, SERVICE_PR)], '/repos/deploy': [] };
     expect(await batch()).toMatchObject({ landedCount: 1, requiredCount: 2 });
@@ -183,7 +194,7 @@ describe('aggregateMemberPrs', () => {
   it('marks the shown PR unmerged while a member has no PR yet', () => {
     expect(aggregateMemberPrs([
       { key: 'a', pr: pr(1, true) }, { key: 'b', pr: null },
-    ])).toMatchObject({ prMerged: false, landedCount: 1, requiredCount: 2, primaryPr: { number: 1, merged: false } });
+    ])).toMatchObject({ prMerged: false, landedCount: 1, requiredCount: 2, primaryPr: { number: 1, merged: false, mergeable: null } });
   });
 
   it('is never merged with no members', () => {
