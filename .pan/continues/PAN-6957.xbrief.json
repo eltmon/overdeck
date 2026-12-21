@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6957",
   "created": "2026-12-21T04:39:01.283Z",
-  "updated": "2026-12-21T06:55:12.056Z",
+  "updated": "2026-12-21T06:55:13.218Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -166,6 +166,11 @@
     "jira-owner-check.ac4": {
       "status": "completed",
       "doneAt": "2026-12-21T06:55:12.055Z"
+    },
+    "slack-owner-check": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6957",
+      "claimedAt": "2026-12-21T06:55:13.218Z"
     }
   }
 }
