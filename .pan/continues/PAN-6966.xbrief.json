@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6966",
   "created": "2026-12-21T06:18:40.293Z",
-  "updated": "2026-12-21T07:12:11.584Z",
+  "updated": "2026-12-21T07:12:12.602Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -148,6 +148,11 @@
     "docs-cli.ac3": {
       "status": "completed",
       "doneAt": "2026-12-21T07:12:11.583Z"
+    },
+    "docs-skill": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6966",
+      "claimedAt": "2026-12-21T07:12:12.602Z"
     }
   }
 }
