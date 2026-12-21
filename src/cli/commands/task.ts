@@ -8,7 +8,9 @@
  * commit carrying the `Item: <id>` trailer on a branch that has been pushed.
  * `pan task done <issue> <item...>` takes one or more ids and records all of
  * them in one continue commit, or none of them if any id's trailer or push
- * check fails (PAN-5118).
+ * check fails (PAN-5118). For an issue that spans registered projects
+ * (PAN-6944), each id's evidence must be in the worktree of the repo its item
+ * names, and `pan task claim` reports that worktree.
  */
 
 import { join } from 'node:path';
@@ -17,7 +19,9 @@ import { Command } from 'commander';
 
 import { resolvePlanHome } from '../../lib/pan-dir/paths.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../../lib/projects.js';
-import { computeWorkspaceRepoRoots, resolveProjectReposForIssue } from '../../lib/project-repos.js';
+import { computeWorkspaceRepoRoots, resolveProjectReposForIssue, type WorkspaceRepoRoot } from '../../lib/project-repos.js';
+import { homeWorkspacePath } from '../../lib/workspace-manager/member-attach.js';
+import { repoForTaskId, type XBriefDocument } from '../../lib/xbrief/types.js';
 import { getDispatchableItems } from '../../lib/xbrief/dag.js';
 import { readWorkspacePlanSync } from '../../lib/xbrief/io.js';
 import { workflowStageOfItem } from '../../lib/xbrief/factory-recipes.js';
@@ -65,7 +69,8 @@ function resolveTaskContext(issue: string): TaskContext & { doc: NonNullable<Tas
   const resolved = resolveProjectFromIssueSync(issueId);
   const configured = resolved && getProjectSync(resolved.projectKey);
   if (!resolved || !configured) throw new Error(`Could not resolve a registered project for ${issueId}.`);
-  const workspacePath = join(resolved.projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`);
+  // PAN-6944: the registered home workspace, where createWorkspace put it (honours workspace.workspaces_dir).
+  const workspacePath = homeWorkspacePath(configured, issueId);
   const doc = readWorkspacePlanSync(workspacePath);
   if (!doc) throw new Error(`The xBRIEF for ${issueId} is missing or unreadable. Return the issue to planning before reading task state.`);
   return { issueId, workspacePath, planHome: resolvePlanHome(workspacePath), doc };
@@ -140,8 +145,10 @@ export async function runTaskClaim(
   itemId: string,
   options: TaskClaimOptions,
   deps: TaskClaimDeps = {},
-): Promise<void> {
-  const { issueId, planHome, doc } = resolveTaskContext(issue);
+): Promise<{ itemId: string; state: ContinueItemState; checkout: string }> {
+  const { issueId, planHome, workspacePath, doc } = resolveTaskContext(issue);
+  const members = memberRoots(issueId, workspacePath);
+  const checkout = members ? assignedRoot(issueId, doc, members, itemId) : workspacePath;
   const claimant = resolveClaimantId();
   const lockPath = await taskStateLockPath(planHome);
   const { state, overridden } = await withTaskStateLock(lockPath, async () => {
@@ -156,18 +163,62 @@ export async function runTaskClaim(
   for (const refusal of overridden) {
     console.error(`--steal overrode: ${formatClaimRefusal(itemId, refusal)}`);
   }
-  print({ itemId, ...state }, options.json);
+  if (!members) print({ itemId, ...state }, options.json);
+  else if (options.json) print({ itemId, ...state, checkout }, true);
+  else console.log(`${itemId}\t${state.status}\t${checkout}`);
+  return { itemId, state, checkout };
+}
+
+/** PAN-6944: the issue's member roots (home first), or null when the issue does not span registered projects. */
+function memberRoots(issueId: string, workspacePath: string): WorkspaceRepoRoot[] | null {
+  const roots = computeWorkspaceRepoRoots(resolveProjectReposForIssue(issueId), issueId, workspacePath);
+  return roots[0]?.layout === 'members' ? roots : null;
+}
+
+/**
+ * PAN-6944: the worktree of the repo a task id names (acceptance criteria inherit
+ * their parent's repo; absent means the home, the first root). Throws for an id
+ * that is not in the plan or a repo that is not a member of the issue.
+ */
+function assignedRoot(issueId: string, doc: XBriefDocument, roots: readonly WorkspaceRepoRoot[], taskId: string): string {
+  const repo = repoForTaskId(doc.plan, taskId);
+  if (repo === null) throw new Error(`Task ${taskId} does not exist in the immutable xBRIEF for ${issueId}. Nothing was written.`);
+  const root = repo === undefined ? roots[0] : roots.find((candidate) => candidate.repoKey === repo);
+  if (!root) {
+    throw new Error(`Task ${taskId} names repo ${repo}, which is not a member project of ${issueId} (members: ${roots.map((r) => r.repoKey).join(', ')}). Nothing was written.`);
+  }
+  return root.dir;
+}
+
+export interface IssueEvidenceRoots {
+  /** Every root evidence may come from, for messages and for ordinary issues. */
+  roots: string[];
+  /** PAN-6944: for an issue spanning registered projects, the one root each id's evidence must come from. */
+  rootById?: Map<string, string>;
 }
 
 /**
  * Every repository root of the issue workspace, plus the plan home. A polyrepo
  * issue commits its work in whichever repo the item touched, and the plan home
  * may be none of them, so the corroborating commit is looked for in all of them.
+ * PAN-6944: an issue spanning registered projects instead maps each id to the
+ * one member worktree its item names; an id that maps nowhere throws.
  */
-export function issueRepoRoots(issueId: string, workspacePath: string, planHome: string): string[] {
+export function issueRepoRoots(
+  issueId: string,
+  workspacePath: string,
+  planHome: string,
+  doc?: XBriefDocument,
+  itemIds: readonly string[] = [],
+): IssueEvidenceRoots {
+  const members = doc ? memberRoots(issueId, workspacePath) : null;
+  if (members && doc) {
+    const rootById = new Map(itemIds.map((id) => [id, assignedRoot(issueId, doc, members, id)]));
+    return { roots: members.map((root) => root.dir), rootById };
+  }
   const repos = resolveProjectReposForIssue(issueId);
   const roots = computeWorkspaceRepoRoots(repos, issueId, workspacePath).map((root) => root.dir);
-  return [...new Set([...roots, planHome])];
+  return { roots: [...new Set([...roots, planHome])] };
 }
 
 /**
@@ -175,7 +226,7 @@ export function issueRepoRoots(issueId: string, workspacePath: string, planHome:
  * wording exactly. Several ids put every missing-trailer id on one line, so a
  * large refusal stays inside the self-job runner's 16 KiB stderr tail.
  */
-function notDoneMessage(itemIds: readonly string[], repoRoots: readonly string[], error: ItemNotVerifiable): string {
+function notDoneMessage(itemIds: readonly string[], evidence: IssueEvidenceRoots, error: ItemNotVerifiable): string {
   if (itemIds.length === 1) {
     const [itemId] = itemIds;
     const reason = error.failures[0]?.reason ?? error.message;
@@ -187,7 +238,9 @@ function notDoneMessage(itemIds: readonly string[], repoRoots: readonly string[]
   const failing = new Set(error.failures.flatMap((failure) => failure.itemIds));
   return [
     `${failing.size} of ${itemIds.length} items are not done yet. Nothing was written.`,
-    ...(missing.length > 0 ? [`  - No commit in ${repoRoots.join(', ')} carries the line "Item: <id>" for: ${missing.join(', ')}`] : []),
+    ...(missing.length === 0 ? [] : evidence.rootById
+      ? [`  - No commit in its assigned repository carries the line "Item: <id>" for: ${missing.map((id) => `${id} (${evidence.rootById?.get(id) ?? 'no repository'})`).join(', ')}`]
+      : [`  - No commit in ${evidence.roots.join(', ')} carries the line "Item: <id>" for: ${missing.join(', ')}`]),
     ...unpushed.map((failure) => `  - ${failure.reason}`),
     ...(error.failures.length === 0 ? [`  - ${error.message}`] : []),
     'Commit the missing work with one body line "Item: <id>" per id, push it with `pan task push <issue>`, then run this again.',
@@ -195,19 +248,22 @@ function notDoneMessage(itemIds: readonly string[], repoRoots: readonly string[]
 }
 
 export async function runTaskDone(issue: string, itemIds: readonly string[], options: TaskOptions): Promise<void> {
-  const { issueId, planHome, workspacePath } = resolveTaskContext(issue);
+  const { issueId, planHome, workspacePath, doc } = resolveTaskContext(issue);
   const ids = [...new Set(itemIds)];
-  const repoRoots = issueRepoRoots(issueId, workspacePath, planHome);
+  const evidence = issueRepoRoots(issueId, workspacePath, planHome, doc, ids);
+  const markOptions = evidence.rootById
+    ? { requirePushed: true, repoRoots: evidence.roots, rootById: evidence.rootById }
+    : { requirePushed: true, repoRoots: evidence.roots };
   const lockPath = await taskStateLockPath(planHome);
   let states: Record<string, ContinueItemState>;
   try {
     states = await withTaskStateLock(lockPath, async () => {
-      const result = await markItemsDone(planHome, issueId, ids, { requirePushed: true, repoRoots });
+      const result = await markItemsDone(planHome, issueId, ids, markOptions);
       await commitContinue(planHome, issueId);
       return result;
     });
   } catch (error) {
-    if (error instanceof ItemNotVerifiable) throw new Error(notDoneMessage(ids, repoRoots, error));
+    if (error instanceof ItemNotVerifiable) throw new Error(notDoneMessage(ids, evidence, error));
     throw error;
   }
   const results = ids.map((itemId) => ({ itemId, ...states[itemId] }));
@@ -278,7 +334,7 @@ export function registerTaskCommands(program: Command): void {
     .action(async (issue, item, options) => taskAction(() => runTaskRead('show', issue, item, options)));
   task.command('claim <issue> <item>').option('--json', 'Print JSON')
     .option('--steal', 'Claim even when a running agent holds this item or an overlapping one (foreman/operator override)')
-    .action(async (issue, item, options) => taskAction(() => runTaskClaim(issue, item, options)));
+    .action(async (issue, item, options) => taskAction(async () => { await runTaskClaim(issue, item, options); }));
   task.command('done <issue> <items...>').option('--json', 'Print JSON')
     .description('Record one or more items as done in one continue commit. Each id needs a commit carrying "Item: <id>" on a pushed branch; if any id lacks one, nothing is written.')
     .action(async (issue, items, options) => taskAction(() => runTaskDone(issue, items, options)));
