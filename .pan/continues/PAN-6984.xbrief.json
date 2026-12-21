@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6984",
   "created": "2026-12-21T18:54:54.050Z",
-  "updated": "2026-12-21T19:56:00.804Z",
+  "updated": "2026-12-21T19:56:13.143Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -92,6 +92,11 @@
     "github-ticket-source.ac4": {
       "status": "completed",
       "doneAt": "2026-12-21T19:56:00.803Z"
+    },
+    "gitlab-ticket-source": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6984",
+      "claimedAt": "2026-12-21T19:56:13.139Z"
     }
   }
 }
