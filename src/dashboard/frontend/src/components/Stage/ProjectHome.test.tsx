@@ -71,7 +71,7 @@ function installFetch(costsSummary: unknown = { week: { totalCost: 12 }, today: 
     if (url.endsWith('/changes?since=7d')) return Response.json({ projectKey: 'overdeck', branch: 'main', commits: [] })
     if (url.startsWith('/api/costs/summary')) return Response.json(costsSummary)
     // PAN-6397: the Pipeline card's backlog area.
-    if (url === '/api/backlog/sequence') {
+    if (url === '/api/backlog/sequence' || url.startsWith('/api/backlog/sequence?')) {
       return Response.json({ nodes: [{
         issueId: 'PAN-90', title: 'A backlog issue', rank: 1, size: 'S', importance: 'medium', score: 0, condition: '',
         dependsOn: [], why: '', gate: 'auto', planning: '', inPipeline: false,

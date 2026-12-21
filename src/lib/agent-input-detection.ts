@@ -227,6 +227,32 @@ function looksLikeRateLimitModelSwitchModal(text: string): boolean {
  */
 function looksLikeCodexApprovalHeader(line: string): boolean {
   return /Would you like to (?:run the following command|grant these permissions?|make the following edits|allow|apply)\b/i.test(line)
+    || isCodexHooksReviewPrompt(line)
+}
+
+/**
+ * PAN-6975 — Codex's full-screen hook trust prompt, captured from codex-cli
+ * 0.179 in a fresh CODEX_HOME:
+ *
+ *   Hooks need review
+ *   2 hooks are new or changed.
+ *   Hooks can run outside the sandbox after you trust them.
+ *
+ *   › 1. Review hooks
+ *     2. Trust all and continue
+ *     3. Continue without trusting (hooks won't run)
+ *
+ *   enter confirm · esc skip
+ */
+export function isCodexHooksReviewPrompt(header: string): boolean {
+  return /^\s*Hooks need review\s*$/.test(header)
+}
+
+/** The hook prompt is full-screen: after its numbered options only its footer hint may follow. */
+function hooksReviewIsCurrent(lines: string[], firstOptionIndex: number): boolean {
+  let index = firstOptionIndex
+  while (index + 1 < lines.length && /^[^\w]*\d\.\s/.test(lines[index + 1]!)) index += 1
+  return lines.slice(index + 1).every((line) => looksLikeHarnessFooterHint(line.trim()))
 }
 
 export function detectAwaitingInputFromPane(
@@ -271,9 +297,12 @@ export function detectAwaitingInputFromPane(
   const codexHeaderIndex = lastIndexMatching(lines, looksLikeCodexApprovalHeader)
   if (codexHeaderIndex >= 0 && isRecentPromptIndex(lines, codexHeaderIndex)) {
     // Tolerate whatever selection-cursor glyph Codex renders (❯ › > ▶ •) — or
-    // none — by consuming any leading non-word characters before "1. Yes".
-    const optionIndex = lastIndexMatching(lines, (line) => /^[^\w]*1\.\s*Yes\b/i.test(line))
-    if (optionIndex > codexHeaderIndex && lines.length - optionIndex <= 12) {
+    // none — by consuming any leading non-word characters before "1. Yes"
+    // (PAN-6975: "1. Review hooks" on the hook trust prompt).
+    const hooksReview = isCodexHooksReviewPrompt(lines[codexHeaderIndex]!)
+    const firstOption = hooksReview ? /^[^\w]*1\.\s*Review hooks\b/i : /^[^\w]*1\.\s*Yes\b/i
+    const optionIndex = lastIndexMatching(lines, (line) => firstOption.test(line))
+    if (optionIndex > codexHeaderIndex && lines.length - optionIndex <= 12 && (!hooksReview || hooksReviewIsCurrent(lines, optionIndex))) {
       return {
         reason: 'tool_permission',
         prompt: snippetAround(lines, codexHeaderIndex, 1, 14),
@@ -436,6 +465,8 @@ export interface CodexApprovalPrompt {
   detail: string
   /** The numbered menu options, in order. */
   options: Array<{ number: number; label: string }>
+  /** PAN-6975: the option the menu's cursor (❯ › > ▶) is on, when one is shown. */
+  selectedNumber?: number
 }
 
 /**
@@ -458,11 +489,13 @@ export function parseCodexApprovalPrompt(text: string): CodexApprovalPrompt | nu
   const options: Array<{ number: number; label: string }> = []
   const detailLines: string[] = []
   let firstOptionSeen = false
+  let selectedNumber: number | undefined
   for (let i = headerIndex + 1; i < lines.length; i += 1) {
     const m = optionRe.exec(lines[i]!)
     if (m) {
       firstOptionSeen = true
       options.push({ number: Number(m[1]), label: m[2]!.trim() })
+      if (/^[❯›>▶]/.test(lines[i]!)) selectedNumber = Number(m[1])
     } else if (!firstOptionSeen) {
       detailLines.push(lines[i]!)
     }
@@ -475,5 +508,6 @@ export function parseCodexApprovalPrompt(text: string): CodexApprovalPrompt | nu
     header: lines[headerIndex]!,
     detail: detailLines.join('\n'),
     options,
+    ...(selectedNumber !== undefined ? { selectedNumber } : {}),
   }
 }

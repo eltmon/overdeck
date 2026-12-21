@@ -487,6 +487,8 @@ Open **Settings → Tracker Keys**. When it shows **Connect Jira**, sign in with
 
 Every project on that site then uses the sign-in, and Overdeck reads and changes issues as you. Overdeck can do only what your Jira account can do; it asks for no admin access. If your organization blocks apps, an Atlassian administrator must approve Overdeck first.
 
+Atlassian offers no review for this kind of app, so Overdeck's Jira app carries no Atlassian review. Overdeck asks Atlassian for read and write access to Jira issues (`read:jira-work`, `write:jira-work`), read access to user profiles (`read:jira-user`) and offline access (`offline_access`), so it can renew the sign-in. Each sign-in reaches only the one site you choose at Atlassian.
+
 - **More than one site.** Select **Connect another site** and approve the next site. Each site has its own sign-in. Set `jira.site` on each project; a project that names no site, with no `JIRA_BASE_URL`, uses the first site you connected.
 - **From an API token.** Connecting a site that uses your API token asks before it switches, and leaves the token saved. Sites you do not connect keep the token.
 - **Other machines.** Each machine needs its own sign-in.

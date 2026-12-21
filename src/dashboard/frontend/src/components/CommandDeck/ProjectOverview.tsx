@@ -53,7 +53,6 @@ interface ProjectOverviewProps {
 export const BACKLOG_LOADING = 'Loading the backlog…';
 export const BACKLOG_ERROR = 'The backlog could not be read.';
 export const BACKLOG_NONE = 'No backlog sequence for this project yet.';
-const SEQUENCE_ISSUE_URL = 'https://github.com/eltmon/overdeck/issues/1999';
 
 function derivedForFeature(
   feature: ProjectFeature,
@@ -88,9 +87,10 @@ function openFeedbackInWork(projectKey: string) {
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
-/** PAN-6397 FR-6: "Backlog page" opens the backlog sequencer. */
-function openBacklogPage() {
-  window.history.pushState({ tab: 'backlog' }, '', '/backlog');
+/** PAN-6397 FR-6: "Backlog page" opens the backlog sequencer; PAN-1999: on this project. */
+function openBacklogPage(projectKey: string | null) {
+  const url = projectKey ? `/backlog?project=${encodeURIComponent(projectKey)}` : '/backlog';
+  window.history.pushState({ tab: 'backlog' }, '', url);
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
@@ -100,8 +100,9 @@ export function laneSummary(groups: ReadonlyArray<{ title: string; entries: read
   return parts.length > 0 ? parts.join(' · ') : 'nothing in flight';
 }
 
-function BacklogArea({ backlog, filter, onClearFilter, sort, onOpenIssue, onRowAction }: {
+function BacklogArea({ backlog, projectKey, filter, onClearFilter, sort, onOpenIssue, onRowAction }: {
   backlog: ProjectBacklog;
+  projectKey: string | null;
   filter: string;
   onClearFilter: () => void;
   sort: IssueSort;
@@ -123,7 +124,8 @@ function BacklogArea({ backlog, filter, onClearFilter, sort, onOpenIssue, onRowA
     return (
       <div className={`${tableStyles.state} border-t border-border`} data-testid="backlog-none">
         <span>{BACKLOG_NONE}</span>
-        <a className={tableStyles.linkButton} href={SEQUENCE_ISSUE_URL} target="_blank" rel="noreferrer">Why (#1999)</a>
+        {/* PAN-1999 D-4: a project's first pass starts from the Backlog page. */}
+        <button type="button" className={tableStyles.linkButton} onClick={() => openBacklogPage(projectKey)}>Backlog page</button>
       </div>
     );
   }
@@ -135,7 +137,7 @@ function BacklogArea({ backlog, filter, onClearFilter, sort, onOpenIssue, onRowA
       sort={sort}
       onOpenIssue={onOpenIssue}
       onRowAction={onRowAction}
-      onOpenBacklogPage={openBacklogPage}
+      onOpenBacklogPage={() => openBacklogPage(projectKey)}
     />
   );
 }
@@ -170,7 +172,7 @@ export function ProjectOverview({
   });
   const groups = groupPipelineEntries(bucketedFeatures, { agentsPending });
   const laneIssueIds = new Set(groups.flatMap((group) => group.entries.map((entry) => entry.feature.issueId.toUpperCase())));
-  const backlog = useProjectBacklog({ prefixes: issuePrefixes, laneIssueIds });
+  const backlog = useProjectBacklog({ projectKey: projectKey ?? null, prefixes: issuePrefixes, laneIssueIds });
 
   const onRowAction = (row: BacklogRow, action: RowAction) => {
     if (action === 'start') openStartIssueDialog({ projectKey, query: row.issueId });
@@ -247,6 +249,7 @@ export function ProjectOverview({
         {projectKey && <MergeTrainLine projectKey={projectKey} active onNavigateIssue={onOpenIssue} />}
         <BacklogArea
           backlog={backlog}
+          projectKey={projectKey ?? null}
           filter={filter}
           onClearFilter={() => setFilter('')}
           sort={sort}

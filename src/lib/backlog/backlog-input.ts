@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { getProjectPanPaths } from '../pan-dir/paths.js';
 import type { Issue, IssueState, TrackerType } from '../tracker/interface.js';
-import { parseSequenceMd } from './sequence-io.js';
+import { parseSequenceMd, sequenceMdPath } from './sequence-io.js';
 import type { SequenceDoc } from './types.js';
 import { buildTrackerTextEnvelope } from '../tracker/untrusted-text.js';
 
@@ -34,7 +34,6 @@ export type CollectOpenBacklogResult = {
   priorSequence: SequenceDoc | null;
 };
 
-const SEQUENCE_MD_PATH = '.pan/backlog/sequence.md';
 const CLOSED_STATES = new Set(['closed', 'cancelled']);
 
 /**
@@ -181,7 +180,8 @@ export async function collectOpenBacklog(
     },
   };
 
-  const sequencePath = join(projectRoot, SEQUENCE_MD_PATH);
+  // PAN-1999 D-11: the plan home's backlog dir, the same place writeSequenceMd writes.
+  const sequencePath = sequenceMdPath(projectRoot);
   let priorSequence: SequenceDoc | null = null;
   if (existsSync(sequencePath)) {
     const md = readFileSync(sequencePath, 'utf-8');

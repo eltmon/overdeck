@@ -8,7 +8,9 @@ import { Effect } from 'effect';
 
 import { jsonResponse } from '../../dashboard/server/http-helpers.js';
 import { validateOriginHeaders, getHeaderFromMap, type HeaderMap } from '../../dashboard/server/routes/origin-validation.js';
-import { detectAwaitingInputForAgent, parseCodexApprovalPrompt } from '../agent-input-detection.js';
+import type { DashboardCredential } from '../../dashboard/server/routes/dashboard-auth.js';
+import { detectAwaitingInputForAgent, isCodexHooksReviewPrompt, parseCodexApprovalPrompt } from '../agent-input-detection.js';
+import { formatCodexHooksReviewQuestion, type CodexHooksReview } from '../codex/app-server-host-hooks.js';
 import {
   getConversationById,
   getConversationByName,
@@ -71,6 +73,38 @@ interface CodexAppServerPendingRequest {
 
 interface CodexAppServerStatus {
   pendingRequests?: CodexAppServerPendingRequest[];
+  /** PAN-6975: hooks the operator still has to trust; absent on hosts that predate it. */
+  hooksReview?: CodexHooksReview;
+}
+
+/** Who answers a Codex approval. Only the operator may answer hook trust (PAN-6975). */
+export interface CodexApprovalCaller {
+  operator: boolean;
+}
+
+/**
+ * PAN-6975: hook trust lets a hook run outside the sandbox, so only the
+ * operator's own credentials on this machine answer it: the internal token,
+ * the root session (the local dashboard), and a paired device or phone. Every
+ * other credential, an agent token, an OAuth or connector token, a request
+ * with no credential, and any machine link, is refused. A machine link carries
+ * a forwarded caller whose own credential this machine cannot check.
+ */
+export function codexApprovalCaller(credential: DashboardCredential | null): CodexApprovalCaller {
+  switch (credential?.kind) {
+    case 'internal-token':
+    case 'root-session':
+    case 'device':
+    case 'phone':
+      return { operator: true };
+    default:
+      return { operator: false };
+  }
+}
+
+/** PAN-6975: a Codex hooks review blocks no turn; untrusted hooks just do not run. */
+export function isCodexHooksReviewToolUseId(toolUseId: unknown): boolean {
+  return typeof toolUseId === 'string' && toolUseId.startsWith(CODEX_APPROVAL_TOOL_PREFIX) && toolUseId.includes(`:${CODEX_HOOKS_REVIEW_MARK}`);
 }
 
 /**
@@ -178,6 +212,7 @@ export function validateConversationControlAckOrigin(
 export async function handleConversationCodexApproval(
   rawId: string,
   body: Record<string, unknown>,
+  caller: CodexApprovalCaller = { operator: false },
 ): Promise<ReturnType<typeof jsonResponse>> {
   try {
     const optionNumber = Number((body as { optionNumber?: unknown }).optionNumber);
@@ -198,8 +233,12 @@ export async function handleConversationCodexApproval(
     if (!(await tmuxSessionExists(conv.tmuxSession))) {
       return jsonResponse({ error: 'Conversation session is not running' }, { status: 409 });
     }
+    const hooksReviewPrefix = `${CODEX_APPROVAL_TOOL_PREFIX}${conv.tmuxSession}:${CODEX_HOOKS_REVIEW_MARK}`;
+    if (codexUsesAppServerTransport() && requestedToolUseId?.startsWith(hooksReviewPrefix)) {
+      return await answerCodexHooksReview(conv.tmuxSession, requestedToolUseId.slice(hooksReviewPrefix.length), optionNumber, caller);
+    }
     if (codexUsesAppServerTransport()) {
-      const pending = await readFirstAppServerApproval(conv.tmuxSession);
+      const pending = firstAppServerApproval(await readAppServerStatus(conv.tmuxSession));
       if (!pending) {
         return jsonResponse({ error: 'No Codex approval prompt is currently pending' }, { status: 409 });
       }
@@ -226,10 +265,13 @@ export async function handleConversationCodexApproval(
     if (!parsed) {
       return jsonResponse({ error: 'No Codex approval prompt is currently pending' }, { status: 409 });
     }
+    if (isCodexHooksReviewPrompt(parsed.header) && !caller.operator) {
+      return jsonResponse({ error: CODEX_HOOKS_OPERATOR_ONLY }, { status: 403 });
+    }
     if (optionNumber > parsed.options.length) {
       return jsonResponse({ error: `optionNumber out of range (1-${parsed.options.length})` }, { status: 400 });
     }
-    await deliverCodexApprovalChoice(conv.tmuxSession, optionNumber);
+    await deliverCodexApprovalChoice(conv.tmuxSession, optionNumber, parsed.selectedNumber ?? 1);
     return jsonResponse({ ok: true, optionNumber });
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : String(error);
@@ -513,8 +555,9 @@ export async function codexConversationPendingInput(
   if (!sessionAlive || getHarnessBehavior(conv.harness).transcriptKind !== 'codex-rollout-jsonl') return { kinds: [] };
   try {
     if (codexUsesAppServerTransport()) {
-      const pending = await readFirstAppServerApproval(conv.tmuxSession);
-      if (!pending) return { kinds: [] };
+      const status = await readAppServerStatus(conv.tmuxSession);
+      const pending = firstAppServerApproval(status);
+      if (!pending) return status.hooksReview ? codexHooksReviewPendingInput(conv.tmuxSession, status.hooksReview, askedAt) : { kinds: [] };
       return {
         kinds: ['permissionRequest'],
         approval: {
@@ -545,9 +588,12 @@ export async function codexConversationPendingInput(
           askedAt,
           questions: [{
             question: parsed.detail ? `${parsed.header}\n\n${parsed.detail}` : parsed.header,
-            header: 'Codex approval',
+            header: isCodexHooksReviewPrompt(parsed.header) ? 'Codex hooks' : 'Codex approval',
             multiSelect: false,
-            options: parsed.options.map((o) => ({ label: `${o.number}. ${o.label}` })),
+            // PAN-6975: the hook prompt's "Review hooks" opens a TUI screen the dashboard cannot show.
+            options: parsed.options
+              .filter((o) => !(isCodexHooksReviewPrompt(parsed.header) && /^Review hooks\b/i.test(o.label)))
+              .map((o) => ({ label: `${o.number}. ${o.label}` })),
           }],
         },
       };
@@ -559,13 +605,15 @@ export async function codexConversationPendingInput(
 }
 
 /** PAN-5685: a Herdr-held conversation answers through its Herdr pane; otherwise the tmux keystroke. */
-async function deliverCodexApprovalChoice(tmuxSession: string, optionNumber: number): Promise<void> {
+/** Moves from the menu's current row (PAN-6975: the cursor row, not always 1) to `optionNumber`, then Enter. */
+async function deliverCodexApprovalChoice(tmuxSession: string, optionNumber: number, selectedNumber: number): Promise<void> {
   const io = await resolveAgentPaneIo(tmuxSession);
   const press = io.backend === 'herdr'
-    ? (key: 'Down' | 'Enter') => io.sendKey(key)
-    : (key: 'Down' | 'Enter') => Effect.runPromise(sendRawKeystroke(tmuxSession, key, 'codex-approval'));
-  for (let i = 1; i < optionNumber; i += 1) {
-    await press('Down');
+    ? (key: 'Up' | 'Down' | 'Enter') => io.sendKey(key)
+    : (key: 'Up' | 'Down' | 'Enter') => Effect.runPromise(sendRawKeystroke(tmuxSession, key, 'codex-approval'));
+  const key = optionNumber > selectedNumber ? 'Down' : 'Up';
+  for (let i = 0; i < Math.abs(optionNumber - selectedNumber); i += 1) {
+    await press(key);
     await new Promise((r) => setTimeout(r, 60));
   }
   await press('Enter');
@@ -581,9 +629,57 @@ function codexAppServerDecisionForOption(optionNumber: number): 'accept' | 'reje
   return null;
 }
 
-async function readFirstAppServerApproval(tmuxSession: string): Promise<CodexAppServerPendingRequest | null> {
-  const status = await postCodexAppServerOp<CodexAppServerStatus>(tmuxSession, { op: 'status' });
+function readAppServerStatus(tmuxSession: string): Promise<CodexAppServerStatus> {
+  return postCodexAppServerOp<CodexAppServerStatus>(tmuxSession, { op: 'status' });
+}
+
+function firstAppServerApproval(status: CodexAppServerStatus): CodexAppServerPendingRequest | null {
   return status.pendingRequests?.find(request => /requestApproval/i.test(request.method)) ?? null;
+}
+
+const CODEX_HOOKS_REVIEW_MARK = 'hooks-review:';
+const CODEX_HOOKS_OPERATOR_ONLY = 'Only the operator can answer Codex hook trust; an agent token cannot.';
+
+/** PAN-6975: hooks the operator has not trusted, as one pending input answered by Trust or Run without. */
+function codexHooksReviewPendingInput(
+  tmuxSession: string,
+  review: CodexHooksReview,
+  askedAt: string,
+): { kinds: PendingInputKind[]; approval: PendingAskUserQuestionSnapshot } {
+  return {
+    kinds: ['permissionRequest'],
+    approval: {
+      toolUseId: `${CODEX_APPROVAL_TOOL_PREFIX}${tmuxSession}:${CODEX_HOOKS_REVIEW_MARK}${review.id}`,
+      askedAt,
+      questions: [{
+        question: formatCodexHooksReviewQuestion(review),
+        header: 'Codex hooks',
+        multiSelect: false,
+        options: [
+          { label: '1. Trust' },
+          { label: '2. Run without these hooks' },
+        ],
+      }],
+    },
+  };
+}
+
+async function answerCodexHooksReview(
+  tmuxSession: string,
+  reviewId: string,
+  optionNumber: number,
+  caller: CodexApprovalCaller,
+): Promise<ReturnType<typeof jsonResponse>> {
+  if (!caller.operator) return jsonResponse({ error: CODEX_HOOKS_OPERATOR_ONLY }, { status: 403 });
+  const decision = optionNumber === 1 ? 'trust' : optionNumber === 2 ? 'skip' : null;
+  if (!decision) return jsonResponse({ error: 'optionNumber out of range (1-2)' }, { status: 400 });
+  const status = await readAppServerStatus(tmuxSession);
+  if (status.hooksReview?.id !== reviewId) {
+    return jsonResponse({ error: 'Codex hooks changed; refresh pending input before responding' }, { status: 409 });
+  }
+  const result = await postCodexAppServerOp(tmuxSession, { op: 'hooks-review', decision, reviewId });
+  noteOperatorAnswer(`auq:${CODEX_APPROVAL_TOOL_PREFIX}${tmuxSession}:${CODEX_HOOKS_REVIEW_MARK}${reviewId}`);
+  return jsonResponse({ ...result, ok: true, optionNumber, decision });
 }
 
 function formatAppServerApprovalQuestion(request: CodexAppServerPendingRequest): string {

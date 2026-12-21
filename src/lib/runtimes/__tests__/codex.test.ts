@@ -460,6 +460,71 @@ describe('initCodexHome', () => {
     expect(config).not.toBe('custom-content')
     expect(config).toContain('approval_policy = "explicit"')
   })
+
+  // PAN-6975: hook trust must survive the rewrite, and the operator's own trust is inherited.
+  describe('hook trust', () => {
+    const projectHook = '/repo/.codex/hooks.json:post_tool_use:0:0'
+    const stopHook = '/repo/.codex/hooks.json:stop:0:0'
+    const hookState = (codexDir: string) =>
+      ((parseToml(readFileSync(join(codexDir, 'config.toml'), 'utf8')) as { hooks?: { state?: Record<string, unknown> } }).hooks?.state ?? {})
+
+    it('keeps the hook trust an earlier launch of this home recorded', () => {
+      const codexDir = join(ctx.agentsHome, 'agent-hooks-keep', 'codex-home-v2')
+      initCodexHome(codexDir, { effort: 'high' })
+      writeFileSync(join(codexDir, 'config.toml'), [
+        readFileSync(join(codexDir, 'config.toml'), 'utf8'),
+        `[hooks.state."${projectHook}"]`,
+        'enabled = false',
+        'trusted_hash = "sha256:agent"',
+        '',
+      ].join('\n'))
+
+      initCodexHome(codexDir, { effort: 'high', approvalPolicy: 'explicit' })
+
+      expect(hookState(codexDir)).toEqual({ [projectHook]: { enabled: false, trusted_hash: 'sha256:agent' } })
+    })
+
+    it("copies the operator's hook trust from ~/.codex/config.toml, and the operator's entry wins on a shared hook", () => {
+      writeFileSync(join(ctx.codexHome, 'config.toml'), [
+        'model = "gpt-5"',
+        `[hooks.state."${projectHook}"]`,
+        'trusted_hash = "sha256:operator-old"',
+        `[hooks.state."${stopHook}"]`,
+        'enabled = true',
+        'trusted_hash = "sha256:operator-stop"',
+        'unknown_field = "not copied"',
+        '',
+      ].join('\n'))
+      const codexDir = join(ctx.agentsHome, 'agent-hooks-inherit', 'codex-home-v2')
+      initCodexHome(codexDir, { effort: 'high' })
+      expect(hookState(codexDir)).toEqual({
+        [projectHook]: { trusted_hash: 'sha256:operator-old' },
+        [stopHook]: { enabled: true, trusted_hash: 'sha256:operator-stop' },
+      })
+
+      const nativeHook = '/repo/.codex/hooks.json:pre_tool_use:0:0'
+      writeFileSync(join(codexDir, 'config.toml'), [
+        readFileSync(join(codexDir, 'config.toml'), 'utf8').replace('sha256:operator-old', 'sha256:agent-stale'),
+        `[hooks.state."${nativeHook}"]`,
+        'trusted_hash = "sha256:native"',
+        '',
+      ].join('\n'))
+      initCodexHome(codexDir, { effort: 'high' })
+      expect(hookState(codexDir)[projectHook]).toEqual({ trusted_hash: 'sha256:operator-old' })
+      expect(hookState(codexDir)[nativeHook]).toEqual({ trusted_hash: 'sha256:native' })
+    })
+
+    it('creates no hook trust the operator never recorded, and ignores an unparseable operator config', () => {
+      writeFileSync(join(ctx.codexHome, 'config.toml'), 'this is = = not toml')
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const codexDir = join(ctx.agentsHome, 'agent-hooks-none', 'codex-home-v2')
+      expect(() => initCodexHome(codexDir, { effort: 'high' })).not.toThrow()
+      warn.mockRestore()
+      const config = readFileSync(join(codexDir, 'config.toml'), 'utf8')
+      expect(config).not.toContain('hooks.state')
+      expect(hookState(codexDir)).toEqual({})
+    })
+  })
 })
 
 describe('extractThreadIdFromRollout', () => {
