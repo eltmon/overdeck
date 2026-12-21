@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6997",
   "created": "2026-12-21T16:34:09.916Z",
-  "updated": "2026-12-21T16:39:09.874Z",
+  "updated": "2026-12-21T16:39:16.717Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "publish-names-trusted-publisher-cause.ac4": {
       "status": "completed",
       "doneAt": "2026-12-21T16:39:09.874Z"
+    },
+    "secondary-flag-tolerates-publish-failure": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6997",
+      "claimedAt": "2026-12-21T16:39:16.717Z"
     }
   }
 }
