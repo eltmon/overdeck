@@ -29,7 +29,7 @@ import ora from 'ora';
 import { exitCli } from '../exit.js';
 import { emitActivityEntry, emitActivityTts } from '../../lib/activity-logger.js';
 import { cleanupWorkflowLabels } from '../../core/state-mapping.js';
-import { getForgeAdapter } from '../../lib/forge.js';
+import { getForgeAdapter, type CreateReviewArtifactResult, type ForgeAdapter } from '../../lib/forge.js';
 import { runGh } from '../../lib/github-quota/run-gh.js';
 import { extractNumber, resolveIssueId } from '../../lib/issue-id.js';
 import { findWorkspacePath } from '../../lib/lifecycle/archive-planning.js';
@@ -39,6 +39,7 @@ import { gitEnvForWorkspaceDir, resolveTrustedWorkspaceRepoRoots, type TrustedWo
 import { resolveProjectReposForIssue } from '../../lib/project-repos.js';
 import { resolveProjectFromIssueSync } from '../../lib/projects.js';
 import { getLinearApiKey } from '../../lib/shadow-utils.js';
+import { hasRegisteredMembers } from '../../lib/workspace-manager/issue-members.js';
 import { runPreflightChecks } from '../../lib/work/done-preflight.js';
 import { updateContinueState } from '../../lib/xbrief/continue-state.js';
 import { commitPendingIssueArtifacts, commitPlanArtifacts, planArtifactCommitMessage } from '../../lib/overdeck/plan-artifact-commit.js';
@@ -209,9 +210,12 @@ async function refuseIfIssueClosed(issueId: string): Promise<string | null> {
 
 // ─── The PR ──────────────────────────────────────────────────────────────────
 
-/** Acceptance criteria from the plan, so the PR body carries the checklist. */
-async function buildPrBody(issueId: string, workspacePath: string): Promise<string> {
-  const lines = [`**Issue:** #${extractNumber(issueId) ?? issueId}`, ''];
+/**
+ * Acceptance criteria from the plan, so the PR body carries the checklist.
+ * `issueRef` replaces the repo-relative `#<n>` (PAN-6944: a member PR links the canonical tracker URL).
+ */
+async function buildPrBody(issueId: string, workspacePath: string, issueRef?: string): Promise<string> {
+  const lines = [`**Issue:** ${issueRef ?? `#${extractNumber(issueId) ?? issueId}`}`, ''];
   try {
     const { readWorkspacePlanSync } = await import('../../lib/xbrief/io.js');
     const items = readWorkspacePlanSync(workspacePath)?.plan.items ?? [];
@@ -257,10 +261,28 @@ export async function openOrUpdatePullRequests(
   const repos = resolveProjectReposForIssue(issueId);
   const roots = gitRoots ?? await resolveTrustedWorkspaceRepoRoots(issueId, workspacePath);
   const forgeByKey = new Map((repos ?? []).map((repo) => [repo.repoKey, repo.forge]));
-  const body = await buildPrBody(issueId, workspacePath);
   const title = formatReviewArtifactTitle(issueId, await readPlanIssueTitle(workspacePath));
-  const opened: OpenedPr[] = [];
+  const announce = async (root: TrustedWorkspaceRepoRoot, adapter: ForgeAdapter, artifact: CreateReviewArtifactResult) => {
+    // PAN-3822/PAN-4457: the issue's agent conversations and operator conversations in its workspace show this PR at once.
+    linkCreatedPullRequestToIssueConversations(issueId, artifact.url, workspacePath);
+    // "Review requested" is derived from the PR being open and not a draft —
+    // there is no reviewer row to write. `gh pr ready` is a no-op on a PR that
+    // is already ready.
+    if (adapter.forge === 'github' && artifact.url) {
+      await runGh(['pr', 'ready', artifact.url], { caller: 'cli', cwd: root.dir, timeout: 0, env: root.gitEnv }).catch(() => {});
+    }
+  };
 
+  // PAN-6944: a spanning issue opens or reuses one PR per member, all members required.
+  if (hasRegisteredMembers(issueId)) {
+    const { canonicalIssueUrl, openMemberPullRequests, withoutClosingKeywords } = await import('../../lib/work/member-prs.js');
+    const issueRef = (await canonicalIssueUrl(issueId)) ?? issueId;
+    const body = withoutClosingKeywords(await buildPrBody(issueId, workspacePath, issueRef));
+    return openMemberPullRequests(issueId, roots, { title, body, repos, announce });
+  }
+
+  const body = await buildPrBody(issueId, workspacePath);
+  const opened: OpenedPr[] = [];
   for (const root of roots) {
     if (!(await repoHasChanges(root.dir, root.targetBranch, root.gitEnv))) continue;
     const adapter = getForgeAdapter(forgeByKey.get(root.repoKey) ?? 'github');
@@ -273,15 +295,7 @@ export async function openOrUpdatePullRequests(
       env: root.gitEnv,
     });
     opened.push({ repoKey: root.repoKey, url: artifact.url, id: artifact.id, created: artifact.created });
-    // PAN-3822/PAN-4457: the issue's agent conversations and operator conversations in its workspace show this PR at once.
-    linkCreatedPullRequestToIssueConversations(issueId, artifact.url, workspacePath);
-
-    // "Review requested" is derived from the PR being open and not a draft —
-    // there is no reviewer row to write. `gh pr ready` is a no-op on a PR that
-    // is already ready.
-    if (adapter.forge === 'github' && artifact.url) {
-      await runGh(['pr', 'ready', artifact.url], { caller: 'cli', cwd: root.dir, timeout: 0, env: root.gitEnv }).catch(() => {});
-    }
+    await announce(root, adapter, artifact);
   }
   return opened;
 }
