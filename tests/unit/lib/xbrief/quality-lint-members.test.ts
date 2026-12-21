@@ -12,7 +12,6 @@ const host = vi.hoisted(() => ({
   record: null as IssueMembers | null,
   resolved: null as ResolvedIssueMember[] | null,
   home: 'checkout' as string | null,
-  flag: true,
 }));
 
 vi.mock('../../../../src/lib/workspace-manager/issue-members.js', async (importOriginal) => {
@@ -25,7 +24,6 @@ vi.mock('../../../../src/lib/workspace-manager/issue-members.js', async (importO
       if (!host.home) throw new Error('no home');
       return { key: host.home, config: { name: host.home, path: `/repos/${host.home}` } };
     }),
-    registeredMembersEnabled: vi.fn(() => host.flag),
   };
 });
 
@@ -89,7 +87,6 @@ beforeEach(() => {
   host.record = null;
   host.resolved = null;
   host.home = 'checkout';
-  host.flag = true;
 });
 
 describe('spanning plan member keys (xbrief-member-lint.ac1, ac2)', () => {
@@ -192,14 +189,12 @@ describe('ordinary single-repo plans (xbrief-member-lint.ac4)', () => {
   });
 });
 
-describe('registered-members flag off (xbrief-member-lint.ac5)', () => {
-  beforeEach(() => { host.flag = false; });
-
-  it('rejects new memberProjects that no host record backs', () => {
+describe('member lint without a host setting', () => {
+  it('rejects memberProjects that no host record backs', () => {
     const result = finalize(plan([item('api', { repo: 'checkout' }), item('ship', { repo: 'deploy' })], ['checkout', 'deploy']));
     expect(result.ok).toBe(false);
     expect(errorsOf(result.issues)).toEqual(expect.arrayContaining([
-      expect.objectContaining({ rule: 'members-flag-off', message: expect.stringContaining('OVERDECK_REGISTERED_MEMBERS') }),
+      expect.objectContaining({ rule: 'member-projects-unbacked' }),
     ]));
   });
 
@@ -207,18 +202,18 @@ describe('registered-members flag off (xbrief-member-lint.ac5)', () => {
     spanning(member('checkout'), member('deploy'));
     const result = finalize(plan([item('api', { repo: 'checkout' }), item('ship', { repo: 'deploy' }), item('bill', { repo: 'billing' })], ['checkout', 'deploy', 'billing']));
     expect(result.ok).toBe(false);
-    expect(errorsOf(result.issues).map(issue => issue.rule)).toContain('members-flag-off');
+    expect(errorsOf(result.issues).map(issue => issue.rule)).toContain('member-projects-mismatch');
   });
 
-  it('rejects new item releasePrereqs without a host record', () => {
+  it('accepts item releasePrereqs with no host record', () => {
     const result = finalize(plan([item('api', { releasePrereqs: [{ project: 'library', issue: 'LIB-7', tag: 'v2.4.0' }] })]));
-    expect(result.ok).toBe(false);
-    expect(errorsOf(result.issues)).toEqual([expect.objectContaining({ rule: 'release-flag-off' })]);
+    expect(errorsOf(result.issues)).toEqual([]);
+    expect(result.ok).toBe(true);
   });
 
-  it('still rejects them when the quality lint is bypassed', () => {
-    const result = finalize(plan([item('api', { releasePrereqs: [{ project: 'library', issue: 'LIB-7', tag: 'v2.4.0' }] })]), false);
-    expect(result).toEqual({ ok: false, skipped: false, issues: [expect.objectContaining({ rule: 'release-flag-off' })] });
+  it('still rejects unbacked memberProjects as member-projects-unbacked when the quality lint is bypassed', () => {
+    const result = finalize(plan([item('api'), item('ship')], ['checkout', 'deploy']), false);
+    expect(result).toEqual({ ok: false, skipped: false, issues: [expect.objectContaining({ rule: 'member-projects-unbacked' })] });
   });
 
   it('keeps an existing spanning plan backed by its record finalizing', () => {

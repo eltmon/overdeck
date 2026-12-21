@@ -17,7 +17,7 @@ Progressive mode adds repos that one umbrella project already lists. If the seco
 pan workspace add-repo SVC-42 --project deploy
 ```
 
-This keeps the issue's home workspace and adds a `deploy` worktree beside it, on the same `feature/svc-42` branch, cut from the `deploy` project's own default branch. Each attached project gets its own PR, its own checks and its own merge, and the issue closes only after every PR merged. Use an umbrella project when the repositories always change together. Use an attachment when an issue sometimes reaches into another project. This needs `OVERDECK_REGISTERED_MEMBERS=1` on the host; see [Issues that span registered projects](https://github.com/eltmon/overdeck/blob/main/docs/WORKSPACES-AND-PROJECTS.md#issues-that-span-registered-projects-pan-6944).
+This keeps the issue's home workspace and adds a `deploy` worktree beside it, on the same `feature/svc-42` branch, cut from the `deploy` project's own default branch. Each attached project gets its own PR, its own checks and its own merge, and the issue closes only after every PR merged. Use an umbrella project when the repositories always change together. Use an attachment when an issue sometimes reaches into another project. See [Issues that span registered projects](https://github.com/eltmon/overdeck/blob/main/docs/WORKSPACES-AND-PROJECTS.md#issues-that-span-registered-projects-pan-6944).
 
 ## Overview
 

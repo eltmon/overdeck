@@ -12,7 +12,6 @@ import { existsSync, realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   readIssueMembersSync,
-  registeredMembersEnabled,
   resolveIssueHome,
   resolveIssueMembers,
 } from '../workspace-manager/issue-members.js';
@@ -31,7 +30,6 @@ function namesMembers(doc: XBriefDocument | undefined): boolean {
  * the plan needs it.
  */
 export function resolvePlanMembershipContext(issueId: string, doc?: XBriefDocument): PlanMembershipContext {
-  const flagEnabled = registeredMembersEnabled();
   const record = readIssueMembersSync(issueId);
   if (record && record.members.length > 1) {
     const members = resolveIssueMembers(issueId) ?? [];
@@ -39,7 +37,6 @@ export function resolvePlanMembershipContext(issueId: string, doc?: XBriefDocume
       readyKeys: members.filter(member => member.entry.state === 'ready').map(member => member.key),
       home: record.home,
       recordedMembers: record.members.length,
-      flagEnabled,
     };
   }
   let home: string | null = record?.home ?? null;
@@ -50,7 +47,7 @@ export function resolvePlanMembershipContext(issueId: string, doc?: XBriefDocume
       home = null;
     }
   }
-  return { readyKeys: null, home, recordedMembers: record ? record.members.length : null, flagEnabled };
+  return { readyKeys: null, home, recordedMembers: record ? record.members.length : null };
 }
 
 function canonicalPath(path: string): string {

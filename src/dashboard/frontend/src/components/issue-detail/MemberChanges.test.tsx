@@ -51,7 +51,7 @@ function stubServer(members: unknown[], extra: Record<string, unknown> = {}) {
     const url = String(input);
     urls.push(url);
     if (url === '/api/issues/PAN-1/members') {
-      return json({ issueId: 'PAN-1', home: 'service', capability: { registeredMembers: true }, members, ...extra });
+      return json({ issueId: 'PAN-1', home: 'service', members, ...extra });
     }
     if (url.startsWith('/api/diffs/compare')) {
       const params = new URL(url, 'http://localhost').searchParams;

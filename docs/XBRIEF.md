@@ -12,7 +12,7 @@ Agents use the smallest loop: `pan task next`, `pan task claim <item-id>`, imple
 
 ### Issues that span registered projects (PAN-6944)
 
-An issue can deliver changes in more than one registered project: its home and one or more members. The host membership record (`~/.overdeck/issue-members/`) is the only source of membership. It is written only when a member project is attached to the issue. Plan text never attaches a project. Attaching members and adding release waits need `OVERDECK_REGISTERED_MEMBERS=1`.
+An issue can deliver changes in more than one registered project: its home and one or more members. The host membership record (`~/.overdeck/issue-members/`) is the only source of membership. It is written only when a member project is attached to the issue. Plan text never attaches a project.
 
 The plan carries three optional fields for this:
 
@@ -25,9 +25,8 @@ The plan carries three optional fields for this:
 `pan plan finalize` refuses a plan when:
 
 - a spanning issue's `memberProjects` differs from the ready members of the host record, an active item names no `repo` or names a project that is not a ready member, or a ready member has no actionable item;
-- `memberProjects` or a `repo` names another project, but the host record does not back it;
-- an item waits for a release of its own issue (use a `blocks` edge instead: the issue cannot release anything until all its tasks finish); or
-- the plan names members or release waits, `OVERDECK_REGISTERED_MEMBERS` is off, and no host record backs them.
+- `memberProjects` or a `repo` names another project, but the host record does not back it; or
+- an item waits for a release of its own issue (use a `blocks` edge instead: the issue cannot release anything until all its tasks finish).
 
 **Evidence rule.** Task state stays in the home's continue file, but the evidence for each task lives in its own repo. `pan task claim` prints the worktree of the item's `repo`. `pan task done` accepts an id only when a pushed commit in that item's assigned worktree carries its `Item: <id>` line. A matching commit in another member's worktree does not count. If one id in a batch fails this check, `pan task done` records none of them. `files_scope` paths are relative to the item's repo, so items in different repos never overlap for claim purposes.
 

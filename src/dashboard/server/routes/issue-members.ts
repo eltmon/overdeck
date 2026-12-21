@@ -4,11 +4,10 @@
  *
  * GET (`read:state`) returns the pinned home and public member data: key,
  * branch, default and target branch, base commit, the member worktree's
- * current head, its record state and the PR URL the merge set records. It also
- * returns `capability.registeredMembers` (the host flag), so the dashboard can
- * hide attach controls. An ordinary issue (no membership record) returns
- * `members: []`. GET never calls the attach door, so it works with the flag
- * off. A corrupt or inconsistent record answers 409 with the repair message.
+ * current head, its record state and the PR URL the merge set records. An
+ * ordinary issue (no membership record) returns `members: []`. GET never
+ * calls the attach door. A corrupt or inconsistent record answers 409 with
+ * the repair message.
  *
  * With the status readers (production always has them) each member row also
  * carries `repo` (the member's registered checkout, the one value the UI may
@@ -28,18 +27,16 @@
  * `intent: 'remove'` (`pan workspace remove-repo <id> --project <key>`) is
  * operator only: after the caller policy every other caller gets 403, then a
  * body that is not exactly one registered key (or that sets `dryRun`) is 400,
- * and `detachIssueMember` decides the rest; its refusals are 409. It does not
- * need the flag, because removing an accidental member is maintenance.
+ * and `detachIssueMember` decides the rest; its refusals are 409.
  *
  * The attach status is decided before the door runs, in this order:
  *   1. the caller policy (`membersMutationCaller`): 401 without a credential,
  *      403 for every agent token that is not an allowed caller;
  *   2. the body: an unsafe or unregistered key is 400;
  *   3. project access for the home and every key: 403;
- *   4. the `OVERDECK_REGISTERED_MEMBERS` flag: 409 naming the flag;
- *   5. the door, given the same `authorize` so it revalidates: a refusal it
+ *   4. the door, given the same `authorize` so it revalidates: a refusal it
  *      raises (`MemberAttachError`, `IncompleteMembershipError`) is 409.
- * So no refusal in steps 1 to 4 reaches the door or creates a worktree. A
+ * So no refusal in steps 1 to 3 reaches the door or creates a worktree. A
  * completed attach (not a dry run) or remove schedules the issue's
  * derived-state refresh, which the client watches to refetch this GET.
  *
@@ -72,8 +69,6 @@ import { getProjectSync, type ProjectConfig } from '../../../lib/projects.js';
 import {
   IncompleteMembershipError,
   isSafeMemberKey,
-  REGISTERED_MEMBERS_FLAG,
-  registeredMembersEnabled,
   resolveIssueHome,
   resolveIssueMembers,
   type IssueMemberState,
@@ -107,7 +102,6 @@ export interface IssueMemberView extends Partial<MemberStatusFields> {
 export interface IssueMembersView {
   issueId: string;
   home: string | null;
-  capability: { registeredMembers: boolean };
   members: IssueMemberView[];
   landedCount?: number;
   requiredCount?: number;
@@ -136,7 +130,6 @@ export interface IssueMembersRouteDeps {
   conversationProject(name: string): string | null;
   /** Keys running order-book items of `issueId` list in `memberProjects`. */
   bookMemberKeys(homeConfig: ProjectConfig, issueId: string): ReadonlySet<string>;
-  flagEnabled(): boolean;
   /** The live status reads; without them GET returns the record fields only. */
   status?: MemberStatusReaders;
   /** Schedule the issue's derived-state refresh after a completed attach or remove. */
@@ -190,7 +183,6 @@ const defaultDeps: IssueMembersRouteDeps = {
     : getConversationByName(agentId)?.issueId ?? null),
   conversationProject: (name) => getConversationByName(name)?.projectKey ?? null,
   bookMemberKeys: runningBookMemberKeys,
-  flagEnabled: registeredMembersEnabled,
   status: defaultMemberStatusReaders,
   refresh: (issueId) => {
     // Loaded lazily: the refresh service pulls in the issue service, which this route's tests do not need.
@@ -255,13 +247,12 @@ function memberForRepo(issueId: string, repo: string, members: readonly Resolved
  * {@link MemberRepoNotAllowedError} for a `repo` outside the member checkouts.
  */
 export async function issueMembersView(issueId: string, deps: IssueMembersRouteDeps = defaultDeps, options: { repo?: string } = {}): Promise<IssueMembersView> {
-  const capability = { registeredMembers: deps.flagEnabled() };
   const resolved = deps.resolveMembers(issueId);
   if (options.repo !== undefined) memberForRepo(issueId, options.repo, resolved ?? []);
   if (resolved === null) {
     let home: string | null = null;
     try { home = deps.resolveHome(issueId).key; } catch { /* an issue no project owns has no home */ }
-    return { issueId, home, capability, members: [] };
+    return { issueId, home, members: [] };
   }
   const home = resolved.find((member) => member.isHome) ?? resolved[0]!;
   const homeWs = homeWorkspacePath(home.config, issueId);
@@ -283,7 +274,7 @@ export async function issueMembersView(issueId: string, deps: IssueMembersRouteD
       prUrl: prs.get(member.key) ?? null,
     };
   }));
-  if (!deps.status) return { issueId, home: home.key, capability, members };
+  if (!deps.status) return { issueId, home: home.key, members };
 
   const status = await issueMemberStatus({
     issueId,
@@ -296,7 +287,6 @@ export async function issueMembersView(issueId: string, deps: IssueMembersRouteD
   return {
     issueId,
     home: home.key,
-    capability,
     landedCount: status.landedCount,
     requiredCount: status.requiredCount,
     blockers: status.blockers,
@@ -353,10 +343,6 @@ export async function postIssueMembers(
     if (!callerMayUse(caller, key, home, issueId, deps)) {
       return jsonResponse({ error: `the caller has no permission for project ${key}`, key }, { status: 403 });
     }
-  }
-
-  if (!deps.flagEnabled()) {
-    return jsonResponse({ error: `Attaching member projects needs ${REGISTERED_MEMBERS_FLAG}=1 on this host`, code: 'registered-members-disabled', flag: REGISTERED_MEMBERS_FLAG }, { status: 409 });
   }
 
   try {

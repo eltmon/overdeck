@@ -41,7 +41,7 @@
  * from the current order book item's `memberProjects`, marks a finished plan
  * `draft`, removes only that worktree through its own clone (`git worktree
  * remove`, never a recursive delete), deletes the unused local branch and drops
- * the record entry. It works with the flag off: it is maintenance.
+ * the record entry.
  */
 import { execFile } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
@@ -52,7 +52,6 @@ import type { ProjectConfig } from '../projects.js';
 import { memberWorktreePath } from '../project-repos.js';
 import { withFileLock } from '../vault/file-lock.js';
 import {
-  assertRegisteredMembersEnabled,
   isSafeMemberKey,
   issueMembersDir,
   issueMembersPath,
@@ -199,7 +198,6 @@ export async function attachIssueMember(issueId: string, key: string, options: A
  */
 export async function attachIssueMembers(issueId: string, keys: readonly string[], options: AttachOptions = {}): Promise<AttachResult> {
   const dryRun = options.dryRun === true;
-  assertRegisteredMembersEnabled();
   const home = resolveIssueHome(issueId);
   if (options.homeOverride && options.homeOverride !== home.key) {
     throw new MemberAttachError(options.homeOverride, `the issue's home is ${home.key}, so ${options.homeOverride} cannot be its home`);

@@ -57,7 +57,7 @@ vi.mock('../../../src/lib/disk-floor.js', () => ({
 vi.mock('../../../src/lib/merge-set.js', () => ({ getMergeSet: () => state.mergeSet }));
 
 const { attachIssueMembers, attachIssueMember } = await import('../../../src/lib/workspace-manager/member-attach.js');
-const { issueMembersPath, readIssueMembersSync, REGISTERED_MEMBERS_FLAG } = await import('../../../src/lib/workspace-manager/issue-members.js');
+const { issueMembersPath, readIssueMembersSync } = await import('../../../src/lib/workspace-manager/issue-members.js');
 
 let root: string;
 const homeWs = () => join(root, 'service', 'workspaces', 'feature-svc-42');
@@ -70,7 +70,6 @@ async function git(cwd: string, ...args: string[]): Promise<string> {
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'member-preflight-'));
   vi.stubEnv('OVERDECK_HOME', join(root, 'home'));
-  vi.stubEnv(REGISTERED_MEMBERS_FLAG, '1');
   for (const [name, value] of Object.entries({ GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.com' })) vi.stubEnv(name, value);
   mkdirSync(homeWs(), { recursive: true });
   state.projects = {

@@ -83,7 +83,6 @@ vi.mock('../../src/lib/overdeck/conversation-pull-requests.js', () => ({
 
 const { attachIssueMember } = await import('../../src/lib/workspace-manager/member-attach.js');
 const { createWorktree } = await import('../../src/lib/workspace-manager/worktree-ops.js');
-const { REGISTERED_MEMBERS_FLAG } = await import('../../src/lib/workspace-manager/issue-members.js');
 const { computeWorkspaceRepoRoots, resolveProjectReposForIssue } = await import('../../src/lib/project-repos.js');
 const { getMergeSet, upsertMergeSet, withRepoState } = await import('../../src/lib/merge-set.js');
 const { openOrUpdatePullRequests } = await import('../../src/cli/commands/done.js');
@@ -130,7 +129,6 @@ beforeEach(async () => {
   root = mkdtempSync(join(tmpdir(), 'member-review-'));
   mkdirSync(join(root, 'projects'), { recursive: true });
   odb = setupOverdeckTestDb();
-  vi.stubEnv(REGISTERED_MEMBERS_FLAG, '1');
   for (const [name, value] of Object.entries({ GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.com' })) vi.stubEnv(name, value);
   forge.prs.clear();
   forge.created.length = 0;
