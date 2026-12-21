@@ -6,13 +6,17 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
+import type { OrderBook } from '@overdeck/contracts';
+
 import type { MergeSet } from '../../../../lib/merge-set.js';
 import type { LoadedPr } from '../../../../lib/overdeck/gitlab-mr-listing.js';
 import type { ProjectConfig } from '../../../../lib/projects.js';
 import type { ResolvedIssueMember } from '../../../../lib/workspace-manager/issue-members.js';
 import type { DashboardCredential } from '../dashboard-auth.js';
 import { createIssueMembersRouteLayer, type IssueMembersRouteDeps } from '../issue-members.js';
-import { compareMemberCheckout, MEMBER_PR_READ_TIMEOUT_MS, type MemberStatusReaders } from '../issue-members-status.js';
+import { createReleaseEvidenceCache } from '../../../../lib/orders/release-evidence-cache.js';
+import type { OrderIssueState } from '../../../../lib/orders/types.js';
+import { compareMemberCheckout, currentBookReleases, MEMBER_PR_READ_TIMEOUT_MS, type BookReleaseDeps, type MemberStatusReaders } from '../issue-members-status.js';
 
 const operator: DashboardCredential = { kind: 'internal-token' };
 const LIBRARY_24 = { project: 'library', issue: 'LIB-7', tag: 'v2.4.0' };
@@ -305,5 +309,52 @@ describe('GET /api/issues/:id/members status (PAN-6944)', () => {
     expect(refresh).toHaveBeenCalledWith('SVC-42');
     expect((await call(routeDeps, 'POST', '/api/issues/SVC-42/members', { projects: ['deploy'], intent: 'remove' })).status).toBe(200);
     expect(refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads book release waits through the release evidence cache and skips a closed or parked issue', async () => {
+    const reads: string[] = [];
+    const cache = createReleaseEvidenceCache({
+      read: async (prereq) => {
+        reads.push(prereq.tag);
+        if (prereq.tag === 'v2.5.0') throw new Error('git ls-remote failed: could not resolve host');
+        return { state: 'waiting', reason: `${prereq.project} has no tag ${prereq.tag}` };
+      },
+    });
+    const item = (issue: string, releasePrereqs: typeof LIBRARY_24[]) => ({ issue, lane: 'main', order: 1, prereqs: [], releasePrereqs });
+    const books: Record<string, OrderBook[]> = {
+      '/plan/service': [
+        { id: 'b1', status: 'running', items: [item('SVC-42', [LIBRARY_24]), item('SVC-43', [LIBRARY_26])] } as unknown as OrderBook,
+        { id: 'b0', status: 'draft', items: [item('SVC-42', [LIBRARY_26])] } as unknown as OrderBook,
+      ],
+      '/plan/deploy': [{ id: 'b2', status: 'ready', items: [item('SVC-42', [LIBRARY_25, LIBRARY_24])] } as unknown as OrderBook],
+    };
+    const issueStates = new Map<string, OrderIssueState>([['SVC-42', { issue: 'SVC-42', open: true, parked: false }]]);
+    const bookDeps: BookReleaseDeps = {
+      // Two projects sharing one plan home read its books once.
+      panDirs: () => ['/plan/service', '/plan/deploy', '/plan/service'],
+      listBooks: (panDir) => books[panDir] ?? [],
+      lookup: (ids) => new Map(ids.flatMap((id) => (issueStates.has(id.toUpperCase()) ? [[id.toUpperCase(), issueStates.get(id.toUpperCase())!] as const] : []))),
+      cache,
+    };
+    const members = [member('service', true, '/repos/service'), member('deploy', false, '/repos/deploy')];
+    const routeDeps = deps(members, { status: readers({ bookReleases: (id) => currentBookReleases(id, bookDeps) }) });
+
+    // Never read yet: each triple shows as a wait, and the peek starts the reads.
+    expect((await call(routeDeps, 'GET', '/api/issues/SVC-42/members')).body.blockers).toEqual([
+      { kind: 'release-wait', message: 'Waiting for library tag v2.4.0' },
+      { kind: 'release-wait', message: 'Waiting for library tag v2.5.0' },
+    ]);
+    await Promise.all([cache.read(LIBRARY_24), cache.read(LIBRARY_25)]);
+    expect(reads.sort()).toEqual(['v2.4.0', 'v2.5.0']);
+
+    expect((await call(routeDeps, 'GET', '/api/issues/SVC-42/members')).body.blockers).toEqual([
+      { kind: 'release-wait', message: 'Waiting for library tag v2.4.0' },
+      { kind: 'release-read-error', message: 'Cannot read library tags: git ls-remote failed: could not resolve host' },
+    ]);
+
+    issueStates.set('SVC-42', { issue: 'SVC-42', open: false, parked: false });
+    expect(currentBookReleases('SVC-42', bookDeps)).toEqual([]);
+    issueStates.set('SVC-42', { issue: 'SVC-42', open: true, parked: true });
+    expect(currentBookReleases('SVC-42', bookDeps)).toEqual([]);
   });
 });

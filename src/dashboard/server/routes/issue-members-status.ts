@@ -38,14 +38,18 @@
  *     goes on the issue.
  *
  * Refresh. Nothing here pushes. The route schedules the issue's derived-state
- * refresh after an attach or remove, and PR and merge events already refresh
- * the derived state (webhooks, the review door, `merge.completed`). The client
- * refetches this GET when the issue's derived state changes on `/ws/rpc`, and
- * polls it every {@link MEMBERS_STATUS_POLL_MS} while any `release-*`
- * blocker, `pending` or `unknown` checks, or an `unknown` PR is present,
- * because release transitions only reach the cache (60 s TTL) and push nothing.
+ * refresh after an attach or remove. A PR webhook for a member repo
+ * invalidates that member's checkout listing and refreshes the issue's derived
+ * state (`pr-webhook-freshness.ts`, `memberCheckoutsForRepo`). A member repo
+ * without webhook coverage is refreshed only by the review door and
+ * `merge.completed`, which invalidate the home project's listings, not the
+ * member's; its PR changes reach this GET when the member listing's own TTL
+ * expires. Release transitions reach only the cache (60 s TTL) and push
+ * nothing. So the client refetches this GET when the issue's derived state
+ * changes on `/ws/rpc`, and polls it every {@link MEMBERS_STATUS_POLL_MS}
+ * (60 s) while any blocker is present or any member PR is `open` or `unknown`.
  */
-import type { ReleasePrereq } from '@overdeck/contracts';
+import type { OrderBook, ReleasePrereq } from '@overdeck/contracts';
 
 import { resolveAllowedDiffRoots, type AllowedDiffRoots } from '../../../lib/diffs/compare.js';
 import type { MergeSet, MergeSetRepoMergeStatus } from '../../../lib/merge-set.js';
@@ -54,9 +58,10 @@ import { aggregateMemberPrs, loadMemberPrFacts, type MemberPrFact } from '../../
 import { readRepoMergeRequestsStaleOk } from '../../../lib/overdeck/gitlab-mr-listing.js';
 import { readRepoPullRequestsStaleOk } from '../../../lib/overdeck/pr-listing.js';
 import { releasePrereqKey, type OrderReleaseState } from '../../../lib/orders/eligibility.js';
-import { peekBookReleaseStates, RELEASE_EVIDENCE_TTL_MS, releaseEvidenceCache } from '../../../lib/orders/release-evidence-cache.js';
+import { peekBookReleaseStates, RELEASE_EVIDENCE_TTL_MS, releaseEvidenceCache, type ReleaseEvidenceCache } from '../../../lib/orders/release-evidence-cache.js';
 import { pinnedReleaseEvidence } from '../../../lib/orders/release-dispatch-evidence.js';
 import { listBooks, liveOrderIssueLookup } from '../../../lib/orders/resolver.js';
+import type { OrderIssueLookup } from '../../../lib/orders/types.js';
 import { getProjectPanPaths } from '../../../lib/pan-dir/paths.js';
 import { listProjectsSync } from '../../../lib/projects.js';
 import type { ResolvedIssueMember } from '../../../lib/workspace-manager/issue-members.js';
@@ -261,19 +266,44 @@ export async function compareMemberCheckout(
 /** Books that can still release the issue: not drafts and not complete. */
 const ACTIVE_BOOK_STATUSES: ReadonlySet<string> = new Set(['ready', 'running', 'drained']);
 
-function currentBookReleases(issueId: string): Array<{ prereq: ReleasePrereq; state: OrderReleaseState | undefined }> {
+/** What {@link currentBookReleases} reads; production reads every registered project's books and the shared cache. */
+export interface BookReleaseDeps {
+  panDirs(): string[];
+  listBooks(panDir: string): OrderBook[];
+  lookup: OrderIssueLookup;
+  cache: Pick<ReleaseEvidenceCache, 'peek'>;
+}
+
+const defaultBookReleaseDeps: BookReleaseDeps = {
+  panDirs: () => listProjectsSync().map(({ config }) => getProjectPanPaths(config.path).panDir),
+  listBooks,
+  lookup: liveOrderIssueLookup,
+  cache: releaseEvidenceCache,
+};
+
+/**
+ * The release waits of `issueId`'s items in every active book, with each
+ * triple's cached state. An issue that is closed or parked waits on nothing,
+ * so it gets no entries (`peekBookReleaseStates` skips it, and a skipped key
+ * must not read as a wait that was never read).
+ */
+export function currentBookReleases(
+  issueId: string,
+  deps: BookReleaseDeps = defaultBookReleaseDeps,
+): Array<{ prereq: ReleasePrereq; state: OrderReleaseState | undefined }> {
+  const own = deps.lookup([issueId]).get(issueId.toUpperCase());
+  if (own && (!own.open || own.parked)) return [];
   const out: Array<{ prereq: ReleasePrereq; state: OrderReleaseState | undefined }> = [];
   const seenPanDirs = new Set<string>();
-  for (const { config } of listProjectsSync()) {
+  for (const panDir of deps.panDirs()) {
     try {
-      const panDir = getProjectPanPaths(config.path).panDir;
       if (!panDir || seenPanDirs.has(panDir)) continue;
       seenPanDirs.add(panDir);
-      for (const book of listBooks(panDir)) {
+      for (const book of deps.listBooks(panDir)) {
         if (!ACTIVE_BOOK_STATUSES.has(book.status)) continue;
-        const items = book.items.filter((item) => item.issue.toUpperCase() === issueId && (item.releasePrereqs?.length ?? 0) > 0);
+        const items = book.items.filter((item) => item.issue.toUpperCase() === issueId.toUpperCase() && (item.releasePrereqs?.length ?? 0) > 0);
         if (items.length === 0) continue;
-        const states = peekBookReleaseStates({ status: book.status, items }, liveOrderIssueLookup);
+        const states = peekBookReleaseStates({ status: book.status, items }, deps.lookup, deps.cache);
         for (const item of items) {
           for (const prereq of item.releasePrereqs!) out.push({ prereq, state: states[releasePrereqKey(prereq)] });
         }
@@ -305,7 +335,7 @@ export const defaultMemberStatusReaders: MemberStatusReaders = {
     new Map((mergeSet?.repos ?? []).map((row) => [row.repoKey, row.repoMerge] as const)),
     { github: (path) => readRepoPullRequestsStaleOk(path), gitlab: (path) => readRepoMergeRequestsStaleOk(path), choose: choosePrForBranch },
   ),
-  bookReleases: currentBookReleases,
+  bookReleases: (issueId) => currentBookReleases(issueId),
   planReleases: homePlanReleases,
   releaseState: (prereq) => releaseEvidenceCache.peek(prereq),
 };
