@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6957",
   "created": "2026-12-21T04:39:01.283Z",
-  "updated": "2026-12-21T05:00:19.067Z",
+  "updated": "2026-12-21T05:08:07.859Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "account-connect-install-route.ac5": {
       "status": "completed",
       "doneAt": "2026-12-21T05:00:19.066Z"
+    },
+    "account-redeem-connect-code": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6957",
+      "claimedAt": "2026-12-21T05:08:07.858Z"
     }
   }
 }
