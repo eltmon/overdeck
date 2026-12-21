@@ -149,6 +149,22 @@ export function isAdoptedMember(issueId: string, key: string): boolean {
 }
 
 /**
+ * PAN-6983: the refusal for relaunching (resume or restart) a work or strike
+ * agent of an issue that tracks adopted PRs on their own branches, else null.
+ * Every relaunch door asks here, as the spawn does, so no Overdeck agent
+ * works on, commits to or pushes an adopted PR's branch. An unreadable record
+ * refuses.
+ */
+export function adoptedRelaunchRefusal(state: { issueId?: string; role?: string } | null | undefined): string | null {
+  if (!state?.issueId || (state.role !== 'work' && state.role !== 'strike')) return null;
+  try {
+    return adoptedBranchWorkRefusal(state.issueId);
+  } catch (error) {
+    return `Cannot relaunch an agent for ${state.issueId.toUpperCase()}: ${(error as Error).message}`;
+  }
+}
+
+/**
  * PAN-6983: true when `branch` is the source branch of an adopted member of the
  * issue. Teardown and workspace removal keep such a branch, locally and on
  * origin: it belongs to the PR's author. An unreadable record answers true, so

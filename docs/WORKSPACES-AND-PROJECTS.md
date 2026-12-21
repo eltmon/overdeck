@@ -849,15 +849,19 @@ base), `state: ready`, `branch`, `adopted` and the merge base as `baseSha`.
 Last, each PR link goes into the merge set (`recordMemberArtifact`). A finished
 plan is marked `draft`, as attach does. Adoption may add to a set that a PR or a
 claimed task froze, but it never changes an existing member. Repeating a
-request that already adopted a member skips that member.
+request that already adopted a member links that member again and adopts the
+rest, so a request that failed part way finishes. A dry run (`dryRun: true`)
+checks the picks and the forge facts only; the git checks (diverged branch,
+branch checked out elsewhere, moved head) run on the real request.
 
 **What Overdeck never does to an adopted PR.** It never pushes, force-pushes,
 rebases or deletes an adopted branch. `pan done`'s rebase reports the member
 `blocked` ("adopted PR: Overdeck does not rebase it"), the merge door refuses a
 member it would have to push, and teardown and workspace removal keep the
-branch locally and on origin. `pan start` and the work-agent spawn refuse an
-issue with an adopted member on a branch other than `feature/<issue>`: "<ID>
-tracks adopted PRs on their own branches; Overdeck agents do not work on them."
+branch locally and on origin. `pan start`, the work-agent spawn and every
+resume or restart of a work or strike agent refuse an issue with an adopted
+member on a branch other than `feature/<issue>`: "<ID> tracks adopted PRs on
+their own branches; Overdeck agents do not work on them."
 
 **Review and merge.** Adoption runs no review and no verification. An
 automatic merge of the set still needs a review run (`pan review request`).

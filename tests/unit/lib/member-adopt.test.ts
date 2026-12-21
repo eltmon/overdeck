@@ -312,6 +312,25 @@ describe('adoptIssueMemberPrs (PAN-6983)', () => {
     expect(journaled.map((entry) => (entry.data as { members: Array<{ key: string }> }).members.map((member) => member.key))).toEqual([['service', 'deploy']]);
   });
 
+  it('reuses a home worktree an earlier run added but did not record', async () => {
+    let failOnce = true;
+    const flaky = async (cwd: string, args: readonly string[]) => {
+      if (failOnce && cwd === homeWs() && args[0] === 'symbolic-ref') {
+        failOnce = false;
+        throw new Error('interrupted');
+      }
+      return doorGit(cwd, args);
+    };
+    const picks = [{ project: 'service', pr: 11 }, { project: 'deploy', pr: 22 }];
+    await expect(adoptIssueMemberPrs('SVC-42', picks, { deps: deps({ git: flaky }) })).rejects.toThrow('interrupted');
+    expect(existsSync(homeWs())).toBe(true);
+    expect(readIssueMembersSync('SVC-42')).toBeNull();
+
+    const resumed = await adoptIssueMemberPrs('SVC-42', picks, { deps: deps({ git: flaky }) });
+    expect(resumed.members.map((member) => [member.key, member.state])).toEqual([['service', 'adopted'], ['deploy', 'adopted']]);
+    expect(readIssueMembersSync('SVC-42')!.members.map((entry) => entry.branch)).toEqual(['SVC-42-add-login', 'feature/SVC-42-deploy-login']);
+  });
+
   it('the GET view, the derived member state and closed-issue cleanup read the adopted branch', async () => {
     await adoptIssueMemberPrs('SVC-42', [{ project: 'service', pr: 11 }, { project: 'deploy', pr: 22 }], { deps: deps() });
     const branches = ['SVC-42-add-login', 'feature/SVC-42-deploy-login'];

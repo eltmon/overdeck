@@ -436,7 +436,8 @@ async function prepareMember(
   }
   // PAN-6983: only the adopt door adds an adopted member's worktree; attach never creates its branch.
   if (entry.adopted) {
-    throw new MemberAttachError(entry.key, `it is an adopted PR (#${entry.adopted.number}) whose worktree ${path} is missing or unfinished; adopt it again`);
+    // git-config-write-ok: text of a refusal that names a command for the operator; nothing runs here.
+    throw new MemberAttachError(entry.key, `it is an adopted PR (#${entry.adopted.number}) whose worktree ${path} is missing or not on ${branch}; add it again with \`git -C ${config.path} worktree add ${path} ${branch}\``);
   }
   if (existsSync(path)) {
     await provisionMember(issueId, entry.key, config, path, steps);

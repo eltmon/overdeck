@@ -42,10 +42,15 @@
  * finished plan `draft` as attach does. It runs no review and no verification;
  * an automatic merge of the set still needs `pan review request`.
  *
+ * Dry run. `dryRun: true` checks the picks and reads each PR from its forge,
+ * but runs no git: a diverged local branch, a branch checked out elsewhere or
+ * a moved head is found only by the real run.
+ *
  * Retry. A pick whose project is already a member adopted from the same PR is
  * not adopted again, only linked again, so repeating a request that failed
  * part way finishes it. A pick for a project that is already a member any
- * other way is refused. A refusal deletes the door's own fetch refs
+ * other way is refused. A home worktree an earlier run added but did not
+ * record is reused when it is on the PR's branch at its head. A refusal deletes the door's own fetch refs
  * (`refs/overdeck/adopt/<issue>/<n>`).
  */
 import { execFile } from 'node:child_process';
@@ -359,7 +364,9 @@ function partitionPicks(
       continue;
     }
     if (existing) throw new MemberAdoptError(pick.project, `it is already a member of ${issueId}; adoption never changes an existing member`);
-    if (pick.project === homeKey && homeExists) {
+    // A home worktree with no record is one an earlier adoption left part way; `checkLocal` reuses it
+    // only when it is on the PR's branch at the PR's head.
+    if (pick.project === homeKey && homeExists && record) {
       throw new MemberAdoptError(pick.project, `the home workspace of ${issueId} already exists, so adoption adds members only`);
     }
     toAdopt.push(pick);
@@ -487,7 +494,7 @@ async function writeAdoption(
 ): Promise<AdoptedMember[]> {
   const homeExisted = existsSync(homeWs);
   let homeRecord: IssueMemberEntry | null = current?.members[0] ?? null;
-  if (!homeRecord && homeExisted) {
+  if (!homeRecord && homeExisted && !picks.some((pick) => pick.isHome)) {
     // A home workspace Overdeck made on `feature/<issue>`; any other branch is not one homeEntry can describe.
     const branch = await deps.git(homeWs, ['symbolic-ref', '--quiet', '--short', 'HEAD']).catch(() => '');
     if (branch !== defaultMemberBranch(issueId)) {
