@@ -142,6 +142,21 @@ The file goes at `.overdeck/spec.vbrief.json` in the workspace root and MUST con
 | `items[].metadata.inspectionDepth` | Required when `requiresInspection` is `true`: `"fast"` or `"deep"`, how closely the supervisor should read commits. |
 | `items[].metadata.foundationFor` | Required non-empty `string[]` when `requiresInspection` is `true`: the downstream item IDs that build on this one. `quality-lint.ts` rejects `requiresInspection: true` with an empty or missing list. |
 | nested `items` with `metadata.kind: "acceptance_criterion"` | Each item must have at least one acceptance-criterion child item. |
+| `plan.memberProjects` | Only for an issue that spans registered projects: exactly the issue's ready member project keys, home first, in host-record order. Omit it for an ordinary issue. See "Issues that span registered projects" below. |
+| `items[].repo` | On the item itself, not under `metadata`. The member project key the item works in. Absent means the home project. Child acceptance criteria inherit the parent's `repo`; do not set it on them. |
+| `items[].releasePrereqs` | On the item itself, not under `metadata`. Optional `[{ "project": "<key>", "issue": "<ISSUE-ID>", "tag": "<exact tag>" }]`: the item waits until that exact tag in that project contains the issue's merge. Never name this plan's own issue; use a `blocks` edge instead. |
+
+### Issues that span registered projects
+
+An issue spans projects when other registered projects are attached to it as member worktrees (`pan workspace add-repo <ws> --project <key>`). The plan never attaches a project: attach first, then plan. For such an issue:
+
+- Set `plan.memberProjects` to exactly the ready member keys, home first, in host-record order.
+- Every actionable item in a spanning plan names one repo: set `items[].repo` to one ready member key. An item with no `repo`, or with a key that is not a ready member, fails finalize.
+- Split work that touches two repos into two items, one per repo, joined by a `blocks` edge from the producer to the consumer.
+- Give every member project at least one actionable item, or ask the operator to detach it.
+- For a single-project issue, omit `memberProjects` and `repo` (or set them to the home key only).
+
+`pan plan finalize` checks these rules against the host membership record (`member-projects-mismatch`, `item-repo-missing`, `item-repo-foreign`, `member-without-items`, `release-same-issue`).
 
 ---
 
@@ -253,6 +268,7 @@ Before running `pan plan finalize`:
 - [ ] Every slot-eligible item has `metadata.verify_commands` and `metadata.expected_outputs`
 - [ ] Every item has `metadata.requiresInspection`; items with `requiresInspection: true` also have `metadata.inspectionDepth` and a non-empty `metadata.foundationFor`
 - [ ] Every item has at least one nested `items` AC entry
+- [ ] For a spanning issue: `plan.memberProjects` lists the ready members in order, and every item names one `repo`
 - [ ] No spurious edges
 - [ ] `.overdeck/continue.json` written with at least one `decisions[]` entry
 
