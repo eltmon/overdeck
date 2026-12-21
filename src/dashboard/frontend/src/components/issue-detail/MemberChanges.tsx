@@ -37,6 +37,10 @@ export interface MemberPr {
   number?: string;
   state: 'open' | 'merged' | 'closed' | 'unknown';
   checks: 'passing' | 'failing' | 'pending' | 'unknown';
+  /** PAN-6979: the PR's review decision; `unknown` for a merge-set-only row. */
+  review?: 'approved' | 'changes-requested' | 'review-requested' | 'commented' | 'none' | 'unknown';
+  /** PAN-6979: forge mergeability; null when not computed or not read. */
+  mergeable?: boolean | null;
 }
 
 export interface MemberChangesRow extends IssueMemberRow {

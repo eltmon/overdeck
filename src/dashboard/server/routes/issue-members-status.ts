@@ -22,6 +22,9 @@
  *
  * Mappings this module decides:
  *   - Checks: green → passing, red → failing, pending → pending; unread → unknown.
+ *   - Review and mergeable (PAN-6979): a listed PR passes its `reviewState` and
+ *     forge `mergeable` through unchanged; a row backed only by a merge-set URL
+ *     gives `review: 'unknown'` and `mergeable: null`.
  *   - PR state: open or merged from the listing. The listing drops a
  *     closed-unmerged PR, so such a member shows its merge-set URL with state
  *     `unknown`; a listing with no PR falls back to the merge set (merged when
@@ -49,7 +52,7 @@
  * changes on `/ws/rpc`, and polls it every {@link MEMBERS_STATUS_POLL_MS}
  * (60 s) while any blocker is present or any member PR is `open` or `unknown`.
  */
-import type { OrderBook, ReleasePrereq } from '@overdeck/contracts';
+import type { OrderBook, PrReviewState, ReleasePrereq } from '@overdeck/contracts';
 
 import { resolveAllowedDiffRoots, type AllowedDiffRoots } from '../../../lib/diffs/compare.js';
 import type { MergeSet, MergeSetRepoMergeStatus } from '../../../lib/merge-set.js';
@@ -96,6 +99,10 @@ export interface MemberPrView {
   number?: string;
   state: 'open' | 'merged' | 'closed' | 'unknown';
   checks: 'passing' | 'failing' | 'pending' | 'unknown';
+  /** PAN-6979: the PR's review decision; `unknown` when no listed PR backs the row. */
+  review: PrReviewState | 'unknown';
+  /** PAN-6979: forge mergeability; null when the forge has not computed it or no listed PR backs the row. */
+  mergeable: boolean | null;
 }
 
 export type MemberMergeView = 'merged' | 'pending' | 'failed';
@@ -151,9 +158,24 @@ function checksView(checks: 'green' | 'red' | 'pending'): MemberPrView['checks']
 
 function prView(fact: MemberPrFact | undefined, setUrl: string | null): MemberPrView | null {
   const pr = fact?.pr;
-  if (pr) return { url: pr.url || setUrl || '', number: String(pr.number), state: pr.merged ? 'merged' : 'open', checks: checksView(pr.checks) };
+  if (pr) {
+    return {
+      url: pr.url || setUrl || '',
+      number: String(pr.number),
+      state: pr.merged ? 'merged' : 'open',
+      checks: checksView(pr.checks),
+      review: pr.reviewState,
+      mergeable: pr.mergeable,
+    };
+  }
   if (!setUrl) return null;
-  return { url: setUrl, state: pr === null && fact?.repoMerge === 'merged' ? 'merged' : 'unknown', checks: 'unknown' };
+  return {
+    url: setUrl,
+    state: pr === null && fact?.repoMerge === 'merged' ? 'merged' : 'unknown',
+    checks: 'unknown',
+    review: 'unknown',
+    mergeable: null,
+  };
 }
 
 function mergeView(status: MergeSetRepoMergeStatus | undefined): MemberMergeView | undefined {
