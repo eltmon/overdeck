@@ -147,6 +147,8 @@ function ensureRuntimeIndexesSync(db: SqliteDatabase): void {
   runSchemaTopUp(db, 'CREATE TABLE IF NOT EXISTS `review_run_records` (`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL, `issue_id` text NOT NULL, `run_id` text NOT NULL, `kind` text NOT NULL, `mode` text, `anchor` text, `verdict` text, `unproven` text, `source` text NOT NULL, `recorded_at` integer NOT NULL)');
   runSchemaTopUp(db, 'CREATE INDEX IF NOT EXISTS `review_run_records_issue_idx` ON `review_run_records` (`issue_id`, `id`)');
   ensureDeliveryFactsTableSync(db); // PAN-6519: delivery measurement facts.
+  // PAN-6944: the project merge slots a spanning issue holds while it merges (`merge-slots.ts`).
+  runSchemaTopUp(db, 'CREATE TABLE IF NOT EXISTS `merge_slot_reservations` (`project_key` text PRIMARY KEY NOT NULL, `issue_id` text NOT NULL, `created_at` integer NOT NULL)');
   ensureWorkspaceTablesSync(db);
   // PAN-6436: hot-query indexes (conversations, workspaces, events, event_idempotency).
   for (const ddl of OVERDECK_PERFORMANCE_INDEX_DDL) runSchemaTopUp(db, ddl);

@@ -23,6 +23,7 @@ import { syncMainIntoWorkspace } from '../../../../lib/cloister/merge-agent.js';
 import { listGitOperations } from '../../../../lib/git-activity.js';
 import { extractPrefix, parseIssueId } from '../../../../lib/issue-id.js';
 import { enqueueMerge, getCurrentMerge, markMergeProcessing, dequeueMerge, getAllActiveQueues } from '../../../../lib/overdeck/merge.js';
+import { releaseMergeSlots, reserveMergeSlots, spanningMergeSlotKeys, takeMergeSlotWaiters } from '../../../../lib/overdeck/merge-slots.js';
 import { getPrFacts } from '../../../../lib/cloister/pr-facts.js';
 import { waitForGitLab } from '../../../../lib/gitlab-quota/gate.js';
 import { evaluateRepoMergeGuards } from '../../../../lib/cloister/repo-merge-guards.js';
@@ -197,7 +198,7 @@ const postWorkspaceSyncMainRoute = HttpRouter.add(
 // Replaces the in-memory _mergeQueues Map — survives server restarts.
 
 /** Dequeue the next merge after current completes (success or failure). */
-function dequeueNextMerge(projectKey: string, completedIssueId?: string): void {
+function dequeueNextMerge(projectKey: string, completedIssueId?: string, wakeWaiters = true): void {
   void advanceMergeQueue({
     dequeue: dequeueMerge,
     getDerivedState: (issueId) => getDerivedIssueState(issueId),
@@ -208,6 +209,8 @@ function dequeueNextMerge(projectKey: string, completedIssueId?: string): void {
   }, projectKey, completedIssueId).catch((err: unknown) =>
     console.warn(`[merge] Queue advance failed for ${projectKey}: ${err instanceof Error ? err.message : String(err)}`),
   );
+  // PAN-6944: a spanning issue blocked on this slot waits in its home project's queue.
+  if (wakeWaiters) for (const home of takeMergeSlotWaiters(projectKey)) if (home !== projectKey) dequeueNextMerge(home, undefined, false);
 }
 
 /** PAN-5917: issues with a `triggerMerge` call running, claimed before its first await. */
@@ -285,7 +288,15 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
   // Survives server restarts — no more lost queues.
   const projectKey = issuePrefix.toLowerCase();
   const normalizedId = issueId.toUpperCase();
-  const currentlyMerging = getCurrentMerge(projectKey);
+  // PAN-6944: a spanning issue takes every member project's slot in one transaction, or none.
+  // A membership record that cannot be read refuses the merge before any slot is touched.
+  let slotKeys: string[] | null;
+  try { slotKeys = requiresMergeSet(issueId, null) ? spanningMergeSlotKeys(normalizedId, projectKey) : null; } catch (err) {
+    const error = err instanceof Error ? err.message : String(err);
+    setStatus(issueId, { phase: 'failed', notes: error });
+    return { success: false, statusCode: 409, error };
+  }
+  const currentlyMerging = slotKeys ? reserveMergeSlots(normalizedId, projectKey, slotKeys).blockedBy : getCurrentMerge(projectKey);
   if (request.kind === 'strike' && currentlyMerging === normalizedId) return { success: true, statusCode: 200, message: 'Strike merge already in progress', outcome: 'merging' };
   const busy = busyMergeRefusal(request, currentlyMerging, normalizedId);
   if (busy) return busy;
@@ -338,10 +349,13 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
     return { success: false, statusCode: 409, error };
   };
   let queueAdvanced = false, preserveQueue = false;
+  // PAN-6944: every held slot is released together; each released member slot's queue advances.
+  const releaseSlots = (): void => { for (const key of slotKeys ? releaseMergeSlots(normalizedId) : []) if (key !== projectKey) dequeueNextMerge(key); };
   const advanceQueue = (): void => {
     if (queueAdvanced) return;
     queueAdvanced = true;
     _serverManagedMerges.delete(normalizedMergeId);
+    releaseSlots();
     dequeueNextMerge(projectKey, normalizedId);
   };
   try {
@@ -893,6 +907,7 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
     completePendingOperation(issueId, error.message);
     return { success: false, statusCode: 500, error: error.message };
   } finally {
+    releaseSlots();
     if (!preserveQueue) advanceQueue();
   }
 }
