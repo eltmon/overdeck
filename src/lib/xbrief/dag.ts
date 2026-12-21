@@ -338,6 +338,13 @@ export function hasFileOverlap(
   return false;
 }
 
+/** PAN-6395: true when two glob/path lists overlap, by the same rule as hasFileOverlap. */
+export function scopesOverlap(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length === 0 || b.length === 0) return false;
+  const item = (id: string, files_scope: string[]) => ({ id, title: id, status: 'pending', metadata: { files_scope } }) as unknown as XBriefItem;
+  return hasFileOverlap([item('a', [...a])], item('b', [...b]));
+}
+
 
 /** Active-slice prompt contract for bounded work-agent context. */
 export interface ActiveSlice {
