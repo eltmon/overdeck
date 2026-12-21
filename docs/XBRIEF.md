@@ -10,6 +10,29 @@ Agents use the smallest loop: `pan task next`, `pan task claim <item-id>`, imple
 
 `pan task done` takes several ids at once, for example `pan task done <issue> <item-id> <item-id>.ac1 <item-id>.ac2`; it records all of them with one continue commit, or none of them if any id lacks its own `Item: <id>` line.
 
+### Issues that span registered projects (PAN-6944)
+
+An issue can deliver changes in more than one registered project: its home and one or more members. The host membership record (`~/.overdeck/issue-members/`) is the only source of membership. It is written only when a member project is attached to the issue. Plan text never attaches a project. Attaching members and adding release waits need `OVERDECK_REGISTERED_MEMBERS=1`.
+
+The plan carries three optional fields for this:
+
+| Field | Where | Meaning |
+| --- | --- | --- |
+| `memberProjects` | `plan` | Every registered project key of the issue, home first. For a spanning issue it must equal the ready members of the host record, in the record's order. A single-project issue may list only its home. |
+| `repo` | `plan.items[]` | The member project the task works in. Absent means the home. Acceptance-criterion children (`<item>.acN`) inherit their parent's `repo`. |
+| `releasePrereqs` | `plan.items[]` | Release tags the task waits for, each `{ "project": "library", "issue": "LIB-7", "tag": "v2.4.0" }`. The task waits until every listed release exists. |
+
+`pan plan finalize` refuses a plan when:
+
+- a spanning issue's `memberProjects` differs from the ready members of the host record, an active item names no `repo` or names a project that is not a ready member, or a ready member has no actionable item;
+- `memberProjects` or a `repo` names another project, but the host record does not back it;
+- an item waits for a release of its own issue (use a `blocks` edge instead: the issue cannot release anything until all its tasks finish); or
+- the plan names members or release waits, `OVERDECK_REGISTERED_MEMBERS` is off, and no host record backs them.
+
+**Evidence rule.** Task state stays in the home's continue file, but the evidence for each task lives in its own repo. `pan task claim` prints the worktree of the item's `repo`. `pan task done` accepts an id only when a pushed commit in that item's assigned worktree carries its `Item: <id>` line. A matching commit in another member's worktree does not count. If one id in a batch fails this check, `pan task done` records none of them. `files_scope` paths are relative to the item's repo, so items in different repos never overlap for claim purposes.
+
+**A waiting item cannot be claimed.** While any of an item's `releasePrereqs` lacks verified evidence, `pan task claim` refuses it and `pan task done` refuses to complete it. The item stays `pending`: it is never marked failed or completed. Other items that do not depend on it can still run. `pan done` refuses while any item still waits for a release, directly or through its dependencies, and names the item and the tag. A release counts only when the producer's pull request has merged and the exact tag on the producer's origin contains that merge; see [Order books](../configuration/order-books.mdx#when-a-release-counts).
+
 ## xBRIEF v0.8
 
 Upstream renamed the specification repository to `deftai/xBRIEF` on 2026-06-26, then released xBRIEF v0.8 on 2026-06-30. Overdeck emits the current `xBRIEFInfo` envelope and `.xbrief.json` filenames while retaining explicit read compatibility for older documents.
