@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6398",
   "created": "2026-12-21T13:45:56.851Z",
-  "updated": "2026-12-21T14:58:08.077Z",
+  "updated": "2026-12-21T14:58:12.719Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -126,6 +126,11 @@
     "add-epic-cli.ac5": {
       "status": "completed",
       "doneAt": "2026-12-21T14:58:08.077Z"
+    },
+    "add-epic-mcp": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6398",
+      "claimedAt": "2026-12-21T14:58:12.718Z"
     }
   }
 }
