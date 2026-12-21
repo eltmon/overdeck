@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-1999",
   "created": "2026-12-21T12:49:16.945Z",
-  "updated": "2026-12-21T12:54:52.072Z",
+  "updated": "2026-12-21T12:57:18.430Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -46,9 +46,22 @@
       "doneAt": "2026-12-21T12:54:48.685Z"
     },
     "backlog-dir-resolver": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "conv-20261221-74fc",
-      "claimedAt": "2026-12-21T12:54:52.071Z"
+      "claimedAt": "2026-12-21T12:54:52.071Z",
+      "doneAt": "2026-12-21T12:57:18.429Z"
+    },
+    "backlog-dir-resolver.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T12:57:18.429Z"
+    },
+    "backlog-dir-resolver.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T12:57:18.429Z"
+    },
+    "backlog-dir-resolver.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T12:57:18.429Z"
     }
   }
 }
