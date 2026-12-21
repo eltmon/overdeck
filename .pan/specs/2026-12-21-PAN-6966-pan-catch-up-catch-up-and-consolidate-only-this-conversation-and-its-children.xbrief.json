@@ -4,17 +4,17 @@
     "created": "2026-12-21T06:12:19Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6966: /pan-catch-up: catch up and consolidate only this conversation and its children",
-    "updated": "2026-12-21T06:17:49.579Z"
+    "updated": "2026-12-21T06:18:34.036Z"
   },
   "plan": {
     "id": "pan-6966",
     "title": "/pan-catch-up: catch up and consolidate only this conversation and its children",
-    "status": "proposed",
+    "status": "running",
     "uid": "e5b16ca7-8150-4151-8aa9-1c90240ec06f",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-21T06:12:19Z",
-    "updated": "2026-12-21T06:17:49.579Z",
+    "updated": "2026-12-21T06:18:34.036Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6966",
@@ -659,5 +659,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
