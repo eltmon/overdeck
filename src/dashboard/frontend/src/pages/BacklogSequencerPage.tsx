@@ -184,7 +184,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
 
   // Live sequencer-pass progress (PAN-2005). Polls every 3s; the sequence query is
   // refetched when a pass finishes so the new ranking appears without a manual refresh.
-  const { data: seqStatus } = useQuery<{ running: boolean; total: number; processed: number; startedAt: string | null }>({
+  const { data: seqStatus } = useQuery<{ running: boolean; total: number; processed: number; startedAt: string | null; failure?: { reason: string; at: string } | null }>({
     queryKey: ['sequencer-status', project],
     queryFn: async () => {
       const res = await fetch(`/api/backlog/sequencer-status${projectQuery}`);
@@ -531,6 +531,15 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
             · {Math.floor(seqElapsed / 60)}m {String(seqElapsed % 60).padStart(2, '0')}s
           </span>
           <span className="ml-auto text-muted-foreground">the new sequence appears automatically when it finishes</span>
+        </div>
+      )}
+
+      {/* PAN-6982: the last start never reached running, and no pass has ranked since */}
+      {!seqRunning && seqStatus?.failure && (
+        <div className="shrink-0 flex items-center gap-2 px-5 py-1.5 bg-destructive/8 border-b border-destructive/32 text-xs">
+          <span className="text-[var(--destructive-foreground)] font-medium shrink-0">Sequencer failed to start:</span>
+          <span className="text-muted-foreground truncate flex-1" title={seqStatus.failure.reason}>{seqStatus.failure.reason}</span>
+          <span className="text-muted-foreground tabular-nums shrink-0">{new Date(seqStatus.failure.at).toLocaleString()}</span>
         </div>
       )}
 

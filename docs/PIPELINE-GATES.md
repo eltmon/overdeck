@@ -4431,14 +4431,16 @@ running is skipped and logged, never stacked.
 13. `settleDeadAgentStates` (`cloister/dead-agent-settle.ts`, PAN-6068) —
     runs right after `resumeCrashedWorkAgents` and settles the `state.json`
     status of an issue agent (an `agent-*` or `planning-*` id with role
-    plan, work, review, test or ship) whose harness is gone. Conversations,
-    workers, strike and sequencer agents, and remote Fly agents (whose state
-    is `remote-state.json`) are never touched. Every settle needs the agent
-    absent from the selected backend's inventory and confirmed dead by
-    `liveness.ts` on two ticks at least 45 s apart, at the same launch
-    generation; a null inventory or a `runtime-indeterminate` verdict is not
-    a death. The write is conditional: the door re-reads the row and writes
-    only if it still holds the probed launch generation, with no await
+    plan, work, review, test or ship) whose harness is gone, and of a
+    `starting` sequencer, worker or knowledge role run whatever its id
+    (PAN-6982). Conversations, strike agents, and remote Fly agents (whose
+    state is `remote-state.json`) are never touched. A settle of a dead
+    launch or a dead `running` row needs the agent absent from the selected
+    backend's inventory and confirmed dead by `liveness.ts` on two ticks at
+    least 45 s apart, at the same launch generation; a null inventory or a
+    `runtime-indeterminate` verdict is not a death. The write is
+    conditional: the door re-reads the row and writes only if it still
+    holds the probed launch generation, with no await
     between that check and the write. A relaunch that lands while the
     routine waits on anything wins, and nothing is announced.
     - **Launch time.** The save doors stamp `launchStartedAt` every time a
@@ -4462,12 +4464,40 @@ running is skipped and logged, never stacked.
       `pan plan <issue>` for a planning agent, or `pan resume <agent>` when
       the harness did write a transcript. The routine never relaunches
       anything.
+    - **A launch whose launcher died after its pane came up (PAN-6982).**
+      Role runs (`spawnRun`: sequencer, review, test, ship, worker,
+      knowledge) launch inside the dashboard process. A `pan reload` that
+      SIGKILLs it between the pane launch and `markAgentRunning` leaves the
+      pane up and the row `starting`; on 2026-12-20 the sequencer's kickoff
+      sat unsent in its input box for 33 hours. A `starting` row whose pane
+      the inventory lists, past the same 15-minute threshold, with no start
+      claim in flight and a probeable `liveness.ts` verdict on two ticks
+      45 s apart, is settled by evidence. A transcript written, or work
+      activity seen (`idleAgeMs`), since the launch means the harness took
+      its turn and only the state write was lost, so the row is marked
+      `running`; some harnesses index no transcript path for a role run, so
+      activity counts too. A transcript index that cannot be read defers the
+      decision to a later tick. Neither means the kickoff never ran: the routine closes the pane first (a live pane refuses
+      every later start as "already running"), then records the failed
+      launch with a `launch abandoned: …` reason in `lastFailureReason` and
+      the lifecycle log. A close that fails writes nothing and is tried on a
+      later tick. An issue role run also raises the Needs-you entry; the
+      sequencer has no issue and its next pass is the retry. Until a pass
+      runs or submits, `GET /api/backlog/sequencer-status` returns the
+      recorded reason as `failure: { reason, at }`
+      (`getSequencerStartFailure`), and the Backlog page shows "Sequencer
+      failed to start: <reason>". A work agent's
+      live pane is `recoverNeverStartedWorkAgents`' (routine 15), which
+      resubmits the kickoff instead. `spawnRun` now holds the start claim
+      for the whole role-run launch, as `spawnAgent` does, and writes a
+      `launch: pane up` line to the lifecycle log once the pane exists.
     - **Slow launches.** A start claim records its launcher's pid and that
       process's start time (`/proc/<pid>/stat`). While that same process
       still runs (not a reused pid), the launch is in flight however slow it
       is, up to `START_LAUNCH_HUNG_MS` (2 hours), past which a still-running
-      launcher counts as hung. Work spawns hold the claim for the whole
-      spawn, and `spawnPlanningSession` now holds one for the whole planning
+      launcher counts as hung. Work spawns and role runs (`spawnRun`,
+      PAN-6982) hold the claim for the whole spawn, and
+      `spawnPlanningSession` now holds one for the whole planning
       launch (workspace, stack, pane, kickoff). A claim with no process start
       time (written before this change, or off Linux) keeps the 30-minute
       window.

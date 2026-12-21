@@ -30,7 +30,8 @@ import { writeBridgeToken } from '../bridge-token.js';
 import { exactPaneTarget, setOption } from '../tmux.js';
 import { agentPaneExists, closeBackendPane, launchAgentPane, resolveLaunchBackend } from '../terminal-backends/launch.js';
 import { AgentNameTakenError } from '../terminal-backends/types.js';
-import { AgentAlreadyRunningError, claimAgentStart, type StartClaim } from './start-claim.js';
+import { AgentAlreadyRunningError, claimAgentStart, withAgentStartClaim, type StartClaim } from './start-claim.js';
+import { logAgentLifecycle } from '../persistent-logger.js';
 import { toPaneRole } from '../terminal-backends/tmux.js';
 import { assertWorkStartAllowed } from './workflow-start-gate.js';
 import {
@@ -114,7 +115,7 @@ const execAsync = promisify(exec);
 
 export async function spawnRun(issueId: string, role: Role, options: SpawnRunOptions): Promise<AgentState> {
   await assertSpawnAdmitted(issueId, role);
-  if (role !== 'work') return spawnRunWithoutConsentClaim(issueId, role, options);
+  if (role !== 'work') return withAgentStartClaim(options.agentId ?? runAgentId(issueId, role, options.subRole), () => spawnRunWithoutConsentClaim(issueId, role, options)); // PAN-6982: a reload-killed launcher is told from a slow one by its claim
 
   const startedBy = resolveAgentStartedBy(options.startedBy);
   const resolvedOptions = { ...options, startedBy };
@@ -474,7 +475,7 @@ async function spawnRunWithoutConsentClaim(
       model: selectedModel,
       ...(options.parentId ? { parent: options.parentId } : {}),
     },
-  }).then((pane) => { launchedPane = pane; Object.assign(state, { backend: pane.backend, paneId: pane.paneId, terminalId: pane.terminalId }); });
+  }).then((pane) => { launchedPane = pane; Object.assign(state, { backend: pane.backend, paneId: pane.paneId, terminalId: pane.terminalId }); logAgentLifecycle(agentId, `launch: pane up (${role}); the kickoff and markAgentRunning follow`); });
   if (resolvedHarness === 'kimi-code') {
     try {
       rawSessionId = await launchAndCaptureManagedKimiSession({

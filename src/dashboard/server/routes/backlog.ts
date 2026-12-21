@@ -39,6 +39,7 @@ export { _resetSequencerStatusForTests } from './backlog-sequencer-progress.js';
 import {
   EmptyBacklogError,
   getSequencerRunStatus,
+  getSequencerStartFailure,
   spawnSequencerAgent,
 } from '../../../lib/backlog/sequencer-agent.js';
 import type { PassMode } from '../../../lib/backlog/types.js';
@@ -794,7 +795,7 @@ const getSequencerStatusRoute = HttpRouter.add(
       if (!project.ok) return jsonResponse({ error: project.error }, { status: project.status });
       const { key, root } = project;
       // PAN-1999: an unregistered dashboard directory has no project sequencer.
-      if (key === null) return jsonResponse({ running: false, total: 0, processed: 0, startedAt: null, project: null });
+      if (key === null) return jsonResponse({ running: false, total: 0, processed: 0, startedAt: null, project: null, failure: null });
       const agentId = sequencerAgentIdFor(key);
       // The one-shot sequencer session lingers after it finishes, so "alive" alone
       // would falsely read as running. A pass is done once it writes a fresh
@@ -814,7 +815,9 @@ const getSequencerStatusRoute = HttpRouter.add(
         } catch { /* transcript not resolvable or unreadable — leave processed at 0 */ }
       }
 
-      return jsonResponse({ running, total, processed, startedAt, project: key });
+      // PAN-6982: a start that never reached running says so, with its reason.
+      const failure = running ? null : await getSequencerStartFailure(root, agentId);
+      return jsonResponse({ running, total, processed, startedAt, project: key, failure });
     });
   })),
 );
