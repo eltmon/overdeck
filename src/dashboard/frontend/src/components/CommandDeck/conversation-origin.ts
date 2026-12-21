@@ -2,6 +2,10 @@
  * PAN-6825: the Mine / Agents / All filter over the conversation tree. It runs
  * after buildConversationTree, so a nested conversation never becomes a
  * top-level row. The matching rule is the palette's.
+ *
+ * PAN-6990: a node whose parent link was cut (its `orphanOf` names a row the
+ * list carries) follows its source — it shows whenever the node holding that
+ * row shows, even when the cut node's own rows match nothing by themselves.
  */
 import { matchesConversationOriginFilter, type ConversationOriginFilter, type PaletteConversationHit } from '../palette-conversation-hits';
 import type { ConversationTreeNode } from './conversation-tree';
@@ -21,11 +25,13 @@ export function splitTreeByOrigin<C extends OriginConversation>(
 ): { shown: ConversationTreeNode<C>[]; hidden: ConversationTreeNode<C>[] } {
   const shown: ConversationTreeNode<C>[] = [];
   const hidden: ConversationTreeNode<C>[] = [];
-  for (const node of nodes) {
-    const keep = groupNeedsYou(node) || [node, ...node.descendants].some(({ conv }) =>
-      conv.name === selectedName || matchesConversationOriginFilter(conv.startedBy, filter));
-    (keep ? shown : hidden).push(node);
-  }
+  const matches = (node: ConversationTreeNode<C>) => groupNeedsYou(node) || [node, ...node.descendants].some(({ conv }) =>
+    conv.name === selectedName || matchesConversationOriginFilter(conv.startedBy, filter));
+  const kept = nodes.map(matches);
+  const shownIds = new Set<number>();
+  nodes.forEach((node, index) => { if (kept[index]) for (const { conv } of [node, ...node.descendants]) shownIds.add(conv.id); });
+  nodes.forEach((node, index) => { if (!kept[index] && node.orphanOf !== null && shownIds.has(node.orphanOf)) kept[index] = true; });
+  nodes.forEach((node, index) => (kept[index] ? shown : hidden).push(node));
   return { shown, hidden };
 }
 
