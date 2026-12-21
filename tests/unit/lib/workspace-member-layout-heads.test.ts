@@ -6,6 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { setupOverdeckTestDb, teardownOverdeckTestDb, type OverdeckTestDb } from '../../helpers/overdeck-test-db.js';
@@ -42,6 +43,9 @@ const { readPrHeadIdentity } = await import('../../../src/lib/cloister/workspace
 const { checkWorkspaceIsWorktree } = await import('../../../src/lib/cloister/workspace-worktree-check.js');
 const { runContractGateCheck } = await import('../../../src/lib/work/contract-gates.js');
 const { sageoxMergeGuardForIssue } = await import('../../../src/lib/sageox/merge-guard.js');
+const { deriveReviewRunHead8 } = await import('../../../src/lib/cloister/review-run-head.js');
+const { reviewedRepoDirs } = await import('../../../src/lib/cloister/pre-sync-bookkeeping.js');
+const { appendReviewRunRecord, markLegacyReviewImportDone } = await import('../../../src/lib/cloister/review-run-records.js');
 
 let odb: OverdeckTestDb;
 let root: string;
@@ -192,6 +196,28 @@ describe('composite readers by layout', () => {
     expect(ciVerdictHead8(single, 'a'.repeat(40) as never, 'fallback')).toBe('fallback');
   });
 
+  it('deriveReviewRunHead8 digests the members composite anchor and moves when only a member moves', async () => {
+    const { homeWs, deployWs } = membersFixture();
+    const anchor = await snapshotWorkspaceHeads('SVC-42', homeWs);
+    const digest = (value: string) => createHash('sha1').update(value).digest('hex').substring(0, 8);
+    expect(await deriveReviewRunHead8('SVC-42', homeWs)).toBe(digest(anchor!));
+    commitFile(deployWs, 'deploy.txt', 'staging\n');
+    const moved = await snapshotWorkspaceHeads('SVC-42', homeWs);
+    expect(moved).not.toBe(anchor);
+    expect(await deriveReviewRunHead8('SVC-42', homeWs)).toBe(digest(moved!));
+  });
+
+  it('reviewedRepoDirs holds a reviewed members workspace to bookkeeping and never a degraded wrapper', async () => {
+    writeMembers('SVC-42', 'service', ['service', 'deploy']);
+    const homeWs = join(root, 'service', 'workspaces', 'feature-svc-42');
+    const dirs = computeWorkspaceRepoRoots(resolveProjectReposForIssue('SVC-42'), 'SVC-42', homeWs).map((r) => r.dir);
+    expect(await reviewedRepoDirs('SVC-42', homeWs)).toEqual(new Set());
+    markLegacyReviewImportDone();
+    appendReviewRunRecord({ issueId: 'SVC-42', runId: 'agent-svc-42-review-0000aaaa', kind: 'dispatched', mode: 'full', anchor: 'service@a deploy@b', source: 'review-dispatch' });
+    expect(await reviewedRepoDirs('SVC-42', homeWs)).toEqual(new Set(dirs));
+    expect(await reviewedRepoDirs('UMB-1', join(root, 'umbrella', 'workspaces', 'empty'))).toEqual(new Set());
+  });
+
   it('readPrHeadIdentity keys members and wrapper sub-repos, and keeps a bare sha for a single root', async () => {
     const shaFor: Record<string, string> = { home: '1'.repeat(40), member: '2'.repeat(40) };
     const fakeGit = async (dir: string) => (dir.includes('.members') ? shaFor.member : shaFor.home)!;
@@ -333,5 +359,24 @@ describe('SageOx merge guard for members', () => {
 
     const missing = await sageoxMergeGuardForIssue('SVC-42', 'f'.repeat(40), null, deps);
     expect(missing.ok === false && missing.reason).toContain('is in no member worktree');
+  });
+
+  it('resolves the member roots from the registered checkouts when no seam is given', async () => {
+    const { homeWs, deployWs } = membersFixture();
+    const head = commitFile(deployWs, '.sageox/config.json', '{}\n');
+    const verdict = await sageoxMergeGuardForIssue('SVC-42', head, 'feature/svc-42', {
+      workspacePath: () => homeWs,
+      readCommitted: async () => false,
+      defaultBranchTracks: async () => false,
+    });
+    expect(verdict).toMatchObject({ ok: false, paths: ['.sageox/config.json'] });
+    expect(verdict.ok === false && verdict.reason).toContain('deploy has not opted in');
+
+    const homeHead = commitFile(homeWs, 'src/app.ts', 'export {};\n');
+    expect(await sageoxMergeGuardForIssue('SVC-42', homeHead, 'feature/svc-42', {
+      workspacePath: () => homeWs,
+      readCommitted: async () => false,
+      defaultBranchTracks: async () => false,
+    })).toEqual({ ok: true });
   });
 });
