@@ -31,7 +31,19 @@ vi.mock('../../../src/lib/agents/agent-state-read.js', async (importOriginal) =>
   getAgentState: vi.fn((agentId: string) => (fixture.agentIssues[agentId] ? { id: agentId, issueId: fixture.agentIssues[agentId], role: 'work' } : null)),
 }));
 
+vi.mock('../../../src/lib/agent-isolation/config.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/lib/agent-isolation/config.js')>()),
+  isAgentIsolationActive: vi.fn(() => false),
+}));
+
+vi.mock('../../../src/lib/agent-isolation/launch.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/lib/agent-isolation/launch.js')>()),
+  prepareAgentIsolation: vi.fn(async () => ({})),
+}));
+
 const { generateLauncherScript } = await import('../../../src/lib/launcher-generator.js');
+const { runtimeLaunchIsolation } = await import('../../../src/lib/agent-isolation/runtime-launch.js');
+const { isAgentIsolationActive } = await import('../../../src/lib/agent-isolation/config.js');
 type LauncherConfig = import('../../../src/lib/launcher-generator.js').LauncherConfig;
 const { buildCodexCommand } = await import('../../../src/lib/launcher-codex-command.js');
 const { issueGuardedRoots } = await import('../../../src/lib/launcher-git-guard-members.js');
@@ -205,6 +217,32 @@ describe('memberLaunchFields', () => {
     expect(await memberLaunchFields({ agentId: 'conv-1', agentKind: 'conversation', harness: 'pi', issueId: 'PAN-1' }, true)).toEqual({});
     expect(await memberLaunchFields({ agentId: 'agent-unknown', harness: 'pi' }, true)).toEqual({});
     expect(issueGuardedRoots).not.toHaveBeenCalled();
+  });
+});
+
+describe('runtime spawns (runtimeLaunchIsolation)', () => {
+  it('passes a spanning issue\'s guarded roots to a generator-based runtime', async () => {
+    fixture.agentIssues['agent-pan-1'] = 'PAN-1';
+    expect(await runtimeLaunchIsolation({ agentId: 'agent-pan-1', workspace: HOME }, 'kimi-code', { roleOf: () => 'work' }))
+      .toEqual({ guardedRoots: ROOTS });
+  });
+
+  it('refuses a spanning issue on a runtime that starts without the launcher', async () => {
+    fixture.agentIssues['agent-pan-1'] = 'PAN-1';
+    await expect(runtimeLaunchIsolation({ agentId: 'agent-pan-1', workspace: HOME }, 'codex', { roleOf: () => 'work', bareCommand: true }))
+      .rejects.toThrow('Harness codex cannot be given extra member directories when it starts without the launcher');
+  });
+
+  it('refuses an isolated runtime agent of a spanning issue before computing guarded roots', async () => {
+    fixture.agentIssues['agent-pan-1'] = 'PAN-1';
+    vi.mocked(isAgentIsolationActive).mockReturnValueOnce(true);
+    await expect(runtimeLaunchIsolation({ agentId: 'agent-pan-1', workspace: HOME }, 'kimi-code', { roleOf: () => 'work' })).rejects.toThrow(/isolation/i);
+    expect(issueGuardedRoots).not.toHaveBeenCalled();
+  });
+
+  it('leaves an ordinary issue\'s runtime spawn unchanged', async () => {
+    fixture.agentIssues['agent-pan-2'] = 'PAN-2';
+    expect(await runtimeLaunchIsolation({ agentId: 'agent-pan-2', workspace: '/w' }, 'codex', { roleOf: () => 'work', bareCommand: true })).toEqual({});
   });
 });
 
