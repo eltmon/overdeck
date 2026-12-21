@@ -132,7 +132,7 @@ To rename a book, click its name. The **⋯** menu also offers **Rename**, **Cop
 
 You can promote an issue without leaving its current view:
 
-- **Add to order book** appears in the shared issue action menu used by the board and issue drawer.
+- **Add to order book** appears in the shared issue action menu used by the board and issue drawer. On an epic (the `epic` label or an `[EPIC]` title prefix) it opens a preview of the epic's children in build order, with each one's prerequisites, and adds them all on confirm.
 - Backlog rows expose **+ Order book** and ask only whether the issue belongs in Lane A or Lane B.
 
 These are narrow add actions. Editing, ordering and phase changes stay on `/orders`. An issue that belongs to a book shows its position, such as `A3`, and links to `/orders?book=<id>`.
@@ -285,6 +285,7 @@ A book is files in `<planHome>/.pan/orders/`. The dashboard, the MCP tools and t
 | Pause or resume pickup | Pause pickup, Resume pickup | `pan orders pause`, `pan orders resume` | `update_order_book` (`pickup`) |
 | Queue, move back to draft, archive | header buttons | `pan orders queue`, `unqueue`, `archive`, `unarchive` | `update_order_book` (`status`) |
 | Add issues | Add issues | `pan orders add` | `add_order_book_issues` |
+| Add an epic's children in build order | Add to order book on an epic | `pan orders add-epic` | `add_order_book_epic` |
 | Move or reorder an issue | drag, Run one at a time | `pan orders move` | `update_order_book_issue` |
 | Issue options | Options | `pan orders item` | `update_order_book_issue` |
 | Remove an issue | Remove | `pan orders remove` | `remove_order_book_issue` |
