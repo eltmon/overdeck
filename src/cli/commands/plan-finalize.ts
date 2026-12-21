@@ -9,7 +9,8 @@ import { getDashboardApiUrl } from '../../lib/config.js';
 import { checkPrdGate, getIssueDraftPath, MIN_PRD_LINES, type PrdGateResult, PAN_DIRNAME, PAN_SPEC_FILENAME, WORKSPACE_RUNTIME_DIRNAME } from '../../lib/pan-dir/index.js';
 import { PENDING_PROMOTION_FILENAME } from '../../lib/pan-dir/types.js';
 import type { XBriefDocument } from '../../lib/xbrief/types.js';
-import { formatQualityIssues, lintPlanQuality, type QualityIssue } from '../../lib/xbrief/quality-lint.js';
+import { formatQualityIssues, lintPlanMembers, lintPlanQuality, type PlanMembershipContext, type QualityIssue } from '../../lib/xbrief/quality-lint.js';
+import { resolvePlanMembershipContext } from '../../lib/xbrief/plan-membership.js';
 import { applyScenarioPins, canonicalJson, collectScenarioRefs } from '../../lib/xbrief/factory-cases.js';
 import { checkPlanScenarios } from '../../lib/xbrief/factory-cases-load.js';
 import { applyWorkflowPin, type PinnedWorkflowSnapshot } from '../../lib/xbrief/factory-recipes.js';
@@ -60,12 +61,16 @@ export type PlanFinalizeQualityGateResult =
 
 export function evaluatePlanFinalizeQualityGate(
   doc: XBriefDocument,
-  options: Pick<PlanFinalizeOptions, 'qualityLint'> & { prdText?: string; hotspots?: string[] } = {},
+  options: Pick<PlanFinalizeOptions, 'qualityLint'> & { prdText?: string; hotspots?: string[]; issueId?: string; members?: PlanMembershipContext } = {},
 ): PlanFinalizeQualityGateResult {
   if (options.qualityLint === false) {
-    return { ok: true, skipped: true, issues: [] };
+    // PAN-6944: member keys are a trust check, so --no-quality-lint never skips them.
+    const memberIssues = lintPlanMembers(doc, options);
+    return memberIssues.some(issue => issue.severity === 'error')
+      ? { ok: false, skipped: false, issues: memberIssues }
+      : { ok: true, skipped: true, issues: [] };
   }
-  const issues = lintPlanQuality(doc, { prdText: options.prdText, hotspots: options.hotspots });
+  const issues = lintPlanQuality(doc, { prdText: options.prdText, hotspots: options.hotspots, issueId: options.issueId, members: options.members });
   const errors = issues.filter(issue => issue.severity === 'error');
   return errors.length > 0
     ? { ok: false, skipped: false, issues }
@@ -342,8 +347,10 @@ export async function planFinalizeCommand(options: PlanFinalizeOptions = {}): Pr
   // mechanical enforcement. --no-prd bypasses loudly (and propagates noPrd to
   // the complete-planning endpoint so the server doesn't 422 the same run).
   let finalizeHome: ReturnType<typeof resolveFinalizeHome>;
+  let members: PlanMembershipContext;
   try {
     finalizeHome = resolveFinalizeHome(workspacePath, issueId);
+    members = resolvePlanMembershipContext(issueId, readPlanSync(planPath));
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
     if (options.json) console.log(JSON.stringify({ success: false, error: msg }));
@@ -374,7 +381,7 @@ export async function planFinalizeCommand(options: PlanFinalizeOptions = {}): Pr
   const planDoc = readPlanSync(planPath);
   const prdText = readPrdDraftText(workspacePath, issueId);
   const hotspots = getProjectSwarmHotspots(findProjectByPath(workspacePath));
-  const qualityGate = evaluatePlanFinalizeQualityGate(planDoc, { ...options, prdText, hotspots });
+  const qualityGate = evaluatePlanFinalizeQualityGate(planDoc, { ...options, prdText, hotspots, issueId, members });
   const readinessReport = formatReadinessReport(analyzeSwarmReadiness(planDoc, { hotspots }));
   if (qualityGate.skipped) {
     if (!options.json) {
