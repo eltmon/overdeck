@@ -8,6 +8,9 @@
  * denied, error, populated, and a member list), so the panel renders the same shapes every run
  * without overdeck.ai or Linear. Each fixture, width and theme is its own test with one page load.
  * Screenshots go to `test-results/pan-6528/` and are not committed.
+ *
+ * Each page seeds a snapshot cache and waits on the panel's `data-state` before reading its text
+ * (PAN-7000).
  */
 
 import path from 'node:path';
@@ -92,10 +95,12 @@ interface Fixture {
   readonly body: unknown;
   /** Text the panel shows for this fixture. */
   readonly expected: readonly string[];
+  /** The panel data-state this fixture settles in (PAN-7000). */
+  readonly state: 'ready' | 'error';
 }
 
 const FIXTURES: Record<string, Fixture> = {
-  empty: { status: 200, body: view(), expected: ['No Linear workspace has installed Overdeck yet.', 'No recorded requests.'] },
+  empty: { status: 200, body: view(), expected: ['No Linear workspace has installed Overdeck yet.', 'No recorded requests.'], state: 'ready' },
   signedOut: {
     status: 200,
     body: view({
@@ -104,6 +109,7 @@ const FIXTURES: Record<string, Fixture> = {
       installsError: { code: 'offline', message: 'Sign in with pan account login and wait for the overdeck.ai directory to connect' },
     }),
     expected: ['Sign in to overdeck.ai to install the Linear app: run pan account login.'],
+    state: 'ready',
   },
   offline: {
     status: 200,
@@ -114,9 +120,10 @@ const FIXTURES: Record<string, Fixture> = {
       requests: [request(0), request(1)],
     }),
     expected: ['Sign in with pan account login and wait for the overdeck.ai directory to connect', 'ENG-100', 'ENG-101'],
+    state: 'ready',
   },
-  denied: { status: 403, body: { error: 'admin scope required' }, expected: ['This device cannot manage integrations. Open Settings on the machine itself.'] },
-  error: { status: 500, body: { error: 'Integration request failed', code: 'internal' }, expected: ['Could not load integrations: Integration request failed'] },
+  denied: { status: 403, body: { error: 'admin scope required' }, expected: ['This device cannot manage integrations. Open Settings on the machine itself.'], state: 'error' },
+  error: { status: 500, body: { error: 'Integration request failed', code: 'internal' }, expected: ['Could not load integrations: Integration request failed'], state: 'error' },
   populated: {
     status: 200,
     body: view({
@@ -135,7 +142,19 @@ const FIXTURES: Record<string, Fixture> = {
       delegation: { linear: true },
     }),
     expected: ['Acme Product Engineering', 'Needs reconnect', 'Events go to laptop', '3 of 200 people besides the installer', 'Delegation is on on this machine.'],
+    state: 'ready',
   },
+};
+
+/**
+ * A cached snapshot keeps the route mounted when a health probe times out under load; without it
+ * `BackendConnectionBoundary` swaps /settings for the first-load screen (PAN-7000). `issuesStripped`
+ * must be explicit: an empty `issues` array otherwise reads as stripped.
+ */
+const SNAPSHOT_CACHE = {
+  data: { sequence: 1, timestamp: new Date(NOW).toISOString(), specialists: [], backendPanes: [], derivedIssueStates: [], issues: [], agents: [] },
+  timestamp: new Date(NOW).toISOString(),
+  issuesStripped: false,
 };
 
 let dashboard: IsolatedDashboard;
@@ -161,19 +180,26 @@ async function serveIntegrations(page: Page, fixture: Fixture, delayMs = 0): Pro
   });
 }
 
-async function openPanel(browser: Browser, viewport: Viewport, theme: Theme, fixture: Fixture, delayMs = 0): Promise<Page> {
+async function openPanel(
+  browser: Browser,
+  viewport: Viewport,
+  theme: Theme,
+  fixture: Fixture,
+  { delayMs = 0, settle = true }: { delayMs?: number; settle?: boolean } = {},
+): Promise<Page> {
   const context = await browser.newContext({ viewport: VIEWPORTS[viewport], ...(viewport === 'phone' ? PHONE_DEVICE : {}) });
   await context.addInitScript(
-    ({ value, closeFeed }) => {
+    ({ value, closeFeed, cache }) => {
       try {
         window.localStorage.setItem('overdeck.ui.theme', value);
+        window.localStorage.setItem('pan-snapshot-cache-v1', JSON.stringify(cache));
         // The app shell's session activity feed defaults open and would narrow a phone page.
         if (closeFeed) window.localStorage.setItem('overdeck.ui.sessionFeedSidebarOpen', 'false');
       } catch {
         /* storage blocked */
       }
     },
-    { value: theme, closeFeed: viewport === 'phone' },
+    { value: theme, closeFeed: viewport === 'phone', cache: SNAPSHOT_CACHE },
   );
   const page = await context.newPage();
   await serveIntegrations(page, fixture, delayMs);
@@ -185,6 +211,7 @@ async function openPanel(browser: Browser, viewport: Viewport, theme: Theme, fix
   await expect(panel).toBeVisible();
   if (theme === 'dark') await expect(page.locator('html')).toHaveClass(/\bdark\b/);
   else await expect(page.locator('html')).not.toHaveClass(/\bdark\b/);
+  if (settle) await expect(panel).toHaveAttribute('data-state', fixture.state);
   return page;
 }
 
@@ -209,10 +236,12 @@ for (const [state, fixture] of Object.entries(FIXTURES)) {
 }
 
 test('shows the loading text while the list is on its way', async ({ browser }) => {
-  const page = await openPanel(browser, 'desktop', 'light', FIXTURES.populated!, 3_000);
+  const page = await openPanel(browser, 'desktop', 'light', FIXTURES.populated!, { delayMs: 3_000, settle: false });
   const panel = page.locator(PANEL);
+  await expect(panel).toHaveAttribute('data-state', 'loading');
   await expect(panel.getByText('Loading integrations…')).toBeVisible();
-  await expect(panel.getByText('Acme Product Engineering')).toBeVisible({ timeout: 15_000 });
+  await expect(panel).toHaveAttribute('data-state', 'ready', { timeout: 15_000 });
+  await expect(panel.getByText('Acme Product Engineering')).toBeVisible();
   await page.context().close();
 });
 
