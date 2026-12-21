@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6944",
   "created": "2026-12-21T03:02:35.236Z",
-  "updated": "2026-12-21T04:27:04.725Z",
+  "updated": "2026-12-21T04:27:48.170Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -176,9 +176,10 @@
       "doneAt": "2026-12-21T04:26:10.924Z"
     },
     "contracts-order-fields": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "conv-20261221-9858",
-      "claimedAt": "2026-12-21T04:27:04.725Z"
+      "claimedAt": "2026-12-21T04:27:04.725Z",
+      "doneAt": "2026-12-21T04:27:48.169Z"
     },
     "xbrief-member-fields": {
       "status": "in_progress",
@@ -207,6 +208,18 @@
     "verify-extract.ac2": {
       "status": "completed",
       "doneAt": "2026-12-21T04:26:10.924Z"
+    },
+    "contracts-order-fields.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:27:48.169Z"
+    },
+    "contracts-order-fields.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:27:48.169Z"
+    },
+    "contracts-order-fields.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:27:48.169Z"
     }
   }
 }
