@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6957",
   "created": "2026-12-21T04:39:01.283Z",
-  "updated": "2026-12-21T05:43:12.639Z",
+  "updated": "2026-12-21T05:43:16.775Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -70,6 +70,11 @@
     "connect-integration-route-refactor.ac3": {
       "status": "completed",
       "doneAt": "2026-12-21T05:43:12.638Z"
+    },
+    "connect-state-owner-binding": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6957",
+      "claimedAt": "2026-12-21T05:43:16.775Z"
     }
   }
 }
