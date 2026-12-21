@@ -573,15 +573,19 @@ source, event, file and command, and offers two answers:
 - **Trust** records the shown hashes in the conversation's `CODEX_HOME`, which
   Codex reloads at once, and in your `~/.codex/config.toml`, so later
   conversations inherit the decision. Overdeck edits only those hook tables and
-  leaves the rest of your file as it was. If that file does not parse, Overdeck
-  leaves it unchanged and the trust applies to this conversation only.
+  leaves the rest of your file as it was. If that file does not parse, or holds
+  the entry in a form Overdeck does not edit (such as an inline table), Overdeck
+  leaves it unchanged and the question returns on the conversation's next
+  launch.
 - **Run without these hooks** keeps them untrusted, so they do not run. The
   question returns when the conversation restarts or the hooks change.
 
-Only you can answer this question: the local dashboard, the `pan` CLI, a
-paired device or phone, or a machine link with operator access. The dashboard
-refuses the answer from any other credential, including every agent token and
-the conversation's own token. A webhook trigger still delivers to a
+Only you can answer this question, on the machine that runs the conversation:
+the local dashboard, the `pan` CLI, or a paired device or phone. The dashboard
+refuses the answer from any other credential, including every agent token, the
+conversation's own token, and a linked machine, which forwards a caller this
+machine cannot check. If `~/.codex/config.toml` cannot record a trust, the
+dashboard says so, and the trust applies to this conversation only. A webhook trigger still delivers to a
 conversation that shows only this question, because the question blocks no
 turn. With
 `codex.transport: tui`, the native CLI's own "Hooks need review" screen shows

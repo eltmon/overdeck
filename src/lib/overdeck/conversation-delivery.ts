@@ -84,10 +84,11 @@ export interface CodexApprovalCaller {
 
 /**
  * PAN-6975: hook trust lets a hook run outside the sandbox, so only the
- * operator's own credentials answer it: the internal token, the root session
- * (the local dashboard), a paired device or phone, and an operator machine
- * link. Every other credential, an agent token, an OAuth or connector token,
- * and a request with no credential, is refused.
+ * operator's own credentials on this machine answer it: the internal token,
+ * the root session (the local dashboard), and a paired device or phone. Every
+ * other credential, an agent token, an OAuth or connector token, a request
+ * with no credential, and any machine link, is refused. A machine link carries
+ * a forwarded caller whose own credential this machine cannot check.
  */
 export function codexApprovalCaller(credential: DashboardCredential | null): CodexApprovalCaller {
   switch (credential?.kind) {
@@ -96,8 +97,6 @@ export function codexApprovalCaller(credential: DashboardCredential | null): Cod
     case 'device':
     case 'phone':
       return { operator: true };
-    case 'machine':
-      return { operator: credential.access === 'operator' };
     default:
       return { operator: false };
   }
@@ -272,7 +271,7 @@ export async function handleConversationCodexApproval(
     if (optionNumber > parsed.options.length) {
       return jsonResponse({ error: `optionNumber out of range (1-${parsed.options.length})` }, { status: 400 });
     }
-    await deliverCodexApprovalChoice(conv.tmuxSession, optionNumber);
+    await deliverCodexApprovalChoice(conv.tmuxSession, optionNumber, parsed.selectedNumber ?? 1);
     return jsonResponse({ ok: true, optionNumber });
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : String(error);
@@ -606,13 +605,15 @@ export async function codexConversationPendingInput(
 }
 
 /** PAN-5685: a Herdr-held conversation answers through its Herdr pane; otherwise the tmux keystroke. */
-async function deliverCodexApprovalChoice(tmuxSession: string, optionNumber: number): Promise<void> {
+/** Moves from the menu's current row (PAN-6975: the cursor row, not always 1) to `optionNumber`, then Enter. */
+async function deliverCodexApprovalChoice(tmuxSession: string, optionNumber: number, selectedNumber: number): Promise<void> {
   const io = await resolveAgentPaneIo(tmuxSession);
   const press = io.backend === 'herdr'
-    ? (key: 'Down' | 'Enter') => io.sendKey(key)
-    : (key: 'Down' | 'Enter') => Effect.runPromise(sendRawKeystroke(tmuxSession, key, 'codex-approval'));
-  for (let i = 1; i < optionNumber; i += 1) {
-    await press('Down');
+    ? (key: 'Up' | 'Down' | 'Enter') => io.sendKey(key)
+    : (key: 'Up' | 'Down' | 'Enter') => Effect.runPromise(sendRawKeystroke(tmuxSession, key, 'codex-approval'));
+  const key = optionNumber > selectedNumber ? 'Down' : 'Up';
+  for (let i = 0; i < Math.abs(optionNumber - selectedNumber); i += 1) {
+    await press(key);
     await new Promise((r) => setTimeout(r, 60));
   }
   await press('Enter');

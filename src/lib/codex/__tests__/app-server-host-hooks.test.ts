@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { CodexHostHookReview, hooksNeedingReview } from '../app-server-host-hooks.js';
+import { CodexHostHookReview, HOOKS_LIST_RETRY_MS, hooksNeedingReview } from '../app-server-host-hooks.js';
 import { readCodexHookState } from '../hook-trust.js';
 
 const HOOK = '/repo/.codex/hooks.json:stop:0:0';
@@ -114,6 +114,31 @@ describe('Codex hooks review in the app-server host (PAN-6975)', () => {
 
     expect(result.status).toBe(200);
     expect(result.body['operatorConfigError']).toBe('does not parse');
+  });
+
+  it('retries a failed first hooks/list read from status reads, at most every 30 s', async () => {
+    let now = 1_000;
+    let fail = true;
+    const request = vi.fn(async () => {
+      if (fail) throw new Error('not ready');
+      return hooksList(hook());
+    });
+    const review = new CodexHostHookReview({ rpc: () => ({ request }), cwd: () => '/repo', codexHome: () => undefined, now: () => now });
+
+    expect(review.current()).toBeUndefined();
+    await review.refresh();
+    expect(request).toHaveBeenCalledTimes(1);
+
+    fail = false;
+    now += HOOKS_LIST_RETRY_MS - 1;
+    review.current();
+    expect(request).toHaveBeenCalledTimes(1);
+
+    now += 1;
+    review.current();
+    await review.refresh();
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(review.current()?.hooks).toHaveLength(1);
   });
 
   it('has no review on a manager without request (older hosts and fakes)', async () => {

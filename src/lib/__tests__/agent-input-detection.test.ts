@@ -313,6 +313,7 @@ describe('Codex hooks review prompt', () => {
   it('is not detected once output follows the menu', () => {
     const answered = `${screen}\n${Array.from({ length: 20 }, (_, i) => `• worked on step ${i}`).join('\n')}`
     expect(detectAwaitingInputFromPane(answered)).toBeNull()
+    expect(detectAwaitingInputFromPane(`${screen}\n• worked on step 0`)).toBeNull()
   })
 })
 

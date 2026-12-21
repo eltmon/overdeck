@@ -116,7 +116,11 @@ export interface CodexHostHookReviewOptions {
   operatorConfigPath?: () => string;
   writeOperatorTrust?: (configPath: string, trust: readonly CodexHookTrust[]) => Promise<void>;
   appendEvent?: (type: string, data: JsonRecord) => Promise<void>;
+  now?: () => number;
 }
+
+/** How long a failed `hooks/list` read waits before a `status` read tries again. */
+export const HOOKS_LIST_RETRY_MS = 30_000;
 
 export class CodexHostHookReview {
   private review: CodexHooksReview | undefined;
@@ -125,12 +129,15 @@ export class CodexHostHookReview {
   /** Bumped by each answer, so a `hooks/list` read that started before it cannot restore the answered review. */
   private answers = 0;
   private loadStarted = false;
+  /** When the last `hooks/list` read failed; undefined after a success. */
+  private failedAt: number | undefined;
 
   constructor(private readonly options: CodexHostHookReviewOptions) {}
 
-  /** The review to show; the first call also starts the first `hooks/list` read. */
+  /** The review to show. The first call starts the first `hooks/list` read; a failed read is retried at most every 30 s. */
   current(): CodexHooksReview | undefined {
-    if (!this.loadStarted) void this.refresh();
+    const now = this.options.now?.() ?? Date.now();
+    if (!this.loadStarted || (this.failedAt !== undefined && now - this.failedAt >= HOOKS_LIST_RETRY_MS)) void this.refresh();
     return this.review;
   }
 
@@ -138,7 +145,7 @@ export class CodexHostHookReview {
   refresh(): Promise<void> {
     this.loadStarted = true;
     this.refreshing ??= this.load()
-      .catch(() => undefined)
+      .then(() => { this.failedAt = undefined; }, () => { this.failedAt = this.options.now?.() ?? Date.now(); })
       .finally(() => { this.refreshing = undefined; });
     return this.refreshing;
   }

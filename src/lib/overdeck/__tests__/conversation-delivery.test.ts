@@ -341,7 +341,7 @@ describe('conversation codex approvals', () => {
       expect(operator({ kind: 'root-session' })).toBe(true);
       expect(operator({ kind: 'device', deviceId: 'd', scopes: ['approve'] })).toBe(true);
       expect(operator({ kind: 'phone', tokenId: 't', clientId: 'c', phoneKey: 'k', scopes: ['approve'] })).toBe(true);
-      expect(operator({ kind: 'machine', tokenId: 't', environmentId: 'e', scopes: ['approve'], actor: {}, access: 'operator' })).toBe(true);
+      expect(operator({ kind: 'machine', tokenId: 't', environmentId: 'e', scopes: ['approve'], actor: 'operator', access: 'operator' })).toBe(false);
       expect(operator({ kind: 'machine', tokenId: 't', environmentId: 'e', scopes: ['approve'], actor: {}, access: 'agent-fenced' })).toBe(false);
       expect(operator({ kind: 'token', tokenId: 't', scopes: ['approve'], agentId: 'conv-test', agentKind: 'conversation', role: 'conversation' })).toBe(false);
       expect(operator({ kind: 'token', tokenId: 't', scopes: ['approve'], oauthClientId: 'client' })).toBe(false);
@@ -395,6 +395,24 @@ describe('conversation codex approvals', () => {
       const response = await handleConversationCodexApproval('conv-test', { optionNumber: 2 });
       expect(response.status).toBe(403);
       expect(sendRawKeystroke).not.toHaveBeenCalled();
+    });
+
+    it('moves from the live cursor row when the operator answers the native CLI prompt', async () => {
+      vi.useFakeTimers();
+      transport = 'tui';
+      paneIoBackend = 'tmux';
+      vi.mocked(detectAwaitingInputForAgent).mockResolvedValueOnce({
+        reason: 'tool_permission',
+        prompt: 'Hooks need review\n1 hook is new or changed.\n1. Review hooks\n2. Trust all and continue\n› 3. Continue without trusting (hooks won\'t run)\nenter confirm · esc skip',
+      });
+
+      const handled = handleConversationCodexApproval('conv-test', { optionNumber: 2 }, { operator: true });
+      await vi.advanceTimersByTimeAsync(70);
+      expect((await handled).status).toBe(200);
+
+      expect(sendRawKeystroke).toHaveBeenNthCalledWith(1, 'conv-test', 'Up', 'codex-approval');
+      expect(sendRawKeystroke).toHaveBeenNthCalledWith(2, 'conv-test', 'Enter', 'codex-approval');
+      expect(sendRawKeystroke).toHaveBeenCalledTimes(2);
     });
   });
 });
