@@ -99,6 +99,8 @@ function renderPage() {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  // PAN-6981: the page now persists its sort per project; never leak it between tests.
+  localStorage.clear();
 });
 
 describe('BacklogSequencerPage order-book promotion', () => {
@@ -556,5 +558,74 @@ describe('unranked issues (PAN-6981)', () => {
 
     expect(await screen.findByText('Not ranked yet. The next sequencing pass ranks it.')).toBeInTheDocument();
     expect(screen.queryByText('Impact score')).toBeNull();
+  });
+});
+
+describe('BacklogSequencerPage Sort control (PAN-6981)', () => {
+  const rankedNodes = [
+    { ...node, issueId: 'PAN-3001', rank: 1 },
+    { ...node, issueId: 'PAN-3002', rank: 2 },
+    { ...node, issueId: 'PAN-3003', rank: 3 },
+  ];
+  const unranked = [
+    { issueId: 'PAN-3005', title: 'Fifth unranked issue', isEpic: false, inPipeline: false, hasPrd: false, ready: false, state: undefined },
+    { issueId: 'PAN-3004', title: 'Fourth unranked issue', isEpic: false, inPipeline: false, hasPrd: false, ready: false, state: undefined },
+  ];
+
+  function stubSortSequence() {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/backlog/sequence') {
+        return Response.json({ nodes: rankedNodes, edges: [], unranked, projectKey: 'overdeck' });
+      }
+      if (url === '/api/backlog/sequencer-status') return Response.json({ running: false, total: 0, processed: 0, startedAt: null });
+      if (url === '/api/orders') return Response.json({ books: [] });
+      return Response.json({});
+    }));
+  }
+
+  function issueIdOrder() {
+    return screen.getAllByRole('row')
+      .filter((row) => row.hasAttribute('data-issue-id'))
+      .map((row) => row.getAttribute('data-issue-id'));
+  }
+
+  it('orders rows by issue number descending, unranked included, when "Newest issue first" is chosen (ac1)', async () => {
+    stubSortSequence();
+    const { unmount } = renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+    await screen.findAllByRole('row');
+
+    fireEvent.change(screen.getByTestId('backlog-sort-select'), { target: { value: 'newest' } });
+    await waitFor(() => expect(issueIdOrder()).toEqual(['PAN-3005', 'PAN-3004', 'PAN-3003', 'PAN-3002', 'PAN-3001']));
+
+    unmount();
+  });
+
+  it('survives a reload: the select stays on "newest" and the first row is still PAN-3005 (ac2)', async () => {
+    stubSortSequence();
+    const { unmount } = renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+    await screen.findAllByRole('row');
+    fireEvent.change(screen.getByTestId('backlog-sort-select'), { target: { value: 'newest' } });
+    await waitFor(() => expect(issueIdOrder()[0]).toBe('PAN-3005'));
+    unmount();
+
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+    await screen.findAllByRole('row');
+    expect(screen.getByTestId('backlog-sort-select')).toHaveValue('newest');
+    expect(issueIdOrder()[0]).toBe('PAN-3005');
+  });
+
+  it('shows "Column: Condition ↑" when the Condition header is clicked (ac4)', async () => {
+    stubSortSequence();
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+    await screen.findAllByRole('row');
+
+    fireEvent.click(screen.getByTestId('backlog-sort-condition'));
+
+    expect(screen.getByTestId('backlog-sort-select')).toHaveTextContent('Column: Condition ↑');
   });
 });

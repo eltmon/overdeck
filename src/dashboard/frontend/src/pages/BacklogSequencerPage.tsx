@@ -10,7 +10,9 @@ import { pickupStageFor, pickupStatus, type PickupStatus, type PickupStatusKey }
 import { useDashboardStore } from '../lib/store';
 import { BacklogRowContextMenu } from '../components/backlog/BacklogRowContextMenu';
 import { SortableHeader } from '../components/backlog/SortableHeader';
-import { DEFAULT_BACKLOG_SORT, nextSort, sortBacklogNodes, type BacklogSort } from '../components/backlog/backlogTableSort';
+import { nextSort, sortBacklogNodes, type BacklogSortKey } from '../components/backlog/backlogTableSort';
+import { BacklogSortControl } from '../components/backlog/BacklogSortControl';
+import { useStoredBacklogSort } from '../components/backlog/useStoredBacklogSort';
 import { mergeUnrankedNodes, type UnrankedIssue } from '../components/backlog/unrankedNodes';
 import { addWarningText } from '../components/orders/orderBookApi';
 import { ContextMenuRoot, ContextMenuTrigger } from '../components/shared/ContextMenu';
@@ -244,7 +246,8 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
   };
   for (const status of pickupById.values()) pickupCounts[status.key] += 1;
 
-  const [sort, setSort] = useState<BacklogSort>(DEFAULT_BACKLOG_SORT);
+  const [sort, setSort] = useStoredBacklogSort(data === undefined ? undefined : (data.projectKey ?? null));
+  const onHeaderSort = (key: BacklogSortKey) => setSort(nextSort(sort, key));
   const sortedListNodes = sortBacklogNodes(filteredNodes, sort);
   const [contextIssueId, setContextIssueId] = useState<string | null>(null);
 
@@ -442,6 +445,8 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
           <Filter className="w-3 h-3" />
           Filters {filteredNodes.length !== allNodes.length && `(${filteredNodes.length})`}
         </button>
+
+        {view === 'list' && <BacklogSortControl sort={sort} onChange={setSort} />}
 
         {/* Stale toggle */}
         {staleNodes.length > 0 && (
@@ -726,7 +731,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
                       label="#"
                       sortKey="rank"
                       sort={sort}
-                      onSort={(key) => setSort((current) => nextSort(current, key))}
+                      onSort={onHeaderSort}
                       className="text-right px-3 py-2 font-medium w-8 cursor-help"
                       title="Pickup rank — lower means the Flywheel works it sooner"
                     />
@@ -735,7 +740,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
                       label="Issue"
                       sortKey="issue"
                       sort={sort}
-                      onSort={(key) => setSort((current) => nextSort(current, key))}
+                      onSort={onHeaderSort}
                       className="text-left px-2 py-2 font-medium w-28 cursor-help"
                       title="Issue ID. Markers: in pipeline · needs refinement · has PRD · planned (spec + tasks)"
                     />
@@ -743,7 +748,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
                       label="Why"
                       sortKey="why"
                       sort={sort}
-                      onSort={(key) => setSort((current) => nextSort(current, key))}
+                      onSort={onHeaderSort}
                       className="text-left px-2 py-2 font-medium cursor-help"
                       title="One-line rationale for this ranking (from the sequencer)"
                     />
@@ -751,7 +756,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
                       label="Size"
                       sortKey="size"
                       sort={sort}
-                      onSort={(key) => setSort((current) => nextSort(current, key))}
+                      onSort={onHeaderSort}
                       className="text-center px-2 py-2 font-medium w-14 cursor-help"
                       title="Estimated effort: XS / S / M / L / XL"
                     />
@@ -759,7 +764,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
                       label="Condition"
                       sortKey="condition"
                       sort={sort}
-                      onSort={(key) => setSort((current) => nextSort(current, key))}
+                      onSort={onHeaderSort}
                       className="text-center px-2 py-2 font-medium w-24 cursor-help"
                       title="AI condition: ok · needs-refinement (vague spec) · stale (likely close)"
                     />
@@ -767,7 +772,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
                       label="Score"
                       sortKey="score"
                       sort={sort}
-                      onSort={(key) => setSort((current) => nextSort(current, key))}
+                      onSort={onHeaderSort}
                       className="text-center px-2 py-2 font-medium w-14 cursor-help"
                       title="Impact score (0–100) the sequencer assigned"
                     />
@@ -775,7 +780,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
                       label="Pickup"
                       sortKey="ready"
                       sort={sort}
-                      onSort={(key) => setSort((current) => nextSort(current, key))}
+                      onSort={onHeaderSort}
                       className="text-left px-2 py-2 font-medium w-36 cursor-help"
                       title="Where the issue stands with pickup: the same words the issue view uses"
                     />
