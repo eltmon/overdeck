@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6985",
   "created": "2026-12-21T19:15:03.013Z",
-  "updated": "2026-12-21T19:29:04.231Z",
+  "updated": "2026-12-21T19:29:07.355Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -22,6 +22,11 @@
     "issue-linked-event.ac2": {
       "status": "completed",
       "doneAt": "2026-12-21T19:29:04.231Z"
+    },
+    "issue-link-door": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6985",
+      "claimedAt": "2026-12-21T19:29:07.355Z"
     }
   }
 }
