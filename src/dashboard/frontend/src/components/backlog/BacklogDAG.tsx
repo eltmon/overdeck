@@ -56,6 +56,8 @@ export interface SequenceNode {
   hasPrd?: boolean;
   /** A spec exists for the issue (server: state.planned) — not the Ready label (state.ready). */
   ready?: boolean;
+  /** PAN-6981: frontend-only; true for an open issue the sequence has not ranked yet. */
+  unranked?: boolean;
 }
 
 interface SequenceEdge {
