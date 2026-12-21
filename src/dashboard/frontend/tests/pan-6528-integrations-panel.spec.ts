@@ -167,12 +167,13 @@ test.afterAll(async () => {
   await dashboard?.stop();
 });
 
-async function serveIntegrations(page: Page, fixture: Fixture, delayMs = 0): Promise<void> {
+/** `hold`: the list GET is answered only once this promise resolves, so a test can see the loading state. */
+async function serveIntegrations(page: Page, fixture: Fixture, hold?: Promise<void>): Promise<void> {
   await page.route('**/api/anywhere/integrations**', async (route: Route) => {
     const url = new URL(route.request().url());
     const method = route.request().method();
     if (method === 'GET' && url.pathname === '/api/anywhere/integrations') {
-      if (delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs));
+      if (hold) await hold;
       return route.fulfill({ status: fixture.status, json: fixture.body });
     }
     if (method === 'GET' && url.pathname.endsWith('/members')) return route.fulfill({ json: MEMBERS });
@@ -185,7 +186,7 @@ async function openPanel(
   viewport: Viewport,
   theme: Theme,
   fixture: Fixture,
-  { delayMs = 0, settle = true }: { delayMs?: number; settle?: boolean } = {},
+  { hold, settle = true }: { hold?: Promise<void>; settle?: boolean } = {},
 ): Promise<Page> {
   const context = await browser.newContext({ viewport: VIEWPORTS[viewport], ...(viewport === 'phone' ? PHONE_DEVICE : {}) });
   await context.addInitScript(
@@ -202,7 +203,7 @@ async function openPanel(
     { value: theme, closeFeed: viewport === 'phone', cache: SNAPSHOT_CACHE },
   );
   const page = await context.newPage();
-  await serveIntegrations(page, fixture, delayMs);
+  await serveIntegrations(page, fixture, hold);
   // A fresh context has no WS credential on the isolated server; close it so the page never waits on it.
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
   await page.goto(`${dashboard.baseUrl}/settings`, { waitUntil: 'domcontentloaded' });
@@ -236,10 +237,17 @@ for (const [state, fixture] of Object.entries(FIXTURES)) {
 }
 
 test('shows the loading text while the list is on its way', async ({ browser }) => {
-  const page = await openPanel(browser, 'desktop', 'light', FIXTURES.populated!, { delayMs: 3_000, settle: false });
+  // The GET waits for release() instead of a fixed delay, which a slow page load under CPU load
+  // could outlast (PAN-7000).
+  let release!: () => void;
+  const hold = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const page = await openPanel(browser, 'desktop', 'light', FIXTURES.populated!, { hold, settle: false });
   const panel = page.locator(PANEL);
   await expect(panel).toHaveAttribute('data-state', 'loading');
   await expect(panel.getByText('Loading integrations…')).toBeVisible();
+  release();
   await expect(panel).toHaveAttribute('data-state', 'ready', { timeout: 15_000 });
   await expect(panel.getByText('Acme Product Engineering')).toBeVisible();
   await page.context().close();
