@@ -110,7 +110,7 @@ export function memberWorkspaceRoot(issueId: string, workspacePath: string, repo
 }
 
 /** The forge kind and normalized `owner/repo` path a PR or MR URL names, or null for another URL shape. */
-function artifactRepository(url: string): { forge: 'github' | 'gitlab'; path: string } | null {
+export function artifactRepository(url: string): { forge: 'github' | 'gitlab'; path: string } | null {
   let pathname: string;
   try {
     pathname = new URL(url).pathname;
