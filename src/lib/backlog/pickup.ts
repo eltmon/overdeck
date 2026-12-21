@@ -20,7 +20,10 @@
  *  - blocks-main — must land to green main (`blocks-main` label).
  *  - pickup gate — operator override stored in sequence.md: `auto` | `promote` | `vetoed`.
  */
-import type { SequenceNode } from './types.js';
+import { scopesOverlap } from '../xbrief/dag.js';
+import { epicMembers } from './sequence-canonical.js';
+import { ENFORCE_CONFIDENCE, compareIssueIds, isEnforcedEdge } from './types.js';
+import type { SequenceDoc, SequenceNode } from './types.js';
 
 export const READY_LABEL = 'ready';
 export const PARKED_LABEL = 'parked';
@@ -75,6 +78,14 @@ export interface ClassifyLookups {
   isPlanned: (issueId: string) => boolean;
   /** True when the issue has active work/review/test. */
   isInPipeline: (issueId: string) => boolean;
+  /** PAN-6395: tracker says closed. Default: false. */
+  isClosed?: (issueId: string) => boolean;
+  /** PAN-6395 D-2: PR merged or issue closed. Default: isClosed. */
+  hasLanded?: (issueId: string) => boolean;
+  /** PAN-6395 D-1: the plan's top-level files_scope. Default: null. */
+  planFilesScope?: (issueId: string) => { paths: string[]; complete: boolean } | null;
+  /** PAN-6395 D-15, D-19: a work agent or an open PR exists, not only a workspace. Default: isInPipeline. */
+  isWorkStarted?: (issueId: string) => boolean;
 }
 
 /** Map legacy/new gate spellings onto the locked `auto|promote|vetoed` set. */
@@ -307,4 +318,240 @@ export function computeEpicGroups(
     .filter((edge) => edge.type === 'contains')
     .map((edge) => ({ epic: edge.from, child: edge.to }));
   return { epics, contains };
+}
+
+// ---------------------------------------------------------------------------
+// PAN-6395: hard dependencies and conflict zones (PRD pan-6395, "The model").
+// ---------------------------------------------------------------------------
+
+/** The parts of a sequence document pickup reads. */
+export type PickupDoc = Pick<SequenceDoc, 'nodes' | 'edges' | 'zones'>;
+
+export type ZoneSourceKind = 'plan' | 'ai-inferred' | 'operator';
+export interface EffectiveZone { zone: string; source: ZoneSourceKind }
+export interface BlockerReport { blockers: string[]; stalled: Array<{ issue: string; state: 'parked' | 'vetoed' }> }
+
+type Key = readonly [number, number];
+const compareKeys = (a: Key, b: Key): number => a[0] - b[0] || a[1] - b[1];
+
+function closedOf(lk: ClassifyLookups, issue: string): boolean {
+  return lk.isClosed?.(issue) ?? false;
+}
+
+function landedOf(lk: ClassifyLookups, issue: string): boolean {
+  return lk.hasLanded ? lk.hasLanded(issue) : closedOf(lk, issue);
+}
+
+function workStartedOf(lk: ClassifyLookups, issue: string): boolean {
+  return lk.isWorkStarted ? lk.isWorkStarted(issue) : lk.isInPipeline(issue);
+}
+
+/** In flight for pickup: work started and not landed (glossary). */
+export function isInFlightForPickup(issue: string, lk: ClassifyLookups): boolean {
+  return workStartedOf(lk, issue) && !landedOf(lk, issue);
+}
+
+/** M-5a: `classifyIssue` with `inPipeline` meaning "work started" (D-15). */
+export function pickupState(node: SequenceNode, lk: ClassifyLookups): PipelineState {
+  return { ...classifyIssue(node, lk), inPipeline: workStartedOf(lk, node.issue) };
+}
+
+/** Facts built once per public call, so no helper is quadratic in edges. */
+interface PickupIndex {
+  doc: PickupDoc;
+  lk: ClassifyLookups;
+  nodes: Map<string, SequenceNode>;
+  /** Member -> every epic that contains it at any depth. */
+  ancestors: Map<string, string[]>;
+  /** Epic -> every member. */
+  members: Map<string, Set<string>>;
+  /** Dependent -> blockers of every enforced `unblocks` edge into it (not expanded). */
+  directBlockers: Map<string, Set<string>>;
+  states: Map<string, PipelineState>;
+  zoneCache: Map<string, EffectiveZone[]>;
+}
+
+function buildIndex(doc: PickupDoc, lk: ClassifyLookups): PickupIndex {
+  const nodes = new Map(doc.nodes.map((node) => [node.issue, node]));
+  const members = epicMembers(doc.edges);
+  const ancestors = new Map<string, string[]>();
+  for (const [epic, set] of members) {
+    for (const member of set) {
+      const list = ancestors.get(member);
+      if (list) list.push(epic);
+      else ancestors.set(member, [epic]);
+    }
+  }
+  const directBlockers = new Map<string, Set<string>>();
+  for (const edge of doc.edges) {
+    if (!isEnforcedEdge(edge)) continue;
+    let set = directBlockers.get(edge.to);
+    if (!set) directBlockers.set(edge.to, (set = new Set()));
+    set.add(edge.from);
+  }
+  return { doc, lk, nodes, ancestors, members, directBlockers, states: new Map(), zoneCache: new Map() };
+}
+
+function stateOf(ix: PickupIndex, node: SequenceNode): PipelineState {
+  let state = ix.states.get(node.issue);
+  if (!state) ix.states.set(node.issue, (state = classifyIssue(node, ix.lk)));
+  return state;
+}
+
+/** A blocker is unsatisfied when it is a node the tracker does not report closed (M-1). */
+function isUnsatisfied(ix: PickupIndex, blocker: string): boolean {
+  return ix.nodes.has(blocker) && !closedOf(ix.lk, blocker);
+}
+
+function blockersOf(ix: PickupIndex, issue: string): BlockerReport {
+  const raw = new Set<string>();
+  for (const target of [issue, ...(ix.ancestors.get(issue) ?? [])]) {
+    for (const from of ix.directBlockers.get(target) ?? []) raw.add(from);
+  }
+  raw.delete(issue);
+  const blockers = [...raw].filter((blocker) => isUnsatisfied(ix, blocker)).sort(compareIssueIds);
+  const stalled: BlockerReport['stalled'] = [];
+  for (const blocker of blockers) {
+    const state = stateOf(ix, ix.nodes.get(blocker)!);
+    if (state.vetoed) stalled.push({ issue: blocker, state: 'vetoed' });
+    else if (state.parked) stalled.push({ issue: blocker, state: 'parked' });
+  }
+  return { blockers, stalled };
+}
+
+/** M-1, M-2: the unsatisfied enforced blockers of `issue`, and which of them are parked or vetoed. */
+export function unsatisfiedBlockers(issue: string, doc: PickupDoc, lk: ClassifyLookups): BlockerReport {
+  return blockersOf(buildIndex(doc, lk), issue);
+}
+
+function zonesOf(ix: PickupIndex, node: SequenceNode): EffectiveZone[] {
+  const cached = ix.zoneCache.get(node.issue);
+  if (cached) return cached;
+  let result: EffectiveZone[] = [];
+  if (!stateOf(ix, node).epic) {
+    const catalog = new Set(ix.doc.zones.map((zone) => zone.id));
+    const found = new Map<string, ZoneSourceKind>();
+    const add = (zone: string, source: ZoneSourceKind) => {
+      if (catalog.has(zone) && !found.has(zone)) found.set(zone, source);
+    };
+    const scope = ix.lk.planFilesScope?.(node.issue) ?? null;
+    if (scope) {
+      for (const zone of ix.doc.zones) if (scopesOverlap(zone.paths, scope.paths)) add(zone.id, 'plan');
+    }
+    if (!scope?.complete) {
+      for (const entry of node.zones) {
+        if (entry.source === 'ai-inferred' && entry.confidence >= ENFORCE_CONFIDENCE) add(entry.zone, 'ai-inferred');
+      }
+    }
+    for (const entry of node.zones) if (entry.source === 'operator' && !entry.excluded) add(entry.zone, 'operator');
+    for (const entry of node.zones) if (entry.source === 'operator' && entry.excluded) found.delete(entry.zone);
+    result = ix.doc.zones.filter((zone) => found.has(zone.id)).map((zone) => ({ zone: zone.id, source: found.get(zone.id)! }));
+  }
+  ix.zoneCache.set(node.issue, result);
+  return result;
+}
+
+/** M-3: the zones that control pickup for `node`, in catalog order. */
+export function effectiveZones(node: SequenceNode, doc: PickupDoc, lk: ClassifyLookups): EffectiveZone[] {
+  return zonesOf(buildIndex(doc, lk), node);
+}
+
+/** M-4: `ai-inferred` entries below the enforce threshold that are not effective. Shown only. */
+export function suggestedZones(node: SequenceNode, doc: PickupDoc, lk: ClassifyLookups): Array<{ zone: string; confidence: number }> {
+  const catalog = new Set(doc.zones.map((zone) => zone.id));
+  const effective = new Set(effectiveZones(node, doc, lk).map((entry) => entry.zone));
+  const seen = new Set<string>();
+  const result: Array<{ zone: string; confidence: number }> = [];
+  for (const entry of node.zones) {
+    if (entry.source !== 'ai-inferred' || entry.confidence >= ENFORCE_CONFIDENCE) continue;
+    if (!catalog.has(entry.zone) || effective.has(entry.zone) || seen.has(entry.zone)) continue;
+    seen.add(entry.zone);
+    result.push({ zone: entry.zone, confidence: entry.confidence });
+  }
+  return result;
+}
+
+function orderOf(ix: PickupIndex): string[] {
+  const { nodes, lk } = ix;
+  const dependents = new Map<string, Set<string>>();
+  const indegree = new Map<string, number>([...nodes.keys()].map((id) => [id, 0]));
+  const addEdge = (from: string, to: string) => {
+    if (from === to || !nodes.has(to) || !isUnsatisfied(ix, from)) return;
+    let set = dependents.get(from);
+    if (!set) dependents.set(from, (set = new Set()));
+    if (set.has(to)) return;
+    set.add(to);
+    indegree.set(to, (indegree.get(to) ?? 0) + 1);
+  };
+  for (const [to, froms] of ix.directBlockers) {
+    for (const from of froms) {
+      addEdge(from, to);
+      for (const member of ix.members.get(to) ?? []) addEdge(from, member);
+    }
+  }
+
+  const own = (id: string): Key => {
+    const node = nodes.get(id)!;
+    return [normalizeGate(node.gate) === 'promote' ? 0 : 1, node.rank];
+  };
+  const eff = new Map<string, Key>();
+  const onStack = new Set<string>();
+  const effective = (id: string): Key => {
+    const done = eff.get(id);
+    if (done) return done;
+    if (onStack.has(id)) return own(id);
+    onStack.add(id);
+    let key = own(id);
+    for (const dependent of dependents.get(id) ?? []) {
+      if (closedOf(lk, dependent)) continue;
+      const state = stateOf(ix, nodes.get(dependent)!);
+      if (state.parked || state.vetoed) continue;
+      const candidate = effective(dependent);
+      if (compareKeys(candidate, key) < 0) key = candidate;
+    }
+    onStack.delete(id);
+    eff.set(id, key);
+    return key;
+  };
+  const compare = (a: string, b: string) => compareKeys(effective(a), effective(b)) || compareKeys(own(a), own(b)) || compareIssueIds(a, b);
+
+  const order: string[] = [];
+  const remaining = new Set(nodes.keys());
+  const ready = [...remaining].filter((id) => indegree.get(id) === 0);
+  while (remaining.size > 0) {
+    if (ready.length === 0) {
+      order.push(...[...remaining].sort(compare));
+      break;
+    }
+    ready.sort(compare);
+    const next = ready.shift()!;
+    remaining.delete(next);
+    order.push(next);
+    for (const dependent of dependents.get(next) ?? []) {
+      const left = (indegree.get(dependent) ?? 0) - 1;
+      indegree.set(dependent, left);
+      if (left === 0 && remaining.has(dependent)) ready.push(dependent);
+    }
+  }
+  return order;
+}
+
+/** M-6: blockers before dependents; among placeable issues, smallest effective key first. Never stored. */
+export function pickupOrder(doc: PickupDoc, lk: ClassifyLookups): string[] {
+  return orderOf(buildIndex(doc, lk));
+}
+
+function holdersOf(ix: PickupIndex, order: readonly string[]): Map<string, string> {
+  const held = new Map<string, string>();
+  for (const id of order) {
+    if (!isInFlightForPickup(id, ix.lk)) continue;
+    for (const { zone } of zonesOf(ix, ix.nodes.get(id)!)) if (!held.has(zone)) held.set(zone, id);
+  }
+  return held;
+}
+
+/** M-5: zone -> the first in-flight (work started, not landed) node in pickup order that holds it. */
+export function zoneHolders(doc: PickupDoc, lk: ClassifyLookups): Map<string, string> {
+  const ix = buildIndex(doc, lk);
+  return holdersOf(ix, orderOf(ix));
 }
