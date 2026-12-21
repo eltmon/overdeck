@@ -185,15 +185,15 @@ export function emptyBookTrackerFinding(bookId: string, sources: OrderIssueSourc
 
 /**
  * PAN-6944: the project an issue's work runs in. A spanning issue runs in its pinned home
- * (`pinnedHomes`, keyed by upper-case ID); any other issue runs where `pan start` and dispatch
+ * (`homeRefs`, keyed by upper-case ID, from `orderHomeRefs`); any other issue runs where `pan start` and dispatch
  * run it. This is never the tracker owner (`ownerOf`), which only decides the shared-prefix text.
  */
 export function orderWorkProjectOf(
   issueId: string,
   sources: OrderIssueSources,
-  pinnedHomes?: ReadonlyMap<string, OrderProjectRef>,
+  homeRefs?: ReadonlyMap<string, OrderProjectRef>,
 ): OrderProjectRef | null {
-  return pinnedHomes?.get(issueId.toUpperCase()) ?? sources.workProjectOf(issueId);
+  return homeRefs?.get(issueId.toUpperCase()) ?? sources.workProjectOf(issueId);
 }
 
 /**
@@ -204,13 +204,13 @@ export function orderWorkProjectOf(
 export function foreignProjectFindings(
   issueIds: readonly string[],
   sources: OrderIssueSources,
-  pinnedHomes?: ReadonlyMap<string, OrderProjectRef>,
+  homeRefs?: ReadonlyMap<string, OrderProjectRef>,
 ): OrderBookFinding[] {
   const bookProject = sources.bookProject;
   if (!bookProject) return [];
   const groups = new Map<string, { runner: OrderProjectRef; shared: boolean; ids: string[] }>();
   for (const issueId of issueIds) {
-    const runner = orderWorkProjectOf(issueId, sources, pinnedHomes);
+    const runner = orderWorkProjectOf(issueId, sources, homeRefs);
     if (!runner || runner.key === bookProject.key) continue;
     const shared = sources.ownerOf(issueId)?.key === bookProject.key;
     const groupKey = `${shared ? 'shared' : 'foreign'}:${runner.key}`;

@@ -21,20 +21,24 @@ import {
 import type { ProjectConfig } from '../../../../src/lib/projects.js';
 import { issueMembersPath } from '../../../../src/lib/workspace-manager/issue-members.js';
 
-const { mockGetProjectSync } = vi.hoisted(() => ({ mockGetProjectSync: vi.fn() }));
+const { mockGetProjectSync, planHomeRedirects } = vi.hoisted(() => ({
+  mockGetProjectSync: vi.fn(),
+  /** Checkout root → plan home, standing in for a configured plan-home repo. */
+  planHomeRedirects: new Map<string, string>(),
+}));
 
 vi.mock('../../../../src/lib/projects.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../../src/lib/projects.js')>();
   return { ...actual, getProjectSync: mockGetProjectSync };
 });
 
-// A project's plan directory is `<path>/.pan`, with no plan-home redirection.
+// A project's plan directory is `<plan home>/.pan`; the plan home is the checkout unless redirected.
 vi.mock('../../../../src/lib/pan-dir/paths.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../../src/lib/pan-dir/paths.js')>();
   return {
     ...actual,
     getProjectPanPaths: (projectRoot: string) => {
-      const panDir = join(projectRoot, '.pan');
+      const panDir = join(planHomeRedirects.get(projectRoot) ?? projectRoot, '.pan');
       return { panDir, specsDir: join(panDir, 'specs'), draftsDir: join(panDir, 'drafts'), continuesDir: join(panDir, 'continues') };
     },
   };
@@ -139,6 +143,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  planHomeRedirects.clear();
   rmSync(issueMembersPath(ISSUE), { force: true });
   rmSync(issueMembersPath('LIB-1'), { force: true });
   while (tempRoots.length) rmSync(tempRoots.pop()!, { recursive: true, force: true });
@@ -180,9 +185,24 @@ describe('PAN-6944 orders-home-prd: the PRD of a spanning issue lives in its pin
   });
 
   it('the feature workspace draft of the home counts before its primary checkout', () => {
-    writeFile(join(serviceRoot, 'workspaces', 'feature-svc-42', '.pan', 'drafts', 'svc-42.md'), '# PRD\n');
+    const workspace = join(serviceRoot, 'workspaces', 'feature-svc-42');
+    writeFile(join(workspace, '.pan', 'drafts', 'svc-42.md'), '# PRD\n');
 
     expect(createOrderPrdLookup(libraryPan(), sources(), orderPinnedHomes([ISSUE]))(ISSUE)).toBe(true);
+  });
+
+  it('the workspace draft is read from the workspace plan home, as findDraftPrd resolves it', () => {
+    const workspace = join(serviceRoot, 'workspaces', 'feature-svc-42');
+    const workspacePlanHome = tempDir('pan-6944-ws-plan-home-');
+    planHomeRedirects.set(workspace, workspacePlanHome);
+    const lookup = () => createOrderPrdLookup(libraryPan(), sources(), orderPinnedHomes([ISSUE]))(ISSUE);
+
+    // A file in the workspace checkout's own `.pan/` is not the redirected plan home.
+    writeFile(join(workspace, '.pan', 'drafts', 'svc-42.md'), '# PRD\n');
+    expect(lookup()).toBe(false);
+
+    writeFile(join(workspacePlanHome, '.pan', 'drafts', 'SVC-42.md'), '# PRD\n');
+    expect(lookup()).toBe(true);
   });
 
   it('wrong home or empty draft fails', () => {
@@ -223,6 +243,8 @@ describe('PAN-6944 orders-home-prd: the PRD of a spanning issue lives in its pin
     expect(blocks[0]!.issue).toBe(ISSUE);
     expect(blocks[0]!.message).toContain('service');
     expect((listed['itemReadiness'] as Record<string, { hasPrd: boolean }>)[ISSUE]).toEqual({ hasPrd: false });
+    // No work-project warning guesses a project for an issue whose home is unreadable.
+    expect(codes((listed['validation'] as { warns: OrderBookFinding[] }).warns)).not.toContain('foreign-project');
 
     // An injected boolean PRD lookup cannot mask the resolution error as missing-prd.
     const injected = await getOrderPayload(value.id, routeDeps({ hasPrd: () => false }));

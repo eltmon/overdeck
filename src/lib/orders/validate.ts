@@ -97,7 +97,7 @@ export function orderPinnedHomes(issueIds: Iterable<string>): Map<string, OrderP
 }
 
 type ResolvedOrderHome =
-  | { ok: true; project: OrderProjectRef; planDir: string; workspacePath: string }
+  | { ok: true; project: OrderProjectRef; planDir: string; workspacePanDir: string }
   | { ok: false; key: string | null; reason: string };
 
 /** PAN-6944: the registered home's plan directory and the issue's feature workspace. Never throws. */
@@ -111,7 +111,8 @@ function resolveOrderHome(issueId: string, pinned: OrderPinnedHome): ResolvedOrd
       ok: true,
       project: { key, name: config.name },
       planDir: getProjectPanPaths(config.path).panDir,
-      workspacePath: homeWorkspacePath(config, issueId),
+      // The workspace's own plan home, as `findDraftPrd` resolves it (`getIssueDraftPath`).
+      workspacePanDir: getProjectPanPaths(homeWorkspacePath(config, issueId)).panDir,
     };
   } catch (error) {
     return { ok: false, key, reason: `the plan directory of home project ${key} could not be resolved (${(error as Error).message})` };
@@ -119,12 +120,8 @@ function resolveOrderHome(issueId: string, pinned: OrderPinnedHome): ResolvedOrd
 }
 
 /** The issue's own draft in its feature workspace: exact names, never a directory listing. */
-function workspaceDraftDir(workspacePath: string): string {
-  return join(workspacePath, '.pan', 'drafts');
-}
-
-function hasWorkspaceDraft(workspacePath: string, issueId: string): boolean {
-  const dir = workspaceDraftDir(workspacePath);
+function hasWorkspaceDraft(workspacePanDir: string, issueId: string): boolean {
+  const dir = join(workspacePanDir, 'drafts');
   return hasNonEmptyFile(join(dir, `${issueId.toLowerCase()}.md`)) || hasNonEmptyFile(join(dir, `${issueId.toUpperCase()}.md`));
 }
 
@@ -154,7 +151,7 @@ export function orderPrdDirs(stateRoot: string, issueId: string, sources?: Order
     const home = resolveOrderHome(issueId, pinned);
     if (!home.ok) return [];
     return [
-      { dir: workspaceDraftDir(home.workspacePath), project: home.project },
+      { dir: home.workspacePanDir, project: home.project },
       { dir: home.planDir, project: home.project },
     ];
   }
@@ -189,14 +186,17 @@ export function createOrderPrdLookup(
     const pinned = pinnedHomes?.get(issueId.toUpperCase());
     if (pinned) {
       const home = resolveOrderHome(issueId, pinned);
-      return home.ok && (hasWorkspaceDraft(home.workspacePath, issueId) || lookupFor(home.planDir)(issueId));
+      return home.ok && (hasWorkspaceDraft(home.workspacePanDir, issueId) || lookupFor(home.planDir)(issueId));
     }
     return orderPrdDirs(stateRoot, issueId, sources).some(({ dir }) => lookupFor(dir)(issueId));
   };
 }
 
-/** PAN-6944: the registered home of each pinned issue, for the work-project warning. */
-function pinnedHomeRefs(pinnedHomes: OrderPinnedHomes): Map<string, OrderProjectRef> {
+/**
+ * PAN-6944: the registered home of each pinned issue whose home resolves, keyed by upper-case
+ * ID, in the shape `orderWorkProjectOf` takes. Dispatch uses it to route like the PRD lookup.
+ */
+export function orderHomeRefs(pinnedHomes: OrderPinnedHomes): Map<string, OrderProjectRef> {
   const refs = new Map<string, OrderProjectRef>();
   for (const [issue, pinned] of pinnedHomes) {
     const home = resolveOrderHome(issue, pinned);
@@ -319,8 +319,13 @@ export function validateBookForStart(
   const pinnedHomes = options.pinnedHomes ?? orderPinnedHomes(book.items.map((item) => item.issue));
 
   // PAN-6923 D-5: foreign-project never blocks, and does not need the issue store.
+  // PAN-6944: an issue whose pinned home is unreadable gets `home-unresolved` instead.
   if (sources) {
-    warns.push(...foreignProjectFindings(book.items.map((item) => item.issue.toUpperCase()), sources, pinnedHomeRefs(pinnedHomes)));
+    const homeRefs = orderHomeRefs(pinnedHomes);
+    const runnable = book.items
+      .map((item) => item.issue.toUpperCase())
+      .filter((issue) => !pinnedHomes.has(issue) || homeRefs.has(issue));
+    warns.push(...foreignProjectFindings(runnable, sources, homeRefs));
   }
 
   if (!storeUnavailable) {
