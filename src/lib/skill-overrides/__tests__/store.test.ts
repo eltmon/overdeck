@@ -93,7 +93,7 @@ beforeEach(() => {
   writeFileSync(join(repo, 'README.md'), 'seed\n');
   git('add', '-A');
   git('commit', '-q', '-m', 'chore: seed');
-  writeFileSync(projectsPath, `projects:\n  tst:\n    name: Test\n    path: ${repo}\n    issue_prefix: TST\n`);
+  writeFileSync(projectsPath, `projects:\n  tst:\n    name: Test\n    path: ${repo}\n    issue_prefix: TST\n    commit_project_artifacts: true\n`);
   invalidateProjectsConfigCache();
 });
 
@@ -202,6 +202,19 @@ describe('issue overrides', () => {
 
   it('rejects an issue no project owns', async () => {
     await expectCode(setSkillOverride({ level: 'issue', issueId: 'ZZZ-1', skill: 'grilling', enabled: false }), 'unknown-issue');
+  });
+
+  it('PAN-6945: commit_project_artifacts: false keeps the write local', async () => {
+    writeFileSync(projectsPath, `projects:\n  tst:\n    name: Test\n    path: ${repo}\n    issue_prefix: TST\n    commit_project_artifacts: false\n`);
+    invalidateProjectsConfigCache();
+    const before = git('log', '--format=%H');
+
+    const result = await setSkillOverride({ level: 'issue', issueId: 'TST-1', skill: 'grilling', enabled: false });
+
+    expect(result.committed).toBe(false);
+    expect(result.reason).toContain('commit_project_artifacts is false');
+    expect(readFileSync(issuePath(), 'utf8')).toContain('issue: TST-1');
+    expect(git('log', '--format=%H')).toBe(before);
   });
 });
 

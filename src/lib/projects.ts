@@ -545,6 +545,7 @@ export interface ProjectConfig {
   effort?: EffortLevel;
   /** PAN-5061: MCP servers for this project's agents (role `mcpServers:` shape) and the Claude `--strict-mcp-config` opt-in; see src/lib/projects/project-mcp.ts. */
   mcp_servers?: unknown; mcp_strict?: boolean; commit_trailers?: boolean; // PAN-6715: false = shims add no Overdeck-* trailer
+  commit_project_artifacts?: boolean; // PAN-6945: true commits+pushes project-level .pan files; false keeps them local; unset = upstream decides
   budget?: unknown; // PAN-6517: parsed by parseProjectBudget in cloister/factory-limits.ts
 }
 
