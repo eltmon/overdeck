@@ -438,3 +438,60 @@ describe('BacklogSequencerPage DAG view ignores dismissed edges (PAN-6394 FR-31)
     expect(screen.getByText(/collapsed/)).toHaveTextContent('Showing 21 of 153 issues (top 10% by rank + neighbors); 132 collapsed');
   });
 });
+
+describe('BacklogSequencerPage project picker (PAN-1999)', () => {
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+  });
+
+  function stubFetch() {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.startsWith('/api/backlog/sequence?') || url === '/api/backlog/sequence') {
+        return Response.json({ nodes: [node], edges: [], project: url.includes('project=') ? 'mind-your-now' : 'overdeck' });
+      }
+      if (url.startsWith('/api/backlog/sequencer-status')) return Response.json({ running: false, total: 0, processed: 0, startedAt: null });
+      if (url === '/api/registered-projects') {
+        return Response.json([{ key: 'overdeck', name: 'Overdeck', path: '/p/od' }, { key: 'mind-your-now', name: 'Mind Your Now', path: '/p/myn' }]);
+      }
+      if (url === '/api/orders') return Response.json({ books: [] });
+      return Response.json({});
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  }
+
+  it('requests the ?project= project\'s sequence and sequencer status', async () => {
+    window.history.replaceState(null, '', '/backlog?project=mind-your-now');
+    const fetchMock = stubFetch();
+    renderPage();
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/backlog/sequence?project=mind-your-now'));
+    expect(fetchMock).toHaveBeenCalledWith('/api/backlog/sequencer-status?project=mind-your-now');
+    expect(await screen.findByRole('combobox', { name: 'Project' })).toHaveValue('mind-your-now');
+  });
+
+  it('sends the project in a pass request body', async () => {
+    window.history.replaceState(null, '', '/backlog?project=mind-your-now');
+    const fetchMock = stubFetch();
+    renderPage();
+
+    const button = await screen.findByRole('button', { name: /Update changed/ });
+    await waitFor(() => expect(button).not.toBeDisabled());
+    fireEvent.click(button);
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/backlog/sequence/regenerate', expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({ pass: 'incremental', project: 'mind-your-now' }),
+    })));
+  });
+
+  it('shows the dashboard project from the response when the URL has no key', async () => {
+    const fetchMock = stubFetch();
+    renderPage();
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/backlog/sequence'));
+    const picker = await screen.findByRole('combobox', { name: 'Project' });
+    await waitFor(() => expect(picker).toHaveValue('overdeck'));
+  });
+});
