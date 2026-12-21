@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6944",
   "created": "2026-12-21T03:02:35.236Z",
-  "updated": "2026-12-21T07:48:59.546Z",
+  "updated": "2026-12-21T08:05:58.056Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -866,6 +866,11 @@
     "flywheel-skill-release.ac2": {
       "status": "completed",
       "doneAt": "2026-12-21T07:48:59.544Z"
+    },
+    "teardown-members": {
+      "status": "in_progress",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T08:05:58.056Z"
     }
   }
 }
