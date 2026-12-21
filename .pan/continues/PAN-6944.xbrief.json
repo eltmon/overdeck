@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6944",
   "created": "2026-12-21T03:02:35.236Z",
-  "updated": "2026-12-21T07:46:44.277Z",
+  "updated": "2026-12-21T07:48:22.370Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -856,7 +856,7 @@
     "flywheel-skill-release": {
       "status": "in_progress",
       "claimedBy": "conv-20261221-9858",
-      "claimedAt": "2026-12-21T07:46:44.277Z"
+      "claimedAt": "2026-12-21T07:48:22.369Z"
     }
   }
 }
