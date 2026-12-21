@@ -227,6 +227,25 @@ function looksLikeRateLimitModelSwitchModal(text: string): boolean {
  */
 function looksLikeCodexApprovalHeader(line: string): boolean {
   return /Would you like to (?:run the following command|grant these permissions?|make the following edits|allow|apply)\b/i.test(line)
+    || isCodexHooksReviewPrompt(line)
+}
+
+/**
+ * PAN-6975 — Codex's full-screen hook trust prompt, captured from codex-cli
+ * 0.179 in a fresh CODEX_HOME:
+ *
+ *   Hooks need review
+ *   2 hooks are new or changed.
+ *   Hooks can run outside the sandbox after you trust them.
+ *
+ *   › 1. Review hooks
+ *     2. Trust all and continue
+ *     3. Continue without trusting (hooks won't run)
+ *
+ *   enter confirm · esc skip
+ */
+export function isCodexHooksReviewPrompt(header: string): boolean {
+  return /^\s*Hooks need review\s*$/.test(header)
 }
 
 export function detectAwaitingInputFromPane(
@@ -271,8 +290,10 @@ export function detectAwaitingInputFromPane(
   const codexHeaderIndex = lastIndexMatching(lines, looksLikeCodexApprovalHeader)
   if (codexHeaderIndex >= 0 && isRecentPromptIndex(lines, codexHeaderIndex)) {
     // Tolerate whatever selection-cursor glyph Codex renders (❯ › > ▶ •) — or
-    // none — by consuming any leading non-word characters before "1. Yes".
-    const optionIndex = lastIndexMatching(lines, (line) => /^[^\w]*1\.\s*Yes\b/i.test(line))
+    // none — by consuming any leading non-word characters before "1. Yes"
+    // (PAN-6975: "1. Review hooks" on the hook trust prompt).
+    const firstOption = isCodexHooksReviewPrompt(lines[codexHeaderIndex]!) ? /^[^\w]*1\.\s*Review hooks\b/i : /^[^\w]*1\.\s*Yes\b/i
+    const optionIndex = lastIndexMatching(lines, (line) => firstOption.test(line))
     if (optionIndex > codexHeaderIndex && lines.length - optionIndex <= 12) {
       return {
         reason: 'tool_permission',
