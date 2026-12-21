@@ -561,6 +561,7 @@ export async function repairMainBranchWorkspace(workspace: string, normalizedId:
 
 import { resolvePanStartSpawnModel } from './start-spawn-model.js';
 import { bookStartRefusal } from '../../lib/orders/release-prereqs.js';
+import { ensureOrderIssueStore } from '../../lib/orders/resolver.js';
 
 export async function issueCommand(id: string, options: IssueOptions): Promise<void> {
   // PAN-4734 FR-2: `--machine fly` starts a work agent on a new Fly machine, the same as --remote.
@@ -684,7 +685,7 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
     return exitCli(1);
   }
   // PAN-6944: the order book that holds the issue must release it; --off-book and --force do not override.
-  const bookRefusal = await bookStartRefusal(id);
+  const bookRefusal = await bookStartRefusal(id, {}, { prepareIssueStore: ensureOrderIssueStore });
   if (bookRefusal) {
     process.stderr.write(chalk.red(`${bookRefusal}\n`));
     return exitCli(1);

@@ -35,7 +35,7 @@ import { promisify } from 'node:util';
 import type { ReleasePrereq } from '@overdeck/contracts';
 
 import { getAgentState } from '../agents/agent-state-read.js';
-import { activeOrderBookIndex, type ActiveOrderBookIndex } from '../cloister/flywheel.js';
+import { activeOrderBookIndex, type ActiveBookEntry, type ActiveOrderBookIndex } from '../cloister/flywheel.js';
 import { appendPipelineEntry, tryReadPipelineJournal } from '../cloister/pipeline-journal.js';
 import type { ForgeType } from '../forge.js';
 import { getForgeAdapter } from '../forge.js';
@@ -45,7 +45,7 @@ import { getProjectSync } from '../projects.js';
 import { workspacePathForIssue } from '../workspace/stack-idle-config.js';
 import { originMatchesRepository } from '../workspace-manager/issue-members.js';
 import { evaluateOrderDispatchEligibility, releasePrereqKey, type OrderReleaseState } from './eligibility.js';
-import { ensureOrderIssueStore, liveOrderIssueLookup, orderIssueStoreStatus } from './resolver.js';
+import { computeBookProgress, liveOrderIssueLookup, lookUpOrderIssues, orderIssueStoreStatus } from './resolver.js';
 import type { OrderIssueLookup } from './types.js';
 
 const execFileAsync = promisify(execFile);
@@ -537,8 +537,16 @@ export class BookStartRefusedError extends Error {
 export interface BookStartDeps {
   /** The current book of every book owner; defaults to a fresh `activeOrderBookIndex()`. */
   index?: () => Promise<ActiveOrderBookIndex>;
-  /** Issue states for prerequisites outside the holding book; defaults to the shared issue store. */
+  /** Issue states; defaults to the shared issue store, which must be loaded in this process. */
   issueLookup?: OrderIssueLookup;
+  /** Asks the tracker for issues the store does not hold; defaults to `lookUpOrderIssues`. */
+  backfill?: (issueIds: readonly string[]) => Promise<void>;
+  /**
+   * Loads the shared issue store when this process has not (a one-shot CLI passes
+   * `ensureOrderIssueStore`). Called only for an issue a book on disk holds. Without it, a process
+   * with no store refuses a held issue rather than read every prerequisite as open.
+   */
+  prepareIssueStore?: () => Promise<void>;
   readEvidence?: (prereq: ReleasePrereq, options: ReadReleaseEvidenceOptions) => Promise<ReleaseEvidenceResult>;
   /** Whether a work agent was already launched for the issue (its relaunch is not a new start). */
   started?: (issueId: string) => boolean;
@@ -546,12 +554,6 @@ export interface BookStartDeps {
 
 function defaultStarted(issueId: string): boolean {
   return getAgentState(`agent-${issueId.toLowerCase()}`) !== null;
-}
-
-/** A process that never started the shared issue store (the CLI, the Deacon child) loads its cache once. */
-async function ensureIssueStore(): Promise<boolean> {
-  if (!orderIssueStoreStatus().started) await ensureOrderIssueStore().catch(() => undefined);
-  return orderIssueStoreStatus().started;
 }
 
 async function releaseStatesFor(
@@ -568,19 +570,35 @@ async function releaseStatesFor(
   return states;
 }
 
+type HolderRead = { refusal: string } | { holder: ActiveBookEntry | null };
+
+function holderOf(id: string, index: ActiveOrderBookIndex): HolderRead {
+  if (index.unreadable.length > 0) {
+    const owners = index.unreadable.map((entry) => `${entry.owner} (${entry.reason})`).join(', ');
+    return { refusal: `Cannot start ${id}: the order books of ${owners} cannot be read, so it is unknown whether a book holds it.` };
+  }
+  const holders = index.byIssue.get(id) ?? [];
+  if (holders.length > 1) {
+    return { refusal: `Cannot start ${id}: more than one active order book holds it (${holders.map((h) => `${h.owner}/${h.book.id}`).join(', ')}). Remove it from all but one book.` };
+  }
+  return { holder: holders[0] ?? null };
+}
+
 /**
  * PAN-6944: why the order book that holds `issueId` refuses to start it now, or null when it may start.
  *
- * The start door for `pan start`, `POST /api/agents`, reactive spawns and every `spawnRun` of a plan
- * or work agent. It finds the one current book that holds the qualified issue across every book owner,
- * reads fresh progress and fresh release evidence, and asks `evaluateOrderDispatchEligibility`. There
- * is no override: `--off-book` and `--force` do not pass a waiting prerequisite or a paused (DRAIN) book.
+ * The start door for `pan start`, `POST /api/agents`, the autonomous work decision and every
+ * `spawnRun` of a plan or work agent. It finds the one current book that holds the qualified issue
+ * across every book owner, recomputes that book's progress from fresh issue states, reads fresh
+ * release evidence and asks `evaluateOrderDispatchEligibility`. There is no override: `--off-book`
+ * and `--force` do not pass a waiting prerequisite or a paused (DRAIN) book.
  *
  * - An issue that no current book holds passes; so does one whose work agent was already launched
  *   (a relaunch keeps the lane it holds and is not a new start).
  * - Lane capacity is not checked here: no reliable in-flight read exists outside the dashboard, and the
  *   Flywheel's pickup already enforces it. The issue therefore never counts against its own slot.
- * - Unreadable books, issue states or a duplicate holder refuse (fail closed).
+ * - Unreadable books, an issue state that cannot be read (after one tracker lookup), unreadable
+ *   evidence and a duplicate holder refuse (fail closed), each with a "cannot read" reason.
  * - For `plan` a PRD re-verification does not refuse: planning is how it gets done.
  * Never throws.
  */
@@ -592,38 +610,41 @@ export async function bookStartRefusal(
   const id = issueId.trim().toUpperCase();
   try {
     if ((deps.started ?? defaultStarted)(id)) return null;
-    // The default index computes progress from the shared issue store, so load it first.
-    const storeReadable = deps.index ? true : await ensureIssueStore();
-    const index = await (deps.index ?? activeOrderBookIndex)();
-    const holders = index.byIssue.get(id) ?? [];
-    if (index.unreadable.length > 0) {
-      const owners = index.unreadable.map((entry) => `${entry.owner} (${entry.reason})`).join(', ');
-      return `Cannot start ${id}: the order books of ${owners} cannot be read, so it is unknown whether a book holds it.`;
+    const readIndex = deps.index ?? (() => activeOrderBookIndex());
+    const storeLoaded = (): boolean => deps.issueLookup !== undefined || orderIssueStoreStatus().started;
+    let read = holderOf(id, await readIndex());
+    if ('refusal' in read) return read.refusal;
+    if (!read.holder) return null;
+    if (!storeLoaded() && deps.prepareIssueStore) {
+      await deps.prepareIssueStore().catch(() => undefined);
+      // Without the store, finished books never read as finished; read the index again with it.
+      if (storeLoaded() && !deps.index) {
+        read = holderOf(id, await readIndex());
+        if ('refusal' in read) return read.refusal;
+        if (!read.holder) return null;
+      }
     }
-    if (holders.length === 0) return null;
-    if (holders.length > 1) {
-      return `Cannot start ${id}: more than one active order book holds it (${holders.map((h) => `${h.owner}/${h.book.id}`).join(', ')}). Remove it from all but one book.`;
+    const { owner, book, item } = read.holder;
+    if (!storeLoaded()) {
+      return `Cannot start ${id}: the issue states order book ${book.id} of ${owner} needs cannot be read in this process.`;
     }
-    const [{ owner, book, item, progress }] = holders as [typeof holders[number]];
-    if (!storeReadable) {
-      return `Cannot start ${id}: the issue states order book ${book.id} of ${owner} needs cannot be read.`;
+    const lookup = deps.issueLookup ?? liveOrderIssueLookup;
+    const needed = [...new Set([...item.prereqs, ...(item.releasePrereqs ?? []).map((p) => p.issue)].map((issue) => issue.toUpperCase()))];
+    if (!deps.issueLookup && needed.length > 0) await (deps.backfill ?? ((ids) => lookUpOrderIssues(ids)))(needed);
+    const state = lookup(needed);
+    const unknown = needed.filter((issue) => !state.has(issue));
+    if (unknown.length > 0) {
+      return `Cannot start ${id}: the state of ${unknown.join(', ')} cannot be read, so order book ${book.id} of ${owner} cannot release it.`;
     }
-    const inBook = new Set(progress.items.map((entry) => entry.issue.toUpperCase()));
-    const outside = [...new Set([...item.prereqs, ...(item.releasePrereqs ?? []).map((p) => p.issue)]
-      .map((issue) => issue.toUpperCase()).filter((issue) => !inBook.has(issue)))];
-    if (outside.length > 0 && !deps.issueLookup && !(await ensureIssueStore())) {
-      return `Cannot start ${id}: the states of its prerequisites outside order book ${book.id} cannot be read.`;
-    }
-    const outsideState = outside.length > 0 ? (deps.issueLookup ?? liveOrderIssueLookup)(outside) : new Map();
-    const parkedIn = new Map(progress.items.map((entry) => [entry.issue.toUpperCase(), entry.parked]));
-    const parked = (issue: string): boolean => parkedIn.get(issue.toUpperCase()) ?? outsideState.get(issue.toUpperCase())?.parked ?? false;
+    const progress = computeBookProgress(book, lookup);
+    const parked = (issue: string): boolean => state.get(issue.toUpperCase())?.parked ?? false;
     const releaseStates = await releaseStatesFor(item.releasePrereqs ?? [], parked, deps.readEvidence ?? ((prereq, opts) => readReleaseEvidence(prereq, opts)));
     const eligibility = evaluateOrderDispatchEligibility({
       book,
       progress,
       issueId: id,
       inFlightIssues: new Set(),
-      prerequisiteTerminal: new Map([...outsideState].map(([issue, state]) => [issue, !state.open || state.parked])),
+      prerequisiteTerminal: new Map([...state].map(([issue, entry]) => [issue, !entry.open || entry.parked])),
       releaseStates,
     });
     if (eligibility.eligible) return null;

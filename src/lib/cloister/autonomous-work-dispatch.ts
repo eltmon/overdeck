@@ -11,6 +11,8 @@ import {
 import { evaluateOrderDispatchEligibility, releasePrereqKey } from '../orders/eligibility.js';
 import { orderWorkProjectOf, type OrderProjectRef } from '../orders/issue-sources.js';
 import { bookStartRefusal } from '../orders/release-prereqs.js';
+import { liveOrderIssueLookup } from '../orders/resolver.js';
+import type { OrderIssueLookup } from '../orders/types.js';
 import { orderHomeRefs, orderPinnedHomes } from '../orders/validate.js';
 import { isFlywheelAutoPickupBacklog } from '../overdeck/control-settings.js';
 import { getProjectPanPaths } from '../pan-dir/paths.js';
@@ -186,6 +188,22 @@ async function cachedBookIndex(deps: AutonomousWorkDispatchDeps, now: number): P
   return value;
 }
 
+/** Issue states from the book snapshot's progress, then the shared store for issues outside the book. */
+function snapshotIssueLookup(entry: ActiveBookEntry): OrderIssueLookup {
+  const inBook = new Map(entry.progress.items.map((item) => [
+    item.issue.toUpperCase(),
+    { issue: item.issue.toUpperCase(), open: !item.closed, parked: item.parked },
+  ]));
+  return (issueIds) => {
+    const outside = issueIds.filter((id) => !inBook.has(id.toUpperCase()));
+    const live = outside.length > 0 ? liveOrderIssueLookup(outside) : new Map();
+    return new Map(issueIds.flatMap((id) => {
+      const state = inBook.get(id.toUpperCase()) ?? live.get(id.toUpperCase());
+      return state ? [[id.toUpperCase(), state] as const] : [];
+    }));
+  };
+}
+
 /** The waiting reason the owning book gives, from its own prerequisites, posture and lane. */
 async function foreignBookWaiting(
   issueId: string,
@@ -333,7 +351,10 @@ export async function gatherAutonomousWorkDispatchInput(
   // PAN-6944: the start door runs on this book snapshot before the released-label shortcut, so a label
   // never passes a book wait. The launch (`spawnRun`'s admission) runs it again on a fresh read.
   if (index && holders.length === 1) {
-    const door = deps.bookStartRefusal ?? ((id: string) => bookStartRefusal(id, { role: 'work' }, { index: async () => index }));
+    const door = deps.bookStartRefusal ?? ((id: string) => bookStartRefusal(id, { role: 'work' }, {
+      index: async () => index,
+      issueLookup: snapshotIssueLookup(holders[0]!),
+    }));
     const bookRefusal = await door(normalizedIssueId)
       .catch((error: unknown) => `its order-book eligibility cannot be read: ${error instanceof Error ? error.message : String(error)}`);
     if (bookRefusal) return { ...emptyInput(labels, true), bookRefusal };

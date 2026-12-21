@@ -167,10 +167,19 @@ function held(book: OrderBook, terminal: Record<string, boolean> = { 'LIB-7': tr
 
 const readEvidence = vi.fn<NonNullable<BookStartDeps['readEvidence']>>();
 
+/** Issue states the door reads (it recomputes the book's progress from them): closed issues and open ones. */
+function lookupOf(closed: readonly string[], open: readonly string[] = ['SVC-42']): NonNullable<BookStartDeps['issueLookup']> {
+  const known = new Map<string, { issue: string; open: boolean; parked: boolean }>([
+    ...open.map((issue) => [issue, { issue, open: true, parked: false }] as const),
+    ...closed.map((issue) => [issue, { issue, open: false, parked: false }] as const),
+  ]);
+  return (ids) => new Map(ids.flatMap((id) => (known.has(id.toUpperCase()) ? [[id.toUpperCase(), known.get(id.toUpperCase())!] as const] : [])));
+}
+
 function useWorld(index: ActiveOrderBookIndex | (() => Promise<ActiveOrderBookIndex>), extra: Partial<BookStartDeps> = {}): void {
   world.deps = {
     index: typeof index === 'function' ? index : async () => index,
-    issueLookup: () => new Map(),
+    issueLookup: lookupOf(['LIB-7']),
     readEvidence,
     started: () => false,
     ...extra,
@@ -195,9 +204,37 @@ describe('bookStartRefusal', () => {
     expect(await bookStartRefusal('SVC-42')).toBeNull();
   });
 
-  it('refuses an unmet ordinary prerequisite without reading any release', async () => {
-    useWorld(indexOf(held(libraryBook(), {})));
+  it('refuses an unmet ordinary prerequisite, from fresh issue states', async () => {
+    // The index's progress says LIB-7 landed; the fresh state says it is open again.
+    useWorld(indexOf(held(libraryBook())), { issueLookup: lookupOf([], ['LIB-7', 'SVC-42']) });
     expect(await bookStartRefusal('SVC-42')).toContain('prerequisite LIB-7 has not landed or been parked');
+  });
+
+  it('refuses with a read error, never a wait, when a prerequisite state cannot be read', async () => {
+    useWorld(indexOf(held(libraryBook())), { issueLookup: lookupOf([]) });
+    const reason = await bookStartRefusal('SVC-42');
+    expect(reason).toContain('the state of LIB-7 cannot be read');
+    expect(reason).not.toContain('Waiting for');
+  });
+
+  it('refuses a held issue when this process has no issue store, after trying to load it', async () => {
+    const prepareIssueStore = vi.fn(async () => undefined);
+    world.deps = { index: async () => indexOf(held(libraryBook())), readEvidence, started: () => false, prepareIssueStore };
+    expect(await bookStartRefusal('SVC-42')).toContain('cannot be read in this process');
+    expect(prepareIssueStore).toHaveBeenCalledTimes(1);
+    // An issue no book holds never loads the store.
+    prepareIssueStore.mockClear();
+    expect(await bookStartRefusal('PAN-1')).toBeNull();
+    expect(prepareIssueStore).not.toHaveBeenCalled();
+  });
+
+  it('assertBookStartAllowed throws the typed refusal', async () => {
+    const actual = await vi.importActual<typeof import('../../../../src/lib/orders/release-prereqs.js')>('../../../../src/lib/orders/release-prereqs.js');
+    const deps = world.deps as BookStartDeps;
+    await expect(actual.assertBookStartAllowed('svc-42', {}, deps)).rejects.toBeInstanceOf(actual.BookStartRefusedError);
+    await expect(actual.assertBookStartAllowed('SVC-42', {}, deps)).rejects.toMatchObject({ issueId: 'SVC-42', code: 'book-start-refused' });
+    readEvidence.mockResolvedValue(SATISFIED);
+    await expect(actual.assertBookStartAllowed('SVC-42', {}, deps)).resolves.toBeUndefined();
   });
 
   it('passes an issue that no current book holds, and a relaunch of a started issue', async () => {
@@ -226,9 +263,9 @@ describe('bookStartRefusal', () => {
 
   it('reads a prerequisite outside the book from the issue states', async () => {
     const book = libraryBook({ svc: { prereqs: ['OPS-3'], releasePrereqs: [] } });
-    useWorld(indexOf(held(book)), { issueLookup: () => new Map([['OPS-3', { issue: 'OPS-3', open: true, parked: false }]]) });
+    useWorld(indexOf(held(book)), { issueLookup: lookupOf(['LIB-7'], ['OPS-3', 'SVC-42']) });
     expect(await bookStartRefusal('SVC-42')).toContain('prerequisite OPS-3 has not landed');
-    useWorld(indexOf(held(book)), { issueLookup: () => new Map([['OPS-3', { issue: 'OPS-3', open: false, parked: false }]]) });
+    useWorld(indexOf(held(book)), { issueLookup: lookupOf(['LIB-7', 'OPS-3']) });
     expect(await bookStartRefusal('SVC-42')).toBeNull();
   });
 
