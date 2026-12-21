@@ -42,6 +42,23 @@ describe('release evidence cache (ac1)', () => {
     expect(read).toHaveBeenCalledTimes(2);
   });
 
+  it('through peek, the path orders reads use: one remote read within 60 seconds, a second after', async () => {
+    const read = vi.fn(async () => satisfied);
+    const cache = createReleaseEvidenceCache({ read });
+
+    cache.peek(release);
+    await settle();
+    await vi.advanceTimersByTimeAsync(RELEASE_EVIDENCE_TTL_MS - 1);
+    expect(cache.peek(release)).toEqual({ state: 'satisfied' });
+    await settle();
+    expect(read).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(1);
+    cache.peek(release);
+    await settle();
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
   it('peek never waits: unknown until the first read lands, then the last state while a refresh runs', async () => {
     let answer: ReleaseEvidenceResult = { state: 'waiting', reason: 'tag absent' };
     const read = vi.fn(async () => answer);

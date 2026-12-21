@@ -121,6 +121,13 @@ interface ScopableBook {
   releaseStates?: Record<string, OrderReleaseState>;
 }
 
+/** A release state without the reader's own words, which can carry git stderr or a checkout path. */
+function boundedReleaseState(state: OrderReleaseState): OrderReleaseState {
+  if (state.state === 'error') return { state: 'error', reason: 'the read failed' };
+  if (state.state === 'refused') return { state: 'refused', reason: 'the evidence is not trusted' };
+  return state.state === 'waiting' ? { state: 'waiting' } : state;
+}
+
 /** Why an open hidden item is not starting, from the same rule dispatch uses; null when nothing holds it. */
 function waitingReasonOf(book: ScopableBook & OrderBook, item: OrderBookItem): string | null {
   if (book.status === 'draft') return 'The order book is not queued yet';
@@ -131,7 +138,7 @@ function waitingReasonOf(book: ScopableBook & OrderBook, item: OrderBookItem): s
     issueId: item.issue,
     inFlightIssues: new Set(),
     prerequisiteTerminal: new Map(Object.entries(book.prerequisiteTerminal)),
-    releaseStates: new Map(Object.entries(book.releaseStates ?? {})),
+    releaseStates: new Map(Object.entries(book.releaseStates ?? {}).map(([key, state]) => [key, boundedReleaseState(state)])),
   });
   return eligibility.eligible ? null : eligibility.message ?? null;
 }

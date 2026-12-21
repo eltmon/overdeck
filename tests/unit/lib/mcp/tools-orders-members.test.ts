@@ -370,13 +370,13 @@ describe('order-book reads carry cached release evidence (orders-snapshot-releas
     expect(peek).toHaveBeenCalledWith(release);
   });
 
-  it('a hidden item keeps its release wait in the waiting reason only, and its evidence is dropped', async () => {
+  it('a hidden item keeps its release wait in the waiting reason only, without the reader text, and its evidence is dropped', async () => {
     const result = await getOrderPayload(LIBRARY_BOOK, { ...deps, releaseEvidence: { peek: () => readError } }, 'library', restricted());
     const body = result.body as { items: Array<Record<string, unknown>>; releaseStates?: Record<string, unknown> };
     expect(body.items.find((item) => item['issue'] === 'SVC-42')).toEqual({
       issue: 'SVC-42',
       status: 'open',
-      waitingReason: 'Issue SVC-42 cannot start: Cannot read library tags: cannot reach origin.',
+      waitingReason: 'Issue SVC-42 cannot start: Cannot read library tags: the read failed.',
     });
     expect(body.releaseStates).toEqual({});
   });
