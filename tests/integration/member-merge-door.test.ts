@@ -67,6 +67,8 @@ const door = vi.hoisted(() => ({
   postMergeLifecycle: vi.fn(async () => undefined),
   /** Called as the stub forge merges, while the merge holds its slots. */
   onMerge: null as null | (() => void),
+  /** Each member checkout's PR URL, for the forge listing the derived state reads. */
+  prUrls: {} as Record<string, string>,
 }));
 
 vi.mock('../../src/lib/forge.js', async (importOriginal) => {
@@ -145,10 +147,26 @@ vi.mock('../../src/lib/git/trusted-git-env.js', async (importOriginal) => ({
   },
 }));
 
-// The dashboard around the door.
-vi.mock('../../src/dashboard/server/services/derived-issue-state.js', () => ({
-  getDerivedIssueState: async (issueId: string) => ({ issueId, state: 'ready', pr: { url: null, reviewState: 'approved', checks: 'green', mergeable: true } }),
-}));
+// The real derived state (derived-state-members): each member's forge listing reports its PR merged once the stub forge merged it.
+vi.mock('../../src/dashboard/server/services/derived-issue-state.js', async () => {
+  const lib = await import('../../src/lib/overdeck/derived-issue-state.js');
+  const listing = async (repoPath: string) => {
+    const url = door.prUrls[repoPath];
+    if (!url) return [];
+    const facts = door.merged.has(url)
+      ? { state: 'MERGED', mergedAt: '2026-12-20T00:00:00Z' }
+      : { state: 'OPEN', mergeable: 'MERGEABLE', reviewDecision: 'APPROVED', statusCheckRollup: [] };
+    return [{ number: Number(url.split('/').pop()), url, headRefName: 'feature/svc-42', ...facts }];
+  };
+  return {
+    getDerivedIssueState: (issueId: string) => lib.getDerivedIssueState(issueId, {
+      panes: [], issue: { open: true, labels: [] }, readBranch: async () => null,
+      readPr: async (_id, projectPath) => { const [row] = await listing(projectPath); return row ? lib.prFromGhRow(row as never) : null; },
+      readWorkStart: () => null, readPrOutsidePipeline: async () => undefined, isDeftPipeline: async () => false,
+      approvalAtHead: () => true, readMemberPullRequests: listing as never, readMergeRequests: async () => null,
+    }),
+  };
+});
 vi.mock('../../src/dashboard/server/routes/workspaces.js', () => ({
   completePendingOperation: vi.fn(),
   getPendingOperation: vi.fn(() => null),
@@ -268,6 +286,7 @@ beforeEach(() => {
   door.singleRepoEnv.mockClear();
   door.postMergeLifecycle.mockClear();
   door.onMerge = null;
+  door.prUrls = {};
 });
 
 afterEach(() => {
@@ -297,6 +316,7 @@ describe('merge-door-members: a spanning issue merges as a merge set', () => {
     };
     door.projectPath = registry.projects.service!.path;
     door.workspacePath = homeWs();
+    door.prUrls = { [registry.projects.service!.path]: SERVICE_PR, [registry.projects.deploy!.path]: DEPLOY_PR };
     expect((await createWorktree(registry.projects.service!.path, homeWs(), 'feature/svc-42', 'development')).success).toBe(true);
     await attachIssueMember('SVC-42', 'deploy');
     door.reviewed = {
