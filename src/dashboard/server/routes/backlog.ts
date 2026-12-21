@@ -26,6 +26,7 @@ import {
   type ForecastNode, type LaneBlock,
 } from '../../../lib/backlog/pickup.js';
 import { buildClassifyLookups } from '../../../lib/backlog/lookups.js';
+import { readSequenceCached, sequencePathFor as sequencePath } from '../../../lib/backlog/pickup-input.js';
 import { getProjectPanPaths } from '../../../lib/pan-dir/paths.js';
 import { resolveProjectFromIssue } from '../../../lib/projects.js';
 import { isFlywheelAutoPickupBacklog } from '../../../lib/overdeck/control-settings.js';
@@ -47,34 +48,6 @@ const readJsonBody = Effect.gen(function* () {
     return {} as Record<string, unknown>;
   }
 });
-
-/**
- * `.pan/backlog/sequence.md` (PAN-3917), parsed once per (mtimeMs, size) (PAN-6440).
- * Absent and invalid stay distinct: the sequence route shows both as empty, the
- * forecast route reports a parse error. The cached `doc` is shared: callers must not
- * mutate it, and the POST routes parse their own copy before editing.
- */
-type SequenceRead =
-  | { kind: 'absent' }
-  | { kind: 'invalid'; error: string }
-  | { kind: 'ok'; doc: SequenceDoc; mtimeMs: number; size: number };
-const sequenceCache = new Map<string, Extract<SequenceRead, { kind: 'ok' }>>();
-
-function sequencePath(projectRoot: string): string {
-  return join(projectRoot, '.pan', 'backlog', 'sequence.md');
-}
-
-async function readSequenceCached(seqPath: string): Promise<SequenceRead> {
-  let info;
-  try { info = await stat(seqPath); } catch { sequenceCache.delete(seqPath); return { kind: 'absent' }; }
-  const hit = sequenceCache.get(seqPath);
-  if (hit && hit.mtimeMs === info.mtimeMs && hit.size === info.size) return hit;
-  const parsed = parseSequenceMd(await readFile(seqPath, 'utf-8'));
-  if (!parsed.ok) { sequenceCache.delete(seqPath); return { kind: 'invalid', error: parsed.error }; }
-  const entry = { kind: 'ok' as const, doc: parsed.doc, mtimeMs: info.mtimeMs, size: info.size };
-  sequenceCache.set(seqPath, entry);
-  return entry;
-}
 
 /** A fresh, editable parse for the POST routes; a missing file is "sequence.md not found". */
 async function readSequenceForEdit(seqPath: string): Promise<SequenceDoc> {
