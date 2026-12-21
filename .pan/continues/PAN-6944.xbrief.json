@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6944",
   "created": "2026-12-21T03:02:35.236Z",
-  "updated": "2026-12-21T08:38:21.333Z",
+  "updated": "2026-12-21T09:06:41.927Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -1010,6 +1010,11 @@
     "docs-merge-gates.ac2": {
       "status": "completed",
       "doneAt": "2026-12-21T08:38:21.332Z"
+    },
+    "members-route-blockers": {
+      "status": "in_progress",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T09:06:41.926Z"
     }
   }
 }
