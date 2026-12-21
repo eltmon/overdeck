@@ -1,0 +1,658 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-21T14:27:15Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6981: Backlog list: show every open issue (not only the last sequencing pass) and add a visible 'Newest issue first' sort",
+    "updated": "2026-12-21T14:35:57.016Z"
+  },
+  "plan": {
+    "id": "pan-6981",
+    "title": "Backlog list: show every open issue (not only the last sequencing pass) and add a visible 'Newest issue first' sort",
+    "status": "running",
+    "uid": "d1e37949-2269-4e68-bc27-9eccfa6ffd03",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-21T14:27:15Z",
+    "updated": "2026-12-21T14:35:57.016Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6981",
+        "label": "PAN-6981",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-6981.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "backlog",
+      "frontend",
+      "sorting"
+    ],
+    "narratives": {
+      "Problem": "The Backlog page's List view lists only the issues in .pan/backlog/sequence.md, so every issue created after the last sequencing pass is missing (PAN-6909 to PAN-6980 on 2026-12-21), and when the sequencer stalls new issues never appear. Sorting by issue number exists but is hidden behind two clicks on the Issue header and is not remembered.",
+      "Proposal": "GET /api/backlog/sequence returns a separate `unranked` array (open PAN- issues from the shared issue service that the sequence lacks, each classified by the existing pickup classifier) and the dashboard's `projectKey`. The page merges those rows into the List view with a 'Not ranked yet' marker, counts them, and sorts them last except under Issue and Title sorts. A visible Sort select (Pickup order, Newest issue first, Oldest issue first, Title, Size, Score) sits next to Filters and the choice persists per project in localStorage. Every sortable header shows a sort icon. Docs and a changelog entry describe it. Full detail: .pan/drafts/pan-6981.md (decisions D-1 to D-12).",
+      "NonGoals": "- Removing ranked nodes whose issue closed since the last pass\n- Showing unranked issues in the DAG or Forecast views or in Project Home's backlog panel (useProjectBacklog)\n- Changing the sequencer scope beyond moving its definition into backlog-input.ts (PAN-1999 owns per-project sequencers)\n- Fixing the stuck sequencer runner (PAN-6982)\n- Changing gate-edit behavior for issues not in sequence.md\n- The page redesign in PAN-6396\n- Any feature flag or setting for this behavior\n- Changing the `nodes` field of GET /api/backlog/sequence"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Merge unranked issues server-side in GET /api/backlog/sequence as a separate `unranked` array rather than merging the store's issuesRaw in the page.",
+        "rationale": "The route already reads getSharedIssueService().getIssues(), the read model the Work list's store mirrors, and already runs classifyIssue, so unranked rows get a real Pickup status with no extra disk or git work. A separate array keeps `nodes` unchanged for useProjectBacklog, BacklogDAG, BacklogForecast and RationaleSidePanel, which assume rank is a number."
+      },
+      {
+        "summary": "The project's open-issue set is the sequencer scope (PAN- prefix, open per normalizeBacklogIssues), defined once in backlog-input.ts and shared with the sequencer pass.",
+        "rationale": "The page shows the sequence of the dashboard's cwd project and the sequencer hard-codes PAN-; sharing one definition makes ranked plus unranked equal what the next pass ranks."
+      },
+      {
+        "summary": "Per-project localStorage key is overdeck.backlog.sort:<projectKey>, with projectKey resolved by the route via resolveProjectKeyForCwdAsync.",
+        "rationale": "The page has no project selector; the route knows its project root, so it is the one place that can name the project."
+      },
+      {
+        "summary": "The Title sort sorts by issue title (falling back to issue id); the title appears as the Issue cell tooltip and in the Why cell of unranked rows; free-text search also matches the title.",
+        "rationale": "The issue asks for a Title option; unranked rows have no 'why' text, so title is the only text they carry."
+      },
+      {
+        "summary": "Unranked rows interleave only under Issue (Newest/Oldest) and Title sorts; under every other sort they go last in both directions, newest first among themselves.",
+        "rationale": "The issue says they sort last in pickup order and normally under every other sort, and the acceptance requires Newest issue first to include them by number."
+      },
+      {
+        "summary": "The Sort control is a native select shown only in the List view; a header-only sort shows a disabled 'Column: <label> ↑/↓' option; header clicks persist like presets.",
+        "rationale": "Sorting never affects DAG or Forecast; a native select is accessible and testable; persisting the full sort avoids two competing states."
+      },
+      {
+        "summary": "A 'Not ranked yet N' chip filters the list to unranked rows.",
+        "rationale": "The issue asks for the count; making it a filter matches the other count chips at no extra cost."
+      },
+      {
+        "summary": "With an empty sequence but unranked issues, the list renders and no new creation-pass button is added.",
+        "rationale": "Update changed already downgrades to a creation pass when no sequence.md exists (sequencer-agent.ts lines 203-213)."
+      }
+    ],
+    "items": [
+      {
+        "id": "scope-helper",
+        "title": "Define the sequencer issue scope once in backlog-input.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T14:27:15Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6981",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/backlog/backlog-input.ts",
+            "src/lib/backlog/sequencer-agent.ts",
+            "src/lib/backlog/__tests__/backlog-input.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/backlog/__tests__/backlog-input.test.ts src/lib/backlog/__tests__/sequencer-agent.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "backlog-input.test.ts passes including the new openSequencerIssues cases",
+            "sequencer-agent.test.ts passes unchanged",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Add SEQUENCER_ISSUE_PREFIX = 'PAN-', sequencerScopedIssues(raw) and openSequencerIssues(raw) to src/lib/backlog/backlog-input.ts below normalizeBacklogIssues (openSequencerIssues filters with the existing CLOSED_STATES). In src/lib/backlog/sequencer-agent.ts replace `normalizeBacklogIssues(rawIssues)` plus the `startsWith('PAN-')` filter (around line 233-238) with `sequencerScopedIssues(rawIssues)`, moving the PAN-1999 comment to the constant; drop the unused import. Add tests to src/lib/backlog/__tests__/backlog-input.test.ts."
+        },
+        "items": [
+          {
+            "id": "scope-helper.ac1",
+            "title": "Given read-model rows PAN-12 open, PAN-13 canonicalStatus done, MIN-5 open and a row with no identifier, openSequencerIssues returns only PAN-12",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scope-helper.ac2",
+            "title": "sequencer-agent.ts calls sequencerScopedIssues, contains no literal startsWith('PAN-') filter, and sequencer-agent.test.ts passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "route-unranked",
+        "title": "GET /api/backlog/sequence returns unranked open issues and the project key",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T14:27:15Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6981",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "page-unranked-rows",
+            "sort-control",
+            "browser-check"
+          ],
+          "files_scope": [
+            "src/dashboard/server/routes/backlog.ts",
+            "tests/unit/dashboard/routes/backlog-sequence.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/backlog-sequence.test.ts",
+            "npm run lint:circular",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "backlog-sequence.test.ts passes including the four new PAN-6981 tests and the PAN-3969 tripwire tests",
+            "lint:circular reports no new cycle",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In src/dashboard/server/routes/backlog.ts GET /api/backlog/sequence: switch the handler's require of issue-service-singleton to a required static import (vi.mock cannot intercept the require; if lint:circular reports a new cycle, stop and pan ask instead of keeping the require); read getIssues() once into rawIssues; compute rankedIds, openUnranked = openSequencerIssues(rawIssues) minus ranked ids, and projectKey = await resolveProjectKeyForCwdAsync(projectRoot).catch(() => null) before the empty check; early-return only when both nodes and openUnranked are empty (adding unranked: [] and projectKey); after nodes, map openUnranked through classifyIssue with the same lookups into { issueId, title?, isEpic (detectIsEpic), inPipeline, hasPrd, ready: state.planned, state }, sorted by issue number descending; return { nodes, edges, zones, unranked, projectKey, autoPickupBacklog }. Update the test's issue-service mock to return mocks.issues and add the tests listed in the PRD."
+        },
+        "items": [
+          {
+            "id": "route-unranked.ac1",
+            "title": "Given sequence PAN-1..PAN-3 and open issues PAN-1..PAN-5 plus done PAN-6 and open MIN-7, the route returns 3 nodes and unranked ids ['PAN-5','PAN-4'], each with a state object",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-unranked.ac2",
+            "title": "Given no sequence.md and open issues PAN-8 and PAN-9, the route returns nodes [] and unranked ids ['PAN-9','PAN-8']",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-unranked.ac3",
+            "title": "Given labels ['ready'] on unranked PAN-4, the route returns unranked PAN-4 with state.ready true, and with unranked issues present the handler never calls execFile or loadIssueStatesForProject",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-unranked.ac4",
+            "title": "The route returns a projectKey field, which is null when no registered project contains the cwd",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sort-model",
+        "title": "Unranked-aware backlog sorting, the title key and the sort presets",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T14:27:15Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6981",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "page-unranked-rows",
+            "sort-control"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/components/backlog/backlogTableSort.ts",
+            "src/dashboard/frontend/src/components/backlog/BacklogDAG.tsx",
+            "src/dashboard/frontend/src/components/backlog/__tests__/backlogTableSort.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/backlog/__tests__/backlogTableSort.test.ts",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "backlogTableSort.test.ts passes including the PAN-6981 unranked ordering cases",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Add `unranked?: boolean` (frontend-only, doc comment) to SequenceNode in BacklogDAG.tsx. In backlogTableSort.ts: add 'title' to BacklogSortKey and compareByKey (WHY_COLLATOR on title ?? issueId); replace sortBacklogNodes with the D-4 rule exactly as written in the PRD (INTERLEAVED_KEYS = issue, title; unranked last otherwise, newest first among themselves); add BacklogSortPreset, BACKLOG_SORT_PRESETS (six entries in PRD order), BACKLOG_SORT_KEY_LABELS, sortPresetOf and parseBacklogSort. Extend backlogTableSort.test.ts with the PRD fixture."
+        },
+        "items": [
+          {
+            "id": "sort-model.ac1",
+            "title": "Given ranked PAN-10 (rank 1), PAN-20 (rank 2) and unranked PAN-30, PAN-5, sorting {issue, desc} returns PAN-30, PAN-20, PAN-10, PAN-5 and {issue, asc} returns PAN-5, PAN-10, PAN-20, PAN-30",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sort-model.ac2",
+            "title": "Given the same fixture, {rank, asc} returns PAN-10, PAN-20, PAN-30, PAN-5, and {score, asc} and {score, desc} both end with PAN-30, PAN-5",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sort-model.ac3",
+            "title": "{title, asc} orders rows by title, using the issue id when a title is missing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sort-model.ac4",
+            "title": "sortPresetOf({issue, desc}) returns 'newest' and sortPresetOf({condition, asc}) returns null; parseBacklogSort accepts {key:'issue',direction:'desc'} and returns null for an unknown key, a string and null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "page-unranked-rows",
+        "title": "List view renders unranked issues with a Not ranked yet marker and counts them",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T14:27:15Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6981",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/backlog/unrankedNodes.ts",
+            "src/dashboard/frontend/src/components/backlog/__tests__/unrankedNodes.test.ts",
+            "src/dashboard/frontend/src/pages/BacklogSequencerPage.tsx",
+            "src/dashboard/frontend/src/components/backlog/BacklogDAG.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/BacklogSequencerPage.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/backlog/__tests__/unrankedNodes.test.ts src/pages/__tests__/BacklogSequencerPage.test.tsx src/pages/__tests__/BacklogSequencerPage.context-menu.test.tsx src/components/backlog/__tests__/BacklogDAG.test.tsx",
+            "npm run lint:changed",
+            "wc -l src/dashboard/frontend/src/pages/BacklogSequencerPage.tsx"
+          ],
+          "expected_outputs": [
+            "unrankedNodes.test.ts and the new 'unranked issues (PAN-6981)' tests in BacklogSequencerPage.test.tsx pass; existing page, context-menu and DAG tests still pass",
+            "lint:changed exits 0 (no new useMemo/useCallback)",
+            "BacklogSequencerPage.tsx is at most 1000 lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-7",
+            "FR-11",
+            "FR-12",
+            "FR-13",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "acJustification": "Six criteria: the item covers rows, counts, the empty-sequence path, search/DAG exclusion, the merge helper and the side panel, each a separate observable surface of one vertical slice."
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Create components/backlog/unrankedNodes.ts (UnrankedIssue type and mergeUnrankedNodes exactly as in the PRD). In BacklogSequencerPage.tsx: extend SequenceResponse with unranked and projectKey; allNodes = mergeUnrankedNodes(...); unrankedCount and unrankedOnly state; pickupById passes rank null for unranked; filteredNodes adds the unranked-only filter and title search; dagData and collapsedCount use ranked rows only; add the 'Not ranked yet N' chip (data-testid backlog-unranked-filter); render unranked rows per D-3 (rank en dash with title/aria-label 'Not ranked yet', backlog-not-ranked badge plus title in Why, empty importance/size/condition/score, Issue cell title attribute). In BacklogDAG.tsx RationaleSidePanel apply D-12: 'Not ranked yet' eyebrow, metric blocks and status flags hidden, rationale text 'Not ranked yet. The next sequencing pass ranks it.'. Write unrankedNodes.test.ts and the page tests in the PRD; add unrankedNodes.test.ts to scripts/frontend-test-subset.txt in sorted position."
+        },
+        "items": [
+          {
+            "id": "page-unranked-rows.ac1",
+            "title": "Given a sequence response with 3 ranked nodes and 2 unranked issues, the List view renders 5 tr[data-issue-id] rows, the two unranked rows last in default order, each showing 'Not ranked yet' and its title",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-unranked-rows.ac2",
+            "title": "The header renders '5 open issues' and a 'Not ranked yet 2' chip; clicking the chip leaves exactly the 2 unranked rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-unranked-rows.ac3",
+            "title": "Given nodes [] and two unranked issues, the page renders 2 rows and does not render 'No backlog sequence yet'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-unranked-rows.ac4",
+            "title": "Typing a title fragment of an unranked issue into the filter input leaves that row visible, and the DAG view renders no node for an unranked issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-unranked-rows.ac5",
+            "title": "mergeUnrankedNodes drops an unranked entry whose id is already ranked (case-insensitive) and returns the same array reference when unranked is empty",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-unranked-rows.ac6",
+            "title": "Clicking an unranked row opens the side panel, which shows 'Not ranked yet' and renders no 'Impact score' text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sort-control",
+        "title": "Visible Sort control next to Filters with per-project persistence",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T14:27:15Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6981",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/backlog/BacklogSortControl.tsx",
+            "src/dashboard/frontend/src/components/backlog/useStoredBacklogSort.ts",
+            "src/dashboard/frontend/src/components/backlog/__tests__/useStoredBacklogSort.test.tsx",
+            "src/dashboard/frontend/src/pages/BacklogSequencerPage.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/BacklogSequencerPage.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/backlog/__tests__/useStoredBacklogSort.test.tsx src/pages/__tests__/BacklogSequencerPage.test.tsx",
+            "npm run lint:changed",
+            "wc -l src/dashboard/frontend/src/pages/BacklogSequencerPage.tsx"
+          ],
+          "expected_outputs": [
+            "useStoredBacklogSort.test.tsx and the Sort control page tests pass",
+            "lint:changed exits 0",
+            "BacklogSequencerPage.tsx is at most 1000 lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-9",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Create components/backlog/useStoredBacklogSort.ts (backlogSortStorageKey, readStoredBacklogSort, useStoredBacklogSort with the render-phase adjustment; checkpoint: fall back to useEffect if lint or the React Compiler rejects it) and components/backlog/BacklogSortControl.tsx (native select data-testid backlog-sort-select, six presets, disabled 'Column: <label> ↑/↓' option when no preset matches). In BacklogSequencerPage.tsx replace the sort useState with useStoredBacklogSort(data === undefined ? undefined : (data.projectKey ?? null)), add onHeaderSort and pass it to all seven SortableHeaders, and render the control after the Filters button when view is 'list'. Write useStoredBacklogSort.test.tsx and the page tests in the PRD; add the hook test to scripts/frontend-test-subset.txt. Add `localStorage.clear()` to the afterEach of src/dashboard/frontend/src/pages/__tests__/BacklogSequencerPage.test.tsx so a stored sort never leaks between its tests (the file has no localStorage cleanup today)."
+        },
+        "items": [
+          {
+            "id": "sort-control.ac1",
+            "title": "Given 3 ranked and 2 unranked rows, choosing 'Newest issue first' in backlog-sort-select renders rows PAN-3005, PAN-3004, PAN-3003, PAN-3002, PAN-3001",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sort-control.ac2",
+            "title": "After choosing 'Newest issue first', unmounting and rendering the page again, the select value is 'newest' and the first row is PAN-3005 (the sort survives a reload)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sort-control.ac3",
+            "title": "useStoredBacklogSort persists under overdeck.backlog.sort:<projectKey>, keeps separate values for two project keys, uses ':default' for a null key, writes nothing for an undefined key, and falls back to pickup order for invalid stored JSON",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sort-control.ac4",
+            "title": "When the Condition header is clicked, the select renders the disabled option 'Column: Condition ↑'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "header-affordance",
+        "title": "Sortable headers show an idle sort icon and the active direction",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T14:27:15Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6981",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/backlog/SortableHeader.tsx",
+            "src/dashboard/frontend/src/components/backlog/__tests__/SortableHeader.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/backlog/__tests__/SortableHeader.test.tsx",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "SortableHeader.test.tsx passes",
+            "lint:changed exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. In SortableHeader.tsx render ArrowUpDown (aria-hidden, h-3 w-3 opacity-40, data-testid backlog-sort-<key>-idle) on an inactive column, and add data-testid backlog-sort-<key>-asc / -desc to the active arrows. Write SortableHeader.test.tsx and add it to scripts/frontend-test-subset.txt in sorted position."
+        },
+        "items": [
+          {
+            "id": "header-affordance.ac1",
+            "title": "An inactive SortableHeader for size renders backlog-sort-size-idle and aria-sort='none'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "header-affordance.ac2",
+            "title": "The active issue header with direction desc renders backlog-sort-issue-desc and aria-sort='descending', and clicking its button calls onSort with the column key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-check",
+        "title": "Playwright spec: Newest issue first at 1440 px in light and dark",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T14:27:15Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6981",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6981-backlog-sort.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6981-backlog-sort.spec.ts"
+          ],
+          "expected_outputs": [
+            "the spec passes for light and dark",
+            "test-results/pan-6981-backlog-newest-light.png and test-results/pan-6981-backlog-newest-dark.png exist and show PAN-6980 as the first row"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-8",
+            "FR-9",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Write src/dashboard/frontend/tests/pan-6981-backlog-sort.spec.ts following tests/pan-6510-work.spec.ts and the PAN-6626 rule (never route.fetch(); fulfil stubs with route.fulfill; close contexts with closeContextQuietly or call page.unrouteAll({ behavior: 'ignoreErrors' }) in afterEach). CI runs every spec automatically: isolated dashboard via startIsolatedDashboard (never :3011), /ws/rpc closed, theme set through addInitScript, routes for /api/backlog/sequence (ranked PAN-6900, PAN-6905, PAN-6908; unranked PAN-6980, PAN-6950; projectKey 'overdeck'), /api/backlog/sequencer-status and /api/orders. For light and dark at 1440x900: open /backlog, choose 'Newest issue first', assert the first row is PAN-6980 and shows 'Not ranked yet', screenshot to test-results/pan-6981-backlog-newest-<scheme>.png, reload and assert the select still reads newest. Open both PNGs and confirm the control, badge and top row are legible."
+        },
+        "items": [
+          {
+            "id": "browser-check.ac1",
+            "title": "In both light and dark at 1440x900, after choosing 'Newest issue first' the first row is PAN-6980 and shows 'Not ranked yet', and the screenshots pan-6981-backlog-newest-light.png and -dark.png are written",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-check.ac2",
+            "title": "After a page reload the select still shows 'newest' and the first row still renders PAN-6980",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the Sort menu and unranked issues, and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T14:27:15Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6981",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/flywheel.mdx",
+            "changelog.d/pan-6981.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-14"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. In features/flywheel.mdx section '## The backlog sequencer': add the unranked-issues paragraph after 'It has three views:', replace the 'Clicking a List column header sorts the table' paragraph with the Sort menu paragraph, and change 'free text' to 'free text (issue id, title or why)' — use the PRD's exact wording. Create changelog.d/pan-6981.md with the PRD's '#### Improved' entry."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "features/flywheel.mdx's backlog sequencer section contains the Sort menu with its six options (Pickup order, Newest issue first, Oldest issue first, Title, Size, Score), the per-project memory of the choice, and the Not ranked yet marker and chip",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "changelog.d/pan-6981.md exists with one '#### Improved' bullet linking issue 6981, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "scope-helper",
+        "to": "route-unranked",
+        "type": "blocks"
+      },
+      {
+        "from": "sort-model",
+        "to": "page-unranked-rows",
+        "type": "blocks"
+      },
+      {
+        "from": "sort-model",
+        "to": "sort-control",
+        "type": "blocks"
+      },
+      {
+        "from": "page-unranked-rows",
+        "to": "sort-control",
+        "type": "blocks"
+      },
+      {
+        "from": "page-unranked-rows",
+        "to": "browser-check",
+        "type": "blocks"
+      },
+      {
+        "from": "sort-control",
+        "to": "browser-check",
+        "type": "blocks"
+      },
+      {
+        "from": "header-affordance",
+        "to": "browser-check",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-21-PAN-6981-backlog-list-show-every-open-issue-not-only-the-last-sequencing-pass-and-add-a-visible-newest-issue-first-sort.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}
