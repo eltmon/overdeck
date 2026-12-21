@@ -66,7 +66,19 @@ case "$1" in
     exit 0
     ;;
   publish)
-    mode="\${FAKE_NPM_PUBLISH:-ok}"
+    # PAN-6997: resolve the package name being published so a per-package
+    # FAKE_NPM_PUBLISH_<suffix> override can be read (dir mode cd's into the
+    # package first; tarball mode passes the tgz as "$2").
+    pkg_name=""
+    if [ -f ./package.json ]; then
+      pkg_name=$(node -e 'const p=JSON.parse(require("fs").readFileSync("package.json"));console.log(p.name)' 2>/dev/null || true)
+    elif [ -n "\${2:-}" ] && [[ "\${2}" == *.tgz ]]; then
+      pkg_name=$(tar -xOzf "$2" package/package.json | node -e 'const p=JSON.parse(require("fs").readFileSync(0));console.log(p.name)' 2>/dev/null || true)
+    fi
+    pkg_encoded="\${pkg_name//\\//%2f}"
+    env_suffix="\${pkg_name//[^a-zA-Z0-9]/_}"
+    mode_var="FAKE_NPM_PUBLISH_\${env_suffix}"
+    mode="\${!mode_var:-\${FAKE_NPM_PUBLISH:-ok}}"
     case "$mode" in
       ok)
         echo "+ \${FAKE_NPM_VERSION}"
@@ -80,6 +92,17 @@ case "$1" in
       fail)
         echo 'npm error code E403' >&2
         echo 'npm error 403 Forbidden - PUT https://registry.npmjs.org/@overdeck%2fcore - You do not have permission to publish' >&2
+        exit 1
+        ;;
+      eneedauth)
+        echo 'npm error code ENEEDAUTH' >&2
+        echo 'npm error need auth This command requires you to be logged in to https://registry.npmjs.org/' >&2
+        echo 'npm error need auth You need to authorize this machine using \`npm adduser\`' >&2
+        exit 1
+        ;;
+      e404)
+        echo 'npm error code E404' >&2
+        echo "npm error 404 Not Found - PUT https://registry.npmjs.org/\${pkg_encoded} - Not found" >&2
         exit 1
         ;;
     esac
@@ -229,6 +252,12 @@ function baseEnv(root: string): Record<string, string> {
     FAKE_NPM_VERSION: '0.90.0',
     NPM_VISIBILITY_POLL_INTERVAL_SECONDS: '0',
     NPM_VISIBILITY_POLL_ATTEMPTS: '3',
+    // PAN-6997 NFR-1: set explicitly so the real CI values (if any are
+    // present in the parent environment) never leak into a test, since
+    // runScript spreads process.env first.
+    GITHUB_STEP_SUMMARY: join(root, 'step-summary.md'),
+    GITHUB_OUTPUT: join(root, 'github-output.txt'),
+    GITHUB_RUN_ID: '424242',
   };
 }
 
@@ -569,6 +598,70 @@ describe('npm-publish-retry-safe.sh', () => {
     expect(notAPackage.status).toBe(2);
     expect(notAPackage.output).toContain('usage:');
   });
+
+  it('passes GITHUB_STEP_SUMMARY, GITHUB_OUTPUT and GITHUB_RUN_ID from baseEnv() inside the temp root', () => {
+    const root = makeRoot();
+    const env = baseEnv(root);
+
+    expect(env.GITHUB_STEP_SUMMARY).toBe(join(root, 'step-summary.md'));
+    expect(env.GITHUB_OUTPUT).toBe(join(root, 'github-output.txt'));
+    expect(env.GITHUB_RUN_ID).toBe('424242');
+  });
+
+  describe('Trusted Publisher cause (PAN-6997)', () => {
+    it('names the missing Trusted Publisher and still exits 1 for a primary ENEEDAUTH', () => {
+      const root = makeRoot();
+      installStubNpm(root);
+      const dir = buildPkgDir(root);
+      const stateDir = join(root, 'state');
+
+      const result = runScript(root, ['--mode', 'publish', '--state-dir', stateDir, '--tag', 'latest', dir], {
+        ...baseEnv(root),
+        FAKE_NPM_PUBLISH: 'eneedauth',
+      });
+
+      expect(result.status).toBe(1);
+      expect(result.output).toContain(
+        '::error::@overdeck/core@0.90.0 was not published: npm refused the publish with ENEEDAUTH.',
+      );
+      expect(result.output).toContain('https://www.npmjs.com/package/@overdeck/core/access');
+      expect(result.output).toContain('gh run rerun 424242 --failed');
+      expect(existsSync(join(stateDir, '@overdeck+core@0.90.0'))).toBe(false);
+    });
+
+    it('names the Trusted Publisher for E404 too', () => {
+      const root = makeRoot();
+      installStubNpm(root);
+      const dir = buildPkgDir(root);
+      const stateDir = join(root, 'state');
+
+      const result = runScript(root, ['--mode', 'publish', '--state-dir', stateDir, '--tag', 'latest', dir], {
+        ...baseEnv(root),
+        FAKE_NPM_PUBLISH: 'e404',
+      });
+
+      expect(result.status).toBe(1);
+      expect(result.output).toContain('with E404.');
+      expect(existsSync(join(stateDir, '@overdeck+core@0.90.0'))).toBe(false);
+    });
+
+    it('prints no Trusted Publisher text for a non-auth failure', () => {
+      const root = makeRoot();
+      installStubNpm(root);
+      const dir = buildPkgDir(root);
+      const stateDir = join(root, 'state');
+
+      const result = runScript(root, ['--mode', 'publish', '--state-dir', stateDir, '--tag', 'latest', dir], {
+        ...baseEnv(root),
+        FAKE_NPM_PUBLISH: 'fail',
+      });
+
+      expect(result.status).toBe(1);
+      expect(result.output).not.toContain('Trusted Publisher');
+      expect(existsSync(join(stateDir, '@overdeck+core@0.90.0'))).toBe(false);
+    });
+  });
+
   describe('--skip-unpublished (PAN-6403)', () => {
     it('warns and exits 0 without publishing while npm answers E404 for the package', () => {
       const root = makeRoot();

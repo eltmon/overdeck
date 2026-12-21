@@ -219,6 +219,27 @@ Do not publish ${name}@${version} again: npm already has it.
 EOF
 }
 
+# PAN-6997: the first "npm error code <CODE>" in npm's output, or "unknown".
+npm_error_code() {
+  local code
+  code=$(printf '%s\n' "$1" | grep -oE 'npm error code [A-Z0-9]+' | head -1 | awk '{print $4}' || true)
+  printf '%s' "${code:-unknown}"
+}
+
+# PAN-6997: ENEEDAUTH, E401 and E404 on a publish mean npm did not accept
+# this workflow's OIDC identity for the package.
+is_auth_code() {
+  case "$1" in
+    ENEEDAUTH|E401|E404) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+print_trusted_publisher_cause() {
+  local level="$1" code="$2"
+  echo "::${level}::${name}@${version} was not published: npm refused the publish with ${code}. ${name} has no Trusted Publisher for eltmon/overdeck release.yml, or its Trusted Publisher does not allow npm publish."
+}
+
 w_name=()
 w_version=()
 w_staged=()
@@ -351,6 +372,11 @@ if [ "$run_mode" != wait ]; then
         staged=1
         echo "${name}@${version} is already staged on npm. Skipping the publish and waiting for it to become visible."
       else
+        code=$(npm_error_code "$output")
+        if is_auth_code "$code"; then
+          print_trusted_publisher_cause error "$code"
+          echo "Save the Trusted Publisher at https://www.npmjs.com/package/${name}/access (organization eltmon, repository overdeck, workflow release.yml, Allow npm publish checked), then re-run the failed npm job: gh run rerun ${GITHUB_RUN_ID:-<run-id>} --failed"
+        fi
         exit "$status"
       fi
     fi
