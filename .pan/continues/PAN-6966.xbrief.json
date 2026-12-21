@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6966",
   "created": "2026-12-21T06:18:40.293Z",
-  "updated": "2026-12-21T06:33:59.868Z",
+  "updated": "2026-12-21T06:34:01.304Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "tree-rows.ac4": {
       "status": "completed",
       "doneAt": "2026-12-21T06:33:59.867Z"
+    },
+    "transcript-launches": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6966",
+      "claimedAt": "2026-12-21T06:34:01.304Z"
     }
   }
 }
