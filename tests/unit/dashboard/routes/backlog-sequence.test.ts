@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   execFile: vi.fn(),
   isFlywheelAutoPickupBacklog: vi.fn(() => false),
   labels: {} as Record<string, string[]>,
+  issues: [] as Array<Record<string, unknown>>,
 }));
 
 // Tripwire: the route must not derive per-issue FR-6 state. If the import and
@@ -32,7 +33,7 @@ vi.mock('../../../../src/dashboard/server/services/derived-issue-state.js', () =
 }));
 
 vi.mock('../../../../src/dashboard/server/services/issue-service-singleton.js', () => ({
-  getSharedIssueService: () => ({ getIssues: () => [] }),
+  getSharedIssueService: () => ({ getIssues: () => mocks.issues }),
 }));
 
 // PAN-6395: the lookups read labels through a CJS require that vi.mock does
@@ -98,6 +99,11 @@ function node(issue: string, rank: number): Record<string, unknown> {
   };
 }
 
+/** A raw dashboard read-model issue, shaped as `getSharedIssueService().getIssues()` returns (PAN-6981). */
+function readModelIssue(identifier: string, overrides?: { title?: string; canonicalStatus?: string }): Record<string, unknown> {
+  return { identifier, title: overrides?.title ?? `Issue ${identifier}`, canonicalStatus: overrides?.canonicalStatus ?? 'open' };
+}
+
 function writeSequenceDoc(root: string, doc: Record<string, unknown>): void {
   const dir = join(root, '.pan', 'backlog');
   mkdirSync(dir, { recursive: true });
@@ -146,6 +152,7 @@ describe('GET /api/backlog/sequence', () => {
     mocks.execFile.mockReset();
     mocks.isFlywheelAutoPickupBacklog.mockReset().mockReturnValue(false);
     mocks.labels = {};
+    mocks.issues = [];
   });
 
   afterEach(() => {
@@ -190,6 +197,7 @@ describe('GET /api/backlog/sequence', () => {
 
   it('emits no pipelineState field and never derives per-issue state', async () => {
     writeSequence(projectRoot, ['PAN-1', 'PAN-2']);
+    mocks.issues = [readModelIssue('PAN-1'), readModelIssue('PAN-3'), readModelIssue('PAN-4')];
 
     const { status, body } = await requestSequence();
 
@@ -200,6 +208,55 @@ describe('GET /api/backlog/sequence', () => {
     expect(mocks.loadIssueStatesForProject).not.toHaveBeenCalled();
     const gitCalls = mocks.execFile.mock.calls.filter((call) => call[0] === 'git');
     expect(gitCalls).toEqual([]);
+  });
+
+  it('returns open in-scope issues missing from the sequence as unranked (PAN-6981)', async () => {
+    writeSequence(projectRoot, ['PAN-1', 'PAN-2', 'PAN-3']);
+    mocks.issues = [
+      readModelIssue('PAN-1'), readModelIssue('PAN-2'), readModelIssue('PAN-3'),
+      readModelIssue('PAN-4'), readModelIssue('PAN-5'),
+      readModelIssue('PAN-6', { canonicalStatus: 'done' }),
+      readModelIssue('MIN-7'),
+    ];
+
+    const { status, body } = await requestSequence();
+
+    expect(status).toBe(200);
+    expect(body.nodes).toHaveLength(3);
+    const unranked = (body as unknown as { unranked: Array<Record<string, unknown>> }).unranked;
+    expect(unranked.map((u) => u['issueId'])).toEqual(['PAN-5', 'PAN-4']);
+    expect(typeof unranked[0]?.['state']).toBe('object');
+    expect((unranked[0]?.['state'] as Record<string, unknown>)['planned']).toBe(false);
+  });
+
+  it('returns unranked issues when sequence.md is absent (PAN-6981)', async () => {
+    mocks.issues = [readModelIssue('PAN-8'), readModelIssue('PAN-9')];
+
+    const { status, body } = await requestSequence();
+
+    expect(status).toBe(200);
+    expect(body.nodes).toEqual([]);
+    const unranked = (body as unknown as { unranked: Array<Record<string, unknown>> }).unranked;
+    expect(unranked.map((u) => u['issueId'])).toEqual(['PAN-9', 'PAN-8']);
+  });
+
+  it('classifies an unranked issue from its labels (PAN-6981)', async () => {
+    writeSequence(projectRoot, ['PAN-1']);
+    mocks.issues = [readModelIssue('PAN-1'), readModelIssue('PAN-4')];
+    mocks.labels = { 'PAN-4': ['ready'] };
+
+    const { body } = await requestSequence();
+
+    const unranked = (body as unknown as { unranked: Array<Record<string, unknown>> }).unranked;
+    expect((unranked[0]?.['state'] as Record<string, unknown>)['ready']).toBe(true);
+  });
+
+  it('returns projectKey null when no registered project contains the cwd (PAN-6981)', async () => {
+    writeSequence(projectRoot, ['PAN-1']);
+
+    const { body } = await requestSequence();
+
+    expect((body as unknown as { projectKey: unknown }).projectKey).toBeNull();
   });
 
   it('returns autoPickupBacklog', async () => {
@@ -340,6 +397,7 @@ describe('pickup verdicts on the sequence and forecast routes (PAN-6395)', () =>
     mocks.execFile.mockReset();
     mocks.isFlywheelAutoPickupBacklog.mockReset().mockReturnValue(false);
     mocks.labels = {};
+    mocks.issues = [];
   });
 
   afterEach(() => {
