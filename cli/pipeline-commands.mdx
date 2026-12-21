@@ -294,6 +294,11 @@ See [Flywheel](/features/flywheel) for what the loop does and how to read its pa
 Create and manage Flywheel order books: named, lane-ordered lists of issues a Flywheel run works
 from.
 
+A write verb commits and pushes the book on the plan home's current branch only when
+[`commit_project_artifacts`](/configuration/projects) allows it; otherwise the book is saved but
+left uncommitted, and the reason prints to stderr. See
+[Where the books are kept](/configuration/order-books#where-the-books-are-kept).
+
 ```bash
 pan orders create my-order-book
 pan orders add my-order-book PAN-1148 PAN-1200 --lane A

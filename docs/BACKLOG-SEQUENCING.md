@@ -150,6 +150,8 @@ All three are admin-only: none has a `route-scopes.ts` row, and unlisted means a
 
 The sequencer writes its JSON to `sequenceResultPath(projectRoot)` (`src/lib/backlog/sequence-io.ts`): `.pan/backlog/sequence-result.json`, gitignored next to `manifest.json`. `pan backlog write-sequence <file>` deletes the file named by its argument — but only when it resolves to exactly that path, never any other argument — right after `writeSequenceMd()` returns and before the commit. On a validation error or a refused cycle the command returns before reaching that line, so the result file survives for the next pass to fix.
 
+The commit and push happen only when `decideProjectArtifactCommit` (`src/lib/overdeck/project-artifact-policy.ts`, PAN-6945) allows it; otherwise the command prints `Backlog sequence saved in …; not committed: …` to stderr and `sequence.md` stays as the only record of the write.
+
 ## Gate mapping
 
 The sequence file keeps the legacy `NodeGate` spelling for backward compatibility; the pickup vocabulary is normalized on read (X-3):
