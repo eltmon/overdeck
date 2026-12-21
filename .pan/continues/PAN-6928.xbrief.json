@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6928",
   "created": "2026-12-21T10:08:13.775Z",
-  "updated": "2026-12-21T12:37:11.976Z",
+  "updated": "2026-12-21T12:37:12.724Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -57,6 +57,9 @@
       "status": "cancelled",
       "claimedBy": "agent-pan-6928",
       "claimedAt": "2026-12-21T10:18:58.618Z"
+    },
+    "d3-probe": {
+      "status": "cancelled"
     }
   }
 }
