@@ -69,6 +69,7 @@ import {
   type SwarmSlotCompletion,
 } from './deacon-swarm-record.js';
 import { updateSwarmSlotState } from './swarm-slot-store.js';
+import { isSlotMergeCoolingDown, recordSlotMergeFire, resetSlotMergeCooldownForTests } from './slot-merge-cooldown.js';
 import { fireTieredCommitHooks } from './swarm-tiered-hooks.js';
 import { applySupersededSlotHighWater, archiveFailedSwarmSlot, requeueFailedSwarmSlots } from './swarm-failed-slot.js';
 import { archiveBlockedSwarmSlot, defaultIsSlotBranchPushed, prepareReleasedSwarmSlot, releaseBlockedSlots } from './swarm-blocked-slot.js';
@@ -76,12 +77,10 @@ import { archiveBlockedSwarmSlot, defaultIsSlotBranchPushed, prepareReleasedSwar
 export { gcOrphanedSlots } from './deacon-swarm-orphan-gc.js';
 export { gcMergedSlots } from './deacon-swarm-gc.js';
 export { releaseBlockedSlots } from './swarm-blocked-slot.js';
-const SLOT_MERGE_REFIRE_COOLDOWN_MS = 5_000;
 const SWARM_ADVANCE_FAILURE_THRESHOLD = 3;
 const SWARM_ADVANCE_FAILURE_COOLDOWN_MS = 60_000;
 const DEFAULT_SWARM_STALL_THRESHOLD_MS = 30 * 60 * 1000;
 
-const recentSlotMergeFires = new Map<string, number>();
 const issueAdvanceFailures = new Map<string, { count: number; cooldownUntil: number }>();
 const failedMergeBlocks = new Map<string, FailedMergeBlock>();
 const slotProgressObservations = new Map<string, SlotProgressObservation>();
@@ -578,7 +577,7 @@ export async function mergeReadySlots(
 }
 
 export function resetSwarmLoopSafetyForTests(): void {
-  recentSlotMergeFires.clear();
+  resetSlotMergeCooldownForTests();
   issueAdvanceFailures.clear();
   failedMergeBlocks.clear();
   slotProgressObservations.clear();
@@ -751,18 +750,6 @@ export async function recoverFailedMergeSlot(
       agents: [],
     }, analyzeSwarmReadiness(retryDoc), deps, blockedSlotIndexes, blockedItemIds),
   ];
-}
-
-function recordSlotMergeFire(branchKey: string, now = Date.now()): void {
-  recentSlotMergeFires.set(branchKey, now + SLOT_MERGE_REFIRE_COOLDOWN_MS);
-}
-
-function isSlotMergeCoolingDown(branchKey: string, now = Date.now()): boolean {
-  const until = recentSlotMergeFires.get(branchKey);
-  if (until === undefined) return false;
-  if (until > now) return true;
-  recentSlotMergeFires.delete(branchKey);
-  return false;
 }
 
 export async function dispatchNextWave(
