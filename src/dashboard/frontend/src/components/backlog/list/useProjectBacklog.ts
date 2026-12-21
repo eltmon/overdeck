@@ -2,10 +2,12 @@
  * PAN-6397 FR-12, FR-13, NFR-1: one project's backlog rows.
  *
  * It reads the sequence and the order books with the same query keys and
- * result shapes as the /backlog page (`['backlog-sequence']`,
- * `['order-books']`), so the caches and their invalidations are shared. A
- * node belongs to the project when its issue prefix is one of `prefixes`
- * (the sequence is one global file until #1999). The active order book is
+ * result shapes as the /backlog page (`['backlog-sequence', projectKey]`,
+ * `['order-books']`), so the caches and their invalidations are shared.
+ * PAN-1999: each project has its own sequence, fetched with `?project=<key>`;
+ * without a key the request reads the dashboard project's. The prefix filter
+ * stays as a guard: a node belongs to the project when its issue prefix is
+ * one of `prefixes`. The active order book is
  * the one the server marks `phase: 'active'`; the frontend never re-derives
  * it.
  *
@@ -33,8 +35,8 @@ export interface ProjectBacklog {
   refetch: () => void;
 }
 
-export async function fetchBacklogSequence(): Promise<SequenceResponse> {
-  const res = await fetch('/api/backlog/sequence');
+export async function fetchBacklogSequence(projectKey: string | null = null): Promise<SequenceResponse> {
+  const res = await fetch(projectKey ? `/api/backlog/sequence?project=${encodeURIComponent(projectKey)}` : '/api/backlog/sequence');
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json() as Promise<SequenceResponse>;
 }
@@ -55,10 +57,15 @@ export function issuePrefixOf(issueId: string): string {
 const NO_ROWS: BacklogRow[] = [];
 const NO_NODES: ReadonlyMap<string, SequenceNode> = new Map();
 
-export function useProjectBacklog(input: { prefixes: readonly string[] | null; laneIssueIds: ReadonlySet<string> }): ProjectBacklog {
+export function useProjectBacklog(input: {
+  projectKey: string | null;
+  prefixes: readonly string[] | null;
+  laneIssueIds: ReadonlySet<string>;
+}): ProjectBacklog {
+  const { projectKey } = input;
   const sequence = useQuery<SequenceResponse>({
-    queryKey: ['backlog-sequence'],
-    queryFn: fetchBacklogSequence,
+    queryKey: projectKey ? ['backlog-sequence', projectKey] : ['backlog-sequence'],
+    queryFn: () => fetchBacklogSequence(projectKey),
     refetchInterval: 60_000,
   });
   const books = useQuery<OrderBookView[]>({

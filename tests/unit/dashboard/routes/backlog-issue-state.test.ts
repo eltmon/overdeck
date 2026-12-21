@@ -6,8 +6,8 @@
  * cwd) could never see its own workspace's spec. It now resolves the issue's
  * own project root via `resolveProjectFromIssue` and classifies against that
  * root when it exists on disk — falling back to `process.cwd()` otherwise.
- * `sequence.md` itself is always read from the dashboard's cwd (the gate/
- * planning POST routes only ever write that file).
+ * PAN-1999: `sequence.md` is read from that same project root's plan home,
+ * since each project now has its own sequence.
  */
 import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
@@ -33,7 +33,8 @@ vi.mock('../../../../src/dashboard/server/services/issue-service-singleton.js', 
 }));
 
 vi.mock('../../../../src/lib/backlog/sequencer-agent.js', () => ({
-  SEQUENCER_AGENT_ID: 'sequencer-runner',
+  LEGACY_SEQUENCER_AGENT_ID: 'sequencer-runner',
+  sequencerProjectKeyForRoot: vi.fn(async () => 'overdeck'),
   getSequencerRunStatus: vi.fn(),
   spawnSequencerAgent: vi.fn(),
 }));
@@ -171,12 +172,13 @@ describe('GET /api/backlog/issue-state', () => {
     expect((body['state'] as Record<string, unknown>)['planned']).toBe(true);
   });
 
-  it('reads sequence.md from the dashboard cwd, not the resolved project root', async () => {
+  it("reads sequence.md from the issue's own project, not the dashboard cwd (PAN-1999)", async () => {
     mocks.resolveProjectFromIssue.mockReturnValue(
       Effect.succeed({ projectKey: 'min', projectName: 'Mind Your Now', projectPath: rootA }),
     );
-    writeSequence(rootB, [{ issue: 'MIN-1', rank: 1, gate: 'ready' }]);
-    // rootA deliberately has no sequence.md.
+    writeSequence(rootA, [{ issue: 'MIN-1', rank: 1, gate: 'ready' }]);
+    // The dashboard cwd's sequence does not rank MIN-1.
+    writeSequence(rootB, [{ issue: 'PAN-1', rank: 1 }]);
 
     const { status, body } = await requestIssueState('MIN-1');
 

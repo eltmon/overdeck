@@ -3,8 +3,9 @@
  * reasons come from the backlog sequence (edges, zone catalog and each node's
  * effective zones, all computed server-side) through the same pure function
  * the epic-to-book planner uses. The query is shared with the Backlog and Home
- * pages. Until it answers, or when it fails, the reasoner is null and the row
- * notes keep their plain `after PAN-P` text.
+ * pages, under the same per-project key (PAN-1999). Until it answers, or when
+ * it fails, the reasoner is null and the row notes keep their plain
+ * `after PAN-P` text.
  */
 import { useQuery } from '@tanstack/react-query';
 
@@ -24,7 +25,12 @@ export function prereqReasonerFromSequence(data: SequenceResponse): PrereqReason
   });
 }
 
-export function usePrereqReasoner(): PrereqReasoner | null {
-  const { data } = useQuery({ queryKey: ['backlog-sequence'], queryFn: fetchBacklogSequence, staleTime: 60_000 });
+/** `projectKey` is the Orders page's selected project; null reads the dashboard's own project. */
+export function usePrereqReasoner(projectKey: string | null): PrereqReasoner | null {
+  const { data } = useQuery({
+    queryKey: projectKey ? ['backlog-sequence', projectKey] : ['backlog-sequence'],
+    queryFn: () => fetchBacklogSequence(projectKey),
+    staleTime: 60_000,
+  });
   return data ? prereqReasonerFromSequence(data) : null;
 }

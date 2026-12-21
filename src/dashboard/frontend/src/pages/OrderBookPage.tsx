@@ -98,7 +98,7 @@ export function OrderBookPage() {
     refetchInterval: BOOKS_REFETCH_MS,
   });
   const books = booksQuery.data?.books ?? [];
-  const prereqReasoner = usePrereqReasoner();
+  const prereqReasoner = usePrereqReasoner(projectKey);
   // A request made with an explicit project only ever carries this scope; the envelope's
   // project names the server-resolved default for an unscoped read.
   const scope = projectKey ?? booksQuery.data?.project ?? undefined;
