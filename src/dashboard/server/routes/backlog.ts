@@ -35,6 +35,7 @@ import { resolveBacklogProject } from './backlog-project.js';
 import { manifestTotal, sequencerProcessedIds } from './backlog-sequencer-progress.js';
 export { _resetSequencerStatusForTests } from './backlog-sequencer-progress.js';
 import {
+  EmptyBacklogError,
   getSequencerRunStatus,
   spawnSequencerAgent,
 } from '../../../lib/backlog/sequencer-agent.js';
@@ -195,7 +196,7 @@ const postBacklogRegenerateRoute = HttpRouter.add(
     const authError = rejectUnsafeDashboardMutationRequest(request);
     if (authError) return authError;
     const body = yield* readJsonBody;
-    const projectRoot = process.cwd();
+    const projectParam = typeof body['project'] === 'string' && body['project'] ? body['project'] : undefined;
     const passRaw = body['pass'];
     const validPasses = new Set(['creation', 'incremental', 'review']);
     const pass: PassMode | 'auto' =
@@ -204,22 +205,27 @@ const postBacklogRegenerateRoute = HttpRouter.add(
         : 'auto';
 
     return yield* Effect.promise(async () => {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const { getSharedIssueService } = require('../services/issue-service-singleton.js') as
-        typeof import('../services/issue-service-singleton.js');
+      // PAN-1999 FR-13/FR-16: one project's sequencer; no key is the dashboard project.
+      const project = await resolveBacklogProject(projectParam);
+      if (!project.ok) return jsonResponse({ error: project.error }, { status: project.status });
+      const { key, root: projectRoot } = project;
+      if (key === null) {
+        return jsonResponse({ error: 'project is required: the dashboard directory is not a registered project.' }, { status: 400 });
+      }
+      const { getSharedIssueService } = await import('../services/issue-service-singleton.js');
       // Raw dashboard read-model issues — spawnSequencerAgent normalizes them
       // into tracker `Issue` objects (their human ref is `identifier`, not `ref`).
       const issues = getSharedIssueService().getIssues() as Array<Record<string, unknown>>;
       try {
         // spawnSequencerAgent reaps a finished lingering pass itself before
         // spawning, so a 409 below means a pass is genuinely still working.
-        const agent = await spawnSequencerAgent(pass, { projectRoot, issues });
-        return jsonResponse({ status: 'spawned', agentId: agent.id, pass });
+        const agent = await spawnSequencerAgent(pass, { projectKey: key, projectRoot, issues });
+        return jsonResponse({ status: 'spawned', agentId: agent.id, pass, project: key });
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
-        // The sequencer is a singleton: spawnRun refuses if a pane named
-        // `sequencer-runner` is still live. A finished pass was already reaped
-        // above, so this is an active (or stuck) one. Surface it as an
+        // Each project's sequencer is a singleton: spawnSequencerAgent refuses
+        // while that project's pass is still running. A finished pass was
+        // already reaped, so this is an active (or stuck) one. Surface it as an
         // actionable 409 instead of an unhandled 500 with a raw stack.
         // (PAN-1866: a stuck Haiku pass that overflowed its context blocked
         // every retry with an opaque "HTTP 500".)
@@ -227,12 +233,16 @@ const postBacklogRegenerateRoute = HttpRouter.add(
           return jsonResponse(
             {
               error:
-                'A sequencer pass is still running. Wait for it to finish, or stop it from the ' +
-                'sequencer-runner agent in the dashboard, then start a new pass.',
+                `A sequencer pass for ${key} is still running. Wait for it to finish, or stop the ` +
+                `${sequencerAgentIdFor(key)} agent in the dashboard, then start a new pass.`,
               code: 'sequencer_already_running',
             },
             { status: 409 },
           );
+        }
+        // D-7: an empty backlog is normal for a project, not a server fault.
+        if (err instanceof EmptyBacklogError) {
+          return jsonResponse({ error: `Project ${key} has no open issues to rank.`, code: 'empty_backlog' }, { status: 422 });
         }
         console.error('[backlog] sequencer spawn failed:', message);
         return jsonResponse({ error: `Could not start the sequencer: ${message}` }, { status: 500 });
@@ -700,12 +710,17 @@ const postBacklogClearRoute = HttpRouter.add(
     const request = yield* HttpServerRequest.HttpServerRequest;
     const authError = rejectUnsafeDashboardMutationRequest(request);
     if (authError) return authError;
+    const body = yield* readJsonBody;
+    const projectParam = typeof body['project'] === 'string' && body['project'] ? body['project'] : undefined;
     return yield* Effect.tryPromise({
       try: async () => {
-        const seqPath = sequencePath(process.cwd());
+        // PAN-1999 FR-13: clear one project's sequence; no key is the dashboard project.
+        const project = await resolveBacklogProject(projectParam);
+        if (!project.ok) return jsonResponse({ error: project.error }, { status: project.status });
+        const seqPath = sequenceMdPath(project.root);
         await rm(seqPath, { force: true });
         sequenceCache.delete(seqPath);
-        return jsonResponse({ status: 'ok', cleared: true });
+        return jsonResponse({ status: 'ok', cleared: true, project: project.key });
       },
       catch: (err) => new Error(String(err)),
     });
