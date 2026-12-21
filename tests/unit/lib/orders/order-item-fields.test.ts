@@ -84,6 +84,11 @@ describe('order-book item member and release fields', () => {
       'A1 PAN-42 — after release library v2.4.0 (LIB-7); members deploy; re-verify PRD',
     );
 
+    // A no-op write keeps the stored bytes of an item that has the lists.
+    const before = readFileSync(bookPath(root), 'utf8');
+    await setItemRequirements(root, bookId, 'PAN-42', {}, at);
+    expect(readFileSync(bookPath(root), 'utf8')).toBe(before);
+
     const other = { project: 'library', issue: 'LIB-8', tag: 'v2.5.0' };
     await setItemRequirements(root, bookId, 'PAN-42', { releasePrereqs: [other] }, at);
     item = (await getBookAsync(root, bookId))!.items[0]!;
