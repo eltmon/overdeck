@@ -1491,6 +1491,19 @@ export const ConversationMovedEvent = Schema.Struct({
 })
 export type ConversationMovedEvent = typeof ConversationMovedEvent.Type
 
+/** Emitted (in-memory only, not persisted) when a conversation's issue link is set or cleared
+ * (PAN-6985), so lists and the issue page refetch at once. */
+export const ConversationIssueLinkedEvent = Schema.Struct({
+  type: Schema.Literal("conversation.issue-linked"),
+  sequence: SequenceNumber,
+  timestamp: Schema.String,
+  payload: Schema.Struct({
+    conversationName: Schema.String,
+    issueId: Schema.NullOr(Schema.String),
+  }),
+})
+export type ConversationIssueLinkedEvent = typeof ConversationIssueLinkedEvent.Type
+
 /** Emitted (in-memory only) when a conversation title changes, so the sidebar
  * list can refresh immediately instead of waiting for its poll tick. */
 export const ConversationTitleChangedEvent = Schema.Struct({
@@ -1786,6 +1799,7 @@ export const DomainEvent = Schema.Union([
   ConversationCompactingChangedEvent,
   ConversationCreatedEvent,
   ConversationMovedEvent,
+  ConversationIssueLinkedEvent,
   ConversationTitleChangedEvent,
   ConversationPullRequestsChangedEvent,
   ConversationSchedulesChangedEvent,

@@ -1585,6 +1585,84 @@ anything it skips an issue whose workspace is pinned or whose containers show
 an inbound connection, an exec session or an unreadable probe, and restarts
 that issue's grace clock.
 
+## Linking a conversation to an issue (PAN-6985)
+
+A conversation shows on an issue page only if it was linked when it
+started (`--issue`, or started in the issue's workspace). `PATCH
+/api/conversations/:name/issue`, body `{ "issueId": string | null }`, sets
+or clears `conversations.issue_id` on an existing row after the fact, so a
+conversation that worked a ticket from elsewhere can be gathered onto it.
+`null` unlinks.
+
+The door, `linkConversationIssue` (`src/lib/overdeck/conversation-issue-link.ts`),
+runs in this order: 404 `Conversation not found` for an unknown name; 409
+with the write-refusal body for a Session Vault copy (`vault-browse-copy`)
+or a row released to another machine (`conversation-released`); 409
+`lane-conversation` for a lane; 409 `pipeline-conversation` for a row whose
+name starts `agent-`, `planning-`, `specialist-`, `strike-` or `inspect-`,
+or for which `getAgentState` finds live agent state (a respawn would
+otherwise overwrite a manual link on such a row); 400 for a body with no
+own `issueId` key, or one that is neither a string nor `null`; 400 `Invalid
+ticket key: <value>` when `parseIssueId` rejects the trimmed string. The
+stored form is the trimmed key in upper case (`pan-6985` → `PAN-6985`);
+a same-value link (case-insensitive, `null` to `null`) answers 200 with no
+write. A changed link clears the list enrichment cache and emits
+`conversation.issue-linked` through `getEventStore().emitOnly` inside
+try/catch, since the event store throws before `initEventStore()` in CLI
+and test contexts.
+
+**Operator only.** The route scope is `operate`, but every isolated agent
+credential gets 403 from the handler whether or not agent isolation is
+switched on — an agent that links itself to an issue would widen its own
+reach, because the isolated fence lets a conversation reach the agents of
+its own `issueId`. The isolated fence (`isolated-agent-fence.ts`) refuses
+every non-GET request to the route outright, the caller itself included;
+the link fence (`link-fence.ts`) refuses it for a linked machine's agent
+actor, even for a conversation that machine started, because linking is
+operator only.
+
+**What a link changes.** Every reader below exists today for a conversation
+started with `--issue`; linking after the fact turns each effect on at
+once, also for a conversation that is already running, and unlinking turns
+it off:
+
+1. The issue page lists conversations whose `issueId` matches
+   (`useIssueConversations.ts`).
+2. `feedback-target.ts`'s `findLiveIssueConversation` delivers review
+   feedback to a live linked conversation when no work agent for the issue
+   is live.
+3. `flywheel-startable-watch.ts`'s `defaultHasActiveHandoff` keeps the
+   Flywheel's "ready to start but not started" reminder off while a linked
+   conversation is active.
+4. `pr-outside-pipeline.ts` names a live linked conversation in a worktree
+   as the one still working the issue's PR.
+5. `src/lib/flywheel/derive-status.ts` reads the issue's linked
+   conversations.
+6. The isolated fence lets an isolated conversation reach the agents of its
+   own `issueId` (`isolated-agent-fence.ts`); this is why the route is
+   operator only and fenced for every caller.
+7. `handoff-successors.ts`'s `listHandoffSuccessorNames` archives a handoff
+   successor whose `issue_id` names the issue at close-out, once the
+   issue's last turn has ended. Only handoff successors qualify.
+8. `resource-discovery.ts` counts a non-archived linked conversation as a
+   resource of the issue on the Command Deck.
+9. `conversation-forks.ts` copies `issueId` into a summary fork or handoff
+   successor.
+10. `src/lib/browser/agent-caller.ts` adds the issue scope to the
+    conversation's browser caller, and `dev-servers/attribution.ts`
+    attributes the conversation's dev servers to the issue.
+11. `self-caller.ts` gives a conversation token the conversation's
+    `issueId`; `routes/self-workflow.ts` and `routes/self-workers.ts` use it
+    for `task_claim`, `task_done`, `task_block`, `done`, `handoff` and
+    `delegate_task`. Without a link these answer 409 (no issue); with one
+    they act on the linked issue's checklist and pipeline.
+12. `conversation-changes.ts`'s `rootIdForConversationRow` files the
+    conversation's changes under `issue:<KEY>` in the Changes view.
+
+Not changed: cost events already recorded are never re-attributed, and
+`reactivateConversationForSpawn` (agent spawn's own `issue_id` rewrite on
+respawn) never touches a row this route refuses — a pipeline agent row.
+
 ## No-loss discipline
 
 This domain was built additively alongside the pre-existing PAN-428

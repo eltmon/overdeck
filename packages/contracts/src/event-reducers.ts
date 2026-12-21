@@ -1641,6 +1641,10 @@ export function applyEvent(state: ReadModelState, event: DomainEvent): ReadModel
       return { ...state, conversationsListRevision: state.conversationsListRevision + 1 }
     }
 
+    case 'conversation.issue-linked': {
+      return { ...state, conversationsListRevision: state.conversationsListRevision + 1 }
+    }
+
     case 'conversation.title_changed': {
       return { ...state, conversationsListRevision: state.conversationsListRevision + 1 }
     }

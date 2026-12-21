@@ -144,6 +144,11 @@ describe('provenance fence (PAN-4651 D-4651-2)', () => {
     expect(linkActorFence(agentOf('env-laptop'), 'POST', '/api/conversations/@desk/conv-a/message', deps)).toBe('agent-fenced');
   });
 
+  it('PAN-6985: an agent actor cannot link even a conversation its own machine started; an operator actor can', () => {
+    expect(linkActorFence(agentOf('env-laptop'), 'PATCH', '/api/conversations/conv-a/issue', deps)).toBe('agent-fenced');
+    expect(linkActorFence(machine('operator'), 'PATCH', '/api/conversations/conv-a/issue', deps)).toBeNull();
+  });
+
   it('ac2: work-door creates pass; bare creates, the project door, terminals and forwards stay refused', () => {
     const agent = agentOf('env-laptop');
     expect(linkActorFence(agent, 'POST', '/api/machines/work/conversations', deps)).toBeNull();
@@ -486,6 +491,8 @@ const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
   // PAN-6887: creating a tracker issue or connecting a tracker needs approve; no agent does it, including a linked machine's.
   'POST /api/projects/:projectKey/issue-tracker': 'refused',
   'POST /api/projects/:projectKey/issues': 'refused',
+  // PAN-6985: linking a conversation to a ticket is operator only; refused even for a conversation its own machine started.
+  'PATCH /api/conversations/:name/issue': 'refused',
 };
 
 describe('every write a machine token can reach is classified for an agent actor (PAN-6231)', () => {

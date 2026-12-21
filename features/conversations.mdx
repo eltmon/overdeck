@@ -1300,6 +1300,30 @@ that mounts the issue drawer; in a pop-out window (`/popout/conversation/<id>`,
 `/popout/flywheel-conversation`) or the mobile app (`/m`), an issue link always
 opens the tracker in a new tab.
 
+### Linking a conversation to a ticket
+
+A conversation shows on an issue page only if it was linked when it started.
+To gather a conversation that worked on a ticket from elsewhere onto that
+ticket's page, open the conversation row's ⋮ menu or the conversation
+header's ⋯ menu, choose **Link to ticket…**, type a key such as `PAN-123`,
+and choose **Link**. **Unlink** removes the link again.
+
+The item is missing on another machine's conversations, Session Vault
+copies, conversations continued on another device, lanes, and pipeline
+agent conversations — these are not gathered this way.
+
+Linking takes effect immediately, also for a conversation that is still
+running, and unlinking turns the same effects off: the conversation shows on
+the ticket's issue page and counts toward the Flywheel's status for that
+ticket; review feedback for the ticket may be delivered to the linked
+conversation when no work agent for the ticket is live; while the
+conversation is live, the Flywheel treats the ticket as busy; a linked
+conversation can be named as the one still working the ticket's pull
+request; a fork or handoff successor of the conversation inherits the link;
+a handoff successor's link lets close-out archive it once the ticket closes
+and its last turn ends; and the conversation's own task and done tools act
+on the linked ticket's checklist and pipeline.
+
 ### Conversation links
 
 Inside a conversation transcript, text that names another conversation
