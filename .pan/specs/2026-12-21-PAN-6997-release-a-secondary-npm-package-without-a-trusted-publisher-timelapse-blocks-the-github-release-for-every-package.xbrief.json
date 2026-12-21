@@ -4,17 +4,17 @@
     "created": "2026-12-21T16:18:57Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6997: Release: a secondary npm package without a Trusted Publisher (timelapse) blocks the GitHub Release for every package",
-    "updated": "2026-12-21T16:33:15.406Z"
+    "updated": "2026-12-21T16:33:51.754Z"
   },
   "plan": {
     "id": "pan-6997",
     "title": "Release: a secondary npm package without a Trusted Publisher (timelapse) blocks the GitHub Release for every package",
-    "status": "proposed",
+    "status": "running",
     "uid": "c0ef908a-aa79-43c7-9f82-04c62da260c1",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-21T16:18:57Z",
-    "updated": "2026-12-21T16:33:15.406Z",
+    "updated": "2026-12-21T16:33:51.754Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6997",
@@ -459,5 +459,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
