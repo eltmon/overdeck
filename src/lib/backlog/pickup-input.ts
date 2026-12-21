@@ -30,6 +30,7 @@ import {
   isInFlightForPickup,
   pickupConstraint,
   pickupState,
+  selectStartable,
   type ClassifyLookups,
   type PickupDoc,
   type SelectStartableInput,
@@ -124,6 +125,20 @@ export async function pickupConstraintForIssue(issueId: string, root: string): P
   if (read.kind !== 'ok') return null;
   const issue = read.doc.nodes.find((node) => node.issue.toUpperCase() === issueId.toUpperCase())?.issue;
   return issue ? pickupConstraint(issue, { doc: read.doc, lk }) : null;
+}
+
+/**
+ * PAN-6395: the subset of `ids` (startable book items, in order) that a
+ * dependency or a busy zone does not hold back, judged together so two
+ * zone-mates never both pass. Every id passes without a readable sequence.
+ */
+export async function startableWithoutWaits(ids: readonly string[], root: string): Promise<string[]> {
+  if (ids.length === 0) return [];
+  const { read, lk } = await loadPickupContext(root);
+  if (read.kind !== 'ok') return [...ids];
+  const selection = selectStartable({ doc: read.doc, lk, slots: ids.length, book: { items: ids, allows: () => true } });
+  const started = new Set(selection.start.map((entry) => entry.issue));
+  return ids.filter((id) => started.has(id));
 }
 
 /** The book view `bookPickupInput` reads: what `readActiveOrderBookView` returns. */

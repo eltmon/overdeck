@@ -219,8 +219,9 @@ handoff. If a tick that starts after that message still misses it, the Deacon
 raises a needs-you row for the operator.
 
 With no startable book item, run `pan backlog next --json` and start the
-first issue in its `start` list with `pan start <id>`; that issue is this
-tick's `pick`. Start at most one backlog issue per tick; the next tick runs
+first issue in its `start` list that is not already started or handed off
+(Phase 2's rule above) with `pan start <id>`; that issue is this tick's
+`pick`. Start at most one backlog issue per tick; the next tick runs
 the command again. Never start an issue listed in `waiting`, whatever its
 reason; its `sentence` says what it waits for, and you may quote it in the
 tick report. The command already applies the active order book's lanes and

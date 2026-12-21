@@ -19,6 +19,7 @@ import {
   buildPickupContext,
   loadPickupContext,
   pickupConstraintForIssue,
+  startableWithoutWaits,
   type BookView,
 } from '../pickup-input.js';
 import type { OrderIssueState } from '../../orders/types.js';
@@ -53,7 +54,8 @@ afterEach(() => {
 
 describe('pickup context cache (D-11)', () => {
   it('builds once inside 5 s, again after 5 s, and at once when the sequence file changes', async () => {
-    vi.useFakeTimers();
+    // Only Date: the cache reads real files, and faked I/O-adjacent timers stall them.
+    vi.useFakeTimers({ toFake: ['Date'] });
     const root = tempRoot();
 
     await loadPickupContext(root);
@@ -75,6 +77,36 @@ describe('pickup context cache (D-11)', () => {
     await buildPickupContext(root);
     await buildPickupContext(root);
     expect(mocks.build).toHaveBeenCalledTimes(2);
+  });
+});
+
+function writeSequence(root: string, nodes: Array<{ issue: string; zones?: unknown[] }>, zones: unknown[] = []): void {
+  const doc = {
+    version: 2, project: 'test', generatedAt: '2026-12-21T00:00:00Z', model: 'test', pass: 'creation', openCount: nodes.length, zones,
+    nodes: nodes.map((entry, i) => ({
+      issue: entry.issue, rank: i + 1, size: 'S', importance: 'high', score: 50, condition: 'ok', dependsOn: [],
+      zones: entry.zones ?? [], why: 'x', gate: 'auto', planning: 'auto',
+    })),
+    edges: [],
+  };
+  mkdirSync(join(root, '.pan', 'backlog'), { recursive: true });
+  writeFileSync(
+    join(root, '.pan', 'backlog', 'sequence.md'),
+    `# Backlog sequence\n\n<!-- machine-readable; do not hand-edit below this line -->\n\n\`\`\`json\n${JSON.stringify(doc, null, 2)}\n\`\`\`\n`,
+  );
+}
+
+describe('startableWithoutWaits', () => {
+  it('keeps only the first of two zone-mates and every item without a sequence', async () => {
+    const root = tempRoot();
+    expect(await startableWithoutWaits(['PAN-1', 'PAN-2'], root)).toEqual(['PAN-1', 'PAN-2']);
+
+    _resetPickupInputCachesForTests();
+    const inZone = [{ zone: 'z', source: 'operator', confidence: 1 }];
+    writeSequence(root, [{ issue: 'PAN-1', zones: inZone }, { issue: 'PAN-2', zones: inZone }, { issue: 'PAN-3' }], [
+      { id: 'z', title: 'Zone Z', paths: ['src/z/**'], source: 'operator' },
+    ]);
+    expect(await startableWithoutWaits(['PAN-1', 'PAN-2', 'PAN-3'], root)).toEqual(['PAN-1', 'PAN-3']);
   });
 });
 
