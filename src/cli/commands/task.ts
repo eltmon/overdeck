@@ -10,7 +10,9 @@
  * them in one continue commit, or none of them if any id's trailer or push
  * check fails (PAN-5118). For an issue that spans registered projects
  * (PAN-6944), each id's evidence must be in the worktree of the repo its item
- * names, and `pan task claim` reports that worktree.
+ * names, and `pan task claim` reports that worktree. A task whose release
+ * prerequisites lack verified evidence cannot be claimed or marked done, and
+ * `pan task next` hides it (PAN-6944, `release-task-evidence.ts`).
  */
 
 import { join } from 'node:path';
@@ -44,6 +46,8 @@ import { commitPlanArtifacts, planArtifactCommitMessage } from '../../lib/overde
 import { formatBlockerRef, parseBlockerRefs } from '../../lib/cloister/blocker-refs.js';
 import { appendPipelineEntry } from '../../lib/cloister/pipeline-journal.js';
 import { resolveGitHubIssue } from '../../lib/tracker-utils.js';
+import { resolveTaskReleaseEvidence } from '../../lib/orders/release-task-evidence.js';
+import { releaseItemForTaskId, releaseWaitForTask } from '../../lib/xbrief/release-waits.js';
 
 interface TaskOptions {
   json?: boolean;
@@ -117,7 +121,7 @@ export async function runTaskRead(
   itemId: string | undefined,
   options: TaskOptions,
 ): Promise<void> {
-  const { issueId, planHome, doc } = resolveTaskContext(issue);
+  const { issueId, planHome, workspacePath, doc } = resolveTaskContext(issue);
   if (command === 'show') {
     const item = doc.plan.items.find(({ id }) => id === itemId);
     if (!item) throw new Error(`Task ${itemId} does not exist in the immutable xBRIEF for ${issueId}. Return the issue to planning to change scope.`);
@@ -125,7 +129,8 @@ export async function runTaskRead(
     print({ ...item, claimedBy: state?.claimedBy, claimedAt: state?.claimedAt, doneAt: state?.doneAt }, options.json);
     return;
   }
-  print(getDispatchableItems(doc, new Set()), options.json);
+  const releases = await resolveTaskReleaseEvidence(issueId, doc, { workspacePath });
+  print(getDispatchableItems(doc, new Set(), releases.evidence), options.json);
 }
 
 export interface TaskClaimOptions extends TaskOptions {
@@ -154,12 +159,16 @@ export async function runTaskClaim(
   const members = memberRoots(issueId, workspacePath);
   const checkout = members ? assignedRoot(issueId, doc, members, itemId) : workspacePath;
   const claimant = resolveClaimantId();
+  // PAN-6944: the release read fetches from a remote, so it runs before the lock; claimItemChecked refuses on it.
+  const releaseItem = releaseItemForTaskId(doc.plan, itemId);
+  const releases = await resolveTaskReleaseEvidence(issueId, doc, { itemIds: releaseItem ? [releaseItem.id] : [], pin: true, workspacePath });
   const lockPath = await taskStateLockPath(planHome);
   const { state, overridden } = await withTaskStateLock(lockPath, async () => {
     const result = await claimItemChecked(planHome, issueId, itemId, claimant, {
       items: doc.plan.items,
       probe: deps.probe,
       steal: options.steal,
+      releases,
     });
     await commitContinue(planHome, issueId);
     return result;
@@ -254,6 +263,12 @@ function notDoneMessage(itemIds: readonly string[], evidence: IssueEvidenceRoots
 export async function runTaskDone(issue: string, itemIds: readonly string[], options: TaskOptions): Promise<void> {
   const { issueId, planHome, workspacePath, doc } = resolveTaskContext(issue);
   const ids = [...new Set(itemIds)];
+  const releaseItems = ids.flatMap((id) => releaseItemForTaskId(doc.plan, id)?.id ?? []);
+  const releases = await resolveTaskReleaseEvidence(issueId, doc, { itemIds: releaseItems, workspacePath });
+  for (const id of ids) {
+    const wait = releaseWaitForTask(doc.plan.items, id, releases, 'done');
+    if (wait) throw wait;
+  }
   const evidence = issueRepoRoots(issueId, workspacePath, planHome, doc, ids);
   const markOptions = evidence.rootById
     ? { requirePushed: true, repoRoots: evidence.roots, rootById: evidence.rootById }
