@@ -3866,7 +3866,11 @@ the shared `ColumnDivider` (`frame/columnDividers.tsx`) on its top edge when
 applies it only at `min-width: 640px`, and only inside the frame, so the Home and subagent
 composers keep auto-size. Limits: at least 60 px (the `.composerEditor` min-height); the
 frame at most 70% of the conversation view. The clamp runs at render from a
-`ResizeObserver` measurement and never rewrites the stored value. The divider is above
+`ResizeObserver` measurement and never rewrites the stored value. The divider's
+`aria-valuenow`, `aria-valuemin` and `aria-valuemax` are absent until that first
+measurement. The frame sets `data-composer-height-restored` from the first render
+after it, so the applied height is final for the current layout. E2e specs wait on
+that attribute before reading the limit (PAN-7014). The divider is above
 the editor, so its drag and arrow signs are the inverse of the left column's.
 `MessagesTimeline`'s pin observer also watches the scroll container, so a pinned
 transcript stays at the bottom when the composer grows.
