@@ -44,7 +44,7 @@ import type {
 } from '../../../../packages/contracts/src/connect.ts';
 import type { IntegrationRequestFrame } from '../directory-state.ts';
 import type { Deps, Env } from '../env.ts';
-import { HDR_ACCOUNT_DO, HDR_PROVIDER, INSTALL_PATHS, INTERNAL, jiraInstallsOpen, parseConfig, parseJiraConfig, parseLinearConfig, parseSlackConfig } from '../env.ts';
+import { HDR_ACCOUNT_DO, HDR_PROVIDER, INSTALL_PATHS, INTERNAL, jiraInstallsOpen, parseConfig, parseJiraConfig, parseLinearConfig, parseOwnerCheckConfig, parseSlackConfig } from '../env.ts';
 import { bytesToHex, hexToBytes } from '../fingerprint.ts';
 import { json } from '../http.ts';
 import type { InboxSql } from '../inbox.ts';
@@ -546,6 +546,8 @@ async function answer(frame: IntegrationRequestFrame, ctx: IntegrationRequestCon
   switch (frame.type) {
     case 'integration-install-start': {
       if (frame.provider === 'jira' && !jiraInstallsOpen(ctx.env)) throw new IntegrationRequestError('integration_not_configured');
+      // PAN-6957 D-12: every install link passes the owner check on account.overdeck.ai; without it none can finish.
+      if (parseOwnerCheckConfig(ctx.env) === null) throw new IntegrationRequestError('integration_not_configured');
       const config = parseConfig(ctx.env);
       if (!config.ok) throw new IntegrationRequestError('integration_not_configured');
       const { nonce, expiresAt } = await ctx.store.createState(frame.provider, ctx.environmentId);

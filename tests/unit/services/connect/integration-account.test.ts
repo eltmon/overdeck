@@ -94,7 +94,7 @@ const SLACK_SECRETS = {
   INTEGRATION_TOKEN_KEYS: `k1:${Buffer.alloc(32, 1).toString('base64')}`,
 };
 
-function setup(options: { linear?: boolean; slack?: boolean } = {}) {
+function setup(options: { linear?: boolean; slack?: boolean; ownerCheck?: boolean } = {}) {
   const db = new DatabaseSync(':memory:');
   const sql = sqlShim(db);
   for (const statement of SCHEMA) sql.exec(statement);
@@ -158,6 +158,8 @@ function setup(options: { linear?: boolean; slack?: boolean } = {}) {
     // the alarm and the held-event times stay the thing under test. Re-check timing is covered by
     // device-recheck.test.ts and the device-recheck-alarm integration test.
     DEVICE_RECHECK_MS: '0',
+    // PAN-6957: the owner check's account origin; without it no install can start.
+    ...(options.ownerCheck === false ? {} : { ACCOUNT_BASE_URL: 'https://account.test' }),
     ...(options.linear === false ? {} : LINEAR_SECRETS),
     ...(options.slack === true ? SLACK_SECRETS : {}),
   } as unknown as Env;
@@ -605,6 +607,22 @@ describe('integrations without Linear secrets (PAN-6140 D-6140-19)', () => {
     }
     expect(t.installCalls).toEqual([]);
     expect(t.db.prepare('SELECT * FROM integration_states').all()).toEqual([]);
+  });
+});
+
+describe('integrations without the owner check (PAN-6957 D-12)', () => {
+  it('answers integration_not_configured to install-start while list and token still work', async () => {
+    const t = setup({ ownerCheck: false, slack: true });
+    for (const provider of ['linear', 'slack']) {
+      expect(await t.request(t.machine(ENV_1), { type: 'integration-install-start', requestId: 'r1', provider })).toMatchObject({
+        type: 'error', code: 'integration_not_configured', requestId: 'r1',
+      });
+    }
+    expect(t.db.prepare('SELECT * FROM integration_states').all()).toEqual([]);
+    await indexInstall(t, 'org-1');
+    expect(await t.request(t.machine(ENV_1), { type: 'integration-list', requestId: 'r2' })).toEqual({ type: 'integration-installs', requestId: 'r2', installs: [view('org-1')] });
+    expect(await t.request(t.machine(ENV_1), { type: 'integration-token', requestId: 'r3', provider: 'linear', workspaceId: 'org-1', forceRefresh: false }))
+      .toMatchObject({ type: 'integration-token-result', requestId: 'r3' });
   });
 });
 
