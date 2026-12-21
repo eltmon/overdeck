@@ -92,8 +92,9 @@ import { isDeftPipelineIssue } from '../deft/issue-pipeline.js';
 import { deriveWorkStart, readWorkStartFacts, type WorkStartFacts } from './work-start-state.js';
 import { pipelineBranchFor, readPrOutsidePipeline } from './pr-outside-pipeline.js';
 import { readFeatureBranchesCached } from './feature-branch-cache.js';
-import { type GlabMrRow, loadGitLabPrsForIssues, type LoadedPr, readMrWithGlab } from './gitlab-mr-listing.js';
-import { type GhPrRow, listRepoPullRequests, readMergedPullRequestForBranch } from './pr-listing.js';
+import { type GlabMrRow, loadGitLabPrsForIssues, type LoadedPr, readMrWithGlab, readRepoMergeRequests } from './gitlab-mr-listing.js';
+import { type GhPrRow, listRepoPullRequests, readMergedPullRequestForBranch, readRepoPullRequests } from './pr-listing.js';
+import { loadMemberMergeAggregate, type MemberListingReaders, memberCountFacts } from './derived-member-state.js';
 import { type GitHubRowReaders, isPolyrepoProject, loadGitHubMemberPrsForIssues } from './github-member-prs.js';
 
 export {
@@ -188,6 +189,9 @@ export interface IssueStateFacts {
   readonly prOutsidePipeline?: DerivedPrOutsidePipeline;
   /** PAN-4820: the issue runs on Deft's pipeline, so no Overdeck approval is expected (AD-4). */
   readonly deftPipeline?: boolean;
+  /** PAN-6944: a spanning issue's landed and required member PR counts (`derived-member-state.ts`). */
+  readonly landedCount?: number;
+  readonly requiredCount?: number;
 }
 
 // ─── the pure function ───────────────────────────────────────────────────────
@@ -285,6 +289,7 @@ export function deriveIssueState(facts: IssueStateFacts): DerivedIssueState {
   if (facts.pr && isOpenEpicWithMergedSlice(facts)) derived.mergedSlice = { number: facts.pr.number, url: facts.pr.url };
   else if (facts.pr) derived.pr = facts.pr;
   if (facts.branch) derived.branch = facts.branch;
+  if (facts.requiredCount !== undefined) { derived.landedCount = facts.landedCount ?? 0; derived.requiredCount = facts.requiredCount; }
   if (facts.prOutsidePipeline && facts.issueOpen !== false) derived.prOutsidePipeline = facts.prOutsidePipeline;
   // PAN-4399: a post-planning auto-start's journal read only means anything
   // while there is no PR and no live pane already telling the same story,
@@ -326,6 +331,15 @@ export interface IssueStateLoaderDeps {
   readonly readPrOutsidePipeline?: typeof readPrOutsidePipeline;
   /** PAN-4820: `isDeftPipelineIssue` by default. */
   readonly isDeftPipeline?: (issueId: string) => Promise<boolean>;
+  /** PAN-6480: the GitLab MR listing per repo; `readRepoMergeRequests` when omitted. */
+  readonly readMergeRequests?: (repoPath: string) => Promise<readonly GlabMrRow[] | null>;
+  /**
+   * PAN-5791: one GitHub member repo's listing for a polyrepo project, null
+   * when the read failed; `readRepoPullRequests` when omitted. Such a
+   * project never reads `listPullRequests`: its root is not a repo. PAN-6944:
+   * also each member listing of an issue that spans registered projects.
+   */
+  readonly readMemberPullRequests?: (repoPath: string) => Promise<readonly GhPrRow[] | null>;
 }
 
 /** The tracker's answer for one issue. */
@@ -436,6 +450,11 @@ export function choosePrForBranch(rows: readonly GhPrRow[], branch: string): Loa
 }
 
 const GH_ROW_READERS: GitHubRowReaders = { toPr: prFromGhRow, choose: choosePrForBranch };
+
+/** PAN-6944: a spanning issue's member listings, through the nullable reads (an unread member is unknown). */
+function memberReaders(deps: IssueStateLoaderDeps): MemberListingReaders {
+  return { github: deps.readMemberPullRequests ?? readRepoPullRequests, gitlab: deps.readMergeRequests ?? readRepoMergeRequests, choose: choosePrForBranch };
+}
 
 async function readPrWithGh(issueId: string, projectPath: string, branch: string): Promise<LoadedPr | null> {
   // PAN-5791: a polyrepo root is not a repo; the issue's PR is in its GitHub member repos.
@@ -683,7 +702,9 @@ export async function loadIssueStateFacts(
 
   const issue = deps.issue ?? await (deps.readIssue ?? readIssueFromTracker)(issueId);
   const branch = await (deps.readBranch ?? readBranchWithGit)(projectPath, branchName);
-  const pr = await (deps.readPr ?? forgeReader(projectPath))(issueId, projectPath, branchName);
+  // PAN-6944: a spanning issue's PR is the member aggregate's; its home PR alone never merges it.
+  const members = await loadMemberMergeAggregate(issueId, memberReaders(deps));
+  const pr = members ? members.primaryPr : await (deps.readPr ?? forgeReader(projectPath))(issueId, projectPath, branchName);
 
   const readPaneText = deps.readPaneText ?? readTmuxPaneText;
   let apiError = false;
@@ -721,6 +742,7 @@ export async function loadIssueStateFacts(
     ...(workStart ? { workStart } : {}),
     ...(prOutsidePipeline ? { prOutsidePipeline } : {}),
     ...((await (deps.isDeftPipeline ?? isDeftPipelineIssue)(issueId)) ? { deftPipeline: true } : {}),
+    ...memberCountFacts(members),
   };
   return facts;
 }
@@ -801,14 +823,6 @@ export async function loadIssueStatesForProject(
     readonly perIssuePrIds?: ReadonlySet<string>;
     /** The per-issue merged-PR read; `readMergedPrForIssue` when omitted. */
     readonly readMergedPr?: (issueId: string, projectPath: string) => Promise<LoadedPr | null>;
-    /** PAN-6480: the GitLab MR listing per repo; `readRepoMergeRequests` when omitted. */
-    readonly readMergeRequests?: (repoPath: string) => Promise<readonly GlabMrRow[] | null>;
-    /**
-     * PAN-5791: one GitHub member repo's listing for a polyrepo project, null
-     * when the read failed; `readRepoPullRequests` when omitted. Such a
-     * project never reads `listPullRequests`: its root is not a repo.
-     */
-    readonly readMemberPullRequests?: (repoPath: string) => Promise<readonly GhPrRow[] | null>;
   } = {},
 ): Promise<Map<string, DerivedIssueState>> {
   const now = (deps.now ?? Date.now)();
@@ -877,8 +891,11 @@ export async function loadIssueStatesForProject(
     return branchMapPromise.then((branches) => branches.get(branch) ?? null);
   };
 
+  const spanningReaders = memberReaders(deps);
   for (const issueId of normalizedIds) {
-    const pr = prByIssue.get(issueId)
+    // PAN-6944: one stat per ordinary issue; a spanning issue's PR is its member aggregate's.
+    const members = await loadMemberMergeAggregate(issueId, spanningReaders);
+    const pr = members ? members.primaryPr : prByIssue.get(issueId)
       ?? (gitlab && deps.readPr
         ? await deps.readPr(issueId, projectPath, featureBranchFor(issueId))
         : !gitlab && !githubMembers && deps.perIssuePrIds?.has(issueId)
@@ -923,6 +940,7 @@ export async function loadIssueStatesForProject(
       ...(workStart ? { workStart } : {}),
       ...(prOutsidePipeline ? { prOutsidePipeline } : {}),
       ...(deftPipeline ? { deftPipeline: true } : {}),
+      ...memberCountFacts(members),
     };
     out.set(issueId, deriveIssueState(facts));
   }
