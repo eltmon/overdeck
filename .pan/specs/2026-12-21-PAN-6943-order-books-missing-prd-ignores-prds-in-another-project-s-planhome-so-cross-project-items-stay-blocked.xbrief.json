@@ -1,0 +1,382 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-21T01:42:02Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6943: Order books: missing-prd ignores PRDs in another project's planHome, so cross-project items stay blocked",
+    "updated": "2026-12-21T01:47:58.882Z"
+  },
+  "plan": {
+    "id": "pan-6943",
+    "title": "Order books: missing-prd ignores PRDs in another project's planHome, so cross-project items stay blocked",
+    "status": "proposed",
+    "uid": "3f29c023-59df-4d7f-9694-cf40d6e05e4c",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-21T01:42:02Z",
+    "updated": "2026-12-21T01:47:58.882Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6943",
+        "label": "PAN-6943",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "order-books",
+      "orders",
+      "prd",
+      "cross-project",
+      "bug"
+    ],
+    "narratives": {
+      "Problem": "validateBookForStart, createOrderPrdLookup and hasOrderIssuePrd (src/lib/orders/validate.ts) search only the book project's plan directory for a Lane B item's PRD. An issue whose work runs in another registered project keeps its PRD in that project's plan directory, so the book reports missing-prd for it forever and itemReadiness.hasPrd stays false. The message does not say where Overdeck looked.",
+      "Proposal": "Add a required OrderIssueSources member workPlanDirOf(issueId) that returns the plan directory (getProjectPanPaths(config.path).panDir) of the project workProjectOf names. In validate.ts add orderPrdDirs(stateRoot, issueId, sources?) — the book's plan directory first, then the work project's when it is another path — and make createOrderPrdLookup, hasOrderIssuePrd and validateBookForStart's default search every directory it gives. The missing-prd message (M-14) keeps its first sentence and names each directory searched with its project name. Wire the list, single-book and start routes to pass the request's one sources object, so all three agree. Update configuration/order-books.mdx and add changelog.d/pan-6943.md. Full detail: .pan/drafts/PAN-6943.md.",
+      "NonGoals": "- No per-item `project` or PRD-path field: no change to packages/contracts, the order-book file format, the writer, the CLI, the MCP tools or the page.\n- No search of feature workspaces (workspaces/feature-<id>/.pan/drafts) or remote branches; only primary-checkout plan directories are read.\n- No search of every registered project; only the book project and the work project.\n- No new finding code and no change to foreign-project, tracker-not-connected or any other finding.\n- No change to the shape of itemReadiness ({ hasPrd: boolean }).\n- No frontend change.\n- No extra OrderIssueSources build per request (PAN-6923 NFR-1 stays true)."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Resolve each item's PRD location from its issue prefix (the existing workProjectOf), not from a new per-item project or PRD-path field.",
+        "rationale": "workProjectOf already exists and is the rule pan start uses to choose where planning writes the PRD. A per-item field changes the contracts schema, writer, CLI, MCP tools and page for no extra coverage of the reported case."
+      },
+      {
+        "summary": "Search the book project's plan directory first, then the work project's, and also name every searched directory in the missing-prd message.",
+        "rationale": "Keeps today's behaviour (and the copy workaround) intact, covers the shared-prefix case from PAN-6935, and satisfies the issue's 'at least, name the paths checked' fallback too."
+      },
+      {
+        "summary": "workPlanDirOf is a required member of OrderIssueSources, and every test fake is updated.",
+        "rationale": "Follows PAN-6935 D-9: an optional member lets a caller forget it silently; typecheck skips test files, so the plan lists each fake."
+      },
+      {
+        "summary": "The PRD search uses options.issueSources even for an archived book.",
+        "rationale": "workPlanDirOf reads projects.yaml only and never asks a tracker, so PAN-6923 D-10 (no tracker question for an archived book) still holds, and the route's itemReadiness and the finding agree."
+      }
+    ],
+    "items": [
+      {
+        "id": "work-plan-dir",
+        "title": "OrderIssueSources.workPlanDirOf returns the work project's plan directory",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T01:42:02Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6943",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/orders/issue-sources.ts",
+            "src/dashboard/server/services/order-issue-sources.ts",
+            "src/dashboard/server/services/__tests__/order-issue-sources.test.ts",
+            "tests/unit/lib/orders/orders-validate.test.ts",
+            "tests/unit/lib/orders/orders-issue-sources.test.ts",
+            "src/dashboard/server/routes/__tests__/orders.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/order-issue-sources.test.ts tests/unit/lib/orders/orders-issue-sources.test.ts tests/unit/lib/orders/orders-validate.test.ts src/dashboard/server/routes/__tests__/orders.test.ts",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "order-issue-sources.test.ts passes, including the new workPlanDirOf (PAN-6943) describe block",
+            "orders-issue-sources.test.ts, orders-validate.test.ts and orders.test.ts still pass with the updated fakes",
+            "npm run typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In src/lib/orders/issue-sources.ts add the required member `workPlanDirOf(issueId: string): string | null;` to interface OrderIssueSources, after workProjectOf, with a doc comment citing PAN-6943. In src/dashboard/server/services/order-issue-sources.ts add `projectPanDir: (config: ProjectConfig) => string` to OrderIssueSourcesDeps with live value `(config) => getProjectPanPaths(config.path).panDir` (import from ../../../lib/pan-dir/paths.js), and implement workPlanDirOf exactly as the PRD shows: workProjectOf(issueId) → null if none; memoise per project key in a Map; configFor(project) → null if none; else d.projectPanDir(config), wrapped in try/catch so a throw (resolveInfraRepo on a broken pan_records.repo) memoises and returns null. Return it from the object literal. Add `workPlanDirOf: () => null` to every OrderIssueSources fake: orders-validate.test.ts (unconnectedProjectSources, the inline M-9 test object, foreignSources, the inline shared-prefix-warning.ac4 object), orders-issue-sources.test.ts (sourcesWith, sourcesOwnedBy, the four inline objects near lines 388, 401, 426, 454), and orders.test.ts (fakeSources). Add the five service tests the PRD lists under describe('createOrderIssueSources — workPlanDirOf (PAN-6943)')."
+        },
+        "items": [
+          {
+            "id": "work-plan-dir.ac1",
+            "title": "Given a work project with key b whose config getProjectSync returns, when workPlanDirOf is called for its issue, then it returns the value projectPanDir gives for that config",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-plan-dir.ac2",
+            "title": "Given resolveProjectFromIssueSync returns null, getProjectSync returns null for the work project, or projectPanDir throws, when workPlanDirOf is called, then it returns null without throwing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-plan-dir.ac3",
+            "title": "Given two issues of the same work project, when workPlanDirOf runs for both, then the projectPanDir fake records exactly one call; and when the work project is the book project, then the getProjectSync fake records no call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-plan-dir.ac4",
+            "title": "Given the updated fakes, when `grep -n \"lookupFailure:\"` lists each OrderIssueSources fake in orders-validate.test.ts, orders-issue-sources.test.ts and routes/__tests__/orders.test.ts, then each one also contains workPlanDirOf, and npm run typecheck exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "prd-search-dirs",
+        "title": "The PRD check searches the work project's plan directory and names the directories it searched",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T01:42:02Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6943",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "route-cross-project-prd"
+          ],
+          "files_scope": [
+            "src/lib/orders/validate.ts",
+            "tests/unit/lib/orders/orders-validate.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/orders/orders-validate.test.ts",
+            "npm run typecheck",
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "orders-validate.test.ts passes, including the new 'PAN-6943: PRDs in the work project' describe block",
+            "npm run typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-5",
+            "NFR-1"
+          ],
+          "acJustification": "Six ACs: the item changes one function family whose search, message, fallback, deletion and warning path each need their own observable check."
+        },
+        "narrative": {
+          "Action": "PRD WI-2, steps 1-7. In src/lib/orders/validate.ts: move today's createOrderPrdLookup body into private prdLookupForDir(dir) (same four paths: drafts, .pan/drafts, specs, .pan/specs; draft names lowercased) and DELETE hasOrderIssuePrd (PRD D-4a); export interface OrderPrdDir { dir; project } and orderPrdDirs(stateRoot, issueId, sources?) returning the book dir (project = sources?.bookProject ?? null) then the work dir from sources.workPlanDirOf when path.resolve differs (project = sources.workProjectOf(issueId)); give createOrderPrdLookup an optional second `sources` argument that searches every orderPrdDirs entry, building each per-directory lookup lazily on first use and caching it in a Map; add private missingPrdMessage producing M-14 exactly: `<ID> has no draft PRD or canonical spec. Overdeck looked for drafts/<id>.md and a spec named for <ID> in <place>[ and <place>].`, place = `<dir> (project <Name>)` or `<dir>`; in validateBookForStart set `const prdSources = options.issueSources;` (comment: PAN-6943 D-5), default hasPrd to createOrderPrdLookup(stateRoot, prdSources), and build the missing-prd message with missingPrdMessage(item.issue, orderPrdDirs(stateRoot, item.issue, prdSources)). Add a module header comment. Add the tests the PRD lists in a new describe block, using a second fixtureRoot() as project B's plan directory, and rewrite the three PAN-6315 hasOrderIssuePrd tests (lines 82-102) to call createOrderPrdLookup(root)(id) with the same fixtures and expectations."
+        },
+        "items": [
+          {
+            "id": "prd-search-dirs.ac1",
+            "title": "Given GOTU-1 and GOTU-2 drafts in root A and gotu-3.md in root B, with sources sending GOTU-3's work to B, when validateBookForStart runs on three Lane B items with no hasPrd option, then it returns no missing-prd finding, and createOrderPrdLookup(rootA, sources)('GOTU-3') returns true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prd-search-dirs.ac2",
+            "title": "Given a PRD only in root A while workPlanDirOf points at root B, when createOrderPrdLookup(rootA, sources) runs for that issue, then it returns true; and given a specs/*GOTU-4* file only in root B, then it returns true for GOTU-4",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prd-search-dirs.ac3",
+            "title": "Given no PRD in either root, when validateBookForStart runs, then it returns one missing-prd block whose message is exactly the M-14 text naming rootA (project A) and then rootB (project B)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prd-search-dirs.ac4",
+            "title": "Given no sources, when validateBookForStart runs for GOTU-9 with no PRD, then the block's message is exactly `GOTU-9 has no draft PRD or canonical spec. Overdeck looked for drafts/gotu-9.md and a spec named for GOTU-9 in <rootA>.`; and given workPlanDirOf returns rootA, then the message contains rootA once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prd-search-dirs.ac5",
+            "title": "Given hasOrderIssuePrd is deleted, when `grep -rn hasOrderIssuePrd src tests` runs, then it prints nothing, and the three rewritten PAN-6315 tests pass through createOrderPrdLookup for uppercase and lowercase draft names",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prd-search-dirs.ac6",
+            "title": "Given a planAtPickup Lane B item with no PRD, when validateBookForStart runs, then the M-14 finding is in warns and blocks contains no missing-prd",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "route-cross-project-prd",
+        "title": "Order list, single-book and start routes use the cross-project PRD search",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-21T01:42:02Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6943",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/orders.ts",
+            "src/dashboard/server/routes/__tests__/orders.test.ts",
+            "src/dashboard/server/services/order-issue-sources.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/orders.test.ts",
+            "npm run lint:changed",
+            "wc -l src/dashboard/server/routes/orders.ts"
+          ],
+          "expected_outputs": [
+            "orders.test.ts passes, including the new PAN-6943 route tests and the existing server-sources.ac5 test",
+            "src/dashboard/server/routes/orders.ts stays at or under 1000 lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In src/dashboard/server/routes/orders.ts: buildOrdersReadSnapshot uses `hasPrd: deps.hasPrd ?? createOrderPrdLookup(stateRoot, sources)`; in enrichBook move the `const issueSources = ...` line (with its comment) above hasPrd and set `const hasPrd = snapshot?.hasPrd ?? deps.hasPrd ?? createOrderPrdLookup(stateRoot, issueSources);`; leave postOrderStartPayload calling issueSourcesFor once (validateBookForStart's default now uses it); remove hasOrderIssuePrd from the validate.js import (WI-2 deletes it). Do not build a second OrderIssueSources anywhere. Add route tests per the PRD: gitFixture() as project A (mockGetProjectPanPaths.mockReturnValue(panPaths(rootA)), mockGetProjectSync for 'gotu'), a mkdtempSync tmpdir as project B's plan directory pushed to roots, issueLookup with GOTU-1..3 open, fakeSources overriding workProjectOf and workPlanDirOf so GOTU-3 goes to B, drafts gotu-1.md and gotu-2.md in rootA/drafts and gotu-3.md in rootB/drafts, three Lane B items. Also add the real-wiring test from PRD WI-3: issueSources: (book) => createOrderIssueSources(book, { resolveProjectFromIssueSync, getProjectSync }) with fakes mapping BEE-3 to project 'bee' (path repoB) and GOTU-* to 'gotu'; mockGetProjectPanPaths.mockImplementation((path) => panPaths(path === repoB ? panB : rootA)); gotu-1.md in rootA/drafts and bee-3.md in panB/drafts; both issues open in issueLookup so trackerOf never runs. A foreign-project warning for BEE-3 is expected."
+        },
+        "items": [
+          {
+            "id": "route-cross-project-prd.ac1",
+            "title": "Given the cross-project fixture, when GET /api/orders?project=gotu is requested, then the book's itemReadiness returns hasPrd true for GOTU-1, GOTU-2 and GOTU-3 and validation.blocks contains no missing-prd",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-cross-project-prd.ac2",
+            "title": "Given the same fixture, when GET /api/orders/<id>?project=gotu is requested, then it returns the same itemReadiness and validation as the list entry, and POST /api/orders/<id>/start?project=gotu with an injected startOrderBook returns status 200",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-cross-project-prd.ac3",
+            "title": "Given B's gotu-3.md is removed, when GET /api/orders/<id>?project=gotu is requested, then it returns one missing-prd block for GOTU-3 whose message contains rootA and B's directory",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-cross-project-prd.ac4",
+            "title": "Given the route changes, when the existing server-sources.ac5 test runs, then the add, single-book and list routes each record exactly one issueSources call per request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-cross-project-prd.ac5",
+            "title": "Given issueSources built by the real createOrderIssueSources with faked resolveProjectFromIssueSync and getProjectSync, and getProjectPanPaths mocked by path, when GET /api/orders/<id>?project=gotu runs with bee-3.md only in project B's plan directory, then itemReadiness['BEE-3'].hasPrd returns true and validation.blocks contains no missing-prd",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-cross-project-prd",
+        "title": "Order-book docs and changelog describe where the PRD check looks",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-21T01:42:02Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6943",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/order-books.mdx",
+            "changelog.d/pan-6943.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n \"plan home\" configuration/order-books.mdx",
+            "test -f changelog.d/pan-6943.md"
+          ],
+          "expected_outputs": [
+            "npm run lint:docs exits 0",
+            "the Problems list in configuration/order-books.mdx mentions the work project's plan home",
+            "changelog.d/pan-6943.md exists"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. In configuration/order-books.mdx, Problems list (line 119), replace `- a one-at-a-time issue has no draft PRD or canonical spec;` with a bullet saying the check looks in the book's project and, when the issue's work runs in another registered project, in that project's plan home too, and that the problem names each `.pan/` directory it searched. In the paragraph at line 124 add one sentence: an issue whose work runs in another registered project can keep its PRD in that project's `.pan/drafts/`; the book finds it there, so there is no need to copy it. Create changelog.d/pan-6943.md with the `#### Fixed` bullet from the PRD, linking #6943."
+        },
+        "items": [
+          {
+            "id": "docs-cross-project-prd.ac1",
+            "title": "Given the edited configuration/order-books.mdx, when a reader opens the Problems list, then it contains a bullet stating that the missing-PRD check also covers the plan home of the project the issue's work runs in, and that the problem names each `.pan/` directory it searched",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-cross-project-prd.ac2",
+            "title": "Given changelog.d/pan-6943.md, when npm run lint:docs runs, then it exits 0, and the file contains exactly one `#### Fixed` heading and a bullet linking https://github.com/eltmon/overdeck/issues/6943",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "work-plan-dir",
+        "to": "prd-search-dirs",
+        "type": "blocks"
+      },
+      {
+        "from": "work-plan-dir",
+        "to": "route-cross-project-prd",
+        "type": "blocks"
+      },
+      {
+        "from": "prd-search-dirs",
+        "to": "route-cross-project-prd",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-21-PAN-6943-order-books-missing-prd-ignores-prds-in-another-project-s-planhome-so-cross-project-items-stay-blocked.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
