@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6981",
   "created": "2026-12-21T14:37:43.082Z",
-  "updated": "2026-12-21T15:38:07.693Z",
+  "updated": "2026-12-21T15:41:03.537Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -120,9 +120,18 @@
       "doneAt": "2026-12-21T15:38:03.178Z"
     },
     "header-affordance": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6981",
-      "claimedAt": "2026-12-21T15:38:07.693Z"
+      "claimedAt": "2026-12-21T15:38:07.693Z",
+      "doneAt": "2026-12-21T15:41:03.535Z"
+    },
+    "header-affordance.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:41:03.535Z"
+    },
+    "header-affordance.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T15:41:03.535Z"
     }
   }
 }
