@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6944",
   "created": "2026-12-21T03:02:35.236Z",
-  "updated": "2026-12-21T06:06:28.105Z",
+  "updated": "2026-12-21T06:07:22.048Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -596,6 +596,11 @@
     "add-repo-ui.ac3": {
       "status": "completed",
       "doneAt": "2026-12-21T06:06:28.104Z"
+    },
+    "docs-orders-release": {
+      "status": "in_progress",
+      "claimedBy": "conv-20261221-9858",
+      "claimedAt": "2026-12-21T06:07:22.047Z"
     }
   }
 }
