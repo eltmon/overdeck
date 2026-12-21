@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6997",
   "created": "2026-12-21T16:34:09.916Z",
-  "updated": "2026-12-21T16:54:34.650Z",
+  "updated": "2026-12-21T16:54:40.949Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -104,6 +104,11 @@
     "workflow-wires-secondary-and-notes.ac4": {
       "status": "completed",
       "doneAt": "2026-12-21T16:54:34.650Z"
+    },
+    "docs-secondary-package-recovery": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6997",
+      "claimedAt": "2026-12-21T16:54:40.949Z"
     }
   }
 }
