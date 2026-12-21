@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6981",
   "created": "2026-12-21T14:37:43.082Z",
-  "updated": "2026-12-21T15:41:03.537Z",
+  "updated": "2026-12-21T15:41:12.353Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -132,6 +132,11 @@
     "header-affordance.ac2": {
       "status": "completed",
       "doneAt": "2026-12-21T15:41:03.535Z"
+    },
+    "browser-check": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6981",
+      "claimedAt": "2026-12-21T15:41:12.353Z"
     }
   }
 }
