@@ -209,9 +209,13 @@ about an item that stays startable for 30 minutes with no workspace, agent or
 handoff. If a tick that starts after that message still misses it, the Deacon
 raises a needs-you row for the operator.
 
-With no startable book item, walk the backlog sequence (or the active order book's next lane item whose
-prereqs are terminal) and pick the first issue that is not already in flight,
-not blocked, and not parked. "Parked" means the tracker issue carries the
+With no startable book item, walk the backlog sequence (or the active order book's next lane item that
+the server's eligibility reports as eligible: `pan orders show` marks an item waiting while an ordinary
+prerequisite has not landed or a release prerequisite's tag is not verified, for example `Waiting for library
+tag v2.4.0`) and pick the first issue that is not already in flight, not blocked, and not parked. Use the
+server's eligibility result as it is; never judge a prerequisite or a tag yourself. Keep a book running
+while it holds waiting items. Never start an agent only because a tag appeared: the next tick picks the
+item once the server reports it eligible. Leave a paused or drained book alone. "Parked" means the tracker issue carries the
 `parked` label or is listed in `.pan/parked.md` — skip it silently, it was
 parked on purpose.
 

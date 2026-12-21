@@ -4,11 +4,12 @@
  * from both so neither file imports the other (a circular import the
  * lint:circular guard refuses).
  */
-import type { OrderBook } from '@overdeck/contracts';
+import type { OrderBook, OrderBookItem } from '@overdeck/contracts';
 import chalk from 'chalk';
 import { dirname, join } from 'node:path';
 
 import { getBookAsync } from '../../lib/orders/resolver.js';
+import { parseReleasePrereq } from '../../lib/orders/validate.js';
 import type { OrderBookPhaseView } from '../../lib/orders/phase.js';
 import type { OrderIssueLookup } from '../../lib/orders/types.js';
 import { commitPlanArtifacts, pushPlanArtifacts } from '../../lib/overdeck/plan-artifact-commit.js';
@@ -102,4 +103,28 @@ export async function commandAction(action: () => Promise<void>): Promise<void> 
     console.error(chalk.red(error instanceof Error ? error.message : String(error)));
     process.exitCode = 1;
   }
+}
+
+/** Commander's collector for a repeatable flag. It has no default, so an omitted flag stays undefined. */
+export function collectValues(value: string, previous: string[] = []): string[] {
+  return [...previous, value];
+}
+
+export interface ItemListFlags {
+  memberProject?: string[];
+  waitForRelease?: string[];
+}
+
+/**
+ * PAN-6944: the item lists named by `--member-project` and `--wait-for-release`. An omitted flag
+ * gives no key (keep the stored list); a flag given only as `""` gives `[]` (clear the list).
+ */
+export function itemListsFromFlags(options: ItemListFlags): Pick<OrderBookItem, 'memberProjects' | 'releasePrereqs'> {
+  const values = (raw?: string[]) => raw?.map((value) => value.trim()).filter((value) => value.length > 0);
+  const members = values(options.memberProject);
+  const releases = values(options.waitForRelease)?.map(parseReleasePrereq);
+  return {
+    ...(members ? { memberProjects: members } : {}),
+    ...(releases ? { releasePrereqs: releases } : {}),
+  };
 }

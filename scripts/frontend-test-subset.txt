@@ -727,10 +727,12 @@ src/components/home/__tests__/homeSendPlan.test.ts
 src/components/home/__tests__/homeSkills.test.ts
 src/components/home/__tests__/pendingTerminal.test.ts
 src/components/home/__tests__/useTypeToFocus.test.tsx
+src/components/issue-detail/AddMemberRepository.test.tsx
 src/components/issue-detail/IssueDetail.test.tsx
 src/components/issue-detail/IssueDetailSections.test.tsx
 src/components/issue-detail/IssueDetailTabBodies.test.tsx
 src/components/issue-detail/IssueDrawerDetails.test.tsx
+src/components/issue-detail/MemberChanges.test.tsx
 src/components/issue-detail/useIssueConversations.test.ts
 src/components/issue-detail/SpecialistStrip.test.tsx
 src/components/issue-detail/issue-session-tabs.no-loss.test.tsx

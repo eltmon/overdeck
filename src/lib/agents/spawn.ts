@@ -108,12 +108,12 @@ import { buildRegisteredSlotPrompt, ensureRegisteredSlotWorktree } from './regis
 import { launchAndCaptureManagedKimiSession } from '../runtimes/kimi-code.js';
 import { requireManagedKimiDelivery } from './managed-kimi-delivery.js';
 import { resolveEffort } from './resolve-effort.js';
-import { assertRoleRunsOnPipeline } from '../deft/role-refusal.js';
+import { assertSpawnAdmitted } from './spawn-admission.js';
 import { admitWorkLaunch } from '../cloister/factory-limits-gate.js';
 const execAsync = promisify(exec);
 
 export async function spawnRun(issueId: string, role: Role, options: SpawnRunOptions): Promise<AgentState> {
-  await assertRoleRunsOnPipeline(issueId, role);
+  await assertSpawnAdmitted(issueId, role);
   if (role !== 'work') return spawnRunWithoutConsentClaim(issueId, role, options);
 
   const startedBy = resolveAgentStartedBy(options.startedBy);

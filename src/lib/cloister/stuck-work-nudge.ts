@@ -13,6 +13,7 @@ import { countUnpushedCommits } from '../workspaces/git-state.js';
 import type { DeaconTickContext } from './deacon-tick-context.js';
 import { pipelineRunInFlight, tryReadPipelineJournal } from './pipeline-journal.js';
 import { readOpenPlanWork, type OpenPlanWork } from './stuck-work-remaining.js';
+import { remainingTasksWaitOnRelease } from '../orders/release-reconcile.js';
 
 // ============================================================================
 // checkStuckWorkAgents (FR-11, PAN-6963): a running work agent that has gone
@@ -91,6 +92,8 @@ export async function checkStuckWorkAgents(now = Date.now(), tick?: DeaconTickCo
     if (lastNudge !== undefined && now - lastNudge < STUCK_NUDGE_COOLDOWN_MS) continue;
     // An operator pause is a decision already made; an unreadable pause is not license to nudge.
     if (getIssuePause(agent.issueId).status !== 'unpaused') continue;
+    // PAN-6944: an agent whose every remaining task waits on a release is waiting, not stuck.
+    if (remainingTasksWaitOnRelease(agent)) continue;
 
     let message: string | null = null;
     let action = '';

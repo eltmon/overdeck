@@ -136,6 +136,13 @@ export const DerivedIssueState = Schema.Struct({
    * checks or merge for the epic's own.
    */
   mergedSlice: Schema.optional(DerivedMergedSlice),
+  /**
+   * PAN-6944: an issue that spans registered projects has one PR per member
+   * project and is `merged` only when every one landed. How many member PRs
+   * landed, of how many; present only for such an issue.
+   */
+  landedCount: Schema.optional(Schema.Number),
+  requiredCount: Schema.optional(Schema.Number),
 })
 export type DerivedIssueState = typeof DerivedIssueState.Type
 

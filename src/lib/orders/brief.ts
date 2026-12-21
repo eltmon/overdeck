@@ -22,6 +22,10 @@ export function previewBrief(book: OrderBook): string {
     for (const item of items) {
       const flags = [
         item.prereqs.length > 0 ? `after ${item.prereqs.join(', ')}` : '',
+        item.releasePrereqs?.length
+          ? `after release ${item.releasePrereqs.map((release) => `${release.project} ${release.tag} (${release.issue})`).join(', ')}`
+          : '',
+        item.memberProjects?.length ? `members ${item.memberProjects.join(', ')}` : '',
         item.reVerify ? 're-verify PRD' : '',
         item.planAtPickup ? 'plan at pickup' : '',
       ].filter(Boolean);

@@ -21,6 +21,7 @@ import { getAgentTmpDir } from '../agent-tmpdir.js';
 import { buildChildEnv, redactEnvValues } from '../child-env.js';
 import type { SemgrepTier } from '../config-yaml/semgrep.js';
 import { forgeFromRemoteUrl, type WorkspaceRepoRoot } from '../project-repos.js';
+import { isKeyedRoot } from '../workspace-root-layout.js';
 import { getForgeAdapter } from '../forge.js';
 import { workspaceRootGitEnv } from '../git/trusted-git-env.js';
 import { SEMGREP_QUIET_ENV, managedSemgrepPath, semgrepToolsDir } from '../semgrep/install.js';
@@ -380,7 +381,8 @@ export async function runSastGate(opts: SastRunOptions, deps: SastRunDeps = {}):
     const createPlatformClone = deps.createPlatformClone ?? createSemgrepPlatformClone;
     const resolvePlatformArtifact = deps.resolvePlatformArtifact ?? defaultResolvePlatformArtifact;
     const acquire = deps.acquireAdmission ?? acquireQualityGateAdmission;
-    const isPolyrepo = opts.repoRoots.some((root) => root.isPolyrepo);
+    // PAN-6944: wrapper and member roots label their paths by repo key.
+    const isPolyrepo = opts.repoRoots.some(isKeyedRoot);
 
     for (const root of opts.repoRoots) {
       const prefix = isPolyrepo ? `${root.repoKey}/` : '';

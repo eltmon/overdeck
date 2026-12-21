@@ -71,6 +71,7 @@ import { getGitHubQuotaDir } from './github-quota/ledger.js';
 import type { Role } from './agents/role.js';
 import { ghAliasDenyShimLines, ghApiMethodShimLines, ghDestructiveDenyShimLines, pushGuardShimLines } from './launcher-git-guard-destructive.js';
 import { ghLedgerFieldsShimLines, ghRepeatLimitShimLines, ghSubcommandShimLines, ghWatchDenyShimLines } from './launcher-gh-shim-limits.js';
+import { memberGuardDispatchLines, memberGuardReadOnlyScopeLines, type GuardedRoot } from './launcher-git-guard-members.js';
 
 function shellQuote(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`;
@@ -238,9 +239,15 @@ function commonDirShimLines(): string[] {
   return COMMON_DIR_SH.map((line) => line.replace(/\$/g, '\\$'));
 }
 
-/** The read-only tail of the shim, escaped for the launcher's unquoted heredoc. */
-function readOnlyShimLines(): string[] {
-  return READ_ONLY_SHIM_SH.map((line) => line.replace(/\$/g, '\\$'));
+/**
+ * The read-only tail of the shim, escaped for the launcher's unquoted heredoc. PAN-6944: with guarded
+ * roots the repository scope is every member's (`launcher-git-guard-members.ts`) instead of one.
+ */
+function readOnlyShimLines(guardedRoots?: readonly GuardedRoot[]): string[] {
+  const escaped = READ_ONLY_SHIM_SH.map((line) => line.replace(/\$/g, '\\$'));
+  if (!guardedRoots?.length) return escaped;
+  const scopeStart = READ_ONLY_SHIM_SH.findIndex((line) => line.startsWith('_overdeck_ro_allowed "$@"')) + 1;
+  return [...escaped.slice(0, scopeStart), ...memberGuardReadOnlyScopeLines(guardedRoots), ...escaped.slice(-2)];
 }
 
 /**
@@ -585,8 +592,10 @@ function grantLabelDenyShimLines(): string[] {
  * @param role      The agent's role. Every role except `ship` (the merge
  *                  specialist) gets the destructive `gh` deny (PAN-5698); an
  *                  omitted role gets it too.
+ * @param guardedRoots PAN-6944: every member worktree of a spanning issue, home first. Absent or
+ *                  empty keeps the single-root shim unchanged.
  */
-export function buildGitGuardLines(agentId: string, guardRoot: string, mode: GitGuardMode = 'default', role?: Role, trailerOptOut: TrailerOptOut = []): string[] {
+export function buildGitGuardLines(agentId: string, guardRoot: string, mode: GitGuardMode = 'default', role?: Role, trailerOptOut: TrailerOptOut = [], guardedRoots?: readonly GuardedRoot[]): string[] {
   const readOnly = mode === 'read-only';
   const guardDir = agentGuardDir(agentId);
   const guardPath = join(guardDir, 'git');
@@ -674,7 +683,7 @@ export function buildGitGuardLines(agentId: string, guardRoot: string, mode: Git
     // PAN-5281: rewrite "$@" once, before every exit site, so each `exec` of a
     // commit carries the Overdeck-Agent trailer.
     ...trailerShimLines('Overdeck-Agent', agentId),
-    ...(readOnly ? readOnlyShimLines() : [
+    ...(readOnly ? readOnlyShimLines(guardedRoots) : [
       ...pushGuardShimLines(),
       'case "\\$_overdeck_git_command" in',
       '  rebase|stash|reset|commit|push|merge|cherry-pick) ;;',
@@ -683,16 +692,18 @@ export function buildGitGuardLines(agentId: string, guardRoot: string, mode: Git
       // Outside the agent's own worktree the guard has no business firing — that
       // is someone else's repository, most often a test fixture's temp repo.
       // PAN-5698: except a push from another checkout of the guarded repository.
-      '_overdeck_git_target="\\$(_overdeck_git_target_dir "\\$@")"',
-      'case "\\$_overdeck_git_target" in',
-      '  "\\$_OVERDECK_GUARD_ROOT"|"\\$_OVERDECK_GUARD_ROOT"/*) ;;',
-      '  *)',
-      '    if [ "\\$_overdeck_git_command" = push ] && [ -n "\\$_OVERDECK_GUARD_COMMON" ] && [ "\\$(_overdeck_common_dir "\\$@")" = "\\$_OVERDECK_GUARD_COMMON" ]; then',
-      '      _overdeck_push_check "\\$@"',
-      '    fi',
-      '    exec "\\$_OVERDECK_REAL_GIT" "\\$@"',
-      '    ;;',
-      'esac',
+      ...(guardedRoots?.length ? memberGuardDispatchLines(guardedRoots) : [
+        '_overdeck_git_target="\\$(_overdeck_git_target_dir "\\$@")"',
+        'case "\\$_overdeck_git_target" in',
+        '  "\\$_OVERDECK_GUARD_ROOT"|"\\$_OVERDECK_GUARD_ROOT"/*) ;;',
+        '  *)',
+        '    if [ "\\$_overdeck_git_command" = push ] && [ -n "\\$_OVERDECK_GUARD_COMMON" ] && [ "\\$(_overdeck_common_dir "\\$@")" = "\\$_OVERDECK_GUARD_COMMON" ]; then',
+        '      _overdeck_push_check "\\$@"',
+        '    fi',
+        '    exec "\\$_OVERDECK_REAL_GIT" "\\$@"',
+        '    ;;',
+        'esac',
+      ]),
       ...branchCheckShimLines(),
       'if [ "\\$_overdeck_git_command" = push ]; then',
       '  _overdeck_push_check "\\$@"',

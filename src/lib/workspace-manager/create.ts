@@ -1,5 +1,5 @@
 import { isHarnessNativeTarget } from '../context-layers/native-instructions.js';
-import { chmodSync, existsSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, unlinkSync } from 'fs';
+import { existsSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, unlinkSync } from 'fs';
 import { join, dirname, basename, resolve } from 'path';
 import { homedir } from 'os';
 import { exec } from 'child_process';
@@ -39,6 +39,7 @@ import { checkDiskFloor, reserveDiskFloor } from '../disk-floor.js';
 import { estimateWorkspaceDiskCost, invalidateWorkspaceDiskCostMemo } from '../workspace/disk-cost.js';
 import { hasPackageJson, installCommandFor } from './dependency-install.js';
 import { setupStepError } from './step-failure.js';
+import { writeWorkspaceEnvFile } from './workspace-env-file.js';
 import type { WorkspaceCreateOptions, WorkspaceCreateResult } from './types.js';
 import {
   clearWorkspaceSetupIncomplete,
@@ -66,23 +67,42 @@ const execAsync = promisify(exec);
  * success or failure, because from then on statfs sees the bytes (PAN-4961).
  */
 export async function createWorkspace(options: WorkspaceCreateOptions): Promise<WorkspaceCreateResult> {
+  // PAN-6944: the explicit members plus the current book item's, read before anything is created.
+  const { createMemberPlan } = await import('../orders/book-members.js');
+  let members: { members: string[]; steps: string[] };
+  try {
+    members = await createMemberPlan(options.featureName.toUpperCase(), options.memberProjects);
+  } catch (error) {
+    return { success: false, workspacePath: '', errors: [error instanceof Error ? error.message : String(error)], steps: [] };
+  }
   const hold = { release: async () => {} };
   try {
-    return await createWorkspaceHoldingReservation(options, hold);
+    const result = await createWorkspaceHoldingReservation(options, hold);
+    if (result.success) result.steps.push(...members.steps);
+    if (result.success && members.members.length) await attachCreateMembers(options, members.members, result);
+    return result;
   } finally {
     await hold.release();
   }
 }
 
 /**
- * Write the workspace `.env` owner-only (PAN-5743): it can hold credentials. The `mode`
- * option applies only when the file is created, so an existing file is chmodded too.
+ * PAN-6944: attach the member projects after the home exists (a dry run lists
+ * them). The attach revalidates each key, its access and the membership. A
+ * failure names the member and leaves the home intact.
  */
-export function writeWorkspaceEnvFile(workspacePath: string, content: string): void {
-  const envPath = join(workspacePath, '.env');
-  writeFileSync(envPath, content, { mode: 0o600 });
-  chmodSync(envPath, 0o600);
+async function attachCreateMembers(options: WorkspaceCreateOptions, keys: string[], result: WorkspaceCreateResult): Promise<void> {
+  const { attachIssueMembers } = await import('./member-attach.js');
+  try {
+    const attached = await attachIssueMembers(options.featureName.toUpperCase(), keys, { dryRun: options.dryRun });
+    result.steps.push(...attached.steps.map((step) => (options.dryRun ? `[DRY RUN] ${step}` : step)));
+  } catch (error) {
+    result.success = false;
+    result.errors.push(error instanceof Error ? error.message : String(error));
+  }
 }
+
+export { writeWorkspaceEnvFile } from './workspace-env-file.js';
 
 async function createWorkspaceHoldingReservation(
   options: WorkspaceCreateOptions,

@@ -16,7 +16,10 @@
  *
  * An issue is a candidate only when all of these hold, cheapest first:
  * - it has an issue workspace;
- * - its tracker is not GitHub (GitHub issues have the webhook);
+ * - its tracker is not GitHub (GitHub issues have the webhook), unless it
+ *   spans registered projects (PAN-6944): a member merged last on GitLab, or
+ *   in another repository, sends the issue no webhook, so the sweep asks the
+ *   member proof for it too; a failed membership read is reported, never closed;
  * - it resolves to a registered project;
  * - its journal shows the work reached review in this workspace
  *   (`review.requested`), so a freshly recreated workspace of a reopened issue
@@ -39,6 +42,7 @@ import { gitLabReposInOrder, resolveProjectReposForIssue } from '../project-repo
 import { resolveProjectFromIssueSync } from '../projects.js';
 import { resolveGitHubIssue } from '../tracker-utils.js';
 import { listWorkspaces } from '../workspaces/resolver.js';
+import { hasRegisteredMembers } from '../workspace-manager/issue-members.js';
 import type { WorkspaceRow } from '../workspaces/types.js';
 import type { MergeVerdict } from './merge-verification.js';
 import { readPipelineJournal, type PipelineJournalEntry } from './pipeline-journal.js';
@@ -48,6 +52,8 @@ export const OUT_OF_BAND_MERGE_INTERVAL_MS = 5 * 60_000;
 export interface OutOfBandMergeDeps {
   listWorkspaces?: () => Pick<WorkspaceRow, 'issueId' | 'kind'>[];
   isGitHubTracked?: (issueId: string) => boolean;
+  /** PAN-6944: true when the issue spans registered projects; throws when membership cannot be read. */
+  spansProjects?: (issueId: string) => boolean;
   resolveProjectPath?: (issueId: string) => string | null;
   workspacePath?: (issueId: string) => string | null;
   readJournal?: (workspacePath: string) => PipelineJournalEntry[];
@@ -90,6 +96,7 @@ async function defaultRunLifecycle(issueId: string, projectPath: string): Promis
 export async function tickOutOfBandMerges(deps: OutOfBandMergeDeps = {}): Promise<string[]> {
   const log = deps.log ?? ((message: string) => console.log(message));
   const isGitHubTracked = deps.isGitHubTracked ?? ((issueId: string) => resolveGitHubIssue(issueId).isGitHub);
+  const spansProjects = deps.spansProjects ?? ((issueId: string) => hasRegisteredMembers(issueId));
   const resolveProjectPath = deps.resolveProjectPath
     ?? ((issueId: string) => resolveProjectFromIssueSync(issueId)?.projectPath ?? null);
   const workspacePath = deps.workspacePath ?? getIssueWorkspacePath;
@@ -115,7 +122,7 @@ export async function tickOutOfBandMerges(deps: OutOfBandMergeDeps = {}): Promis
   for (const issueId of issueIds) {
     if (handedToLifecycle.has(issueId)) continue;
     try {
-      if (isGitHubTracked(issueId)) continue;
+      if (isGitHubTracked(issueId) && !spansProjects(issueId)) continue;
       const projectPath = resolveProjectPath(issueId);
       if (!projectPath) continue;
       const journalPath = workspacePath(issueId);

@@ -40,7 +40,7 @@ const DASHBOARD_ORDER_BOOK_TIMEOUT_MS = 20_000;
  * CLI that started the store first. Null when there is no active book.
  */
 export async function readActiveOrderBookView(panDir: string): Promise<ActiveOrderBookView | null> {
-  const { listBooks, computeBookProgress, backfillUnknownOrderIssues, liveOrderIssueLookup } = await import('../orders/resolver.js');
+  const { listBooks, computeBookProgress, backfillUnknownOrderIssues, liveOrderIssueLookup, orderIssueLanding, readBookSpanningLandings } = await import('../orders/resolver.js');
   const { currentOrderBook, isBookFinished } = await import('../orders/phase.js');
   let books: OrderBook[];
   try {
@@ -49,6 +49,8 @@ export async function readActiveOrderBookView(panDir: string): Promise<ActiveOrd
     return null;
   }
   await backfillUnknownOrderIssues(books);
+  // PAN-6944: a tracker-closed spanning issue lands only with its full merge proof.
+  const landings = await readBookSpanningLandings(books);
   // The book `deriveBookPhases` calls `active`, by the same rule. The finished
   // check runs only on the ready books it reaches: the status route is polled
   // every few seconds, and each progress read scans the issue cache.
@@ -56,7 +58,7 @@ export async function readActiveOrderBookView(panDir: string): Promise<ActiveOrd
   const progressOf = (candidate: OrderBook): OrderBookProgress => {
     let progress = progressById.get(candidate.id);
     if (!progress) {
-      progress = computeBookProgress(candidate);
+      progress = computeBookProgress(candidate, undefined, landings);
       progressById.set(candidate.id, progress);
     }
     return progress;
@@ -71,7 +73,7 @@ export async function readActiveOrderBookView(panDir: string): Promise<ActiveOrd
     progress: progressOf(book),
     prerequisiteTerminal: new Map(prerequisiteIds.map((issue) => {
       const state = prerequisiteState.get(issue);
-      return [issue, state ? !state.open || state.parked : false] as const;
+      return [issue, state ? orderIssueLanding(issue, state, landings).terminal : false] as const;
     })),
   };
 }

@@ -415,6 +415,9 @@ per request — a stdio server serves one caller for its whole life.
   resolve its issue. `isolatedTargetFor` returns the
   canonical target id, which the forwarded `tell` runs with. `src/dashboard/server/__tests__/isolated-agent-fence.test.ts`
   classifies every non-GET `operate`/`tell` row (`fenced`, `target` or `handler`); a new row fails it until classified.
+  `GET /api/issues/:id/members` (PAN-6944) passes only for the caller's own issue, and every other method on that
+  path is fenced: an isolated agent never attaches or detaches member projects. An issue that spans registered
+  projects also refuses to launch any agent with isolation on, so the sandbox write paths never widen to a member.
 - **Git guard.** `applyGitRepoExecGuard` (`src/lib/git-repo-exec-guard.ts`), applied by the side-effect module
   `src/dashboard/server/path-env.ts` (the first import of `main.ts`), adds
   `core.hooksPath=/dev/null`, `core.fsmonitor=false`, `diff.ignoreSubmodules=dirty` and `submodule.recurse=false`

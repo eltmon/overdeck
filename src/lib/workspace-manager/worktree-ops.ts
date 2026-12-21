@@ -125,8 +125,9 @@ export async function createWorktree(
   repoPath: string,
   targetPath: string,
   branchName: string,
-  defaultBranch: string = 'main'
-): Promise<{ success: boolean; message: string }> {
+  defaultBranch: string = 'main',
+  options: { strictFetch?: boolean } = {},
+): Promise<{ success: boolean; message: string; baseSha?: string }> {
   let worktreeAdded = false;
   try {
     // PAN-3847 (FR-15): fetch the target so the new branch is cut from
@@ -147,6 +148,10 @@ export async function createWorktree(
       // an argv element, never interpolated into a shell string.
       await execFileAsync('git', ['fetch', 'origin', '--', defaultBranch], { cwd: repoPath });
     } catch (fetchErr) {
+      // PAN-6944: a member worktree must start at the fetched remote branch; never the offline fallback.
+      if (options.strictFetch) {
+        return { success: false, message: `git fetch origin ${defaultBranch} failed in ${repoPath}: ${fetchErr instanceof Error ? fetchErr.message : String(fetchErr)}` };
+      }
       console.warn(`[worktree] git fetch origin ${defaultBranch} failed; cutting ${branchName} from LOCAL ${defaultBranch} — it may be stale or ahead of origin: ${fetchErr instanceof Error ? fetchErr.message : fetchErr}`);
       baseRef = defaultBranch;
     }
@@ -188,6 +193,9 @@ export async function createWorktree(
       await execFileAsync('git', ['worktree', 'add', '--no-track', '-b', branchName, targetPath, baseRef], { cwd: repoPath });
     }
     worktreeAdded = true;
+    const baseSha = options.strictFetch
+      ? (await execFileAsync('git', ['rev-parse', '--verify', `${baseRef}^{commit}`], { cwd: repoPath })).stdout.trim()
+      : undefined;
 
     await configureFeatureBranchUpstream(targetPath, branchName);
     await installPreRebaseHook(targetPath, { fresh: true });
@@ -197,7 +205,7 @@ export async function createWorktree(
     // `git rebase origin/main` fails immediately with "unstaged changes" (PAN-495).
     await execAsync('git restore .', { cwd: targetPath }).catch(() => {});
 
-    return { success: true, message: `Created worktree at ${targetPath}` };
+    return { success: true, message: `Created worktree at ${targetPath}`, ...(baseSha ? { baseSha } : {}) };
   } catch (error) {
     let cleanupFailure = '';
     if (worktreeAdded) {

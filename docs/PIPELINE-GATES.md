@@ -1221,6 +1221,32 @@ from which `recoverUndispatchedReviews` can re-request the review:
   re-request of it. Both now skip the issue's own continue file and nothing
   else; an agent's own request still refuses it.
 
+### Issues that span registered projects (PAN-6944)
+
+For a members-layout issue, verification runs each member project's own
+checks: its own `quality_gates` and test mode, its own environment, in its
+own worktree, against its own base `origin/<target>`
+(`src/lib/cloister/verification-member.ts`). Results are keyed by issue,
+project, check and head and stored on that member's merge-set row. One
+summary, one feedback file and one cycle increment cover the whole issue,
+and each failure line is prefixed `<key>@<head8>`. One member's waiver or
+green CI never covers another member, and a missing member worktree fails
+the run with no pass recorded. Review sees every member's diff with paths
+prefixed by project key, and an approval is pinned to the complete ordered
+key-to-head map, so a new head in any member invalidates it.
+
+**Release waits at the start door.** `assertBookStartAllowed`
+(`src/lib/orders/release-prereqs.ts`) runs for every plan and work start
+(`pan start`, `POST /api/agents`, the autonomous dispatch and `spawnRun`).
+When an active order book holds the issue, it recomputes that book's
+eligibility from fresh issue states and fresh release evidence and refuses
+an unmet ordinary prerequisite, an unverified release tag ("Waiting for
+library tag v2.4.0") or a paused book, with no `--force` override. A book
+release wait is pinned in the consumer's receipt at the first work start, and
+a tag that moves afterwards refuses. A task-level wait (an xBRIEF item's
+`releasePrereqs`) still permits planning; claiming, completing or dispatching
+that task, and `pan done`, refuse until the tag is verified.
+
 ## Verification artifacts (FR-8)
 
 Each verification run writes an immutable artifact named by run time and

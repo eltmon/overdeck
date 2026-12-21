@@ -32,9 +32,9 @@ import { existsSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { MergeSet } from './merge-set.js';
+import { memberWorkspaceRoot, type MergeSet, type MergeSetRepoState } from './merge-set.js';
 import { mergeInPrivateWorktree, moveWorkspace, readHead, withPrivateWorktree, type PrivateWorktree } from './git/private-worktree.js';
-import { trustedGitEnv } from './git/trusted-git-env.js';
+import { trustedGitEnv, workspaceRootGitEnv } from './git/trusted-git-env.js';
 import { PROJECT_LEVEL_PAN_PATHS } from './pan-dir/types.js';
 
 const execAsync = promisify(exec);
@@ -70,19 +70,23 @@ export async function rebaseAndPushRepos(
 ): Promise<RebaseAllResult> {
   const results: RebaseResult[] = [];
 
+  // getMergeSet and ensureMergeSetForIssue always set the layout of a stored set.
+  const members = mergeSet.layout === 'members';
   for (const repo of mergeSet.repos) {
-    const repoPath = mergeSet.workspaceType === 'polyrepo'
+    let repoPath = mergeSet.workspaceType === 'polyrepo'
       ? join(workspacePath, repo.repoKey)
       : workspacePath;
 
-    if (!existsSync(join(repoPath, '.git'))) {
+    // PAN-6944: a member never reads as current for want of a checkout; a missing worktree is an error.
+    if (!members && !existsSync(join(repoPath, '.git'))) {
       results.push({ repoKey: repo.repoKey, outcome: 'already-current', message: 'No .git directory' });
       continue;
     }
 
     let gitEnv: NodeJS.ProcessEnv;
     try {
-      gitEnv = await trustedGitEnv(repoPath, repo.repoPath, deps.resolveGitDir);
+      if (members) ({ repoPath, gitEnv } = await memberRepoGit(mergeSet.issueId, workspacePath, repo, deps));
+      else gitEnv = await trustedGitEnv(repoPath, repo.repoPath, deps.resolveGitDir);
     } catch (err: any) {
       const failure: RebaseResult = {
         repoKey: repo.repoKey,
@@ -102,6 +106,17 @@ export async function rebaseAndPushRepos(
   }
 
   return { success: true, results };
+}
+
+/** PAN-6944: a member's worktree, found by exact key, with the trusted git environment of its registered checkout. */
+async function memberRepoGit(
+  issueId: string,
+  workspacePath: string,
+  repo: MergeSetRepoState,
+  deps: RebaseHelperDeps,
+): Promise<{ repoPath: string; gitEnv: NodeJS.ProcessEnv }> {
+  const root = memberWorkspaceRoot(issueId, workspacePath, repo.repoKey);
+  return { repoPath: root.dir, gitEnv: await workspaceRootGitEnv(issueId, root, deps.resolveGitDir) };
 }
 
 async function rebaseOneRepo(

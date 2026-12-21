@@ -2,6 +2,7 @@
  * Merge Agent - Automatic merge conflict resolution using Claude Code
  */
 
+import { runSpanningClosure } from './member-closure.js';
 import { moveWorkspace, readHead, withPrivateWorktree, type PrivateWorktree, type WorkspaceRepository } from '../git/private-worktree.js';
 import { writeFile } from 'fs/promises';
 import { dirname, basename } from 'path';
@@ -382,7 +383,7 @@ export async function postMergeLifecycle(
 
     if (!epicSkip) {
       try {
-        await transitionIssueToVerifyingOnMain(issueId, projectPath);
+        await runSpanningClosure(issueId, () => transitionIssueToVerifyingOnMain(issueId, projectPath));
         void recordFeatureRegistryLifecycle({ issueId, status: 'merged' });
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
