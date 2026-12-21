@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6957",
   "created": "2026-12-21T04:39:01.283Z",
-  "updated": "2026-12-21T05:08:07.859Z",
+  "updated": "2026-12-21T05:28:35.075Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,22 @@
       "doneAt": "2026-12-21T05:00:19.066Z"
     },
     "account-redeem-connect-code": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6957",
-      "claimedAt": "2026-12-21T05:08:07.858Z"
+      "claimedAt": "2026-12-21T05:08:07.858Z",
+      "doneAt": "2026-12-21T05:28:35.075Z"
+    },
+    "account-redeem-connect-code.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:28:35.075Z"
+    },
+    "account-redeem-connect-code.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:28:35.075Z"
+    },
+    "account-redeem-connect-code.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T05:28:35.075Z"
     }
   }
 }
