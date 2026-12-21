@@ -75,8 +75,12 @@ vi.mock('../../src/lib/tmux.js', async (importOriginal) => {
   return {
     ...(await importOriginal<typeof import('../../src/lib/tmux.js')>()),
     listSessionNames: () => Effect.succeed([]),
+    sessionExists: () => Effect.succeed(false),
   };
 });
+
+vi.mock('../../src/lib/process-cwd.js', () => ({ pidsWithCwdUnder: async () => [] }));
+vi.mock('../../src/lib/checkpoint/checkpoint-manager.js', () => ({ pruneCheckpointRefsForAgents: async () => 0 }));
 
 vi.mock('../../src/lib/terminal-backends/launch.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/lib/terminal-backends/launch.js')>()),
@@ -94,6 +98,8 @@ vi.mock('../../src/lib/cloister/advisory-followup-patrol.js', () => ({ flushAdvi
 
 const { reapIssueResidue } = await import('../../src/lib/cloister/reap-issue-residue.js');
 const { removeWorkspace } = await import('../../src/lib/workspace-manager/remove.js');
+const { teardownWorkspace } = await import('../../src/lib/lifecycle/teardown-workspace.js');
+const { Effect } = await import('effect');
 const { checkSpanningTeardown, removeMemberWorktrees } = await import('../../src/lib/workspace-manager/member-teardown.js');
 const { getMergeSet, upsertMergeSet } = await import('../../src/lib/merge-set.js');
 const { issueMembersPath, resolveIssueMembers } = await import('../../src/lib/workspace-manager/issue-members.js');
@@ -237,6 +243,61 @@ describe('member teardown (PAN-6944 teardown-members)', () => {
     expect(await actual.verifyBranchMergedImpl({ issueId: ISSUE, projectPath: clone('service') })).toMatchObject({ success: true, spanning: true });
     delete state.merged['acme/deploy'];
     expect((await actual.verifyBranchMergedImpl({ issueId: ISSUE, projectPath: clone('service') })).spanning).toBeUndefined();
+  }, 60_000);
+
+  it('the reaper\'s branch-covered verification marks a spanning success too', async () => {
+    await setUp(['service', 'deploy']);
+    // Each PR landed as a fast-forward of its target. Only the verifier reads origin here, so let it reach the bare remotes.
+    for (const key of ['service', 'deploy'] as const) {
+      await git(worktreeOf(key), 'push', '-q', 'origin', `HEAD:${TARGET[key]}`);
+      await git(clone(key), 'config', `url.${remote(key)}.insteadOf`, `https://github.com/acme/${key}.git`);
+      await git(clone(key), 'fetch', '-q', 'origin');
+    }
+    const actual = await vi.importActual<typeof import('../../src/lib/lifecycle/verify-merged.js')>('../../src/lib/lifecycle/verify-merged.js');
+
+    const verdict = await actual.verifyBranchMergedImpl({ issueId: ISSUE, projectPath: clone('service') }, { requireBranchCovered: true });
+
+    expect({ success: verdict.success, spanning: verdict.spanning, error: verdict.error }).toEqual({ success: true, spanning: true, error: undefined });
+  }, 60_000);
+
+  it('pipeline files the gate tolerates do not strand the home', async () => {
+    await setUp(['service', 'deploy']);
+    mkdirSync(join(memberWs('deploy'), '.pan', 'test'), { recursive: true });
+    writeFileSync(join(memberWs('deploy'), '.pan', 'test', 'result.json'), '{}\n');
+
+    const actions = await reapIssueResidue(clone('service'), ISSUE);
+
+    expect(actions).toContain(`removed member deploy worktree ${memberWs('deploy')}`);
+    expect(actions).toContain(`removed workspace ${homeWs()}`);
+    expect(await listedWorktrees('deploy')).toEqual([clone('deploy')]);
+  }, 60_000);
+
+  it('teardownWorkspace keeps a dirty sibling, its workspace, volumes and branches', async () => {
+    await setUp(['service', 'deploy']);
+    writeFileSync(join(memberWs('deploy'), 'notes.txt'), 'not committed\n');
+
+    const steps = await Effect.runPromise(teardownWorkspace({ issueId: ISSUE, projectPath: clone('service') }, { deleteBranches: true }));
+
+    expect(steps.find((step) => step.step === 'teardown:members')).toMatchObject({ success: false });
+    expect(steps.find((step) => step.step === 'teardown:members')?.error).toMatch(/^Kept the workspace and every member worktree: uncommitted changes in member deploy/);
+    expect(steps.some((step) => step.step === 'teardown:branches' || step.step === 'teardown:worktree')).toBe(false);
+    expect(docker.stop).not.toHaveBeenCalled();
+    expect(existsSync(homeWs())).toBe(true);
+    expect(existsSync(join(memberWs('deploy'), 'notes.txt'))).toBe(true);
+    expect(await git(clone('service'), 'branch', '--list', BRANCH)).toContain(BRANCH);
+  }, 60_000);
+
+  it('teardownWorkspace removes a clean member before the home', async () => {
+    await setUp(['service', 'deploy']);
+
+    const steps = await Effect.runPromise(teardownWorkspace({ issueId: ISSUE, projectPath: clone('service') }));
+
+    const names = steps.map((step) => step.step);
+    expect(steps.find((step) => step.step === 'teardown:members')).toMatchObject({ success: true, details: [`removed member deploy worktree ${memberWs('deploy')}`] });
+    expect(names.indexOf('teardown:members')).toBeLessThan(names.indexOf('teardown:worktree'));
+    expect(existsSync(homeWs())).toBe(false);
+    expect(await listedWorktrees('deploy')).toEqual([clone('deploy')]);
+    expect(await listedWorktrees('service')).toEqual([clone('service')]);
   }, 60_000);
 
   it('early tracker close preserves dirty sibling', async () => {

@@ -21,9 +21,11 @@
  *   left behind is refused.
  * Every failure, a thrown membership read included, is a refusal with a reason.
  *
- * Removal runs `git worktree remove` without `--force` from each member's
- * registered clone, members in record order, and stops at the first failure,
- * so the caller keeps the home. There is no `rm` fallback, and only an empty
+ * Removal runs `git worktree remove --force` from each member's registered
+ * clone, members in record order, and stops at the first failure, so the
+ * caller keeps the home. `--force` because the gate already judged the files
+ * (it tolerates pipeline exhaust such as `.pan/test/`, which a plain remove
+ * refuses); a locked worktree still refuses. There is no `rm` fallback, and only an empty
  * `.members/<key>` folder is removed (never recursively): other issues'
  * worktrees live there. A retry needs no stored progress: a member whose
  * folder is gone is skipped, and a stale entry in its clone's worktree list is
@@ -164,7 +166,7 @@ export async function removeMemberWorktrees(members: readonly IssueMemberRoot[])
       const adminDir = await worktreeAdminDir(member.projectPath);
       if (existsSync(member.dir)) {
         const env = await cleanRemovalEnv(member.dir);
-        await execFileAsync('git', ['worktree', 'remove', member.dir], { cwd: adminDir, timeout: GIT_TIMEOUT_MS, ...(env ? { env } : {}) });
+        await execFileAsync('git', ['worktree', 'remove', '--force', member.dir], { cwd: adminDir, timeout: GIT_TIMEOUT_MS, ...(env ? { env } : {}) });
         actions.push(`removed ${where}`);
       } else if (await listsWorktree(adminDir, member.dir)) {
         await execFileAsync('git', ['worktree', 'prune'], { cwd: adminDir, timeout: GIT_TIMEOUT_MS });
