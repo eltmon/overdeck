@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6944",
   "created": "2026-12-21T03:02:35.236Z",
-  "updated": "2026-12-21T04:31:26.393Z",
+  "updated": "2026-12-21T04:32:15.785Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -194,9 +194,10 @@
       "doneAt": "2026-12-21T04:30:41.007Z"
     },
     "git-guard-multi-root": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "conv-20261221-9858",
-      "claimedAt": "2026-12-21T04:31:26.392Z"
+      "claimedAt": "2026-12-21T04:31:26.392Z",
+      "doneAt": "2026-12-21T04:32:15.784Z"
     },
     "planning-home": {
       "status": "in_progress",
@@ -246,6 +247,22 @@
     "layout-exclude.ac3": {
       "status": "completed",
       "doneAt": "2026-12-21T04:30:41.007Z"
+    },
+    "git-guard-multi-root.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:32:15.784Z"
+    },
+    "git-guard-multi-root.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:32:15.784Z"
+    },
+    "git-guard-multi-root.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:32:15.784Z"
+    },
+    "git-guard-multi-root.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-21T04:32:15.784Z"
     }
   }
 }
