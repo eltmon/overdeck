@@ -284,3 +284,46 @@ describe('GET /api/backlog/next (PAN-6395)', () => {
     expect(body.error).toContain('missing');
   });
 });
+
+describe('GET /api/backlog/issue-state constraint (PAN-6395)', () => {
+  let projectRoot: string;
+  let cwdSpy: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    projectRoot = mkdtempSync(join(tmpdir(), 'backlog-issue-state-route-'));
+    mocks.agentsDir = mkdtempSync(join(tmpdir(), 'backlog-issue-state-agents-'));
+    cwdSpy = vi.spyOn(process, 'cwd').mockReturnValue(projectRoot);
+    mocks.issues = [];
+    _resetPickupInputCachesForTests();
+  });
+
+  afterEach(() => {
+    cwdSpy.mockRestore();
+    rmSync(projectRoot, { recursive: true, force: true });
+    rmSync(mocks.agentsDir, { recursive: true, force: true });
+  });
+
+  it('returns the blocked-by constraint and its sentence and keeps every earlier field', async () => {
+    writeSequence(projectRoot, ['PAN-2', 'PAN-1'], { edges: [{ from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'operator', confidence: 1 }] });
+    mocks.issues = [issue('PAN-1', released), issue('PAN-2', released)];
+
+    const { status, body } = await request('/api/backlog/issue-state?issueId=PAN-2');
+
+    expect(status).toBe(200);
+    expect(body.constraint).toEqual({ kind: 'blocked-by', blockers: ['PAN-1'] });
+    expect(body.constraintSentence).toBe('Not startable yet: PAN-1 must land first.');
+    for (const field of ['issueId', 'state', 'gate', 'planning', 'inSequence', 'rank', 'autoPickupBacklog', 'activeBookMember']) {
+      expect(body).toHaveProperty(field);
+    }
+    expect(body.inSequence).toBe(true);
+  });
+
+  it('returns no constraint for an issue outside the sequence', async () => {
+    writeSequence(projectRoot, ['PAN-1']);
+
+    const { body } = await request('/api/backlog/issue-state?issueId=PAN-77');
+
+    expect(body.constraint).toBeNull();
+    expect(body.constraintSentence).toBeNull();
+  });
+});

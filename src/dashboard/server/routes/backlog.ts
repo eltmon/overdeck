@@ -26,7 +26,7 @@ import {
   type ForecastNode, type LaneBlock,
 } from '../../../lib/backlog/pickup.js';
 import { buildClassifyLookups } from '../../../lib/backlog/lookups.js';
-import { BookNotFoundError, buildPickupContext, loadStartSelectionInput, readSequenceCached, sequencePathFor as sequencePath } from '../../../lib/backlog/pickup-input.js';
+import { BookNotFoundError, buildPickupContext, loadStartSelectionInput, pickupConstraintForIssue, readSequenceCached, sequenceCache, sequencePathFor as sequencePath } from '../../../lib/backlog/pickup-input.js';
 import { getProjectPanPaths } from '../../../lib/pan-dir/paths.js';
 import { listProjectsSync, resolveProjectFromIssue, resolveProjectPath } from '../../../lib/projects.js';
 import { isFlywheelAutoPickupBacklog } from '../../../lib/overdeck/control-settings.js';
@@ -663,7 +663,12 @@ const getBacklogIssueStateRoute = HttpRouter.add(
         }
 
         const state = classifyIssue({ issue: issueId, gate } as unknown as Parameters<typeof classifyIssue>[0], lookups);
-        return jsonResponse({ issueId, state, gate, planning, inSequence, rank, autoPickupBacklog: isFlywheelAutoPickupBacklog(), activeBookMember });
+        // PAN-6395: the dependency or zone wait `pan start` warns about and the header chip shows.
+        const constraint = await pickupConstraintForIssue(issueId, cwdRoot).catch(() => null);
+        return jsonResponse({
+          issueId, state, gate, planning, inSequence, rank, autoPickupBacklog: isFlywheelAutoPickupBacklog(), activeBookMember,
+          constraint, constraintSentence: constraint ? describeWaitReason(constraint) : null,
+        });
       },
       catch: (err) => new Error(String(err)),
     });

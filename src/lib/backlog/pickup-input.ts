@@ -48,7 +48,7 @@ export type SequenceRead =
   | { kind: 'absent' }
   | { kind: 'invalid'; error: string }
   | { kind: 'ok'; doc: SequenceDoc; mtimeMs: number; size: number };
-const sequenceCache = new Map<string, Extract<SequenceRead, { kind: 'ok' }>>();
+export const sequenceCache = new Map<string, Extract<SequenceRead, { kind: 'ok' }>>();
 
 export function sequencePathFor(projectRoot: string): string {
   return join(projectRoot, '.pan', 'backlog', 'sequence.md');
