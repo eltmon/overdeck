@@ -226,7 +226,7 @@ vi.mock('../../src/lib/tmux.js', () => ({
 const { triggerMerge } = await import('../../src/dashboard/server/routes/workspaces/merge-ops.js');
 const { attachIssueMember } = await import('../../src/lib/workspace-manager/member-attach.js');
 const { createWorktree } = await import('../../src/lib/workspace-manager/worktree-ops.js');
-const { REGISTERED_MEMBERS_FLAG, issueMembersPath } = await import('../../src/lib/workspace-manager/issue-members.js');
+const { issueMembersPath } = await import('../../src/lib/workspace-manager/issue-members.js');
 const { ensureMergeSetForIssue, getMergeSet, upsertMergeSet, withRepoArtifactUrl } = await import('../../src/lib/merge-set.js');
 const { getProjectAutoMergeDefault, issuePolyrepoAutoMergeOptedIn } = await import('../../src/lib/cloister/auto-merge-policy.js');
 
@@ -274,7 +274,6 @@ function linkArtifacts(issueId: string, urls: Record<string, string>): void {
 beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'member-merge-door-')));
   odb = setupOverdeckTestDb();
-  vi.stubEnv(REGISTERED_MEMBERS_FLAG, '1');
   for (const [name, value] of Object.entries({ GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.com' })) vi.stubEnv(name, value);
   door.reviewed = {};
   door.merged.clear();

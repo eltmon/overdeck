@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -20,7 +20,6 @@ vi.mock('../../../src/lib/projects.js', () => ({
 
 const {
   IncompleteMembershipError,
-  REGISTERED_MEMBERS_FLAG,
   hasRegisteredMembers,
   issueMembersPath,
   readIssueMembersSync,
@@ -44,7 +43,6 @@ function writeRecord(record: unknown): void {
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'issue-members-'));
   vi.stubEnv('OVERDECK_HOME', join(root, 'home'));
-  vi.stubEnv(REGISTERED_MEMBERS_FLAG, '1');
   for (const key of ['service', 'deploy', 'library']) mkdirSync(join(root, key), { recursive: true });
   registry.projects = {
     service: { name: 'service', path: join(root, 'service'), issue_prefix: 'SVC', github_repo: 'acme/service' },
@@ -116,14 +114,11 @@ describe('issue membership record', () => {
     expect(() => resolveIssueMembers('SVC-42')).toThrow(/shared by projects/);
   });
 
-  it('refuses writes while the flag is off but keeps reads and maintenance', async () => {
+  it('writes new members with no host setting, reads them back and removes one', async () => {
     await reserveIssueMembers('SVC-42', entry('service', 'github:acme/service'), [entry('deploy', 'github:acme/deploy')]);
-    vi.stubEnv(REGISTERED_MEMBERS_FLAG, '');
-    await expect(reserveIssueMembers('SVC-42', entry('service', 'github:acme/service'), [entry('library', 'github:acme/library')]))
-      .rejects.toThrow(new RegExp(REGISTERED_MEMBERS_FLAG));
-    expect(resolveIssueMembers('SVC-42')?.map((member) => member.key)).toEqual(['service', 'deploy']);
+    await reserveIssueMembers('SVC-42', entry('service', 'github:acme/service'), [entry('library', 'github:acme/library')]);
+    expect(resolveIssueMembers('SVC-42')?.map((member) => member.key)).toEqual(['service', 'deploy', 'library']);
     await removeIssueMemberEntry('SVC-42', 'deploy');
-    expect(hasRegisteredMembers('SVC-42')).toBe(false);
-    expect(existsSync(issueMembersPath('SVC-42'))).toBe(true);
+    expect(resolveIssueMembers('SVC-42')?.map((member) => member.key)).toEqual(['service', 'library']);
   });
 });

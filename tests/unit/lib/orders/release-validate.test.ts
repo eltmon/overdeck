@@ -2,8 +2,7 @@
  * PAN-6944 orders-release-cli: `--wait-for-release <project>:<issue>:<tag>` and `--member-project <key>`
  * on `pan orders add` / `pan orders item`, and `memberProjects` / `releasePrereqs` on the items route.
  * Validation refuses non-exact tags, unknown producers and members, self-waits and cycles that mix
- * release waits with ordinary prerequisites. With OVERDECK_REGISTERED_MEMBERS unset the new lists are
- * refused, while stored lists stay readable and other edits still work.
+ * release waits with ordinary prerequisites.
  */
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -56,21 +55,19 @@ import { getBookAsync } from '../../../../src/lib/orders/resolver.js';
 import { exactTagError, parseReleasePrereq, validateBookForStart } from '../../../../src/lib/orders/validate.js';
 import { addItems, createBook, setStatus } from '../../../../src/lib/orders/writer.js';
 
-const FLAG = 'OVERDECK_REGISTERED_MEMBERS';
 const at = '2026-12-20T12:00:00.000Z';
 const bookId = '2026-12-20-library';
 const release = { project: 'library', issue: 'LIB-7', tag: 'v2.4.0' };
 const roots: string[] = [];
 let root = '';
 let panDir = '';
-const savedEnv = { flag: process.env[FLAG], home: process.env['OVERDECK_HOME'] };
+const savedEnv = { home: process.env['OVERDECK_HOME'] };
 
 beforeEach(async () => {
   root = mkdtempSync(join(tmpdir(), 'release-validate-'));
   roots.push(root);
   panDir = join(root, '.pan');
   process.env['OVERDECK_HOME'] = join(root, 'overdeck-home');
-  process.env[FLAG] = '1';
   projects.clear();
   projects.set('library', { name: 'Library', path: join(root, 'library') });
   projects.set('service', { name: 'Service', path: root });
@@ -80,8 +77,6 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  if (savedEnv.flag === undefined) delete process.env[FLAG];
-  else process.env[FLAG] = savedEnv.flag;
   if (savedEnv.home === undefined) delete process.env['OVERDECK_HOME'];
   else process.env['OVERDECK_HOME'] = savedEnv.home;
   while (roots.length) rmSync(roots.pop()!, { recursive: true, force: true });
@@ -240,44 +235,34 @@ describe('release cycles (ac3)', () => {
   });
 });
 
-describe('OVERDECK_REGISTERED_MEMBERS gate (ac4)', () => {
-  it('refuses the new flags with a message naming the flag while stored fields stay readable', async () => {
+describe('member projects and release waits need no host setting', () => {
+  it('accepts --wait-for-release and --member-project and still refuses a tag pattern', async () => {
     await runOrdersAdd(bookId, ['SVC-42'], { waitForRelease: ['library:LIB-7:v2.4.0'], memberProject: ['deploy'] }, { panDir });
-    delete process.env[FLAG];
-
-    await expect(runOrdersAdd(bookId, ['SVC-43'], { waitForRelease: ['library:LIB-7:v2.4.0'] }, { panDir }))
-      .rejects.toThrow('OVERDECK_REGISTERED_MEMBERS=1');
-    // The flag is named before the tag is judged.
-    await expect(runOrdersAdd(bookId, ['SVC-43'], { waitForRelease: ['library:LIB-7:v2.*'] }, { panDir }))
-      .rejects.toThrow('OVERDECK_REGISTERED_MEMBERS=1');
-    await expect(runOrdersAdd(bookId, ['SVC-43'], { memberProject: ['deploy'] }, { panDir }))
-      .rejects.toThrow('OVERDECK_REGISTERED_MEMBERS=1');
-    await expect(runOrdersItem(bookId, 'SVC-42', { waitForRelease: ['library:LIB-7:v2.5.0'] }, { panDir }))
-      .rejects.toThrow('OVERDECK_REGISTERED_MEMBERS=1');
+    await runOrdersAdd(bookId, ['SVC-43'], { waitForRelease: ['library:LIB-7:v2.4.0'] }, { panDir });
+    await expect(runOrdersAdd(bookId, ['SVC-44'], { waitForRelease: ['library:LIB-7:v2.*'] }, { panDir }))
+      .rejects.toThrow('is not an exact tag');
+    await runOrdersAdd(bookId, ['SVC-45'], { memberProject: ['deploy'] }, { panDir });
+    await runOrdersItem(bookId, 'SVC-42', { waitForRelease: ['library:LIB-7:v2.5.0'] }, { panDir });
 
     const shown = await runOrdersShow(bookId, { panDir });
-    expect(shown.items).toHaveLength(1);
-    expect(shown.items[0]).toMatchObject({ memberProjects: ['deploy'], releasePrereqs: [release] });
+    expect(shown.items.map((item) => item.issue)).toEqual(['SVC-42', 'SVC-43', 'SVC-45']);
+    expect(shown.items.find((item) => item.issue === 'SVC-42'))
+      .toMatchObject({ memberProjects: ['deploy'], releasePrereqs: [{ ...release, tag: 'v2.5.0' }] });
+    expect(shown.items.find((item) => item.issue === 'SVC-43')).toMatchObject({ releasePrereqs: [release] });
+    expect(shown.items.find((item) => item.issue === 'SVC-45')).toMatchObject({ memberProjects: ['deploy'] });
 
     // Edits that do not set the lists still work, and clearing is allowed.
     await runOrdersItem(bookId, 'SVC-42', { reverify: true }, { panDir });
-    expect((await stored()).items[0]).toMatchObject({ reVerify: true, releasePrereqs: [release] });
+    expect((await stored()).items.find((item) => item.issue === 'SVC-42'))
+      .toMatchObject({ reVerify: true, releasePrereqs: [{ ...release, tag: 'v2.5.0' }] });
     await runOrdersItem(bookId, 'SVC-42', { waitForRelease: [''] }, { panDir });
-    expect((await stored()).items[0]).not.toHaveProperty('releasePrereqs');
+    expect((await stored()).items.find((item) => item.issue === 'SVC-42')).not.toHaveProperty('releasePrereqs');
     await runOrdersAdd(bookId, ['SVC-44'], {}, { panDir });
-    expect((await stored()).items.map((item) => item.issue)).toEqual(['SVC-42', 'SVC-44']);
+    expect((await stored()).items.map((item) => item.issue)).toEqual(['SVC-42', 'SVC-43', 'SVC-45', 'SVC-44']);
   });
 
-  it('the items route refuses non-empty lists with the flag off and checks tags with it on', async () => {
+  it('the items route accepts non-empty lists and checks tags', async () => {
     const deps = { stateRoot: () => panDir, issueLookup: () => new Map(), hasPrd: () => true, lookUpIssues: async () => undefined };
-    delete process.env[FLAG];
-    const off = await postOrderItemsPayload(bookId, { item: { issue: 'SVC-42', releasePrereqs: [release] } }, deps);
-    expect(off.status).not.toBe(200);
-    expect(JSON.stringify(off.body)).toContain('OVERDECK_REGISTERED_MEMBERS');
-    const empty = await postOrderItemsPayload(bookId, { item: { issue: 'SVC-41', memberProjects: [] } }, deps);
-    expect(empty.status).toBe(200);
-
-    process.env[FLAG] = '1';
     const badTag = await postOrderItemsPayload(bookId, { item: { issue: 'SVC-42', releasePrereqs: [{ ...release, tag: '^2.4' }] } }, deps);
     expect(JSON.stringify(badTag.body)).toContain('is not an exact tag');
     const ok = await postOrderItemsPayload(bookId, { item: { issue: 'SVC-42', memberProjects: ['deploy'], releasePrereqs: [release] } }, deps);

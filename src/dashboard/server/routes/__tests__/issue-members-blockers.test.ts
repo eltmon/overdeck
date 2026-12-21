@@ -70,7 +70,6 @@ function deps(members: ResolvedIssueMember[], overrides: Partial<IssueMembersRou
     callerIssue: () => null,
     conversationProject: () => null,
     bookMemberKeys: () => new Set(),
-    flagEnabled: () => true,
     status: readers(),
     ...overrides,
   };
