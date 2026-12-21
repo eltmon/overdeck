@@ -177,7 +177,7 @@ describe('ProjectOverview', () => {
         return Response.json({ config: null, lastOutcome: null });
       }
       // PAN-6397: the backlog area reads the shared sequence and order-book queries.
-      if (method === 'GET' && url === '/api/backlog/sequence') return sequenceAnswer();
+      if (method === 'GET' && (url === '/api/backlog/sequence' || url.startsWith('/api/backlog/sequence?'))) return sequenceAnswer();
       if (method === 'GET' && url === '/api/orders') return ordersAnswer();
       return undefined;
     });
@@ -739,10 +739,16 @@ describe('ProjectOverview', () => {
       expect(await screen.findByText('No backlog sequence for this project yet.')).toBeInTheDocument();
     });
 
-    it('says No backlog sequence, with the #1999 link, for a project without nodes', async () => {
-      render(<ProjectOverview projectName="krux" features={[]} issueCosts={{}} onOpenIssue={() => {}} issuePrefixes={['KRUX']} />);
+    it('says No backlog sequence, with a Backlog page button for that project, for a project without nodes', async () => {
+      const pushState = vi.spyOn(window.history, 'pushState');
+      // The prefix guard leaves no node of this project in the sequence the server returns.
+      render(<ProjectOverview projectName="overdeck" projectKey="overdeck" features={[]} issueCosts={{}} onOpenIssue={() => {}} issuePrefixes={['KRUX']} />);
       expect(await screen.findByText('No backlog sequence for this project yet.')).toBeInTheDocument();
-      expect(screen.getByRole('link', { name: 'Why (#1999)' })).toHaveAttribute('href', 'https://github.com/eltmon/overdeck/issues/1999');
+      fireEvent.click(screen.getByRole('button', { name: 'Backlog page' }));
+      expect(pushState).toHaveBeenCalledWith({ tab: 'backlog' }, '', '/backlog?project=overdeck');
+      expect(fetchControl.fetchMock.mock.calls.some(([input]) => String(input) === '/api/backlog/sequence?project=overdeck')).toBe(true);
+      pushState.mockRestore();
+      window.history.replaceState(null, '', '/');
     });
 
     it('says the backlog could not be read, with Retry, on HTTP 500', async () => {
